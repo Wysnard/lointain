@@ -184,12 +184,14 @@ pub fn toggle_popup(s: &mut State, id: &str) {
 
 /// The sidebar's row of extension buttons (popup extensions and ones with options), or nothing.
 pub fn strip(s: &State, l: &crate::look::Look) -> Option<rune::El> {
-    use rune::{Cursor, el, icon, row, text};
+    use rune::{Cursor, el, row, text};
     let shown: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
     if shown.is_empty() || !s.config.sidebar.extensions {
         return None;
     }
-    let mut r = row().key("extensions").w_full().gap(4.0).px(2.0).center_y().flex_wrap();
+    // Tiles like the pinned tabs below, so the row reads as part of the sidebar, not a toolbar
+    // dropped into it. "Manage extensions" lives in the command bar.
+    let mut r = row().key("extensions").w_full().gap(6.0).flex_wrap();
     for e in shown {
         let open = s.popover.as_deref() == Some(e.id.as_str());
         let glyph = match s.extension_icons.get(&e.id) {
@@ -205,31 +207,18 @@ pub fn strip(s: &State, l: &crate::look::Look) -> Option<rune::El> {
             .key(format!("ext-{}", e.id))
             .role("button")
             .label(if e.popup { format!("{} (popup)", e.name) } else { format!("{} options", e.name) })
-            .size(32.0, 30.0)
+            .h(32.0)
+            .w(44.0)
             .center()
-            .radius(s.theme.radius.control - 1.0)
+            .radius(s.theme.radius.control)
             .cursor(Cursor::Pointer)
             .on_press_tx(move |s: &mut State, tx| {
                 toggle_popup(s, &id);
                 tx.animated();
             })
             .child(glyph);
-        b = if open { b.fill(l.space.alpha(0.22)).border(1.0, l.space.alpha(0.6)) } else { b.hover_fill(l.wash(0.08)) };
+        b = if open { b.fill(l.space.alpha(0.22)).border(1.5, l.space.alpha(0.7)) } else { b.fill(l.wash(0.06)).hover_fill(l.wash(0.10)) };
         r = r.child(b);
-    }
-    if !s.extensions.is_empty() {
-        r = r.child(rune::spacer()).child(
-            row()
-                .size(26.0, 26.0)
-                .center()
-                .radius(6.0)
-                .role("button")
-                .label("Manage extensions")
-                .cursor(Cursor::Pointer)
-                .hover_fill(l.wash(0.08))
-                .on_press_tx(|s: &mut State, tx| s.run(lointain_core::commands::Action::Extensions, tx))
-                .child(icon(&crate::icons::PUZZLE, 14.0).color(l.muted)),
-        );
     }
     Some(r)
 }

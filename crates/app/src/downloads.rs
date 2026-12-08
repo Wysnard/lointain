@@ -126,7 +126,35 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
     if s.downloads.is_empty() || !s.config.downloads.sidebar {
         return None;
     }
-    let mut list = col().key("downloads").w_full().gap(6.0);
+    let finished = s.downloads.iter().filter(|i| i.state != DownloadState::Going).count();
+    let mut head = row()
+        .w_full()
+        .h(22.0)
+        .px(6.0)
+        .gap(8.0)
+        .center_y()
+        .child(icon(&icons::DOWNLOAD, 12.0).color(l.muted))
+        .child(text("DOWNLOADS").font(l.label()).color(l.ink.alpha(0.78)))
+        .child(rune::spacer());
+    if finished > 0 {
+        head = head.child(
+            row()
+                .h(22.0)
+                .px(7.0)
+                .center_y()
+                .radius(6.0)
+                .role("button")
+                .label("Clear finished downloads")
+                .cursor(Cursor::Pointer)
+                .hover_fill(l.wash(0.08))
+                .on_press_tx(|s: &mut State, tx| {
+                    s.downloads.retain(|i| i.state == DownloadState::Going);
+                    tx.animated();
+                })
+                .child(text("Clear").font(l.small()).color(l.muted)),
+        );
+    }
+    let mut list = col().key("downloads").w_full().gap(6.0).child(head);
     for i in s.downloads.iter().rev().take(SHOWN) {
         list = list.child(card(s, l, i));
     }
@@ -169,20 +197,6 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
         let bar = if i.total > 0 { el().h_full().w_frac(frac).radius(2.0).fill(l.space) } else { el().h_full().w(24.0).radius(2.0).fill(l.space.alpha(0.6)) };
         body = body.child(el().w_full().h(3.0).radius(2.0).fill(l.wash(0.10)).child(bar));
     }
-    if done {
-        let p = path.clone();
-        body = body.child(
-            row()
-                .gap(5.0)
-                .center_y()
-                .cursor(Cursor::Pointer)
-                .role("button")
-                .label("Show in Finder")
-                .on_press(move |_s: &mut State| reveal(&p))
-                .child(icon(&icons::FOLDER, 12.0).color(l.accent))
-                .child(text("Show in Finder").font(l.font(l.size - 2.0, 650.0)).color(if l.dark { l.accent } else { l.ink.alpha(0.75) })),
-        );
-    }
     let close = row()
         .size(22.0, 22.0)
         .center()
@@ -199,15 +213,31 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     let mut c = row()
         .key(format!("download-{id}"))
         .w_full()
-        .padding(9.0)
+        .padding(8.0)
         .gap(10.0)
+        .center_y()
         .radius(s.theme.radius.control)
         .fill(l.surface)
         .edge(l.border_notice)
         .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
         .child(tile)
-        .child(body)
-        .child(close);
+        .child(body);
+    if done {
+        let p = path.clone();
+        c = c.child(
+            row()
+                .size(24.0, 24.0)
+                .center()
+                .radius(6.0)
+                .role("button")
+                .label("Show in Finder")
+                .hover_fill(l.wash(0.10))
+                .cursor(Cursor::Pointer)
+                .on_press(move |_s: &mut State| reveal(&p))
+                .child(icon(&icons::FOLDER, 13.0).color(l.accent)),
+        );
+    }
+    c = c.child(close);
     c = c.shade(l.shadow_notice);
     if done {
         // The card itself opens the file.
