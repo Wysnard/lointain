@@ -26,7 +26,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         // out to the left, so nothing in it reflows while it moves.
         let w = s.theme.layout.sidebar_width;
         root = root.child(
-            el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l).absolute(-w * (1.0 - v), 0.0).opacity(v.powf(0.6))),
+            el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l).absolute(-w * (1.0 - v), 0.0).opacity(v.powf(2.0))),
         );
     }
     // Hidden, the page drops below the traffic lights and takes the gutter on its left.

@@ -167,11 +167,32 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     s.scheme = Some(dark);
 }
 
+/// Where the card is this frame. The laid-out slot is a frame old while the sidebar slides, so
+/// the card is worked out from this frame's slide, as the view lays it out; the page then moves
+/// with the card instead of trailing it. At rest it equals the laid-out slot; debug runs log
+/// `[place] mismatch` when it does not.
+fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
+    let g = s.theme.layout.gutter;
+    let (win_w, win_h) = (laid[0] + laid[2] + g, laid[1] + laid[3] + g);
+    let v = s.sidebar_shown.clamp(0.0, 1.0);
+    let lerp = |a: f32, b: f32| a + (b - a) * v;
+    let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
+    let y = lerp(38.0, g);
+    [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
+}
+
 fn place_page(s: &mut State) {
     if !s.engine_live {
         return;
     }
-    let Some([x, y, w, h]) = s.slot else { return };
+    let Some(laid) = s.slot else { return };
+    let [x, y, w, h] = card_rect(s, laid);
+    if s.sidebar_anim.is_none()
+        && [x, y, w, h].iter().zip(laid).any(|(a, b)| (a - b).abs() > 0.5)
+        && std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty())
+    {
+        eprintln!("[place] mismatch card={:?} laid={laid:?}", [x, y, w, h]);
+    }
     // 1 pt inside the card's border, so the hairline stays visible around the page.
     let rect = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
     let target = (s.b.current().active.filter(|t| s.created.contains(t)), rect);

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 out=.100x/shots/$1
 rm -rf "$out"; mkdir -p "$out"
 scripts/snapshots.sh "$out" >/dev/null
-# The live app (real Chromium pages), shot by scripts/shot.sh, goes first on the sheet.
-for f in live-page live-bar-query; do [ -f ".100x/shots/$f.png" ] && cp ".100x/shots/$f.png" "$out/0-$f.png"; done
+# The real app (real Chromium pages), shot with target/winshot into .100x/shots/pass-2-live, goes first.
+for f in .100x/shots/pass-2-live/*.png; do cp "$f" "$out/0-live-$(basename "$f")"; done
 swift scripts/contact.swift "$out/contact-sheet.png" 3 $(ls "$out"/*.png | grep -v contact-sheet)
 echo "$out/contact-sheet.png"
