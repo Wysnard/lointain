@@ -633,8 +633,25 @@ wrap_display_handler! {
                 emit(Event::Url(self.key, url.map(|u| u.to_string()).unwrap_or_default()));
             }
         }
-        fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
-            emit(Event::Title(self.key, title.map(|t| t.to_string()).unwrap_or_default()));
+        fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
+            let title = title.map(|t| t.to_string()).unwrap_or_default();
+            if self.key == POPUP {
+                // A popup's window says what it is and where it really is: "Sign in — github.com".
+                if let Some(b) = browser {
+                    let url = b.main_frame().map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
+                    let host = url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("").to_string();
+                    let line = match (title.is_empty() || title == host, host.is_empty()) {
+                        (true, _) => host,
+                        (false, true) => title.clone(),
+                        (false, false) => format!("{title} — {host}"),
+                    };
+                    if let Some(w) = browser_view_get_for_browser(Some(b)).and_then(|v| v.window()) {
+                        w.set_title(Some(&CefString::from(line.as_str())));
+                    }
+                }
+                return;
+            }
+            emit(Event::Title(self.key, title));
         }
         fn on_favicon_urlchange(&self, _browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
             if let Some(list) = icon_urls {
@@ -800,6 +817,16 @@ wrap_keyboard_handler! {
             if e.type_ != KeyEventType::RAWKEYDOWN {
                 return 0;
             }
+            if self.key == POPUP {
+                // In a popup, ⌘W closes the popup; the browser's own keys stay with the browser.
+                if shortcut_for(e.windows_key_code, e.modifiers) == Some(Shortcut::CloseTab) {
+                    if let Some(h) = _browser.and_then(|b| b.host()) {
+                        h.close_browser(0);
+                    }
+                    return 1;
+                }
+                return 0;
+            }
             match shortcut_for(e.windows_key_code, e.modifiers) {
                 Some(s) => {
                     let _ = self.key;
@@ -821,7 +848,11 @@ wrap_browser_view_delegate! {
         fn browser_runtime_style(&self) -> RuntimeStyle {
             RuntimeStyle::CHROME
         }
-        fn chrome_toolbar_type(&self, _browser_view: Option<&mut BrowserView>) -> ChromeToolbarType {
+        fn chrome_toolbar_type(&self, browser_view: Option<&mut BrowserView>) -> ChromeToolbarType {
+            // A popup shows Chromium's own address bar, so a sign-in form says where it is.
+            if self.key == POPUP || browser_view.and_then(|v| v.browser()).is_some_and(|b| b.is_popup() != 0) {
+                return ChromeToolbarType::LOCATION;
+            }
             match std::env::var("LOINTAIN_TOOLBAR").as_deref() {
                 Ok("normal") => ChromeToolbarType::NORMAL,
                 Ok("location") => ChromeToolbarType::LOCATION,
@@ -853,6 +884,10 @@ wrap_window_delegate! {
         }
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
             *self.view.borrow_mut() = None;
+        }
+        fn with_standard_window_buttons(&self, _window: Option<&mut Window>) -> i32 {
+            // Popups get close, minimise and zoom buttons; tab windows have none.
+            (self.key == POPUP) as i32
         }
         fn is_frameless(&self, _window: Option<&mut Window>) -> i32 {
             // Tab windows are frameless; popups (devtools, extension windows) get a frame.
