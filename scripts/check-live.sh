@@ -61,6 +61,16 @@ last=$(grep '480x560' "$log" | tail -1)
 case "$last" in *'vis=false'*) ok "the popup closed itself";; *) bad "popup still shown: $last";; esac
 quit
 
+echo "run 1g: a tab you leave goes to the background, and its prompts wait for it"
+b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
+start=$(b64 "(function(){window.__t=[];window.__v=[];document.addEventListener('visibilitychange',function(){__v.push(document.visibilityState)});function f(){__t.push(performance.now());if(__t.length>5000)__t.shift();requestAnimationFrame(f)}requestAnimationFrame(f);setTimeout(function(){Notification.requestPermission()},3000);return 'started'})()")
+report=$(b64 "(function(){var now=performance.now();var n=__t.filter(function(x){return x>now-5000&&x<now-1000}).length;return 'FRAMES:'+n+' VIS:'+__v.join('/')})()")
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 17 "1:front,6:title-from=eval(atob('$start')),7:bar,7.2:type=en.wikipedia.org/wiki/Horizon,7.4:enter,12:windows,14:next-tab,14.2:title-from=eval(atob('$report')),15.5:dump" "https://www.gnu.org/"
+expect "a tab you left draws no frames and says hidden" 'title="PAGE:FRAMES:0 VIS:hidden/visible"'
+if grep '^\[win \].*wants to.*vis=true' "$log" | grep -q .; then bad "a hidden tab's prompt showed over another tab"; else ok "a hidden tab's prompt waits for its tab"; fi
+quit
+
 echo "run 1b: the page window lands exactly on the card, sidebar shown and collapsed"
 LOINTAIN_EXTENSIONS="" launch 12 "8:place=253;9;1058;842,9:page-rect,10:place=9;39;1302;812,11:page-rect" "$wiki"
 expect "page on the card, sidebar shown" 'page-rect Some([253.0, 9.0, 1058.0, 842.0])'

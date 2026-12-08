@@ -223,10 +223,19 @@ pub fn screen_rect(parent: &NSWindow, rect: [f64; 4]) -> Option<[f64; 4]> {
     Some([s.origin.x, primary_h - s.origin.y - s.size.height, s.size.width, s.size.height])
 }
 
-/// Shows or hides a tab window without detaching it (ordering a child out detaches it).
+/// Shows or hides a tab window. Hiding orders it out (which also detaches it from the browser
+/// window, so [`adopt`] puts it back when it is shown): macOS then reports it occluded and
+/// Chromium treats the page as hidden, so a tab you left stops drawing frames, reports
+/// `document.hidden`, and holds its permission prompts until you come back.
 pub fn set_visible(child: &NSWindow, visible: bool) {
     child.setAlphaValue(if visible { 1.0 } else { 0.0 });
     child.setIgnoresMouseEvents(!visible);
+    if !visible {
+        if let Some(parent) = child.parentWindow() {
+            parent.removeChildWindow(child);
+        }
+        child.orderOut(None);
+    }
     // Chromium's own prompts (permission asks, the download bubble) are child windows of the
     // tab's window: they go with it, so a prompt never floats over another tab or space.
     if let Some(kids) = child.childWindows() {

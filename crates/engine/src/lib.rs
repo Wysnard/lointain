@@ -438,10 +438,11 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
         TABS.with(|t| {
             for (k, tab) in t.borrow_mut().iter_mut() {
                 let Some(ns) = tab.ns.clone() else { continue };
-                if ns.parentWindow().is_none() {
+                let want = Some(*k) == key;
+                // Hidden tabs stay ordered out; the shown one is a child of the browser window.
+                if want && ns.parentWindow().is_none() {
                     mac::adopt(&p, &ns, *RADIUS.lock().unwrap());
                 }
-                let want = Some(*k) == key;
                 if want && let Some([x, y, w, h]) = mac::screen_rect(&p, rect) {
                     let r = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
                     let now = tab.window.bounds();
