@@ -50,6 +50,17 @@ expect "the bar offers the extension" 'Command — Open Lointain Hello'
 expect "its popup page opens in a tab" 'PAGE:Lointain Hello is running.'
 quit
 
+echo "run 1f: a sign-in popup is its own window and can report back to the page"
+popjs="(function(){var w=window.open('about:blank','signin','width=480,height=560');if(!w)return 'BLOCKED';w.document.write('<title>Sign in</title><script>setTimeout(function(){opener.document.title=\\\"OPENER-GOT-IT\\\"},1500);setTimeout(function(){window.close()},3500)<\\/script>');w.document.close();return 'opened'})()"
+pop64=$(printf '%s' "$popjs" | base64 | tr -d '\n')
+LOINTAIN_EXTENSIONS="" LOINTAIN_TEST_POPUPS=1 LOINTAIN_DEBUG=1 launch 13 "1:front,6:title-from=eval(atob('$pop64')),7.5:windows,9:dump,12:windows" "$wiki"
+expect "the popup opens as a window of the size asked" " 480x560) parent=None"
+expect "the page hears back from its popup" 'active title="OPENER-GOT-IT"'
+if grep -q 'tabs=2' "$log"; then bad "the popup became a tab"; else ok "no extra tab for the popup"; fi
+last=$(grep '480x560' "$log" | tail -1)
+case "$last" in *'vis=false'*) ok "the popup closed itself";; *) bad "popup still shown: $last";; esac
+quit
+
 echo "run 1b: the page window lands exactly on the card, sidebar shown and collapsed"
 LOINTAIN_EXTENSIONS="" launch 12 "8:place=253;9;1058;842,9:page-rect,10:place=9;39;1302;812,11:page-rect" "$wiki"
 expect "page on the card, sidebar shown" 'page-rect Some([253.0, 9.0, 1058.0, 842.0])'
@@ -67,7 +78,9 @@ quit
 
 echo "run 1d: ⌘T holds while the app starts and while a page loads"
 LOINTAIN_EXTENSIONS="" launch 13 "1:front,2:bar,2.3:type=exa,4.5:dump,5:esc,7:front,7.2:go=https://en.wikipedia.org/wiki/Chromium_(web_browser),7.35:bar,7.6:type=chr,10.5:dump,11:esc" "$wiki"
-expect "bar stays open during launch" 'bar open=true query="exa"'
+if grep -qF 'bar open=true query="exa"' "$log"; then ok "bar stays open during launch"
+elif grep -qF 'settle app_active=false -> close' "$log"; then echo "  skip  bar stays open during launch (another app took focus, so closing was right; rerun with the machine idle)"
+else bad "bar stays open during launch"; fi
 expect "bar stays open during a page load" 'bar open=true query="chr"'
 quit
 

@@ -22,6 +22,16 @@ use cef::*;
 /// A tab, as the app names it. The engine never invents these.
 pub type TabKey = u64;
 
+/// The key of every popup window (sign-in, DevTools, extension windows): not a tab, so the app
+/// ignores what it reports.
+pub const POPUP: TabKey = u64::MAX;
+
+thread_local! {
+    /// The size a page asked for in `window.open`, from `on_before_popup` to the popup window's
+    /// first bounds (both run on Chromium's UI thread, one right after the other).
+    static NEXT_POPUP_SIZE: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) };
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Url(TabKey, String),
@@ -235,6 +245,10 @@ wrap_app! {
             cl.append_switch(Some(&CefString::from("disable-session-crashed-bubble")));
             cl.append_switch(Some(&CefString::from("no-default-browser-check")));
             cl.append_switch(Some(&CefString::from("no-first-run")));
+            // Live checks only: scripts can't click, and Chromium blocks a popup without a click.
+            if std::env::var("LOINTAIN_TEST_POPUPS").is_ok_and(|v| v == "1") {
+                cl.append_switch(Some(&CefString::from("disable-popup-blocking")));
+            }
             if !opts.extensions.is_empty() {
                 let list = opts.extensions.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join(",");
                 cl.append_switch_with_value(Some(&CefString::from("load-extension")), Some(&CefString::from(list.as_str())));
@@ -644,15 +658,31 @@ wrap_life_span_handler! {
             _target_frame_name: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
             _user_gesture: i32,
-            _popup_features: Option<&PopupFeatures>,
+            popup_features: Option<&PopupFeatures>,
             _window_info: Option<&mut WindowInfo>,
-            _client: Option<&mut Option<Client>>,
+            client: Option<&mut Option<Client>>,
             _settings: Option<&mut BrowserSettings>,
             _extra_info: Option<&mut Option<DictionaryValue>>,
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
             if url.is_empty() {
+                return 0;
+            }
+            // A real popup (window.open with a size: "Sign in with Google", payment and OAuth
+            // windows) opens as its own small window and keeps `window.opener`, so it can report
+            // back to the page and close itself. Links and plain window.open become tabs.
+            if target_disposition == WindowOpenDisposition::NEW_POPUP {
+                let size = popup_features.map(|f| {
+                    let w = if f.width_set != 0 { f.width } else { 0 };
+                    let h = if f.height_set != 0 { f.height } else { 0 };
+                    (w, h)
+                });
+                NEXT_POPUP_SIZE.with(|s| s.set(size.unwrap_or((0, 0))));
+                if let Some(c) = client {
+                    // Its own client, so its title and closing never reach the tab that opened it.
+                    *c = Some(LointainClient::new(POPUP));
+                }
                 return 0;
             }
             let foreground = target_disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB;
@@ -781,8 +811,8 @@ wrap_browser_view_delegate! {
             }
         }
         fn on_popup_browser_view_created(&self, _bv: Option<&mut BrowserView>, popup: Option<&mut BrowserView>, _is_devtools: i32) -> i32 {
-            // DevTools and extension popups get their own normal window.
-            let mut wdel = LointainWindowDelegate::new(u64::MAX, RefCell::new(popup.cloned()));
+            // Sign-in popups, DevTools and extension windows get their own framed window.
+            let mut wdel = LointainWindowDelegate::new(POPUP, RefCell::new(popup.cloned()));
             window_create_top_level(Some(&mut wdel));
             1
         }
@@ -808,14 +838,19 @@ wrap_window_delegate! {
         }
         fn is_frameless(&self, _window: Option<&mut Window>) -> i32 {
             // Tab windows are frameless; popups (devtools, extension windows) get a frame.
-            (self.key != u64::MAX) as i32
+            (self.key != POPUP) as i32
         }
         fn can_resize(&self, _window: Option<&mut Window>) -> i32 {
             1
         }
         fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
-            if self.key == u64::MAX {
-                Rect { x: 0, y: 0, width: 900, height: 700 }
+            if self.key == POPUP {
+                let (w, h) = NEXT_POPUP_SIZE.with(|s| s.replace((0, 0)));
+                let (w, h) = if w > 0 && h > 0 { (w.clamp(320, 1400), h.clamp(240, 1000)) } else { (900, 700) };
+                // Centred over the browser window, as Chrome places a sign-in popup.
+                let (cx, cy) = parent().map(|p| { let f = p.frame(); ((f.origin.x + f.size.width / 2.0) as i32, (f.origin.y + f.size.height / 2.0) as i32) }).unwrap_or((w / 2 + 200, h / 2 + 200));
+                let screen_h = parent().and_then(|p| p.screen()).map(|s| s.frame().size.height as i32).unwrap_or(1000);
+                Rect { x: cx - w / 2, y: screen_h - cy - h / 2, width: w, height: h }
             } else {
                 Rect { x: 0, y: 0, width: 800, height: 600 }
             }
