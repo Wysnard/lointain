@@ -34,3 +34,5 @@ ts	id	event	commit	hash	note	result
 2026-12-08T10:27:47Z	rank-prefix	sync	97270ad	c5da3e28dc975350	Read the commands.rs diff: two actions (Move tab up/down) were added to the command list; prefix scoring and search-row placement are unchanged. Check passes.	holds
 2026-12-08T10:39:49Z	rank-prefix	run	c4c58eb	46a75b2dddfd7939	exit 0, 1.6 s	holds
 2026-12-08T10:39:50Z	rank-prefix	sync	c4c58eb	46a75b2dddfd7939	Read the commands.rs diff: tabs and history now need a dense match, a typed open-tab address puts that tab first, and Delete this space was added; prefix-over-fuzzy order and the search row after strong matches are unchanged. The check passes.	holds
+2026-12-08T10:56:25Z	rank-prefix	run	8e82306	b5ee463654a3fb96	exit 0, 1.4 s	holds
+2026-12-08T10:56:26Z	rank-prefix	sync	8e82306	b5ee463654a3fb96	Read the commands.rs diff: a whole keyword now scores WORD+50 (a strong match, so search follows it, as the property says), Delete this space needs the whole word, extension rows get the subtitle Extension. Prefix-over-fuzzy is unchanged and the check passes.	holds
