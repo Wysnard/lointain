@@ -622,10 +622,22 @@ impl State {
         // to the theme like the bar does; it fades in at half the bar's spring.
         let edge = &self.theme.borders.bar;
         let line = if edge.color.is_empty() { &self.theme.colors.line } else { &edge.color };
-        let rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
+        let mut rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
+        // The popup page is light when pages are (see [pages] scheme): a faint light edge (Dusk's)
+        // would vanish against it and a white page under it, so a light popup gets a dark
+        // hairline unless the theme's edge is strong on its own (Ink's ink).
+        let popup_light = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
+            "dark" => false,
+            "theme" => !self.theme.dark(),
+            "system" => false,
+            _ => true,
+        };
+        if popup_light && rgba[3] < 0.5 {
+            rgba = [0.0, 0.0, 0.0, 0.18];
+        }
         engine::set_popover_look(engine::PopoverLook {
             radius: (self.theme.radius.bar as f64).min(16.0),
-            edge: edge.width as f64,
+            edge: (edge.width as f64).max(if popup_light { 1.0 } else { 0.0 }),
             edge_rgba: rgba,
             fade: (self.theme.motion.bar as f64 * 0.55).min(0.3),
         });
