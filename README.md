@@ -46,13 +46,13 @@ Other scripts:
 
 ## Make it yours
 
-Everything lives in `~/Library/Application Support/Lointain/`. Save a file and the browser picks it up at once, with no restart. If a file has a mistake, Lointain keeps the last good version and tells you what's wrong in the sidebar.
+Everything lives in `~/Library/Application Support/Lointain/`. Save a file and the browser picks it up at once, with no restart (the `extensions` list waits for the next launch). If a file has a mistake, Lointain keeps the last good version and tells you what's wrong in the sidebar.
 
 ```
 config.toml          settings (every key optional, commented)
 themes/my-theme.toml a theme of your own, starting from `extends = "dusk"`
 mods/*.luau          commands for the command bar
-README.md            this reference
+README.md            a short guide to these files (the full reference is this README)
 Profile/             Chromium's profile: cookies, extensions, cache
 ```
 
@@ -106,7 +106,7 @@ end)
 | `lointain.space()` | The current space's name |
 | `lointain.version` | `"0.1"` |
 
-`mods/examples.luau` holds four working examples.
+`mods/examples.luau` holds two working examples and two more, commented out, to copy from.
 
 ### Extensions
 
@@ -135,7 +135,7 @@ scripts/bundle.sh && scripts/check-live.sh
 
 - **macOS only.** Windows and Linux would need their own window glue in `crates/engine` (`mac.rs`).
 - **No DRM.** Netflix, Disney+ and other Widevine sites won't play. CEF ships without Widevine.
-- **H.264 and AAC video may not play.** Stock CEF builds leave out proprietary codecs, so some sites fall back or fail.
+- **H.264 and AAC video do not play.** Stock CEF builds leave out proprietary codecs (`MediaSource.isTypeSupported` is false for both; VP9 and AV1 play), so sites that only serve MP4 fail.
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
 - **Keychain and signing.** `scripts/bundle.sh` signs with your Apple Development certificate when you have one, so macOS sees the same app after every rebuild: answer "Always Allow" to the "Chromium Safe Storage" prompt once and cookies stay under your login keychain. Without a certificate the build is ad-hoc signed, which changes every rebuild, so `scripts/run.sh` uses Chromium's mock keychain instead (cookies encrypted with a fixed key) rather than leaving pages waiting on a prompt. `LOINTAIN_SIGN=<identity or ->` and `LOINTAIN_MOCK_KEYCHAIN=0|1` override either choice.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.

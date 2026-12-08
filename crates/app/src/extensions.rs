@@ -39,7 +39,12 @@ pub fn read(paths: &[std::path::PathBuf]) -> Vec<Extension> {
         .filter_map(|p| {
             let m: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p.join("manifest.json")).ok()?).ok()?;
             let s = |v: &serde_json::Value| v.as_str().map(str::to_string);
-            let name = s(&m["name"]).filter(|n| !n.starts_with("__MSG_")).unwrap_or_else(|| p.file_name().unwrap_or_default().to_string_lossy().into_owned());
+            let name = s(&m["name"])
+                .and_then(|n| match n.strip_prefix("__MSG_").and_then(|k| k.strip_suffix("__")) {
+                    Some(key) => localized(p, s(&m["default_locale"]).as_deref().unwrap_or("en"), key),
+                    None => Some(n),
+                })
+                .unwrap_or_else(|| p.file_name().unwrap_or_default().to_string_lossy().into_owned());
             let page = s(&m["action"]["default_popup"])
                 .or_else(|| s(&m["browser_action"]["default_popup"]))
                 .or_else(|| s(&m["options_ui"]["page"]))
@@ -47,6 +52,15 @@ pub fn read(paths: &[std::path::PathBuf]) -> Vec<Extension> {
             Some(Extension { id: unpacked_id(p), name, page })
         })
         .collect()
+}
+
+/// A `__MSG_key__` name from `_locales/<locale>/messages.json`, as Chromium resolves it
+/// (keys match without regard to case).
+fn localized(dir: &Path, locale: &str, key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("_locales").join(locale).join("messages.json")).ok()?;
+    let m: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let found = m.as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(key))?.1;
+    found["message"].as_str().map(str::to_string).filter(|n| !n.is_empty())
 }
 
 pub fn commands(s: &State) -> Vec<ModCommand> {
@@ -76,9 +90,10 @@ mod tests {
 
     #[test]
     fn the_id_follows_chromiums_rule_for_unpacked_extensions() {
-        // An id Chromium gave a real run for this path (review round 3, chrome-extension://…/popup.html).
-        let p = Path::new("/Users/vincentlay/.t3/worktrees/lointain/t3-af5763e4-c017546fd7f1d8d3/target/judge3-home/extensions/lointain-hello");
-        assert_eq!(unpacked_id(p), "dikfogncgjnkabgecclhdnlicgdmakig");
+        // From `printf %s <path> | shasum -a 256 | cut -c1-32 | tr 0-9a-f a-p`. That the rule matches
+        // Chromium's own is checked live: check-live.sh run 1e opens the popup at this id.
+        let p = Path::new("/Users/someone/Library/Application Support/Lointain/extensions/lointain-hello");
+        assert_eq!(unpacked_id(p), "gmdjjkkegdichdefldcloolnhbnmhini");
     }
 
     #[test]
@@ -88,5 +103,16 @@ mod tests {
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].name, "Lointain Hello");
         assert_eq!(e[0].page.as_deref(), Some("popup.html"));
+    }
+
+    #[test]
+    fn a_localized_name_is_read_from_its_messages() {
+        let dir = std::env::temp_dir().join(format!("lointain-ext-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("_locales/en")).unwrap();
+        std::fs::write(dir.join("manifest.json"), r#"{"name":"__MSG_extName__","default_locale":"en","action":{"default_popup":"p.html"}}"#).unwrap();
+        std::fs::write(dir.join("_locales/en/messages.json"), r#"{"extName":{"message":"uBlock Origin Lite"}}"#).unwrap();
+        assert_eq!(read(&[dir.clone()])[0].name, "uBlock Origin Lite");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
