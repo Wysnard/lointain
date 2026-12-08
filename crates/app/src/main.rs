@@ -1,57 +1,79 @@
-//! Spike: a Rune window with a sidebar and one Chromium page in the page slot.
-use rune::{App, AppSpec, Color, Cx, El, Tx, col, el, row, text};
+//! Lointain's entry point. Order matters: Chromium's helpers exit inside `engine::boot`/`start`,
+//! and the app class must exist before Rune touches `NSApp`.
 
-struct State {
-    slot: Option<[f32; 4]>,
-    started: bool,
-    title: String,
-}
-
-fn init() -> State {
-    State { slot: None, started: false, title: "Loading…".into() }
-}
-
-fn view(s: &State, _cx: &mut Cx<State>) -> El {
-    let bg = rune::color::hex("#1d1b22").unwrap();
-    let side = col().w(240.0).h_full().padding(16.0).gap(8.0).child(el().h(28.0)).child(text(&s.title).color(Color::WHITE));
-    let page = el()
-        .key("page-slot")
-        .grow(1.0)
-        .h_full()
-        .radius(10.0)
-        .fill(rune::color::hex("#2a2730").unwrap())
-        .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r));
-    row().w_full().h_full().fill(bg).padding(8.0).child(side).child(page)
-}
-
-fn poll(s: &mut State, _clock: f64, tx: &mut Tx) -> bool {
-    let mut changed = false;
-    for e in lointain_engine::take_events() {
-        if let lointain_engine::Event::Title(_, t) = e {
-            s.title = t;
-            changed = true;
-        }
-    }
-    if lointain_engine::ready() && !s.started && s.slot.is_some() {
-        lointain_engine::set_parent_from_key_window();
-        lointain_engine::create_tab(1, &std::env::var("LOINTAIN_URL").unwrap_or("https://example.com".into()));
-        s.started = true;
-    }
-    if let Some([x, y, w, h]) = s.slot {
-        lointain_engine::show(Some(1), [x as f64, y as f64, w as f64, h as f64]);
-    }
-    tx.wake_after(std::time::Duration::from_millis(100));
-    changed
-}
+use lointain::state::State;
+use lointain::{files, mods};
+use lointain_core::{Browser, session};
+use lointain_engine as engine;
+use rune::{App, Chrome};
 
 fn main() {
-    let _lib = lointain_engine::boot();
-    let data = std::env::var("HOME").map(std::path::PathBuf::from).unwrap_or_default().join("Library/Application Support/Lointain/Spike");
-    lointain_engine::start(lointain_engine::Options { data_dir: data, mute_audio: true, extensions: std::env::var("LOINTAIN_EXT").ok().map(|p| vec![p.into()]).unwrap_or_default() }).expect("cef");
-    lointain_engine::heartbeat();
-    let spec = AppSpec { poll: Some(poll), ..AppSpec::new("Lointain", (1280.0, 800.0), init, view) };
-    let app = App::new(spec);
+    // A headless run (`--snap`, `--tree`, `--scene`) draws the UI from demo data: no Chromium.
+    let tooling = std::env::args().any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--list-scenes" | "--scene" | "--script" | "--video"));
+    if tooling || rune::tooling::headless_run().is_some() {
+        App::new(lointain::spec()).run();
+        return;
+    }
+    let _lib = engine::boot();
+    let dir = files::config_dir();
+    files::ensure_defaults(&dir);
+    let loaded = files::load(&dir);
+
+    let mut extensions: Vec<std::path::PathBuf> =
+        loaded.config.extensions.iter().map(|p| files::resolve(&dir, p)).filter(|p| p.join("manifest.json").exists()).collect();
+    if let Ok(extra) = std::env::var("LOINTAIN_EXTENSIONS") {
+        extensions.extend(extra.split(':').filter(|p| !p.is_empty()).map(std::path::PathBuf::from));
+    }
+    let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute }) {
+        eprintln!("lointain: {e}");
+        std::process::exit(1);
+    }
+    engine::heartbeat();
+
+    let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
+    let restored = if loaded.config.restore_session && std::env::var("LOINTAIN_FRESH").is_err() {
+        files::read_session(&dir).and_then(|s| session::restore(&s))
+    } else {
+        None
+    };
+    let (browser, history) = restored.unwrap_or_else(|| {
+        let names = if loaded.config.spaces.is_empty() { vec!["Personal".to_string()] } else { loaded.config.spaces.clone() };
+        let mut b = Browser::new(&names[0]);
+        let first = b.active_space;
+        for n in &names[1..] {
+            b.new_space(n);
+        }
+        let _ = b.switch_space(first);
+        (b, vec![])
+    });
+    let mut problems = loaded.problems.clone();
+    problems.extend(mods.problems.clone());
+    let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods);
+    state.theme_names = files::theme_names(&dir);
+    state.saver = Some(files::Saver::new(&dir));
+    if let Some(p) = problems.first() {
+        state.notify(p.clone());
+    } else if state.b.tabs.is_empty() {
+        state.notify("Press ⌘T to go anywhere. ⌘L edits the address, ⌘S hides the sidebar.");
+    }
+    if let Ok(u) = std::env::var("LOINTAIN_OPEN") {
+        let s = state.b.active_space;
+        let _ = state.b.new_tab(s, &u);
+    }
+    engine::set_corner_radius(state.theme.radius.page as f64);
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(state));
+
+    let mut app = App::new(lointain::spec()).chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true });
+    let bar = app.shared_window(lointain::bar_window());
+    lointain::BAR_WINDOW.with(|b| *b.borrow_mut() = Some(bar));
     let h = app.handle();
-    lointain_engine::set_waker(move || h.wake());
+    engine::set_waker(move || h.wake());
+    let h = app.handle();
+    files::watch(dir, move || {
+        lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+        h.wake();
+    });
     app.run();
+    engine::shutdown();
 }

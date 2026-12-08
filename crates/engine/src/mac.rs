@@ -197,3 +197,28 @@ pub fn ptr(w: &NSWindow) -> *const NSWindow {
 
 #[allow(dead_code)]
 fn _unused(_: &AnyObject) {}
+
+/// The `NSWindow` with this window number, if it is ours.
+pub fn window_numbered(number: isize) -> Option<Retained<NSWindow>> {
+    let mtm = MainThreadMarker::new()?;
+    NSApp(mtm).windowWithWindowNumber(number)
+}
+
+/// Lays `overlay` over `parent`'s whole content area, above every page window, and gives it
+/// the keyboard. With `visible` false, detaches it again.
+pub fn overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
+    if let Some(p) = overlay.parentWindow() {
+        p.removeChildWindow(overlay);
+    }
+    if !visible {
+        overlay.orderOut(None);
+        return;
+    }
+    if let Some(content) = parent.contentView() {
+        let r = content.convertRect_toView(content.bounds(), None);
+        overlay.setFrame_display(parent.convertRectToScreen(r), false);
+    }
+    overlay.setAlphaValue(1.0);
+    unsafe { parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above) };
+    overlay.makeKeyAndOrderFront(None);
+}

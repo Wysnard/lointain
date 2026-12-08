@@ -1,0 +1,363 @@
+//! The browser window: the tinted frame, the sidebar, and the page card the Chromium window
+//! sits over.
+
+use lointain_core::url;
+use lointain_core::{SpaceId, TabId};
+use rune::{Color, Cursor, Cx, El, Spring, TextStyle, Transition, Tx, col, el, icon, row, spacer, text};
+
+use crate::icons;
+use crate::look::Look;
+use crate::state::{BarMode, State};
+
+pub const PAGE: &str = "page";
+
+pub fn look(s: &State) -> Look {
+    Look::new(&s.theme, s.b.current().hue)
+}
+
+pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
+    let l = look(s);
+    let g = s.theme.layout.gutter;
+    let mut root = row().w_full().h_full().fill(l.frame);
+    if s.sidebar {
+        root = root.child(sidebar(s, &l));
+    }
+    let top = if s.sidebar { g } else { 38.0 };
+    let mut page_area = col().grow(1.0).h_full().pt(top).pb(g).pr(g).pl(if s.sidebar { 0.0 } else { g });
+    if !s.sidebar {
+        // The traffic lights still need a home and something to drag.
+        root = root.child(el().absolute(0.0, 0.0).w_full().h(36.0).window_drag());
+    }
+    page_area = page_area.child(page_card(s, &l));
+    root.child(page_area)
+}
+
+fn page_card(s: &State, l: &Look) -> El {
+    let card = col()
+        .key(PAGE)
+        .grow(1.0)
+        .w_full()
+        .radius(s.theme.radius.page)
+        .fill(l.page)
+        .shadow(2.0, 14.0, Color::BLACK.alpha(if l.dark { 0.35 } else { 0.10 }))
+        .border(1.0, l.line)
+        .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r));
+    if s.b.current().active.is_some() {
+        return card;
+    }
+    // No page in this space: a quiet start screen that points at the command bar.
+    let hint = row()
+        .gap(10.0)
+        .center_y()
+        .px(16.0)
+        .h(44.0)
+        .radius(s.theme.radius.control + 4.0)
+        .fill(l.wash(0.06))
+        .hover_fill(l.wash(0.10))
+        .cursor(Cursor::Pointer)
+        .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::NewTab, tx))
+        .child(icon(&icons::SEARCH, 17.0).color(l.muted))
+        .child(text("Go anywhere").font(l.body()).color(l.muted))
+        .child(el().w(40.0))
+        .child(chord(l, "⌘T"));
+    let mut recent = row().gap(8.0).flex_wrap().justify_center().max_w(560.0);
+    let mut hist = s.history.clone();
+    hist.sort_by_key(|h| std::cmp::Reverse(h.last));
+    for h in hist.into_iter().take(6) {
+        let u = h.url.clone();
+        let label = if h.title.is_empty() { url::display(&h.url) } else { h.title.clone() };
+        recent = recent.child(
+            row()
+                .h(30.0)
+                .px(12.0)
+                .center_y()
+                .radius(15.0)
+                .border(1.0, l.line)
+                .hover_fill(l.wash(0.06))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut State| s.open_tab(&u))
+                .child(text(label).font(l.small()).color(l.muted).truncate().max_w(220.0)),
+        );
+    }
+    card.items_center()
+        .justify_center()
+        .gap(22.0)
+        .child(el().size(10.0, 10.0).radius(5.0).fill(l.space))
+        .child(text(s.b.current().name.clone()).font(TextStyle::new(34.0, 300.0).tracking(-0.6)).color(l.ink))
+        .child(hint)
+        .child(recent)
+}
+
+pub fn chord(l: &Look, keys: &str) -> El {
+    row()
+        .h(20.0)
+        .px(6.0)
+        .center_y()
+        .radius(5.0)
+        .border(1.0, l.line)
+        .child(text(keys.to_string()).font(TextStyle::new(11.0, 600.0)).color(l.muted))
+}
+
+fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    let b = row()
+        .size(30.0, 28.0)
+        .center()
+        .radius(7.0)
+        .role("button")
+        .label(label.to_string())
+        .child(icon(glyph, 17.0).color(if enabled { l.ink.alpha(0.82) } else { l.muted.alpha(0.45) }));
+    if enabled {
+        b.hover_fill(l.wash(0.08)).cursor(Cursor::Pointer).on_press_tx(f)
+    } else {
+        b
+    }
+}
+
+fn sidebar(s: &State, l: &Look) -> El {
+    let w = s.theme.layout.sidebar_width;
+    let active = s.b.current().active;
+    let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
+    let loading = s.b.active_tab().is_some_and(|t| t.loading);
+
+    let top = row()
+        .w_full()
+        .h(38.0)
+        .center_y()
+        .gap(2.0)
+        .window_drag()
+        .child(el().w(74.0))
+        .child(spacer())
+        .child(icon_button(l, &icons::SIDEBAR, "Hide sidebar", true, |s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx)))
+        .child(icon_button(l, &icons::BACK, "Back", nav.back, |s, tx| s.run(lointain_core::commands::Action::Back, tx)))
+        .child(icon_button(l, &icons::FORWARD, "Forward", nav.forward, |s, tx| s.run(lointain_core::commands::Action::Forward, tx)))
+        .child(icon_button(l, if loading { &icons::STOP } else { &icons::RELOAD }, "Reload", active.is_some(), move |s, tx| {
+            if let Some(t) = s.b.current().active {
+                if s.b.tab(t).is_some_and(|t| t.loading) {
+                    lointain_engine::stop(t.0)
+                } else {
+                    s.run(lointain_core::commands::Action::Reload, tx)
+                }
+            }
+        }));
+
+    let (addr, secure) = match s.b.active_tab() {
+        Some(t) => (url::host(&t.url).unwrap_or_else(|| url::display(&t.url)), t.url.starts_with("https://")),
+        None => ("Search or type a URL".to_string(), false),
+    };
+    let address = row()
+        .key("address")
+        .role("button")
+        .label("Address")
+        .w_full()
+        .h(36.0)
+        .px(11.0)
+        .gap(8.0)
+        .center_y()
+        .radius(s.theme.radius.control)
+        .fill(l.wash(0.065))
+        .hover_fill(l.wash(0.10))
+        .cursor(Cursor::Text)
+        .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
+        .child(icon(if secure { &icons::LOCK } else { &icons::SEARCH }, 14.0).color(l.muted))
+        .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
+
+    let sp = s.b.current();
+    let mut pins = row().w_full().gap(6.0).flex_wrap();
+    for &id in &sp.pinned {
+        pins = pins.child(pin_tile(s, l, id, active == Some(id)));
+    }
+
+    let new_tab = row()
+        .key("new-tab")
+        .w_full()
+        .h(s.theme.layout.row_height)
+        .px(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(s.theme.radius.control)
+        .hover_fill(l.wash(0.07))
+        .cursor(Cursor::Pointer)
+        .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::NewTab, tx))
+        .child(icon(&icons::PLUS, 16.0).color(l.muted))
+        .child(text("New tab").font(l.body()).color(l.muted).grow(1.0))
+        .child(chord(l, "⌘T"));
+
+    let mut list = col().w_full().gap(2.0);
+    for &id in &sp.tabs {
+        list = list.child(tab_row(s, l, id, active == Some(id)));
+    }
+
+    let mut c = col()
+        .key("sidebar")
+        .w(w)
+        .h_full()
+        .px(10.0)
+        .pb(10.0)
+        .gap(10.0)
+        .child(top)
+        .child(address)
+        .child(space_title(s, l));
+    if !sp.pinned.is_empty() {
+        c = c.child(pins);
+    }
+    c = c
+        .child(el().w_full().h(1.0).fill(l.line).mx(4.0))
+        .child(new_tab)
+        .child(col().w_full().grow(1.0).scroll(rune::ScrollSpec::default()).child(list));
+    if let Some((msg, _)) = &s.notice {
+        c = c.child(
+            row()
+                .key("notice")
+                .w_full()
+                .padding(10.0)
+                .radius(s.theme.radius.control)
+                .fill(l.surface)
+                .border(1.0, l.line)
+                .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
+                .child(text(msg.clone()).font(l.small()).color(l.ink).wrap()),
+        );
+    }
+    c.child(spaces_bar(s, l))
+}
+
+fn space_title(s: &State, l: &Look) -> El {
+    let sp = s.b.current();
+    let n = sp.pinned.len() + sp.tabs.len();
+    row()
+        .w_full()
+        .h(22.0)
+        .px(6.0)
+        .gap(8.0)
+        .center_y()
+        .child(el().size(8.0, 8.0).radius(4.0).fill(l.space))
+        .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)))
+        .child(spacer())
+        .child(text(if n == 1 { "1 tab".into() } else { format!("{n} tabs") }).font(l.small()).color(l.muted))
+}
+
+/// A favicon, or the host's first letter on the space colour when the page gave none.
+fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
+    if let Some(px) = s.favicons.get(&id) {
+        return el().size(size, size).radius(3.0).pixels(px);
+    }
+    let letter = s
+        .b
+        .tab(id)
+        .and_then(|t| url::host(&t.url))
+        .and_then(|h| h.chars().next())
+        .map(|c| c.to_ascii_uppercase().to_string())
+        .unwrap_or_else(|| "·".into());
+    let hue = s.b.tab(id).and_then(|t| s.b.space(t.space)).map(|sp| sp.hue).unwrap_or(0);
+    let c = l.space_color(hue);
+    row()
+        .size(size, size)
+        .center()
+        .radius(size * 0.28)
+        .fill(c.alpha(0.22))
+        .child(text(letter).font(TextStyle::new(size * 0.62, 700.0)).color(c))
+}
+
+fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
+    let Some(t) = s.b.tab(id) else { return el() };
+    let hovered = s.hovered == Some(id);
+    let mut r = row()
+        .key(format!("tab-{}", id.0))
+        .role("tab")
+        .label(t.label())
+        .w_full()
+        .h(s.theme.layout.row_height)
+        .pl(10.0)
+        .pr(4.0)
+        .gap(10.0)
+        .center_y()
+        .radius(s.theme.radius.control)
+        .cursor(Cursor::Pointer)
+        .on_hover_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
+            if inside {
+                s.hovered = Some(id)
+            } else if s.hovered == Some(id) {
+                s.hovered = None
+            }
+        })
+        .on_press(move |s: &mut State| s.select(id));
+    if active {
+        r = r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shadow(1.0, 4.0, Color::BLACK.alpha(if l.dark { 0.25 } else { 0.08 }));
+    } else {
+        r = r.hover_fill(l.wash(0.06));
+    }
+    let mut fav = favicon(s, l, id, 16.0);
+    if t.loading {
+        fav = fav.opacity(0.45);
+    }
+    r = r.child(fav).child(text(t.label()).font(if active { l.strong() } else { l.body() }).color(if active { l.ink } else { l.ink.alpha(0.78) }).truncate().grow(1.0));
+    if hovered || active {
+        r = r.child(
+            row()
+                .size(24.0, 24.0)
+                .center()
+                .radius(6.0)
+                .role("button")
+                .label("Close tab")
+                .hover_fill(l.wash(0.10))
+                .on_press(move |s: &mut State| s.close(id))
+                .child(icon(&icons::CLOSE, 14.0).color(l.muted)),
+        );
+    }
+    r
+}
+
+fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
+    let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
+    let mut tile = row()
+        .key(format!("pin-{}", id.0))
+        .role("tab")
+        .label(label)
+        .h(42.0)
+        .grow(1.0)
+        .min_w(48.0)
+        .center()
+        .radius(s.theme.radius.control + 1.0)
+        .fill(l.wash(0.06))
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut State| s.select(id))
+        .child(favicon(s, l, id, 20.0));
+    if active {
+        tile = tile.fill(l.space.alpha(0.22)).border(1.5, l.space.alpha(0.7));
+    } else {
+        tile = tile.hover_fill(l.wash(0.10));
+    }
+    tile
+}
+
+fn spaces_bar(s: &State, l: &Look) -> El {
+    let mut r = row().w_full().h(32.0).gap(6.0).px(4.0).center_y();
+    for sp in &s.b.spaces {
+        let id: SpaceId = sp.id;
+        let c = l.space_color(sp.hue);
+        let current = id == s.b.active_space;
+        let dot = row()
+            .key(format!("space-{}", id.0))
+            .role("button")
+            .label(format!("Space {}", sp.name))
+            .size(26.0, 26.0)
+            .center()
+            .radius(13.0)
+            .cursor(Cursor::Pointer)
+            .hover_fill(l.wash(0.08))
+            .on_press(move |s: &mut State| s.switch_space(id))
+            .child(if current {
+                el().size(12.0, 12.0).radius(6.0).fill(c).shadow(0.0, 8.0, c.alpha(0.7))
+            } else {
+                el().size(10.0, 10.0).radius(5.0).border(1.6, c.alpha(0.8))
+            });
+        r = r.child(dot);
+    }
+    r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
+        .child(spacer())
+        .child(icon_button(l, &icons::PALETTE, "Switch theme", true, |s, tx| s.run(lointain_core::commands::Action::NextTheme, tx)))
+}
+
+#[allow(dead_code)]
+fn _spring(s: &State) -> Spring {
+    Spring::new(s.theme.motion.sidebar, 0.0)
+}

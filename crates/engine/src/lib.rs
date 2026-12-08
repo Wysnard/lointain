@@ -28,8 +28,8 @@ pub enum Event {
     Title(TabKey, String),
     Loading { tab: TabKey, loading: bool, back: bool, forward: bool },
     Favicon(TabKey, String),
-    /// PNG bytes of a page's favicon, decoded by the app.
-    FaviconPng(TabKey, Vec<u8>),
+    /// A page's favicon as straight RGBA pixels: width, height, bytes.
+    FaviconRgba(TabKey, u32, u32, Vec<u8>),
     /// The page asked for a new tab or window (target=_blank, window.open, middle click).
     OpenTab { from: TabKey, url: String, foreground: bool },
     /// A browser shortcut pressed while the page had focus.
@@ -285,7 +285,12 @@ fn parent() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
     PARENT.with(|p| {
         let mut p = p.borrow_mut();
         if p.is_none() {
-            let ours: Vec<_> = TABS.with(|t| t.borrow().values().filter_map(|w| w.ns.as_ref().map(|n| mac::ptr(n))).collect());
+            let mut ours: Vec<_> = TABS.with(|t| t.borrow().values().filter_map(|w| w.ns.as_ref().map(|n| mac::ptr(n))).collect());
+            for n in NOT_PARENT.lock().unwrap().iter() {
+                if let Some(w) = mac::window_numbered(*n) {
+                    ours.push(mac::ptr(&w));
+                }
+            }
             *p = mac::main_window(&ours);
         }
         p.clone()
@@ -296,6 +301,18 @@ fn parent() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
 pub fn set_parent_from_key_window() {
     PARENT.with(|p| *p.borrow_mut() = None);
     let _ = parent();
+}
+
+/// Finds the parent window the first time only.
+pub fn set_parent_from_key_window_once() {
+    let _ = parent();
+}
+
+/// Window numbers that must never be taken for the browser window (the command bar's).
+static NOT_PARENT: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+
+pub fn exclude_from_parent(window_number: u32) {
+    NOT_PARENT.lock().unwrap().push(window_number as isize);
 }
 
 /// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
@@ -485,11 +502,13 @@ wrap_download_image_callback! {
             }
             let mut w = 0;
             let mut h = 0;
-            if let Some(png) = image.as_png(2.0, 1, Some(&mut w), Some(&mut h)) {
-                let n = png.size();
+            if let Some(px) = image.as_bitmap(2.0, ColorType::RGBA_8888, AlphaType::POSTMULTIPLIED, Some(&mut w), Some(&mut h)) {
+                let n = px.size();
                 let mut buf = vec![0u8; n];
-                png.data(Some(&mut buf), 0);
-                emit(Event::FaviconPng(self.key, buf));
+                px.data(Some(&mut buf), 0);
+                if w > 0 && h > 0 && buf.len() == (w * h * 4) as usize {
+                    emit(Event::FaviconRgba(self.key, w as u32, h as u32, buf));
+                }
             }
         }
     }
@@ -737,5 +756,15 @@ mod tests {
         assert_eq!(shortcut_for('T' as i32, 0), None);
         assert_eq!(shortcut_for(0x33, CMD), Some(Shortcut::Number(3)));
         assert_eq!(shortcut_for('A' as i32, CMD), None);
+    }
+}
+
+/// Shows (or hides) a UI window, by its window number, over the whole browser window and above
+/// every page: the command bar.
+pub fn overlay(window_number: u32, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::overlay(&p, &w, visible);
     }
 }

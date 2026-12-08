@@ -1,0 +1,186 @@
+//! Lointain: Rune draws the browser; Chromium draws the page.
+
+pub mod bar;
+pub mod files;
+pub mod icons;
+pub mod look;
+pub mod mods;
+pub mod overlay;
+pub mod state;
+pub mod view;
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use lointain_engine as engine;
+use rune::{AppSpec, Cx, El, KeyEvent, Tx};
+use state::State;
+
+pub const WINDOW: (f32, f32) = (1320.0, 860.0);
+
+thread_local! {
+    /// The state `init` hands to Rune: built in `main` before the window exists.
+    pub static INITIAL: RefCell<Option<State>> = const { RefCell::new(None) };
+    pub static BAR_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+}
+
+/// Set from the watcher thread when a config file changed.
+pub static FILES_CHANGED: AtomicBool = AtomicBool::new(false);
+
+fn init() -> State {
+    INITIAL.with(|i| i.borrow_mut().take()).unwrap_or_else(State::demo)
+}
+
+/// Named starting states for headless snapshots (`--scene NAME`).
+pub const SCENES: &[(&str, fn(&mut State))] = &[
+    ("demo", |_| {}),
+    ("bar", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("wik");
+    }),
+    ("bar-empty", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+    }),
+    ("start", |s| {
+        let id = s.b.active_space;
+        let _ = s.b.close_space(id);
+    }),
+    ("paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+    }),
+    ("paper-bar", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("dark");
+    }),
+    ("moss", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("moss").unwrap()).unwrap();
+        let w = s.b.spaces[1].id;
+        s.b.switch_space(w).unwrap();
+    }),
+    ("ember", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ember").unwrap()).unwrap();
+    }),
+    ("no-sidebar", |s| s.sidebar = false),
+];
+
+fn root(s: &State, cx: &mut Cx<State>) -> El {
+    let main = view::view(s, cx);
+    if s.bar_inline && s.bar.open {
+        // Headless snapshots draw the bar inside the main window (live, it has its own window).
+        return rune::el().w_full().h_full().child(main).child(bar::view(s, cx).absolute(0.0, 0.0));
+    }
+    main
+}
+
+pub fn spec() -> AppSpec<State> {
+    AppSpec { min_size: Some((720.0, 480.0)), scenes: SCENES, poll: Some(poll), on_key: Some(on_key), ..AppSpec::new("Lointain", WINDOW, init, root) }
+}
+
+/// Every frame: Chromium's news, file reloads, the page window's place, saving.
+pub fn poll(s: &mut State, _clock: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    if s.bar_window.is_none() {
+        s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
+        if let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number()) {
+            engine::exclude_from_parent(n);
+        }
+    }
+    for e in engine::take_events() {
+        changed |= s.on_engine(e, tx);
+    }
+    engine::flush_pending();
+    if FILES_CHANGED.swap(false, Ordering::SeqCst) || std::mem::take(&mut s.reload_files) {
+        s.reload();
+        changed = true;
+    }
+    if s.bar.open
+        && s.bar.first_frame_ms.is_none()
+        && let Some(t) = s.bar.opened_at
+    {
+        // The first frame after the key: what the person waits for.
+        s.bar.first_frame_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
+        changed = true;
+    }
+    if let Some((_, at)) = &s.notice {
+        if at.elapsed() > Duration::from_secs(5) {
+            s.notice = None;
+            changed = true;
+        } else {
+            tx.wake_after(Duration::from_millis(500));
+        }
+    }
+    place_page(s);
+    s.save_session();
+    if changed {
+        tx.animated();
+    }
+    changed
+}
+
+fn place_page(s: &mut State) {
+    if !s.engine_live {
+        return;
+    }
+    let Some([x, y, w, h]) = s.slot else { return };
+    // 1 pt inside the card's border, so the hairline stays visible around the page.
+    let rect = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
+    let target = (s.b.current().active.filter(|t| s.created.contains(t)), rect);
+    if s.shown != Some(target) {
+        engine::set_parent_from_key_window_once();
+        engine::show(target.0.map(|t| t.0), rect.map(|v| v as f64));
+        s.shown = Some(target);
+    }
+}
+
+/// Keys that reach the browser window itself (the page has its own handler in the engine).
+pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    use engine::Shortcut as K;
+    let m = ev.mods;
+    let k = if ev.is_command('t') && m.shift {
+        K::ReopenTab
+    } else if ev.is_command('t') || ev.is_command('k') {
+        K::CommandBar
+    } else if ev.is_command('l') {
+        K::EditUrl
+    } else if ev.is_command('w') {
+        K::CloseTab
+    } else if ev.is_command('r') {
+        K::Reload
+    } else if ev.is_command('s') {
+        K::ToggleSidebar
+    } else if ev.is_command('[') {
+        K::Back
+    } else if ev.is_command(']') {
+        K::Forward
+    } else if let Some(n) = (1..=9u8).find(|n| ev.is_command((b'0' + n) as char)) {
+        K::Number(n)
+    } else if m.cmd && m.alt && ev.key == rune::Key::Down {
+        K::NextTab
+    } else if m.cmd && m.alt && ev.key == rune::Key::Up {
+        K::PrevTab
+    } else if m.cmd && m.alt && ev.key == rune::Key::Right {
+        K::NextSpace
+    } else if m.cmd && m.alt && ev.key == rune::Key::Left {
+        K::PrevSpace
+    } else if ev.key == rune::Key::Escape && s.bar.open {
+        s.close_bar(tx);
+        return true;
+    } else {
+        return false;
+    };
+    s.shortcut(k, tx);
+    true
+}
+
+/// The command bar's window, sharing the browser's state.
+pub fn bar_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(overlay::KEY, "Lointain command bar", WINDOW, bar::view)
+        .configured_options(rune::WindowOptions::launcher_panel())
+        .on_key(bar::on_key)
+        .on_focus(bar::on_focus)
+}

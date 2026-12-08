@@ -20,3 +20,5 @@ tooling = ["rune/tooling"]
 lointain-core = { workspace = true }
 lointain-engine = { workspace = true }
 rune = { workspace = true }
+mlua = { version = "0.11", features = ["luau", "vendored"] }
+serde_json = "1"

@@ -1,0 +1,562 @@
+//! The app's state and every method that changes it. Views read `State`; handlers call these.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+use lointain_core::commands::{self, Action, HistoryEntry, Item, ModCommand, Sources, Target};
+use lointain_core::config::Config;
+use lointain_core::session;
+use lointain_core::theme::Theme;
+use lointain_core::url::{self, Typed};
+use lointain_core::{Browser, SpaceId, TabId};
+use lointain_engine as engine;
+use rune::{TextEdit, Tx};
+
+use crate::files;
+use crate::mods::{self, Mods};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarMode {
+    /// Cmd+T: what you pick opens in a new tab (or switches to an open one).
+    NewTab,
+    /// Cmd+L: what you pick replaces the current tab's page.
+    Edit,
+}
+
+pub struct Bar {
+    pub open: bool,
+    pub mode: BarMode,
+    pub query: TextEdit,
+    pub sel: usize,
+    /// When it opened (app clock, seconds), for the key-to-frame timing.
+    pub opened_at: Option<std::time::Instant>,
+    pub first_frame_ms: Option<f64>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Nav {
+    pub back: bool,
+    pub forward: bool,
+}
+
+pub struct State {
+    pub dir: PathBuf,
+    pub config: Config,
+    pub theme: Theme,
+    pub theme_names: Vec<String>,
+    pub b: Browser,
+    pub history: Vec<HistoryEntry>,
+    pub created: HashSet<TabId>,
+    pub nav: HashMap<TabId, Nav>,
+    pub favicons: HashMap<TabId, rune::Pixels>,
+    pub slot: Option<[f32; 4]>,
+    pub shown: Option<(Option<TabId>, [f32; 4])>,
+    pub bar: Bar,
+    pub hovered: Option<TabId>,
+    pub notice: Option<(String, std::time::Instant)>,
+    pub mods: Mods,
+    pub mod_commands: Vec<ModCommand>,
+    pub closed: Vec<(SpaceId, String)>,
+    pub sidebar: bool,
+    pub tick: u64,
+    pub saver: Option<files::Saver>,
+    pub dirty: bool,
+    pub reload_files: bool,
+    pub engine_live: bool,
+    pub bar_window: Option<rune::WindowHandle>,
+    pub renaming: Option<(SpaceId, TextEdit)>,
+    /// Headless snapshots draw the bar inside the main window.
+    pub bar_inline: bool,
+}
+
+impl State {
+    /// A state with no files and no engine: headless snapshots and tests.
+    pub fn demo() -> State {
+        let theme = Theme::default_dark();
+        let mut b = Browser::new("Personal");
+        let s = b.active_space;
+        let demo = [
+            ("https://en.wikipedia.org/wiki/Lointain", "Lointain — Wiktionary"),
+            ("https://news.ycombinator.com/", "Hacker News"),
+            ("https://github.com/anomalyco/rune", "anomalyco/rune: a GPU UI framework"),
+            ("https://www.figma.com/files", "Figma — Recent files"),
+            ("https://music.example.com/", "Night drive — playlist"),
+        ];
+        for (u, t) in demo {
+            let id = b.new_tab(s, u).unwrap();
+            let tab = b.tab_mut(id).unwrap();
+            tab.title = t.into();
+            tab.loading = false;
+        }
+        let first = b.current().tabs[0];
+        let second = b.current().tabs[1];
+        b.pin(first).unwrap();
+        b.pin(second).unwrap();
+        let sel = b.current().tabs[1];
+        b.select_tab(sel).unwrap();
+        let w = b.new_space("Work");
+        for (u, t) in [("https://linear.app/", "Linear — My issues"), ("https://docs.rs/", "Docs.rs")] {
+            let id = b.new_tab(w, u).unwrap();
+            b.tab_mut(id).unwrap().title = t.into();
+        }
+        b.new_space("Reading");
+        b.switch_space(s).unwrap();
+        let mut history = vec![];
+        for (i, (u, t)) in [("https://en.wikipedia.org/wiki/Arc_(web_browser)", "Arc (web browser) - Wikipedia"), ("https://www.rust-lang.org/", "Rust Programming Language")].iter().enumerate() {
+            session::visit(&mut history, u, t, i as u64, 1000);
+        }
+        State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default())
+    }
+
+    pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods) -> State {
+        let mod_commands = mods.commands();
+        State {
+            sidebar: config.sidebar.visible,
+            theme_names: lointain_core::theme::BUNDLED.iter().map(|(n, _)| n.to_string()).collect(),
+            dir,
+            config,
+            theme,
+            b,
+            history,
+            created: HashSet::new(),
+            nav: HashMap::new(),
+            favicons: HashMap::new(),
+            slot: None,
+            shown: None,
+            bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None },
+            hovered: None,
+            notice: None,
+            mods,
+            mod_commands,
+            closed: vec![],
+            tick: 0,
+            saver: None,
+            dirty: false,
+            reload_files: false,
+            engine_live: false,
+            bar_window: None,
+            renaming: None,
+            bar_inline: false,
+        }
+    }
+
+    pub fn notify(&mut self, text: impl Into<String>) {
+        self.notice = Some((text.into(), std::time::Instant::now()));
+    }
+
+    // ---- command bar ------------------------------------------------------------------------
+
+    pub fn results(&self) -> Vec<Item> {
+        let src = Sources {
+            browser: &self.b,
+            history: &self.history,
+            mods: &self.mod_commands,
+            search_template: &self.config.search.url,
+            search_name: &self.config.search.name,
+        };
+        let mut items = commands::rank(&self.bar.query.text, &src);
+        if self.bar.query.text.trim().is_empty() {
+            // Nothing typed: the tabs you were just on, then a few things to do.
+            for a in [Action::NextTheme, Action::NewSpace, Action::OpenConfig] {
+                items.push(Item { kind: commands::Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: 0, hits: vec![] });
+            }
+            items.truncate(9);
+        }
+        items
+    }
+
+    pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
+        let start = match mode {
+            BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
+            BarMode::NewTab => String::new(),
+        };
+        let mut q = TextEdit::new(&start);
+        q.set_selection(0, start.len());
+        self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None };
+        if let Some(w) = &self.bar_window {
+            crate::overlay::show(w, true);
+        }
+        tx.animated();
+    }
+
+    pub fn close_bar(&mut self, tx: &mut Tx) {
+        if !self.bar.open {
+            return;
+        }
+        self.bar.open = false;
+        if let Some(w) = &self.bar_window {
+            crate::overlay::show(w, false);
+        }
+        if let Some(t) = self.b.current().active {
+            engine::focus_page(t.0);
+        } else {
+            engine::focus_ui();
+        }
+        tx.animated();
+    }
+
+    pub fn choose(&mut self, item: Option<Item>, alt: bool, tx: &mut Tx) {
+        let mode = self.bar.mode;
+        self.close_bar(tx);
+        let Some(item) = item else { return };
+        match item.target {
+            Target::Tab(id) => self.select(id),
+            Target::Open(u) | Target::Search(u) => {
+                if mode == BarMode::Edit && !alt {
+                    self.navigate_active(&u)
+                } else {
+                    self.open_tab(&u)
+                }
+            }
+            Target::Action(a) => self.run(a, tx),
+            Target::Mod(id) => self.run_mod(&id, tx),
+            Target::Space(id) => {
+                let _ = self.b.switch_space(id);
+                self.dirty = true;
+            }
+        }
+    }
+
+    // ---- tabs -------------------------------------------------------------------------------
+
+    pub fn open_tab(&mut self, url: &str) {
+        let space = self.b.active_space;
+        if let Ok(id) = self.b.new_tab(space, url) {
+            session::visit(&mut self.history, url, "", self.tick, 5000);
+            self.ensure_engine_tab(id);
+            engine::focus_page(id.0);
+            self.dirty = true;
+        }
+    }
+
+    pub fn navigate_active(&mut self, url: &str) {
+        match self.b.current().active {
+            Some(id) => {
+                self.ensure_engine_tab(id);
+                engine::navigate(id.0, url);
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.url = url.into();
+                    t.loading = true;
+                }
+                engine::focus_page(id.0);
+                self.dirty = true;
+            }
+            None => self.open_tab(url),
+        }
+    }
+
+    pub fn select(&mut self, id: TabId) {
+        if self.b.select_tab(id).is_ok() {
+            self.ensure_engine_tab(id);
+            engine::focus_page(id.0);
+            self.dirty = true;
+        }
+    }
+
+    pub fn close(&mut self, id: TabId) {
+        if let Some(t) = self.b.tab(id) {
+            self.closed.push((t.space, t.url.clone()));
+        }
+        if self.b.close_tab(id).is_ok() {
+            engine::close_tab(id.0);
+            self.created.remove(&id);
+            self.favicons.remove(&id);
+            self.nav.remove(&id);
+            if let Some(next) = self.b.current().active {
+                self.ensure_engine_tab(next);
+            }
+            self.dirty = true;
+        }
+    }
+
+    pub fn reopen(&mut self) {
+        if let Some((space, url)) = self.closed.pop() {
+            let _ = self.b.switch_space(space);
+            self.open_tab(&url);
+        }
+    }
+
+    /// Creates the Chromium window for a tab the first time it is shown: restored sessions
+    /// load lazily, like a browser that saves memory.
+    pub fn ensure_engine_tab(&mut self, id: TabId) {
+        if !self.engine_live || self.created.contains(&id) {
+            return;
+        }
+        if let Some(t) = self.b.tab(id) {
+            engine::create_tab(id.0, &t.url);
+            self.created.insert(id);
+        }
+    }
+
+    pub fn cycle_tab(&mut self, dir: isize) {
+        let order: Vec<TabId> = self.b.current().ordered().collect();
+        if order.is_empty() {
+            return;
+        }
+        let i = self.b.current().active.and_then(|a| order.iter().position(|t| *t == a)).unwrap_or(0) as isize;
+        let next = order[(i + dir).rem_euclid(order.len() as isize) as usize];
+        self.select(next);
+    }
+
+    pub fn nth_tab(&mut self, n: u8) {
+        let order: Vec<TabId> = self.b.current().ordered().collect();
+        let pick = if n == 9 { order.last() } else { order.get(n as usize - 1) };
+        if let Some(&id) = pick {
+            self.select(id);
+        }
+    }
+
+    pub fn switch_space(&mut self, id: SpaceId) {
+        if self.b.switch_space(id).is_ok() {
+            if let Some(t) = self.b.current().active {
+                self.ensure_engine_tab(t);
+            }
+            self.dirty = true;
+        }
+    }
+
+    pub fn cycle_space(&mut self, dir: isize) {
+        self.b.cycle_space(dir);
+        let id = self.b.active_space;
+        self.switch_space(id);
+    }
+
+    // ---- actions ----------------------------------------------------------------------------
+
+    pub fn run(&mut self, a: Action, tx: &mut Tx) {
+        let active = self.b.current().active;
+        match a {
+            Action::NewSpace => {
+                let n = self.b.spaces.len() + 1;
+                self.b.new_space(&format!("Space {n}"));
+                self.dirty = true;
+            }
+            Action::NextSpace => self.cycle_space(1),
+            Action::PrevSpace => self.cycle_space(-1),
+            Action::ToggleSidebar => self.sidebar = !self.sidebar,
+            Action::ReloadTheme => {
+                self.reload_files = true;
+            }
+            Action::NextTheme => self.next_theme(),
+            Action::CloseTab => {
+                if let Some(t) = active {
+                    self.close(t);
+                }
+            }
+            Action::PinTab => {
+                if let Some(t) = active {
+                    if self.b.pin(t).is_err() {
+                        let _ = self.b.unpin(t);
+                    }
+                    self.dirty = true;
+                }
+            }
+            Action::Reload => active.into_iter().for_each(|t| engine::reload(t.0)),
+            Action::Back => active.into_iter().for_each(|t| engine::back(t.0)),
+            Action::Forward => active.into_iter().for_each(|t| engine::forward(t.0)),
+            Action::CopyUrl => {
+                if let Some(t) = self.b.active_tab() {
+                    let u = t.url.clone();
+                    tx.copy(u);
+                    self.notify("Copied the page address");
+                }
+            }
+            Action::OpenConfig => {
+                let _ = std::process::Command::new("open").arg(&self.dir).spawn();
+                self.notify("Opened the config folder. Edits apply as you save.");
+            }
+            Action::LoadExtension => {
+                self.open_tab("chrome://extensions");
+                self.notify("Turn on Developer mode, then Load unpacked");
+            }
+            Action::Extensions => self.open_tab("chrome://extensions"),
+        }
+        tx.animated();
+    }
+
+    pub fn run_mod(&mut self, id: &str, tx: &mut Tx) {
+        let snapshot = mods::Snapshot {
+            tabs: self
+                .b
+                .current()
+                .ordered()
+                .filter_map(|t| self.b.tab(t))
+                .map(|t| (t.label(), t.url.clone(), Some(t.id) == self.b.current().active))
+                .collect(),
+            space: self.b.current().name.clone(),
+        };
+        match self.mods.run(id, snapshot) {
+            Ok(effects) => {
+                for e in effects {
+                    match e {
+                        mods::Effect::Open(u) => {
+                            let u = match url::interpret(&u) {
+                                Some(Typed::Url(u)) => u,
+                                _ => u,
+                            };
+                            self.open_tab(&u)
+                        }
+                        mods::Effect::Search(q) => {
+                            let u = url::search_url(&self.config.search.url, &q);
+                            self.open_tab(&u)
+                        }
+                        mods::Effect::Run(a) => match Action::from_id(&a) {
+                            Some(a) => self.run(a, tx),
+                            None => self.notify(format!("A mod asked for \"{a}\", which is not a command")),
+                        },
+                        mods::Effect::Notify(t) => self.notify(t),
+                    }
+                }
+            }
+            Err(e) => self.notify(e),
+        }
+    }
+
+    pub fn next_theme(&mut self) {
+        let cycle = if self.config.theme_cycle.is_empty() { self.theme_names.clone() } else { self.config.theme_cycle.clone() };
+        let cur = cycle.iter().position(|n| n.eq_ignore_ascii_case(&self.config.theme) || n.eq_ignore_ascii_case(&self.theme.name)).unwrap_or(0);
+        let next = cycle[(cur + 1) % cycle.len()].clone();
+        match files::load_theme(&self.dir, &next) {
+            Ok(t) => {
+                self.theme = t;
+                self.config.theme = next;
+                self.apply_theme();
+                self.notify(format!("Theme: {}", self.theme.name));
+            }
+            Err(e) => self.notify(e),
+        }
+    }
+
+    pub fn apply_theme(&mut self) {
+        engine::set_corner_radius(self.theme.radius.page as f64);
+        self.shown = None;
+    }
+
+    /// Re-reads config, theme and mods after a file changed.
+    pub fn reload(&mut self) {
+        let loaded = files::load(&self.dir);
+        let theme_changed = loaded.theme != self.theme;
+        let mut problems = loaded.problems;
+        if problems.is_empty() || theme_changed {
+            self.theme = loaded.theme;
+        }
+        self.config = loaded.config;
+        self.sidebar = self.config.sidebar.visible || self.sidebar;
+        self.theme_names = files::theme_names(&self.dir);
+        if self.config.mods.enabled {
+            self.mods = Mods::load(&self.dir.join("mods"));
+            problems.extend(self.mods.problems.clone());
+        } else {
+            self.mods = Mods::default();
+        }
+        self.mod_commands = self.mods.commands();
+        self.apply_theme();
+        match problems.first() {
+            Some(p) => self.notify(p.clone()),
+            None if theme_changed => self.notify(format!("Theme reloaded: {}", self.theme.name)),
+            None => {}
+        }
+    }
+
+    // ---- engine events ----------------------------------------------------------------------
+
+    pub fn on_engine(&mut self, e: engine::Event, tx: &mut Tx) -> bool {
+        use engine::Event as E;
+        match e {
+            E::Ready => {
+                self.engine_live = true;
+                if let Some(t) = self.b.current().active {
+                    self.ensure_engine_tab(t);
+                }
+            }
+            E::Url(k, u) => {
+                let id = TabId(k);
+                if let Some(t) = self.b.tab_mut(id)
+                    && t.url != u
+                {
+                    t.url = u.clone();
+                    self.tick += 1;
+                    session::visit(&mut self.history, &u, "", self.tick, 5000);
+                    self.dirty = true;
+                }
+            }
+            E::Title(k, title) => {
+                let id = TabId(k);
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.title = title.clone();
+                    let u = t.url.clone();
+                    session::retitle(&mut self.history, &u, &title);
+                    self.dirty = true;
+                }
+            }
+            E::Loading { tab, loading, back, forward } => {
+                let id = TabId(tab);
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.loading = loading;
+                }
+                self.nav.insert(id, Nav { back, forward });
+            }
+            E::Favicon(k, u) => engine::fetch_favicon(k, &u),
+            E::FaviconRgba(k, w, h, rgba) => {
+                self.favicons.insert(TabId(k), rune::Pixels::from_rgba(w, h, rgba));
+            }
+            E::OpenTab { from, url, foreground } => {
+                let space = self.b.tab(TabId(from)).map(|t| t.space).unwrap_or(self.b.active_space);
+                let before = self.b.current().active;
+                if let Ok(id) = self.b.new_tab(space, &url) {
+                    self.ensure_engine_tab(id);
+                    if !foreground && let Some(b) = before {
+                        let _ = self.b.select_tab(b);
+                    }
+                    self.dirty = true;
+                }
+            }
+            E::Shortcut(s) => self.shortcut(s, tx),
+            E::PageFocused(_) => {
+                if self.bar.open {
+                    self.close_bar(tx);
+                }
+            }
+            E::Closed(_) => {}
+        }
+        true
+    }
+
+    pub fn shortcut(&mut self, s: engine::Shortcut, tx: &mut Tx) {
+        use engine::Shortcut as K;
+        match s {
+            K::CommandBar => {
+                if self.bar.open {
+                    self.close_bar(tx)
+                } else {
+                    self.open_bar(BarMode::NewTab, tx)
+                }
+            }
+            K::EditUrl => self.open_bar(BarMode::Edit, tx),
+            K::CloseTab => self.run(Action::CloseTab, tx),
+            K::Reload => self.run(Action::Reload, tx),
+            K::Back => self.run(Action::Back, tx),
+            K::Forward => self.run(Action::Forward, tx),
+            K::ToggleSidebar => self.run(Action::ToggleSidebar, tx),
+            K::NextTab => self.cycle_tab(1),
+            K::PrevTab => self.cycle_tab(-1),
+            K::NextSpace => self.cycle_space(1),
+            K::PrevSpace => self.cycle_space(-1),
+            K::Number(n) => self.nth_tab(n),
+            K::Find => {}
+            K::ReopenTab => self.reopen(),
+            K::CopyUrl => self.run(Action::CopyUrl, tx),
+        }
+        tx.animated();
+    }
+
+    pub fn save_session(&mut self) {
+        if !self.dirty {
+            return;
+        }
+        self.dirty = false;
+        if let Some(s) = &self.saver {
+            s.save(session::save(&self.b, &self.history));
+        }
+    }
+}

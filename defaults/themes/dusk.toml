@@ -7,7 +7,7 @@ spaces = ["#F2A65A", "#8FC9A3", "#A89BF5", "#F28B82", "#6CC7CF", "#E9C46A"]
 
 [colors]
 frame = "#17151C"
-tint = 0.16
+tint = 0.10
 surface = "#262330"
 ink = "#F1EEF6"
 muted = "#9A94A8"

@@ -1,0 +1,203 @@
+//! The command bar (Cmd+T, Cmd+L): its own transparent window over the page, so the panel's
+//! system material blurs the live page behind it.
+
+use lointain_core::commands::{Item, Kind, Target};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Spring, TextStyle, Transition, Tx, col, el, icon, row, spacer, text, text_input};
+
+use crate::icons;
+use crate::state::{BarMode, State};
+use crate::view::look;
+
+pub const INPUT: &str = "bar-input";
+const ROW: f32 = 46.0;
+
+pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
+    let l = look(s);
+    let root = col().w_full().h_full().key("bar-root");
+    if !s.bar.open {
+        return root;
+    }
+    let items = s.results();
+    let sel = s.bar.sel.min(items.len().saturating_sub(1));
+
+    let field = text_input(&s.bar.query, TextStyle::new(19.0, 450.0).tracking(-0.2))
+        .key(INPUT)
+        .label("Search or enter address")
+        .placeholder(if s.bar.mode == BarMode::Edit { "Enter an address" } else { "Search, open a tab, or run a command" }, l.muted)
+        .color(l.ink)
+        .grow(1.0)
+        .h(58.0)
+        .align_y(rune::Align::Center)
+        .autofocus()
+        .on_edit(|s: &mut State| &mut s.bar.query)
+        .on_input_change(|s: &mut State, tx| {
+            s.bar.sel = 0;
+            tx.instant();
+        })
+        .on_input_key(field_key);
+
+    let mode = match s.bar.mode {
+        BarMode::NewTab => "New tab",
+        BarMode::Edit => "This tab",
+    };
+    let head = row()
+        .w_full()
+        .px(18.0)
+        .gap(12.0)
+        .center_y()
+        .child(icon(&icons::SEARCH, 20.0).color(l.space))
+        .child(field)
+        .child(row().h(22.0).px(8.0).center_y().radius(6.0).fill(l.space.alpha(0.18)).child(text(mode).font(TextStyle::new(11.0, 650.0)).color(l.space)));
+
+    let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
+    for (i, item) in items.iter().enumerate() {
+        list = list.child(result_row(s, &l, item, i, i == sel));
+    }
+    if items.is_empty() {
+        list = list.child(row().h(ROW).px(14.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
+    }
+
+    let timing = s.bar.first_frame_ms.map(|ms| format!("opened in {ms:.0} ms")).unwrap_or_default();
+    let foot = row()
+        .w_full()
+        .h(32.0)
+        .px(16.0)
+        .gap(14.0)
+        .center_y()
+        .fill(l.ink.alpha(0.035))
+        .child(hint(&l, "↑↓", "move"))
+        .child(hint(&l, "↵", "open"))
+        .child(hint(&l, "⌘↵", "new tab"))
+        .child(hint(&l, "esc", "close"))
+        .child(spacer())
+        .child(text(timing).font(TextStyle::new(11.0, 500.0)).color(l.muted.alpha(0.8)));
+
+    let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
+    let mut panel = col()
+        .key("bar")
+        .role("dialog")
+        .label("Command bar")
+        .w(s.theme.layout.bar_width)
+        .radius(s.theme.radius.bar)
+        .fill(glass)
+        .border(1.0, if l.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.08) })
+        .shadow(24.0, 60.0, Color::BLACK.alpha(if l.dark { 0.55 } else { 0.22 }))
+        .clip_rounded(s.theme.radius.bar)
+        .on_press(|_s: &mut State| {})
+        .child(head)
+        .child(el().w_full().h(1.0).fill(l.line))
+        .child(list)
+        .child(foot);
+    if s.theme.effects.bar_blur {
+        panel = panel.system_material(rune::SystemMaterial::Popover);
+    }
+    let d = s.theme.motion.bar;
+    if d > 0.0 {
+        let enter = Transition::offset(0.0, -14.0).combined(Transition::scale(0.97)).combined(Transition::opacity());
+        panel = panel.transition(Transition::asymmetric(enter, Transition::opacity())).transition_motion(Spring::new(d, 0.12), Spring::new(d * 0.5, 0.0));
+    }
+
+    root.fill(l.scrim)
+        .on_press_tx(|s: &mut State, tx| s.close_bar(tx))
+        .items_center()
+        .pt(s.slot.map(|r| r[1] + (r[3] * 0.16).clamp(40.0, 150.0)).unwrap_or(120.0))
+        .child(panel)
+}
+
+fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {
+    row()
+        .gap(6.0)
+        .center_y()
+        .child(text(keys.to_string()).font(TextStyle::new(11.0, 700.0)).color(l.ink.alpha(0.7)))
+        .child(text(what.to_string()).font(TextStyle::new(11.0, 500.0)).color(l.muted))
+}
+
+fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected: bool) -> El {
+    let fav = match &item.target {
+        Target::Tab(id) if s.favicons.contains_key(id) => el().size(18.0, 18.0).radius(4.0).pixels(&s.favicons[id]),
+        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.space } else { l.muted }),
+    };
+    let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.space.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
+    let action = match item.kind {
+        Kind::Tab => "Switch to tab",
+        Kind::Open => "Open",
+        Kind::Search => "Search",
+        Kind::History => "Open",
+        Kind::Command => "Run",
+        Kind::Space => "Go to space",
+    };
+    let it = item.clone();
+    let mut r = row()
+        .key(format!("result-{i}"))
+        .role("option")
+        .label(item.title.clone())
+        .w_full()
+        .h(ROW)
+        .px(10.0)
+        .gap(12.0)
+        .center_y()
+        .radius((s.theme.radius.bar - 6.0).max(4.0))
+        .cursor(Cursor::Pointer)
+        .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
+            if inside && s.bar.sel != i {
+                s.bar.sel = i;
+                tx.instant();
+            }
+        })
+        .on_press_tx(move |s: &mut State, tx| s.choose(Some(it.clone()), false, tx))
+        .child(tile)
+        .child(
+            col()
+                .grow(1.0)
+                .gap(1.0)
+                .child(text(item.title.clone()).font(TextStyle::new(14.0, if selected { 600.0 } else { 500.0 })).color(l.ink).truncate())
+                .child(text(item.subtitle.clone()).font(TextStyle::new(11.5, 450.0)).color(l.muted).truncate()),
+        );
+    if selected {
+        r = r
+            .fill(l.ink.alpha(if l.dark { 0.09 } else { 0.06 }))
+            .child(text(action).font(TextStyle::new(11.5, 600.0)).color(l.muted))
+            .child(icon(&icons::RETURN, 14.0).color(l.muted));
+    }
+    r
+}
+
+/// Keys while the field has focus: arrows move, Return opens, Escape closes.
+fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let n = s.results().len();
+    match ev.key {
+        Key::Down => s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + 1) % n },
+        Key::Up => s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + n - 1) % n },
+        Key::Enter => {
+            let items = s.results();
+            let pick = items.get(s.bar.sel.min(n.saturating_sub(1))).cloned();
+            s.choose(pick, ev.mods.cmd, tx);
+            return true;
+        }
+        Key::Escape => {
+            s.close_bar(tx);
+            return true;
+        }
+        _ => {
+            if ev.is_command('t') || ev.is_command('k') {
+                s.close_bar(tx);
+                return true;
+            }
+            return false;
+        }
+    }
+    tx.instant();
+    true
+}
+
+/// Keys that reach the bar window outside the field.
+pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    field_key(s, ev, tx)
+}
+
+/// The bar window lost focus (a click went elsewhere): close it.
+pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
+    if !focused && s.bar.open {
+        s.close_bar(tx);
+    }
+}
