@@ -15,6 +15,9 @@ use rune::{TextEdit, Tx};
 use crate::files;
 use crate::mods::{self, Mods};
 
+/// The bar's "Keyboard shortcuts" command (opens keys.toml).
+const KEYS_COMMAND: &str = "lointain:keys";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarMode {
     /// Cmd+T: what you pick opens in a new tab (or switches to an open one).
@@ -107,6 +110,18 @@ pub struct State {
     pub renaming: Option<(SpaceId, TextEdit)>,
     /// Headless snapshots draw the bar inside the main window.
     pub bar_inline: bool,
+    /// keys.toml, laid over the defaults (the last good version when the file has a mistake).
+    pub keymap: lointain_core::keys::Keymap,
+    /// The extension whose popup is open over the page, by id.
+    pub popover: Option<String>,
+    /// Downloads this session, newest last, until dismissed.
+    pub downloads: Vec<crate::downloads::Item>,
+    /// Extension icons, by extension id.
+    pub extension_icons: HashMap<String, rune::Pixels>,
+    /// The window's place from the last run, until it has been put back.
+    pub saved_window: Option<lointain_core::window::Saved>,
+    /// The window's frame as last seen, when it last moved, and whether that place is saved.
+    pub window_seen: Option<([f64; 4], std::time::Instant, bool)>,
 }
 
 impl State {
@@ -194,6 +209,12 @@ impl State {
             extensions: vec![],
             renaming: None,
             bar_inline: false,
+            keymap: Default::default(),
+            popover: None,
+            downloads: vec![],
+            extension_icons: HashMap::new(),
+            saved_window: None,
+            window_seen: None,
         }
     }
 
@@ -233,6 +254,7 @@ impl State {
         let mut mods = self.mod_commands.clone();
         mods.extend(crate::themes::commands(self));
         mods.extend(crate::extensions::commands(self));
+        mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
         let src = Sources {
             browser: &self.b,
             history: &self.history,
@@ -241,6 +263,17 @@ impl State {
             search_name: &self.config.search.name,
         };
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // A command's key, as keys.toml has it now, beside its name.
+        for it in &mut items {
+            let id = match &it.target {
+                Target::Action(a) => Some(a.id()),
+                Target::Mod(m) if m == KEYS_COMMAND => Some("keys.open"),
+                _ => None,
+            };
+            if let Some(k) = id.map(|id| self.keymap.hint(id)).filter(|k| !k.is_empty()) {
+                it.subtitle = format!("{}  ·  {k}", it.subtitle);
+            }
+        }
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: the tabs you were just on, then a few things to do.
             for a in [Action::NextTheme, Action::NewSpace, Action::OpenConfig] {
@@ -256,6 +289,7 @@ impl State {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
             BarMode::NewTab | BarMode::Find => String::new(),
         };
+        engine::close_popover();
         let mut q = TextEdit::new(&start);
         q.set_selection(0, start.len());
         self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None, blurred: None };
@@ -295,6 +329,7 @@ impl State {
                 }
             }
             Target::Action(a) => self.run(a, tx),
+            Target::Mod(id) if id == KEYS_COMMAND => self.open_keys(),
             Target::Mod(id) => {
                 if !crate::themes::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)
@@ -583,6 +618,32 @@ impl State {
 
     pub fn apply_theme(&mut self) {
         engine::set_corner_radius(self.theme.radius.page as f64);
+        // The extension popup panel takes the command bar's corners and edge, so it belongs
+        // to the theme like the bar does; it fades in at half the bar's spring.
+        let edge = &self.theme.borders.bar;
+        let line = if edge.color.is_empty() { &self.theme.colors.line } else { &edge.color };
+        let mut rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
+        // The popup page is light when pages are (see [pages] scheme): a faint light edge (Dusk's)
+        // would vanish against it and a white page under it, so a light popup gets a dark
+        // hairline unless the theme's edge is strong on its own (Ink's ink).
+        let popup_light = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
+            "dark" => false,
+            "theme" => !self.theme.dark(),
+            "system" => false,
+            _ => true,
+        };
+        if popup_light && rgba[3] < 0.5 {
+            rgba = [0.0, 0.0, 0.0, 0.18];
+        }
+        engine::set_popover_look(engine::PopoverLook {
+            radius: (self.theme.radius.bar as f64).min(16.0),
+            edge: (edge.width as f64).max(if popup_light { 1.0 } else { 0.0 }),
+            edge_rgba: rgba,
+            fade: (self.theme.motion.bar as f64 * 0.55).min(0.3),
+        });
+        if self.config.pages.scheme.eq_ignore_ascii_case("theme") {
+            self.apply_scheme();
+        }
         self.shown = None;
     }
 
@@ -619,6 +680,11 @@ impl State {
             self.mods = Mods::default();
         }
         self.mod_commands = self.mods.commands();
+        match files::load_keys(&self.dir) {
+            Ok(k) => self.set_keymap(k),
+            Err(e) => problems.push(e),
+        }
+        self.apply_config();
         self.apply_theme();
         eprintln!("lointain: files reloaded: theme {:?} accent {} frame {}", self.theme.name, self.theme.colors.accent, self.theme.colors.frame);
         if !problems.is_empty() {
@@ -640,6 +706,7 @@ impl State {
                 // Chromium's start-up may install its own link handler: take it back.
                 engine::listen_for_urls();
                 self.engine_live = true;
+                self.apply_scheme();
                 if let Some(t) = self.b.current().active {
                     self.ensure_engine_tab(t);
                 }
@@ -720,7 +787,9 @@ impl State {
                     self.dirty = true;
                 }
             }
-            E::Shortcut(s) => self.shortcut(s, tx),
+            E::Shortcut(s) => self.shortcut(&s, tx),
+            E::PopoverClosed => self.popover = None,
+            E::Download(d) => crate::downloads::on_event(self, d),
             E::Found { tab, count, active, .. } => crate::find::on_found(self, tab, count, active),
             E::PageFocused(k) => {
                 // The bar covers the page, so a page taking focus while it is open is Chromium
@@ -764,34 +833,71 @@ impl State {
         true
     }
 
-    pub fn shortcut(&mut self, s: engine::Shortcut, tx: &mut Tx) {
-        use engine::Shortcut as K;
-        match s {
-            K::CommandBar => {
+    /// Runs a key's command by its keys.toml id (`bar.open`, `tab.3`, or any bar action id).
+    pub fn shortcut(&mut self, id: &str, tx: &mut Tx) {
+        match id {
+            "bar.open" => {
                 if self.bar.open {
                     self.close_bar(tx)
                 } else {
                     self.open_bar(BarMode::NewTab, tx)
                 }
             }
-            K::EditUrl => self.open_bar(BarMode::Edit, tx),
-            K::CloseTab => self.run(Action::CloseTab, tx),
-            K::Reload => self.run(Action::Reload, tx),
-            K::Back => self.run(Action::Back, tx),
-            K::Forward => self.run(Action::Forward, tx),
-            K::ToggleSidebar => self.run(Action::ToggleSidebar, tx),
-            K::NextTab => self.cycle_tab(1),
-            K::PrevTab => self.cycle_tab(-1),
-            K::NextSpace => self.cycle_space(1),
-            K::PrevSpace => self.cycle_space(-1),
-            K::Number(n) => self.nth_tab(n),
-            K::Find => crate::find::open(self, tx),
-            K::ReopenTab => self.reopen(),
-            K::CopyUrl => self.run(Action::CopyUrl, tx),
-            K::MoveTabUp => self.run(Action::MoveTabUp, tx),
-            K::MoveTabDown => self.run(Action::MoveTabDown, tx),
+            "bar.edit" => self.open_bar(BarMode::Edit, tx),
+            "find.open" => crate::find::open(self, tx),
+            "tab.reopen" => self.reopen(),
+            "tab.next" => self.cycle_tab(1),
+            "tab.prev" => self.cycle_tab(-1),
+            "extension.popup" => {
+                if let Some(e) = self.extensions.iter().find(|e| e.page.is_some()).map(|e| e.id.clone()) {
+                    crate::extensions::toggle_popup(self, &e);
+                }
+            }
+            "keys.open" => self.open_keys(),
+            n if n.starts_with("tab.") && n[4..].parse::<u8>().is_ok_and(|n| (1..=9).contains(&n)) => self.nth_tab(n[4..].parse().unwrap()),
+            other => match Action::from_id(other) {
+                Some(a) => self.run(a, tx),
+                None => eprintln!("lointain: no command {other:?} for a key"),
+            },
         }
         tx.animated();
+    }
+
+    /// Hands the engine the settings it keeps itself: the download folder, the popup's corner.
+    pub fn apply_config(&self) {
+        engine::set_download_dir(files::resolve(&self.dir, &self.config.downloads.folder));
+        engine::set_popover_left(self.config.sidebar.popup.eq_ignore_ascii_case("left"));
+        self.apply_scheme();
+    }
+
+    /// Light or dark mode for pages and popups, from `[pages] scheme`.
+    pub fn apply_scheme(&self) {
+        if !self.engine_live && !engine::ready() {
+            return;
+        }
+        engine::set_color_scheme(match self.config.pages.scheme.to_ascii_lowercase().as_str() {
+            "light" => Some(false),
+            "dark" => Some(true),
+            "theme" => Some(self.theme.dark()),
+            _ => None,
+        });
+    }
+
+    /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.
+    pub fn set_keymap(&mut self, k: lointain_core::keys::Keymap) {
+        engine::set_page_keys(k.page_table());
+        if k.chords("bar.open").is_empty() && !self.keymap.chords("bar.open").is_empty() {
+            self.notify("keys.toml leaves the command bar with no key. The New tab row still opens it.");
+        }
+        self.keymap = k;
+    }
+
+    /// Opens keys.toml in the default editor.
+    pub fn open_keys(&mut self) {
+        let f = self.dir.join("keys.toml");
+        files::ensure_keys_file(&self.dir);
+        let _ = std::process::Command::new("open").arg("-t").arg(&f).spawn();
+        self.notify("Opened keys.toml. Save it and the new keys work at once.");
     }
 
     pub fn save_session(&mut self) {

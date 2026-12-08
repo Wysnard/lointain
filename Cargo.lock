@@ -2153,6 +2153,7 @@ dependencies = [
  "lointain-core",
  "lointain-engine",
  "mlua",
+ "png 0.18.1",
  "rune",
  "serde_json",
  "sha2",

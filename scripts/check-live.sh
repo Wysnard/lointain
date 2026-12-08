@@ -11,6 +11,10 @@
 #   8. a broken theme file keeps the last good theme
 #   9. the page window lands exactly on the card, with the sidebar shown and collapsed
 #  10. find in page counts matches, steps to the next, reports none, and clears on close
+#  11. an extension's popup opens over the page, knows its tab, follows the page, closes
+#  12. keys.toml rebinds live: a real ⌘S reaches the page once freed, and a typo keeps the last good keys
+#  13. a download shows in the sidebar and lands whole, with no Chromium bubble
+#  14. the window's place comes back after a relaunch, and onto a screen that exists
 # Usage: scripts/bundle.sh && scripts/check-live.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -44,10 +48,74 @@ n=$(grep -c 'active title=' "$log"); last=$(grep 'active title=' "$log" | tail -
 case "$last" in *'Arc_(web_browser)'*) ok "navigate then back";; *) bad "navigate then back: $last";; esac
 quit
 
-echo "run 1e: an extension's popup opens from the bar"
-LOINTAIN_EXTENSIONS="$ext" launch 11 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:title-from=document.body.innerText,9:dump" "$wiki"
+echo "run 1e: an extension's popup opens over the page and knows the page"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 20 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:popup-place,8.3:title-from=document.documentElement.dataset.lointainPopupSaw,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place,12.5:popup,14:click-page,15:popup-place" "https://www.gnu.org/"
 expect "the bar offers the extension" 'Command — Open Lointain Hello'
-expect "its popup page opens in a tab" 'PAGE:Lointain Hello is running.'
+expect "its popup opens over the page, not as a tab" 'lointain: popup of Lointain Hello over tab'
+expect "the popup asks for its tab and gets the page" 'popover] title SAW:www.gnu.org shim=true'
+expect "the page hears from its popup" 'active title="PAGE:www.gnu.org"'
+if grep -q 'tabs=2' "$log"; then bad "the popup became a tab"; else ok "no extra tab for the popup"; fi
+# Pinned to the page card's top-right corner, 10 pt in, and it follows the page when the sidebar hides.
+place=$(grep -o 'popup-place Some(([0-9]*, \[[0-9.]*, [0-9.]*, [0-9.]*, [0-9.]*\])) page Some(\[[0-9., ]*\])' "$log")
+if printf '%s\n' "$place" | python3 -c '
+import re, sys
+n = 0
+for line in sys.stdin:
+    v = [float(x) for x in re.findall(r"-?[0-9]+\.[0-9]+", line)]
+    if len(v) == 8:
+        px, py, pw, _, x, y, w, _ = v
+        n += px + pw == x + w - 10 and py == y + 10
+sys.exit(0 if n >= 2 else 1)'; then ok "the popup sits at the page's top-right corner and follows it"; else bad "popup place: $place"; fi
+expect "clicking the extension again closes it" 'popup-place None'
+expect "a click on the page closes it" '[popover] click in window'
+n=$(grep -c 'popup-place None' "$log"); if [ "$n" -ge 2 ]; then ok "closed after the click"; else bad "still open after a click on the page"; fi
+quit
+
+echo "run 1i: keys.toml rebinds live: a real ⌘S into the page, before and after freeing it, and a typo keeps the last good keys"
+rm -rf "$home"
+b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
+listen=$(b64 "(function(){window.__k=[];document.addEventListener('keydown',function(e){__k.push((e.metaKey?'cmd+':'')+e.key)},true);return 'listening'})()")
+heard=$(b64 "'KEYS['+window.__k.join(' ')+']'")
+LOINTAIN_EXTENSIONS="" launch 9 "1:front,5:title-from=eval(atob('$listen')),6:press=cmd+s,6.5:title-from=eval(atob('$heard')),7:dump,12:press=cmd+s,12.5:title-from=eval(atob('$heard')),13:key=cmd+t,13.5:dump,16:key=cmd+s,16.5:dump" "https://www.gnu.org/"
+printf 'sidebar.toggle = ""\n' > "$home/keys.toml"; sleep 5
+printf '"sidebar.toggle" = "cmd+s+"\n' > "$home/keys.toml"; sleep 4
+first=$(grep 'sidebar=.* keys:' "$log" | head -1); firstt=$(grep 'active title=' "$log" | head -1)
+case "$first $firstt" in *'sidebar=false'*'KEYS[]'*) ok "by default a real ⌘S hides the sidebar and the page never sees it";; *) bad "default ⌘S: $first $firstt";; esac
+expect "after freeing it, the page's own listener gets ⌘S" 'active title="PAGE:KEYS[cmd+s]"'
+expect "⌘T still opens the bar" 'key cmd+t -> bar.open'
+expect "a keys.toml typo is shown" 'problem shown: keys.toml: sidebar.toggle'
+last=$(grep 'keys: bar=' "$log" | tail -1)
+case "$last" in *'sidebar=""'*) ok "the last good keys stay after a typo";; *) bad "keys after a typo: $last";; esac
+quit
+
+echo "run 1j: a download shows in the sidebar, lands in the folder, and Chromium's bubble stays shut"
+port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+python3 -I "$PWD/scripts/download-server.py" "$port" >/dev/null 2>&1 &
+srv=$!; disown $srv
+dl="$PWD/target/check-downloads"; rm -rf "$dl"; mkdir -p "$dl"
+LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 12 "4:go=http://127.0.0.1:$port/file.zip,5.5:downloads,10:downloads,10.5:windows=dl" "http://127.0.0.1:$port/"
+kill $srv 2>/dev/null
+expect "the download starts in the sidebar" 'download "Quarterly report.zip"'
+if grep -q 'download "Quarterly report.zip".* Going' "$log"; then ok "progress shows while it runs"; else bad "no running state seen"; fi
+expect "it finishes" '6000000/6000000 Done'
+if [ "$(stat -f %z "$dl/Quarterly report.zip" 2>/dev/null)" = 6000000 ]; then ok "the file is in the folder, whole"; else bad "file: $(ls -la "$dl")"; fi
+if grep '^\[win dl\]' "$log" | grep 'Download' | grep 'vis=true' | grep -qv 'alpha=0.00'; then bad "Chromium's download bubble is showing"; else ok "no Chromium download bubble"; fi
+quit
+
+echo "run 1k: the window comes back where it was, and onto a screen that exists"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 8 "3:frame=140;120;1100;720,6:frame"
+expect "the place is saved" 'window place saved [140.0, 120.0, 1100.0, 720.0]'
+quit
+LOINTAIN_EXTENSIONS="" launch 6 "4:frame"
+expect "relaunch puts it back" 'window placed [140.0, 120.0, 1100.0, 720.0]'
+quit
+echo '{"x":-6000,"y":200,"width":1400,"height":900}' > "$home/window.json"
+LOINTAIN_EXTENSIONS="" launch 6 "4:frame"
+f=$(grep -o 'window placed \[[-0-9.]*, [-0-9.]*, [0-9.]*, [0-9.]*\]' "$log" | head -1)
+s=$(grep -o 'screens \[\[[-0-9.]*, [-0-9.]*, [0-9.]*, [0-9.]*\]' "$log" | head -1)
+if [ -n "$f" ] && echo "$f $s" | awk -F'[][, ]+' '{ x=$3; y=$4; w=$5; h=$6; sx=$8; sy=$9; sw=$10; sh=$11; exit !(x>=sx && y>=sy && x+w<=sx+sw && y+h<=sy+sh) }'; then ok "a place on a missing display comes back on screen: $f"; else bad "off-screen place: $f within $s"; fi
 quit
 
 echo "run 1f: a sign-in popup is its own window and can report back to the page"

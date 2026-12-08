@@ -37,3 +37,18 @@ bar_blur = true
 [font]
 family = ""
 size = 13.0
+
+# Edges. width in points (0 = none); color "" uses [colors] line.
+[borders]
+page = { width = 1.0, color = "" }
+bar = { width = 1.0, color = "#FFFFFF1A" }
+notice = { width = 1.0, color = "" }
+active_tab = { width = 0.0, color = "" }
+
+# Drop shadows: y is how far down it falls, blur how soft it is (0 = a hard edge, as Ink uses).
+# A clear colour, or y and blur both 0, draws none.
+[shadows]
+page = { y = 2.0, blur = 14.0, color = "#00000059" }
+bar = { y = 24.0, blur = 60.0, color = "#0000008C" }
+active_tab = { y = 1.0, blur = 4.0, color = "#00000040" }
+notice = { y = 0.0, blur = 0.0, color = "#00000000" }

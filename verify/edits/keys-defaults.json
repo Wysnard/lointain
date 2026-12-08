@@ -1,0 +1,56 @@
+[
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "(\"tab.close\", \"Close tab\", &[\"cmd+w\"]),",
+  "replace": "(\"tab.close\", \"Close tab\", &[\"cmd+shift+w\"]),",
+  "why": "a default chord drifts from the old table"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "                '[' => 0xDB,",
+  "replace": "                '[' => 0xDD,",
+  "why": "⌘[ sent as ⌘] on the page side"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "(self.shift as u32) * 2 + (self.ctrl as u32) * 4",
+  "replace": "(self.shift as u32) * 4 + (self.ctrl as u32) * 4",
+  "why": "shift read as ctrl"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "Some(Chord { cmd: flags & 128 != 0,",
+  "replace": "Some(Chord { cmd: flags & 64 != 0,",
+  "why": "page events lose the cmd bit"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "            Key::Tab => 0x09,",
+  "replace": "            Key::Tab => 0x0D,",
+  "why": "ctrl+tab becomes ctrl+enter"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "        if !c.cmd && !c.ctrl && !c.alt && !bare_ok {",
+  "replace": "        if false && !bare_ok {",
+  "why": "a bare letter can be bound and eats typing"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "                Some((_, other)) if table.contains_key(other) && table.contains_key(&id) && *other != id => {",
+  "replace": "                Some((_, other)) if false && *other != id => {",
+  "why": "one chord given to two commands is accepted"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "            map.binds.retain(|(_, b)| b != id);",
+  "replace": "",
+  "why": "an unbound command keeps its default key"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "        out.reverse();\n        Ok(Keymap { binds: out })",
+  "replace": "        Ok(Keymap { binds: out })",
+  "why": "file order lost"
+ }
+]

@@ -1,11 +1,11 @@
 # Lointain settings. Save this file and the browser picks it up at once, no restart.
 # Every key is optional: delete one to get its default back.
 
-# A bundled theme (dusk, paper, moss, ember) or the name of a file in themes/.
+# A bundled theme (dusk, paper, moss, ember, ink) or the name of a file in themes/.
 theme = "dusk"
 
 # The themes "Switch theme" (in the command bar) steps through.
-theme_cycle = ["dusk", "paper", "moss", "ember"]
+theme_cycle = ["dusk", "paper", "moss", "ember", "ink"]
 
 # Unpacked Chrome extensions to load at startup (folders with a manifest.json).
 # ~ is your home folder; relative paths are under this config folder.
@@ -24,6 +24,23 @@ url = "https://duckduckgo.com/?q={}"
 
 [sidebar]
 visible = true
+# The row of extension buttons under the address.
+extensions = true
+# Where an extension's popup opens over the page: "right" (top-right corner) or "left".
+popup = "right"
+
+[pages]
+# Light or dark mode for pages and extension popups: "light", "system" (the Mac's), "dark",
+# or "theme" (follow the Lointain theme). Light is the default because in dark mode Chromium
+# (as embedded here) shows a page that sets no colours of its own as black text on dark grey;
+# "system" gives sites their own dark mode on a dark Mac, with that flaw.
+scheme = "light"
+
+[downloads]
+# Downloads go straight here, no dialog. ~ is your home folder.
+folder = "~/Downloads"
+# Show downloads as cards at the bottom of the sidebar.
+sidebar = true
 
 [mods]
 # Luau scripts in mods/ that add commands to the command bar.

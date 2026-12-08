@@ -1,6 +1,7 @@
 //! Lointain: Rune draws the browser; Chromium draws the page.
 
 pub mod bar;
+pub mod downloads;
 pub mod extensions;
 pub mod files;
 pub mod find;
@@ -79,15 +80,74 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.find.found = Some(find::Found { count: 12, active: 3 });
         s.bar_inline = true;
     }),
+    ("extensions", |s| {
+        demo_extensions(s);
+        s.popover = s.extensions.first().map(|e| e.id.clone());
+    }),
+    ("downloads", |s| {
+        demo_extensions(s);
+        demo_downloads(s);
+    }),
+    ("downloads-paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        demo_extensions(s);
+        demo_downloads(s);
+    }),
+    ("ink", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ink").unwrap()).unwrap();
+        demo_extensions(s);
+        demo_downloads(s);
+    }),
+    ("ink-bar", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ink").unwrap()).unwrap();
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("wik");
+    }),
+    ("bar-keys", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("tab");
+    }),
+    ("small-downloads", |s| {
+        demo_extensions(s);
+        demo_downloads(s);
+        s.notify("Theme: Dusk");
+    }),
+    ("keys-typo", |s| {
+        let e = lointain_core::keys::Keymap::parse("sidebar.toggle = \"cmd+s+\"\n", &[]).unwrap_err();
+        s.warn(e);
+    }),
     ("sidebar-sliding", |s| {
         s.sidebar = false;
         s.sidebar_shown = 0.45;
     }),
     ("no-sidebar", |s| {
+        demo_extensions(s);
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     }),
 ];
+
+/// The test extension (with its real icon) and one with no icon, for headless scenes.
+fn demo_extensions(s: &mut State) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../defaults/extensions/lointain-hello");
+    let mut list = extensions::read(&[dir]);
+    list.push(extensions::Extension { id: "reader".into(), name: "Reader".into(), page: Some("popup.html".into()), popup: true, icon: None });
+    s.extension_icons = extensions::load_icons(&list);
+    s.extensions = list;
+}
+
+fn demo_downloads(s: &mut State) {
+    use lointain_engine::DownloadState as D;
+    let at = std::time::Instant::now();
+    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at, url: format!("https://example.com/{name}") };
+    s.downloads = vec![
+        item(1, "old-invoice.pdf", 0, 0, 0, D::Failed),
+        item(2, "Quarterly report.zip", 6_000_000, 6_000_000, 0, D::Done),
+        item(3, "Lointain-0.2.dmg", 48_200_000, 131_000_000, 9_400_000, D::Going),
+    ];
+}
 
 fn root(s: &State, cx: &mut Cx<State>) -> El {
     let main = view::view(s, cx);
@@ -155,12 +215,72 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_after(Duration::from_millis(500));
         }
     }
+    keep_window_place(s, tx);
     place_page(s);
     s.save_session();
     if changed {
         tx.animated();
     }
     changed
+}
+
+/// The window's frame as last seen, written once more as the process exits.
+pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::new(None);
+
+/// Saves the window's place as the app quits, however it quits (⌘Q, the bar's Quit, the Dock, a
+/// script): Rune's quit hook runs before the process ends, so a window moved in its last half
+/// second keeps its place too.
+pub fn on_quit(s: &mut State, _tx: &mut Tx) {
+    let frame = engine::window_frame().or(*LAST_FRAME.lock().unwrap());
+    if let (Some(f), true) = (frame, s.saver.is_some())
+        && let Ok(json) = serde_json::to_vec(&lointain_core::window::Saved::from_rect(f))
+    {
+        let _ = std::fs::write(s.dir.join("window.json"), json);
+        eprintln!("lointain: window place saved at quit {:?}", f.map(f64::round));
+    }
+}
+
+/// Puts the window back where it was last run (made to fit today's screens), then keeps its
+/// place in `window.json` once it has been still for half a second.
+fn keep_window_place(s: &mut State, tx: &mut Tx) {
+    let Some(now) = engine::window_frame() else { return };
+    if let Some(saved) = s.saved_window.take() {
+        let min = spec().min_size.map(|(w, h)| (w as f64, h as f64)).unwrap_or((720.0, 480.0));
+        match lointain_core::window::fit(saved.rect(), &engine::screen_areas(), min) {
+            Some(r) => {
+                eprintln!("lointain: window placed {:?} (saved {:?})", r.map(f64::round), saved.rect().map(f64::round));
+                engine::set_window_frame(r);
+                s.shown = None;
+                s.window_seen = Some((r, std::time::Instant::now(), true));
+            }
+            None => eprintln!("lointain: saved window place {:?} not usable", saved.rect()),
+        }
+        return;
+    }
+    const STILL: Duration = Duration::from_millis(500);
+    match &mut s.window_seen {
+        Some((f, at, saved)) if *f == now => {
+            if !*saved && at.elapsed() >= STILL {
+                *saved = true;
+                *LAST_FRAME.lock().unwrap() = Some(now);
+                if s.saver.is_some() {
+                    files::save_window(&s.dir, lointain_core::window::Saved::from_rect(now));
+                    eprintln!("lointain: window place saved {:?}", now.map(f64::round));
+                }
+            } else if !*saved {
+                tx.wake_after(STILL - at.elapsed());
+            }
+        }
+        _ => {
+            // The first sighting is the restored or default place: nothing new to save yet.
+            let first = s.window_seen.is_none();
+            s.window_seen = Some((now, std::time::Instant::now(), first));
+            *LAST_FRAME.lock().unwrap() = Some(now);
+            if !first {
+                tx.wake_after(STILL);
+            }
+        }
+    }
 }
 
 /// If no page has loaded several seconds after the first one started, Chromium is most likely
@@ -202,7 +322,12 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
 /// `[place] mismatch` when it does not.
 fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     let g = s.theme.layout.gutter;
-    let (win_w, win_h) = (laid[0] + laid[2] + g, laid[1] + laid[3] + g);
+    // The window's real size when known: right after a resize (the restored place, say) the
+    // laid-out slot is a frame old, and Rune draws no frame at all while the screen is locked.
+    let (win_w, win_h) = match engine::window_frame() {
+        Some([_, _, w, h]) => (w as f32, h as f32),
+        None => (laid[0] + laid[2] + g, laid[1] + laid[3] + g),
+    };
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
     let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
@@ -222,8 +347,10 @@ fn place_page(s: &mut State) {
     {
         eprintln!("[place] mismatch card={:?} laid={laid:?}", [x, y, w, h]);
     }
-    // 1 pt inside the card's border, so the hairline stays visible around the page.
-    let rect = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
+    // Inside the card's border (1 pt for the usual hairline, more for a thicker theme edge),
+    // so the edge stays visible around the page.
+    let i = s.theme.borders.page.width.max(1.0);
+    let rect = [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
     let target = (s.b.current().active.filter(|t| s.created.contains(t)), rect);
     if s.shown != Some(target) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
@@ -235,49 +362,48 @@ fn place_page(s: &mut State) {
     }
 }
 
+/// The keys.toml chord for a key pressed in a Lointain window.
+pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
+    use lointain_core::keys::{Chord, Key as K, unshift};
+    let key = match &ev.key {
+        // The US shifted pairs only apply with shift held: on another layout ⌘& (the 1 key on
+        // AZERTY) is not ⌘7, and matches nothing, as before keys.toml.
+        rune::Key::Command(c) => K::Char(if ev.mods.shift { unshift(*c) } else { c.to_ascii_lowercase() }),
+        rune::Key::Text(t) if t == " " => K::Space,
+        rune::Key::Text(t) if t.chars().count() == 1 => {
+            let c = t.chars().next()?;
+            K::Char(if ev.mods.shift { unshift(c) } else { c.to_ascii_lowercase() })
+        }
+        rune::Key::Up => K::Up,
+        rune::Key::Down => K::Down,
+        rune::Key::Left => K::Left,
+        rune::Key::Right => K::Right,
+        rune::Key::Tab => K::Tab,
+        rune::Key::Enter => K::Enter,
+        rune::Key::Escape => K::Escape,
+        rune::Key::Backspace => K::Backspace,
+        rune::Key::Delete => K::Delete,
+        rune::Key::Home => K::Home,
+        rune::Key::End => K::End,
+        rune::Key::PageUp => K::PageUp,
+        rune::Key::PageDown => K::PageDown,
+        rune::Key::Function(n) if (1..=20).contains(n) => K::F(*n),
+        _ => return None,
+    };
+    let m = ev.mods;
+    let c = Chord { cmd: m.cmd, ctrl: m.ctrl, alt: m.alt, shift: m.shift, key };
+    // Letters and digits only count as shortcuts with a modifier (typing in a field is not one).
+    (c.cmd || c.ctrl || c.alt || matches!(key, K::F(_))).then_some(c)
+}
+
 /// Keys that reach the browser window itself (the page has its own handler in the engine).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    use engine::Shortcut as K;
-    let m = ev.mods;
-    let k = if ev.is_command('t') && m.shift {
-        K::ReopenTab
-    } else if ev.is_command('t') || ev.is_command('k') {
-        K::CommandBar
-    } else if ev.is_command('f') {
-        K::Find
-    } else if ev.is_command('l') {
-        K::EditUrl
-    } else if ev.is_command('w') {
-        K::CloseTab
-    } else if ev.is_command('r') {
-        K::Reload
-    } else if ev.is_command('s') {
-        K::ToggleSidebar
-    } else if ev.is_command('[') {
-        K::Back
-    } else if ev.is_command(']') {
-        K::Forward
-    } else if let Some(n) = (1..=9u8).find(|n| ev.is_command((b'0' + n) as char)) {
-        K::Number(n)
-    } else if m.cmd && m.alt && m.shift && ev.key == rune::Key::Down {
-        K::MoveTabDown
-    } else if m.cmd && m.alt && m.shift && ev.key == rune::Key::Up {
-        K::MoveTabUp
-    } else if m.cmd && m.alt && ev.key == rune::Key::Down {
-        K::NextTab
-    } else if m.cmd && m.alt && ev.key == rune::Key::Up {
-        K::PrevTab
-    } else if m.cmd && m.alt && ev.key == rune::Key::Right {
-        K::NextSpace
-    } else if m.cmd && m.alt && ev.key == rune::Key::Left {
-        K::PrevSpace
-    } else if ev.key == rune::Key::Escape && s.bar.open {
+    if ev.key == rune::Key::Escape && s.bar.open {
         s.close_bar(tx);
         return true;
-    } else {
-        return false;
-    };
-    s.shortcut(k, tx);
+    }
+    let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };
+    s.shortcut(&id, tx);
     true
 }
 

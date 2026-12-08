@@ -2,9 +2,10 @@
 //! system material blurs the live page behind it.
 
 use lointain_core::commands::{Item, Kind, Target};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Spring, Transition, Tx, col, el, icon, row, text, text_input};
+use rune::{Cursor, Cx, El, Key, KeyEvent, Spring, Transition, Tx, col, el, icon, row, text, text_input};
 
 use crate::icons;
+use crate::look::Edges;
 use crate::state::{BarMode, State};
 use crate::view::look;
 
@@ -74,24 +75,33 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(hint(&l, "esc", "close"));
 
     let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
+    // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
+    // instead of the material's neutral grey. It is clipped to the bar's corners; the shell
+    // around it carries the shadow and the edge, which a clip would cut off and the filled
+    // content would cover.
+    let r = s.theme.radius.bar;
+    let mut glass_layer = col()
+        .w_full()
+        .radius(r)
+        .clip_rounded(r)
+        .child(col().w_full().fill(glass).child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot));
+    if s.theme.effects.bar_blur {
+        glass_layer = glass_layer.system_material(rune::SystemMaterial::Popover);
+    }
     let mut panel = col()
         .key("bar")
         .role("dialog")
         .label("Command bar")
         .w(s.theme.layout.bar_width)
-        .radius(s.theme.radius.bar)
-        .border(1.0, if l.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.08) })
-        .shadow(24.0, 60.0, Color::BLACK.alpha(if l.dark { 0.55 } else { 0.22 }))
-        .clip_rounded(s.theme.radius.bar)
+        .radius(r)
+        .shade(l.shadow_bar)
         .on_press(|_s: &mut State| {})
         // A modal, so its `autofocus` field takes the keys as the bar opens: type right away.
         // Clicking outside or Escape closes it.
         .modal_tx(true, |s: &mut State, tx| s.close_bar(tx))
-        // The theme's tint on its own layer over the system blur, so the bar takes the theme's
-        // colour instead of the material's neutral grey.
-        .child(col().w_full().fill(glass).child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot));
-    if s.theme.effects.bar_blur {
-        panel = panel.system_material(rune::SystemMaterial::Popover);
+        .child(glass_layer);
+    if l.border_bar.0 > 0.0 {
+        panel = panel.outline(l.border_bar.0, 0.0, l.border_bar.1);
     }
     let d = s.theme.motion.bar;
     if d > 0.0 {
@@ -122,6 +132,7 @@ fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {
 fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected: bool) -> El {
     let fav = match &item.target {
         Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
+        Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
     };
     let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
@@ -156,6 +167,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         .child(
             col()
                 .grow(1.0)
+                .min_w(0.0)
                 .gap(1.0)
                 .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(l.ink).truncate())
                 .child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate()),
@@ -188,7 +200,8 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         _ => {
-            if ev.is_command('t') || ev.is_command('k') {
+            // The bar's own key (⌘T, or whatever keys.toml gives it) closes it again.
+            if crate::chord_of(ev).is_some_and(|c| s.keymap.lookup(&c) == Some("bar.open")) {
                 s.close_bar(tx);
                 return true;
             }

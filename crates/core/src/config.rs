@@ -23,6 +23,37 @@ pub struct Config {
     /// Restore tabs and spaces from the last session.
     pub restore_session: bool,
     pub mods: Mods,
+    pub downloads: Downloads,
+    pub pages: Pages,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Pages {
+    /// Light or dark mode for pages and extension popups: "system" (the Mac's), "light", "dark",
+    /// or "theme" (the Lointain theme's appearance).
+    pub scheme: String,
+}
+
+impl Default for Pages {
+    fn default() -> Self {
+        Pages { scheme: "light".into() }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Downloads {
+    /// Where downloads go. `~` is your home folder.
+    pub folder: String,
+    /// Show downloads as cards in the sidebar (else only chrome://downloads lists them).
+    pub sidebar: bool,
+}
+
+impl Default for Downloads {
+    fn default() -> Self {
+        Downloads { folder: "~/Downloads".into(), sidebar: true }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -38,6 +69,11 @@ pub struct Search {
 pub struct Sidebar {
     pub side: String,
     pub visible: bool,
+    /// The row of extension buttons under the address.
+    pub extensions: bool,
+    /// Where an extension's popup opens over the page: "right" (the page's top-right corner,
+    /// as Chrome's toolbar puts it) or "left" (its top-left, beside the sidebar's buttons).
+    pub popup: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -50,7 +86,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             theme: "dusk".into(),
-            theme_cycle: vec!["dusk".into(), "paper".into(), "moss".into(), "ember".into()],
+            theme_cycle: vec!["dusk".into(), "paper".into(), "moss".into(), "ember".into(), "ink".into()],
             search: Search::default(),
             home: String::new(),
             extensions: vec![],
@@ -58,6 +94,8 @@ impl Default for Config {
             spaces: vec!["Personal".into(), "Work".into()],
             restore_session: true,
             mods: Mods { enabled: true },
+            downloads: Downloads::default(),
+            pages: Pages::default(),
         }
     }
 }
@@ -68,7 +106,7 @@ impl Default for Search {
 }
 impl Default for Sidebar {
     fn default() -> Self {
-        Sidebar { side: "left".into(), visible: true }
+        Sidebar { side: "left".into(), visible: true, extensions: true, popup: "right".into() }
     }
 }
 impl Default for Mods {

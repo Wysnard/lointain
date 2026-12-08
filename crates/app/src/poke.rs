@@ -65,17 +65,69 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
 }
 
 fn run(s: &mut State, step: &str, tx: &mut Tx) {
-    use engine::Shortcut as K;
     let (name, arg) = step.split_once('=').unwrap_or((step, ""));
     match name {
         "bar" => s.open_bar(crate::state::BarMode::NewTab, tx),
-        "toggle-bar" => s.shortcut(K::CommandBar, tx),
-        "edit" => s.shortcut(K::EditUrl, tx),
-        "close" => s.shortcut(K::CloseTab, tx),
-        "reopen" => s.shortcut(K::ReopenTab, tx),
-        "next-tab" => s.shortcut(K::NextTab, tx),
-        "next-space" => s.shortcut(K::NextSpace, tx),
-        "sidebar" => s.shortcut(K::ToggleSidebar, tx),
+        "toggle-bar" => s.shortcut("bar.open", tx),
+        "edit" => s.shortcut("bar.edit", tx),
+        "close" => s.shortcut("tab.close", tx),
+        "reopen" => s.shortcut("tab.reopen", tx),
+        "next-tab" => s.shortcut("tab.next", tx),
+        "next-space" => s.shortcut("space.next", tx),
+        "sidebar" => s.shortcut("sidebar.toggle", tx),
+        // A key as the page would send it: "key=cmd+s" goes through the page side's table,
+        // exactly as a key press in the page does (a bound key runs its command, else nothing).
+        "key" => match lointain_core::keys::Chord::parse(arg) {
+            Ok(c) => match engine::shortcut_for(c.key.vk(), c.flags()) {
+                Some(id) => {
+                    eprintln!("[poke] key {} -> {id}", c.text());
+                    s.shortcut(&id, tx)
+                }
+                None => eprintln!("[poke] key {} -> page", c.text()),
+            },
+            Err(e) => eprintln!("[poke] key {arg}: {e}"),
+        },
+        // A real key event into the page, through AppKit: "press=cmd+s". Letters only.
+        "press" => match lointain_core::keys::Chord::parse(arg) {
+            Ok(c) => {
+                let lointain_core::keys::Key::Char(ch) = c.key else { return };
+                const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
+                let mac = MAC.find(ch).map(|i| i as u16).unwrap_or(0);
+                if let Some(t) = s.b.current().active {
+                    eprintln!("[poke] press {} into the page", c.text());
+                    engine::send_key(t.0, mac, ch, c.flags());
+                }
+            }
+            Err(e) => eprintln!("[poke] press {arg}: {e}"),
+        },
+        // A real click in the middle of the page, through AppKit.
+        "click-page" => {
+            if let Some(t) = s.b.current().active {
+                engine::click_page(t.0);
+            }
+        }
+        "scheme" => engine::set_color_scheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None }),
+        "quit" => s.run(lointain_core::commands::Action::Quit, tx),
+        // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.
+        "frame" => {
+            let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
+            if let [x, y, w, h] = v.as_slice() {
+                engine::set_window_frame([*x, *y, *w, *h]);
+            }
+            eprintln!("[poke] frame {:?} screens {:?}", engine::window_frame().map(|r| r.map(f64::round)), engine::screen_areas().iter().map(|r| r.map(f64::round)).collect::<Vec<_>>());
+        }
+        "popup" => {
+            let id = s.extensions.iter().find(|e| e.page.is_some()).map(|e| e.id.clone());
+            if let Some(id) = id {
+                crate::extensions::toggle_popup(s, &id);
+            }
+        }
+        "popup-place" => eprintln!("[poke] popup-place {:?} page {:?} state={:?} tabs={}", engine::popover_place().map(|(k, r)| (k, r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round)), s.popover, s.b.tabs.len()),
+        "downloads" => {
+            for d in &s.downloads {
+                eprintln!("[poke] download {:?} {} {}/{} {:?}", d.name, d.path, d.received, d.total, d.state);
+            }
+        }
         "theme" => s.next_theme(),
         "front" => engine::activate(),
         // Writes into the page title whether the test extension's marker is in the page; `dump`
@@ -115,7 +167,10 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
         }
         "windows" => engine::dump_windows(arg),
-        "keep-bar" => KEEP_BAR.with(|k| k.set(true)),
+        "keep-bar" => {
+            KEEP_BAR.with(|k| k.set(true));
+            engine::keep_popover_open(true);
+        }
         "type" => {
             let mut q = TextEdit::new(arg);
             q.set_selection(arg.len(), arg.len());
@@ -136,6 +191,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
             eprintln!("[poke] tabs={} active={:?} first_frame_ms={:?}", s.b.tabs.len(), s.b.current().active, s.bar.first_frame_ms);
             eprintln!("[poke] theme={:?} config.theme={:?}", s.theme.name, s.config.theme);
+            eprintln!("[poke] sidebar={} keys: bar={:?} sidebar={:?} binds={}", s.sidebar, s.keymap.hint("bar.open"), s.keymap.hint("sidebar.toggle"), s.keymap.binds.len());
             eprintln!("[poke] find mode={} searched={:?} found={:?}", s.bar.mode == crate::state::BarMode::Find, s.find.searched, s.find.found);
             if let Some(t) = s.b.active_tab() {
                 eprintln!("[poke] active title={:?} url={}", t.title, t.url);

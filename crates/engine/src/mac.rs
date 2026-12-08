@@ -69,6 +69,12 @@ define_class!(
     impl LointainApplication {
         #[unsafe(method(sendEvent:))]
         unsafe fn send_event(&self, event: &NSEvent) {
+            {
+                use objc2_app_kit::NSEventType as T;
+                if matches!(event.r#type(), T::LeftMouseDown | T::RightMouseDown | T::OtherMouseDown) {
+                    crate::mouse_down_in(event.windowNumber());
+                }
+            }
             let was = self.ivars().handling_send_event.get();
             if !was.as_bool() {
                 self.ivars().handling_send_event.set(Bool::YES);
@@ -190,6 +196,11 @@ pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
         let _: () = msg_send![child, setExcludedFromWindowsMenu: true];
         parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
     }
+}
+
+/// Gives a child window the system's drop shadow (popups float; pages sit flat in their card).
+pub fn set_shadow(child: &NSWindow, on: bool) {
+    child.setHasShadow(on);
 }
 
 pub fn set_radius(child: &NSWindow, radius: f64) {
@@ -345,4 +356,173 @@ pub fn rect_in_parent(parent: &NSWindow, child: &NSWindow) -> Option<[f64; 4]> {
     let r = content.convertRect_fromView(in_window, None);
     let y = if content.isFlipped() { r.origin.y } else { content.frame().size.height - r.origin.y - r.size.height };
     Some([r.origin.x, y, r.size.width, r.size.height])
+}
+
+fn primary_height() -> Option<f64> {
+    let mtm = MainThreadMarker::new()?;
+    Some(objc2_app_kit::NSScreen::screens(mtm).firstObject()?.frame().size.height)
+}
+
+/// A window's frame as a top-left rect in screen points (the primary screen's top-left is 0,0).
+pub fn frame_top_left(w: &NSWindow) -> Option<[f64; 4]> {
+    let f = w.frame();
+    let ph = primary_height()?;
+    Some([f.origin.x, ph - f.origin.y - f.size.height, f.size.width, f.size.height])
+}
+
+pub fn set_frame_top_left(w: &NSWindow, [x, y, width, height]: [f64; 4]) {
+    let Some(ph) = primary_height() else { return };
+    w.setFrame_display(NSRect::new(NSPoint::new(x, ph - y - height), NSSize::new(width, height)), true);
+}
+
+/// Every screen's visible area (no menu bar, no Dock), top-left rects in screen points.
+pub fn screen_areas() -> Vec<[f64; 4]> {
+    let (Some(mtm), Some(ph)) = (MainThreadMarker::new(), primary_height()) else { return vec![] };
+    objc2_app_kit::NSScreen::screens(mtm)
+        .iter()
+        .map(|s| {
+            let f = s.visibleFrame();
+            [f.origin.x, ph - f.origin.y - f.size.height, f.size.width, f.size.height]
+        })
+        .collect()
+}
+
+/// Whether the window fills its screen in its own Space (full screen) or is minimised: then its
+/// frame is not a place to come back to.
+pub fn is_full_screen_or_minimized(w: &NSWindow) -> bool {
+    w.isMiniaturized() || w.styleMask().contains(objc2_app_kit::NSWindowStyleMask::FullScreen)
+}
+
+/// Orders out `parent`'s child windows whose title contains `needle` (Chrome's download bubble,
+/// "Recent Download History"). True when it hid one.
+pub fn hide_children_titled(parent: &NSWindow, needle: &str) -> bool {
+    let mut hid = false;
+    if let Some(kids) = parent.childWindows() {
+        for k in kids.iter() {
+            if k.isVisible() && k.title().to_string().contains(needle) {
+                // The bubble must never keep the keys: give them back to the window it hung on.
+                if k.isKeyWindow() {
+                    parent.makeKeyWindow();
+                }
+                k.setAlphaValue(0.0);
+                k.setIgnoresMouseEvents(true);
+                parent.removeChildWindow(&k);
+                k.orderOut(None);
+                hid = true;
+            }
+        }
+    }
+    hid
+}
+
+/// Core Graphics' colour, only ever passed through by pointer.
+#[repr(C)]
+pub struct CGColor {
+    _p: [u8; 0],
+}
+unsafe impl objc2::encode::RefEncode for CGColor {
+    const ENCODING_REF: objc2::encode::Encoding = objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("CGColor", &[]));
+}
+
+/// Draws a hairline around a rounded child window's content (the popup panel's edge, from the
+/// theme), inside its corners. `rgba` is straight sRGB 0..1; width 0 removes it.
+pub fn set_edge(child: &NSWindow, width: f64, rgba: [f64; 4]) {
+    unsafe {
+        let Some(view) = child.contentView() else { return };
+        view.setWantsLayer(true);
+        let Some(layer) = view.layer() else { return };
+        let c = NSColor::colorWithSRGBRed_green_blue_alpha(rgba[0], rgba[1], rgba[2], rgba[3]);
+        let cg: *const CGColor = msg_send![&*c, CGColor];
+        let _: () = msg_send![&*layer, setBorderWidth: width];
+        let _: () = msg_send![&*layer, setBorderColor: cg];
+    }
+}
+
+/// Fades a window in over `seconds` (the popup panel opening).
+pub fn fade_in(w: &NSWindow, seconds: f64) {
+    w.setAlphaValue(0.0);
+    unsafe {
+        let ctx: *mut AnyObject = msg_send![objc2::class!(NSAnimationContext), currentContext];
+        let _: () = msg_send![objc2::class!(NSAnimationContext), beginGrouping];
+        let _: () = msg_send![ctx, setDuration: seconds];
+        let animator: *mut AnyObject = msg_send![w, animator];
+        let _: () = msg_send![animator, setAlphaValue: 1.0f64];
+        let _: () = msg_send![objc2::class!(NSAnimationContext), endGrouping];
+    }
+}
+
+/// Sends a key press (down and up) to `w` through AppKit, as the keyboard would: it goes through
+/// the app's key equivalents, then the window, then Chromium. Test runs only. `flags` are
+/// Chromium's modifier bits (shift 2, ctrl 4, alt 8, cmd 128); `code` is the macOS key code.
+pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let mut m = M::empty();
+    if flags & 2 != 0 {
+        m |= M::Shift;
+    }
+    if flags & 4 != 0 {
+        m |= M::Control;
+    }
+    if flags & 8 != 0 {
+        m |= M::Option;
+    }
+    if flags & 128 != 0 {
+        m |= M::Command;
+    }
+    let s = objc2_foundation::NSString::from_str(&ch.to_string());
+    let app = NSApp(mtm);
+    for ty in [T::KeyDown, T::KeyUp] {
+        let e = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            ty, NSPoint::new(0.0, 0.0), m, 0.0, w.windowNumber(), None, &s, &s, false, code,
+        );
+        let Some(e) = e else { continue };
+        // A key equivalent (⌘ chords) goes to the window's views first, as AppKit does with a
+        // real one; anything they leave goes to the window, which hands it to Chromium's view.
+        if ty == T::KeyDown && m.contains(M::Command) && w.performKeyEquivalent(&e) {
+            continue;
+        }
+        let _ = &app;
+        w.sendEvent(&e);
+    }
+}
+
+/// Sends a left click (down and up) at `p` (points from `w`'s bottom-left) through AppKit.
+/// Test runs only.
+pub fn post_click(w: &NSWindow, p: NSPoint) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApp(mtm);
+    // Queued, as a real click arrives: the app dispatches it (and sees it first), and a view that
+    // tracks the mouse after the press finds the release waiting in the queue.
+    for ty in [T::LeftMouseDown, T::LeftMouseUp] {
+        let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            ty, p, M::empty(), 0.0, w.windowNumber(), None, 0, 1, 1.0,
+        );
+        if let Some(e) = e {
+            app.postEvent_atStart(&e, false);
+        }
+    }
+}
+
+/// Hides Chrome's download bubble wherever it hangs (a child window titled "… Download …").
+pub fn hide_download_bubbles() -> bool {
+    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let mut hid = false;
+    for w in NSApp(mtm).windows().iter() {
+        hid |= hide_children_titled(&w, "Download");
+        // Chrome's download-start animation: a small untitled child that flies to where its
+        // toolbar button would be. Chrome animates its alpha, so it is ordered out, not faded.
+        if let Some(kids) = w.childWindows() {
+            for k in kids.iter() {
+                let f = k.frame();
+                if k.isVisible() && k.title().to_string().is_empty() && f.size.width <= 96.0 && f.size.height <= 96.0 {
+                    w.removeChildWindow(&k);
+                    k.orderOut(None);
+                    hid = true;
+                }
+            }
+        }
+    }
+    hid
 }

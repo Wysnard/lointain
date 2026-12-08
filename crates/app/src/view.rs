@@ -6,7 +6,7 @@ use lointain_core::{SpaceId, TabId};
 use rune::{Color, Cursor, Cx, El, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
-use crate::look::Look;
+use crate::look::{Edges, Look};
 use crate::state::{BarMode, State};
 
 pub const PAGE: &str = "page";
@@ -58,6 +58,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(spacer())
                 .child(strip_middle(s, &l, title))
                 .child(spacer())
+                // The extension buttons come up here too, so a popup opens by mouse with the
+                // sidebar hidden.
+                .child(row().gap(2.0).center_y().children(crate::extensions::buttons(s, &l)))
                 .child(el().w(78.0 + 90.0)),
         );
     }
@@ -105,8 +108,8 @@ fn page_card(s: &State, l: &Look) -> El {
         .w_full()
         .radius(s.theme.radius.page)
         .fill(l.page)
-        .shadow(2.0, 14.0, Color::BLACK.alpha(if l.dark { 0.35 } else { 0.10 }))
-        .border(1.0, l.line)
+        .shade(l.shadow_page)
+        .edge(l.border_page)
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r));
     if s.b.current().active.is_some() {
         return card;
@@ -125,7 +128,7 @@ fn page_card(s: &State, l: &Look) -> El {
         .child(icon(&icons::SEARCH, 17.0).color(l.muted))
         .child(text("Go anywhere").font(l.body()).color(l.muted))
         .child(el().w(40.0))
-        .child(chord(l, "⌘T"));
+        .child(chord(l, &s.keymap.hint("bar.open")));
     let mut recent = row().gap(8.0).flex_wrap().justify_center().max_w(560.0);
     let mut hist = s.history.clone();
     hist.sort_by_key(|h| std::cmp::Reverse(h.last));
@@ -155,7 +158,11 @@ fn page_card(s: &State, l: &Look) -> El {
         .child(recent)
 }
 
+/// A key cap ("⌘T"); nothing when the command has no key (keys.toml unbound it).
 pub fn chord(l: &Look, keys: &str) -> El {
+    if keys.is_empty() {
+        return el();
+    }
     row()
         .h(20.0)
         .px(6.0)
@@ -235,7 +242,14 @@ fn sidebar(s: &State, l: &Look) -> El {
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
         .child(icon(if secure { &icons::LOCK } else { &icons::SEARCH }, 14.0).color(l.muted))
         .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
-    let address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
+    let mut address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
+    let ext = crate::extensions::buttons(s, l);
+    if !ext.is_empty() {
+        address = address.pr(5.0).gap(4.0);
+        for b in ext {
+            address = address.child(b);
+        }
+    }
 
     let sp = s.b.current();
     let mut pins = row().w_full().gap(6.0).flex_wrap();
@@ -256,7 +270,7 @@ fn sidebar(s: &State, l: &Look) -> El {
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::PLUS, 16.0).color(l.muted))
         .child(text("New tab").font(l.body()).color(l.muted).grow(1.0))
-        .child(chord(l, "⌘T"));
+        .child(chord(l, &s.keymap.hint("bar.open")));
 
     let mut list = col().w_full().gap(2.0);
     for &id in &sp.tabs {
@@ -280,6 +294,9 @@ fn sidebar(s: &State, l: &Look) -> El {
         .child(el().w_full().h(1.0).fill(l.line).mx(4.0))
         .child(new_tab)
         .child(col().w_full().grow(1.0).scroll(rune::ScrollSpec::default()).child(list));
+    if let Some(d) = crate::downloads::view(s, l) {
+        c = c.child(d);
+    }
     if let Some((msg, _, sticky)) = &s.notice {
         // The text gets the row's width so a long message wraps instead of being cut off.
         let mut n = row()
@@ -289,7 +306,8 @@ fn sidebar(s: &State, l: &Look) -> El {
             .gap(8.0)
             .radius(s.theme.radius.control)
             .fill(l.surface)
-            .border(1.0, if *sticky { l.accent.alpha(0.6) } else { l.line })
+            .edge(if *sticky { (l.border_notice.0.max(1.0), l.accent.alpha(0.6)) } else { l.border_notice })
+            .shade(l.shadow_notice)
             .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
             .child(col().grow(1.0).min_w(0.0).child(text(msg.clone()).font(l.small()).color(l.ink).wrap_anywhere().w_full()));
         if *sticky {
@@ -392,7 +410,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
         })
         .on_press(move |s: &mut State| s.select(id));
     if active {
-        r = r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shadow(1.0, 4.0, Color::BLACK.alpha(if l.dark { 0.25 } else { 0.08 }));
+        r = r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shade(l.shadow_tab).edge(l.border_tab);
     } else {
         r = r.hover_fill(l.wash(0.06));
     }

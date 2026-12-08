@@ -78,7 +78,18 @@ fn main() {
     let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods);
     state.theme_names = files::theme_names(&dir);
     state.saver = Some(files::Saver::new(&dir));
+    state.extension_icons = lointain::extensions::load_icons(&extension_list);
     state.extensions = extension_list;
+    match files::load_keys(&dir) {
+        Ok(k) => state.set_keymap(k),
+        Err(e) => {
+            problems.push(e);
+            state.set_keymap(Default::default());
+        }
+    }
+    state.saved_window = files::read_window(&dir);
+    state.apply_config();
+    state.apply_theme();
     state.host_icons = files::load_icons(&dir);
     state.real_keychain = !mock_keychain;
     if !problems.is_empty() {
@@ -95,7 +106,7 @@ fn main() {
     engine::set_corner_radius(state.theme.radius.page as f64);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(state));
 
-    let mut app = App::new(lointain::spec()).chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true });
+    let mut app = App::new(lointain::spec()).on_quit(lointain::on_quit).chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true });
     let bar = app.shared_window(lointain::bar_window());
     lointain::BAR_WINDOW.with(|b| *b.borrow_mut() = Some(bar));
     let h = app.handle();

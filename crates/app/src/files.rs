@@ -27,11 +27,44 @@ pub fn ensure_defaults(dir: &Path) {
     let _ = std::fs::create_dir_all(dir.join("mods"));
     let _ = std::fs::create_dir_all(dir.join("extensions"));
     write_if_missing(&dir.join("config.toml"), config::DEFAULT_FILE);
+    ensure_keys_file(dir);
     write_if_missing(&dir.join("themes/my-theme.toml"), MY_THEME);
     write_if_missing(&dir.join("README.md"), README);
     for (name, src) in crate::mods::EXAMPLES {
         write_if_missing(&dir.join("mods").join(name), src);
     }
+}
+
+/// Writes the commented keys.toml once, so there is a file to open and edit.
+pub fn ensure_keys_file(dir: &Path) {
+    write_if_missing(&dir.join("keys.toml"), lointain_core::keys::DEFAULT_FILE);
+}
+
+/// keys.toml over the defaults; the defaults when there is no file. `Err` names the mistake.
+pub fn load_keys(dir: &Path) -> Result<lointain_core::keys::Keymap, String> {
+    let actions: Vec<&str> = lointain_core::commands::Action::ALL.iter().map(|a| a.id()).collect();
+    match std::fs::read_to_string(dir.join("keys.toml")) {
+        Ok(src) => lointain_core::keys::Keymap::parse(&src, &actions),
+        Err(_) => Ok(Default::default()),
+    }
+}
+
+/// The window's place from the last run (`window.json`), if there is one.
+pub fn read_window(dir: &Path) -> Option<lointain_core::window::Saved> {
+    serde_json::from_slice(&std::fs::read(dir.join("window.json")).ok()?).ok()
+}
+
+/// Keeps the window's place, off the UI thread (a tiny file, written when the window settles).
+pub fn save_window(dir: &Path, w: lointain_core::window::Saved) {
+    let file = dir.join("window.json");
+    std::thread::spawn(move || {
+        if let Ok(json) = serde_json::to_vec(&w) {
+            let tmp = file.with_extension("json.tmp");
+            if std::fs::write(&tmp, json).is_ok() {
+                let _ = std::fs::rename(&tmp, &file);
+            }
+        }
+    });
 }
 
 fn write_if_missing(path: &Path, contents: &str) {
@@ -53,7 +86,7 @@ tint = 0.22
 page = 14.0
 "##;
 
-const README: &str = "# Lointain config\n\n- `config.toml`: settings (theme, search engine, extensions, spaces).\n- `themes/*.toml`: design tokens. `extends = \"dusk\"` and override any key.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference, every theme key included, is in the project's README.md.\n";
+const README: &str = "# Lointain config\n\n- `config.toml`: settings (theme, search engine, extensions, spaces).\n- `themes/*.toml`: design tokens. `extends = \"dusk\"` and override any key.\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference, every theme key included, is in the project's README.md.\n";
 
 pub struct Loaded {
     pub config: Config,
@@ -94,7 +127,7 @@ pub fn load_theme(dir: &Path, name: &str) -> Result<Theme, String> {
     }
     match theme::bundled(name) {
         Some(src) => theme::parse(src).map_err(|e| e.to_string()),
-        None => Err(format!("no theme named \"{name}\" (bundled: dusk, paper, moss, ember)")),
+        None => Err(format!("no theme named \"{name}\" (bundled: dusk, paper, moss, ember, ink)")),
     }
 }
 
@@ -148,7 +181,10 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
             for e in rd.flatten() {
                 let p = e.path();
                 // The session is ours, written every few seconds: it is not a config change.
-                let ours = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("session."));
+                let ours = p.file_name().is_some_and(|n| {
+                    let n = n.to_string_lossy();
+                    n.starts_with("session.") || n.starts_with("window.")
+                });
                 if p.is_file()
                     && !ours
                     && let Ok(m) = e.metadata().and_then(|m| m.modified())

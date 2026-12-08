@@ -1,4 +1,5 @@
-// Marks the page so a person (or a test) can see that an extension ran here.
+// Marks the page so a person (or a test) can see that an extension ran here. The popup can
+// turn the mark off for one site.
 (() => {
   if (document.getElementById("lointain-hello")) return;
   const m = document.createElement("div");
@@ -13,4 +14,14 @@
   });
   document.documentElement.appendChild(m);
   document.documentElement.setAttribute("data-lointain-extension", "hello");
+  const key = "off:" + location.host;
+  chrome.storage.local.get(key).then((v) => { if (v[key] === true) m.style.display = "none"; });
 })();
+chrome.runtime.onMessage.addListener((m) => {
+  // What the popup said it is about, for checks to read; the page itself is left alone.
+  if (m && m.popupSaw) document.documentElement.dataset.lointainPopupSaw = m.popupSaw;
+  if (m && typeof m.badge === "boolean") {
+    const b = document.getElementById("lointain-hello");
+    if (b) b.style.display = m.badge ? "" : "none";
+  }
+});
