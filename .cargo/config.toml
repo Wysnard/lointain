@@ -1,0 +1,5 @@
+[env]
+# Bundled faces only, so headless snapshots measure text the same on every machine.
+RUNE_SYSTEM_FONTS = "off"
+# CEF binaries (~300 MB) download once here and survive `cargo clean`; never committed.
+CEF_PATH = { value = "cef-cache", relative = true }

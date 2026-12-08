@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/engine", "crates/app"]
+default-members = ["crates/core", "crates/engine", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.99"
+
+[workspace.dependencies]
+lointain-core = { path = "crates/core" }
+lointain-engine = { path = "crates/engine" }
+
+# Rune is pre-release: one exact `dev` rev for every Rune line and every [patch.crates-io] line.
+rune = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f", default-features = false }
+
+cef = { version = "=158.1.0", default-features = false, features = ["sandbox", "build-util"] }
+objc2 = "0.6.3"
+objc2-foundation = "0.3.2"
+objc2-app-kit = "0.3.2"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+proptest = "1"
+
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "770553b5b38312efa597b89e22d043adba538c0f" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Never opt-level 1: rustc 1.99.1 on aarch64 miscompiles a derived PartialEq there (Rune's note).
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+
+[profile.test]
+opt-level = 2
+
+[profile.release]
+codegen-units = 16
+lto = "thin"
+strip = true

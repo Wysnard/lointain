@@ -1,0 +1,26 @@
+[
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "        return Some((PREFIX + 100 - t.len().min(100) as i64, hits));",
+  "replace": "        return Some((100 - t.len().min(100) as i64, hits));",
+  "why": "prefix loses its bonus"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "            let strong = out.iter().take_while(|i| i.score >= WORD).count().min(3);\n            out.insert(strong, item);",
+  "replace": "            out.push(item);",
+  "why": "search row pushed past the end (the live bug)"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "    n < 2 || s >= WORD || s >= 18 * n",
+  "replace": "    true",
+  "why": "scattered fuzzy command matches allowed"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "                return Some((WORD + 100 - ci.min(100) as i64, hits));",
+  "replace": "                return Some((100 - ci.min(100) as i64, hits));",
+  "why": "word prefix loses its bonus"
+ }
+]

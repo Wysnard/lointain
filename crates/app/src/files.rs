@@ -1,0 +1,277 @@
+//! The config folder (`~/Library/Application Support/Lointain`), first-run defaults, a watcher
+//! thread for live reload, and session saving. No file I/O happens on the UI thread's frames:
+//! reads happen on load and reload, writes on a background thread.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::{Duration, SystemTime};
+
+use lointain_core::config::{self, Config};
+use lointain_core::session::Saved;
+use lointain_core::theme::{self, Theme};
+
+pub fn config_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("LOINTAIN_HOME") {
+        return PathBuf::from(dir);
+    }
+    home().join("Library/Application Support/Lointain")
+}
+
+fn home() -> PathBuf {
+    std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/tmp"))
+}
+
+/// Writes the default files the first time, so there is something to open and edit.
+pub fn ensure_defaults(dir: &Path) {
+    let _ = std::fs::create_dir_all(dir.join("themes"));
+    let _ = std::fs::create_dir_all(dir.join("mods"));
+    let _ = std::fs::create_dir_all(dir.join("extensions"));
+    write_if_missing(&dir.join("config.toml"), config::DEFAULT_FILE);
+    write_if_missing(&dir.join("themes/my-theme.toml"), MY_THEME);
+    write_if_missing(&dir.join("README.md"), README);
+    for (name, src) in crate::mods::EXAMPLES {
+        write_if_missing(&dir.join("mods").join(name), src);
+    }
+}
+
+fn write_if_missing(path: &Path, contents: &str) {
+    if !path.exists() {
+        let _ = std::fs::write(path, contents);
+    }
+}
+
+const MY_THEME: &str = r##"# A theme of your own. Set `theme = "my-theme"` in config.toml (or pick it in the command
+# bar) and save this file: the browser changes as you type.
+extends = "dusk"
+name = "My theme"
+
+[colors]
+accent = "#7FD1B9"
+tint = 0.22
+
+[radius]
+page = 14.0
+"##;
+
+const README: &str = "# Lointain config\n\n- `config.toml`: settings (theme, search engine, extensions, spaces).\n- `themes/*.toml`: design tokens. `extends = \"dusk\"` and override any key.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference, every theme key included, is in the project's README.md.\n";
+
+pub struct Loaded {
+    pub config: Config,
+    pub theme: Theme,
+    /// What went wrong reading the files, shown as a notice. The previous good values stay.
+    pub problems: Vec<String>,
+    /// False when config.toml failed to parse and `config` is the defaults.
+    pub config_ok: bool,
+    /// False when the theme failed to load and `theme` is the default dark one.
+    pub theme_ok: bool,
+}
+
+/// Reads config.toml and the theme it names.
+pub fn load(dir: &Path) -> Loaded {
+    let mut problems = vec![];
+    let mut config_ok = true;
+    let config = match std::fs::read_to_string(dir.join("config.toml")) {
+        Ok(src) => Config::parse(&src).unwrap_or_else(|e| {
+            problems.push(format!("config.toml: {e}"));
+            config_ok = false;
+            Config::default()
+        }),
+        Err(_) => Config::default(),
+    };
+    let mut theme_ok = true;
+    let theme = load_theme(dir, &config.theme).unwrap_or_else(|e| {
+        problems.push(e);
+        theme_ok = false;
+        Theme::default_dark()
+    });
+    Loaded { config, theme, problems, config_ok, theme_ok }
+}
+
+pub fn load_theme(dir: &Path, name: &str) -> Result<Theme, String> {
+    let file = dir.join("themes").join(format!("{name}.toml"));
+    if let Ok(src) = std::fs::read_to_string(&file) {
+        return theme::parse(&src).map_err(|e| format!("themes/{name}.toml: {e}"));
+    }
+    match theme::bundled(name) {
+        Some(src) => theme::parse(src).map_err(|e| e.to_string()),
+        None => Err(format!("no theme named \"{name}\" (bundled: dusk, paper, moss, ember)")),
+    }
+}
+
+/// Every theme name available: bundled ones, then files in themes/.
+pub fn theme_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = theme::BUNDLED.iter().map(|(n, _)| n.to_string()).collect();
+    if let Ok(rd) = std::fs::read_dir(dir.join("themes")) {
+        let mut extra: Vec<String> = rd
+            .flatten()
+            .filter_map(|e| e.path().file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|_| e.path().extension().is_some_and(|x| x == "toml")))
+            .filter(|n| !names.contains(n))
+            .collect();
+        extra.sort();
+        names.extend(extra);
+    }
+    names
+}
+
+/// Expands `~` and makes relative paths relative to the config folder.
+pub fn resolve(dir: &Path, p: &str) -> PathBuf {
+    if let Some(rest) = p.strip_prefix("~/") {
+        return home().join(rest);
+    }
+    let p = PathBuf::from(p);
+    if p.is_absolute() { p } else { dir.join(p) }
+}
+
+/// Watches the config folder; calls `changed` (from its own thread) when a file's modified time
+/// moves. Polls twice a second: cheap, and fine for files a person saves by hand.
+pub fn watch(dir: PathBuf, changed: impl Fn() + Send + 'static) {
+    std::thread::Builder::new()
+        .name("lointain-watch".into())
+        .spawn(move || {
+            let mut last = stamp(&dir);
+            loop {
+                std::thread::sleep(Duration::from_millis(400));
+                let now = stamp(&dir);
+                if now != last {
+                    last = now;
+                    changed();
+                }
+            }
+        })
+        .expect("watch thread");
+}
+
+fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
+    let mut out = vec![];
+    for sub in ["", "themes", "mods"] {
+        if let Ok(rd) = std::fs::read_dir(dir.join(sub)) {
+            for e in rd.flatten() {
+                let p = e.path();
+                // The session is ours, written every few seconds: it is not a config change.
+                let ours = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("session."));
+                if p.is_file()
+                    && !ours
+                    && let Ok(m) = e.metadata().and_then(|m| m.modified())
+                {
+                    out.push((p, m));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// A background writer for the session file: the newest save wins, writes are atomic.
+pub struct Saver {
+    tx: mpsc::Sender<Saved>,
+}
+
+impl Saver {
+    pub fn new(dir: &Path) -> Saver {
+        let (tx, rx) = mpsc::channel::<Saved>();
+        let file = dir.join("session.json");
+        std::thread::Builder::new()
+            .name("lointain-save".into())
+            .spawn(move || {
+                while let Ok(mut s) = rx.recv() {
+                    // Coalesce a burst into its last value.
+                    while let Ok(newer) = rx.try_recv() {
+                        s = newer;
+                    }
+                    if let Ok(json) = serde_json::to_vec_pretty(&s) {
+                        let tmp = file.with_extension("json.tmp");
+                        if std::fs::write(&tmp, json).is_ok() {
+                            let _ = std::fs::rename(&tmp, &file);
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            })
+            .expect("save thread");
+        Saver { tx }
+    }
+    pub fn save(&self, s: Saved) {
+        let _ = self.tx.send(s);
+    }
+}
+
+/// The saved session, or why it could not be read. A file that is there but does not parse is
+/// moved aside to `session.broken-<seconds>.json` first, so the next save cannot overwrite the
+/// only copy of someone's tabs.
+pub fn read_session(dir: &Path) -> Result<Option<Saved>, String> {
+    let file = dir.join("session.json");
+    let Ok(bytes) = std::fs::read(&file) else { return Ok(None) };
+    match serde_json::from_slice(&bytes) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) => {
+            let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let aside = dir.join(format!("session.broken-{secs}.json"));
+            let kept = std::fs::rename(&file, &aside).is_ok();
+            eprintln!("lointain: session.json unreadable ({e}); moved to {}", aside.display());
+            Err(if kept {
+                format!("Your last session could not be read ({e}). It is kept as {}.", aside.file_name().unwrap_or_default().to_string_lossy())
+            } else {
+                format!("Your last session could not be read ({e}).")
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod session_file_tests {
+    use super::read_session;
+
+    #[test]
+    fn a_broken_session_is_moved_aside_not_lost() {
+        let dir = std::env::temp_dir().join(format!("lointain-session-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("session.json"), br#"{"spaces":[{"name":"Work","hue":1,"tabs":[{"url":"https://a.b""#).unwrap();
+        let err = read_session(&dir).unwrap_err();
+        assert!(err.contains("kept as session.broken-"), "{err}");
+        assert!(!dir.join("session.json").exists());
+        let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("session.broken-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert!(std::fs::read_to_string(kept[0].path()).unwrap().contains("https://a.b"));
+        // Missing fields are not an error: an older or newer file still restores what it has.
+        std::fs::write(dir.join("session.json"), br#"{"spaces":[{"name":"Work"}]}"#).unwrap();
+        assert_eq!(read_session(&dir).unwrap().unwrap().spaces[0].name, "Work");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Keeps a site's icon as `favicons/<host>.rgba`: width and height (u32, little endian), then
+/// the pixels. Small (a 32x32 icon is 4 KB) and read once at start.
+pub fn save_icon(dir: &Path, host: &str, w: u32, h: u32, rgba: &[u8]) {
+    if host.contains(['/', '\\']) || host.starts_with('.') {
+        return;
+    }
+    let d = dir.join("favicons");
+    let _ = std::fs::create_dir_all(&d);
+    let mut bytes = Vec::with_capacity(8 + rgba.len());
+    bytes.extend_from_slice(&w.to_le_bytes());
+    bytes.extend_from_slice(&h.to_le_bytes());
+    bytes.extend_from_slice(rgba);
+    let _ = std::fs::write(d.join(format!("{host}.rgba")), bytes);
+}
+
+/// Every kept site icon, by host.
+pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels> {
+    let mut out = std::collections::HashMap::new();
+    let Ok(entries) = std::fs::read_dir(dir.join("favicons")) else { return out };
+    for e in entries.flatten() {
+        let p = e.path();
+        let (Some(host), Ok(b)) = (p.file_stem().and_then(|s| s.to_str()).map(str::to_string), std::fs::read(&p)) else { continue };
+        if b.len() < 8 {
+            continue;
+        }
+        let w = u32::from_le_bytes(b[0..4].try_into().unwrap());
+        let h = u32::from_le_bytes(b[4..8].try_into().unwrap());
+        if w == 0 || h == 0 || w > 512 || h > 512 || b.len() != 8 + (w * h * 4) as usize {
+            continue;
+        }
+        out.insert(host, rune::Pixels::from_rgba(w, h, b[8..].to_vec()));
+    }
+    out
+}

@@ -1,0 +1,30 @@
+# Lointain settings. Save this file and the browser picks it up at once, no restart.
+# Every key is optional: delete one to get its default back.
+
+# A bundled theme (dusk, paper, moss, ember) or the name of a file in themes/.
+theme = "dusk"
+
+# The themes "Switch theme" (in the command bar) steps through.
+theme_cycle = ["dusk", "paper", "moss", "ember"]
+
+# Unpacked Chrome extensions to load at startup (folders with a manifest.json).
+# ~ is your home folder; relative paths are under this config folder.
+# Changes here apply at the next launch. You can also use chrome://extensions.
+extensions = []
+
+# The spaces made on first run.
+spaces = ["Personal", "Work"]
+
+# Bring back your tabs and spaces when Lointain starts.
+restore_session = true
+
+[search]
+name = "DuckDuckGo"
+url = "https://duckduckgo.com/?q={}"
+
+[sidebar]
+visible = true
+
+[mods]
+# Luau scripts in mods/ that add commands to the command bar.
+enabled = true

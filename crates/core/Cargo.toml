@@ -1,0 +1,15 @@
+[package]
+name = "lointain-core"
+description = "Browser model for Lointain: spaces, tabs, commands, config. No UI, no engine."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+toml = { workspace = true }
+serde_json = "1"
+
+[dev-dependencies]
+proptest = { workspace = true }

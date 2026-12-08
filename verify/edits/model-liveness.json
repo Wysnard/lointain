@@ -1,0 +1,14 @@
+[
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        list.remove(i);\n        let neighbour",
+  "replace": "        let neighbour",
+  "why": "close_tab never removes from the list"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;\n        let s = self.space_mut(space).expect(\"invariant: tab's space exists\");",
+  "replace": "        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;\n        if self.tabs.len() == 1 { return Err(Refused::NoSuchTab); }\n        let s = self.space_mut(space).expect(\"invariant: tab's space exists\");",
+  "why": "the last tab refuses to close"
+ }
+]

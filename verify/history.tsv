@@ -1,0 +1,58 @@
+ts	id	event	commit	hash	note	result
+2026-12-08T07:29:12Z	model-invariants	add	e8bfd48	ce79854182b335a0	After any sequence of tab and space steps, every tab is in exactly one space list and the map, active tabs belong to their space, the active space exists, at least one space exists, and refused steps change nothing	unchecked
+2026-12-08T07:29:12Z	model-close-neighbour	add	e8bfd48	ce79854182b335a0	Closing the active tab selects the next tab in its space, else the previous one, else none; a new tab opens after the active one and is selected	unchecked
+2026-12-08T07:29:12Z	model-liveness	add	e8bfd48	ce79854182b335a0	From any state, closing tabs repeatedly empties the active space	unchecked
+2026-12-08T07:29:12Z	rank-prefix	add	e8bfd48	33ec0805300b94e7	A prefix match always ranks above a fuzzy-only match; a strong tab match still leaves a search row in the first four; scattered letters do not match commands	unchecked
+2026-12-08T07:29:16Z	model-close-neighbour	amend	e8bfd48	ce79854182b335a0	was {"property":"Closing the active tab selects the next tab in its space, else the previous one, else none; a new tab opens after the active one and is selected","covers":"crates/core/src/model.rs","command":"cargo test -q -p lointain-core model::tests::closing_active_selects_next_then_previous model::tests::new_tab_opens_after_active_and_selects_it -- --exact","level":"bounded"} evidence: cargo takes one filter; pass both to libtest after --	unchecked
+2026-12-08T07:29:16Z	model-invariants	run	e8bfd48	ce79854182b335a0	exit 0, 0.2 s	holds
+2026-12-08T07:29:16Z	model-close-neighbour	run	e8bfd48	ce79854182b335a0	exit 0, 0.2 s	holds
+2026-12-08T07:29:16Z	model-liveness	run	e8bfd48	ce79854182b335a0	exit 0, 0.1 s	holds
+2026-12-08T07:29:16Z	rank-prefix	run	e8bfd48	33ec0805300b94e7	exit 0, 0.1 s	holds
+2026-12-08T07:30:01Z	model-invariants	mutate	e8bfd48	ce79854182b335a0	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/model-invariants.txt	killed 6 of 6
+2026-12-08T08:59:10Z	model-close-neighbour	mutate	e8bfd48	ce79854182b335a0	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/model-close-neighbour.txt	killed 4 of 4
+2026-12-08T08:59:28Z	model-liveness	mutate	e8bfd48	ce79854182b335a0	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/model-liveness.txt	killed 2 of 2
+2026-12-08T08:59:46Z	rank-prefix	mutate	e8bfd48	33ec0805300b94e7	killed 2, survived 2, invalid 0. 4 planted. Report in verify/mutation/rank-prefix.txt	killed 2 of 4
+2026-12-08T09:00:51Z	rank-prefix	mutate	e8bfd48	33ec0805300b94e7	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/rank-prefix.txt	killed 4 of 4
+2026-12-08T09:00:57Z	model-invariants	run	e8bfd48	ce79854182b335a0	exit 0, 0.2 s	holds
+2026-12-08T09:00:57Z	model-close-neighbour	run	e8bfd48	ce79854182b335a0	exit 0, 0.2 s	holds
+2026-12-08T09:00:57Z	model-liveness	run	e8bfd48	ce79854182b335a0	exit 0, 0.1 s	holds
+2026-12-08T09:00:57Z	rank-prefix	run	e8bfd48	33ec0805300b94e7	exit 0, 0.1 s	holds
+2026-12-08T09:27:50Z	rank-prefix	run	8396aa5	47ebf6e5c401b2e6	exit 0, 0.1 s	holds
+2026-12-08T09:28:08Z	rank-prefix	mutate	8396aa5	47ebf6e5c401b2e6	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/rank-prefix.txt	killed 4 of 4
+2026-12-08T09:28:12Z	rank-prefix	sync	8396aa5	47ebf6e5c401b2e6	Read the diff: commands use command_score (title density, keyword word-prefix), search row inserted after strong matches, punctuation-blind prefix via loose(); new tests cover each; mutation 4/4	holds
+2026-12-08T09:28:12Z	rank-prefix	amend	8396aa5	47ebf6e5c401b2e6	was {"property":"A prefix match always ranks above a fuzzy-only match; a strong tab match still leaves a search row in the first four; scattered letters do not match commands","covers":"crates/core/src/commands.rs","command":"cargo test -q -p lointain-core commands::tests","level":"sampled"} evidence: punctuation-blind prefixes added (theme commands)	unchecked
+2026-12-08T09:28:12Z	rank-prefix	run	8396aa5	47ebf6e5c401b2e6	exit 0, 0.1 s	holds
+2026-12-08T10:12:26Z	rank-prefix	run	3f4e598	2fed01c60c98ac91	exit 0, 1.7 s	holds
+2026-12-08T10:12:41Z	rank-prefix	sync	3f4e598	2fed01c60c98ac91	Read the commands.rs diff: only the subtitle text for mod rows changed ('Mod' to 'Command'); scoring, prefix matching and search-row placement are untouched, and the check passes	holds
+2026-12-08T10:27:44Z	model-invariants	run	97270ad	52b716f8dec20928	exit 0, 1.8 s	holds
+2026-12-08T10:27:46Z	model-close-neighbour	run	97270ad	52b716f8dec20928	exit 0, 1 s	holds
+2026-12-08T10:27:47Z	model-liveness	run	97270ad	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T10:27:47Z	rank-prefix	run	97270ad	c5da3e28dc975350	exit 0, 0.1 s	holds
+2026-12-08T10:27:47Z	model-invariants	sync	97270ad	52b716f8dec20928	Read the model.rs diff: only nudge_tab was added, which calls the existing move_tab; no existing step changed, and the properties still describe the model. Checks pass.	holds
+2026-12-08T10:27:47Z	model-close-neighbour	sync	97270ad	52b716f8dec20928	Read the model.rs diff: only nudge_tab was added, which calls the existing move_tab; no existing step changed, and the properties still describe the model. Checks pass.	holds
+2026-12-08T10:27:47Z	model-liveness	sync	97270ad	52b716f8dec20928	Read the model.rs diff: only nudge_tab was added, which calls the existing move_tab; no existing step changed, and the properties still describe the model. Checks pass.	holds
+2026-12-08T10:27:47Z	rank-prefix	sync	97270ad	c5da3e28dc975350	Read the commands.rs diff: two actions (Move tab up/down) were added to the command list; prefix scoring and search-row placement are unchanged. Check passes.	holds
+2026-12-08T10:39:49Z	rank-prefix	run	c4c58eb	46a75b2dddfd7939	exit 0, 1.6 s	holds
+2026-12-08T10:39:50Z	rank-prefix	sync	c4c58eb	46a75b2dddfd7939	Read the commands.rs diff: tabs and history now need a dense match, a typed open-tab address puts that tab first, and Delete this space was added; prefix-over-fuzzy order and the search row after strong matches are unchanged. The check passes.	holds
+2026-12-08T10:56:25Z	rank-prefix	run	8e82306	b5ee463654a3fb96	exit 0, 1.4 s	holds
+2026-12-08T10:56:26Z	rank-prefix	sync	8e82306	b5ee463654a3fb96	Read the commands.rs diff: a whole keyword now scores WORD+50 (a strong match, so search follows it, as the property says), Delete this space needs the whole word, extension rows get the subtitle Extension. Prefix-over-fuzzy is unchanged and the check passes.	holds
+2026-12-08T14:52:29Z	model-invariants	run	91616a5	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T14:52:29Z	model-close-neighbour	run	91616a5	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T14:52:29Z	model-liveness	run	91616a5	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T14:52:30Z	rank-prefix	run	91616a5	5312b66e09fe8f62	exit 0, 0.1 s	holds
+2026-12-08T14:52:34Z	rank-prefix	sync	91616a5	5312b66e09fe8f62	round 4: a whole typed title ranks first (History over Go back); commands tests pass incl. the_words_for_chromiums_own_pages_find_them	holds
+2026-12-08T15:16:51Z	model-invariants	run	843a002	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T15:16:51Z	model-close-neighbour	run	843a002	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T15:16:51Z	model-liveness	run	843a002	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T15:16:51Z	rank-prefix	run	843a002	0a8aa15cda036b87	exit 0, 0.2 s	holds
+2026-12-08T15:20:04Z	rank-prefix	sync	18a427c	0a8aa15cda036b87	grind: empty bar leaves out the active tab; strong group before Search up to 8; 35 core tests pass	holds
+2026-12-08T16:08:03Z	model-invariants	run	fa927ed	52b716f8dec20928	exit 0, 1.9 s	holds
+2026-12-08T16:08:05Z	model-close-neighbour	run	fa927ed	52b716f8dec20928	exit 0, 1.2 s	holds
+2026-12-08T16:08:06Z	model-liveness	run	fa927ed	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T16:08:06Z	rank-prefix	run	fa927ed	6c7cbede5d416f93	exit 0, 0.1 s	holds
+2026-12-08T16:08:13Z	rank-prefix	sync	fa927ed	6c7cbede5d416f93	grind r5: new commands; whole-title rule unchanged; 37 core tests pass	holds
+2026-12-08T16:55:31Z	model-invariants	run	9a05230	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T16:55:31Z	model-close-neighbour	run	9a05230	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T16:55:32Z	model-liveness	run	9a05230	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T16:55:32Z	rank-prefix	run	9a05230	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T16:55:39Z	rank-prefix	sync	9a05230	5946fe8c77cd5be8	grind r6: a whole word of a title ranks above a keyword (paper finds Theme: Paper); 38 core tests pass	holds

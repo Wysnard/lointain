@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Lointain Hello",
+  "version": "1.0.0",
+  "description": "A test extension: marks every page it runs on, so you can see extensions work.",
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["mark.js"], "run_at": "document_idle" }
+  ],
+  "action": { "default_title": "Lointain Hello", "default_popup": "popup.html" }
+}

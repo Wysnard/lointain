@@ -1,0 +1,39 @@
+# Dusk: the default. A violet-charcoal frame that takes on each space's colour, like the sky
+# taking the last of the light. Copy this file to themes/ in the config folder and change
+# anything; or write a short file with `extends = "dusk"` and only the keys you change.
+name = "Dusk"
+appearance = "dark"
+spaces = ["#F2A65A", "#8FC9A3", "#A89BF5", "#F28B82", "#6CC7CF", "#E9C46A"]
+
+[colors]
+frame = "#17151C"
+tint = 0.12
+surface = "#262330"
+ink = "#F1EEF6"
+muted = "#9A94A8"
+line = "#FFFFFF14"
+accent = "#F2A65A"
+page = "#1F1C26"
+scrim = "#0B0A0F66"
+
+[radius]
+page = 12.0
+control = 9.0
+bar = 18.0
+
+[layout]
+sidebar_width = 252.0
+gutter = 8.0
+row_height = 34.0
+bar_width = 680.0
+
+[motion]
+bar = 0.26
+sidebar = 0.32
+
+[effects]
+bar_blur = true
+
+[font]
+family = ""
+size = 13.0
