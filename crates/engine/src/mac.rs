@@ -103,9 +103,16 @@ pub fn main_window(exclude: &[*const NSWindow]) -> Option<Retained<NSWindow>> {
     let app = NSApp(mtm);
     let windows = app.windows();
     let mut best = None;
+    // The browser window is titled "Lointain"; panels (the command bar) and page windows never are.
+    for w in windows.iter() {
+        if w.title().to_string() == "Lointain" && !exclude.contains(&Retained::as_ptr(&w)) {
+            return Some(w);
+        }
+    }
     for w in windows.iter() {
         let p = Retained::as_ptr(&w);
-        if exclude.contains(&p) || w.parentWindow().is_some() {
+        let panel: bool = unsafe { msg_send![&*w, isKindOfClass: objc2::class!(NSPanel)] };
+        if exclude.contains(&p) || w.parentWindow().is_some() || panel {
             continue;
         }
         if w.isVisible() {
@@ -221,4 +228,36 @@ pub fn overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
     overlay.setAlphaValue(1.0);
     unsafe { parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above) };
     overlay.makeKeyAndOrderFront(None);
+}
+
+/// Prints every app window (debugging aid, `LOINTAIN_DEBUG=1`).
+pub fn dump_windows(tag: &str) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    for w in NSApp(mtm).windows().iter() {
+        let f = w.frame();
+        let parent = w.parentWindow().map(|p| p.windowNumber());
+        eprintln!(
+            "[win {tag}] #{} title={:?} vis={} alpha={:.2} frame=({:.0},{:.0} {:.0}x{:.0}) parent={:?} kids={}",
+            w.windowNumber(),
+            w.title().to_string(),
+            w.isVisible(),
+            w.alphaValue(),
+            f.origin.x, f.origin.y, f.size.width, f.size.height,
+            parent,
+            w.childWindows().map(|c| c.count()).unwrap_or(0)
+        );
+    }
+}
+
+/// Whether Lointain is the frontmost app.
+pub fn app_active() -> bool {
+    MainThreadMarker::new().is_some_and(|m| NSApp(m).isActive())
+}
+
+/// Brings Lointain to the front (test runs only).
+pub fn activate() {
+    if let Some(m) = MainThreadMarker::new() {
+        #[allow(deprecated)]
+        NSApp(m).activateIgnoringOtherApps(true);
+    }
 }

@@ -24,8 +24,9 @@ fn main() {
     if let Ok(extra) = std::env::var("LOINTAIN_EXTENSIONS") {
         extensions.extend(extra.split(':').filter(|p| !p.is_empty()).map(std::path::PathBuf::from));
     }
+    let mock_keychain = std::env::var("LOINTAIN_MOCK_KEYCHAIN").is_ok_and(|v| v != "0");
     let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");
-    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute }) {
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }
@@ -57,7 +58,9 @@ fn main() {
     } else if state.b.tabs.is_empty() {
         state.notify("Press ⌘T to go anywhere. ⌘L edits the address, ⌘S hides the sidebar.");
     }
-    if let Ok(u) = std::env::var("LOINTAIN_OPEN") {
+    if let Ok(u) = std::env::var("LOINTAIN_OPEN")
+        && !u.is_empty()
+    {
         let s = state.b.active_space;
         let _ = state.b.new_tab(s, &u);
     }

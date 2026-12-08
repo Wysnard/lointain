@@ -6,6 +6,7 @@ pub mod icons;
 pub mod look;
 pub mod mods;
 pub mod overlay;
+pub mod poke;
 pub mod state;
 pub mod view;
 
@@ -93,7 +94,10 @@ pub fn poll(s: &mut State, _clock: f64, tx: &mut Tx) -> bool {
     for e in engine::take_events() {
         changed |= s.on_engine(e, tx);
     }
-    engine::flush_pending();
+    if engine::flush_pending() {
+        s.shown = None;
+    }
+    changed |= poke::poll(s, tx);
     if FILES_CHANGED.swap(false, Ordering::SeqCst) || std::mem::take(&mut s.reload_files) {
         s.reload();
         changed = true;

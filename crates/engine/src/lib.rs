@@ -90,6 +90,10 @@ pub struct Options {
     /// Where profiles, cookies and caches live.
     pub data_dir: PathBuf,
     pub mute_audio: bool,
+    /// Keeps cookie encryption keys out of the macOS keychain. Dev and test runs only: an
+    /// ad-hoc signed build changes signature on every rebuild, and the keychain then asks
+    /// for the login password, blocking Chromium's start-up until someone answers.
+    pub mock_keychain: bool,
 }
 
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
@@ -208,7 +212,9 @@ wrap_app! {
             if opts.mute_audio {
                 cl.append_switch(Some(&CefString::from("mute-audio")));
             }
-            // Use a mock keychain-free cookie store only if asked; real profile otherwise.
+            if opts.mock_keychain {
+                cl.append_switch(Some(&CefString::from("use-mock-keychain")));
+            }
             cl.append_switch(Some(&CefString::from("disable-session-crashed-bubble")));
             cl.append_switch(Some(&CefString::from("no-default-browser-check")));
             cl.append_switch(Some(&CefString::from("no-first-run")));
@@ -317,6 +323,9 @@ pub fn exclude_from_parent(window_number: u32) {
 
 /// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
 pub fn create_tab(key: TabKey, url: &str) {
+    if std::env::var_os("LOINTAIN_DEBUG").is_some() {
+        eprintln!("[create_tab] key={key:?} ready={} url={url}", ready());
+    }
     if !ready() {
         PENDING.with(|p| p.borrow_mut().push((key, url.into())));
         return;
@@ -341,15 +350,18 @@ pub fn create_tab(key: TabKey, url: &str) {
     TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false }));
 }
 
-/// Creates the tabs that were asked for before Chromium was ready.
-pub fn flush_pending() {
+/// Creates the tabs that were asked for before Chromium was ready. True when it made any,
+/// so the caller places them again.
+pub fn flush_pending() -> bool {
     if !ready() {
-        return;
+        return false;
     }
     let pending = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    let made = !pending.is_empty();
     for (k, u) in pending {
         create_tab(k, &u);
     }
+    made
 }
 
 pub fn has_tab(key: TabKey) -> bool {
@@ -379,6 +391,15 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
     #[cfg(target_os = "macos")]
     {
         let Some(p) = parent() else { return };
+        {
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static N: AtomicU32 = AtomicU32::new(0);
+            let n = N.fetch_add(1, Ordering::Relaxed);
+            if std::env::var_os("LOINTAIN_DEBUG").is_some() && (n < 3 || n == 200) {
+                eprintln!("[show] key={key:?} rect={rect:?} parent=#{} tabs={}", p.windowNumber(), TABS.with(|t| t.borrow().len()));
+                mac::dump_windows(&n.to_string());
+            }
+        }
         TABS.with(|t| {
             for (k, tab) in t.borrow_mut().iter_mut() {
                 let Some(ns) = tab.ns.clone() else { continue };
@@ -767,4 +788,27 @@ pub fn overlay(window_number: u32, visible: bool) {
         let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
         mac::overlay(&p, &w, visible);
     }
+}
+
+/// Whether Lointain is the frontmost app.
+pub fn app_active() -> bool {
+    #[cfg(target_os = "macos")]
+    return mac::app_active();
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+/// Brings Lointain to the front (test runs only).
+pub fn activate() {
+    #[cfg(target_os = "macos")]
+    mac::activate();
+}
+
+/// Whether `key`'s page window is the key window right now. Chromium reports focus late and
+/// sometimes for focus it only meant to take, so a `PageFocused` event is checked against this.
+pub fn page_is_key(key: TabKey) -> bool {
+    #[cfg(target_os = "macos")]
+    return TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.as_ref().map(|n| n.isKeyWindow())).unwrap_or(false));
+    #[cfg(not(target_os = "macos"))]
+    true
 }

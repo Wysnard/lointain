@@ -1,0 +1,92 @@
+//! Dev and test hook: `LOINTAIN_POKE="6:bar,7.5:type=wiki,9:down,10:enter"` drives the running
+//! app through the same code paths a key press takes, at seconds after start. macOS will not
+//! let scripts send real keystrokes without accessibility rights, so live checks use this.
+//! Every step prints `[poke] …` to stderr. Unset, it does nothing.
+
+use std::cell::RefCell;
+use std::time::Instant;
+
+use lointain_engine as engine;
+use rune::{TextEdit, Tx};
+
+use crate::state::State;
+
+struct Plan {
+    start: Instant,
+    steps: Vec<(f64, String)>,
+}
+
+thread_local! {
+    static PLAN: RefCell<Option<Plan>> = RefCell::new(
+        std::env::var("LOINTAIN_POKE").ok().filter(|v| !v.is_empty()).map(|v| Plan { start: Instant::now(), steps: parse(&v) })
+    );
+}
+
+fn parse(v: &str) -> Vec<(f64, String)> {
+    let mut steps: Vec<(f64, String)> =
+        v.split(',').filter_map(|p| p.split_once(':')).filter_map(|(t, a)| Some((t.trim().parse().ok()?, a.trim().to_string()))).collect();
+    steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    steps.reverse();
+    steps
+}
+
+/// Runs the steps that are due. True when it changed something.
+pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    let due: Vec<String> = PLAN.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(plan) = p.as_mut() else { return Vec::new() };
+        let now = plan.start.elapsed().as_secs_f64();
+        let mut due = Vec::new();
+        while plan.steps.last().is_some_and(|(t, _)| *t <= now) {
+            due.push(plan.steps.pop().unwrap().1);
+        }
+        if plan.steps.is_empty() && due.is_empty() {
+            *p = None;
+        } else if let Some((t, _)) = plan.steps.last() {
+            tx.wake_after(std::time::Duration::from_secs_f64((t - now).max(0.01)));
+        }
+        due
+    });
+    for step in &due {
+        eprintln!("[poke] {step}");
+        run(s, step, tx);
+    }
+    !due.is_empty()
+}
+
+fn run(s: &mut State, step: &str, tx: &mut Tx) {
+    use engine::Shortcut as K;
+    let (name, arg) = step.split_once('=').unwrap_or((step, ""));
+    match name {
+        "bar" => s.shortcut(K::CommandBar, tx),
+        "edit" => s.shortcut(K::EditUrl, tx),
+        "close" => s.shortcut(K::CloseTab, tx),
+        "reopen" => s.shortcut(K::ReopenTab, tx),
+        "next-tab" => s.shortcut(K::NextTab, tx),
+        "next-space" => s.shortcut(K::NextSpace, tx),
+        "sidebar" => s.shortcut(K::ToggleSidebar, tx),
+        "theme" => s.next_theme(),
+        "front" => engine::activate(),
+        "type" => {
+            let mut q = TextEdit::new(arg);
+            q.set_selection(arg.len(), arg.len());
+            s.bar.query = q;
+            s.bar.sel = 0;
+        }
+        "down" => s.bar.sel = (s.bar.sel + 1).min(s.results().len().saturating_sub(1)),
+        "enter" => {
+            let item = s.results().into_iter().nth(s.bar.sel);
+            s.choose(item, false, tx);
+        }
+        "esc" => s.close_bar(tx),
+        "dump" => {
+            let r = s.results();
+            eprintln!("[poke] bar open={} query={:?} results={}", s.bar.open, s.bar.query.text, r.len());
+            for (i, it) in r.iter().take(8).enumerate() {
+                eprintln!("[poke]   {}{} {:?} — {}", if i == s.bar.sel { ">" } else { " " }, i, it.kind, it.title);
+            }
+            eprintln!("[poke] tabs={} active={:?} first_frame_ms={:?}", s.b.tabs.len(), s.b.current().active, s.bar.first_frame_ms);
+        }
+        _ => eprintln!("[poke] unknown step {step:?}"),
+    }
+}

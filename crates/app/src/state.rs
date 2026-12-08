@@ -512,8 +512,8 @@ impl State {
                 }
             }
             E::Shortcut(s) => self.shortcut(s, tx),
-            E::PageFocused(_) => {
-                if self.bar.open {
+            E::PageFocused(k) => {
+                if self.bar.open && engine::page_is_key(k) {
                     self.close_bar(tx);
                 }
             }
