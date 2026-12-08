@@ -88,6 +88,14 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 );
             }
         }
+        "go" => s.navigate_active(arg),
+        "back" => s.run(lointain_core::commands::Action::Back, tx),
+        // Runs page JS that copies some text into the title; `dump` prints it.
+        "title-from" => {
+            if let Some(t) = s.b.current().active {
+                engine::eval(t.0, &format!("document.title = 'PAGE:' + (({arg}) || 'none')"));
+            }
+        }
         "keep-bar" => KEEP_BAR.with(|k| k.set(true)),
         "type" => {
             let mut q = TextEdit::new(arg);

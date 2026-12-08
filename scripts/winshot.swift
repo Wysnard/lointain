@@ -11,7 +11,7 @@ Task {
   defer { sem.signal() }
   do {
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-    let ours = content.windows.filter { ($0.owningApplication?.applicationName ?? "").lowercased().contains("lointain") }
+    let ours = content.windows.filter { ($0.owningApplication?.applicationName ?? "").lowercased().contains("lointain") && $0.frame.width > 1 }
     guard let main = ours.filter({ $0.windowLayer == 0 }).max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }),
           let display = content.displays.first(where: { $0.frame.intersects(main.frame) }) ?? content.displays.first
     else { print("no lointain window"); code = 1; return }

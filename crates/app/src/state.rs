@@ -49,6 +49,8 @@ pub struct State {
     pub created: HashSet<TabId>,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
+    /// The origin each tab's favicon was last fetched for.
+    pub favicon_origin: HashMap<TabId, String>,
     pub slot: Option<[f32; 4]>,
     pub shown: Option<(Option<TabId>, [f32; 4])>,
     pub bar: Bar,
@@ -121,6 +123,7 @@ impl State {
             created: HashSet::new(),
             nav: HashMap::new(),
             favicons: HashMap::new(),
+            favicon_origin: HashMap::new(),
             slot: None,
             shown: None,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None },
@@ -261,6 +264,7 @@ impl State {
             engine::close_tab(id.0);
             self.created.remove(&id);
             self.favicons.remove(&id);
+            self.favicon_origin.remove(&id);
             self.nav.remove(&id);
             if let Some(next) = self.b.current().active {
                 self.ensure_engine_tab(next);
@@ -435,12 +439,16 @@ impl State {
     /// Re-reads config, theme and mods after a file changed.
     pub fn reload(&mut self) {
         let loaded = files::load(&self.dir);
-        let theme_changed = loaded.theme != self.theme;
+        // A file that fails to parse keeps the last good values: a typo while editing never
+        // drops the browser back to the defaults.
+        let theme_changed = loaded.theme_ok && loaded.theme != self.theme;
         let mut problems = loaded.problems;
-        if problems.is_empty() || theme_changed {
+        if loaded.theme_ok {
             self.theme = loaded.theme;
         }
-        self.config = loaded.config;
+        if loaded.config_ok {
+            self.config = loaded.config;
+        }
         self.sidebar = self.config.sidebar.visible || self.sidebar;
         self.theme_names = files::theme_names(&self.dir);
         if self.config.mods.enabled {
@@ -451,6 +459,7 @@ impl State {
         }
         self.mod_commands = self.mods.commands();
         self.apply_theme();
+        eprintln!("lointain: files reloaded: theme {:?} accent {} frame {}", self.theme.name, self.theme.colors.accent, self.theme.colors.frame);
         match problems.first() {
             Some(p) => self.notify(p.clone()),
             None if theme_changed => self.notify(format!("Theme reloaded: {}", self.theme.name)),
@@ -495,6 +504,15 @@ impl State {
                     t.loading = loading;
                 }
                 self.nav.insert(id, Nav { back, forward });
+                // Chrome-style CEF does not report favicon URLs, so fetch the site's
+                // /favicon.ico once per origin after a load.
+                if !loading
+                    && let Some(origin) = self.b.tab(id).and_then(|t| origin(&t.url))
+                    && self.favicon_origin.get(&id) != Some(&origin)
+                {
+                    engine::fetch_favicon(tab, &format!("{origin}/favicon.ico"));
+                    self.favicon_origin.insert(id, origin);
+                }
             }
             E::Favicon(k, u) => engine::fetch_favicon(k, &u),
             E::FaviconRgba(k, w, h, rgba) => {
@@ -558,5 +576,26 @@ impl State {
         if let Some(s) = &self.saver {
             s.save(session::save(&self.b, &self.history));
         }
+    }
+}
+
+/// `scheme://host[:port]` of a web URL, None for anything else (chrome://, about:, files).
+fn origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let host = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty())?;
+    Some(format!("{scheme}://{host}"))
+}
+
+#[cfg(test)]
+mod origin_tests {
+    #[test]
+    fn origins() {
+        assert_eq!(super::origin("https://en.wikipedia.org/wiki/Arc"), Some("https://en.wikipedia.org".into()));
+        assert_eq!(super::origin("http://localhost:8080?x"), Some("http://localhost:8080".into()));
+        assert_eq!(super::origin("chrome://version"), None);
+        assert_eq!(super::origin("about:blank"), None);
     }
 }

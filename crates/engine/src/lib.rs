@@ -516,21 +516,32 @@ wrap_download_image_callback! {
         key: TabKey,
     }
     impl DownloadImageCallback {
-        fn on_download_image_finished(&self, _url: Option<&CefString>, _status: i32, image: Option<&mut Image>) {
-            let Some(image) = image else { return };
+        fn on_download_image_finished(&self, url: Option<&CefString>, status: i32, image: Option<&mut Image>) {
+            let dbg = std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty());
+            let Some(image) = image else {
+                if dbg { eprintln!("[favicon] no image status={status} url={:?}", url.map(|u| u.to_string())); }
+                return;
+            };
             if image.is_empty() != 0 {
+                if dbg { eprintln!("[favicon] empty status={status}"); }
                 return;
             }
-            let mut w = 0;
-            let mut h = 0;
-            if let Some(px) = image.as_bitmap(2.0, ColorType::RGBA_8888, AlphaType::POSTMULTIPLIED, Some(&mut w), Some(&mut h)) {
-                let n = px.size();
-                let mut buf = vec![0u8; n];
-                px.data(Some(&mut buf), 0);
-                if w > 0 && h > 0 && buf.len() == (w * h * 4) as usize {
-                    emit(Event::FaviconRgba(self.key, w as u32, h as u32, buf));
+            // The 2x bitmap when the icon has one, else the 1x one.
+            for scale in [2.0, 1.0] {
+                let mut w = 0;
+                let mut h = 0;
+                if let Some(px) = image.as_bitmap(scale, ColorType::RGBA_8888, AlphaType::POSTMULTIPLIED, Some(&mut w), Some(&mut h)) {
+                    let n = px.size();
+                    let mut buf = vec![0u8; n];
+                    px.data(Some(&mut buf), 0);
+                    if dbg { eprintln!("[favicon] scale={scale} {w}x{h} bytes={n}"); }
+                    if w > 0 && h > 0 && buf.len() == (w * h * 4) as usize {
+                        emit(Event::FaviconRgba(self.key, w as u32, h as u32, buf));
+                        return;
+                    }
                 }
             }
+            if dbg { eprintln!("[favicon] no bitmap"); }
         }
     }
 }
@@ -577,6 +588,9 @@ wrap_display_handler! {
         fn on_favicon_urlchange(&self, _browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
             if let Some(list) = icon_urls {
                 if let Some(u) = list.clone().into_iter().next() {
+                    if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+                        eprintln!("[favicon] url {u}");
+                    }
                     emit(Event::Favicon(self.key, u.to_string()));
                 }
             }

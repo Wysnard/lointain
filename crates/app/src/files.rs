@@ -60,23 +60,31 @@ pub struct Loaded {
     pub theme: Theme,
     /// What went wrong reading the files, shown as a notice. The previous good values stay.
     pub problems: Vec<String>,
+    /// False when config.toml failed to parse and `config` is the defaults.
+    pub config_ok: bool,
+    /// False when the theme failed to load and `theme` is the default dark one.
+    pub theme_ok: bool,
 }
 
 /// Reads config.toml and the theme it names.
 pub fn load(dir: &Path) -> Loaded {
     let mut problems = vec![];
+    let mut config_ok = true;
     let config = match std::fs::read_to_string(dir.join("config.toml")) {
         Ok(src) => Config::parse(&src).unwrap_or_else(|e| {
             problems.push(format!("config.toml: {e}"));
+            config_ok = false;
             Config::default()
         }),
         Err(_) => Config::default(),
     };
+    let mut theme_ok = true;
     let theme = load_theme(dir, &config.theme).unwrap_or_else(|e| {
         problems.push(e);
+        theme_ok = false;
         Theme::default_dark()
     });
-    Loaded { config, theme, problems }
+    Loaded { config, theme, problems, config_ok, theme_ok }
 }
 
 pub fn load_theme(dir: &Path, name: &str) -> Result<Theme, String> {
