@@ -17,3 +17,8 @@ ts	id	event	commit	hash	note	result
 2026-12-08T09:00:57Z	model-close-neighbour	run	e8bfd48	ce79854182b335a0	exit 0, 0.2 s	holds
 2026-12-08T09:00:57Z	model-liveness	run	e8bfd48	ce79854182b335a0	exit 0, 0.1 s	holds
 2026-12-08T09:00:57Z	rank-prefix	run	e8bfd48	33ec0805300b94e7	exit 0, 0.1 s	holds
+2026-12-08T09:27:50Z	rank-prefix	run	8396aa5	47ebf6e5c401b2e6	exit 0, 0.1 s	holds
+2026-12-08T09:28:08Z	rank-prefix	mutate	8396aa5	47ebf6e5c401b2e6	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/rank-prefix.txt	killed 4 of 4
+2026-12-08T09:28:12Z	rank-prefix	sync	8396aa5	47ebf6e5c401b2e6	Read the diff: commands use command_score (title density, keyword word-prefix), search row inserted after strong matches, punctuation-blind prefix via loose(); new tests cover each; mutation 4/4	holds
+2026-12-08T09:28:12Z	rank-prefix	amend	8396aa5	47ebf6e5c401b2e6	was {"property":"A prefix match always ranks above a fuzzy-only match; a strong tab match still leaves a search row in the first four; scattered letters do not match commands","covers":"crates/core/src/commands.rs","command":"cargo test -q -p lointain-core commands::tests","level":"sampled"} evidence: punctuation-blind prefixes added (theme commands)	unchecked
+2026-12-08T09:28:12Z	rank-prefix	run	8396aa5	47ebf6e5c401b2e6	exit 0, 0.1 s	holds

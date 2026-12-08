@@ -443,6 +443,23 @@ impl State {
         crate::themes::set(self, &next);
     }
 
+    /// Applies the theme `name` for this session (not saved). True when it loaded.
+    pub fn use_theme(&mut self, name: &str) -> bool {
+        match files::load_theme(&self.dir, name) {
+            Ok(t) => {
+                self.theme = t;
+                self.config.theme = name.to_string();
+                self.apply_theme();
+                self.notify(format!("Theme: {}", self.theme.name));
+                true
+            }
+            Err(e) => {
+                self.notify(e);
+                false
+            }
+        }
+    }
+
     pub fn apply_theme(&mut self) {
         engine::set_corner_radius(self.theme.radius.page as f64);
         self.shown = None;

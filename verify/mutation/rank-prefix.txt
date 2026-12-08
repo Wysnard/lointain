@@ -14,6 +14,6 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/core/src/commands.rs:172  edit: prefix loses its bonus. exit 101
-  killed    crates/core/src/commands.rs:318  edit: search row pushed past the end (the live bug). exit 101
-  killed    crates/core/src/commands.rs:336  edit: scattered fuzzy command matches allowed. exit 101
-  killed    crates/core/src/commands.rs:182  edit: word prefix loses its bonus. exit 101
+  killed    crates/core/src/commands.rs:326  edit: search row pushed past the end (the live bug). exit 101
+  killed    crates/core/src/commands.rs:364  edit: scattered fuzzy command matches allowed. exit 101
+  killed    crates/core/src/commands.rs:189  edit: word prefix loses its bonus. exit 101

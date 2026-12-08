@@ -1,14 +1,15 @@
 //! Themes by name in the command bar ("Theme: Moss"), and a theme choice that survives a
 //! restart: picking one writes `theme = "…"` into config.toml.
 //!
-//! Cut: delete this file, its `mod themes;` line, and the two `themes::` calls in state.rs
-//! (`results` and `choose`). "Switch theme" then cycles without saving, as before.
+//! Cut: delete this file and its `mod themes;` line in lib.rs; in state.rs drop the
+//! `themes::commands` line in `results`, call `run_mod` directly in `choose`, and in
+//! `next_theme` call `self.use_theme(&next)` instead of `themes::set`. "Switch theme" then
+//! cycles without saving, as before.
 
 use std::path::Path;
 
 use lointain_core::commands::ModCommand;
 
-use crate::files;
 use crate::state::State;
 
 const PREFIX: &str = "theme:";
@@ -34,17 +35,10 @@ pub fn run(s: &mut State, id: &str) -> bool {
 
 /// Applies the theme `name` now and remembers it in config.toml.
 pub fn set(s: &mut State, name: &str) {
-    match files::load_theme(&s.dir, name) {
-        Ok(t) => {
-            s.theme = t;
-            s.config.theme = name.to_string();
-            s.apply_theme();
-            s.notify(format!("Theme: {}", s.theme.name));
-            if let Err(e) = remember(&s.dir.join("config.toml"), name) {
-                s.notify(format!("Theme applied, not saved: {e}"));
-            }
-        }
-        Err(e) => s.notify(e),
+    if s.use_theme(name)
+        && let Err(e) = remember(&s.dir.join("config.toml"), name)
+    {
+        s.notify(format!("Theme applied, not saved: {e}"));
     }
 }
 
