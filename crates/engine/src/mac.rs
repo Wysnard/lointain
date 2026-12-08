@@ -1,0 +1,199 @@
+//! The macOS side: an `NSApplication` subclass Chromium accepts, a main-queue pump, and the
+//! child-window plumbing that keeps each tab's window glued to the page slot.
+#![allow(unsafe_code)]
+
+use std::cell::Cell;
+use std::ffi::c_void;
+
+use cef::application_mac::{CefAppProtocol, CrAppControlProtocol, CrAppProtocol};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, Bool};
+use objc2::{ClassType, DefinedClass, MainThreadMarker, define_class, extern_methods, msg_send};
+use objc2_app_kit::{NSApp, NSApplication, NSColor, NSEvent, NSView, NSWindow, NSWindowOrderingMode};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+#[derive(Default)]
+pub struct LointainApplicationIvars {
+    handling_send_event: Cell<Bool>,
+}
+
+define_class!(
+    /// `NSApplication` with the protocols Chromium checks for. winit (inside Rune) uses whatever
+    /// class `sharedApplication` already returns and swizzles `sendEvent:` on it, so creating this
+    /// first is all it takes for both to share one app and one run loop.
+    #[unsafe(super(NSApplication))]
+    #[ivars = LointainApplicationIvars]
+    pub struct LointainApplication;
+
+    impl LointainApplication {
+        #[unsafe(method(sendEvent:))]
+        unsafe fn send_event(&self, event: &NSEvent) {
+            let was = self.ivars().handling_send_event.get();
+            if !was.as_bool() {
+                self.ivars().handling_send_event.set(Bool::YES);
+            }
+            let _: () = unsafe { msg_send![super(self), sendEvent: event] };
+            if !was.as_bool() {
+                self.ivars().handling_send_event.set(Bool::NO);
+            }
+        }
+    }
+
+    unsafe impl CrAppControlProtocol for LointainApplication {
+        #[unsafe(method(setHandlingSendEvent:))]
+        unsafe fn _set_handling_send_event(&self, handling_send_event: Bool) {
+            self.ivars().handling_send_event.set(handling_send_event);
+        }
+    }
+
+    unsafe impl CrAppProtocol for LointainApplication {
+        #[unsafe(method(isHandlingSendEvent))]
+        unsafe fn _is_handling_send_event(&self) -> Bool {
+            self.ivars().handling_send_event.get()
+        }
+    }
+
+    unsafe impl CefAppProtocol for LointainApplication {}
+);
+
+impl LointainApplication {
+    extern_methods! {
+        #[unsafe(method(sharedApplication))]
+        fn shared_application() -> Retained<Self>;
+    }
+}
+
+/// Creates the shared application as a [`LointainApplication`]. Call before anything else
+/// touches `NSApp` (before Rune starts).
+pub fn install_application() {
+    let _ = LointainApplication::shared_application();
+    let mtm = MainThreadMarker::new().expect("main thread");
+    let app = NSApp(mtm);
+    let is_ours: bool = unsafe { msg_send![&*app, isKindOfClass: LointainApplication::class()] };
+    assert!(is_ours, "NSApp was created before Lointain could install its class");
+}
+
+// libdispatch: run work on the main queue, now or after a delay.
+#[repr(C)]
+struct DispatchQueue {
+    _p: [u8; 0],
+}
+unsafe extern "C" {
+    static _dispatch_main_q: DispatchQueue;
+    fn dispatch_async_f(queue: *const DispatchQueue, ctx: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn dispatch_after_f(when: u64, queue: *const DispatchQueue, ctx: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn dispatch_time(when: u64, delta: i64) -> u64;
+}
+
+/// Runs `work` on the main thread after `delay_ms` (0 = as soon as the run loop turns).
+pub fn on_main_after(delay_ms: i64, work: extern "C" fn(*mut c_void)) {
+    unsafe {
+        let q = &raw const _dispatch_main_q;
+        if delay_ms <= 0 {
+            dispatch_async_f(q, std::ptr::null_mut(), work);
+        } else {
+            dispatch_after_f(dispatch_time(0, delay_ms * 1_000_000), q, std::ptr::null_mut(), work);
+        }
+    }
+}
+
+/// The main Rune window: the first visible window that is not one of ours.
+pub fn main_window(exclude: &[*const NSWindow]) -> Option<Retained<NSWindow>> {
+    let mtm = MainThreadMarker::new()?;
+    let app = NSApp(mtm);
+    let windows = app.windows();
+    let mut best = None;
+    for w in windows.iter() {
+        let p = Retained::as_ptr(&w);
+        if exclude.contains(&p) || w.parentWindow().is_some() {
+            continue;
+        }
+        if w.isVisible() {
+            return Some(w);
+        }
+        best.get_or_insert(w);
+    }
+    best
+}
+
+/// The `NSWindow` holding a CEF window handle (an `NSView` on macOS).
+pub fn window_of_view(view: *mut c_void) -> Option<Retained<NSWindow>> {
+    if view.is_null() {
+        return None;
+    }
+    let view: &NSView = unsafe { &*(view as *const NSView) };
+    view.window()
+}
+
+/// Makes `child` a borderless, rounded child of `parent` that moves with it.
+pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
+    unsafe {
+        child.setOpaque(false);
+        child.setBackgroundColor(Some(&NSColor::clearColor()));
+        child.setHasShadow(false);
+        if let Some(view) = child.contentView() {
+            view.setWantsLayer(true);
+            if let Some(layer) = view.layer() {
+                let _: () = msg_send![&*layer, setCornerRadius: radius];
+                let _: () = msg_send![&*layer, setMasksToBounds: true];
+            }
+        }
+        // Keep the child out of Mission Control, the Window menu and window cycling.
+        let _: () = msg_send![child, setExcludedFromWindowsMenu: true];
+        parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
+    }
+}
+
+pub fn set_radius(child: &NSWindow, radius: f64) {
+    unsafe {
+        if let Some(view) = child.contentView()
+            && let Some(layer) = view.layer()
+        {
+            let _: () = msg_send![&*layer, setCornerRadius: radius];
+        }
+    }
+}
+
+/// Places `child` over `rect` (points, top-left origin, relative to `parent`'s content area).
+pub fn place(parent: &NSWindow, child: &NSWindow, rect: [f64; 4]) {
+    let [x, y, w, h] = rect;
+    let Some(content) = parent.contentView() else { return };
+    let ch = content.frame().size.height;
+    let local = NSRect::new(NSPoint::new(x, ch - y - h), NSSize::new(w.max(1.0), h.max(1.0)));
+    let in_window = content.convertRect_toView(local, None);
+    let on_screen = parent.convertRectToScreen(in_window);
+    if child.frame() != on_screen {
+        child.setFrame_display(on_screen, true);
+    }
+}
+
+/// Shows or hides a tab window without detaching it (ordering a child out detaches it).
+pub fn set_visible(child: &NSWindow, visible: bool) {
+    child.setAlphaValue(if visible { 1.0 } else { 0.0 });
+    child.setIgnoresMouseEvents(!visible);
+}
+
+pub fn set_alpha(child: &NSWindow, a: f64) {
+    child.setAlphaValue(a);
+}
+
+pub fn focus(window: &NSWindow) {
+    window.makeKeyWindow();
+}
+
+pub fn is_key(window: &NSWindow) -> bool {
+    window.isKeyWindow()
+}
+
+pub fn close(window: &NSWindow) {
+    if let Some(parent) = window.parentWindow() {
+        parent.removeChildWindow(window);
+    }
+}
+
+pub fn ptr(w: &NSWindow) -> *const NSWindow {
+    w as *const NSWindow
+}
+
+#[allow(dead_code)]
+fn _unused(_: &AnyObject) {}

@@ -1,0 +1,100 @@
+use super::*;
+use proptest::prelude::*;
+
+fn browser() -> Browser {
+    let mut b = Browser::default();
+    let s = b.active_space;
+    for (u, t) in [
+        ("https://en.wikipedia.org/wiki/Rust", "Rust (programming language) - Wikipedia"),
+        ("https://news.ycombinator.com/", "Hacker News"),
+        ("https://github.com/anomalyco/rune", "anomalyco/rune: GPU UI"),
+    ] {
+        let id = b.new_tab(s, u).unwrap();
+        b.tab_mut(id).unwrap().title = t.into();
+    }
+    b
+}
+
+fn src<'a>(b: &'a Browser, h: &'a [HistoryEntry]) -> Sources<'a> {
+    Sources { browser: b, history: h, mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo" }
+}
+
+#[test]
+fn three_letters_find_the_tab() {
+    let b = browser();
+    let r = rank("wik", &src(&b, &[]));
+    assert_eq!(r[0].kind, Kind::Tab, "{r:#?}");
+    assert!(r[0].title.contains("Wikipedia"));
+    let r = rank("hack", &src(&b, &[]));
+    assert_eq!(r[0].title, "Hacker News");
+}
+
+#[test]
+fn a_typed_domain_opens_first() {
+    let b = browser();
+    let r = rank("example.com", &src(&b, &[]));
+    assert_eq!(r[0].target, Target::Open("https://example.com".into()));
+}
+
+#[test]
+fn unmatched_words_search() {
+    let b = browser();
+    let r = rank("best ramen in lyon", &src(&b, &[]));
+    assert_eq!(r[0].kind, Kind::Search);
+    assert_eq!(r[0].target, Target::Search("https://duckduckgo.com/?q=best+ramen+in+lyon".into()));
+}
+
+#[test]
+fn commands_are_found_by_keyword() {
+    let b = browser();
+    let r = rank("dark", &src(&b, &[]));
+    assert!(r.iter().any(|i| i.target == Target::Action(Action::NextTheme)), "{r:#?}");
+}
+
+#[test]
+fn empty_query_lists_recent_tabs_of_space() {
+    let mut b = browser();
+    let first = b.current().tabs[0];
+    b.select_tab(first).unwrap();
+    let r = rank("", &src(&b, &[]));
+    assert_eq!(r[0].target, Target::Tab(first));
+    assert!(r.iter().all(|i| i.kind == Kind::Tab));
+}
+
+#[test]
+fn open_tabs_are_not_repeated_from_history() {
+    let b = browser();
+    let h = [HistoryEntry { url: "https://news.ycombinator.com/".into(), title: "Hacker News".into(), visits: 9, last: 1 }];
+    let r = rank("hacker", &src(&b, &h));
+    assert_eq!(r.iter().filter(|i| i.title == "Hacker News").count(), 1);
+}
+
+proptest! {
+    /// A prefix match (of the text or of one of its words) always ranks above a match that is
+    /// only a scattered subsequence.
+    #[test]
+    fn prefix_beats_fuzzy(word in "[a-z]{3,8}", pad in "[a-z]{0,6}", other in "[a-z ]{0,10}") {
+        let q = &word[..3];
+        let prefix_text = format!("{other} {word}{pad}");
+        let fuzzy_text: String = q.chars().flat_map(|c| [c, 'x']).collect::<String>() + &pad;
+        let (p, _) = score(q, &prefix_text).unwrap();
+        if let Some((f, _)) = score(q, &fuzzy_text) {
+            // fuzzy_text may itself start with q only if q has no gaps; it never does
+            prop_assert!(p > f, "prefix {p} <= fuzzy {f} for {q:?} in {prefix_text:?} vs {fuzzy_text:?}");
+        }
+    }
+
+    /// Every hit index points at a character equal to a query letter, in order.
+    #[test]
+    fn hits_point_at_query_letters(q in "[a-c]{1,4}", t in "[a-d ]{0,20}") {
+        if let Some((_, hits)) = score(&q, &t) {
+            let tc: Vec<char> = t.to_lowercase().chars().collect();
+            let qc: Vec<char> = q.chars().collect();
+            prop_assert_eq!(hits.len(), qc.len());
+            for (h, c) in hits.iter().zip(qc.iter()) {
+                prop_assert_eq!(tc[*h], *c);
+            }
+            prop_assert!(hits.windows(2).all(|w| w[0] < w[1]));
+        }
+    }
+}

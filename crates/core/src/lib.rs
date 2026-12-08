@@ -1,0 +1,8 @@
+//! Lointain's browser model: spaces, tabs, the command bar's ranking, theme and config.
+//! Nothing here draws or talks to Chromium, so all of it is tested on its own.
+
+pub mod commands;
+pub mod model;
+pub mod url;
+
+pub use model::{Browser, Refused, Space, SpaceId, Tab, TabId};

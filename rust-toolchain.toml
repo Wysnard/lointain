@@ -1,0 +1,5 @@
+# Rune pins this toolchain (see rune's rust-toolchain.toml at the pinned rev); keep them in step.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]

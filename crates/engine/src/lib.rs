@@ -1,0 +1,741 @@
+//! Chromium for Lointain. CEF in Chrome style (real extensions), one frameless CEF window per
+//! tab, attached as a child of the Rune window and kept over the page slot.
+//!
+//! Everything here runs on the main thread: CEF uses a single-threaded message loop pumped
+//! through libdispatch, and Rune drives the same run loop. CEF callbacks push [`Event`]s into a
+//! queue the app drains each frame.
+
+#![allow(unsafe_code)]
+
+#[cfg(target_os = "macos")]
+pub mod mac;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::c_void;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use cef::*;
+
+/// A tab, as the app names it. The engine never invents these.
+pub type TabKey = u64;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Url(TabKey, String),
+    Title(TabKey, String),
+    Loading { tab: TabKey, loading: bool, back: bool, forward: bool },
+    Favicon(TabKey, String),
+    /// PNG bytes of a page's favicon, decoded by the app.
+    FaviconPng(TabKey, Vec<u8>),
+    /// The page asked for a new tab or window (target=_blank, window.open, middle click).
+    OpenTab { from: TabKey, url: String, foreground: bool },
+    /// A browser shortcut pressed while the page had focus.
+    Shortcut(Shortcut),
+    /// The page window was clicked and took focus.
+    PageFocused(TabKey),
+    Closed(TabKey),
+    Ready,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shortcut {
+    CommandBar,
+    EditUrl,
+    CloseTab,
+    Reload,
+    Back,
+    Forward,
+    ToggleSidebar,
+    NextTab,
+    PrevTab,
+    NextSpace,
+    PrevSpace,
+    Number(u8),
+    Find,
+    ReopenTab,
+    CopyUrl,
+}
+
+static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
+static WAKER: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
+
+fn emit(e: Event) {
+    EVENTS.lock().unwrap().push(e);
+    if let Some(w) = WAKER.lock().unwrap().as_ref() {
+        w();
+    }
+}
+
+/// Drains what CEF reported since the last call.
+pub fn take_events() -> Vec<Event> {
+    std::mem::take(&mut *EVENTS.lock().unwrap())
+}
+
+/// Called (from any thread) when events arrive, so the UI can wake and drain them.
+pub fn set_waker(f: impl Fn() + Send + 'static) {
+    *WAKER.lock().unwrap() = Some(Box::new(f));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Process start
+
+/// Startup choices that reach Chromium's command line.
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    /// Unpacked extension folders to load at startup.
+    pub extensions: Vec<PathBuf>,
+    /// Where profiles, cookies and caches live.
+    pub data_dir: PathBuf,
+    pub mute_audio: bool,
+}
+
+static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
+
+/// The first thing `main` calls. Loads the CEF framework, and when this process is one of
+/// Chromium's helpers (renderer, GPU, …) runs it and exits. Returns in the browser process.
+#[cfg(target_os = "macos")]
+pub fn boot() -> library_loader::LibraryLoader {
+    let loader = library_loader::LibraryLoader::new(&std::env::current_exe().expect("exe"), false);
+    assert!(loader.load(), "could not load the Chromium Embedded Framework; run the bundled app (scripts/run.sh)");
+    let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
+    mac::install_application();
+    loader
+}
+
+thread_local! {
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+/// Starts Chromium. Call once, on the main thread, after [`boot`] and before the UI loop runs.
+pub fn start(options: Options) -> Result<(), String> {
+    *OPTIONS.lock().unwrap() = Some(options.clone());
+    let args = args::Args::new();
+    let mut app = LointainApp::new();
+    let ret = execute_process(Some(args.as_main_args()), Some(&mut app), std::ptr::null_mut());
+    if ret >= 0 {
+        std::process::exit(ret);
+    }
+    let _ = std::fs::create_dir_all(&options.data_dir);
+    // Chrome restores its own windows after an unclean exit; Lointain restores tabs itself.
+    let _ = std::fs::remove_dir_all(options.data_dir.join("Default").join("Sessions"));
+    let settings = Settings {
+        no_sandbox: 0,
+        external_message_pump: 1,
+        root_cache_path: CefString::from(options.data_dir.to_string_lossy().as_ref()),
+        cache_path: CefString::from(options.data_dir.join("Default").to_string_lossy().as_ref()),
+        persist_session_cookies: 1,
+        log_severity: LogSeverity::WARNING,
+        // A dark neutral so a fresh tab never flashes white on a dark theme.
+        background_color: 0xFF_1B_1A_1F,
+        ..Default::default()
+    };
+    if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) != 1 {
+        return Err("Chromium failed to initialize".into());
+    }
+    APP.with(|a| *a.borrow_mut() = Some(app));
+    schedule_pump(0);
+    Ok(())
+}
+
+static PUMPING: AtomicBool = AtomicBool::new(false);
+static SCHEDULED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn pump_now(_: *mut c_void) {
+    SCHEDULED.store(false, Ordering::SeqCst);
+    pump();
+}
+
+/// Lets Chromium do its pending work. Safe to call often; re-entrant calls are ignored.
+pub fn pump() {
+    if PUMPING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    do_message_loop_work();
+    PUMPING.store(false, Ordering::SeqCst);
+}
+
+fn schedule_pump(delay_ms: i64) {
+    // Chromium asks for work from any thread; it always runs on the main queue.
+    let delay = delay_ms.clamp(0, 1000 / 30);
+    if delay == 0 || !SCHEDULED.swap(true, Ordering::SeqCst) {
+        #[cfg(target_os = "macos")]
+        mac::on_main_after(delay, pump_now);
+    }
+}
+
+/// Keeps the pump turning even when Chromium forgets to ask (it sometimes relies on a timer).
+pub fn heartbeat() {
+    extern "C" fn beat(_: *mut c_void) {
+        pump();
+        #[cfg(target_os = "macos")]
+        mac::on_main_after(1000 / 30, beat);
+    }
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(1000 / 30, beat);
+}
+
+pub fn shutdown() {
+    TABS.with(|t| {
+        for (_, tab) in t.borrow_mut().drain() {
+            if let Some(b) = tab.view.browser()
+                && let Some(h) = b.host()
+            {
+                h.close_browser(1);
+            }
+        }
+    });
+    for _ in 0..30 {
+        do_message_loop_work();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    cef::shutdown();
+}
+
+wrap_app! {
+    struct LointainApp;
+
+    impl App {
+        fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
+            let is_browser = process_type.map(|p| p.to_string().is_empty()).unwrap_or(true);
+            let Some(cl) = command_line else { return };
+            if !is_browser {
+                return;
+            }
+            let opts = OPTIONS.lock().unwrap().clone().unwrap_or_default();
+            if opts.mute_audio {
+                cl.append_switch(Some(&CefString::from("mute-audio")));
+            }
+            // Use a mock keychain-free cookie store only if asked; real profile otherwise.
+            cl.append_switch(Some(&CefString::from("disable-session-crashed-bubble")));
+            cl.append_switch(Some(&CefString::from("no-default-browser-check")));
+            cl.append_switch(Some(&CefString::from("no-first-run")));
+            if !opts.extensions.is_empty() {
+                let list = opts.extensions.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join(",");
+                cl.append_switch_with_value(Some(&CefString::from("load-extension")), Some(&CefString::from(list.as_str())));
+                // Never set --disable-features here: it replaces CEF's own list and crashes
+                // Chromium at startup (seen in the core spike). --load-extension works as is.
+            }
+        }
+
+        fn browser_process_handler(&self) -> Option<BrowserProcessHandler> {
+            Some(LointainBrowserProcess::new())
+        }
+    }
+}
+
+wrap_browser_process_handler! {
+    struct LointainBrowserProcess;
+
+    impl BrowserProcessHandler {
+        fn on_context_initialized(&self) {
+            READY.store(true, Ordering::SeqCst);
+            emit(Event::Ready);
+        }
+
+        fn on_schedule_message_pump_work(&self, delay_ms: i64) {
+            schedule_pump(delay_ms);
+        }
+    }
+}
+
+static READY: AtomicBool = AtomicBool::new(false);
+
+pub fn ready() -> bool {
+    READY.load(Ordering::SeqCst)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tabs
+
+struct TabWin {
+    view: BrowserView,
+    #[allow(dead_code)]
+    window: Window,
+    #[cfg(target_os = "macos")]
+    ns: Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>,
+    visible: bool,
+}
+
+thread_local! {
+    static TABS: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
+    static PENDING: RefCell<Vec<(TabKey, String)>> = const { RefCell::new(Vec::new()) };
+    static PARENT: RefCell<Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>> = const { RefCell::new(None) };
+    static CREATED: RefCell<Option<(TabKey, Window)>> = const { RefCell::new(None) };
+}
+
+/// Corner radius applied to page windows.
+static RADIUS: Mutex<f64> = Mutex::new(10.0);
+
+pub fn set_corner_radius(r: f64) {
+    *RADIUS.lock().unwrap() = r;
+    #[cfg(target_os = "macos")]
+    TABS.with(|t| {
+        for tab in t.borrow().values() {
+            if let Some(ns) = &tab.ns {
+                mac::set_radius(ns, r);
+            }
+        }
+    });
+}
+
+fn parent() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    PARENT.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.is_none() {
+            let ours: Vec<_> = TABS.with(|t| t.borrow().values().filter_map(|w| w.ns.as_ref().map(|n| mac::ptr(n))).collect());
+            *p = mac::main_window(&ours);
+        }
+        p.clone()
+    })
+}
+
+/// Uses `window` (the Rune window) as the parent of every tab window.
+pub fn set_parent_from_key_window() {
+    PARENT.with(|p| *p.borrow_mut() = None);
+    let _ = parent();
+}
+
+/// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
+pub fn create_tab(key: TabKey, url: &str) {
+    if !ready() {
+        PENDING.with(|p| p.borrow_mut().push((key, url.into())));
+        return;
+    }
+    let mut client = LointainClient::new(key);
+    let mut delegate = LointainBrowserViewDelegate::new(key);
+    let settings = BrowserSettings { background_color: 0xFF_1B_1A_1F, ..Default::default() };
+    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), None, None, Some(&mut delegate)) else {
+        return;
+    };
+    let mut wdel = LointainWindowDelegate::new(key, RefCell::new(Some(view.clone())));
+    let Some(window) = window_create_top_level(Some(&mut wdel)) else { return };
+    #[cfg(target_os = "macos")]
+    let ns = {
+        let ns = mac::window_of_view(window.window_handle() as *mut c_void);
+        if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
+            mac::adopt(&p, n, *RADIUS.lock().unwrap());
+            mac::set_visible(n, false);
+        }
+        ns
+    };
+    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false }));
+}
+
+/// Creates the tabs that were asked for before Chromium was ready.
+pub fn flush_pending() {
+    if !ready() {
+        return;
+    }
+    let pending = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    for (k, u) in pending {
+        create_tab(k, &u);
+    }
+}
+
+pub fn has_tab(key: TabKey) -> bool {
+    TABS.with(|t| t.borrow().contains_key(&key))
+}
+
+pub fn close_tab(key: TabKey) {
+    let tab = TABS.with(|t| t.borrow_mut().remove(&key));
+    if let Some(tab) = tab {
+        #[cfg(target_os = "macos")]
+        if let Some(ns) = &tab.ns {
+            mac::set_visible(ns, false);
+            mac::close(ns);
+        }
+        if let Some(b) = tab.view.browser()
+            && let Some(h) = b.host()
+        {
+            h.close_browser(1);
+        }
+        tab.window.close();
+    }
+}
+
+/// Puts `key`'s window over `rect` (points, top-left origin, in the Rune window's content area)
+/// and shows it; hides every other tab window. `None` hides them all.
+pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(p) = parent() else { return };
+        TABS.with(|t| {
+            for (k, tab) in t.borrow_mut().iter_mut() {
+                let Some(ns) = tab.ns.clone() else { continue };
+                if ns.parentWindow().is_none() {
+                    mac::adopt(&p, &ns, *RADIUS.lock().unwrap());
+                }
+                let want = Some(*k) == key;
+                if want {
+                    mac::place(&p, &ns, rect);
+                }
+                if want != tab.visible {
+                    mac::set_visible(&ns, want);
+                    if let Some(b) = tab.view.browser()
+                        && let Some(h) = b.host()
+                    {
+                        h.was_hidden(if want { 0 } else { 1 });
+                    }
+                    tab.visible = want;
+                }
+            }
+        });
+    }
+}
+
+/// Fades the visible page (0 = invisible, 1 = opaque), e.g. under the command bar.
+pub fn set_page_alpha(a: f64) {
+    #[cfg(target_os = "macos")]
+    TABS.with(|t| {
+        for tab in t.borrow().values() {
+            if tab.visible
+                && let Some(ns) = &tab.ns
+            {
+                mac::set_alpha(ns, a);
+            }
+        }
+    });
+}
+
+fn with_browser(key: TabKey, f: impl FnOnce(&Browser)) {
+    TABS.with(|t| {
+        if let Some(tab) = t.borrow().get(&key)
+            && let Some(b) = tab.view.browser()
+        {
+            f(&b);
+        }
+    });
+}
+
+pub fn navigate(key: TabKey, url: &str) {
+    with_browser(key, |b| {
+        if let Some(f) = b.main_frame() {
+            f.load_url(Some(&CefString::from(url)));
+        }
+    });
+}
+pub fn back(key: TabKey) {
+    with_browser(key, |b| b.go_back());
+}
+pub fn forward(key: TabKey) {
+    with_browser(key, |b| b.go_forward());
+}
+pub fn reload(key: TabKey) {
+    with_browser(key, |b| b.reload());
+}
+pub fn stop(key: TabKey) {
+    with_browser(key, |b| b.stop_load());
+}
+
+/// Gives keyboard focus to the page.
+pub fn focus_page(key: TabKey) {
+    #[cfg(target_os = "macos")]
+    TABS.with(|t| {
+        if let Some(tab) = t.borrow().get(&key)
+            && let Some(ns) = &tab.ns
+        {
+            mac::focus(ns);
+        }
+    });
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            h.set_focus(1);
+        }
+    });
+}
+
+/// Gives keyboard focus back to the Rune window.
+pub fn focus_ui() {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent() {
+        mac::focus(&p);
+    }
+}
+
+/// Runs JavaScript in the page (used by tests and mods' read-only probes).
+pub fn eval(key: TabKey, js: &str) {
+    with_browser(key, |b| {
+        if let Some(f) = b.main_frame() {
+            f.execute_java_script(Some(&CefString::from(js)), Some(&CefString::from("lointain://eval")), 0);
+        }
+    });
+}
+
+pub fn fetch_favicon(key: TabKey, url: &str) {
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            let mut cb = FaviconCallback::new(key);
+            h.download_image(Some(&CefString::from(url)), 1, 32, 0, Some(&mut cb));
+        }
+    });
+}
+
+wrap_download_image_callback! {
+    struct FaviconCallback {
+        key: TabKey,
+    }
+    impl DownloadImageCallback {
+        fn on_download_image_finished(&self, _url: Option<&CefString>, _status: i32, image: Option<&mut Image>) {
+            let Some(image) = image else { return };
+            if image.is_empty() != 0 {
+                return;
+            }
+            let mut w = 0;
+            let mut h = 0;
+            if let Some(png) = image.as_png(2.0, 1, Some(&mut w), Some(&mut h)) {
+                let n = png.size();
+                let mut buf = vec![0u8; n];
+                png.data(Some(&mut buf), 0);
+                emit(Event::FaviconPng(self.key, buf));
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// CEF handlers
+
+wrap_client! {
+    struct LointainClient {
+        key: TabKey,
+    }
+    impl Client {
+        fn display_handler(&self) -> Option<DisplayHandler> {
+            Some(LointainDisplay::new(self.key))
+        }
+        fn life_span_handler(&self) -> Option<LifeSpanHandler> {
+            Some(LointainLifeSpan::new(self.key))
+        }
+        fn load_handler(&self) -> Option<LoadHandler> {
+            Some(LointainLoad::new(self.key))
+        }
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> {
+            Some(LointainKeys::new(self.key))
+        }
+        fn focus_handler(&self) -> Option<FocusHandler> {
+            Some(LointainFocus::new(self.key))
+        }
+    }
+}
+
+wrap_display_handler! {
+    struct LointainDisplay {
+        key: TabKey,
+    }
+    impl DisplayHandler {
+        fn on_address_change(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
+            if frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+                emit(Event::Url(self.key, url.map(|u| u.to_string()).unwrap_or_default()));
+            }
+        }
+        fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
+            emit(Event::Title(self.key, title.map(|t| t.to_string()).unwrap_or_default()));
+        }
+        fn on_favicon_urlchange(&self, _browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
+            if let Some(list) = icon_urls {
+                if let Some(u) = list.clone().into_iter().next() {
+                    emit(Event::Favicon(self.key, u.to_string()));
+                }
+            }
+        }
+    }
+}
+
+wrap_life_span_handler! {
+    struct LointainLifeSpan {
+        key: TabKey,
+    }
+    impl LifeSpanHandler {
+        fn on_before_popup(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _popup_id: i32,
+            target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            target_disposition: WindowOpenDisposition,
+            _user_gesture: i32,
+            _popup_features: Option<&PopupFeatures>,
+            _window_info: Option<&mut WindowInfo>,
+            _client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut i32>,
+        ) -> i32 {
+            let url = target_url.map(|u| u.to_string()).unwrap_or_default();
+            if url.is_empty() {
+                return 0;
+            }
+            let foreground = target_disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB;
+            emit(Event::OpenTab { from: self.key, url, foreground });
+            1
+        }
+        fn on_before_close(&self, _browser: Option<&mut Browser>) {
+            emit(Event::Closed(self.key));
+        }
+    }
+}
+
+wrap_load_handler! {
+    struct LointainLoad {
+        key: TabKey,
+    }
+    impl LoadHandler {
+        fn on_loading_state_change(&self, _browser: Option<&mut Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
+            emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0 });
+        }
+    }
+}
+
+wrap_focus_handler! {
+    struct LointainFocus {
+        key: TabKey,
+    }
+    impl FocusHandler {
+        fn on_got_focus(&self, _browser: Option<&mut Browser>) {
+            emit(Event::PageFocused(self.key));
+        }
+    }
+}
+
+const CMD: u32 = 128;
+const SHIFT: u32 = 2;
+const CTRL: u32 = 4;
+const ALT: u32 = 8;
+
+/// The browser's own shortcuts, read from a page key event (Windows virtual key codes).
+pub fn shortcut_for(code: i32, mods: u32) -> Option<Shortcut> {
+    let cmd = mods & CMD != 0;
+    let shift = mods & SHIFT != 0;
+    let ctrl = mods & CTRL != 0;
+    let alt = mods & ALT != 0;
+    let key = |c: char| code == c as i32;
+    Some(match () {
+        _ if cmd && !shift && key('T') => Shortcut::CommandBar,
+        _ if cmd && !shift && key('K') => Shortcut::CommandBar,
+        _ if cmd && shift && key('T') => Shortcut::ReopenTab,
+        _ if cmd && !shift && key('L') => Shortcut::EditUrl,
+        _ if cmd && !shift && key('W') => Shortcut::CloseTab,
+        _ if cmd && !shift && key('R') => Shortcut::Reload,
+        _ if cmd && !shift && key('S') => Shortcut::ToggleSidebar,
+        _ if cmd && shift && key('C') => Shortcut::CopyUrl,
+        _ if cmd && !shift && code == 0xDB => Shortcut::Back,   // [
+        _ if cmd && !shift && code == 0xDD => Shortcut::Forward, // ]
+        _ if cmd && alt && code == 0x28 => Shortcut::NextTab,    // down
+        _ if cmd && alt && code == 0x26 => Shortcut::PrevTab,    // up
+        _ if ctrl && code == 0x09 && !shift => Shortcut::NextTab,
+        _ if ctrl && code == 0x09 && shift => Shortcut::PrevTab,
+        _ if cmd && alt && code == 0x27 => Shortcut::NextSpace,  // right
+        _ if cmd && alt && code == 0x25 => Shortcut::PrevSpace,  // left
+        _ if cmd && (0x31..=0x39).contains(&code) => Shortcut::Number((code - 0x30) as u8),
+        _ => return None,
+    })
+}
+
+wrap_keyboard_handler! {
+    struct LointainKeys {
+        key: TabKey,
+    }
+    impl KeyboardHandler {
+        fn on_pre_key_event(&self, _browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: *mut u8, _is_shortcut: Option<&mut i32>) -> i32 {
+            let Some(e) = event else { return 0 };
+            if e.type_ != KeyEventType::RAWKEYDOWN {
+                return 0;
+            }
+            match shortcut_for(e.windows_key_code, e.modifiers) {
+                Some(s) => {
+                    let _ = self.key;
+                    emit(Event::Shortcut(s));
+                    1
+                }
+                None => 0,
+            }
+        }
+    }
+}
+
+wrap_browser_view_delegate! {
+    struct LointainBrowserViewDelegate {
+        key: TabKey,
+    }
+    impl ViewDelegate {}
+    impl BrowserViewDelegate {
+        fn browser_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::CHROME
+        }
+        fn chrome_toolbar_type(&self, _browser_view: Option<&mut BrowserView>) -> ChromeToolbarType {
+            match std::env::var("LOINTAIN_TOOLBAR").as_deref() {
+                Ok("normal") => ChromeToolbarType::NORMAL,
+                Ok("location") => ChromeToolbarType::LOCATION,
+                _ => ChromeToolbarType::NONE,
+            }
+        }
+        fn on_popup_browser_view_created(&self, _bv: Option<&mut BrowserView>, popup: Option<&mut BrowserView>, _is_devtools: i32) -> i32 {
+            // DevTools and extension popups get their own normal window.
+            let mut wdel = LointainWindowDelegate::new(u64::MAX, RefCell::new(popup.cloned()));
+            window_create_top_level(Some(&mut wdel));
+            1
+        }
+    }
+}
+
+wrap_window_delegate! {
+    struct LointainWindowDelegate {
+        key: TabKey,
+        view: RefCell<Option<BrowserView>>,
+    }
+    impl ViewDelegate {}
+    impl PanelDelegate {}
+    impl WindowDelegate {
+        fn on_window_created(&self, window: Option<&mut Window>) {
+            let (Some(window), Some(view)) = (window, self.view.borrow().clone()) else { return };
+            let mut v = View::from(&view);
+            window.add_child_view(Some(&mut v));
+            window.show();
+        }
+        fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            *self.view.borrow_mut() = None;
+        }
+        fn is_frameless(&self, _window: Option<&mut Window>) -> i32 {
+            // Tab windows are frameless; popups (devtools, extension windows) get a frame.
+            (self.key != u64::MAX) as i32
+        }
+        fn can_resize(&self, _window: Option<&mut Window>) -> i32 {
+            1
+        }
+        fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
+            if self.key == u64::MAX {
+                Rect { x: 0, y: 0, width: 900, height: 700 }
+            } else {
+                Rect { x: 0, y: 0, width: 800, height: 600 }
+            }
+        }
+        fn window_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::CHROME
+        }
+        fn can_close(&self, _window: Option<&mut Window>) -> i32 {
+            let view = self.view.borrow();
+            match view.as_ref().and_then(|v| v.browser()).and_then(|b| b.host()) {
+                Some(h) => h.try_close_browser(),
+                None => 1,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcuts() {
+        assert_eq!(shortcut_for('T' as i32, CMD), Some(Shortcut::CommandBar));
+        assert_eq!(shortcut_for('T' as i32, CMD | SHIFT), Some(Shortcut::ReopenTab));
+        assert_eq!(shortcut_for('T' as i32, 0), None);
+        assert_eq!(shortcut_for(0x33, CMD), Some(Shortcut::Number(3)));
+        assert_eq!(shortcut_for('A' as i32, CMD), None);
+    }
+}

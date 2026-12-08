@@ -1,0 +1,22 @@
+[package]
+name = "lointain"
+description = "Lointain: an Arc-style browser. Rune draws the chrome; Chromium draws the page."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "lointain"
+path = "src/main.rs"
+
+[package.metadata.cef.bundle]
+helper_name = "lointain_helper"
+
+[features]
+tooling = ["rune/tooling"]
+
+[dependencies]
+lointain-core = { workspace = true }
+lointain-engine = { workspace = true }
+rune = { workspace = true }

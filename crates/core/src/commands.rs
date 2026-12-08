@@ -1,0 +1,335 @@
+//! The command bar's sources and ranking. Every result is something the bar can run.
+
+use crate::model::{Browser, SpaceId, TabId};
+use crate::url::{self, Typed};
+
+/// A built-in action the bar, keys and mods all reach by its id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Action {
+    NewSpace,
+    NextSpace,
+    PrevSpace,
+    ToggleSidebar,
+    ReloadTheme,
+    NextTheme,
+    CloseTab,
+    PinTab,
+    Reload,
+    Back,
+    Forward,
+    CopyUrl,
+    OpenConfig,
+    LoadExtension,
+    Extensions,
+}
+
+impl Action {
+    pub const ALL: [Action; 15] = [
+        Action::NewSpace,
+        Action::NextSpace,
+        Action::PrevSpace,
+        Action::ToggleSidebar,
+        Action::ReloadTheme,
+        Action::NextTheme,
+        Action::CloseTab,
+        Action::PinTab,
+        Action::Reload,
+        Action::Back,
+        Action::Forward,
+        Action::CopyUrl,
+        Action::OpenConfig,
+        Action::LoadExtension,
+        Action::Extensions,
+    ];
+    pub fn id(self) -> &'static str {
+        match self {
+            Action::NewSpace => "space.new",
+            Action::NextSpace => "space.next",
+            Action::PrevSpace => "space.prev",
+            Action::ToggleSidebar => "sidebar.toggle",
+            Action::ReloadTheme => "theme.reload",
+            Action::NextTheme => "theme.next",
+            Action::CloseTab => "tab.close",
+            Action::PinTab => "tab.pin",
+            Action::Reload => "page.reload",
+            Action::Back => "page.back",
+            Action::Forward => "page.forward",
+            Action::CopyUrl => "page.copy_url",
+            Action::OpenConfig => "config.open",
+            Action::LoadExtension => "extensions.load",
+            Action::Extensions => "extensions.manage",
+        }
+    }
+    pub fn from_id(id: &str) -> Option<Action> {
+        Action::ALL.into_iter().find(|a| a.id() == id)
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            Action::NewSpace => "New space",
+            Action::NextSpace => "Next space",
+            Action::PrevSpace => "Previous space",
+            Action::ToggleSidebar => "Toggle sidebar",
+            Action::ReloadTheme => "Reload theme",
+            Action::NextTheme => "Switch theme",
+            Action::CloseTab => "Close tab",
+            Action::PinTab => "Pin or unpin tab",
+            Action::Reload => "Reload page",
+            Action::Back => "Go back",
+            Action::Forward => "Go forward",
+            Action::CopyUrl => "Copy page URL",
+            Action::OpenConfig => "Open config folder",
+            Action::LoadExtension => "Load unpacked extension",
+            Action::Extensions => "Manage extensions",
+        }
+    }
+    pub fn keywords(self) -> &'static str {
+        match self {
+            Action::NewSpace => "create workspace profile",
+            Action::NextSpace | Action::PrevSpace => "workspace switch",
+            Action::ToggleSidebar => "hide show collapse",
+            Action::ReloadTheme => "refresh colors style",
+            Action::NextTheme => "dark light colors appearance style",
+            Action::CloseTab => "remove",
+            Action::PinTab => "favorite keep",
+            Action::Reload => "refresh",
+            Action::Back | Action::Forward => "history navigate",
+            Action::CopyUrl => "link clipboard share",
+            Action::OpenConfig => "settings preferences customize toml mods",
+            Action::LoadExtension => "addon plugin install unpacked",
+            Action::Extensions => "addon plugin chrome://extensions",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Target {
+    Tab(TabId),
+    Open(String),
+    Search(String),
+    Action(Action),
+    /// A command a mod registered, by its id.
+    Mod(String),
+    Space(SpaceId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Tab,
+    Open,
+    Search,
+    History,
+    Command,
+    Space,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub kind: Kind,
+    pub title: String,
+    pub subtitle: String,
+    pub target: Target,
+    pub score: i64,
+    /// Character indices of `title` that matched, for highlighting.
+    pub hits: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub url: String,
+    pub title: String,
+    pub visits: u32,
+    pub last: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModCommand {
+    pub id: String,
+    pub title: String,
+    pub keywords: String,
+}
+
+pub struct Sources<'a> {
+    pub browser: &'a Browser,
+    pub history: &'a [HistoryEntry],
+    pub mods: &'a [ModCommand],
+    pub search_template: &'a str,
+    pub search_name: &'a str,
+}
+
+/// How well `query` matches `text`. Exact prefix of the text or of a word scores far above a
+/// subsequence. `None` when the letters are not all there in order.
+pub fn score(query: &str, text: &str) -> Option<(i64, Vec<usize>)> {
+    let q: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    if q.is_empty() {
+        return Some((0, vec![]));
+    }
+    let t: Vec<char> = text.to_lowercase().chars().collect();
+    let ql: String = query.trim().to_lowercase();
+    let tl: String = t.iter().collect();
+    // Prefix of the whole text.
+    if tl.starts_with(&ql) {
+        let hits = (0..ql.chars().count()).collect();
+        return Some((PREFIX + 100 - t.len().min(100) as i64, hits));
+    }
+    // Prefix of a word.
+    let mut start = 0usize;
+    for (ci, c) in t.iter().enumerate() {
+        let boundary = ci == 0 || !t[ci - 1].is_alphanumeric();
+        if boundary && c.is_alphanumeric() {
+            let rest: String = t[ci..].iter().collect();
+            if rest.starts_with(&ql) {
+                let hits = (ci..ci + ql.chars().count()).collect();
+                return Some((WORD + 100 - ci.min(100) as i64, hits));
+            }
+        }
+        start = ci;
+    }
+    let _ = start;
+    // Subsequence, rewarding runs and word starts.
+    let mut hits = Vec::with_capacity(q.len());
+    let mut qi = 0;
+    let mut s = 0i64;
+    let mut run = 0i64;
+    for (ci, c) in t.iter().enumerate() {
+        if qi < q.len() && *c == q[qi] {
+            let boundary = ci == 0 || !t[ci - 1].is_alphanumeric();
+            run = if hits.last().is_some_and(|l: &usize| *l + 1 == ci) { run + 1 } else { 0 };
+            s += 10 + run * 8 + if boundary { 12 } else { 0 };
+            hits.push(ci);
+            qi += 1;
+        }
+    }
+    if qi < q.len() {
+        return None;
+    }
+    let spread = (hits.last().unwrap() - hits[0]) as i64;
+    Some((s - spread, hits))
+}
+
+/// Fuzzy-only matches never reach this, so any prefix match outranks any fuzzy one.
+pub const WORD: i64 = 10_000;
+pub const PREFIX: i64 = 20_000;
+
+/// Ranks every source for `query`. An empty query lists the current space's tabs, most recent
+/// first, then the commands.
+pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
+    let q = query.trim();
+    let mut out: Vec<Item> = vec![];
+    let b = src.browser;
+
+    if q.is_empty() {
+        let mut tabs: Vec<_> = b.current().ordered().filter_map(|id| b.tab(id)).collect();
+        tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active));
+        for t in tabs.into_iter().take(8) {
+            out.push(Item {
+                kind: Kind::Tab,
+                title: t.label(),
+                subtitle: url::display(&t.url),
+                target: Target::Tab(t.id),
+                score: t.last_active as i64,
+                hits: vec![],
+            });
+        }
+        return out;
+    }
+
+    // Typed URL or search goes first when the input reads as a URL; as a fallback otherwise.
+    let typed = url::interpret(q);
+
+    for t in b.tabs.values() {
+        let label = t.label();
+        let best = [score(q, &label), score(q, &url::display(&t.url)).map(|(s, _)| (s - 50, vec![]))]
+            .into_iter()
+            .flatten()
+            .max_by_key(|(s, _)| *s);
+        if let Some((s, hits)) = best {
+            let space_bonus = if t.space == b.active_space { 30 } else { 0 };
+            let sp = b.space(t.space).map(|s| s.name.clone()).unwrap_or_default();
+            out.push(Item {
+                kind: Kind::Tab,
+                title: label,
+                subtitle: if t.space == b.active_space { url::display(&t.url) } else { format!("{} · {}", sp, url::display(&t.url)) },
+                target: Target::Tab(t.id),
+                score: s + 60 + space_bonus + recency(t.last_active, b),
+                hits,
+            });
+        }
+    }
+
+    let open_urls: Vec<&str> = b.tabs.values().map(|t| t.url.as_str()).collect();
+    for h in src.history {
+        if open_urls.contains(&h.url.as_str()) {
+            continue;
+        }
+        let title = if h.title.is_empty() { url::display(&h.url) } else { h.title.clone() };
+        let best = [score(q, &title), score(q, &url::display(&h.url)).map(|(s, _)| (s - 40, vec![]))]
+            .into_iter()
+            .flatten()
+            .max_by_key(|(s, _)| *s);
+        if let Some((s, hits)) = best {
+            out.push(Item {
+                kind: Kind::History,
+                title,
+                subtitle: url::display(&h.url),
+                target: Target::Open(h.url.clone()),
+                score: s + (h.visits.min(50) as i64) * 4,
+                hits,
+            });
+        }
+    }
+
+    for a in Action::ALL {
+        let words = format!("{} {}", a.title(), a.keywords());
+        if let Some((s, hits)) = score(q, a.title()).or_else(|| score(q, &words).map(|(s, _)| (s - 200, vec![]))) {
+            out.push(Item { kind: Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: s, hits });
+        }
+    }
+    for m in src.mods {
+        let words = format!("{} {}", m.title, m.keywords);
+        if let Some((s, hits)) = score(q, &m.title).or_else(|| score(q, &words).map(|(s, _)| (s - 200, vec![]))) {
+            out.push(Item { kind: Kind::Command, title: m.title.clone(), subtitle: "Mod".into(), target: Target::Mod(m.id.clone()), score: s, hits });
+        }
+    }
+    for s in &b.spaces {
+        if let Some((sc, hits)) = score(q, &s.name) {
+            out.push(Item { kind: Kind::Space, title: s.name.clone(), subtitle: "Space".into(), target: Target::Space(s.id), score: sc - 100, hits });
+        }
+    }
+
+    out.sort_by(|a, b| b.score.cmp(&a.score).then(a.kind.cmp(&b.kind)).then(a.title.cmp(&b.title)));
+    out.truncate(9);
+
+    match typed {
+        Some(Typed::Url(u)) => out.insert(
+            0,
+            Item { kind: Kind::Open, title: url::display(&u), subtitle: "Open".into(), target: Target::Open(u), score: i64::MAX, hits: vec![] },
+        ),
+        Some(Typed::Search(words)) => {
+            let item = Item {
+                kind: Kind::Search,
+                title: words.clone(),
+                subtitle: format!("Search {}", src.search_name),
+                target: Target::Search(url::search_url(src.search_template, &words)),
+                score: 0,
+                hits: vec![],
+            };
+            // A strong match (a prefix) goes first; otherwise searching is the first choice.
+            if out.first().is_some_and(|i| i.score >= WORD) {
+                out.push(item);
+            } else {
+                out.insert(0, item);
+            }
+        }
+        None => {}
+    }
+    out.truncate(9);
+    out
+}
+
+fn recency(last: u64, b: &Browser) -> i64 {
+    let newest = b.tabs.values().map(|t| t.last_active).max().unwrap_or(0);
+    40 - (newest.saturating_sub(last) as i64).min(40)
+}
+
+#[cfg(test)]
+mod tests;
