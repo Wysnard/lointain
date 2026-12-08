@@ -242,12 +242,21 @@ fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
     let steps = rec.steps;
     use std::io::Write;
     let mut w = std::io::BufWriter::new(file);
-    for line in text.lines().filter(|l| l.trim_start().starts_with('#')) {
-        let _ = writeln!(w, "{line}");
-    }
-    let _ = writeln!(w, "{}", engine::seam::format_line());
-    for s in &steps {
-        let _ = writeln!(w, "{}", serde_json::to_string(s).unwrap_or_default());
+    let written = (|| -> std::io::Result<()> {
+        for line in text.lines().filter(|l| l.trim_start().starts_with('#')) {
+            writeln!(w, "{line}")?;
+        }
+        writeln!(w, "{}", engine::seam::format_line())?;
+        for s in &steps {
+            writeln!(w, "{}", serde_json::to_string(s).map_err(std::io::Error::other)?)?;
+        }
+        w.flush()?;
+        w.get_ref().sync_all()
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(out);
+        eprintln!("record-trace: writing {out} failed: {e}; nothing kept");
+        return 1;
     }
     println!("wrote {out}: {} commands, {} events", commands.len(), steps.len() - commands.len());
     0

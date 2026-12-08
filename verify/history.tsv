@@ -306,3 +306,13 @@ ts	id	event	commit	hash	note	result
 2026-12-08T23:13:05Z	seam-check	run	9815dfa	42f5ec3eac3bd9b7	exit 0, 0.3 s	holds
 2026-12-08T23:13:05Z	seam-replay	sync	9815dfa	42f5ec3eac3bd9b7	seam.rs: Replay unchanged; check gained trouble events, unanswered groups runs, live() comment lists private data	holds
 2026-12-08T23:13:06Z	seam-open-page	sync	9815dfa	38c1244afd87e438	seam.rs changes are in check/unanswered only; open-page flow unchanged	holds
+2026-12-08T23:23:58Z	seam-events	add	51d6572	146cba32dcba0d55	Every event Chromium or the Mac sends reaches the app's handling with the expected commands and screen: switching between restored tabs makes each page once and focuses it, a link's new tab (front or behind), a link from another app (open, focus, bring forward), a shortcut pressed in the page, a page closing itself, a failed load and a crash marked, a named favicon fetched, a deleted space's pages closed, a popup picked again closed, and find closed from outside clearing its highlights	unchecked
+2026-12-08T23:27:30Z	seam-events	mutate	51d6572	146cba32dcba0d55	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/seam-events.txt	killed 13 of 13
+2026-12-08T23:29:39Z	seam-check	amend	51d6572	a2b71b855bf8681f	was {"property":"Checking a trace against an engine passes only when every recorded event (except focus events) comes back in the trace's order after the command it answers, with no failed load or crash between them, names the missing or trouble event on failure, and names the commands no event answers (commands sent back to back share the events after them); recording waits for each started load to end and reports a failed or unfinished load instead of writing it","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::","level":"sampled"} evidence: round 4 F2/F6: unanswered by kind (Command::has_no_answer), and trouble after the last event is seen	unchecked
+2026-12-08T23:31:51Z	seam-check	mutate	51d6572	a2b71b855bf8681f	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/seam-check.txt	killed 15 of 15
+2026-12-08T23:31:51Z	seam-replay	run	51d6572	a2b71b855bf8681f	exit 0, 3.2 s	holds
+2026-12-08T23:31:55Z	seam-open-page	run	51d6572	c4976f60102a3038	exit 0, 0.7 s	holds
+2026-12-08T23:31:55Z	seam-check	run	51d6572	a2b71b855bf8681f	exit 0, 0.3 s	holds
+2026-12-08T23:31:56Z	seam-events	run	51d6572	146cba32dcba0d55	exit 0, 0.3 s	holds
+2026-12-08T23:31:59Z	seam-replay	sync	51d6572	a2b71b855bf8681f	seam.rs: Replay unchanged; unanswered by kind, has_no_answer, trailing trouble scan in check	holds
+2026-12-08T23:31:59Z	seam-open-page	sync	51d6572	c4976f60102a3038	engine_replay.rs gained the event and multi-tab tests; the open-page flow is unchanged	holds

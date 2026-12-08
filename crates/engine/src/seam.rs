@@ -572,37 +572,33 @@ pub struct CheckReport {
     pub received: Vec<Event>,
 }
 
-/// The commands in a trace that no event answers: ones Chromium answers with no event (zoom,
-/// focus, a favicon fetch), where sending them checks nothing but that it does not fail, so a
-/// trace check names them. Commands sent one after another (`CreateTab`, then `FocusPage`, as
-/// the real app does) share the events that follow them, since a trace cannot say which of them
-/// an event answers. By kind, with how many times each was sent.
+impl Command {
+    /// Chromium answers this command with no event (focus, zoom, the colour scheme, a favicon,
+    /// whose pixels a trace leaves out, ...): a trace check can send it but not check it.
+    pub fn has_no_answer(&self) -> bool {
+        !matches!(self, Command::CreateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_))
+    }
+}
+
+/// The commands in a trace that Chromium answers with no event ([`Command::has_no_answer`]),
+/// by kind, with how many times each was sent, so a trace check names what it did not check.
+/// By kind, not by place: a zoom before a page load is no more checked than one after it.
 pub fn unanswered(steps: &[Step]) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
-    let mut i = 0;
-    while i < steps.len() {
-        if !matches!(steps[i], Step::Sent(_)) {
-            i += 1;
+    for s in steps {
+        let Step::Sent(c) = s else { continue };
+        if !c.has_no_answer() {
             continue;
         }
-        // A run of commands sent one after another, then the events after the run.
-        let run_end = steps[i..].iter().position(|s| !matches!(s, Step::Sent(_))).map_or(steps.len(), |n| i + n);
-        let answered = steps[run_end..].iter().take_while(|s| matches!(s, Step::Got(_))).any(|s| matches!(s, Step::Got(e) if !window_only(e)));
-        if !answered {
-            for s in &steps[i..run_end] {
-                let Step::Sent(c) = s else { continue };
-                let kind = match serde_json::to_value(c) {
-                    Ok(serde_json::Value::String(k)) => k,
-                    Ok(serde_json::Value::Object(m)) => m.keys().next().cloned().unwrap_or_default(),
-                    _ => continue,
-                };
-                match out.iter_mut().find(|(k, _)| *k == kind) {
-                    Some((_, n)) => *n += 1,
-                    None => out.push((kind, 1)),
-                }
-            }
+        let kind = match serde_json::to_value(c) {
+            Ok(serde_json::Value::String(k)) => k,
+            Ok(serde_json::Value::Object(m)) => m.keys().next().cloned().unwrap_or_default(),
+            _ => continue,
+        };
+        match out.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, n)) => *n += 1,
+            None => out.push((kind, 1)),
         }
-        i = run_end;
     }
     out
 }
@@ -645,6 +641,15 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
             }
         }
         i += 1;
+    }
+    // A failed load or a crash after the trace's last event is trouble too: look a moment more.
+    let start = std::time::Instant::now();
+    while start.elapsed() < timeout.min(std::time::Duration::from_secs(1)) {
+        turn();
+        report.received.extend(engine.take_events().into_iter().filter(|e| !matches!(e, Event::FaviconRgba(..))));
+    }
+    if let Some(bad) = report.received[seen..].iter().find(|e| matches!(e, Event::LoadFailed(..) | Event::Crashed(_))) {
+        report.trouble = Some(bad.clone());
     }
     report
 }
@@ -910,24 +915,26 @@ mod tests {
         assert_eq!(rec.problems, vec!["after {\"CreateTab\":{\"tab\":1,\"url\":\"https://example.com/\"}}: tab 1 failed to load https://example.com/".to_string()]);
     }
 
-    /// A command with no answer in the trace is named as not checked; one with an answer is not.
+    /// Commands Chromium answers with no event are named by kind, wherever they sit (before a
+    /// load too); commands with an answer are not.
     #[test]
     fn unanswered_commands_are_named() {
         let steps = parse_trace(TRACE).unwrap();
         assert!(unanswered(&steps).is_empty(), "{:?}", unanswered(&steps));
-        let mut more = steps.clone();
-        more.push(Step::Sent(Command::Zoom { tab: 1, dir: 1 }));
+        let mut more = vec![steps[0].clone(), Step::Sent(Command::Zoom { tab: 1, dir: 1 })];
+        more.extend(steps[1..].iter().cloned()); // a zoom right before CreateTab and its load
         more.push(Step::Sent(Command::Zoom { tab: 1, dir: 0 }));
         more.push(Step::Sent(Command::FocusUi));
         more.push(Step::Got(Event::PageFocused(1)));
         assert_eq!(unanswered(&more), vec![("Zoom".to_string(), 2), ("FocusUi".to_string(), 1)]);
     }
 
-    /// Commands sent back to back share the events after them: none is named as unanswered.
+    /// In a trace from the real app, CreateTab is followed at once by FocusPage, then the page's
+    /// events: CreateTab is not named (its load is checked), FocusPage is.
     #[test]
-    fn commands_sent_together_share_their_answer() {
+    fn a_real_app_trace_names_only_what_has_no_answer() {
         let live = "{\"got\":\"Ready\"}\n{\"sent\":{\"CreateTab\":{\"tab\":1,\"url\":\"https://example.com/\"}}}\n{\"sent\":{\"FocusPage\":1}}\n{\"got\":{\"Title\":[1,\"Example Domain\"]}}\n";
-        assert!(unanswered(&parse_trace(live).unwrap()).is_empty());
+        assert_eq!(unanswered(&parse_trace(live).unwrap()), vec![("FocusPage".to_string(), 1)]);
     }
 
     /// A failed load or a crash between the trace's events fails the check; other extras do not.
@@ -942,6 +949,16 @@ mod tests {
         let mut crash = steps.clone();
         crash.insert(3, Step::Got(Event::Crashed(1)));
         let mut engine = Replay::new(crash);
+        assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(1)));
+    }
+
+    /// A crash after the trace's last event is seen too.
+    #[test]
+    fn check_sees_a_crash_after_the_last_event() {
+        let steps = parse_trace(TRACE).unwrap();
+        let mut late = steps.clone();
+        late.push(Step::Got(Event::Crashed(1)));
+        let mut engine = Replay::new(late);
         assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(1)));
     }
 }

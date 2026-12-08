@@ -1,11 +1,11 @@
 $ cargo test -q -p lointain-engine seam::tests::
 mutate seam-check
 files crates/engine/src/seam.rs
-planted 14 edits from the list you wrote.
-killed    14. The check failed on a planted defect.
+planted 15 edits from the list you wrote.
+killed    15. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     14 of 14 caught of the defects that ran, 100%.
+score     15 of 15 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,17 +13,18 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/engine/src/seam.rs:630  edit: order not held: an earlier event matches again. exit 101
-  killed    crates/engine/src/seam.rs:635  edit: matched events are not consumed. exit 101
-  killed    crates/engine/src/seam.rs:639  edit: a missing event is not reported. exit 101
-  killed    crates/engine/src/seam.rs:626  edit: titles are skipped. exit 101
-  killed    crates/engine/src/seam.rs:623  edit: commands are never sent. exit 101
+  killed    crates/engine/src/seam.rs:626  edit: order not held: an earlier event matches again. exit 101
+  killed    crates/engine/src/seam.rs:631  edit: matched events are not consumed. exit 101
+  killed    crates/engine/src/seam.rs:635  edit: a missing event is not reported. exit 101
+  killed    crates/engine/src/seam.rs:622  edit: titles are skipped. exit 101
+  killed    crates/engine/src/seam.rs:619  edit: commands are never sent. exit 101
   killed    crates/engine/src/seam.rs:553  edit: the window-only filter swallows real events. exit 101
-  killed    crates/engine/src/seam.rs:624  edit: the failure names the wrong command. exit 101
-  killed    crates/engine/src/seam.rs:684  edit: record moves on after a quiet moment while the page still loads. exit 101
-  killed    crates/engine/src/seam.rs:691  edit: a failed load is recorded as if fine. exit 101
-  killed    crates/engine/src/seam.rs:701  edit: an unfinished load is not reported. exit 101
-  killed    crates/engine/src/seam.rs:631  edit: a failed load between recorded events is noise. exit 101
-  killed    crates/engine/src/seam.rs:632  edit: trouble events are ignored. exit 101
+  killed    crates/engine/src/seam.rs:620  edit: the failure names the wrong command. exit 101
+  killed    crates/engine/src/seam.rs:689  edit: record moves on after a quiet moment while the page still loads. exit 101
+  killed    crates/engine/src/seam.rs:696  edit: a failed load is recorded as if fine. exit 101
+  killed    crates/engine/src/seam.rs:706  edit: an unfinished load is not reported. exit 101
+  killed    crates/engine/src/seam.rs:627  edit: a failed load between recorded events is noise. exit 101
+  killed    crates/engine/src/seam.rs:628  edit: trouble events are ignored. exit 101
   killed    crates/engine/src/seam.rs:590  edit: unanswered commands are never named. exit 101
-  killed    crates/engine/src/seam.rs:589  edit: commands sent together do not share their answer. exit 101
+  killed    crates/engine/src/seam.rs:579  edit: zoom is claimed as checked. exit 101
+  killed    crates/engine/src/seam.rs:651  edit: a crash after the last event is not seen. exit 101

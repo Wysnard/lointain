@@ -73,14 +73,20 @@
  },
  {
   "file": "crates/engine/src/seam.rs",
-  "find": "        let answered = steps[run_end..].iter().take_while(|s| matches!(s, Step::Got(_))).any(|s| matches!(s, Step::Got(e) if !window_only(e)));",
-  "replace": "        let answered = true;",
+  "find": "        if !c.has_no_answer() {\n            continue;\n        }",
+  "replace": "        if true {\n            continue;\n        }",
   "why": "unanswered commands are never named"
  },
  {
   "file": "crates/engine/src/seam.rs",
-  "find": "        let run_end = steps[i..].iter().position(|s| !matches!(s, Step::Sent(_))).map_or(steps.len(), |n| i + n);",
-  "replace": "        let run_end = i + 1;",
-  "why": "commands sent together do not share their answer"
+  "find": "        !matches!(self, Command::CreateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_))",
+  "replace": "        !matches!(self, Command::CreateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_) | Command::Zoom { .. })",
+  "why": "zoom is claimed as checked"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "    if let Some(bad) = report.received[seen..].iter().find(|e| matches!(e, Event::LoadFailed(..) | Event::Crashed(_))) {\n        report.trouble = Some(bad.clone());\n    }\n    report\n}",
+  "replace": "    report\n}",
+  "why": "a crash after the last event is not seen"
  }
 ]

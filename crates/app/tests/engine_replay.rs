@@ -413,3 +413,160 @@ fn open_a_page_against_a_trace_from_the_real_app() {
     assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
     assert_eq!(rt.state.secure.get(&TabId(TAB)), Some(&true), "the lock, as the real app saw it");
 }
+
+// ---- events from Chromium and the Mac, and flows with more than one tab ----------------------
+
+/// The open-page flow, then `events` delivered as Chromium (or the Mac) would send them.
+fn after_open_page(more: &[Command], tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    let (mut rt, replay) = app_with(then_sent("open-page.jsonl", more), World::default(), tweak);
+    open_from_bar(&mut rt, "www.gnu.org");
+    (rt, replay)
+}
+
+fn deliver(rt: &mut Runtime<State>, replay: &RefCell<Replay>, e: Event) {
+    replay.borrow_mut().deliver(e);
+    settle(rt);
+}
+
+/// A restored session: only the active tab's page is made at start; switching to another tab
+/// makes its page then and gives it the keyboard; switching back only gives the keyboard.
+#[test]
+fn switching_tabs_makes_a_page_once_and_focuses_it() {
+    let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 4, url: next.clone() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(4)),
+    ];
+    let (h, n) = (home.clone(), next.clone());
+    let (mut rt, replay) = app_with(steps, World::default(), move |s| {
+        let space = s.b.active_space;
+        assert_eq!(s.b.new_tab(space, &h), Ok(TabId(3)));
+        assert_eq!(s.b.new_tab(space, &n), Ok(TabId(4)));
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.created, [TabId(4)].into(), "only the active tab's page is made at start");
+    key(&mut rt, Key::Command('1'), true);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    key(&mut rt, Key::Command('2'), true);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    played_to_the_end(&replay, "switch-tabs");
+}
+
+/// A link that asks for a new tab: a page is made for it; in front only when the page asked.
+#[test]
+fn a_link_opens_a_tab_in_front_or_behind() {
+    for foreground in [true, false] {
+        let url = format!("http://{NEXT}");
+        let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone() }], |_| {});
+        deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground });
+        assert!(rt.state.b.tab(TabId(4)).is_some(), "the new tab is in the sidebar");
+        assert_eq!(rt.state.b.current().active, Some(TabId(if foreground { 4 } else { TAB })), "foreground={foreground}");
+        played_to_the_end(&replay, "open-tab");
+    }
+}
+
+/// A link from another app opens a tab, gives it the keyboard and brings Lointain forward.
+#[test]
+fn a_link_from_another_app_opens_and_comes_forward() {
+    let url = format!("http://{NEXT}");
+    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone() }, Command::FocusPage(4), Command::Activate], |_| {});
+    deliver(&mut rt, &replay, Event::OpenUrl(url));
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    played_to_the_end(&replay, "open-url");
+}
+
+/// A browser shortcut pressed while the page had the keyboard runs as if pressed in the window.
+#[test]
+fn a_shortcut_from_the_page_runs() {
+    let (mut rt, replay) = after_open_page(&[Command::CloseTab(TAB)], |_| {});
+    deliver(&mut rt, &replay, Event::Shortcut("tab.close".into()));
+    assert!(rt.state.b.tab(TabId(TAB)).is_none(), "⌘W from inside the page closed the tab");
+    played_to_the_end(&replay, "shortcut");
+}
+
+/// A page that closed itself (window.close() after a sign-in) closes its tab.
+#[test]
+fn a_page_that_closes_itself_closes_its_tab() {
+    let (mut rt, replay) = after_open_page(&[Command::CloseTab(TAB)], |_| {});
+    deliver(&mut rt, &replay, Event::Closed(TAB));
+    assert!(rt.state.b.tab(TabId(TAB)).is_none());
+    played_to_the_end(&replay, "closed");
+}
+
+/// A failed load marks the tab in the sidebar; a crash marks it and says so.
+#[test]
+fn a_failed_load_and_a_crash_are_marked() {
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://www.gnu.org/".into()));
+    assert!(rt.state.failed.contains(&TabId(TAB)));
+    let label = format!("{TITLE} (did not load)");
+    assert!(rt.elements().iter().any(|e| e.label.as_deref() == Some(&label)), "the tab row says it did not load");
+    played_to_the_end(&replay, "load-failed");
+
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    assert!(!texts(&rt).iter().any(|t| t.starts_with("This page stopped working")));
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(rt.state.failed.contains(&TabId(TAB)));
+    assert!(texts(&rt).iter().any(|t| t.starts_with("This page stopped working")), "the crash is said");
+    played_to_the_end(&replay, "crashed");
+}
+
+/// Chromium names a page's icon: the app fetches it.
+#[test]
+fn a_named_favicon_is_fetched() {
+    let icon = "https://www.gnu.org/graphics/heckert_gnu.ico".to_string();
+    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: TAB, url: icon.clone() }], |_| {});
+    deliver(&mut rt, &replay, Event::Favicon(TAB, icon));
+    played_to_the_end(&replay, "favicon");
+}
+
+/// Deleting a space closes its pages in Chromium.
+#[test]
+fn deleting_a_space_closes_its_pages() {
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::CloseTab(TAB)], |_| {});
+    run_from_bar(&mut rt, "delete this space");
+    assert!(rt.state.b.tab(TabId(TAB)).is_none());
+    assert_eq!(rt.state.b.spaces.len(), 1, "one space left");
+    played_to_the_end(&replay, "delete-space");
+}
+
+/// An extension's popup picked again from the bar closes.
+#[test]
+fn an_extension_popup_picked_again_closes() {
+    let id = "abcdefghijklmnopabcdefghijklmnop";
+    let url = format!("chrome-extension://{id}/popup.html");
+    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { tab: TAB, url }, Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover];
+    let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
+    let (mut rt, replay) = after_open_page(&more, |s| s.extensions = vec![ext]);
+    run_from_bar(&mut rt, "hello popup");
+    assert_eq!(rt.state.popover.as_deref(), Some(id));
+    run_from_bar(&mut rt, "hello popup");
+    assert_eq!(rt.state.popover, None, "the second pick closes it");
+    played_to_the_end(&replay, "popup-toggle");
+}
+
+/// Find closed some other way than its own keys (another app took the keyboard, so the bar
+/// closed) still clears the page's highlights.
+#[test]
+fn find_closed_from_outside_clears_the_highlights() {
+    use lointain_engine::Event as E;
+    let more = [Command::ClosePopover, Command::Find { tab: TAB, text: "g".into(), forward: true, next: false }, Command::FocusPage(TAB), Command::StopFinding(TAB)];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    {
+        let mut r = replay.borrow_mut();
+        r.world.app_active = false;
+        r.world.key_page = Some(TAB);
+    }
+    key(&mut rt, Key::Command('f'), true);
+    key(&mut rt, Key::Text("g".into()), false);
+    deliver(&mut rt, &replay, E::Found { tab: TAB, count: 4, active: 0, last: true });
+    assert!(rt.state.find.found.is_some());
+    deliver(&mut rt, &replay, E::PageFocused(TAB));
+    assert!(!rt.state.bar.open, "another app took the keyboard: find closed");
+    assert_eq!(rt.state.find.found, None);
+    played_to_the_end(&replay, "find-outside");
+}
