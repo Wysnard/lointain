@@ -2,9 +2,13 @@
 # Builds, bundles and opens Lointain. Usage: scripts/run.sh [--release] [-- app args]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# Ad-hoc builds change signature on every rebuild, so macOS's keychain would ask again each time,
-# and until someone answers, Chromium's cookie store waits and no page loads. A fixed key avoids
-# that; set LOINTAIN_MOCK_KEYCHAIN=0 to keep cookies under your login keychain instead.
-export LOINTAIN_MOCK_KEYCHAIN=${LOINTAIN_MOCK_KEYCHAIN:-1}
 app=$(scripts/bundle.sh "${1:-}" | tail -1)
+# A stable signature lets the real keychain remember "Always Allow". An ad-hoc one changes every
+# rebuild, so the keychain would ask each time and no page loads until it's answered: those
+# builds use a fixed key instead (LOINTAIN_MOCK_KEYCHAIN=0 or 1 overrides either way).
+if codesign -dv "$app" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]'; then
+  export LOINTAIN_MOCK_KEYCHAIN=${LOINTAIN_MOCK_KEYCHAIN:-0}
+else
+  export LOINTAIN_MOCK_KEYCHAIN=${LOINTAIN_MOCK_KEYCHAIN:-1}
+fi
 exec "$app/Contents/MacOS/lointain" "${@:2}"
