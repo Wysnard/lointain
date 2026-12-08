@@ -87,19 +87,27 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             },
             Err(e) => eprintln!("[poke] key {arg}: {e}"),
         },
-        // A real key event into the page: "press=cmd+s". Letters only (macOS key codes below).
+        // A real key event into the page, through AppKit: "press=cmd+s". Letters only.
         "press" => match lointain_core::keys::Chord::parse(arg) {
             Ok(c) => {
                 let lointain_core::keys::Key::Char(ch) = c.key else { return };
                 const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
-                let mac = MAC.find(ch).map(|i| i as i32).unwrap_or(0);
+                let mac = MAC.find(ch).map(|i| i as u16).unwrap_or(0);
                 if let Some(t) = s.b.current().active {
                     eprintln!("[poke] press {} into the page", c.text());
-                    engine::send_key(t.0, c.key.vk(), mac, ch, c.flags());
+                    engine::send_key(t.0, mac, ch, c.flags());
                 }
             }
             Err(e) => eprintln!("[poke] press {arg}: {e}"),
         },
+        // A real click in the middle of the page, through AppKit.
+        "click-page" => {
+            if let Some(t) = s.b.current().active {
+                engine::click_page(t.0);
+            }
+        }
+        "scheme" => engine::set_color_scheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None }),
+        "quit" => s.run(lointain_core::commands::Action::Quit, tx),
         // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.
         "frame" => {
             let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();

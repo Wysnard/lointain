@@ -12,7 +12,7 @@
 #   9. the page window lands exactly on the card, with the sidebar shown and collapsed
 #  10. find in page counts matches, steps to the next, reports none, and clears on close
 #  11. an extension's popup opens over the page, knows its tab, follows the page, closes
-#  12. keys.toml rebinds live on the page side, and a typo keeps the last good keys
+#  12. keys.toml rebinds live: a real ⌘S reaches the page once freed, and a typo keeps the last good keys
 #  13. a download shows in the sidebar and lands whole, with no Chromium bubble
 #  14. the window's place comes back after a relaunch, and onto a screen that exists
 # Usage: scripts/bundle.sh && scripts/check-live.sh
@@ -50,7 +50,7 @@ quit
 
 echo "run 1e: an extension's popup opens over the page and knows the page"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 15 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:popup-place,8.3:title-from=document.documentElement.dataset.lointainPopupSaw,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place" "https://www.gnu.org/"
+LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 17 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:popup-place,8.3:title-from=document.documentElement.dataset.lointainPopupSaw,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place,12.5:popup,14:click-page,15:popup-place" "https://www.gnu.org/"
 expect "the bar offers the extension" 'Command — Open Lointain Hello'
 expect "its popup opens over the page, not as a tab" 'lointain: popup of Lointain Hello over tab'
 expect "the popup asks for its tab and gets the page" 'popover] title SAW:www.gnu.org shim=true'
@@ -68,15 +68,21 @@ for line in sys.stdin:
         n += px + pw == x + w - 10 and py == y + 10
 sys.exit(0 if n >= 2 else 1)'; then ok "the popup sits at the page's top-right corner and follows it"; else bad "popup place: $place"; fi
 expect "clicking the extension again closes it" 'popup-place None'
+expect "a click on the page closes it" '[popover] click in window'
+n=$(grep -c 'popup-place None' "$log"); if [ "$n" -ge 2 ]; then ok "closed after the click"; else bad "still open after a click on the page"; fi
 quit
 
-echo "run 1i: keys.toml rebinds live, on the page side too, and a typo keeps the last good keys"
+echo "run 1i: keys.toml rebinds live: a real ⌘S into the page, before and after freeing it, and a typo keeps the last good keys"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="" launch 9 "5:key=cmd+s,5.5:dump,11:key=cmd+s,11.3:key=cmd+t,11.6:dump,12:esc,15:key=cmd+s,15.5:dump" "https://www.gnu.org/"
-printf '"sidebar.toggle" = ""\n' > "$home/keys.toml"; sleep 4
+b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
+listen=$(b64 "(function(){window.__k=[];document.addEventListener('keydown',function(e){__k.push((e.metaKey?'cmd+':'')+e.key)},true);return 'listening'})()")
+heard=$(b64 "'KEYS['+window.__k.join(' ')+']'")
+LOINTAIN_EXTENSIONS="" launch 9 "1:front,5:title-from=eval(atob('$listen')),6:press=cmd+s,6.5:title-from=eval(atob('$heard')),7:dump,12:press=cmd+s,12.5:title-from=eval(atob('$heard')),13:key=cmd+t,13.5:dump,16:key=cmd+s,16.5:dump" "https://www.gnu.org/"
+printf 'sidebar.toggle = ""\n' > "$home/keys.toml"; sleep 5
 printf '"sidebar.toggle" = "cmd+s+"\n' > "$home/keys.toml"; sleep 4
-expect "⌘S hides the sidebar by default" 'key cmd+s -> sidebar.toggle'
-expect "after the edit ⌘S goes to the page" 'key cmd+s -> page'
+first=$(grep 'sidebar=.* keys:' "$log" | head -1); firstt=$(grep 'active title=' "$log" | head -1)
+case "$first $firstt" in *'sidebar=false'*'KEYS[]'*) ok "by default a real ⌘S hides the sidebar and the page never sees it";; *) bad "default ⌘S: $first $firstt";; esac
+expect "after freeing it, the page's own listener gets ⌘S" 'active title="PAGE:KEYS[cmd+s]"'
 expect "⌘T still opens the bar" 'key cmd+t -> bar.open'
 expect "a keys.toml typo is shown" 'problem shown: keys.toml: sidebar.toggle'
 last=$(grep 'keys: bar=' "$log" | tail -1)

@@ -69,6 +69,12 @@ define_class!(
     impl LointainApplication {
         #[unsafe(method(sendEvent:))]
         unsafe fn send_event(&self, event: &NSEvent) {
+            {
+                use objc2_app_kit::NSEventType as T;
+                if matches!(event.r#type(), T::LeftMouseDown | T::RightMouseDown | T::OtherMouseDown) {
+                    crate::mouse_down_in(event.windowNumber());
+                }
+            }
             let was = self.ivars().handling_send_event.get();
             if !was.as_bool() {
                 self.ivars().handling_send_event.set(Bool::YES);
@@ -441,17 +447,60 @@ pub fn fade_in(w: &NSWindow, seconds: f64) {
     }
 }
 
-/// Whether the event AppKit is handling right now is a person's click or key press (not a
-/// window Chromium focused on its own), and a short name of the key window, for logs.
-pub fn user_event_now() -> (bool, String) {
-    let Some(mtm) = MainThreadMarker::new() else { return (false, String::new()) };
+/// Sends a key press (down and up) to `w` through AppKit, as the keyboard would: it goes through
+/// the app's key equivalents, then the window, then Chromium. Test runs only. `flags` are
+/// Chromium's modifier bits (shift 2, ctrl 4, alt 8, cmd 128); `code` is the macOS key code.
+pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let mut m = M::empty();
+    if flags & 2 != 0 {
+        m |= M::Shift;
+    }
+    if flags & 4 != 0 {
+        m |= M::Control;
+    }
+    if flags & 8 != 0 {
+        m |= M::Option;
+    }
+    if flags & 128 != 0 {
+        m |= M::Command;
+    }
+    let s = objc2_foundation::NSString::from_str(&ch.to_string());
     let app = NSApp(mtm);
-    let user = app.currentEvent().is_some_and(|e| {
-        use objc2_app_kit::NSEventType as T;
-        matches!(e.r#type(), T::LeftMouseDown | T::RightMouseDown | T::OtherMouseDown | T::KeyDown)
-    });
-    let key = app.keyWindow().map(|w| format!("#{} {:?}", w.windowNumber(), w.title().to_string())).unwrap_or_else(|| "none".into());
-    (user, key)
+    for ty in [T::KeyDown, T::KeyUp] {
+        let e = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            ty, NSPoint::new(0.0, 0.0), m, 0.0, w.windowNumber(), None, &s, &s, false, code,
+        );
+        let Some(e) = e else { continue };
+        // A key equivalent (⌘ chords) goes to the window's views first, as AppKit does with a
+        // real one; anything they leave goes to the window, which hands it to Chromium's view.
+        if ty == T::KeyDown && m.contains(M::Command) && w.performKeyEquivalent(&e) {
+            continue;
+        }
+        if app.isActive() {
+            app.sendEvent(&e);
+        } else {
+            w.sendEvent(&e);
+        }
+    }
+}
+
+/// Sends a left click (down and up) at `p` (points from `w`'s bottom-left) through AppKit.
+/// Test runs only.
+pub fn post_click(w: &NSWindow, p: NSPoint) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApp(mtm);
+    // Through the app, as a real click goes, so the app sees it first.
+    for ty in [T::LeftMouseDown, T::LeftMouseUp] {
+        let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            ty, p, M::empty(), 0.0, w.windowNumber(), None, 0, 1, 1.0,
+        );
+        if let Some(e) = e {
+            app.sendEvent(&e);
+        }
+    }
 }
 
 /// Hides Chrome's download bubble wherever it hangs (a child window titled "… Download …").

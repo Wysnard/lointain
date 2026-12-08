@@ -110,7 +110,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("tab");
     }),
     ("keys-typo", |s| {
-        s.warn("keys.toml: sidebar.toggle: \"cmd+s+\" ends in + with no key");
+        let e = lointain_core::keys::Keymap::parse("sidebar.toggle = \"cmd+s+\"\n", &[]).unwrap_err();
+        s.warn(e);
     }),
     ("sidebar-sliding", |s| {
         s.sidebar = false;
@@ -217,8 +218,21 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-/// The window's frame, for main to save once more at quit.
+/// The window's frame as last seen, written once more as the process exits.
 pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::new(None);
+
+/// Saves the window's place as the app quits, however it quits (⌘Q, the bar's Quit, the Dock, a
+/// script): Rune's quit hook runs before the process ends, so a window moved in its last half
+/// second keeps its place too.
+pub fn on_quit(s: &mut State, _tx: &mut Tx) {
+    let frame = engine::window_frame().or(*LAST_FRAME.lock().unwrap());
+    if let (Some(f), true) = (frame, s.saver.is_some())
+        && let Ok(json) = serde_json::to_vec(&lointain_core::window::Saved::from_rect(f))
+    {
+        let _ = std::fs::write(s.dir.join("window.json"), json);
+        eprintln!("lointain: window place saved at quit {:?}", f.map(f64::round));
+    }
+}
 
 /// Puts the window back where it was last run (made to fit today's screens), then keeps its
 /// place in `window.json` once it has been still for half a second.
@@ -327,8 +341,10 @@ fn place_page(s: &mut State) {
     {
         eprintln!("[place] mismatch card={:?} laid={laid:?}", [x, y, w, h]);
     }
-    // 1 pt inside the card's border, so the hairline stays visible around the page.
-    let rect = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
+    // Inside the card's border (1 pt for the usual hairline, more for a thicker theme edge),
+    // so the edge stays visible around the page.
+    let i = s.theme.borders.page.width.max(1.0);
+    let rect = [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
     let target = (s.b.current().active.filter(|t| s.created.contains(t)), rect);
     if s.shown != Some(target) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
@@ -344,9 +360,14 @@ fn place_page(s: &mut State) {
 pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
     use lointain_core::keys::{Chord, Key as K, unshift};
     let key = match &ev.key {
-        rune::Key::Command(c) => K::Char(unshift(*c)),
+        // The US shifted pairs only apply with shift held: on another layout ⌘& (the 1 key on
+        // AZERTY) is not ⌘7, and matches nothing, as before keys.toml.
+        rune::Key::Command(c) => K::Char(if ev.mods.shift { unshift(*c) } else { c.to_ascii_lowercase() }),
         rune::Key::Text(t) if t == " " => K::Space,
-        rune::Key::Text(t) if t.chars().count() == 1 => K::Char(unshift(t.chars().next()?)),
+        rune::Key::Text(t) if t.chars().count() == 1 => {
+            let c = t.chars().next()?;
+            K::Char(if ev.mods.shift { unshift(c) } else { c.to_ascii_lowercase() })
+        }
         rune::Key::Up => K::Up,
         rune::Key::Down => K::Down,
         rune::Key::Left => K::Left,

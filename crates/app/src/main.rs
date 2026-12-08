@@ -106,23 +106,16 @@ fn main() {
     engine::set_corner_radius(state.theme.radius.page as f64);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(state));
 
-    let mut app = App::new(lointain::spec()).chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true });
+    let mut app = App::new(lointain::spec()).on_quit(lointain::on_quit).chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true });
     let bar = app.shared_window(lointain::bar_window());
     lointain::BAR_WINDOW.with(|b| *b.borrow_mut() = Some(bar));
     let h = app.handle();
     engine::set_waker(move || h.wake());
     let h = app.handle();
-    let dir_for_quit = dir.clone();
     files::watch(dir, move || {
         lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
         h.wake();
     });
     app.run();
-    // The last place the window had, in case it moved in the final half second.
-    if let Some(f) = *lointain::LAST_FRAME.lock().unwrap()
-        && let Ok(json) = serde_json::to_vec(&lointain_core::window::Saved::from_rect(f))
-    {
-        let _ = std::fs::write(dir_for_quit.join("window.json"), json);
-    }
     engine::shutdown();
 }

@@ -334,6 +334,17 @@ wrap_browser_process_handler! {
 
 static READY: AtomicBool = AtomicBool::new(false);
 
+/// Chromium's light or dark mode for every page and popup (`None` follows the Mac).
+pub fn set_color_scheme(dark: Option<bool>) {
+    let Some(ctx) = request_context_get_global_context() else { return };
+    let v = match dark {
+        Some(true) => ColorVariant::DARK,
+        Some(false) => ColorVariant::LIGHT,
+        None => ColorVariant::SYSTEM,
+    };
+    ctx.set_chrome_color_scheme(v, 0);
+}
+
 
 pub fn ready() -> bool {
     READY.load(Ordering::SeqCst)
@@ -646,9 +657,25 @@ pub fn keep_popover_open(on: bool) {
     POP_STICKY.store(on, Ordering::SeqCst);
 }
 
-thread_local! {
-    /// Whether the panel's loss of focus came with a person's click or key press.
-    static POP_BLUR_BY_USER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+/// A mouse button went down in the window numbered `n` (from the app's `sendEvent:`, so it
+/// is a click, a person's or a test's). Clicking anywhere but the popup panel closes it, as
+/// clicking away from Chrome's popup does.
+pub(crate) fn mouse_down_in(n: isize) {
+    #[cfg(target_os = "macos")]
+    {
+        let inside = POP.with(|p| p.borrow().as_ref().and_then(|p| p.ns.as_ref().map(|ns| ns.windowNumber() == n)));
+        if inside == Some(false) {
+            if debug() {
+                eprintln!("[popover] click in window #{n}: closing");
+            }
+            // Not inside the event dispatch: the click goes on to its window first.
+            mac::on_main_after(0, close_popover_now);
+        }
+    }
+}
+
+extern "C" fn close_popover_now(_: *mut c_void) {
+    close_popover();
 }
 
 extern "C" fn close_popover_soon(_: *mut c_void) {
@@ -658,11 +685,10 @@ extern "C" fn close_popover_soon(_: *mut c_void) {
         if ns.isKeyWindow() || POP_STICKY.load(Ordering::SeqCst) {
             return;
         }
-        // Clicking elsewhere, typing elsewhere or leaving the app closes it, as Chrome's popup
-        // does. Chromium also moves focus on its own (a page finishing a load focuses itself):
-        // that is not the person leaving, so the panel takes the keys back.
-        let by_user = POP_BLUR_BY_USER.with(|b| b.get());
-        if by_user || !app_active() {
+        // Leaving the app closes it. Inside the app, a click elsewhere already closed it (see
+        // `mouse_down_in`); focus Chromium moves on its own (a page finishing a load focuses
+        // itself) is not the person leaving, so the panel takes the keys back.
+        if !app_active() {
             close_popover();
         } else {
             if debug() {
@@ -1445,14 +1471,6 @@ wrap_window_delegate! {
             // The popup is a dropdown: clicking anywhere else closes it, as Chrome's does.
             if self.key == POPOVER && active == 0 {
                 #[cfg(target_os = "macos")]
-                {
-                    let (user, key) = mac::user_event_now();
-                    POP_BLUR_BY_USER.with(|b| b.set(user));
-                    if debug() {
-                        eprintln!("[popover] lost focus to {key} (by a click or key: {user})");
-                    }
-                }
-                #[cfg(target_os = "macos")]
                 mac::on_main_after(0, close_popover_soon);
             }
         }
@@ -1612,28 +1630,28 @@ pub fn screen_areas() -> Vec<[f64; 4]> {
     vec![]
 }
 
-/// Sends a key press to `key`'s page as if typed (test runs): `vk` is the Windows key code,
-/// `mac` the macOS key code, `ch` the character, `mods` Chromium's modifier bits. It goes through
-/// the same path a real key does, so the browser's own shortcuts get it first.
-pub fn send_key(key: TabKey, vk: i32, mac: i32, ch: char, mods: u32) {
+/// Sends a key press to `key`'s page as if typed (test runs): through AppKit's event path, so
+/// the browser's own shortcuts get it first, exactly as with a real keyboard. `mac` is the macOS
+/// key code, `ch` the character, `mods` Chromium's modifier bits.
+pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32) {
     focus_page(key);
-    with_browser(key, |b| {
-        let Some(h) = b.host() else { return };
-        let mut e = KeyEvent {
-            size: std::mem::size_of::<sys::cef_key_event_t>(),
-            type_: KeyEventType::RAWKEYDOWN,
-            modifiers: mods,
-            windows_key_code: vk,
-            native_key_code: mac,
-            is_system_key: 0,
-            character: ch as u16,
-            unmodified_character: ch as u16,
-            focus_on_editable_field: 0,
-        };
-        h.send_key_event(Some(&e));
-        e.type_ = KeyEventType::CHAR;
-        h.send_key_event(Some(&e));
-        e.type_ = KeyEventType::KEYUP;
-        h.send_key_event(Some(&e));
+    #[cfg(target_os = "macos")]
+    TABS.with(|t| {
+        if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
+            ns.makeKeyWindow();
+            mac::post_key(&ns, mac, ch, mods);
+        }
+    });
+}
+
+/// Clicks the middle of `key`'s page window through AppKit (test runs): what clicking the page
+/// does to an open extension popup.
+pub fn click_page(key: TabKey) {
+    #[cfg(target_os = "macos")]
+    TABS.with(|t| {
+        if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
+            let f = ns.frame();
+            mac::post_click(&ns, objc2_foundation::NSPoint::new(f.size.width / 2.0, f.size.height / 2.0));
+        }
     });
 }

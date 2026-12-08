@@ -90,6 +90,13 @@ impl Default for Shadows {
     }
 }
 
+impl Shadows {
+    /// Paper's: what every light theme had before these keys existed.
+    pub fn light() -> Self {
+        Shadows { page: shade(2.0, 14.0, "#0000001A"), bar: shade(24.0, 60.0, "#00000038"), active_tab: shade(1.0, 4.0, "#00000014"), notice: shade(0.0, 0.0, "#00000000") }
+    }
+}
+
 impl Borders {
     pub fn named(&self) -> [(&'static str, &Line); 4] {
         [("page", &self.page), ("bar", &self.bar), ("notice", &self.notice), ("active_tab", &self.active_tab)]
@@ -187,7 +194,17 @@ pub fn parse(src: &str) -> Result<Theme, ThemeError> {
         None => toml::Table::new(),
     };
     merge(&mut merged, user);
-    let theme: Theme = toml::Value::Table(merged).try_into().map_err(|e: toml::de::Error| ThemeError::Toml(e.message().to_string()))?;
+    let (has_borders, has_shadows) = (merged.contains_key("borders"), merged.contains_key("shadows"));
+    let mut theme: Theme = toml::Value::Table(merged).try_into().map_err(|e: toml::de::Error| ThemeError::Toml(e.message().to_string()))?;
+    // A light theme written before these tables existed keeps the light edges and shadows it had.
+    if !theme.dark() {
+        if !has_borders {
+            theme.borders.bar.color = "#00000014".into();
+        }
+        if !has_shadows {
+            theme.shadows = Shadows::light();
+        }
+    }
     for (k, v) in theme.colors.named() {
         parse_hex(v).ok_or_else(|| ThemeError::BadColor(k.into(), v.into()))?;
     }
@@ -348,6 +365,12 @@ mod tests {
         assert!(matches!(parse("extends = \"dusk\"\n[borders]\npage = { width = 1, color = \"blue\" }\n").unwrap_err(), ThemeError::BadColor(k, _) if k == "[borders] page"));
         assert_eq!(parse("extends = \"dusk\"\n[borders]\nbar = { width = 20 }\n").unwrap_err().to_string(), "[borders] bar width = 20 is outside 0 to 8");
         assert!(matches!(parse("extends = \"dusk\"\n[shadows]\nnotice = { y = 1, blur = 2, color = \"soft\" }\n").unwrap_err(), ThemeError::BadColor(k, _) if k == "[shadows] notice"));
+        // An old standalone light theme keeps light shadows, as Paper has them.
+        let paper = parse(bundled("paper").unwrap()).unwrap();
+        let old_light: String = bundled("dusk").unwrap().split("[borders]").next().unwrap().replace("appearance = \"dark\"", "appearance = \"light\"");
+        let t = parse(&old_light).unwrap();
+        assert_eq!(t.shadows, paper.shadows);
+        assert_eq!(t.borders.bar, paper.borders.bar);
         // A theme file from before these keys (no extends, no tables) still loads.
         let old: String = bundled("dusk").unwrap().split("[borders]").next().unwrap().to_string();
         assert_eq!(parse(&old).unwrap().borders, Borders::default());

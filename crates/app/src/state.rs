@@ -629,6 +629,9 @@ impl State {
             edge_rgba: rgba,
             fade: (self.theme.motion.bar as f64 * 0.55).min(0.3),
         });
+        if self.config.pages.scheme.eq_ignore_ascii_case("theme") {
+            self.apply_scheme();
+        }
         self.shown = None;
     }
 
@@ -691,6 +694,7 @@ impl State {
                 // Chromium's start-up may install its own link handler: take it back.
                 engine::listen_for_urls();
                 self.engine_live = true;
+                self.apply_scheme();
                 if let Some(t) = self.b.current().active {
                     self.ensure_engine_tab(t);
                 }
@@ -851,6 +855,20 @@ impl State {
     pub fn apply_config(&self) {
         engine::set_download_dir(files::resolve(&self.dir, &self.config.downloads.folder));
         engine::set_popover_left(self.config.sidebar.popup.eq_ignore_ascii_case("left"));
+        self.apply_scheme();
+    }
+
+    /// Light or dark mode for pages and popups, from `[pages] scheme`.
+    pub fn apply_scheme(&self) {
+        if !self.engine_live && !engine::ready() {
+            return;
+        }
+        engine::set_color_scheme(match self.config.pages.scheme.to_ascii_lowercase().as_str() {
+            "light" => Some(false),
+            "dark" => Some(true),
+            "theme" => Some(self.theme.dark()),
+            _ => None,
+        });
     }
 
     /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.

@@ -257,6 +257,15 @@ impl Chord {
             return Err(format!("\"{s}\" ends in + with no key"));
         }
         let mut c = Chord::new(Key::parse(key).ok_or_else(|| format!("\"{key}\" is not a key name in \"{s}\""))?);
+        // A shifted character ("cmd++", "cmd+{") is typed with shift held: say so in the chord,
+        // or it would never fire (⌘= would instead).
+        let mut one = key.chars();
+        if let (Some(ch), None) = (one.next(), one.next())
+            && !ch.is_ascii_alphabetic()
+            && unshift(ch) != ch
+        {
+            c.shift = true;
+        }
         for m in mods {
             match m.to_ascii_lowercase().as_str() {
                 "cmd" | "command" | "⌘" | "meta" | "super" => c.cmd = true,

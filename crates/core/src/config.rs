@@ -24,6 +24,21 @@ pub struct Config {
     pub restore_session: bool,
     pub mods: Mods,
     pub downloads: Downloads,
+    pub pages: Pages,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Pages {
+    /// Light or dark mode for pages and extension popups: "system" (the Mac's), "light", "dark",
+    /// or "theme" (the Lointain theme's appearance).
+    pub scheme: String,
+}
+
+impl Default for Pages {
+    fn default() -> Self {
+        Pages { scheme: "system".into() }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -80,6 +95,7 @@ impl Default for Config {
             restore_session: true,
             mods: Mods { enabled: true },
             downloads: Downloads::default(),
+            pages: Pages::default(),
         }
     }
 }

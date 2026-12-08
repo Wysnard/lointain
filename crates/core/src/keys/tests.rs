@@ -118,8 +118,9 @@ fn mistakes_are_named_and_refused() {
 fn chord_forms() {
     assert_eq!(Chord::parse("Cmd+Shift+T").unwrap().glyphs(), "⇧⌘T");
     assert_eq!(Chord::parse("alt+cmd+down").unwrap().glyphs(), "⌥⌘↓");
-    assert_eq!(Chord::parse("cmd++").unwrap().key, Key::Char('='));
-    assert_eq!(Chord::parse("cmd+{").unwrap().key, Key::Char('['));
+    assert_eq!(Chord::parse("cmd++").unwrap(), Chord::parse("cmd+shift+=").unwrap(), "⌘+ is typed with shift");
+    assert_eq!(Chord::parse("cmd+{").unwrap(), Chord::parse("cmd+shift+[").unwrap());
+    assert!(!Chord::parse("cmd+T").unwrap().shift, "a capital letter is just the letter");
     assert_eq!(Chord::parse("f5").unwrap().key, Key::F(5));
     assert!(Chord::parse("f25").is_err());
 }
