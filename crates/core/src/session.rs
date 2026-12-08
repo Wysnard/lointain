@@ -1,0 +1,154 @@
+//! History and the saved session, as plain data the app writes to disk off the UI thread.
+
+use serde::{Deserialize, Serialize};
+
+use crate::commands::HistoryEntry;
+use crate::model::{Browser, SpaceId};
+
+/// Adds a visit. Same URL bumps its count; the list keeps the `cap` most recent.
+pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, cap: usize) {
+    if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
+        return;
+    }
+    if let Some(h) = history.iter_mut().find(|h| h.url == url) {
+        h.visits += 1;
+        h.last = now;
+        if !title.is_empty() {
+            h.title = title.into();
+        }
+    } else {
+        history.push(HistoryEntry { url: url.into(), title: title.into(), visits: 1, last: now });
+    }
+    if history.len() > cap {
+        history.sort_by_key(|h| std::cmp::Reverse(h.last));
+        history.truncate(cap);
+    }
+}
+
+pub fn retitle(history: &mut [HistoryEntry], url: &str, title: &str) {
+    if let Some(h) = history.iter_mut().find(|h| h.url == url) {
+        h.title = title.into();
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Saved {
+    pub spaces: Vec<SavedSpace>,
+    pub active_space: usize,
+    pub history: Vec<SavedVisit>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SavedSpace {
+    pub name: String,
+    pub hue: usize,
+    pub pinned: Vec<SavedTab>,
+    pub tabs: Vec<SavedTab>,
+    pub active: Option<usize>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SavedTab {
+    pub url: String,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SavedVisit {
+    pub url: String,
+    pub title: String,
+    pub visits: u32,
+    pub last: u64,
+}
+
+pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
+    let tab = |id| {
+        let t = b.tab(id).expect("listed tab exists");
+        SavedTab { url: t.url.clone(), title: t.title.clone() }
+    };
+    Saved {
+        spaces: b
+            .spaces
+            .iter()
+            .map(|s| SavedSpace {
+                name: s.name.clone(),
+                hue: s.hue,
+                pinned: s.pinned.iter().map(|&i| tab(i)).collect(),
+                tabs: s.tabs.iter().map(|&i| tab(i)).collect(),
+                active: s.active.and_then(|a| s.ordered().position(|t| t == a)),
+            })
+            .collect(),
+        active_space: b.spaces.iter().position(|s| s.id == b.active_space).unwrap_or(0),
+        history: history.iter().map(|h| SavedVisit { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect(),
+    }
+}
+
+/// Rebuilds a browser from a save. Returns `None` for a save with no spaces.
+pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
+    let first = saved.spaces.first()?;
+    let mut b = Browser::new(&first.name);
+    let mut ids: Vec<SpaceId> = vec![b.active_space];
+    for s in &saved.spaces[1..] {
+        ids.push(b.new_space(&s.name));
+    }
+    for (s, &sid) in saved.spaces.iter().zip(&ids) {
+        let mut order = vec![];
+        for t in s.pinned.iter().chain(&s.tabs) {
+            let id = b.new_tab(sid, &t.url).ok()?;
+            if let Some(tab) = b.tab_mut(id) {
+                tab.title = t.title.clone();
+                tab.loading = false;
+            }
+            order.push(id);
+        }
+        // new_tab inserts after the active tab; put them back in saved order.
+        let sp = b.spaces.iter_mut().find(|x| x.id == sid)?;
+        sp.hue = s.hue;
+        sp.pinned = order[..s.pinned.len()].to_vec();
+        sp.tabs = order[s.pinned.len()..].to_vec();
+        sp.active = s.active.and_then(|i| order.get(i).copied());
+    }
+    let active = ids.get(saved.active_space).copied().unwrap_or(ids[0]);
+    b.switch_space(active).ok()?;
+    let history = saved.history.iter().map(|h| HistoryEntry { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect();
+    Some((b, history))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_round_trips() {
+        let mut b = Browser::new("Personal");
+        let s1 = b.active_space;
+        let a = b.new_tab(s1, "https://a.example").unwrap();
+        let c = b.new_tab(s1, "https://c.example").unwrap();
+        b.pin(a).unwrap();
+        b.select_tab(c).unwrap();
+        let w = b.new_space("Work");
+        b.new_tab(w, "https://w.example").unwrap();
+        b.switch_space(s1).unwrap();
+        let mut h = vec![];
+        visit(&mut h, "https://a.example", "A", 1, 100);
+        let saved = save(&b, &h);
+        let (r, rh) = restore(&saved).unwrap();
+        assert!(r.check().is_empty());
+        assert_eq!(save(&r, &rh), saved);
+        assert_eq!(r.current().name, "Personal");
+        assert_eq!(r.active_tab().unwrap().url, "https://c.example");
+    }
+
+    #[test]
+    fn visits_count_and_cap() {
+        let mut h = vec![];
+        for i in 0..5 {
+            visit(&mut h, &format!("https://{i}.example"), "", i, 3);
+        }
+        visit(&mut h, "https://4.example", "Four", 9, 3);
+        assert_eq!(h.len(), 3);
+        assert_eq!(h.iter().find(|x| x.url == "https://4.example").unwrap().visits, 2);
+        visit(&mut h, "about:blank", "", 10, 3);
+        assert!(h.iter().all(|x| !x.url.starts_with("about:")));
+    }
+}

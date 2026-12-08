@@ -1,0 +1,18 @@
+# Ember: coals and copper. High contrast, sharper corners.
+extends = "dusk"
+name = "Ember"
+spaces = ["#FF7A45", "#FFC15E", "#E05D8B", "#5FB7A8", "#B39DDB", "#8BC34A"]
+
+[colors]
+frame = "#160F0C"
+tint = 0.22
+surface = "#2A1C16"
+ink = "#FFF3EA"
+muted = "#B39A8C"
+accent = "#FF7A45"
+page = "#1E1511"
+
+[radius]
+page = 6.0
+control = 5.0
+bar = 10.0
