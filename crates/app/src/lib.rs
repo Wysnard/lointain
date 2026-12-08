@@ -48,8 +48,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
     }),
     ("start", |s| {
-        let id = s.b.active_space;
-        let _ = s.b.close_space(id);
+        // A space with no tabs: the start screen.
+        if let Some(id) = s.b.spaces.iter().find(|sp| sp.tabs.is_empty() && sp.pinned.is_empty()).map(|sp| sp.id) {
+            let _ = s.b.switch_space(id);
+        }
     }),
     ("paper", |s| {
         s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();

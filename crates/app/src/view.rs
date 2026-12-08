@@ -239,7 +239,7 @@ fn space_title(s: &State, l: &Look) -> El {
         .child(el().size(8.0, 8.0).radius(4.0).fill(l.space))
         .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)))
         .child(spacer())
-        .child(text(if n == 1 { "1 tab".into() } else { format!("{n} tabs") }).font(l.small()).color(l.muted))
+        .child(text(match n { 0 => String::new(), 1 => "1 tab".into(), _ => format!("{n} tabs") }).font(l.small()).color(l.muted))
 }
 
 /// A favicon, or the host's first letter on the space colour when the page gave none.
