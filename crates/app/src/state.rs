@@ -11,6 +11,7 @@ use lointain_core::url::{self, Typed};
 use lointain_core::{Browser, SpaceId, TabId};
 use lointain_engine as engine;
 use lointain_engine::Command;
+use lointain_engine::seam::Host;
 use rune::{TextEdit, Tx};
 
 use crate::files;
@@ -293,12 +294,12 @@ impl State {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
             BarMode::NewTab | BarMode::Find => String::new(),
         };
-        engine::close_popover();
+        self.engine.send(Command::ClosePopover);
         let mut q = TextEdit::new(&start);
         q.set_selection(0, start.len());
         self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None, blurred: None };
         if let Some(w) = &self.bar_window {
-            crate::overlay::show(w, true);
+            crate::overlay::show(self.engine.as_mut(), w, true);
         }
         tx.animated();
     }
@@ -309,12 +310,12 @@ impl State {
         }
         self.bar.open = false;
         if let Some(w) = &self.bar_window {
-            crate::overlay::show(w, false);
+            crate::overlay::show(self.engine.as_mut(), w, false);
         }
         if let Some(t) = self.b.current().active {
-            engine::focus_page(t.0);
+            self.engine.send(Command::FocusPage(t.0));
         } else {
-            engine::focus_ui();
+            self.engine.send(Command::FocusUi);
         }
         tx.animated();
     }
@@ -351,7 +352,7 @@ impl State {
             self.tick += 1;
             session::visit(&mut self.history, url, "", self.tick, 5000);
             self.ensure_engine_tab(id);
-            engine::focus_page(id.0);
+            self.engine.send(Command::FocusPage(id.0));
             self.dirty = true;
         }
     }
@@ -368,7 +369,7 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = true;
                 }
-                engine::focus_page(id.0);
+                self.engine.send(Command::FocusPage(id.0));
                 self.dirty = true;
             }
             None => self.open_tab(url),
@@ -378,7 +379,7 @@ impl State {
     pub fn select(&mut self, id: TabId) {
         if self.b.select_tab(id).is_ok() {
             self.ensure_engine_tab(id);
-            engine::focus_page(id.0);
+            self.engine.send(Command::FocusPage(id.0));
             self.dirty = true;
         }
     }
@@ -540,17 +541,17 @@ impl State {
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
                 if let Some(id) = self.b.current().active {
-                    engine::zoom(id.0, match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 });
+                    self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } });
                 }
             }
             Action::Print => {
                 if let Some(id) = self.b.current().active {
-                    engine::print(id.0);
+                    self.engine.send(Command::Print(id.0));
                 }
             }
             Action::DevTools => {
                 if let Some(id) = self.b.current().active {
-                    engine::dev_tools(id.0);
+                    self.engine.send(Command::DevTools(id.0));
                 }
             }
             Action::Quit => tx.quit(),
@@ -621,7 +622,7 @@ impl State {
     }
 
     pub fn apply_theme(&mut self) {
-        engine::set_corner_radius(self.theme.radius.page as f64);
+        self.engine.host(Host::CornerRadius(self.theme.radius.page as f64));
         // The extension popup panel takes the command bar's corners and edge, so it belongs
         // to the theme like the bar does; it fades in at half the bar's spring.
         let edge = &self.theme.borders.bar;
@@ -639,12 +640,12 @@ impl State {
         if popup_light && rgba[3] < 0.5 {
             rgba = [0.0, 0.0, 0.0, 0.18];
         }
-        engine::set_popover_look(engine::PopoverLook {
+        self.engine.host(Host::PopoverLook(engine::PopoverLook {
             radius: (self.theme.radius.bar as f64).min(16.0),
             edge: (edge.width as f64).max(if popup_light { 1.0 } else { 0.0 }),
             edge_rgba: rgba,
             fade: (self.theme.motion.bar as f64 * 0.55).min(0.3),
-        });
+        }));
         if self.config.pages.scheme.eq_ignore_ascii_case("theme") {
             self.apply_scheme();
         }
@@ -708,7 +709,7 @@ impl State {
         match e {
             E::Ready => {
                 // Chromium's start-up may install its own link handler: take it back.
-                engine::listen_for_urls();
+                self.engine.host(Host::ListenForUrls);
                 self.engine_live = true;
                 self.apply_scheme();
                 if let Some(t) = self.b.current().active {
@@ -744,7 +745,7 @@ impl State {
                     self.dirty = true;
                 }
             }
-            E::Loading { tab, loading, back, forward } => {
+            E::Loading { tab, loading, back, forward, secure } => {
                 let id = TabId(tab);
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
@@ -754,7 +755,7 @@ impl State {
                     // The load ended without taking the typed address (a download, say).
                     self.pending.remove(&id);
                 }
-                self.secure.insert(id, engine::secure(tab));
+                self.secure.insert(id, secure);
                 if loading && self.nothing_loaded && self.first_load.is_none() {
                     self.first_load = Some(std::time::Instant::now());
                 } else if !loading {
@@ -798,7 +799,7 @@ impl State {
             E::PageFocused(k) => {
                 // The bar covers the page, so a page taking focus while it is open is Chromium
                 // grabbing it for a load: let the bar settle it (take it back or close).
-                if self.bar.open && self.bar.blurred.is_none() && engine::page_is_key(k) {
+                if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {
                     self.bar.blurred = Some(std::time::Instant::now());
                     tx.wake_after(std::time::Duration::ZERO);
                 }
@@ -825,7 +826,7 @@ impl State {
             E::OpenUrl(u) => {
                 eprintln!("lointain: link from another app: {u}");
                 self.open_tab(&u);
-                engine::activate();
+                self.engine.send(Command::Activate);
             }
             E::Closed(k) => {
                 // A page that closed itself (window.close() after a sign-in, say) closes its tab.
@@ -869,14 +870,15 @@ impl State {
 
     /// Hands the engine the settings it keeps itself: the download folder, the popup's corner.
     pub fn apply_config(&mut self) {
-        engine::set_download_dir(files::resolve(&self.dir, &self.config.downloads.folder));
-        engine::set_popover_left(self.config.sidebar.popup.eq_ignore_ascii_case("left"));
+        let dir = files::resolve(&self.dir, &self.config.downloads.folder);
+        self.engine.host(Host::DownloadDir(dir));
+        self.engine.host(Host::PopoverLeft(self.config.sidebar.popup.eq_ignore_ascii_case("left")));
         self.apply_scheme();
     }
 
     /// Light or dark mode for pages and popups, from `[pages] scheme`.
     pub fn apply_scheme(&mut self) {
-        if !self.engine_live && !engine::ready() {
+        if !self.engine_live && !self.engine.ready() {
             return;
         }
         let dark = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
@@ -890,7 +892,7 @@ impl State {
 
     /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.
     pub fn set_keymap(&mut self, k: lointain_core::keys::Keymap) {
-        engine::set_page_keys(k.page_table());
+        self.engine.host(Host::PageKeys(k.page_table()));
         if k.chords("bar.open").is_empty() && !self.keymap.chords("bar.open").is_empty() {
             self.notify("keys.toml leaves the command bar with no key. The New tab row still opens it.");
         }

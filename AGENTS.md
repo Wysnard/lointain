@@ -23,22 +23,34 @@ scripts/snapshots.sh [dir]                          # every scene as a PNG (defa
 
 ## Flows that involve Chromium: replay a trace
 
-The app talks to Chromium through `lointain_engine::Engine` (`crates/engine/src/seam.rs`): `Command`s out, `Event`s in. `State.engine` is the real `Cef` live and a `Replay` in tests, so a whole flow (keys, command bar, poll, sidebar) runs headlessly against a history of Chromium's answers.
+While it runs, the app reaches Chromium only through `lointain_engine::Engine` (`crates/engine/src/seam.rs`). `State.engine` is the real `Cef` live and a `Replay` in tests, so a whole flow (keys, clicks, command bar, poll, sidebar) runs headlessly against Chromium's recorded answers. The trait has four parts:
 
-- A trace is JSON lines in `crates/app/tests/traces/`: `{"sent": Command}` is what the app must send next, and the `{"got": Event}` lines after it are Chromium's answer. `open-page.jsonl` is the example, **recorded** from the real app (its header says how).
-- Add a flow: a test in `crates/app/tests/engine_replay.rs` that takes `Replay::shared(steps)`, drives keys, and asserts `replay.mismatches` is empty, `replay.finished()`, and what is on screen (`rt.elements()`, scoped to the element that should show it).
-- A trace assumes the live first-run start state: no saved session, default config, `Browser::first_run` (spaces Personal and Work, so the first new tab is id 3), and the app's first command after `Ready` is `{"sent":{"SetColorScheme":false}}`. Keys are not in the trace; the test drives them.
-- **Record a new flow without taking focus:** write the commands the app sends as a script (`sent` lines; `#` header lines are kept), then `scripts/bundle.sh` and `dist/Lointain.app/Contents/MacOS/lointain --record-trace script.jsonl crates/app/tests/traces/<flow>.jsonl`. It plays them into hidden Chromium (no window, cannot become the active app) and writes each answer after its command. The replay test then proves the app really sends those commands, and fails where it does not. `find.jsonl` was made this way.
-- Record through the real app only for what hidden Chromium can't show (a flow whose commands depend on window or focus), with the owner's OK (it takes focus for about 15 seconds): `scripts/bundle.sh`, then drive the flow with `LOINTAIN_POKE` steps (see `crates/app/src/poke.rs`) and end with `quit`:
+- `send(Command)`: everything that changes what a page does (tabs, navigation, find, zoom, focus, stop, print, devtools, popups, downloads). These are the `sent` lines of a trace, and a replay fails on any it did not expect.
+- `take_events()`: Chromium's answers, the `got` lines. The lock (`secure`) comes in `Loading`.
+- `host(Host)`: the windows and settings around the pages (where the page window sits, the bar's overlay, the window's frame, download folder, popup look, page keys). Not in a trace, since they depend on the screen and the machine; a replay keeps them in `replay.host` for a test to check.
+- Answers on the spot (`app_active`, `page_is_key`, `window_frame`, `screen_areas`, `ready`): a replay answers from `replay.world`, which a test sets (`World { app_active: false, .. }` plays the person switching apps).
+
+Only process start and stop (`main.rs`) and the live test hook (`poke.rs`) still call the crate directly.
+
+- A trace is JSON lines in `crates/app/tests/traces/`: `{"format":1}`, then `{"sent": Command}` lines (what the app must send next) each followed by the `{"got": Event}` lines Chromium answered. Each trace's header says how it was made.
+- Add a flow: a test in `crates/app/tests/engine_replay.rs` (`app`, or `app_with` to set the world or the state) that drives keys and clicks, then calls `played_to_the_end` (no mismatch, all played) and asserts what is on screen (`texts_in(rt, key)`) or in `replay.host`. `replay.deliver(event)` plays what only the Mac or a person makes happen (a page taking focus, a popup clicked away, a download Chromium reports).
+- A trace assumes the live first-run start state: no saved session, default config, `Browser::first_run` (spaces Personal and Work, so the first new tab is id 3). Keys are not in the trace; the test drives them.
+- **Record a flow, no focus taken:**
+  1. Write the test against a placeholder trace (a copy of `open-page.jsonl`) and run it with `LOINTAIN_REPLAY_SCRIPT=$PWD/target/scripts cargo test -p lointain --test engine_replay <test>`: what the app sent is written to `target/scripts/<test>.jsonl`, even when the test fails. Add by hand what a failed assertion cut off.
+  2. Put a `#` header on it (what the flow is, how it was made), `scripts/bundle.sh`, then `dist/Lointain.app/Contents/MacOS/lointain --record-trace <script> crates/app/tests/traces/<flow>.jsonl`. It plays the commands into hidden Chromium (no window, cannot become the active app) and writes each answer after its command.
+  3. Run the test again: it now fails wherever the app does not really send those commands.
+- Commands that open a dialog or a window (print, devtools) or need an extension (popups) are added at the end of a recorded trace in the test (`then_sent`), not recorded: Chromium is not asked about them.
+- Record through the real app only for what hidden Chromium can't show (a flow whose commands depend on real focus or a visible window), with the owner's OK (it takes focus for about 15 seconds): `scripts/bundle.sh`, then drive the flow with `LOINTAIN_POKE` steps (see `crates/app/src/poke.rs`) and end with `quit`:
   ```sh
   LOINTAIN_E2E=1 LOINTAIN_HOME=$(cd "$(mktemp -d)" && pwd -P) LOINTAIN_EXTENSIONS="" \
     LOINTAIN_TRACE=$PWD/target/trace.jsonl LOINTAIN_POKE="3:bar,3.3:type=www.gnu.org,3.6:enter,11:quit" scripts/live.sh
   ```
   The home must be a real path (`pwd -P`: under `/var`, Chromium falls back to an in-memory cache). The file must not exist yet (no overwrite). Cut the quit tail (`Closed`, `CloseTab`) unless the test quits too.
 - A trace holds every address visited: check it for private ones before committing it. Traces of live sites also hold their content (a title, a match count), so a site that changes its page fails the Chromium-side check too: read the failure before blaming Chromium.
+- A trace in a newer format than the build reads is refused (`TRACE_FORMAT` in `seam.rs`). Raise it only for a change an older build would misread; a new field with a default (as `secure`) keeps the format.
 - **The Chromium side:** `scripts/check-traces.sh` (after `scripts/bundle.sh`) plays each trace's commands into real Chromium and checks that the recorded events still come back, in order (extra events between them are allowed; focus events are not asked for). Chromium runs hidden, in a process that cannot become the active app, so it takes no focus: agents may run it, with no `LOINTAIN_E2E`. It needs the network. Run it after a Chromium (CEF) upgrade or a change in `crates/engine`; when it fails, Chromium changed, so record the flow again and see what the replay tests say.
-- Only tab, navigation, favicon, color-scheme and find calls go through the seam so far. Focus, popups and window placement still call Chromium directly. In a replay test those calls are silent no-ops (no window, no tab), so they are **not checked**: flows that need them stay end to end for now. A direct call that would really reach Chromium (one that crashes the test) belongs in `Command`.
-- A replay answers a command all at once, so a test can't stop between two of Chromium's events (say, mid-load) yet.
+- **What each side checks.** The replay tests check the app side of every flow above. The Chromium side checks pages, navigation, the lock, find and zoom. It does not check focus (it would take focus), extension popups and downloads (an extension's id and a download's path depend on the machine), print and devtools (a dialog or a window), or where windows land (no window is shown). Those stay in `scripts/check-live.sh`.
+- A replay answers a command all at once, so a test can't stop between two of Chromium's events (say, mid-load); cut the trace where the test should stop, as `stop_a_loading_page` does.
 
 ## Only when needed: end to end against the real app
 

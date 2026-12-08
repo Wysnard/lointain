@@ -66,7 +66,16 @@ thread_local! {
 pub enum Event {
     Url(TabKey, String),
     Title(TabKey, String),
-    Loading { tab: TabKey, loading: bool, back: bool, forward: bool },
+    /// `secure`: the page came over a valid https connection (the lock), as the load stands
+    /// now. Older traces have no `secure`, read as false.
+    Loading {
+        tab: TabKey,
+        loading: bool,
+        back: bool,
+        forward: bool,
+        #[serde(default)]
+        secure: bool,
+    },
     Favicon(TabKey, String),
     /// A page's favicon as straight RGBA pixels: width, height, bytes.
     FaviconRgba(TabKey, u32, u32, Vec<u8>),
@@ -627,7 +636,7 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     place_popover();
     #[cfg(target_os = "macos")]
     POP.with(|p| {
-        if let Some(n) = p.borrow().as_ref().and_then(|p| p.ns.clone()) {
+        if let (false, Some(n)) = (HIDDEN.load(Ordering::SeqCst), p.borrow().as_ref().and_then(|p| p.ns.clone())) {
             n.makeKeyAndOrderFront(None);
             let fade = POP_LOOK.lock().unwrap().fade;
             if fade > 0.0 {
@@ -924,14 +933,18 @@ pub fn stop(key: TabKey) {
 
 /// Gives keyboard focus to the page.
 pub fn focus_page(key: TabKey) {
+    // Hidden (the trace check): Chromium's focus only, no window made key.
     #[cfg(target_os = "macos")]
-    TABS.with(|t| {
+    if !HIDDEN.load(Ordering::SeqCst)
+    {
+        TABS.with(|t| {
         if let Some(tab) = t.borrow().get(&key)
             && let Some(ns) = &tab.ns
         {
-            mac::focus(ns);
-        }
-    });
+                mac::focus(ns);
+            }
+        });
+    }
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             h.set_focus(1);
@@ -942,7 +955,7 @@ pub fn focus_page(key: TabKey) {
 /// Gives keyboard focus back to the Rune window.
 pub fn focus_ui() {
     #[cfg(target_os = "macos")]
-    if let Some(p) = parent() {
+    if let (false, Some(p)) = (HIDDEN.load(Ordering::SeqCst), parent()) {
         mac::focus(&p);
     }
 }
@@ -1323,7 +1336,7 @@ wrap_load_handler! {
             {
                 emit(Event::Url(self.key, u));
             }
-            emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0 });
+            emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(self.key) });
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
             if self.key == POPOVER {
@@ -1610,7 +1623,9 @@ fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn F
 /// Brings Lointain to the front (test runs only).
 pub fn activate() {
     #[cfg(target_os = "macos")]
-    mac::activate();
+    if !HIDDEN.load(Ordering::SeqCst) {
+        mac::activate();
+    }
 }
 
 /// Whether `key`'s page window is the key window right now. Chromium reports focus late and

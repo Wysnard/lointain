@@ -27,8 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Event, TabKey};
 
-/// What the app asks Chromium to do. Tab, navigation and find calls go through here so far;
-/// focus, popups and window placement are still direct calls into this crate.
+/// What the app asks Chromium to do: every call that changes what a page does, in the order the
+/// app makes them. A trace holds these.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     CreateTab { tab: TabKey, url: String },
@@ -45,13 +45,72 @@ pub enum Command {
     Find { tab: TabKey, text: String, forward: bool, next: bool },
     /// Ends find in page and clears its highlights.
     StopFinding(TabKey),
+    /// Gives a page the keyboard (after the bar closes, a tab opens or is picked).
+    FocusPage(TabKey),
+    /// Gives the browser window the keyboard (no page to give it to).
+    FocusUi,
+    /// Zoom in (1), out (-1) or back to 100% (0).
+    Zoom { tab: TabKey, dir: i32 },
+    Print(TabKey),
+    DevTools(TabKey),
+    /// Stops a loading page.
+    Stop(TabKey),
+    CancelDownload(u32),
+    /// Brings Lointain to the front (a link from another app).
+    Activate,
+    /// An extension's popup over a tab's page. [`Engine::open_popover`] sends it and says if it opened.
+    OpenPopover { tab: TabKey, url: String },
+    ClosePopover,
 }
 
-/// Chromium as the app sees it: commands out, events in.
+/// The windows and settings around the pages: where the page window sits, the bar's overlay,
+/// the window's own frame, and settings Chromium keeps (download folder, popup look, page keys).
+/// The app sends these through the engine too, so a test sees them, but they are not in a
+/// trace: they depend on the screen and the machine, not on the flow.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Host {
+    /// Shows this tab's page window at this rect of the browser window (`None`: no page).
+    Show(Option<TabKey>, [f64; 4]),
+    /// The command bar's window over (`true`) or off the browser window.
+    Overlay(u32, bool),
+    /// A window of the app's own that page windows must not attach to.
+    ExcludeFromParent(u32),
+    /// Page windows attach to the key window, once it exists.
+    ParentFromKeyWindowOnce,
+    /// Moves the browser window (a restored place).
+    SetWindowFrame([f64; 4]),
+    CornerRadius(f64),
+    PopoverLook(crate::PopoverLook),
+    PopoverLeft(bool),
+    DownloadDir(std::path::PathBuf),
+    /// keys.toml's page side: (Windows key code, modifier bits, id).
+    PageKeys(Vec<(i32, u32, String)>),
+    /// Takes back the "open this link" handler from Chromium.
+    ListenForUrls,
+}
+
+/// Chromium as the app sees it: commands out, events in, a few answers on the spot, and the
+/// windows around the pages. The app calls nothing else in `lointain_engine` while it runs.
 pub trait Engine {
     fn send(&mut self, command: Command);
     /// What Chromium reported since the last call.
     fn take_events(&mut self) -> Vec<Event>;
+    /// Opens an extension's popup over a tab ([`Command::OpenPopover`]); false when it did not
+    /// (the tab has no window yet, Chromium is not ready, or that popup was already open).
+    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool;
+    fn host(&mut self, call: Host);
+    /// Chromium has started.
+    fn ready(&self) -> bool;
+    /// Creates tabs asked for before Chromium was ready; true when it made any.
+    fn flush_pending(&mut self) -> bool;
+    /// Lointain is the active app.
+    fn app_active(&self) -> bool;
+    /// This tab's page window has the keyboard.
+    fn page_is_key(&self, tab: TabKey) -> bool;
+    /// The browser window's frame on screen, top-left origin.
+    fn window_frame(&self) -> Option<[f64; 4]>;
+    /// The screens' usable areas, the main one first.
+    fn screen_areas(&self) -> Vec<[f64; 4]>;
 }
 
 /// The real Chromium: each command is the same call into this crate the app made before.
@@ -71,7 +130,63 @@ impl Engine for Cef {
             Command::SetColorScheme(dark) => crate::set_color_scheme(dark),
             Command::Find { tab, text, forward, next } => crate::find(tab, &text, forward, next),
             Command::StopFinding(tab) => crate::stop_finding(tab),
+            Command::FocusPage(tab) => crate::focus_page(tab),
+            Command::FocusUi => crate::focus_ui(),
+            Command::Zoom { tab, dir } => crate::zoom(tab, dir),
+            Command::Print(tab) => crate::print(tab),
+            Command::DevTools(tab) => crate::dev_tools(tab),
+            Command::Stop(tab) => crate::stop(tab),
+            Command::CancelDownload(id) => crate::cancel_download(id),
+            Command::Activate => crate::activate(),
+            Command::OpenPopover { tab, url } => {
+                crate::open_popover(tab, &url);
+            }
+            Command::ClosePopover => crate::close_popover(),
         }
+    }
+
+    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
+        crate::open_popover(tab, url)
+    }
+
+    fn host(&mut self, call: Host) {
+        match call {
+            Host::Show(tab, rect) => crate::show(tab, rect),
+            Host::Overlay(n, visible) => crate::overlay(n, visible),
+            Host::ExcludeFromParent(n) => crate::exclude_from_parent(n),
+            Host::ParentFromKeyWindowOnce => crate::set_parent_from_key_window_once(),
+            Host::SetWindowFrame(r) => crate::set_window_frame(r),
+            Host::CornerRadius(r) => crate::set_corner_radius(r),
+            Host::PopoverLook(l) => crate::set_popover_look(l),
+            Host::PopoverLeft(left) => crate::set_popover_left(left),
+            Host::DownloadDir(d) => crate::set_download_dir(d),
+            Host::PageKeys(t) => crate::set_page_keys(t),
+            Host::ListenForUrls => crate::listen_for_urls(),
+        }
+    }
+
+    fn ready(&self) -> bool {
+        crate::ready()
+    }
+
+    fn flush_pending(&mut self) -> bool {
+        crate::flush_pending()
+    }
+
+    fn app_active(&self) -> bool {
+        crate::app_active()
+    }
+
+    fn page_is_key(&self, tab: TabKey) -> bool {
+        crate::page_is_key(tab)
+    }
+
+    fn window_frame(&self) -> Option<[f64; 4]> {
+        crate::window_frame()
+    }
+
+    fn screen_areas(&self) -> Vec<[f64; 4]> {
+        crate::screen_areas()
     }
 
     fn take_events(&mut self) -> Vec<Event> {
@@ -87,13 +202,36 @@ pub enum Step {
     Got(Event),
 }
 
-/// Reads a trace: one [`Step`] per line, blank lines and `#` comments skipped.
+/// The trace format this build writes and reads. A trace says its format on a `{"format":N}`
+/// line before its steps; one with none is format 1. Raise it when a change would make an
+/// older build misread a trace (a field it would drop or read wrongly), not for an added field
+/// with a default, which older traces read as before.
+pub const TRACE_FORMAT: u32 = 1;
+
+/// The line a trace starts with.
+pub fn format_line() -> String {
+    format!("{{\"format\":{TRACE_FORMAT}}}")
+}
+
+/// Reads a trace: one [`Step`] per line, blank lines and `#` comments skipped. A trace in a
+/// newer format than [`TRACE_FORMAT`] is refused, not misread.
 pub fn parse_trace(text: &str) -> Result<Vec<Step>, String> {
-    text.lines()
-        .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
-        .map(|(i, l)| serde_json::from_str(l).map_err(|e| format!("line {}: {e}", i + 1)))
-        .collect()
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Format {
+        format: u32,
+    }
+    let mut steps = Vec::new();
+    for (i, l) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty() && !l.trim_start().starts_with('#')) {
+        if let Ok(f) = serde_json::from_str::<Format>(l) {
+            if f.format > TRACE_FORMAT {
+                return Err(format!("line {}: trace format {} is newer than this build reads ({TRACE_FORMAT})", i + 1, f.format));
+            }
+            continue;
+        }
+        steps.push(serde_json::from_str(l).map_err(|e| format!("line {}: {e}", i + 1))?);
+    }
+    Ok(steps)
 }
 
 pub fn read_trace(path: &Path) -> Result<Vec<Step>, String> {
@@ -118,11 +256,37 @@ pub struct Replay {
     queue: VecDeque<Event>,
     pub sent: Vec<Command>,
     pub mismatches: Vec<Mismatch>,
+    /// The window and settings calls the app made, in order (not part of the trace).
+    pub host: Vec<Host>,
+    /// What the on-the-spot answers say. A test changes it to play focus or a window size.
+    pub world: World,
+    /// `Ready` was handed to the app.
+    ready: bool,
+}
+
+/// The answers a [`Replay`] gives on the spot, as a test sets them.
+#[derive(Clone, Debug)]
+pub struct World {
+    /// Lointain is the active app (default yes).
+    pub app_active: bool,
+    /// The tab whose page window has the keyboard.
+    pub key_page: Option<TabKey>,
+    /// The browser window's frame; `None` (default) as when there is no window.
+    pub window_frame: Option<[f64; 4]>,
+    pub screens: Vec<[f64; 4]>,
+    /// What [`Engine::open_popover`] answers (default yes).
+    pub popover_opens: bool,
+}
+
+impl Default for World {
+    fn default() -> World {
+        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true }
+    }
 }
 
 impl Replay {
     pub fn new(steps: Vec<Step>) -> Replay {
-        let mut r = Replay { steps, cursor: 0, queue: VecDeque::new(), sent: vec![], mismatches: vec![] };
+        let mut r = Replay { steps, cursor: 0, queue: VecDeque::new(), sent: vec![], mismatches: vec![], host: vec![], world: World::default(), ready: false };
         r.release();
         r
     }
@@ -148,6 +312,12 @@ impl Replay {
         self.cursor == self.steps.len() && self.queue.is_empty()
     }
 
+    /// Hands the app an event the trace does not hold, at its next poll: what a test plays
+    /// that only the Mac or a person makes happen (a page taking focus, a popup closed by a click).
+    pub fn deliver(&mut self, e: Event) {
+        self.queue.push_back(e);
+    }
+
     /// A replay to hand the app as its engine, and a handle the test keeps to read what the
     /// app sent.
     pub fn shared(steps: Vec<Step>) -> (Box<dyn Engine>, Rc<RefCell<Replay>>) {
@@ -158,6 +328,17 @@ impl Replay {
 
 struct SharedReplay(Rc<RefCell<Replay>>);
 
+/// `LOINTAIN_REPLAY_SCRIPT=<dir>`: when a test's app goes away (passing or not), what it sent is
+/// written to `<dir>/<test name>.jsonl`, the script `lointain --record-trace` turns into a trace.
+impl Drop for SharedReplay {
+    fn drop(&mut self) {
+        let Some(dir) = std::env::var_os("LOINTAIN_REPLAY_SCRIPT") else { return };
+        let name = std::thread::current().name().unwrap_or("replay").rsplit("::").next().unwrap_or("replay").to_string();
+        let lines: String = self.0.borrow().sent.iter().filter_map(|c| serde_json::to_string(&Step::Sent(c.clone())).ok()).map(|l| l + "\n").collect();
+        let _ = std::fs::write(Path::new(&dir).join(format!("{name}.jsonl")), lines);
+    }
+}
+
 impl Engine for SharedReplay {
     fn send(&mut self, command: Command) {
         self.0.borrow_mut().send(command)
@@ -165,6 +346,38 @@ impl Engine for SharedReplay {
 
     fn take_events(&mut self) -> Vec<Event> {
         self.0.borrow_mut().take_events()
+    }
+
+    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
+        self.0.borrow_mut().open_popover(tab, url)
+    }
+
+    fn host(&mut self, call: Host) {
+        self.0.borrow_mut().host(call)
+    }
+
+    fn ready(&self) -> bool {
+        self.0.borrow().ready()
+    }
+
+    fn flush_pending(&mut self) -> bool {
+        self.0.borrow_mut().flush_pending()
+    }
+
+    fn app_active(&self) -> bool {
+        self.0.borrow().app_active()
+    }
+
+    fn page_is_key(&self, tab: TabKey) -> bool {
+        self.0.borrow().page_is_key(tab)
+    }
+
+    fn window_frame(&self) -> Option<[f64; 4]> {
+        self.0.borrow().window_frame()
+    }
+
+    fn screen_areas(&self) -> Vec<[f64; 4]> {
+        self.0.borrow().screen_areas()
     }
 }
 
@@ -180,7 +393,42 @@ impl Engine for Replay {
     }
 
     fn take_events(&mut self) -> Vec<Event> {
-        self.queue.drain(..).collect()
+        let events: Vec<Event> = self.queue.drain(..).collect();
+        self.ready |= events.contains(&Event::Ready);
+        events
+    }
+
+    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
+        self.send(Command::OpenPopover { tab, url: url.to_string() });
+        self.world.popover_opens
+    }
+
+    fn host(&mut self, call: Host) {
+        self.host.push(call);
+    }
+
+    fn ready(&self) -> bool {
+        self.ready
+    }
+
+    fn flush_pending(&mut self) -> bool {
+        false
+    }
+
+    fn app_active(&self) -> bool {
+        self.world.app_active
+    }
+
+    fn page_is_key(&self, tab: TabKey) -> bool {
+        self.world.key_page == Some(tab)
+    }
+
+    fn window_frame(&self) -> Option<[f64; 4]> {
+        self.world.window_frame
+    }
+
+    fn screen_areas(&self) -> Vec<[f64; 4]> {
+        self.world.screens.clone()
     }
 }
 
@@ -194,7 +442,9 @@ pub struct Recorder<E> {
 
 impl<E: Engine> Recorder<E> {
     pub fn new(inner: E, out: Box<dyn Write>) -> Recorder<E> {
-        Recorder { inner, out, failed: false }
+        let mut r = Recorder { inner, out, failed: false };
+        r.write_line(&format_line());
+        r
     }
 
     fn write(&mut self, step: &Step) {
@@ -203,6 +453,10 @@ impl<E: Engine> Recorder<E> {
             return;
         }
         let Ok(line) = serde_json::to_string(step) else { return };
+        self.write_line(&line);
+    }
+
+    fn write_line(&mut self, line: &str) {
         if let Err(e) = writeln!(self.out, "{line}").and_then(|_| self.out.flush())
             && !std::mem::replace(&mut self.failed, true)
         {
@@ -223,6 +477,40 @@ impl<E: Engine> Engine for Recorder<E> {
             self.write(&Step::Got(e.clone()));
         }
         events
+    }
+
+    fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
+        self.write(&Step::Sent(Command::OpenPopover { tab, url: url.to_string() }));
+        self.inner.open_popover(tab, url)
+    }
+
+    // Window and settings calls and the on-the-spot answers are not in a trace.
+    fn host(&mut self, call: Host) {
+        self.inner.host(call)
+    }
+
+    fn ready(&self) -> bool {
+        self.inner.ready()
+    }
+
+    fn flush_pending(&mut self) -> bool {
+        self.inner.flush_pending()
+    }
+
+    fn app_active(&self) -> bool {
+        self.inner.app_active()
+    }
+
+    fn page_is_key(&self, tab: TabKey) -> bool {
+        self.inner.page_is_key(tab)
+    }
+
+    fn window_frame(&self) -> Option<[f64; 4]> {
+        self.inner.window_frame()
+    }
+
+    fn screen_areas(&self) -> Vec<[f64; 4]> {
+        self.inner.screen_areas()
     }
 }
 
@@ -369,7 +657,7 @@ mod tests {
         assert!(!r.finished());
         r.send(Command::Reload(1));
         assert!(!r.finished(), "not finished while an answer waits to be taken");
-        assert_eq!(r.take_events(), vec![Event::Loading { tab: 1, loading: false, back: false, forward: false }]);
+        assert_eq!(r.take_events(), vec![Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: false }]);
         assert!(r.finished(), "every step played");
         assert!(r.mismatches.is_empty());
     }
@@ -493,5 +781,16 @@ mod tests {
         let commands: Vec<Command> = steps.iter().filter_map(|s| if let Step::Sent(c) = s { Some(c.clone()) } else { None }).collect();
         let mut engine = Replay::new(steps.clone());
         assert_eq!(record(&commands, &mut engine, || {}, ms(5), ms(200)), steps);
+    }
+
+    /// A trace says its format; a newer one is refused with its line, an older or unmarked one
+    /// reads as before.
+    #[test]
+    fn a_newer_trace_format_is_refused() {
+        let ok = format!("{}\n{TRACE}", format_line());
+        assert_eq!(parse_trace(&ok).unwrap(), parse_trace(TRACE).unwrap());
+        let newer = format!("# header\n{{\"format\":{}}}\n{TRACE}", TRACE_FORMAT + 1);
+        let e = parse_trace(&newer).unwrap_err();
+        assert!(e.starts_with("line 2: trace format"), "{e}");
     }
 }

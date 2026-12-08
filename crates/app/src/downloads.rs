@@ -73,7 +73,7 @@ pub fn on_event(s: &mut State, d: Download) {
 
 pub fn dismiss(s: &mut State, id: u32) {
     if s.downloads.iter().any(|i| i.id == id && i.state == DownloadState::Going) {
-        engine::cancel_download(id);
+        s.engine.send(engine::Command::CancelDownload(id));
     }
     s.downloads.retain(|i| i.id != id);
 }

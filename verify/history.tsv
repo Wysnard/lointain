@@ -243,3 +243,28 @@ ts	id	event	commit	hash	note	result
 2026-12-08T22:01:33Z	seam-open-page	sync	7c8019c	8cee892b5f91ad8e	seam.rs gained Find/StopFinding and record(); the open-page flow sends none of them	holds
 2026-12-08T22:02:59Z	seam-check	mutate	7c8019c	e547fb79e48fd03c	killed 8, survived 1, invalid 0. 9 planted. Report in verify/mutation/seam-check.txt	killed 8 of 9
 2026-12-08T22:04:19Z	seam-check	mutate	7c8019c	e547fb79e48fd03c	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/seam-check.txt	killed 8 of 8
+2026-12-08T22:17:06Z	seam-flows	add	f8d041a	c93d65f2910872ae	From the live first-run state, through the real keys and bar, navigating, back, forward, reload, close, zoom in/out/actual size and the lock follow Chromium's recorded answers exactly: the app sends each trace's commands in order, the tab's address and back/forward state follow Chromium, and Not secure shows only when Chromium says the page is not secure	unchecked
+2026-12-08T22:17:06Z	seam-app-side	add	f8d041a	f9930ae17a72e4f7	Print, devtools, stop, an extension's popup (open over the page, forgotten when Chromium says it closed), a download's cancel button, and the bar's focus rule (take focus back while Lointain is active, close when another app took it) each send exactly the expected commands and change what is on screen	unchecked
+2026-12-08T22:17:07Z	seam-host	add	f8d041a	f8e6c8604fb02daf	The page window is placed exactly inside the page card's edge and follows it when the sidebar hides; a saved window place comes back as it was when it fits a screen and onto a screen when its display is gone	unchecked
+2026-12-08T22:20:27Z	seam-flows	mutate	f8d041a	c93d65f2910872ae	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-flows.txt	killed 6 of 6
+2026-12-08T22:23:15Z	seam-app-side	mutate	f8d041a	f9930ae17a72e4f7	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/seam-app-side.txt	killed 9 of 9
+2026-12-08T22:26:07Z	seam-host	mutate	f8d041a	f8e6c8604fb02daf	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/seam-host.txt	killed 5 of 5
+2026-12-08T22:26:10Z	model-invariants	run	f8d041a	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T22:26:10Z	model-close-neighbour	run	f8d041a	b05ccdede4edf0ca	exit 0, 0.4 s	holds
+2026-12-08T22:26:10Z	model-liveness	run	f8d041a	b05ccdede4edf0ca	exit 0, 0.1 s	holds
+2026-12-08T22:26:10Z	rank-prefix	run	f8d041a	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T22:26:10Z	keys-defaults	run	f8d041a	d320f8e555b14f37	exit 0, 0.2 s	holds
+2026-12-08T22:26:11Z	window-fit	run	f8d041a	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T22:26:11Z	theme-tokens	run	f8d041a	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T22:26:11Z	downloads-text	run	f8d041a	7e9663c647f05714	exit 0, 0.4 s	holds
+2026-12-08T22:26:11Z	seam-replay	run	f8d041a	04966cc356c501ae	exit 0, 2.8 s	holds
+2026-12-08T22:26:14Z	seam-open-page	run	f8d041a	7d8030e2e662f442	exit 0, 0.5 s	holds
+2026-12-08T22:26:15Z	seam-check	run	f8d041a	04966cc356c501ae	exit 0, 0.3 s	holds
+2026-12-08T22:26:15Z	seam-find	run	f8d041a	77e72912d46988e8	exit 0, 0.3 s	holds
+2026-12-08T22:26:15Z	seam-flows	run	f8d041a	c93d65f2910872ae	exit 0, 0.3 s	holds
+2026-12-08T22:26:15Z	seam-app-side	run	f8d041a	f9930ae17a72e4f7	exit 0, 0.4 s	holds
+2026-12-08T22:26:16Z	seam-host	run	f8d041a	f8e6c8604fb02daf	exit 0, 0.3 s	holds
+2026-12-08T22:26:21Z	downloads-text	sync	f8d041a	7e9663c647f05714	downloads.rs: dismiss now sends CancelDownload through s.engine; the card text code is unchanged	holds
+2026-12-08T22:26:21Z	seam-replay	sync	f8d041a	04966cc356c501ae	seam.rs gained Host, World, deliver, the on-the-spot answers and the format line; Replay's send/release/mismatch logic unchanged; format test added under seam::tests	holds
+2026-12-08T22:26:22Z	seam-open-page	sync	f8d041a	7d8030e2e662f442	state.rs and seam.rs now route focus, popups, host calls; the open-page trace was re-recorded from hidden Chromium with the new commands, test passes	holds
+2026-12-08T22:26:22Z	seam-check	sync	f8d041a	04966cc356c501ae	seam.rs: check() and record() unchanged; additions are Host/World/format elsewhere in the file	holds

@@ -176,12 +176,12 @@ pub fn toggle_popup(s: &mut State, id: &str) {
         return;
     }
     if s.popover.as_deref() == Some(id) {
-        lointain_engine::close_popover();
+        s.engine.send(lointain_engine::Command::ClosePopover);
         s.popover = None;
         return;
     }
     match s.b.current().active.filter(|t| s.created.contains(t)) {
-        Some(tab) if lointain_engine::open_popover(tab.0, &url) => {
+        Some(tab) if s.engine.open_popover(tab.0, &url) => {
             eprintln!("lointain: popup of {} over tab {}", e.name, tab.0);
             s.popover = Some(id.to_string());
         }

@@ -220,7 +220,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// The bar window gained or lost focus. Losing it is settled in [`settle_focus`], a moment later.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
-        eprintln!("[bar] focus={focused} open={} app_active={}", s.bar.open, lointain_engine::app_active());
+        eprintln!("[bar] focus={focused} open={} app_active={}", s.bar.open, s.engine.app_active());
     }
     if focused {
         s.bar.blurred = None;
@@ -244,13 +244,13 @@ pub fn settle_focus(s: &mut State, tx: &mut Tx) -> bool {
     if !s.bar.open {
         return false;
     }
-    let active = lointain_engine::app_active();
+    let active = s.engine.app_active();
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
         eprintln!("[bar] settle app_active={active} -> {}", if active { "refocus" } else { "close" });
     }
     if active {
         if let Some(w) = &s.bar_window {
-            crate::overlay::show(w, true);
+            crate::overlay::show(s.engine.as_mut(), w, true);
         }
     } else {
         s.close_bar(tx);

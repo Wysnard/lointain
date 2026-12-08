@@ -220,6 +220,7 @@ fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
     for line in text.lines().filter(|l| l.trim_start().starts_with('#')) {
         let _ = writeln!(w, "{line}");
     }
+    let _ = writeln!(w, "{}", engine::seam::format_line());
     for s in &steps {
         let _ = writeln!(w, "{}", serde_json::to_string(s).unwrap_or_default());
     }

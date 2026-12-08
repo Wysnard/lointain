@@ -1,0 +1,31 @@
+# Zoom from the command bar: in, out, actual size.
+# RECORDED from real Chromium, hidden (no window, no focus taken), with
+#   lointain --record-trace <script> <this file>
+# The script is what the app sends in this flow: crates/app/tests/engine_replay.rs proves it
+# sends exactly these. Start state: a first run with default config (spaces Personal and Work,
+# so the first tab is 3).
+{"format":1}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":false}}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreateTab":{"tab":3,"url":"https://www.gnu.org"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"https://www.gnu.org/"]}}
+{"got":{"Title":[3,"The GNU Operating System and the Free Software Movement"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"https://www.gnu.org/"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":true}}}
+{"got":{"Title":[3,"The GNU Operating System and the Free Software Movement"]}}
+{"sent":{"FocusPage":3}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"https://www.gnu.org/favicon.ico"}}}
+{"sent":"ClosePopover"}
+{"sent":{"FocusPage":3}}
+{"sent":{"Zoom":{"tab":3,"dir":1}}}
+{"sent":"ClosePopover"}
+{"sent":{"FocusPage":3}}
+{"sent":{"Zoom":{"tab":3,"dir":-1}}}
+{"sent":"ClosePopover"}
+{"sent":{"FocusPage":3}}
+{"sent":{"Zoom":{"tab":3,"dir":0}}}
