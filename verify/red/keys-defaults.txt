@@ -1,0 +1,36 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core keys::tests
+# defect: crates/core/src/keys.rs:323 edit: a default chord drifts from the old table
+# exit: 101
+# digest: 4b1b156deb38889b
+FAIL  keys-defaults. a planted defect made the check fail at crates/core/src/keys.rs:323: edit: a default chord drifts from the old table (exit 101)
+running 11 tests
+...... 6/11
+keys::tests::the_default_map_never_takes_a_key_the_old_table_left_to_the_page --- FAILED
+keys::tests::every_default_chord_does_what_the_old_table_did --- FAILED
+...
+failures:
+
+---- keys::tests::the_default_map_never_takes_a_key_the_old_table_left_to_the_page stdout ----
+
+thread 'keys::tests::the_default_map_never_takes_a_key_the_old_table_left_to_the_page' (16383849) panicked at crates/core/src/keys/tests.rs:61:17:
+assertion `left == right` failed: code 0x57 flags 130
+  left: None
+ right: Some("tab.close")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- keys::tests::every_default_chord_does_what_the_old_table_did stdout ----
+
+thread 'keys::tests::every_default_chord_does_what_the_old_table_did' (16383844) panicked at crates/core/src/keys/tests.rs:48:9:
+assertion `left == right` failed: shift+cmd+w
+  left: None
+ right: Some("tab.close")
+
+
+failures:
+    keys::tests::every_default_chord_does_what_the_old_table_did
+    keys::tests::the_default_map_never_takes_a_key_the_old_table_left_to_the_page
+
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 46 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

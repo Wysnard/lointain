@@ -77,6 +77,14 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_on_no_screen_opens_on_the_main_one() {
+        // The main screen is listed first; a place on a display that is gone goes there, not to
+        // whichever other display happens to be last.
+        let r = fit([9000.0, 9000.0, 1200.0, 800.0], &[LAPTOP, LEFT], MIN).unwrap();
+        assert!(inside(r, LAPTOP), "{r:?}");
+    }
+
+    #[test]
     fn half_off_the_edge_slides_back_on() {
         let r = fit([1300.0, 800.0, 1320.0, 860.0], &[LAPTOP], MIN).unwrap();
         assert!(inside(r, LAPTOP));

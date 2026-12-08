@@ -346,6 +346,8 @@ mod tests {
         let e = parse("extends = \"dusk\"\n[shadows]\nbar = { y = 1, blur = 500, color = \"#000\" }\n").unwrap_err();
         assert_eq!(e.to_string(), "[shadows] bar blur = 500 is outside 0 to 120");
         assert!(matches!(parse("extends = \"dusk\"\n[borders]\npage = { width = 1, color = \"blue\" }\n").unwrap_err(), ThemeError::BadColor(k, _) if k == "[borders] page"));
+        assert_eq!(parse("extends = \"dusk\"\n[borders]\nbar = { width = 20 }\n").unwrap_err().to_string(), "[borders] bar width = 20 is outside 0 to 8");
+        assert!(matches!(parse("extends = \"dusk\"\n[shadows]\nnotice = { y = 1, blur = 2, color = \"soft\" }\n").unwrap_err(), ThemeError::BadColor(k, _) if k == "[shadows] notice"));
         // A theme file from before these keys (no extends, no tables) still loads.
         let old: String = bundled("dusk").unwrap().split("[borders]").next().unwrap().to_string();
         assert_eq!(parse(&old).unwrap().borders, Borders::default());

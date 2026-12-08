@@ -1,0 +1,38 @@
+[
+ {
+  "file": "crates/core/src/window.rs",
+  "find": "    let w = saved[2].max(min.0).min(sw);",
+  "replace": "    let w = saved[2].max(min.0);",
+  "why": "a frame wider than the screen stays wider"
+ },
+ {
+  "file": "crates/core/src/window.rs",
+  "find": "    let h = saved[3].max(min.1).min(sh);",
+  "replace": "    let h = saved[3].min(sh);",
+  "why": "minimum height not kept"
+ },
+ {
+  "file": "crates/core/src/window.rs",
+  "find": "    let x = saved[0].min(sx + sw - w).max(sx);",
+  "replace": "    let x = saved[0].max(sx);",
+  "why": "a frame past the right edge stays off screen"
+ },
+ {
+  "file": "crates/core/src/window.rs",
+  "find": "    let y = saved[1].min(sy + sh - h).max(sy);",
+  "replace": "    let y = saved[1].min(sy + sh - h);",
+  "why": "a frame above the screen stays above"
+ },
+ {
+  "file": "crates/core/src/window.rs",
+  "find": ".filter(|s| overlap(saved, *s) > 0.0).unwrap_or(first)",
+  "replace": ".unwrap_or(first)",
+  "why": "a frame on no screen picks an arbitrary one"
+ },
+ {
+  "file": "crates/core/src/window.rs",
+  "find": "    if saved.iter().any(|v| !v.is_finite()) || saved[2] <= 0.0 || saved[3] <= 0.0 {",
+  "replace": "    if saved.iter().any(|v| !v.is_finite()) {",
+  "why": "a zero-size saved frame is used"
+ }
+]

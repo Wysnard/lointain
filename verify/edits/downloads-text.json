@@ -1,0 +1,32 @@
+[
+ {
+  "file": "crates/app/src/downloads.rs",
+  "find": "((i.total - i.received).max(0) + i.speed - 1) / i.speed",
+  "replace": "(i.total - i.received).max(0) / i.speed",
+  "why": "time left rounds down"
+ },
+ {
+  "file": "crates/app/src/downloads.rs",
+  "find": "    if chars.len() <= max || max < 8 {",
+  "replace": "    if chars.len() <= max + 5 || max < 8 {",
+  "why": "a long name is not shortened"
+ },
+ {
+  "file": "crates/app/src/downloads.rs",
+  "find": "    let tail = (max / 3).max(5);",
+  "replace": "    let tail = 3;",
+  "why": "the extension is cut off"
+ },
+ {
+  "file": "crates/app/src/downloads.rs",
+  "find": "        DownloadState::Done => format!(\"Done \u00b7 {}\", size(i.received.max(i.total))),",
+  "replace": "        DownloadState::Done => format!(\"Done \u00b7 {}\", size(i.total)),",
+  "why": "a finished download of unknown size says 0"
+ },
+ {
+  "file": "crates/app/src/downloads.rs",
+  "find": "    } else if b >= 1e6 {",
+  "replace": "    } else if b >= 1e7 {",
+  "why": "megabytes shown as kilobytes"
+ }
+]

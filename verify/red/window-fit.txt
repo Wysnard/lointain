@@ -1,0 +1,42 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core window::tests
+# defect: crates/core/src/window.rs:42 edit: a frame wider than the screen stays wider
+# exit: 101
+# digest: 65956c820db78f05
+FAIL  window-fit. a planted defect made the check fail at crates/core/src/window.rs:42: edit: a frame wider than the screen stays wider (exit 101)
+running 7 tests
+...... 6/7
+window::tests::the_frame_always_lands_whole_on_a_present_screen --- FAILED
+
+failures:
+
+---- window::tests::the_frame_always_lands_whole_on_a_present_screen stdout ----
+
+thread 'window::tests::the_frame_always_lands_whole_on_a_present_screen' (16393904) panicked at crates/core/src/window.rs:105:5:
+Test failed: [0.0, 0.0, 2489.92838782024, 300.0] not inside any of [[0.0, 0.0, 400.0, 300.0]] at crates/core/src/window.rs:110.
+minimal failing input: saved = [
+    0.0,
+    0.0,
+    2489.92838782024,
+    1.0,
+], screens = [
+    [
+        0.0,
+        0.0,
+        400.0,
+        300.0,
+    ],
+]
+	successes: 0
+	local rejects: 0
+	global rejects: 0
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    window::tests::the_frame_always_lands_whole_on_a_present_screen
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

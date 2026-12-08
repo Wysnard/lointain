@@ -1,0 +1,39 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core theme::tests
+# defect: crates/core/src/theme.rs:244 edit: a bundled theme's own extends is ignored (Ink loses Dusk's layout)
+# exit: 101
+# digest: 3fa97328aae848e1
+FAIL  theme-tokens. a planted defect made the check fail at crates/core/src/theme.rs:244: edit: a bundled theme's own extends is ignored (Ink loses Dusk's layout) (exit 101)
+running 7 tests
+... 3/7
+theme::tests::a_theme_can_extend_one_that_extends_another --- FAILED
+theme::tests::a_number_out_of_range_is_a_mistake_named_by_its_key --- FAILED
+theme::tests::every_bundled_theme_parses --- FAILED
+.
+failures:
+
+---- theme::tests::a_theme_can_extend_one_that_extends_another stdout ----
+
+thread 'theme::tests::a_theme_can_extend_one_that_extends_another' (16442366) panicked at crates/core/src/theme.rs:358:50:
+called `Result::unwrap()` on an `Err` value: Toml("missing field `layout`")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- theme::tests::a_number_out_of_range_is_a_mistake_named_by_its_key stdout ----
+
+thread 'theme::tests::a_number_out_of_range_is_a_mistake_named_by_its_key' (16442365) panicked at crates/core/src/theme.rs:379:13:
+ink
+
+---- theme::tests::every_bundled_theme_parses stdout ----
+
+thread 'theme::tests::every_bundled_theme_parses' (16442370) panicked at crates/core/src/theme.rs:312:51:
+ink: theme file: missing field `layout`
+
+
+failures:
+    theme::tests::a_number_out_of_range_is_a_mistake_named_by_its_key
+    theme::tests::a_theme_can_extend_one_that_extends_another
+    theme::tests::every_bundled_theme_parses
+
+test result: FAILED. 4 passed; 3 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

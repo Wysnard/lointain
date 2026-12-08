@@ -273,10 +273,12 @@ mod tests {
         assert_eq!(status(&item(2_400_000, 0, 0, DownloadState::Going)), "2.4 MB so far");
         assert_eq!(status(&item(8_100_000, 8_100_000, 0, DownloadState::Done)), "Done · 8.1 MB");
         assert_eq!(status(&item(0, 0, 0, DownloadState::Done)), "Done · 0 bytes");
+        assert_eq!(status(&item(5_000_000, 0, 0, DownloadState::Done)), "Done · 5.0 MB", "a server that sent no size");
         assert_eq!(kind("report.pdf"), "PDF");
         assert_eq!(kind("archive.tar.gz"), "GZ");
         assert_eq!(kind("README"), "FILE");
         assert_eq!(short_name("report.pdf", 30), "report.pdf");
+        assert_eq!(short_name("Quarterly report, final v2.zip!", 30).chars().count(), 30, "one character over is shortened too");
         let s = short_name("Quarterly report for the board meeting 2026.zip", 30);
         assert_eq!(s.chars().count(), 30);
         assert!(s.ends_with("2026.zip") && s.starts_with("Quarterly report"), "{s}");
