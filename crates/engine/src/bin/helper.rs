@@ -33,8 +33,10 @@ const SHIM: &str = r#"(() => {
     }).catch(() => null));
     const wrap = (fn, cb) => { const p = fn(); if (typeof cb === "function") { p.then(r => cb(r), () => cb(undefined)); return; } return p; };
     const query = c.tabs.query.bind(c.tabs);
+    // The popup's own window, asked with the unpatched call (patched below to answer the page's).
+    const ownWindow = c.windows.getCurrent.bind(c.windows);
     let own = null;
-    const self = () => own || (own = c.windows.getCurrent.call(c.windows, {}).then(w => w.id).catch(() => null));
+    const self = () => own || (own = ownWindow({}).then(w => w.id).catch(() => null));
     c.tabs.query = function (info, cb) {
       return wrap(() => Promise.all([target(), self()]).then(([id, me]) => {
         const q = Object.assign({}, info || {});
