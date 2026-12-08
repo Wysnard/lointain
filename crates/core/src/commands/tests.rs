@@ -178,7 +178,15 @@ fn deleting_a_space_needs_the_whole_word() {
 #[test]
 fn the_words_for_chromiums_own_pages_find_them() {
     let b = browser();
-    for (q, a) in [("history", Action::History), ("downloads", Action::Downloads), ("passwords", Action::ChromiumSettings)] {
+    for (q, a) in [
+        ("history", Action::History),
+        ("downloads", Action::Downloads),
+        ("passwords", Action::ChromiumSettings),
+        ("quit", Action::Quit),
+        ("print", Action::Print),
+        ("devtools", Action::DevTools),
+        ("zoom in", Action::ZoomIn),
+    ] {
         let r = rank(q, &src(&b, &[]));
         assert_eq!(r[0].target, Target::Action(a), "{q}: {r:#?}");
     }

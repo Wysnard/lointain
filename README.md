@@ -20,7 +20,7 @@ Other scripts:
 
 | Script | What it does |
 |---|---|
-| `scripts/bundle.sh [--release]` | Builds and signs `dist/Lointain.app` (ad hoc) without launching it |
+| `scripts/bundle.sh [--release]` | Builds and signs `dist/Lointain.app` (with your Apple Development certificate if you have one, else ad hoc) without launching it |
 | `scripts/live.sh [url]` | Launches the bundle, muted, against a scratch config in `target/live-home`. Your real config is never touched |
 | `scripts/check-live.sh` | Runs the real app through the main flow and checks each step from its log (see Checks) |
 | `scripts/snapshots.sh [dir]` | Renders every UI scene headlessly to PNG (no Chromium) |
@@ -137,12 +137,13 @@ scripts/bundle.sh && scripts/check-live.sh
 - **No DRM.** Netflix, Disney+ and other Widevine sites won't play. CEF ships without Widevine.
 - **H.264 and AAC video do not play.** Stock CEF builds leave out proprietary codecs (`MediaSource.isTypeSupported` is false for both; VP9 and AV1 play), so sites that only serve MP4 fail.
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
-- **Keychain and signing.** `scripts/bundle.sh` signs with your Apple Development certificate when you have one, so macOS sees the same app after every rebuild: answer "Always Allow" to the "Chromium Safe Storage" prompt once and cookies stay under your login keychain. Without a certificate the build is ad-hoc signed, which changes every rebuild, so `scripts/run.sh` uses Chromium's mock keychain instead (cookies encrypted with a fixed key) rather than leaving pages waiting on a prompt. `LOINTAIN_SIGN=<identity or ->` and `LOINTAIN_MOCK_KEYCHAIN=0|1` override either choice.
+- **Keychain and signing.** `scripts/bundle.sh` signs with your Apple Development certificate when you have one, so macOS sees the same app after every rebuild: answer "Always Allow" to the "Chromium Safe Storage" prompt once and cookies stay under your login keychain. Without a certificate the build is ad-hoc signed, which changes every rebuild, so that build keeps cookies with Chromium's mock keychain instead (a fixed key), however it is opened (`run.sh`, Finder or the `install.sh` copy), rather than leaving pages waiting on a prompt. `LOINTAIN_SIGN=<identity or ->` and `LOINTAIN_MOCK_KEYCHAIN=0|1` override either choice.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
 - **Shortcuts are fixed.** There is no `keys.toml` yet; the keys above are the only ones.
 - **No extension toolbar.** Content scripts and background pages run. Each extension's popup (or options page) opens as a tab from the bar: type its name, *Open Bitwarden*. uBlock Origin Lite loads and blocks ads and trackers. Its popup, opened as a tab, cannot see the page you were on, so per-site switches don't work; a password manager's "fill this page" from its popup meets the same wall. No password manager has been tried yet.
 - **Sign-in popups** (a page's `window.open` with a size) open as their own small window and keep their link to the page, so they can report back and close; other new windows open as tabs. No real Google or GitHub sign-in has been tried yet.
 - Spaces can't be renamed from the app yet. *Delete this space* removes one; ⇧⌘T brings its tabs back.
+- **Passkeys stored on this Mac (Touch ID) don't work**: Chromium needs a keychain access group the build is not signed with. Passwords and security keys are unaffected; a phone's passkey is untried.
 - No sync, no agent bridge, no mod store yet.
 
 ## Chromium updates and what it talks to

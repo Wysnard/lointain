@@ -53,6 +53,10 @@ id=${LOINTAIN_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | awk
 if [[ -n "$id" && "$id" != "-" ]] && codesign --force --deep --sign "$id" dist/Lointain.app >/dev/null 2>&1; then
   echo "signed with a stable identity" >&2
 else
+  # An ad-hoc build changes signature every time, so the keychain would ask again after each
+  # rebuild and pages would wait on it: the app itself (opened from Finder or /Applications too)
+  # keeps cookies with Chromium's fixed key instead.
+  pb "Add :LSEnvironment:LOINTAIN_MOCK_KEYCHAIN string 1"
   codesign --force --deep --sign - dist/Lointain.app >/dev/null 2>&1 || true
 fi
 echo "$PWD/dist/Lointain.app"

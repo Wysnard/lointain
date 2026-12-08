@@ -53,7 +53,7 @@ tint = 0.22
 page = 14.0
 "##;
 
-const README: &str = "# Lointain config\n\n- `config.toml`: settings (theme, search engine, extensions, spaces).\n- `themes/*.toml`: design tokens. `extends = \"dusk\"` and override any key.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved.\n";
+const README: &str = "# Lointain config\n\n- `config.toml`: settings (theme, search engine, extensions, spaces).\n- `themes/*.toml`: design tokens. `extends = \"dusk\"` and override any key.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference, every theme key included, is in the project's README.md.\n";
 
 pub struct Loaded {
     pub config: Config,

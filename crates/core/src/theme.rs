@@ -84,6 +84,8 @@ pub enum ThemeError {
     Toml(String),
     UnknownBase(String),
     BadColor(String, String),
+    /// A number outside what the window can be drawn with: key, value, lowest, highest.
+    OutOfRange(String, f32, f32, f32),
 }
 
 impl std::fmt::Display for ThemeError {
@@ -92,6 +94,7 @@ impl std::fmt::Display for ThemeError {
             ThemeError::Toml(e) => write!(f, "theme file: {e}"),
             ThemeError::UnknownBase(b) => write!(f, "theme extends \"{b}\", which is not a bundled theme"),
             ThemeError::BadColor(k, v) => write!(f, "colour {k} = \"{v}\" is not #rgb, #rrggbb or #rrggbbaa"),
+            ThemeError::OutOfRange(k, v, lo, hi) => write!(f, "{k} = {v} is outside {lo} to {hi}"),
         }
     }
 }
@@ -115,6 +118,28 @@ pub fn parse(src: &str) -> Result<Theme, ThemeError> {
     }
     for (i, v) in theme.spaces.iter().enumerate() {
         parse_hex(v).ok_or_else(|| ThemeError::BadColor(format!("spaces[{i}]"), v.clone()))?;
+    }
+    // A slipped digit must not blank the window: a number out of range is a mistake like a bad
+    // colour, so the last good theme stays and the notice names the key.
+    let ranges: [(&str, f32, f32, f32); 13] = [
+        ("[layout] sidebar_width", theme.layout.sidebar_width, 160.0, 480.0),
+        ("[layout] gutter", theme.layout.gutter, 0.0, 40.0),
+        ("[layout] row_height", theme.layout.row_height, 24.0, 64.0),
+        ("[layout] bar_width", theme.layout.bar_width, 400.0, 1200.0),
+        ("[radius] page", theme.radius.page, 0.0, 40.0),
+        ("[radius] control", theme.radius.control, 0.0, 24.0),
+        ("[radius] bar", theme.radius.bar, 0.0, 40.0),
+        ("[font] size", theme.font.size, 10.0, 20.0),
+        ("[colors] tint", theme.colors.tint, 0.0, 1.0),
+        ("[motion] bar", theme.motion.bar, 0.0, 2.0),
+        ("[motion] sidebar", theme.motion.sidebar, 0.0, 2.0),
+        ("spaces (how many)", theme.spaces.len() as f32, 1.0, 64.0),
+        ("[layout] sidebar_width + gutter", theme.layout.sidebar_width + theme.layout.gutter, 160.0, 520.0),
+    ];
+    for (k, v, lo, hi) in ranges {
+        if !(lo..=hi).contains(&v) || v.is_nan() {
+            return Err(ThemeError::OutOfRange(k.into(), v, lo, hi));
+        }
     }
     Ok(theme)
 }
@@ -204,5 +229,15 @@ mod tests {
         assert_eq!(parse_hex("#fff"), Some([1.0, 1.0, 1.0, 1.0]));
         assert_eq!(parse_hex("#00000080").map(|c| (c[3] * 255.0).round()), Some(128.0));
         assert_eq!(parse_hex("fff"), None);
+    }
+
+    #[test]
+    fn a_number_out_of_range_is_a_mistake_named_by_its_key() {
+        let e = parse("extends = \"dusk\"\n[layout]\nsidebar_width = -50\n").unwrap_err();
+        assert_eq!(e.to_string(), "[layout] sidebar_width = -50 is outside 160 to 480");
+        assert!(parse("extends = \"dusk\"\n[font]\nsize = 0\n").is_err());
+        for (name, _) in BUNDLED {
+            assert!(parse(bundled(name).unwrap()).is_ok(), "{name}");
+        }
     }
 }

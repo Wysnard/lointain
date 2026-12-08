@@ -59,6 +59,8 @@ pub struct State {
     pub host_icons: HashMap<String, rune::Pixels>,
     /// Tabs whose page failed to load (no such host, offline), until they load again.
     pub failed: std::collections::HashSet<TabId>,
+    /// The tab last scrolled into view in the sidebar.
+    pub revealed: Option<TabId>,
     pub find: crate::find::Find,
     /// The origin each tab's favicon was last fetched for.
     pub favicon_origin: HashMap<TabId, String>,
@@ -142,6 +144,7 @@ impl State {
 
     pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods) -> State {
         let mod_commands = mods.commands();
+        let last_visit = history.iter().map(|h| h.last).max().unwrap_or(0);
         State {
             sidebar: config.sidebar.visible,
             sidebar_shown: if config.sidebar.visible { 1.0 } else { 0.0 },
@@ -163,6 +166,7 @@ impl State {
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
             failed: Default::default(),
+            revealed: None,
             notice: None,
             real_keychain: false,
             first_load: None,
@@ -170,7 +174,8 @@ impl State {
             mods,
             mod_commands,
             closed: vec![],
-            tick: 0,
+            // History's order goes on from the last launch, so today's pages are the newest.
+            tick: last_visit,
             saver: None,
             dirty: false,
             reload_files: false,
@@ -418,7 +423,7 @@ impl State {
                         self.notify(if n == 0 {
                             format!("Deleted {name}")
                         } else {
-                            format!("Deleted {name} and its {n} tab{}. ⇧⌘T brings them back", if n == 1 { "" } else { "s" })
+                            format!("Deleted {name} and its {n} tab{}. ⇧⌘T reopens them here, one at a time", if n == 1 { "" } else { "s" })
                         });
                         self.dirty = true;
                     }
@@ -477,6 +482,22 @@ impl State {
             Action::History => self.open_tab("chrome://history"),
             Action::Downloads => self.open_tab("chrome://downloads"),
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
+            Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
+                if let Some(id) = self.b.current().active {
+                    engine::zoom(id.0, match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 });
+                }
+            }
+            Action::Print => {
+                if let Some(id) = self.b.current().active {
+                    engine::print(id.0);
+                }
+            }
+            Action::DevTools => {
+                if let Some(id) = self.b.current().active {
+                    engine::dev_tools(id.0);
+                }
+            }
+            Action::Quit => tx.quit(),
         }
         tx.animated();
     }
@@ -611,6 +632,11 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id)
                     && t.url != u
                 {
+                    // Another site: the last one's icon no longer belongs to this tab.
+                    if url::host(&t.url) != url::host(&u) {
+                        self.favicons.remove(&id);
+                        self.favicon_origin.remove(&id);
+                    }
                     t.url = u.clone();
                     self.tick += 1;
                     session::visit(&mut self.history, &u, "", self.tick, 5000);
@@ -692,7 +718,12 @@ impl State {
                 self.open_tab(&u);
                 engine::activate();
             }
-            E::Closed(_) => {}
+            E::Closed(k) => {
+                // A page that closed itself (window.close() after a sign-in, say) closes its tab.
+                if self.b.tab(TabId(k)).is_some() {
+                    self.close(TabId(k));
+                }
+            }
         }
         true
     }

@@ -512,6 +512,38 @@ pub fn forward(key: TabKey) {
 pub fn reload(key: TabKey) {
     with_browser(key, |b| b.reload());
 }
+
+/// Zooms the page in (`1`), out (`-1`) or back to 100 % (`0`), as Chrome's ⌘+ / ⌘- / ⌘0.
+pub fn zoom(key: TabKey, dir: i32) {
+    let cmd = match dir {
+        d if d > 0 => ZoomCommand::IN,
+        d if d < 0 => ZoomCommand::OUT,
+        _ => ZoomCommand::RESET,
+    };
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            h.zoom(cmd);
+        }
+    });
+}
+
+/// Chromium's print dialog for the page.
+pub fn print(key: TabKey) {
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            h.print();
+        }
+    });
+}
+
+/// Chromium's developer tools for the page, in their own window.
+pub fn dev_tools(key: TabKey) {
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            h.show_dev_tools(None, None, None, None);
+        }
+    });
+}
 pub fn stop(key: TabKey) {
     with_browser(key, |b| b.stop_load());
 }

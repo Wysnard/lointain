@@ -122,6 +122,14 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= keychain_hint(s, tx);
+    // With more tabs than fit, the one you are on is always in sight.
+    let active = s.b.current().active;
+    if active != s.revealed {
+        s.revealed = active;
+        if let Some(id) = active {
+            tx.scroll_into_view(format!("tab-{}", id.0));
+        }
+    }
     // After everything that can toggle the sidebar this poll, so a toggle starts moving now.
     if s.step_sidebar(clock) {
         changed = true;

@@ -198,7 +198,7 @@ fn sidebar(s: &State, l: &Look) -> El {
         }));
 
     let (addr, secure) = match s.b.active_tab() {
-        Some(t) => (url::host(&t.url).unwrap_or_else(|| url::display(&t.url)), t.url.starts_with("https://")),
+        Some(t) => (address_of(s, &t.url), t.url.starts_with("https://")),
         None => ("Search or type a URL".to_string(), false),
     };
     let address = row()
@@ -272,7 +272,7 @@ fn sidebar(s: &State, l: &Look) -> El {
             .fill(l.surface)
             .border(1.0, if *sticky { l.accent.alpha(0.6) } else { l.line })
             .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
-            .child(col().grow(1.0).min_w(0.0).child(text(msg.clone()).font(l.small()).color(l.ink).wrap().w_full()));
+            .child(col().grow(1.0).min_w(0.0).child(text(msg.clone()).font(l.small()).color(l.ink).wrap_anywhere().w_full()));
         if *sticky {
             n = n
                 .cursor(rune::Cursor::Pointer)
@@ -323,6 +323,19 @@ fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
         .radius(size * 0.28)
         .fill(c.alpha(0.22))
         .child(text(letter).font(l.font(size * 0.62, 700.0)).color(c))
+}
+
+/// What the address pill says: the site's host, Chromium's own pages in full
+/// ("chrome://version"), and an extension's pages by the extension's name.
+fn address_of(s: &State, u: &str) -> String {
+    if let Some(rest) = u.strip_prefix("chrome-extension://") {
+        let id = rest.split('/').next().unwrap_or("");
+        return s.extensions.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
+    }
+    if u.starts_with("chrome://") || u.starts_with("about:") || u.starts_with("file://") {
+        return u.trim_end_matches('/').to_string();
+    }
+    url::host(u).unwrap_or_else(|| url::display(u))
 }
 
 /// The name part of a host: "wikipedia" for en.wikipedia.org, "ycombinator" for

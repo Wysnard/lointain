@@ -27,10 +27,16 @@ pub enum Action {
     History,
     Downloads,
     ChromiumSettings,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    Print,
+    DevTools,
+    Quit,
 }
 
 impl Action {
-    pub const ALL: [Action; 21] = [
+    pub const ALL: [Action; 27] = [
         Action::NewSpace,
         Action::DeleteSpace,
         Action::NextSpace,
@@ -52,6 +58,12 @@ impl Action {
         Action::History,
         Action::Downloads,
         Action::ChromiumSettings,
+        Action::ZoomIn,
+        Action::ZoomOut,
+        Action::ZoomReset,
+        Action::Print,
+        Action::DevTools,
+        Action::Quit,
     ];
     pub fn id(self) -> &'static str {
         match self {
@@ -76,6 +88,12 @@ impl Action {
             Action::History => "history.open",
             Action::Downloads => "downloads.open",
             Action::ChromiumSettings => "chromium.settings",
+            Action::ZoomIn => "page.zoom_in",
+            Action::ZoomOut => "page.zoom_out",
+            Action::ZoomReset => "page.zoom_reset",
+            Action::Print => "page.print",
+            Action::DevTools => "page.dev_tools",
+            Action::Quit => "app.quit",
         }
     }
     pub fn from_id(id: &str) -> Option<Action> {
@@ -104,6 +122,12 @@ impl Action {
             Action::History => "History",
             Action::Downloads => "Downloads",
             Action::ChromiumSettings => "Passwords and privacy",
+            Action::ZoomIn => "Zoom in",
+            Action::ZoomOut => "Zoom out",
+            Action::ZoomReset => "Actual size",
+            Action::Print => "Print",
+            Action::DevTools => "Developer tools",
+            Action::Quit => "Quit Lointain",
         }
     }
     pub fn keywords(self) -> &'static str {
@@ -126,6 +150,12 @@ impl Action {
             Action::History => "visited pages past chrome://history",
             Action::Downloads => "files saved chrome://downloads",
             Action::ChromiumSettings => "chromium cookies site permissions autofill chrome://settings",
+            Action::ZoomIn => "bigger larger magnify",
+            Action::ZoomOut => "smaller",
+            Action::ZoomReset => "zoom reset 100",
+            Action::Print => "pdf paper",
+            Action::DevTools => "dev inspect console debug devtools",
+            Action::Quit => "exit close app",
         }
     }
 }
