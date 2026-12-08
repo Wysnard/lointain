@@ -195,3 +195,8 @@ ts	id	event	commit	hash	note	result
 2026-12-08T20:39:20Z	downloads-text	run	2fe68d3	337702b7c3048bb5	exit 0, 0.2 s	holds
 2026-12-08T20:39:21Z	seam-replay	run	2fe68d3	b671f378adef58c1	exit 0, 0.2 s	holds
 2026-12-08T20:39:21Z	seam-open-page	run	2fe68d3	41f16a2b0473e880	exit 0, 0.2 s	holds
+2026-12-08T20:39:25Z	seam-replay	sync	c73d0b0	b671f378adef58c1	Replay::shared and recorder safety; property unchanged	holds
+2026-12-08T20:39:25Z	seam-open-page	sync	c73d0b0	41f16a2b0473e880	assertions scoped to the tab row; property unchanged	holds
+2026-12-08T20:40:08Z	seam-open-page	sync	c73d0b0	41f16a2b0473e880	optional LOINTAIN_REPLAY_SHOT capture added; assertions unchanged	holds
+2026-12-08T20:40:08Z	seam-open-page	run	c73d0b0	41f16a2b0473e880	exit 0, 0.2 s	holds
+2026-12-08T20:40:08Z	seam-open-page	sync	c73d0b0	41f16a2b0473e880	optional LOINTAIN_REPLAY_SHOT capture added; assertions unchanged	holds

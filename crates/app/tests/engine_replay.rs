@@ -78,6 +78,14 @@ fn open_a_page_and_get_its_title() {
     assert_eq!(rt.state.b.tab(TabId(2)).map(|t| t.title.as_str()), Some("Example Domain"));
     let row = tab_row_texts(&rt, 2);
     assert!(row.iter().any(|t| t == "Example Domain"), "the tab's sidebar row shows the page's title; it shows {row:?}");
+    // LOINTAIN_REPLAY_SHOT=<file.png> saves the sidebar as the replay left it, to look at.
+    if let Some(path) = std::env::var_os("LOINTAIN_REPLAY_SHOT") {
+        let (w, h, rgba) = rt.capture_subtree_pixels("sidebar").unwrap().to_rgba().unwrap();
+        let mut enc = png::Encoder::new(std::fs::File::create(path).unwrap(), w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&rgba).unwrap();
+    }
 }
 
 /// Proof the test can fail: the same flow against a trace whose page title differs must not
