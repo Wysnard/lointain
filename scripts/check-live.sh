@@ -18,6 +18,8 @@
 # Usage: scripts/bundle.sh && scripts/check-live.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source scripts/e2e-guard.sh
+export LOINTAIN_E2E=1  # passed on to scripts/live.sh
 home="$PWD/target/check-home"
 log=target/live.log
 ext="$PWD/defaults/extensions/lointain-hello"

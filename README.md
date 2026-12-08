@@ -28,6 +28,8 @@ Other scripts:
 | `scripts/snapshots.sh [dir]` | Renders every UI scene headlessly to PNG (no Chromium) |
 | `scripts/shot.sh out.png` | Screenshots only Lointain's own windows, page included |
 
+`run.sh`, `live.sh` and `check-live.sh` open the real app, which takes focus, so they refuse to start from an agent's shell unless `LOINTAIN_E2E=1` is set. Agents check UI headlessly instead: see `AGENTS.md`.
+
 ## Keys
 
 | Key | Does |

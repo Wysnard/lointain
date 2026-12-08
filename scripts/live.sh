@@ -4,6 +4,7 @@
 # Usage: scripts/live.sh [url]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/e2e-guard.sh
 home=${LOINTAIN_HOME:-$PWD/target/live-home}
 mkdir -p "$home"
 pkill -f "Lointain.app/Contents/MacOS/lointain" 2>/dev/null || true
