@@ -137,3 +137,21 @@ ts	id	event	commit	hash	note	result
 2026-12-08T18:58:31Z	window-fit	run	0e2e0e7	326b598182c2420d	exit 0, 0.1 s	holds
 2026-12-08T18:58:31Z	theme-tokens	run	0e2e0e7	2bacbd897e529321	exit 0, 0.1 s	holds
 2026-12-08T18:58:31Z	downloads-text	run	0e2e0e7	4ce1cb4aabc38b68	exit 0, 3.9 s	holds
+2026-12-08T19:15:56Z	model-invariants	run	6c35ed6	52b716f8dec20928	exit 0, 1.9 s	holds
+2026-12-08T19:15:58Z	model-close-neighbour	run	6c35ed6	52b716f8dec20928	exit 0, 1.3 s	holds
+2026-12-08T19:15:59Z	model-liveness	run	6c35ed6	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T19:15:59Z	rank-prefix	run	6c35ed6	5946fe8c77cd5be8	exit 0, 0.2 s	holds
+2026-12-08T19:15:59Z	keys-defaults	run	6c35ed6	d320f8e555b14f37	exit 0, 0.2 s	holds
+2026-12-08T19:15:59Z	window-fit	run	6c35ed6	326b598182c2420d	exit 0, 0.2 s	holds
+2026-12-08T19:16:00Z	theme-tokens	run	6c35ed6	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T19:16:00Z	downloads-text	run	6c35ed6	fd76b3b162b50084	exit 0, 0.3 s	holds
+2026-12-08T19:22:15Z	downloads-text	run	3dd117f	fd76b3b162b50084	exit 0, 3.4 s	holds
+2026-12-08T19:22:19Z	downloads-text	sync	3dd117f	fd76b3b162b50084	round 2: Starting… line, shorter names, Try again	holds
+2026-12-08T19:22:19Z	model-invariants	run	3dd117f	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T19:22:19Z	model-close-neighbour	run	3dd117f	52b716f8dec20928	exit 0, 0.3 s	holds
+2026-12-08T19:22:19Z	model-liveness	run	3dd117f	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T19:22:19Z	rank-prefix	run	3dd117f	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T19:22:19Z	keys-defaults	run	3dd117f	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T19:22:20Z	window-fit	run	3dd117f	326b598182c2420d	exit 0, 0.1 s	holds
+2026-12-08T19:22:20Z	theme-tokens	run	3dd117f	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T19:22:20Z	downloads-text	run	3dd117f	fd76b3b162b50084	exit 0, 0.2 s	holds

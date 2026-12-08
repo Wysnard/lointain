@@ -50,7 +50,7 @@ quit
 
 echo "run 1e: an extension's popup opens over the page and knows the page"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 17 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:popup-place,8.3:title-from=document.documentElement.dataset.lointainPopupSaw,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place,12.5:popup,14:click-page,15:popup-place" "https://www.gnu.org/"
+LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 20 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:popup-place,8.3:title-from=document.documentElement.dataset.lointainPopupSaw,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place,12.5:popup,14:click-page,15:popup-place" "https://www.gnu.org/"
 expect "the bar offers the extension" 'Command — Open Lointain Hello'
 expect "its popup opens over the page, not as a tab" 'lointain: popup of Lointain Hello over tab'
 expect "the popup asks for its tab and gets the page" 'popover] title SAW:www.gnu.org shim=true'

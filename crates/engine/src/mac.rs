@@ -493,13 +493,14 @@ pub fn post_click(w: &NSWindow, p: NSPoint) {
     use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
     let Some(mtm) = MainThreadMarker::new() else { return };
     let app = NSApp(mtm);
-    // Through the app, as a real click goes, so the app sees it first.
+    // Queued, as a real click arrives: the app dispatches it (and sees it first), and a view that
+    // tracks the mouse after the press finds the release waiting in the queue.
     for ty in [T::LeftMouseDown, T::LeftMouseUp] {
         let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
             ty, p, M::empty(), 0.0, w.windowNumber(), None, 0, 1, 1.0,
         );
         if let Some(e) = e {
-            app.sendEvent(&e);
+            app.postEvent_atStart(&e, false);
         }
     }
 }
