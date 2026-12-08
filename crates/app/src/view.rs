@@ -3,7 +3,7 @@
 
 use lointain_core::url;
 use lointain_core::{SpaceId, TabId};
-use rune::{Color, Cursor, Cx, El, Spring, TextStyle, Transition, Tx, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, Cx, El, TextStyle, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
 use crate::look::Look;
@@ -18,13 +18,20 @@ pub fn look(s: &State) -> Look {
 pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
     let l = look(s);
     let g = s.theme.layout.gutter;
+    let v = s.sidebar_shown.clamp(0.0, 1.0);
+    let lerp = |a: f32, b: f32| a + (b - a) * v;
     let mut root = row().w_full().h_full().fill(l.frame);
-    if s.sidebar {
-        root = root.child(sidebar(s, &l));
+    if v > 0.001 {
+        // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
+        // out to the left, so nothing in it reflows while it moves.
+        let w = s.theme.layout.sidebar_width;
+        root = root.child(
+            el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l).absolute(-w * (1.0 - v), 0.0).opacity(v.powf(0.6))),
+        );
     }
-    let top = if s.sidebar { g } else { 38.0 };
-    let mut page_area = col().grow(1.0).h_full().pt(top).pb(g).pr(g).pl(if s.sidebar { 0.0 } else { g });
-    if !s.sidebar {
+    // Hidden, the page drops below the traffic lights and takes the gutter on its left.
+    let mut page_area = col().grow(1.0).h_full().pt(lerp(38.0, g)).pb(g).pr(g).pl(lerp(g, 0.0));
+    if v < 0.999 {
         // The traffic lights still need a home and something to drag.
         root = root.child(el().absolute(0.0, 0.0).w_full().h(36.0).window_drag());
     }
@@ -355,9 +362,4 @@ fn spaces_bar(s: &State, l: &Look) -> El {
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
         .child(spacer())
         .child(icon_button(l, &icons::PALETTE, "Switch theme", true, |s, tx| s.run(lointain_core::commands::Action::NextTheme, tx)))
-}
-
-#[allow(dead_code)]
-fn _spring(s: &State) -> Spring {
-    Spring::new(s.theme.motion.sidebar, 0.0)
 }

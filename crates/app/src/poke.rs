@@ -96,6 +96,19 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 engine::eval(t.0, &format!("document.title = 'PAGE:' + (({arg}) || 'none')"));
             }
         }
+        // Places the active page at "x;y;w;h" directly (window not drawing is fine).
+        "place" => {
+            let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
+            if let (Some(t), [x, y, w, h]) = (s.b.current().active, v.as_slice()) {
+                engine::show(Some(t.0), [*x, *y, *w, *h]);
+            }
+        }
+        "page-rect" => {
+            if let Some(t) = s.b.current().active {
+                eprintln!("[poke] page-rect {:?}", engine::page_rect(t.0).map(|r| r.map(f64::round)));
+            }
+        }
+        "windows" => engine::dump_windows(arg),
         "keep-bar" => KEEP_BAR.with(|k| k.set(true)),
         "type" => {
             let mut q = TextEdit::new(arg);

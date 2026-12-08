@@ -9,6 +9,7 @@
 #   6. ... and with no extension the marker is absent (control)
 #   7. tabs come back after quit and relaunch
 #   8. a broken theme file keeps the last good theme
+#   9. the page window lands exactly on the card, with the sidebar shown and collapsed
 # Usage: scripts/bundle.sh && scripts/check-live.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -39,6 +40,12 @@ if [ -n "$ms" ] && awk "BEGIN{exit !($ms < 100)}"; then ok "bar first frame ${ms
 expect "extension content script ran" 'EXTENSION-MARKER:present'
 n=$(grep -c 'active title=' "$log"); last=$(grep 'active title=' "$log" | tail -1)
 case "$last" in *'Arc_(web_browser)'*) ok "navigate then back";; *) bad "navigate then back: $last";; esac
+quit
+
+echo "run 1b: the page window lands exactly on the card, sidebar shown and collapsed"
+LOINTAIN_EXTENSIONS="" launch 12 "8:place=253;9;1058;842,9:page-rect,10:place=9;39;1302;812,11:page-rect" "$wiki"
+expect "page on the card, sidebar shown" 'page-rect Some([253.0, 9.0, 1058.0, 842.0])'
+expect "page on the card, sidebar collapsed" 'page-rect Some([9.0, 39.0, 1302.0, 812.0])'
 quit
 
 echo "run 2: control, no extension"

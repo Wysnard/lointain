@@ -407,8 +407,20 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
                     mac::adopt(&p, &ns, *RADIUS.lock().unwrap());
                 }
                 let want = Some(*k) == key;
-                if want {
-                    mac::place(&p, &ns, rect);
+                if want && let Some([x, y, w, h]) = mac::screen_rect(&p, rect) {
+                    let r = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
+                    let now = tab.window.bounds();
+                    if (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
+                        tab.window.set_bounds(Some(&r));
+                        if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+                            let b = tab.window.bounds();
+                            eprintln!(
+                                "[bounds] rect={rect:?} want=({},{} {}x{}) was=({},{} {}x{}) now=({},{} {}x{}) ns={:?}",
+                                r.x, r.y, r.width, r.height, now.x, now.y, now.width, now.height, b.x, b.y, b.width, b.height,
+                                ns.frame()
+                            );
+                        }
+                    }
                 }
                 if want != tab.visible {
                     mac::set_visible(&ns, want);
@@ -825,4 +837,23 @@ pub fn page_is_key(key: TabKey) -> bool {
     return TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.as_ref().map(|n| n.isKeyWindow())).unwrap_or(false));
     #[cfg(not(target_os = "macos"))]
     true
+}
+
+/// Prints every app window and its content view (debugging aid).
+pub fn dump_windows(tag: &str) {
+    #[cfg(target_os = "macos")]
+    mac::dump_windows(tag);
+}
+
+/// Where `key`'s page window really is, as a top-left rect in the browser window's content.
+pub fn page_rect(key: TabKey) -> Option<[f64; 4]> {
+    #[cfg(target_os = "macos")]
+    return TABS.with(|t| {
+        let t = t.borrow();
+        let ns: objc2::rc::Retained<objc2_app_kit::NSWindow> = t.get(&key)?.ns.clone()?;
+        let p: objc2::rc::Retained<objc2_app_kit::NSWindow> = parent()?;
+        mac::rect_in_parent(&p, &ns)
+    });
+    #[cfg(not(target_os = "macos"))]
+    None
 }

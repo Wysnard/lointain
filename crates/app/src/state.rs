@@ -60,6 +60,11 @@ pub struct State {
     pub mod_commands: Vec<ModCommand>,
     pub closed: Vec<(SpaceId, String)>,
     pub sidebar: bool,
+    /// How far the sidebar is out, 0 (hidden) to 1 (shown). Eases toward `sidebar`.
+    pub sidebar_shown: f32,
+    /// A running sidebar animation: (start clock, value at start). Start is NaN until the
+    /// first poll of the animation stamps it.
+    pub sidebar_anim: Option<(f64, f32)>,
     pub tick: u64,
     pub saver: Option<files::Saver>,
     pub dirty: bool,
@@ -114,6 +119,8 @@ impl State {
         let mod_commands = mods.commands();
         State {
             sidebar: config.sidebar.visible,
+            sidebar_shown: if config.sidebar.visible { 1.0 } else { 0.0 },
+            sidebar_anim: None,
             theme_names: lointain_core::theme::BUNDLED.iter().map(|(n, _)| n.to_string()).collect(),
             dir,
             config,
@@ -337,7 +344,10 @@ impl State {
             }
             Action::NextSpace => self.cycle_space(1),
             Action::PrevSpace => self.cycle_space(-1),
-            Action::ToggleSidebar => self.sidebar = !self.sidebar,
+            Action::ToggleSidebar => {
+                self.sidebar = !self.sidebar;
+                self.sidebar_anim = None;
+            }
             Action::ReloadTheme => {
                 self.reload_files = true;
             }
@@ -447,9 +457,13 @@ impl State {
             self.theme = loaded.theme;
         }
         if loaded.config_ok {
+            // The sidebar follows config.toml only when that setting itself changes, so a theme
+            // edit never brings back a sidebar hidden with ⌘S.
+            if loaded.config.sidebar.visible != self.config.sidebar.visible {
+                self.sidebar = loaded.config.sidebar.visible;
+            }
             self.config = loaded.config;
         }
-        self.sidebar = self.config.sidebar.visible || self.sidebar;
         self.theme_names = files::theme_names(&self.dir);
         if self.config.mods.enabled {
             self.mods = Mods::load(&self.dir.join("mods"));
@@ -597,5 +611,57 @@ mod origin_tests {
         assert_eq!(super::origin("http://localhost:8080?x"), Some("http://localhost:8080".into()));
         assert_eq!(super::origin("chrome://version"), None);
         assert_eq!(super::origin("about:blank"), None);
+    }
+}
+
+impl State {
+    /// Steps the sidebar animation from the frame clock. True while it moves.
+    pub fn step_sidebar(&mut self, clock: f64) -> bool {
+        let target = if self.sidebar { 1.0 } else { 0.0 };
+        if self.sidebar_anim.is_none() {
+            if (self.sidebar_shown - target).abs() < 1e-3 {
+                return false;
+            }
+            self.sidebar_anim = Some((f64::NAN, self.sidebar_shown));
+        }
+        let (start, from) = self.sidebar_anim.as_mut().expect("set above");
+        if start.is_nan() {
+            *start = clock;
+        }
+        let dur = (self.theme.motion.sidebar as f64).max(0.01);
+        let t = ((clock - *start) / dur).clamp(0.0, 1.0) as f32;
+        // Ease out cubic, from wherever the sidebar was (a toggle mid-way turns it smoothly).
+        let e = 1.0 - (1.0 - t).powi(3);
+        self.sidebar_shown = *from + (target - *from) * e;
+        if t >= 1.0 {
+            self.sidebar_shown = target;
+            self.sidebar_anim = None;
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod sidebar_tests {
+    use super::State;
+
+    #[test]
+    fn sidebar_eases_out_and_back_and_stops() {
+        let mut s = State::demo();
+        let d = s.theme.motion.sidebar as f64;
+        assert_eq!(s.sidebar_shown, 1.0);
+        s.sidebar = false;
+        assert!(s.step_sidebar(10.0)); // stamps the start
+        assert!(s.step_sidebar(10.0 + d * 0.5));
+        let mid = s.sidebar_shown;
+        assert!(mid > 0.0 && mid < 0.5, "ease-out is past half way at half time: {mid}");
+        // Turn back mid-way: it reverses from where it is, no jump.
+        s.sidebar = true;
+        s.sidebar_anim = None;
+        assert!(s.step_sidebar(20.0));
+        assert!((s.sidebar_shown - mid).abs() < 1e-6);
+        assert!(s.step_sidebar(20.0 + d));
+        assert_eq!(s.sidebar_shown, 1.0);
+        assert!(!s.step_sidebar(30.0), "settled: no more frames asked for");
     }
 }

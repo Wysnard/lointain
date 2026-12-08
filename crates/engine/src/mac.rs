@@ -162,16 +162,24 @@ pub fn set_radius(child: &NSWindow, radius: f64) {
 }
 
 /// Places `child` over `rect` (points, top-left origin, relative to `parent`'s content area).
-pub fn place(parent: &NSWindow, child: &NSWindow, rect: [f64; 4]) {
+/// Where `rect` (points, top-left origin, in `parent`'s content view) is on screen, in the
+/// top-left-origin screen coordinates CEF's `Window::set_bounds` takes.
+///
+/// Rune's content view is flipped (y grows downward), so `rect` goes in as is; a view that is
+/// not flipped gets y measured from the bottom. Getting this wrong went unnoticed while the
+/// page's top and bottom margins were equal (sidebar shown), and put the page 30 pt too high
+/// once the sidebar collapsed.
+pub fn screen_rect(parent: &NSWindow, rect: [f64; 4]) -> Option<[f64; 4]> {
     let [x, y, w, h] = rect;
-    let Some(content) = parent.contentView() else { return };
+    let content = parent.contentView()?;
     let ch = content.frame().size.height;
-    let local = NSRect::new(NSPoint::new(x, ch - y - h), NSSize::new(w.max(1.0), h.max(1.0)));
+    let ly = if content.isFlipped() { y } else { ch - y - h };
+    let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
     let in_window = content.convertRect_toView(local, None);
-    let on_screen = parent.convertRectToScreen(in_window);
-    if child.frame() != on_screen {
-        child.setFrame_display(on_screen, true);
-    }
+    let s = parent.convertRectToScreen(in_window);
+    let mtm = MainThreadMarker::new()?;
+    let primary_h = objc2_app_kit::NSScreen::screens(mtm).firstObject()?.frame().size.height;
+    Some([s.origin.x, primary_h - s.origin.y - s.size.height, s.size.width, s.size.height])
 }
 
 /// Shows or hides a tab window without detaching it (ordering a child out detaches it).
@@ -236,6 +244,16 @@ pub fn dump_windows(tag: &str) {
     for w in NSApp(mtm).windows().iter() {
         let f = w.frame();
         let parent = w.parentWindow().map(|p| p.windowNumber());
+        if let Some(cv) = w.contentView() {
+            let c = cv.frame();
+            let sub = cv.subviews();
+            let first = sub.firstObject().map(|v| v.frame());
+            eprintln!(
+                "[win {tag}] #{} content=({:.0},{:.0} {:.0}x{:.0}) first_subview={:?}",
+                w.windowNumber(), c.origin.x, c.origin.y, c.size.width, c.size.height,
+                first.map(|f| (f.origin.x.round(), f.origin.y.round(), f.size.width.round(), f.size.height.round()))
+            );
+        }
         eprintln!(
             "[win {tag}] #{} title={:?} vis={} alpha={:.2} frame=({:.0},{:.0} {:.0}x{:.0}) parent={:?} kids={}",
             w.windowNumber(),
@@ -260,4 +278,14 @@ pub fn activate() {
         #[allow(deprecated)]
         NSApp(m).activateIgnoringOtherApps(true);
     }
+}
+
+/// `child`'s frame as a top-left rect in `parent`'s content view: the inverse of
+/// [`screen_rect`], read back from AppKit, so a check can compare it with what was asked.
+pub fn rect_in_parent(parent: &NSWindow, child: &NSWindow) -> Option<[f64; 4]> {
+    let content = parent.contentView()?;
+    let in_window = parent.convertRectFromScreen(child.frame());
+    let r = content.convertRect_fromView(in_window, None);
+    let y = if content.isFlipped() { r.origin.y } else { content.frame().size.height - r.origin.y - r.size.height };
+    Some([r.origin.x, y, r.size.width, r.size.height])
 }

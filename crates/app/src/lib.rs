@@ -66,7 +66,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("ember", |s| {
         s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ember").unwrap()).unwrap();
     }),
-    ("no-sidebar", |s| s.sidebar = false),
+    ("sidebar-sliding", |s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.45;
+    }),
+    ("no-sidebar", |s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }),
 ];
 
 fn root(s: &State, cx: &mut Cx<State>) -> El {
@@ -83,7 +90,7 @@ pub fn spec() -> AppSpec<State> {
 }
 
 /// Every frame: Chromium's news, file reloads, the page window's place, saving.
-pub fn poll(s: &mut State, _clock: f64, tx: &mut Tx) -> bool {
+pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     if s.bar_window.is_none() {
         s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
@@ -98,6 +105,11 @@ pub fn poll(s: &mut State, _clock: f64, tx: &mut Tx) -> bool {
         s.shown = None;
     }
     changed |= poke::poll(s, tx);
+    // After everything that can toggle the sidebar this poll, so a toggle starts moving now.
+    if s.step_sidebar(clock) {
+        changed = true;
+        tx.wake_after(Duration::ZERO);
+    }
     if FILES_CHANGED.swap(false, Ordering::SeqCst) || std::mem::take(&mut s.reload_files) {
         s.reload();
         changed = true;
@@ -135,6 +147,9 @@ fn place_page(s: &mut State) {
     let rect = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
     let target = (s.b.current().active.filter(|t| s.created.contains(t)), rect);
     if s.shown != Some(target) {
+        if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+            eprintln!("[place] sidebar={:.3} rect={:?}", s.sidebar_shown, rect.map(|v| v.round()));
+        }
         engine::set_parent_from_key_window_once();
         engine::show(target.0.map(|t| t.0), rect.map(|v| v as f64));
         s.shown = Some(target);
