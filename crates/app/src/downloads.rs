@@ -84,22 +84,35 @@ pub fn size(bytes: i64) -> String {
     }
 }
 
+/// "48 of 131 MB": one unit when both sizes share it, so the line fits a narrow sidebar.
+pub fn of(received: i64, total: i64) -> String {
+    let (r, t) = (size(received), size(total));
+    match (r.rsplit_once(' '), t.rsplit_once(' ')) {
+        (Some((rn, ru)), Some((_, tu))) if ru == tu => {
+            let rn = rn.parse::<f64>().map(|v| if v >= 10.0 { format!("{v:.0}") } else { rn.to_string() }).unwrap_or(rn.to_string());
+            let tn = t.rsplit_once(' ').map(|(n, _)| n.parse::<f64>().map(|v| if v >= 10.0 { format!("{v:.0}") } else { n.to_string() }).unwrap_or(n.to_string())).unwrap_or_default();
+            format!("{rn} of {tn} {tu}")
+        }
+        _ => format!("{r} of {t}"),
+    }
+}
+
 /// The line under the name.
 pub fn status(i: &Item) -> String {
     match i.state {
         DownloadState::Going if i.total > 0 => {
-            let left = if i.speed > 0 { (i.total - i.received).max(0) / i.speed } else { -1 };
+            let left = if i.speed > 0 { ((i.total - i.received).max(0) + i.speed - 1) / i.speed } else { -1 };
             let eta = match left {
                 l if l < 0 => String::new(),
-                l if l < 60 => format!(" · {l} s left"),
-                l => format!(" · {} min left", (l + 59) / 60),
+                l if l < 60 => format!(" · {l}s"),
+                l => format!(" · {} min", (l + 59) / 60),
             };
-            format!("{} of {}{eta}", size(i.received), size(i.total))
+            format!("{}{eta}", of(i.received, i.total))
         }
         DownloadState::Going => format!("{} so far", size(i.received)),
         DownloadState::Done => format!("Done · {}", size(i.received.max(i.total))),
         DownloadState::Canceled => "Canceled".into(),
-        DownloadState::Failed => "Failed. The site may have stopped sending it.".into(),
+        DownloadState::Failed => "Failed".into(),
     }
 }
 
@@ -212,7 +225,9 @@ mod tests {
 
     #[test]
     fn status_lines() {
-        assert_eq!(status(&item(2_400_000, 8_100_000, 1_000_000, DownloadState::Going)), "2.4 MB of 8.1 MB · 5 s left");
+        assert_eq!(status(&item(2_400_000, 8_100_000, 1_000_000, DownloadState::Going)), "2.4 of 8.1 MB · 6s");
+        assert_eq!(status(&item(48_200_000, 131_000_000, 9_400_000, DownloadState::Going)), "48 of 131 MB · 9s");
+        assert_eq!(status(&item(900_000, 131_000_000, 0, DownloadState::Going)), "900 KB of 131.0 MB");
         assert_eq!(status(&item(2_400_000, 0, 0, DownloadState::Going)), "2.4 MB so far");
         assert_eq!(status(&item(8_100_000, 8_100_000, 0, DownloadState::Done)), "Done · 8.1 MB");
         assert_eq!(status(&item(0, 0, 0, DownloadState::Done)), "Done · 0 bytes");

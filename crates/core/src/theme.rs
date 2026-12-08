@@ -4,11 +4,12 @@
 use serde::Deserialize;
 
 /// The bundled themes, as shipped in `defaults/themes`.
-pub const BUNDLED: [(&str, &str); 4] = [
+pub const BUNDLED: [(&str, &str); 5] = [
     ("dusk", include_str!("../../../defaults/themes/dusk.toml")),
     ("paper", include_str!("../../../defaults/themes/paper.toml")),
     ("moss", include_str!("../../../defaults/themes/moss.toml")),
     ("ember", include_str!("../../../defaults/themes/ember.toml")),
+    ("ink", include_str!("../../../defaults/themes/ink.toml")),
 ];
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -182,7 +183,7 @@ pub fn parse(src: &str) -> Result<Theme, ThemeError> {
     let user: toml::Table = src.parse().map_err(|e: toml::de::Error| ThemeError::Toml(e.message().to_string()))?;
     let base_name = user.get("extends").and_then(|v| v.as_str()).map(str::to_string);
     let mut merged = match &base_name {
-        Some(b) => bundled(b).ok_or_else(|| ThemeError::UnknownBase(b.clone()))?.parse::<toml::Table>().map_err(|e| ThemeError::Toml(e.to_string()))?,
+        Some(b) => bundled_table(b, 0)?,
         None => toml::Table::new(),
     };
     merge(&mut merged, user);
@@ -233,6 +234,20 @@ pub fn parse(src: &str) -> Result<Theme, ThemeError> {
         }
     }
     Ok(theme)
+}
+
+/// A bundled theme as a table, its own `extends` chain resolved (Ink extends Paper extends Dusk).
+fn bundled_table(name: &str, depth: u8) -> Result<toml::Table, ThemeError> {
+    let src = bundled(name).ok_or_else(|| ThemeError::UnknownBase(name.to_string()))?;
+    let table = src.parse::<toml::Table>().map_err(|e| ThemeError::Toml(e.to_string()))?;
+    match table.get("extends").and_then(|v| v.as_str()) {
+        Some(base) if base != name && depth < 4 => {
+            let mut under = bundled_table(base, depth + 1)?;
+            merge(&mut under, table);
+            Ok(under)
+        }
+        _ => Ok(table),
+    }
 }
 
 fn merge(into: &mut toml::Table, from: toml::Table) {
@@ -334,6 +349,16 @@ mod tests {
         // A theme file from before these keys (no extends, no tables) still loads.
         let old: String = bundled("dusk").unwrap().split("[borders]").next().unwrap().to_string();
         assert_eq!(parse(&old).unwrap().borders, Borders::default());
+    }
+
+    #[test]
+    fn a_theme_can_extend_one_that_extends_another() {
+        let ink = parse(bundled("ink").unwrap()).unwrap();
+        assert_eq!(ink.borders.page.width, 1.5);
+        assert_eq!(ink.layout, Theme::default_dark().layout, "layout comes from dusk, two levels down");
+        let mine = parse("extends = \"ink\"\n[colors]\naccent = \"#00f\"\n").unwrap();
+        assert_eq!(mine.colors.accent, "#00f");
+        assert_eq!(mine.shadows, ink.shadows);
     }
 
     #[test]

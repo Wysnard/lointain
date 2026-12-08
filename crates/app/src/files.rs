@@ -127,7 +127,7 @@ pub fn load_theme(dir: &Path, name: &str) -> Result<Theme, String> {
     }
     match theme::bundled(name) {
         Some(src) => theme::parse(src).map_err(|e| e.to_string()),
-        None => Err(format!("no theme named \"{name}\" (bundled: dusk, paper, moss, ember)")),
+        None => Err(format!("no theme named \"{name}\" (bundled: dusk, paper, moss, ember, ink)")),
     }
 }
 

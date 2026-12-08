@@ -75,24 +75,33 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(hint(&l, "esc", "close"));
 
     let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
+    // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
+    // instead of the material's neutral grey. It is clipped to the bar's corners; the shell
+    // around it carries the shadow and the edge, which a clip would cut off and the filled
+    // content would cover.
+    let r = s.theme.radius.bar;
+    let mut glass_layer = col()
+        .w_full()
+        .radius(r)
+        .clip_rounded(r)
+        .child(col().w_full().fill(glass).child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot));
+    if s.theme.effects.bar_blur {
+        glass_layer = glass_layer.system_material(rune::SystemMaterial::Popover);
+    }
     let mut panel = col()
         .key("bar")
         .role("dialog")
         .label("Command bar")
         .w(s.theme.layout.bar_width)
-        .radius(s.theme.radius.bar)
-        .edge(l.border_bar)
+        .radius(r)
         .shade(l.shadow_bar)
-        .clip_rounded(s.theme.radius.bar)
         .on_press(|_s: &mut State| {})
         // A modal, so its `autofocus` field takes the keys as the bar opens: type right away.
         // Clicking outside or Escape closes it.
         .modal_tx(true, |s: &mut State, tx| s.close_bar(tx))
-        // The theme's tint on its own layer over the system blur, so the bar takes the theme's
-        // colour instead of the material's neutral grey.
-        .child(col().w_full().fill(glass).child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot));
-    if s.theme.effects.bar_blur {
-        panel = panel.system_material(rune::SystemMaterial::Popover);
+        .child(glass_layer);
+    if l.border_bar.0 > 0.0 {
+        panel = panel.outline(l.border_bar.0, 0.0, l.border_bar.1);
     }
     let d = s.theme.motion.bar;
     if d > 0.0 {

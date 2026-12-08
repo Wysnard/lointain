@@ -80,6 +80,34 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.find.found = Some(find::Found { count: 12, active: 3 });
         s.bar_inline = true;
     }),
+    ("extensions", |s| {
+        demo_extensions(s);
+        s.popover = s.extensions.first().map(|e| e.id.clone());
+    }),
+    ("downloads", |s| {
+        demo_extensions(s);
+        demo_downloads(s);
+    }),
+    ("downloads-paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        demo_extensions(s);
+        demo_downloads(s);
+    }),
+    ("ink", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ink").unwrap()).unwrap();
+        demo_extensions(s);
+        demo_downloads(s);
+        s.downloads.truncate(1);
+    }),
+    ("ink-bar", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ink").unwrap()).unwrap();
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("wik");
+    }),
+    ("keys-typo", |s| {
+        s.warn("keys.toml: sidebar.toggle: \"cmd+s+\" has no key after its last +");
+    }),
     ("sidebar-sliding", |s| {
         s.sidebar = false;
         s.sidebar_shown = 0.45;
@@ -89,6 +117,26 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar_shown = 0.0;
     }),
 ];
+
+/// The test extension (with its real icon) and one with no icon, for headless scenes.
+fn demo_extensions(s: &mut State) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../defaults/extensions/lointain-hello");
+    let mut list = extensions::read(&[dir]);
+    list.push(extensions::Extension { id: "reader".into(), name: "Reader".into(), page: Some("popup.html".into()), popup: true, icon: None });
+    s.extension_icons = extensions::load_icons(&list);
+    s.extensions = list;
+}
+
+fn demo_downloads(s: &mut State) {
+    use lointain_engine::DownloadState as D;
+    let at = std::time::Instant::now();
+    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at };
+    s.downloads = vec![
+        item(1, "old-invoice.pdf", 0, 0, 0, D::Failed),
+        item(2, "Quarterly report.zip", 6_000_000, 6_000_000, 0, D::Done),
+        item(3, "Lointain-0.2.dmg", 48_200_000, 131_000_000, 9_400_000, D::Going),
+    ];
+}
 
 fn root(s: &State, cx: &mut Cx<State>) -> El {
     let main = view::view(s, cx);
@@ -250,7 +298,12 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
 /// `[place] mismatch` when it does not.
 fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     let g = s.theme.layout.gutter;
-    let (win_w, win_h) = (laid[0] + laid[2] + g, laid[1] + laid[3] + g);
+    // The window's real size when known: right after a resize (the restored place, say) the
+    // laid-out slot is a frame old, and Rune draws no frame at all while the screen is locked.
+    let (win_w, win_h) = match engine::window_frame() {
+        Some([_, _, w, h]) => (w as f32, h as f32),
+        None => (laid[0] + laid[2] + g, laid[1] + laid[3] + g),
+    };
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
     let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);

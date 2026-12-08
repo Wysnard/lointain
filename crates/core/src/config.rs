@@ -50,7 +50,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             theme: "dusk".into(),
-            theme_cycle: vec!["dusk".into(), "paper".into(), "moss".into(), "ember".into()],
+            theme_cycle: vec!["dusk".into(), "paper".into(), "moss".into(), "ember".into(), "ink".into()],
             search: Search::default(),
             home: String::new(),
             extensions: vec![],
