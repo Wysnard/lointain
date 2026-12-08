@@ -136,3 +136,21 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn typing_an_open_tabs_address_switches_to_it() {
+    let b = browser();
+    let r = rank("news.ycombinator.com", &src(&b, &[]));
+    assert_eq!(r[0].kind, Kind::Tab, "{r:#?}");
+    assert_eq!(r[0].title, "Hacker News");
+    assert_eq!(r[1].target, Target::Open("https://news.ycombinator.com".into()));
+    assert_eq!(r.iter().filter(|i| i.title == "Hacker News").count(), 1, "the tab is listed once");
+}
+
+#[test]
+fn letters_scattered_across_a_url_do_not_match_a_tab() {
+    let b = browser();
+    // d, a, r, k appear in order in "en.wikipedia.org/wiki/Rust" only as scattered letters.
+    let r = rank("dark", &src(&b, &[]));
+    assert!(r.iter().all(|i| i.kind != Kind::Tab), "{r:#?}");
+}

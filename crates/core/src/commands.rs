@@ -7,6 +7,7 @@ use crate::url::{self, Typed};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     NewSpace,
+    DeleteSpace,
     NextSpace,
     PrevSpace,
     ToggleSidebar,
@@ -26,8 +27,9 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 17] = [
+    pub const ALL: [Action; 18] = [
         Action::NewSpace,
+        Action::DeleteSpace,
         Action::NextSpace,
         Action::PrevSpace,
         Action::ToggleSidebar,
@@ -48,6 +50,7 @@ impl Action {
     pub fn id(self) -> &'static str {
         match self {
             Action::NewSpace => "space.new",
+            Action::DeleteSpace => "space.delete",
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
@@ -72,6 +75,7 @@ impl Action {
     pub fn title(self) -> &'static str {
         match self {
             Action::NewSpace => "New space",
+            Action::DeleteSpace => "Delete this space",
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
@@ -93,6 +97,7 @@ impl Action {
     pub fn keywords(self) -> &'static str {
         match self {
             Action::NewSpace => "create workspace profile",
+            Action::DeleteSpace => "remove close workspace",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
             Action::ReloadTheme => "refresh colors style",
@@ -103,7 +108,7 @@ impl Action {
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
             Action::CopyUrl => "link clipboard share",
-            Action::OpenConfig => "settings preferences customize toml mods",
+            Action::OpenConfig => "settings preferences options customize toml mods",
             Action::LoadExtension => "addon plugin install unpacked",
             Action::Extensions => "addon plugin chrome://extensions",
         }
@@ -254,9 +259,11 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
 
     for t in b.tabs.values() {
         let label = t.label();
+        // Scattered letters across a long URL are not a match: same rule as commands.
         let best = [score(q, &label), score(q, &url::display(&t.url)).map(|(s, _)| (s - 50, vec![]))]
             .into_iter()
             .flatten()
+            .filter(|(s, _)| dense(q, *s))
             .max_by_key(|(s, _)| *s);
         if let Some((s, hits)) = best {
             let space_bonus = if t.space == b.active_space { 30 } else { 0 };
@@ -281,6 +288,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         let best = [score(q, &title), score(q, &url::display(&h.url)).map(|(s, _)| (s - 40, vec![]))]
             .into_iter()
             .flatten()
+            .filter(|(s, _)| dense(q, *s))
             .max_by_key(|(s, _)| *s);
         if let Some((s, hits)) = best {
             out.push(Item {
@@ -317,10 +325,27 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     out.truncate(9);
 
     match typed {
-        Some(Typed::Url(u)) => out.insert(
-            0,
-            Item { kind: Kind::Open, title: url::display(&u), subtitle: "Open".into(), target: Target::Open(u), score: i64::MAX, hits: vec![] },
-        ),
+        Some(Typed::Url(u)) => {
+            // Typing the address of a page that is already open goes to that tab; opening it again
+            // is the second row (or ⌘↵).
+            let same = |t: &str| url::display(t).trim_end_matches('/') == url::display(&u).trim_end_matches('/');
+            let open_tab = b.tabs.values().filter(|t| same(&t.url)).max_by_key(|t| (t.space == b.active_space, t.last_active)).map(|t| t.id);
+            let open = Item { kind: Kind::Open, title: url::display(&u), subtitle: "Open in a new tab".into(), target: Target::Open(u), score: i64::MAX, hits: vec![] };
+            match open_tab {
+                Some(id) => {
+                    let tab = match out.iter().position(|i| i.target == Target::Tab(id)) {
+                        Some(i) => out.remove(i),
+                        None => {
+                            let t = b.tab(id).expect("listed tab exists");
+                            Item { kind: Kind::Tab, title: t.label(), subtitle: url::display(&t.url), target: Target::Tab(id), score: i64::MAX, hits: vec![] }
+                        }
+                    };
+                    out.insert(0, tab);
+                    out.insert(1, open);
+                }
+                None => out.insert(0, Item { subtitle: "Open".into(), ..open }),
+            }
+        }
         Some(Typed::Search(words)) => {
             let item = Item {
                 kind: Kind::Search,

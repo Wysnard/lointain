@@ -360,6 +360,23 @@ impl State {
                 self.b.new_space(&format!("Space {n}"));
                 self.dirty = true;
             }
+            Action::DeleteSpace => {
+                let id = self.b.active_space;
+                let name = self.b.current().name.clone();
+                match self.b.close_space(id) {
+                    Ok(closed) => {
+                        closed.iter().for_each(|t| engine::close_tab(t.0));
+                        self.created.retain(|t| !closed.contains(t));
+                        if let Some(t) = self.b.current().active {
+                            self.ensure_engine_tab(t);
+                        }
+                        let n = closed.len();
+                        self.notify(if n == 0 { format!("Deleted {name}") } else { format!("Deleted {name} and its {n} tab{}", if n == 1 { "" } else { "s" }) });
+                        self.dirty = true;
+                    }
+                    Err(_) => self.notify("The last space stays: make another one first"),
+                }
+            }
             Action::NextSpace => self.cycle_space(1),
             Action::PrevSpace => self.cycle_space(-1),
             Action::ToggleSidebar => {

@@ -36,7 +36,7 @@ Other scripts:
 | ⌃Tab / ⌃⇧Tab | Next / previous tab |
 | ⌥⌘↓ / ⌥⌘↑ | Next / previous tab |
 | ⌥⇧⌘↓ / ⌥⇧⌘↑ | Move the tab down / up (also *Move tab* in the bar) |
-| ⌥⌘→ / ⌥⌘← | Next / previous space |
+| ⌥⌘→ / ⌥⌘← | Next / previous space (*Delete this space* in the bar removes one) |
 | ⌘S | Show or hide the sidebar (it slides; the page follows) |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |
@@ -84,7 +84,7 @@ A theme is a TOML file of design tokens. `extends = "<theme>"` starts from anoth
 
 ### Mods (Luau)
 
-Each `.luau` file in `mods/` runs in its own sandbox. It has no file, OS or network access, a 16 MB memory limit, and a 250 ms time limit per call. Commands registered there show up in the command bar, marked *Mod*.
+Each `.luau` file in `mods/` runs in its own sandbox. It has no file, OS or network access, a 16 MB memory limit, and a 250 ms time limit per call. Commands registered there show up in the command bar beside the built-in commands.
 
 ```lua
 lointain.command({ id = "random", title = "Random Wikipedia article", keywords = "wiki" }, function()

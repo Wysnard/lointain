@@ -35,15 +35,29 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         // The traffic lights still need a home and something to drag.
         // And the active page's name, so a hidden sidebar still says where you are.
         let title = s.b.active_tab().map(|t| if t.title.is_empty() { url::display(&t.url) } else { t.title.clone() }).unwrap_or_default();
+        // With the sidebar gone, its first controls move up here so the mouse can still bring it
+        // back and go back and forward.
+        let nav = s.b.current().active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
+        let controls = row()
+            .gap(2.0)
+            .center_y()
+            .child(icon_button(&l, &icons::SIDEBAR, "Show sidebar", true, |s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx)))
+            .child(icon_button(&l, &icons::BACK, "Back", nav.back, |s, tx| s.run(lointain_core::commands::Action::Back, tx)))
+            .child(icon_button(&l, &icons::FORWARD, "Forward", nav.forward, |s, tx| s.run(lointain_core::commands::Action::Forward, tx)));
         root = root.child(
             row()
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h(36.0)
-                .center()
+                .center_y()
                 .window_drag()
                 .opacity((1.0 - v).powf(2.0))
-                .child(text(title).font(l.small()).color(l.muted).truncate().max_w(520.0)),
+                .child(el().w(78.0))
+                .child(controls)
+                .child(spacer())
+                .child(text(title).font(l.small()).color(l.muted).truncate().max_w(520.0))
+                .child(spacer())
+                .child(el().w(78.0 + 90.0)),
         );
     }
     page_area = page_area.child(page_card(s, &l));
