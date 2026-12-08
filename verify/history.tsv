@@ -41,3 +41,7 @@ ts	id	event	commit	hash	note	result
 2026-12-08T14:52:29Z	model-liveness	run	91616a5	52b716f8dec20928	exit 0, 0.1 s	holds
 2026-12-08T14:52:30Z	rank-prefix	run	91616a5	5312b66e09fe8f62	exit 0, 0.1 s	holds
 2026-12-08T14:52:34Z	rank-prefix	sync	91616a5	5312b66e09fe8f62	round 4: a whole typed title ranks first (History over Go back); commands tests pass incl. the_words_for_chromiums_own_pages_find_them	holds
+2026-12-08T15:16:51Z	model-invariants	run	843a002	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T15:16:51Z	model-close-neighbour	run	843a002	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T15:16:51Z	model-liveness	run	843a002	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T15:16:51Z	rank-prefix	run	843a002	0a8aa15cda036b87	exit 0, 0.2 s	holds

@@ -81,7 +81,9 @@ LOINTAIN_EXTENSIONS="" launch 13 "1:front,2:bar,2.3:type=exa,4.5:dump,5:esc,7:fr
 if grep -qF 'bar open=true query="exa"' "$log"; then ok "bar stays open during launch"
 elif grep -qF 'settle app_active=false -> close' "$log"; then echo "  skip  bar stays open during launch (another app took focus, so closing was right; rerun with the machine idle)"
 else bad "bar stays open during launch"; fi
-expect "bar stays open during a page load" 'bar open=true query="chr"'
+if grep -qF 'bar open=true query="chr"' "$log"; then ok "bar stays open during a page load"
+elif [ "$(grep -c 'settle app_active=false -> close' "$log")" -ge 2 ]; then echo "  skip  bar stays open during a page load (another app took focus, so closing was right; rerun with the machine idle)"
+else bad "bar stays open during a page load"; fi
 quit
 
 echo "run 2: control, no extension"
@@ -103,7 +105,8 @@ quit
 echo "run 4: relaunch restores the tabs"
 launch 10 "8:dump"
 expect "both tabs restored" 'tabs=2 active='
-expect "restored tab listed" 'Tab — Hacker News'
+expect "the active tab comes back" 'active title="Hacker News"'
+expect "the other restored tab is in the bar" 'Tab — Arc (web browser) - Wikipedia'
 expect "the theme is still Moss after a restart" 'theme="Moss" config.theme="moss"'
 
 echo "run 4b: a broken theme keeps the last good one"
