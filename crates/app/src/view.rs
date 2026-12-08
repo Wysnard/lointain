@@ -239,7 +239,14 @@ fn sidebar(s: &State, l: &Look) -> El {
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
         .child(icon(if secure { &icons::LOCK } else { &icons::SEARCH }, 14.0).color(l.muted))
         .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
-    let address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
+    let mut address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
+    let ext = crate::extensions::buttons(s, l);
+    if !ext.is_empty() {
+        address = address.pr(5.0).gap(4.0);
+        for b in ext {
+            address = address.child(b);
+        }
+    }
 
     let sp = s.b.current();
     let mut pins = row().w_full().gap(6.0).flex_wrap();
@@ -275,11 +282,8 @@ fn sidebar(s: &State, l: &Look) -> El {
         .pb(10.0)
         .gap(10.0)
         .child(top)
-        .child(address);
-    if let Some(ext) = crate::extensions::strip(s, l) {
-        c = c.child(ext);
-    }
-    c = c.child(space_title(s, l));
+        .child(address)
+        .child(space_title(s, l));
     if !sp.pinned.is_empty() {
         c = c.child(pins);
     }

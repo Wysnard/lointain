@@ -97,7 +97,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ink").unwrap()).unwrap();
         demo_extensions(s);
         demo_downloads(s);
-        s.downloads.truncate(1);
     }),
     ("ink-bar", |s| {
         s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ink").unwrap()).unwrap();
@@ -111,7 +110,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("tab");
     }),
     ("keys-typo", |s| {
-        s.warn("keys.toml: sidebar.toggle: \"cmd+s+\" has no key after its last +");
+        s.warn("keys.toml: sidebar.toggle: \"cmd+s+\" ends in + with no key");
     }),
     ("sidebar-sliding", |s| {
         s.sidebar = false;

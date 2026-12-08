@@ -133,25 +133,22 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
         .px(6.0)
         .gap(8.0)
         .center_y()
-        .child(icon(&icons::DOWNLOAD, 12.0).color(l.muted))
+        .child(el().size(8.0, 8.0).radius(4.0).border(1.5, l.muted))
         .child(text("DOWNLOADS").font(l.label()).color(l.ink.alpha(0.78)))
         .child(rune::spacer());
     if finished > 0 {
+        // Aligned with the space header's "5 tabs" above: text at the same inset, no box.
         head = head.child(
-            row()
-                .h(22.0)
-                .px(7.0)
-                .center_y()
-                .radius(6.0)
+            text(if finished == s.downloads.len() { "Clear" } else { "Clear done" })
+                .font(l.small())
+                .color(l.muted)
                 .role("button")
                 .label("Clear finished downloads")
                 .cursor(Cursor::Pointer)
-                .hover_fill(l.wash(0.08))
                 .on_press_tx(|s: &mut State, tx| {
                     s.downloads.retain(|i| i.state == DownloadState::Going);
                     tx.animated();
-                })
-                .child(text("Clear").font(l.small()).color(l.muted)),
+                }),
         );
     }
     let mut list = col().key("downloads").w_full().gap(6.0).child(head);
@@ -165,6 +162,18 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
     Some(list)
 }
 
+/// A long file name shortened in the middle, so its end and its extension stay readable:
+/// "Quarterly report for the boa…d 2026.zip".
+pub fn short_name(name: &str, max: usize) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= max || max < 8 {
+        return name.to_string();
+    }
+    let tail = (max / 3).max(5);
+    let head = max - tail - 1;
+    format!("{}…{}", chars[..head].iter().collect::<String>(), chars[chars.len() - tail..].iter().collect::<String>())
+}
+
 fn card(s: &State, l: &Look, i: &Item) -> El {
     let id = i.id;
     let done = i.state == DownloadState::Done;
@@ -172,35 +181,23 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     let bad = matches!(i.state, DownloadState::Failed | DownloadState::Canceled);
     let tint = if bad { l.muted } else { l.space };
     let tile = col()
-        .size(34.0, 34.0)
+        .size(32.0, 32.0)
         .center()
         .radius(8.0)
         .fill(tint.alpha(0.16))
         .child(if done {
-            icon(&icons::CHECK, 15.0).color(tint)
+            icon(&icons::CHECK, 14.0).color(tint)
         } else if going {
-            icon(&icons::DOWNLOAD, 15.0).color(tint)
+            icon(&icons::DOWNLOAD, 14.0).color(tint)
         } else {
-            icon(&icons::CLOSE, 13.0).color(tint)
+            icon(&icons::CLOSE, 12.0).color(tint)
         })
         .child(text(kind(&i.name)).font(l.font(7.5, 750.0).tracking(0.3)).color(tint));
     let path = i.path.clone();
-    let mut body = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(3.0)
-        .child(text(i.name.clone()).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate())
-        .child(text(status(i)).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate());
-    if going {
-        let frac = if i.total > 0 { (i.received as f32 / i.total as f32).clamp(0.0, 1.0) } else { 0.0 };
-        // An unknown size gets a short bar that sits still, not a fake percentage.
-        let bar = if i.total > 0 { el().h_full().w_frac(frac).radius(2.0).fill(l.space) } else { el().h_full().w(24.0).radius(2.0).fill(l.space.alpha(0.6)) };
-        body = body.child(el().w_full().h(3.0).radius(2.0).fill(l.wash(0.10)).child(bar));
-    }
     let close = row()
-        .size(22.0, 22.0)
+        .size(20.0, 20.0)
         .center()
-        .radius(6.0)
+        .radius(5.0)
         .role("button")
         .label(if going { "Cancel download" } else { "Dismiss" })
         .hover_fill(l.wash(0.10))
@@ -209,36 +206,50 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
             dismiss(s, id);
             tx.animated();
         })
-        .child(icon(&icons::CLOSE, 12.0).color(l.muted));
+        .child(icon(&icons::CLOSE, 11.0).color(l.muted));
+    // The name has the card's whole width but for the small close button.
+    let name = row()
+        .w_full()
+        .gap(4.0)
+        .center_y()
+        .child(text(short_name(&i.name, 30)).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate().grow(1.0).min_w(0.0))
+        .child(close);
+    let mut line = row().w_full().gap(8.0).center_y().child(text(status(i)).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
+    if done {
+        let p = path.clone();
+        line = line.child(
+            row()
+                .gap(4.0)
+                .center_y()
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Show in Finder")
+                .on_press(move |_s: &mut State| reveal(&p))
+                .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
+                .child(text("Show in Finder").font(l.font(l.size - 2.5, 650.0)).color(if l.dark { l.accent } else { l.ink.alpha(0.75) })),
+        );
+    }
+    let mut body = col().grow(1.0).min_w(0.0).gap(3.0).child(name).child(line);
+    if going {
+        let frac = if i.total > 0 { (i.received as f32 / i.total as f32).clamp(0.0, 1.0) } else { 0.0 };
+        // An unknown size gets a short bar that sits still, not a fake percentage.
+        let bar = if i.total > 0 { el().h_full().w_frac(frac).radius(2.0).fill(l.space) } else { el().h_full().w(24.0).radius(2.0).fill(l.space.alpha(0.6)) };
+        body = body.child(el().w_full().h(3.0).mt(2.0).radius(2.0).fill(l.wash(0.10)).child(bar));
+    }
     let mut c = row()
         .key(format!("download-{id}"))
         .w_full()
         .padding(8.0)
+        .pr(6.0)
         .gap(10.0)
         .center_y()
         .radius(s.theme.radius.control)
         .fill(l.surface)
-        .edge(l.border_notice)
         .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
         .child(tile)
         .child(body);
-    if done {
-        let p = path.clone();
-        c = c.child(
-            row()
-                .size(24.0, 24.0)
-                .center()
-                .radius(6.0)
-                .role("button")
-                .label("Show in Finder")
-                .hover_fill(l.wash(0.10))
-                .cursor(Cursor::Pointer)
-                .on_press(move |_s: &mut State| reveal(&p))
-                .child(icon(&icons::FOLDER, 13.0).color(l.accent)),
-        );
-    }
-    c = c.child(close);
-    c = c.shade(l.shadow_notice);
+    // A finished or failed download steps back: a quieter edge, no shadow.
+    c = if bad { c.edge((l.border_notice.0, l.line)) } else { c.edge(l.border_notice).shade(l.shadow_notice) };
     if done {
         // The card itself opens the file.
         c = c.cursor(Cursor::Pointer).label(format!("Open {}", i.name)).on_press(move |_s: &mut State| open(&path));
@@ -265,5 +276,9 @@ mod tests {
         assert_eq!(kind("report.pdf"), "PDF");
         assert_eq!(kind("archive.tar.gz"), "GZ");
         assert_eq!(kind("README"), "FILE");
+        assert_eq!(short_name("report.pdf", 30), "report.pdf");
+        let s = short_name("Quarterly report for the board meeting 2026.zip", 30);
+        assert_eq!(s.chars().count(), 30);
+        assert!(s.ends_with("2026.zip") && s.starts_with("Quarterly report"), "{s}");
     }
 }

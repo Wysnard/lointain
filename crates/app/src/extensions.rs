@@ -1,11 +1,11 @@
-//! Extensions: a row of their icons in the sidebar, and "Open Bitwarden" in the command bar.
+//! Extensions: their icons at the end of the address pill, and "Open Bitwarden" in the bar.
 //! Either opens the extension's popup in a panel pinned to the page's top-right corner, where it
 //! knows which page it is about (see the engine's `open_popover`). An extension with only an
 //! options page opens that as a tab.
 //!
 //! Cut: delete this file and its `mod extensions;` line in lib.rs; in state.rs drop the
 //! `extensions::commands` line in `results`, the `extensions::run` call in `choose`, and the
-//! `extensions`, `extension_icons` and `popover` fields; in view.rs drop `extensions::strip`.
+//! `extensions`, `extension_icons` and `popover` fields; in view.rs drop `extensions::buttons`.
 //! Content scripts and background pages keep working; popups are then unreachable again.
 
 use std::path::Path;
@@ -182,24 +182,22 @@ pub fn toggle_popup(s: &mut State, id: &str) {
     }
 }
 
-/// The sidebar's row of extension buttons (popup extensions and ones with options), or nothing.
-pub fn strip(s: &State, l: &crate::look::Look) -> Option<rune::El> {
+/// The extension buttons at the right end of the address pill, as Chrome puts them beside its
+/// address bar: each opens its popup over the page. Empty when there are none to show.
+pub fn buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
     use rune::{Cursor, el, row, text};
-    let shown: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
-    if shown.is_empty() || !s.config.sidebar.extensions {
-        return None;
+    if !s.config.sidebar.extensions {
+        return vec![];
     }
-    // Tiles like the pinned tabs below, so the row reads as part of the sidebar, not a toolbar
-    // dropped into it. "Manage extensions" lives in the command bar.
-    let mut r = row().key("extensions").w_full().gap(6.0).flex_wrap();
-    for e in shown {
+    let mut out = vec![];
+    for e in s.extensions.iter().filter(|e| e.page.is_some()) {
         let open = s.popover.as_deref() == Some(e.id.as_str());
         let glyph = match s.extension_icons.get(&e.id) {
-            Some(px) => el().size(18.0, 18.0).radius(4.0).pixels(px),
+            Some(px) => el().size(16.0, 16.0).radius(3.0).pixels(px),
             None => {
-                // No PNG icon: its first letter, like a site with no favicon.
+                // No PNG icon: its first letter, in the accent so it never reads as a site.
                 let letter = e.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-                row().size(18.0, 18.0).center().radius(5.0).fill(l.accent.alpha(0.2)).child(text(letter).font(l.font(11.0, 700.0)).color(l.accent))
+                row().size(16.0, 16.0).center().radius(4.0).border(1.2, l.accent.alpha(0.8)).child(text(letter).font(l.font(9.5, 750.0)).color(l.accent))
             }
         };
         let id = e.id.clone();
@@ -207,20 +205,19 @@ pub fn strip(s: &State, l: &crate::look::Look) -> Option<rune::El> {
             .key(format!("ext-{}", e.id))
             .role("button")
             .label(if e.popup { format!("{} (popup)", e.name) } else { format!("{} options", e.name) })
-            .h(32.0)
-            .w(44.0)
+            .size(26.0, 26.0)
             .center()
-            .radius(s.theme.radius.control)
+            .radius((s.theme.radius.control - 3.0).max(4.0))
             .cursor(Cursor::Pointer)
             .on_press_tx(move |s: &mut State, tx| {
                 toggle_popup(s, &id);
                 tx.animated();
             })
             .child(glyph);
-        b = if open { b.fill(l.space.alpha(0.22)).border(1.5, l.space.alpha(0.7)) } else { b.fill(l.wash(0.06)).hover_fill(l.wash(0.10)) };
-        r = r.child(b);
+        b = if open { b.fill(l.accent.alpha(0.20)).border(1.0, l.accent.alpha(0.65)) } else { b.hover_fill(l.wash(0.12)) };
+        out.push(b);
     }
-    Some(r)
+    out
 }
 
 #[cfg(test)]
@@ -245,6 +242,25 @@ mod tests {
         assert!(e[0].popup);
         assert!(e[0].icon.as_ref().is_some_and(|p| p.ends_with("icon48.png")), "{:?}", e[0].icon);
         assert_eq!(load_icons(&e).len(), 1);
+    }
+
+    #[test]
+    fn an_extension_button_opens_its_page_not_the_address_bar() {
+        use rune::{Env, Runtime};
+        let mut st = State::demo();
+        st.extensions = read(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("../../defaults/extensions/lointain-hello")]);
+        let tabs = st.b.tabs.len();
+        let key = format!("ext-{}", st.extensions[0].id);
+        let mut rt = Runtime::new(st, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let ([x, y, w, h], _) = rt.presented(&key).expect("the button is drawn");
+        rt.pointer_down(x + w / 2.0, y + h / 2.0);
+        rt.pointer_up(x + w / 2.0, y + h / 2.0);
+        rt.frame(1.0);
+        // No engine in a test, so the popup falls back to a tab; what matters is that the press
+        // reached the button, not the address pill around it.
+        assert!(!rt.state.bar.open, "the press opened the address bar");
+        assert_eq!(rt.state.b.tabs.len(), tabs + 1);
     }
 
     #[test]

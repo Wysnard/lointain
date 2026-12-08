@@ -254,7 +254,7 @@ impl Chord {
         }
         let (key, mods) = parts.split_last().ok_or("an empty chord")?;
         if key.is_empty() {
-            return Err(format!("\"{s}\" has no key after its last +"));
+            return Err(format!("\"{s}\" ends in + with no key"));
         }
         let mut c = Chord::new(Key::parse(key).ok_or_else(|| format!("\"{key}\" is not a key name in \"{s}\""))?);
         for m in mods {
