@@ -36,3 +36,8 @@ ts	id	event	commit	hash	note	result
 2026-12-08T10:39:50Z	rank-prefix	sync	c4c58eb	46a75b2dddfd7939	Read the commands.rs diff: tabs and history now need a dense match, a typed open-tab address puts that tab first, and Delete this space was added; prefix-over-fuzzy order and the search row after strong matches are unchanged. The check passes.	holds
 2026-12-08T10:56:25Z	rank-prefix	run	8e82306	b5ee463654a3fb96	exit 0, 1.4 s	holds
 2026-12-08T10:56:26Z	rank-prefix	sync	8e82306	b5ee463654a3fb96	Read the commands.rs diff: a whole keyword now scores WORD+50 (a strong match, so search follows it, as the property says), Delete this space needs the whole word, extension rows get the subtitle Extension. Prefix-over-fuzzy is unchanged and the check passes.	holds
+2026-12-08T14:52:29Z	model-invariants	run	91616a5	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T14:52:29Z	model-close-neighbour	run	91616a5	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T14:52:29Z	model-liveness	run	91616a5	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T14:52:30Z	rank-prefix	run	91616a5	5312b66e09fe8f62	exit 0, 0.1 s	holds
+2026-12-08T14:52:34Z	rank-prefix	sync	91616a5	5312b66e09fe8f62	round 4: a whole typed title ranks first (History over Go back); commands tests pass incl. the_words_for_chromiums_own_pages_find_them	holds
