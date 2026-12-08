@@ -61,8 +61,26 @@
  },
  {
   "file": "crates/engine/src/seam.rs",
-  "find": "        let answered = steps[i + 1..].iter().take_while(|s| matches!(s, Step::Got(_))).any(|s| matches!(s, Step::Got(e) if !window_only(e)));",
+  "find": "                        if let Some(bad) = report.received[seen..seen + at].iter().find(|e| matches!(e, Event::LoadFailed(..) | Event::Crashed(_))) {",
+  "replace": "                        if let Some(bad) = report.received[seen..seen + at].iter().find(|e| matches!(e, Event::Crashed(_))) {",
+  "why": "a failed load between recorded events is noise"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "                            report.trouble = Some(bad.clone());\n                            return report;",
+  "replace": "                            let _ = bad;",
+  "why": "trouble events are ignored"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "        let answered = steps[run_end..].iter().take_while(|s| matches!(s, Step::Got(_))).any(|s| matches!(s, Step::Got(e) if !window_only(e)));",
   "replace": "        let answered = true;",
   "why": "unanswered commands are never named"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "        let run_end = steps[i..].iter().position(|s| !matches!(s, Step::Sent(_))).map_or(steps.len(), |n| i + n);",
+  "replace": "        let run_end = i + 1;",
+  "why": "commands sent together do not share their answer"
  }
 ]

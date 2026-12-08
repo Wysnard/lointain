@@ -532,7 +532,8 @@ impl<E: Engine> Engine for Recorder<E> {
 
 /// The live engine: [`Cef`], recorded to the file `LOINTAIN_TRACE` names when it is set. The
 /// file must not exist yet, so a second run never overwrites a trace. A trace holds every
-/// address visited, so check it for private ones before committing it.
+/// address visited, every page title, the text typed into find, downloads' local paths (with
+/// the home folder's name) and extension ids: check it before committing it.
 pub fn live() -> Box<dyn Engine> {
     match std::env::var_os("LOINTAIN_TRACE").filter(|v| !v.is_empty()) {
         Some(path) => match std::fs::File::create_new(&path) {
@@ -564,33 +565,44 @@ pub struct Missing {
 #[derive(Debug, Default)]
 pub struct CheckReport {
     pub missing: Option<Missing>,
+    /// An event that means trouble (a failed load, a crash) which came between the trace's
+    /// events but is not in the trace. The check fails on it: it is never noise.
+    pub trouble: Option<Event>,
     /// Everything the engine sent, in order, including events the trace does not have.
     pub received: Vec<Event>,
 }
 
-/// The commands in a trace with no event between them and the next command: mostly ones
-/// Chromium answers with no event (zoom, focus, a favicon fetch), where sending them checks
-/// nothing but that it does not fail, so a trace check names them. In a trace recorded through
-/// the real app a command can also be followed at once by another (`CreateTab`, then
-/// `FocusPage`, then the page's events), and a trace cannot say which of the two an event
-/// answers. By kind, with how many times each was sent.
+/// The commands in a trace that no event answers: ones Chromium answers with no event (zoom,
+/// focus, a favicon fetch), where sending them checks nothing but that it does not fail, so a
+/// trace check names them. Commands sent one after another (`CreateTab`, then `FocusPage`, as
+/// the real app does) share the events that follow them, since a trace cannot say which of them
+/// an event answers. By kind, with how many times each was sent.
 pub fn unanswered(steps: &[Step]) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
-    for (i, s) in steps.iter().enumerate() {
-        let Step::Sent(c) = s else { continue };
-        let answered = steps[i + 1..].iter().take_while(|s| matches!(s, Step::Got(_))).any(|s| matches!(s, Step::Got(e) if !window_only(e)));
-        if answered {
+    let mut i = 0;
+    while i < steps.len() {
+        if !matches!(steps[i], Step::Sent(_)) {
+            i += 1;
             continue;
         }
-        let kind = match serde_json::to_value(c) {
-            Ok(serde_json::Value::String(k)) => k,
-            Ok(serde_json::Value::Object(m)) => m.keys().next().cloned().unwrap_or_default(),
-            _ => continue,
-        };
-        match out.iter_mut().find(|(k, _)| *k == kind) {
-            Some((_, n)) => *n += 1,
-            None => out.push((kind, 1)),
+        // A run of commands sent one after another, then the events after the run.
+        let run_end = steps[i..].iter().position(|s| !matches!(s, Step::Sent(_))).map_or(steps.len(), |n| i + n);
+        let answered = steps[run_end..].iter().take_while(|s| matches!(s, Step::Got(_))).any(|s| matches!(s, Step::Got(e) if !window_only(e)));
+        if !answered {
+            for s in &steps[i..run_end] {
+                let Step::Sent(c) = s else { continue };
+                let kind = match serde_json::to_value(c) {
+                    Ok(serde_json::Value::String(k)) => k,
+                    Ok(serde_json::Value::Object(m)) => m.keys().next().cloned().unwrap_or_default(),
+                    _ => continue,
+                };
+                match out.iter_mut().find(|(k, _)| *k == kind) {
+                    Some((_, n)) => *n += 1,
+                    None => out.push((kind, 1)),
+                }
+            }
         }
+        i = run_end;
     }
     out
 }
@@ -616,6 +628,10 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
                 let start = std::time::Instant::now();
                 loop {
                     if let Some(at) = report.received[seen..].iter().position(|e| e == want) {
+                        if let Some(bad) = report.received[seen..seen + at].iter().find(|e| matches!(e, Event::LoadFailed(..) | Event::Crashed(_))) {
+                            report.trouble = Some(bad.clone());
+                            return report;
+                        }
                         seen += at + 1;
                         break;
                     }
@@ -905,5 +921,27 @@ mod tests {
         more.push(Step::Sent(Command::FocusUi));
         more.push(Step::Got(Event::PageFocused(1)));
         assert_eq!(unanswered(&more), vec![("Zoom".to_string(), 2), ("FocusUi".to_string(), 1)]);
+    }
+
+    /// Commands sent back to back share the events after them: none is named as unanswered.
+    #[test]
+    fn commands_sent_together_share_their_answer() {
+        let live = "{\"got\":\"Ready\"}\n{\"sent\":{\"CreateTab\":{\"tab\":1,\"url\":\"https://example.com/\"}}}\n{\"sent\":{\"FocusPage\":1}}\n{\"got\":{\"Title\":[1,\"Example Domain\"]}}\n";
+        assert!(unanswered(&parse_trace(live).unwrap()).is_empty());
+    }
+
+    /// A failed load or a crash between the trace's events fails the check; other extras do not.
+    #[test]
+    fn check_fails_on_a_failed_load_it_was_not_shown() {
+        let steps = parse_trace(TRACE).unwrap();
+        let mut bad = steps.clone();
+        bad.insert(3, Step::Got(Event::LoadFailed(1, "https://example.com/".into())));
+        let mut engine = Replay::new(bad);
+        let r = check(&steps, &mut engine, || {}, ms(50));
+        assert_eq!(r.trouble, Some(Event::LoadFailed(1, "https://example.com/".into())));
+        let mut crash = steps.clone();
+        crash.insert(3, Step::Got(Event::Crashed(1)));
+        let mut engine = Replay::new(crash);
+        assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(1)));
     }
 }

@@ -134,6 +134,10 @@ fn check_trace(path: Option<&str>) -> i32 {
             return 2;
         }
     };
+    if !steps.iter().any(|s| matches!(s, engine::seam::Step::Sent(_))) {
+        eprintln!("check-trace: {path}: no steps in this trace (no `sent` line)");
+        return 2;
+    }
     let secs = std::env::var("LOINTAIN_CHECK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0);
     let dir = scratch_profile();
     let result = engine::check_trace(&steps, dir.clone(), std::time::Duration::from_secs_f64(secs));
@@ -149,6 +153,10 @@ fn check_trace(path: Option<&str>) -> i32 {
                 println!("FAIL {path}: Chromium did not send {:?} (after {:?}) within {secs}s", m.expected, m.after);
                 code = 1;
             }
+            if let Some(e) = &report.trouble {
+                println!("FAIL {path}: Chromium sent {e:?}, which the trace does not have and which is never noise");
+                code = 1;
+            }
             if intruded {
                 println!("FAIL {path}: the check became the active app or showed a window");
                 code = 1;
@@ -157,7 +165,7 @@ fn check_trace(path: Option<&str>) -> i32 {
                 println!("ok   {path}: Chromium still answers as recorded ({} events)", report.received.len());
                 let none: Vec<String> = engine::seam::unanswered(&steps).into_iter().map(|(k, n)| if n > 1 { format!("{k} x{n}") } else { k }).collect();
                 if !none.is_empty() {
-                    println!("     no event before the next command, so not checked on their own: {}", none.join(", "));
+                    println!("     sent, not checked (no event answers them): {}", none.join(", "));
                 }
             }
             if code != 0 || std::env::var_os("LOINTAIN_DEBUG").is_some() {

@@ -293,3 +293,16 @@ ts	id	event	commit	hash	note	result
 2026-12-08T22:45:23Z	seam-host	sync	fc201f6	03e18e6b3a370997	lib.rs: settle_focus takes the clock; placement code unchanged	holds
 2026-12-08T22:49:30Z	seam-app-side	mutate	fc201f6	b768ddc38c4db499	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/seam-app-side.txt	killed 9 of 9
 2026-12-08T22:53:03Z	seam-flows	mutate	fc201f6	4ea3b21563dcb42b	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-flows.txt	killed 6 of 6
+2026-12-08T23:04:14Z	seam-replay	run	9815dfa	94766884daf00dee	exit 0, 2.7 s	holds
+2026-12-08T23:04:17Z	seam-open-page	run	9815dfa	dade7ad1cca42b74	exit 0, 0.3 s	holds
+2026-12-08T23:04:17Z	seam-check	run	9815dfa	94766884daf00dee	exit 0, 0.3 s	holds
+2026-12-08T23:04:18Z	seam-replay	sync	9815dfa	94766884daf00dee	seam.rs: only the unanswered() doc comment changed	holds
+2026-12-08T23:04:18Z	seam-check	sync	9815dfa	94766884daf00dee	seam.rs: only the unanswered() doc comment changed	holds
+2026-12-08T23:04:18Z	seam-open-page	sync	9815dfa	dade7ad1cca42b74	engine_replay.rs gained open_a_page_against_a_trace_from_the_real_app on open-page-live.jsonl; open-page flow unchanged	holds
+2026-12-08T23:11:17Z	seam-check	amend	9815dfa	42f5ec3eac3bd9b7	was {"property":"Checking a trace against an engine passes only when every recorded event (except focus events) comes back in the trace's order after the command it answers, allows extra events between them, names the missing event and its command on failure, and names the commands no event answers; recording waits for each started load to end and reports a failed or unfinished load instead of writing it","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::","level":"sampled"} evidence: round 3 F5/F8: a failed load or crash between recorded events fails the check; commands sent back to back share their answer	unchecked
+2026-12-08T23:12:57Z	seam-check	mutate	9815dfa	42f5ec3eac3bd9b7	killed 14, survived 0, invalid 0. 14 planted. Report in verify/mutation/seam-check.txt	killed 14 of 14
+2026-12-08T23:13:02Z	seam-replay	run	9815dfa	42f5ec3eac3bd9b7	exit 0, 2.6 s	holds
+2026-12-08T23:13:05Z	seam-open-page	run	9815dfa	38c1244afd87e438	exit 0, 0.5 s	holds
+2026-12-08T23:13:05Z	seam-check	run	9815dfa	42f5ec3eac3bd9b7	exit 0, 0.3 s	holds
+2026-12-08T23:13:05Z	seam-replay	sync	9815dfa	42f5ec3eac3bd9b7	seam.rs: Replay unchanged; check gained trouble events, unanswered groups runs, live() comment lists private data	holds
+2026-12-08T23:13:06Z	seam-open-page	sync	9815dfa	38c1244afd87e438	seam.rs changes are in check/unanswered only; open-page flow unchanged	holds
