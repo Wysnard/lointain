@@ -282,14 +282,14 @@ fn space_title(s: &State, l: &Look) -> El {
 
 /// A favicon, or the host's first letter on the space colour when the page gave none.
 fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
-    if let Some(px) = s.favicons.get(&id) {
+    if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);
     }
     let letter = s
         .b
         .tab(id)
         .and_then(|t| url::host(&t.url))
-        .and_then(|h| h.chars().next())
+        .and_then(|h| site_name(&h).chars().next())
         .map(|c| c.to_ascii_uppercase().to_string())
         .unwrap_or_else(|| "·".into());
     let hue = s.b.tab(id).and_then(|t| s.b.space(t.space)).map(|sp| sp.hue).unwrap_or(0);
@@ -300,6 +300,17 @@ fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
         .radius(size * 0.28)
         .fill(c.alpha(0.22))
         .child(text(letter).font(l.font(size * 0.62, 700.0)).color(c))
+}
+
+/// The name part of a host: "wikipedia" for en.wikipedia.org, "ycombinator" for
+/// news.ycombinator.com (the label before the last one).
+fn site_name(host: &str) -> String {
+    let labels: Vec<&str> = host.split('.').filter(|l| !l.is_empty()).collect();
+    match labels.len() {
+        0 => String::new(),
+        1 => labels[0].to_string(),
+        n => labels[n - 2].to_string(),
+    }
 }
 
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {

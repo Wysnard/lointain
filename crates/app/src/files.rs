@@ -240,3 +240,38 @@ mod session_file_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// Keeps a site's icon as `favicons/<host>.rgba`: width and height (u32, little endian), then
+/// the pixels. Small (a 32x32 icon is 4 KB) and read once at start.
+pub fn save_icon(dir: &Path, host: &str, w: u32, h: u32, rgba: &[u8]) {
+    if host.contains(['/', '\\']) || host.starts_with('.') {
+        return;
+    }
+    let d = dir.join("favicons");
+    let _ = std::fs::create_dir_all(&d);
+    let mut bytes = Vec::with_capacity(8 + rgba.len());
+    bytes.extend_from_slice(&w.to_le_bytes());
+    bytes.extend_from_slice(&h.to_le_bytes());
+    bytes.extend_from_slice(rgba);
+    let _ = std::fs::write(d.join(format!("{host}.rgba")), bytes);
+}
+
+/// Every kept site icon, by host.
+pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels> {
+    let mut out = std::collections::HashMap::new();
+    let Ok(entries) = std::fs::read_dir(dir.join("favicons")) else { return out };
+    for e in entries.flatten() {
+        let p = e.path();
+        let (Some(host), Ok(b)) = (p.file_stem().and_then(|s| s.to_str()).map(str::to_string), std::fs::read(&p)) else { continue };
+        if b.len() < 8 {
+            continue;
+        }
+        let w = u32::from_le_bytes(b[0..4].try_into().unwrap());
+        let h = u32::from_le_bytes(b[4..8].try_into().unwrap());
+        if w == 0 || h == 0 || w > 512 || h > 512 || b.len() != 8 + (w * h * 4) as usize {
+            continue;
+        }
+        out.insert(host, rune::Pixels::from_rgba(w, h, b[8..].to_vec()));
+    }
+    out
+}

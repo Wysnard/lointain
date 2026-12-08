@@ -73,6 +73,7 @@ fn main() {
     state.theme_names = files::theme_names(&dir);
     state.saver = Some(files::Saver::new(&dir));
     state.extensions = extension_list;
+    state.host_icons = files::load_icons(&dir);
     state.real_keychain = !mock_keychain;
     if !problems.is_empty() {
         state.warn_all(&problems);

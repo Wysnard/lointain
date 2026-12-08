@@ -55,6 +55,8 @@ pub struct State {
     pub created: HashSet<TabId>,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
+    /// Each site's last icon, kept on disk, so restored tabs show it before they load.
+    pub host_icons: HashMap<String, rune::Pixels>,
     /// Tabs whose page failed to load (no such host, offline), until they load again.
     pub failed: std::collections::HashSet<TabId>,
     pub find: crate::find::Find,
@@ -153,6 +155,7 @@ impl State {
             created: HashSet::new(),
             nav: HashMap::new(),
             favicons: HashMap::new(),
+            host_icons: HashMap::new(),
             find: Default::default(),
             favicon_origin: HashMap::new(),
             slot: None,
@@ -178,6 +181,11 @@ impl State {
             renaming: None,
             bar_inline: false,
         }
+    }
+
+    /// The tab's icon: its page's, else the last one its site had.
+    pub fn icon(&self, id: TabId) -> Option<&rune::Pixels> {
+        self.favicons.get(&id).or_else(|| self.b.tab(id).and_then(|t| url::host(&t.url)).and_then(|h| self.host_icons.get(&h)))
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
@@ -643,6 +651,10 @@ impl State {
             }
             E::Favicon(k, u) => engine::fetch_favicon(k, &u),
             E::FaviconRgba(k, w, h, rgba) => {
+                if let Some(host) = self.b.tab(TabId(k)).and_then(|t| url::host(&t.url)) {
+                    crate::files::save_icon(&self.dir, &host, w, h, &rgba);
+                    self.host_icons.insert(host, rune::Pixels::from_rgba(w, h, rgba.clone()));
+                }
                 self.favicons.insert(TabId(k), rune::Pixels::from_rgba(w, h, rgba));
             }
             E::OpenTab { from, url, foreground } => {
