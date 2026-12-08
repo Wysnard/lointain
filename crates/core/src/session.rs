@@ -6,11 +6,26 @@ use crate::commands::HistoryEntry;
 use crate::model::{Browser, SpaceId};
 
 /// Adds a visit. Same URL bumps its count; the list keeps the `cap` most recent.
+/// The same page whatever the trailing slash on a bare host: `https://a.b` and `https://a.b/`.
+fn same_page(a: &str, b: &str) -> bool {
+    let trim = |u: &str| -> String {
+        let t = u.strip_suffix('/').unwrap_or(u);
+        // Only a bare origin's slash folds: `/docs/` and `/docs` can be different pages.
+        if t.matches('/').count() <= 2 { t.to_string() } else { u.to_string() }
+    };
+    a == b || trim(a) == trim(b)
+}
+
+/// Drops a page from history (one that failed to load).
+pub fn forget(history: &mut Vec<HistoryEntry>, url: &str) {
+    history.retain(|h| !same_page(&h.url, url));
+}
+
 pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, cap: usize) {
     if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
         return;
     }
-    if let Some(h) = history.iter_mut().find(|h| h.url == url) {
+    if let Some(h) = history.iter_mut().find(|h| same_page(&h.url, url)) {
         h.visits += 1;
         h.last = now;
         if !title.is_empty() {
@@ -26,7 +41,7 @@ pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, 
 }
 
 pub fn retitle(history: &mut [HistoryEntry], url: &str, title: &str) {
-    if let Some(h) = history.iter_mut().find(|h| h.url == url) {
+    if let Some(h) = history.iter_mut().find(|h| same_page(&h.url, url)) {
         h.title = title.into();
     }
 }
@@ -154,5 +169,18 @@ mod tests {
         assert_eq!(h.iter().find(|x| x.url == "https://4.example").unwrap().visits, 2);
         visit(&mut h, "about:blank", "", 10, 3);
         assert!(h.iter().all(|x| !x.url.starts_with("about:")));
+    }
+
+    #[test]
+    fn a_bare_hosts_trailing_slash_is_the_same_page_and_failures_are_forgotten() {
+        let mut h = Vec::new();
+        visit(&mut h, "https://news.ycombinator.com", "", 1, 10);
+        visit(&mut h, "https://news.ycombinator.com/", "Hacker News", 2, 10);
+        visit(&mut h, "https://a.b/docs/", "", 3, 10);
+        visit(&mut h, "https://a.b/docs", "", 4, 10);
+        assert_eq!(h.len(), 3, "{h:?}");
+        assert_eq!(h[0].visits, 2);
+        forget(&mut h, "https://news.ycombinator.com/");
+        assert_eq!(h.len(), 2);
     }
 }

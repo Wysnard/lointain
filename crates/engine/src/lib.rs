@@ -48,6 +48,10 @@ pub enum Event {
     Found { tab: TabKey, count: u32, active: u32, last: bool },
     /// The page window was clicked and took focus.
     PageFocused(TabKey),
+    /// The page's main frame failed to load (no such host, offline, refused).
+    LoadFailed(TabKey, String),
+    /// The page's main frame finished loading from the network (an HTTP status came back).
+    Loaded(TabKey),
     /// Another app asked to open this address (a clicked link, `open https://…`).
     OpenUrl(String),
     Closed(TabKey),
@@ -702,6 +706,19 @@ wrap_load_handler! {
     impl LoadHandler {
         fn on_loading_state_change(&self, _browser: Option<&mut Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
             emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0 });
+        }
+        fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
+            if http_status_code > 0 && frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+                emit(Event::Loaded(self.key));
+            }
+        }
+        fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, error_code: Errorcode, _error_text: Option<&CefString>, failed_url: Option<&CefString>) {
+            // A stopped or replaced load (ERR_ABORTED) is not a failure.
+            let aborted = error_code == Errorcode::from(cef::sys::cef_errorcode_t::ERR_ABORTED);
+            if aborted || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+                return;
+            }
+            emit(Event::LoadFailed(self.key, failed_url.map(|u| u.to_string()).unwrap_or_default()));
         }
     }
 }

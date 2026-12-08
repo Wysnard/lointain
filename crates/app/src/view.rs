@@ -330,11 +330,21 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
     } else {
         r = r.hover_fill(l.wash(0.06));
     }
-    let mut fav = favicon(s, l, id, 16.0);
+    let failed = s.failed.contains(&id);
+    let mut fav = if failed {
+        // The page didn't load: say so where the icon would be.
+        row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(0.2)).child(text("!").font(l.font(11.0, 800.0)).color(l.accent))
+    } else {
+        favicon(s, l, id, 16.0)
+    };
     if t.loading {
         fav = fav.opacity(0.45);
     }
-    r = r.child(fav).child(text(t.label()).font(if active { l.strong() } else { l.body() }).color(if active { l.ink } else { l.ink.alpha(0.78) }).truncate().grow(1.0));
+    let ink = if failed { l.muted } else if active { l.ink } else { l.ink.alpha(0.78) };
+    r = r.child(fav).child(text(t.label()).font(if active { l.strong() } else { l.body() }).color(ink).truncate().grow(1.0));
+    if failed {
+        r = r.label(format!("{} (did not load)", t.label()));
+    }
     if hovered || active {
         r = r.child(
             row()

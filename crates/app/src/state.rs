@@ -55,6 +55,8 @@ pub struct State {
     pub created: HashSet<TabId>,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
+    /// Tabs whose page failed to load (no such host, offline), until they load again.
+    pub failed: std::collections::HashSet<TabId>,
     pub find: crate::find::Find,
     /// The origin each tab's favicon was last fetched for.
     pub favicon_origin: HashMap<TabId, String>,
@@ -157,6 +159,7 @@ impl State {
             shown: None,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
+            failed: Default::default(),
             notice: None,
             real_keychain: false,
             first_load: None,
@@ -620,6 +623,7 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
                 }
+
                 if loading && self.nothing_loaded && self.first_load.is_none() {
                     self.first_load = Some(std::time::Instant::now());
                 } else if !loading {
@@ -661,6 +665,15 @@ impl State {
                     self.bar.blurred = Some(std::time::Instant::now());
                     tx.wake_after(std::time::Duration::ZERO);
                 }
+            }
+            E::Loaded(k) => {
+                self.failed.remove(&TabId(k));
+            }
+            E::LoadFailed(k, u) => {
+                // Not a page worth finding again: keep it out of history, and mark the tab.
+                session::forget(&mut self.history, &u);
+                self.failed.insert(TabId(k));
+                self.dirty = true;
             }
             E::OpenUrl(u) => {
                 eprintln!("lointain: link from another app: {u}");
