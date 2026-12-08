@@ -18,7 +18,8 @@
   chrome.storage.local.get(key).then((v) => { if (v[key] === true) m.style.display = "none"; });
 })();
 chrome.runtime.onMessage.addListener((m) => {
-  if (m && m.popupSaw) document.title = "POPUP-SAW:" + m.popupSaw;
+  // What the popup said it is about, for checks to read; the page itself is left alone.
+  if (m && m.popupSaw) document.documentElement.dataset.lointainPopupSaw = m.popupSaw;
   if (m && typeof m.badge === "boolean") {
     const b = document.getElementById("lointain-hello");
     if (b) b.style.display = m.badge ? "" : "none";

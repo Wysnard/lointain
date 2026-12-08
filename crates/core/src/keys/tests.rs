@@ -85,6 +85,15 @@ fn unbinding_frees_the_key_for_the_page() {
 }
 
 #[test]
+fn quotes_around_the_command_are_optional() {
+    let a = Keymap::parse("sidebar.toggle = \"cmd+b\"\ntab.3 = \"\"\n", ACTIONS).unwrap();
+    let b = Keymap::parse("\"sidebar.toggle\" = \"cmd+b\"\n\"tab.3\" = \"\"\n", ACTIONS).unwrap();
+    assert_eq!(a, b);
+    assert_eq!(a.hint("sidebar.toggle"), "⌘B");
+    assert!(Keymap::parse("sidebar.nope = \"cmd+b\"\n", ACTIONS).unwrap_err().contains("\"sidebar.nope\""));
+}
+
+#[test]
 fn rebinding_moves_a_key_and_takes_it_from_its_default() {
     let map = Keymap::parse("\"find.open\" = \"cmd+t\"\n\"page.dev_tools\" = \"cmd+alt+i\"\n", ACTIONS).unwrap();
     assert_eq!(new_page(&map, 'T' as i32, 128).as_deref(), Some("find.open"));

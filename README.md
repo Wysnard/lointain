@@ -4,7 +4,7 @@ A Chromium browser for macOS with an Arc-style sidebar. Rune draws the whole win
 
 Press **⌘T** anywhere and a command bar springs in over the page. Type three letters, and the tab, site, search or command you want is on top. Press Enter.
 
-Click an extension's icon at the end of the address and its own popup drops from the page's corner, already knowing which site you are on. Downloads show up in the sidebar, the window opens where you left it, and every shortcut can be changed in `keys.toml`.
+Click an extension's icon at the end of the address and its own popup drops from the page's corner, pointed at the page under it (see the limits below for what it cannot see). Downloads show up in the sidebar, the window opens where you left it, and every shortcut can be changed in `keys.toml`.
 
 ## Run it
 
@@ -82,7 +82,7 @@ The window's size and place are kept in `window.json` beside these files and com
 
 ### keys.toml
 
-Each line names a command and gives it a chord, a list of chords, or `""` for none. A command you leave out keeps its default. Save the file and the new keys work at once, whether the page or the sidebar has focus. A mistake keeps the last good keys and says what is wrong in the sidebar.
+Each line names a command (quotes optional) and gives it a chord, a list of chords, or `""` for none. A command you leave out keeps its default. Save the file and the new keys work at once, whether the page or the sidebar has focus. A mistake keeps the last good keys and says what is wrong in the sidebar.
 
 ```toml
 "sidebar.toggle" = ""                  # ⌘S goes to the page again (a web app's Save)
@@ -99,7 +99,17 @@ Commands: `bar.open`, `bar.edit`, `find.open`, `tab.close`, `tab.reopen`, `tab.n
 
 Type a theme's name in the command bar ("moss", "theme paper") to switch to it. Your choice is saved to `theme = …` in config.toml, and nothing else in the file changes. *Switch theme* steps through `theme_cycle`.
 
-A theme is a TOML file of design tokens. `extends = "<theme>"` starts from another theme (any bundled one, even one that itself extends another), and you only write the keys you change. **Ink** shows what `[borders]` and `[shadows]` can do: every edge inked, shadows that fall straight down and stay hard.
+A theme is a TOML file of design tokens. For example, a theme with a thicker accent-coloured page edge and no page shadow:
+
+```toml
+extends = "dusk"
+[borders]
+page = { width = 2.0, color = "#F2A65A" }
+[shadows]
+page = { y = 0, blur = 0, color = "#0000" }
+```
+
+ `extends = "<theme>"` starts from another theme (any bundled one, even one that itself extends another), and you only write the keys you change. **Ink** shows what `[borders]` and `[shadows]` can do: every edge inked, shadows that fall straight down and stay hard.
 
 | Table | Keys |
 |---|---|
@@ -173,7 +183,7 @@ scripts/bundle.sh && scripts/check-live.sh
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
 - **Keychain and signing.** `scripts/bundle.sh` signs with your Apple Development certificate when you have one, so macOS sees the same app after every rebuild: answer "Always Allow" to the "Chromium Safe Storage" prompt once and cookies stay under your login keychain. Without a certificate the build is ad-hoc signed, which changes every rebuild, so that build keeps cookies with Chromium's mock keychain instead (a fixed key), however it is opened (`run.sh`, Finder or the `install.sh` copy), rather than leaving pages waiting on a prompt. `LOINTAIN_SIGN=<identity or ->` and `LOINTAIN_MOCK_KEYCHAIN=0|1` override either choice.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
-- **The extension popup is Lointain's panel, not Chrome's.** Chrome opens an action popup only in a window with its own toolbar, and CEF gives every embedded browser a toolbar-less window (`chrome.action.openPopup()` answers "Browser window has no toolbar"). So Lointain loads the popup page itself and points its tab questions at the page. What that does not give: Chrome's `activeTab` grant. An extension that sees a site only through `activeTab` (no host permission for it) gets the page's tab but not its address. `chrome.action.openPopup()` from an extension does nothing, and the popup's badge text is not shown. uBlock Origin Lite and a password manager have not been tried in the panel yet.
+- **The extension popup is Lointain's panel, not Chrome's.** Chrome opens an action popup only in a window with its own toolbar, and CEF gives every embedded browser a toolbar-less window (`chrome.action.openPopup()` answers "Browser window has no toolbar"). So Lointain loads the popup page itself and points its tab questions at the page. What that does not give: Chrome's `activeTab` grant. An extension that sees a site only through `activeTab` (no host permission for it) gets the page's tab but not its address. `chrome.action.openPopup()` from an extension does nothing, and the popup's badge text is not shown. uBlock Origin Lite and a password manager have not been tried in the panel yet. The popup page follows the Mac's light or dark mode, not Lointain's theme (Chromium takes its colour scheme from the system), so a dark Mac shows a dark popup over Paper or Ink.
 - **Downloads go straight to the folder.** No save dialog; a name already taken becomes `name (1).ext`. Chromium's own download bubble is closed as it appears (no setting turns it off in this CEF); the cards are only in this session, and `chrome://downloads` keeps the full list.
 - **Sign-in popups** (a page's `window.open` with a size) open as their own small window and keep their link to the page, so they can report back and close; other new windows open as tabs. No real Google or GitHub sign-in has been tried yet.
 - Spaces can't be renamed from the app yet. *Delete this space* removes one; ⇧⌘T brings its tabs back.

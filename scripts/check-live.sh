@@ -50,11 +50,11 @@ quit
 
 echo "run 1e: an extension's popup opens over the page and knows the page"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 15 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:popup-place,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place" "https://www.gnu.org/"
+LOINTAIN_EXTENSIONS="$ext" LOINTAIN_DEBUG=1 launch 15 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:popup-place,8.3:title-from=document.documentElement.dataset.lointainPopupSaw,8.5:dump,9:sidebar,10.5:popup-place,11:popup,11.5:popup-place" "https://www.gnu.org/"
 expect "the bar offers the extension" 'Command — Open Lointain Hello'
 expect "its popup opens over the page, not as a tab" 'lointain: popup of Lointain Hello over tab'
 expect "the popup asks for its tab and gets the page" 'popover] title SAW:www.gnu.org shim=true'
-expect "the page hears from its popup" 'active title="POPUP-SAW:www.gnu.org"'
+expect "the page hears from its popup" 'active title="PAGE:www.gnu.org"'
 if grep -q 'tabs=2' "$log"; then bad "the popup became a tab"; else ok "no extra tab for the popup"; fi
 # Pinned to the page card's top-right corner, 10 pt in, and it follows the page when the sidebar hides.
 place=$(grep -o 'popup-place Some(([0-9]*, \[[0-9.]*, [0-9.]*, [0-9.]*, [0-9.]*\])) page Some(\[[0-9., ]*\])' "$log")

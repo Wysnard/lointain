@@ -453,3 +453,13 @@ pub fn user_event_now() -> (bool, String) {
     let key = app.keyWindow().map(|w| format!("#{} {:?}", w.windowNumber(), w.title().to_string())).unwrap_or_else(|| "none".into());
     (user, key)
 }
+
+/// Hides Chrome's download bubble wherever it hangs (a child window titled "… Download …").
+pub fn hide_download_bubbles() -> bool {
+    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let mut hid = false;
+    for w in NSApp(mtm).windows().iter() {
+        hid |= hide_children_titled(&w, "Download");
+    }
+    hid
+}

@@ -1099,17 +1099,12 @@ wrap_download_handler! {
 }
 
 extern "C" fn hide_download_bubbles(_: *mut c_void) {
+    // Chrome hangs the bubble on whichever of its windows is active: a tab's, or the extension
+    // popup panel's. Every window of the app is checked.
     #[cfg(target_os = "macos")]
-    TABS.with(|t| {
-        for tab in t.borrow().values() {
-            if let Some(ns) = &tab.ns
-                && mac::hide_children_titled(ns, "Download")
-                && debug()
-            {
-                eprintln!("[download] hid Chromium's bubble");
-            }
-        }
-    });
+    if mac::hide_download_bubbles() && debug() {
+        eprintln!("[download] hid Chromium's bubble");
+    }
 }
 
 fn debug() -> bool {

@@ -45,7 +45,8 @@ bar = { width = 1.0, color = "#FFFFFF1A" }
 notice = { width = 1.0, color = "" }
 active_tab = { width = 0.0, color = "" }
 
-# Drop shadows: y is how far down it falls, blur how soft it is (0 = no shadow).
+# Drop shadows: y is how far down it falls, blur how soft it is (0 = a hard edge, as Ink uses).
+# A clear colour, or y and blur both 0, draws none.
 [shadows]
 page = { y = 2.0, blur = 14.0, color = "#00000059" }
 bar = { y = 24.0, blur = 60.0, color = "#0000008C" }

@@ -5,6 +5,7 @@
 #   command = ["cmd+t", "cmd+k"]     several
 #   command = ""                     no key: the page gets it instead (⌘S for a web app's Save)
 #
+# Quotes around the command are optional: tab.close = "cmd+w" works too.
 # Modifiers: cmd, ctrl, alt (or opt), shift. Keys: a to z, 0 to 9, [ ] = - , . / ; ' ` \,
 # up down left right, tab, enter, esc, space, backspace, delete, home end pageup pagedown, f1 to f20.
 # A chord needs cmd, ctrl or alt, so plain typing is never taken (F keys can stand alone).

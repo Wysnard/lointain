@@ -371,7 +371,22 @@ impl Keymap {
     /// Lays keys.toml over the defaults. `actions` are the other ids a key may name (the command
     /// bar's actions). Any mistake fails the whole file, so the caller keeps the last good map.
     pub fn parse(src: &str, actions: &[&str]) -> Result<Keymap, String> {
-        let table: toml::Table = src.parse().map_err(|e: toml::de::Error| format!("keys.toml: {}", e.message()))?;
+        let parsed: toml::Table = src.parse().map_err(|e: toml::de::Error| format!("keys.toml: {}", e.message()))?;
+        // `tab.close = "cmd+w"` without quotes is a TOML table ({tab = {close = …}}): read it
+        // as the dotted id it was meant to be, so quotes are optional.
+        let mut table = toml::Table::new();
+        fn flatten(prefix: &str, t: &toml::Table, out: &mut toml::Table) {
+            for (k, v) in t {
+                let id = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
+                match v {
+                    toml::Value::Table(inner) => flatten(&id, inner, out),
+                    other => {
+                        out.insert(id, other.clone());
+                    }
+                }
+            }
+        }
+        flatten("", &parsed, &mut table);
         let mut map = Keymap::default();
         for (id, v) in &table {
             if !known(id, actions) {
