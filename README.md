@@ -134,7 +134,7 @@ scripts/bundle.sh && scripts/check-live.sh
 - **No DRM.** Netflix, Disney+ and other Widevine sites won't play. CEF ships without Widevine.
 - **H.264 and AAC video may not play.** Stock CEF builds leave out proprietary codecs, so some sites fall back or fail.
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
-- **Ad-hoc signed.** Every rebuild changes the signature, so macOS may ask for the keychain password the first time ("Chromium Safe Storage"). Dev scripts use a mock keychain to avoid that prompt. Use `LOINTAIN_MOCK_KEYCHAIN=1` for the same in your own runs.
+- **Ad-hoc signed, so cookies use a fixed key.** Every rebuild changes the signature, so macOS would ask for the keychain password again ("Chromium Safe Storage"), and no page loads until it's answered. `scripts/run.sh` therefore uses Chromium's mock keychain: cookies on disk are encrypted with a fixed key, not one kept in your login keychain. Run with `LOINTAIN_MOCK_KEYCHAIN=0` to use the real keychain instead.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
 - **Shortcuts are fixed.** There is no `keys.toml` yet; the keys above are the only ones.
 - **No extension toolbar.** Content scripts and background pages run. Each extension's popup (or options page) opens as a tab from the bar: type its name, *Open Bitwarden*. Only the bundled test extension has been tried; a real ad blocker and password manager have not.

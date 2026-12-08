@@ -134,6 +134,8 @@ pub fn view(s: &State, l: &Look) -> El {
         .border(1.0, if none { l.accent.alpha(0.7) } else if l.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.08) })
         .shadow(10.0, 30.0, Color::BLACK.alpha(if l.dark { 0.45 } else { 0.16 }))
         .on_press(|_s: &mut State| {})
+        // A modal, so its `autofocus` field takes the keys as soon as it opens.
+        .modal_tx(true, |s: &mut State, tx| close(s, tx))
         .child(icon(&icons::SEARCH, 16.0).color(l.muted))
         .child(field)
         .child(text(count).font(TextStyle::new(12.0, 550.0)).color(if none { l.accent } else { l.muted }))

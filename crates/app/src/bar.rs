@@ -76,6 +76,9 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         .shadow(24.0, 60.0, Color::BLACK.alpha(if l.dark { 0.55 } else { 0.22 }))
         .clip_rounded(s.theme.radius.bar)
         .on_press(|_s: &mut State| {})
+        // A modal, so its `autofocus` field takes the keys as the bar opens: type right away.
+        // Clicking outside or Escape closes it.
+        .modal_tx(true, |s: &mut State, tx| s.close_bar(tx))
         // The theme's tint on its own layer over the system blur, so the bar takes the theme's
         // colour instead of the material's neutral grey.
         .child(col().w_full().fill(glass).child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot));
@@ -230,4 +233,27 @@ pub fn settle_focus(s: &mut State, tx: &mut Tx) -> bool {
         s.close_bar(tx);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Env, Runtime};
+
+    /// What has the keys once the bar is open: the field, so typing needs no click first.
+    fn focused_after_open(mode: BarMode) -> Option<String> {
+        let mut rt = Runtime::new(State::demo(), view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.update(move |s, tx| s.open_bar(mode, tx));
+        rt.frame(1.0);
+        rt.elements().into_iter().find(|e| e.focused).map(|e| e.path)
+    }
+
+    #[test]
+    fn the_bar_takes_the_keys_as_it_opens() {
+        for mode in [BarMode::NewTab, BarMode::Edit, BarMode::Find] {
+            let f = focused_after_open(mode);
+            assert!(f.as_deref().is_some_and(|p| p.contains(INPUT)), "{mode:?}: focus on {f:?}");
+        }
+    }
 }
