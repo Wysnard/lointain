@@ -10,6 +10,7 @@
 #   7. tabs come back after quit and relaunch
 #   8. a broken theme file keeps the last good theme
 #   9. the page window lands exactly on the card, with the sidebar shown and collapsed
+#  10. find in page counts matches, steps to the next, reports none, and clears on close
 # Usage: scripts/bundle.sh && scripts/check-live.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -20,7 +21,8 @@ fails=0
 ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; fails=$((fails + 1)); }
 expect() { if grep -qF -- "$2" "$log"; then ok "$1"; else bad "$1 (no \"$2\" in log)"; fi; }
-quit() { osascript -e 'tell application "Lointain" to quit' >/dev/null 2>&1; sleep 3; pkill -f "Lointain.app/Contents/MacOS/lointain" 2>/dev/null; sleep 1; }
+runs=0
+quit() { runs=$((runs + 1)); cp "$log" "target/check-run-$runs.log" 2>/dev/null; osascript -e 'tell application "Lointain" to quit' >/dev/null 2>&1; sleep 3; pkill -f "Lointain.app/Contents/MacOS/lointain" 2>/dev/null; sleep 1; }
 launch() { # seconds poke [url]
   LOINTAIN_HOME="$home" LOINTAIN_POKE="$2" scripts/live.sh "${3:-}" >/dev/null
   sleep "$1"
@@ -48,6 +50,15 @@ expect "page on the card, sidebar shown" 'page-rect Some([253.0, 9.0, 1058.0, 84
 expect "page on the card, sidebar collapsed" 'page-rect Some([9.0, 39.0, 1302.0, 812.0])'
 quit
 
+echo "run 1c: find in page"
+LOINTAIN_EXTENSIONS="" launch 14 "4:keep-bar,7:find,7.3:type=browser,8.5:dump,9:find-next,9.8:dump,10:type=zqxjv,11:dump,11.5:esc,12.5:dump" "$wiki"
+if grep -q 'searched="browser" found=Some(Found { count: [1-9]' "$log"; then ok "finds matches on the page"; else bad "no matches for 'browser'"; fi
+expect "next match" 'count: '"$(grep -o 'searched="browser" found=Some(Found { count: [0-9]*' "$log" | head -1 | grep -o '[0-9]*$')"', active: 1'
+expect "no matches reported" 'searched="zqxjv" found=Some(Found { count: 0'
+last=$(grep 'find mode=' "$log" | tail -1)
+case "$last" in *'searched="zqxjv" found=None'*) ok "closing clears the highlights";; *) bad "after close: $last";; esac
+quit
+
 echo "run 2: control, no extension"
 rm -rf "$home"
 LOINTAIN_EXTENSIONS="" launch 12 "9:probe,10:dump" "$wiki"
@@ -57,17 +68,21 @@ quit
 
 echo "run 3: new tab from the bar, then quit"
 rm -rf "$home"
-launch 10 "5:bar,5.3:type=news.ycombinator.com,5.6:enter,8:dump" "$wiki"
+launch 12 "5:bar,5.3:type=news.ycombinator.com,5.6:enter,8:dump,8.5:bar,8.8:type=theme moss,9.2:dump,9.5:enter,10.5:dump" "$wiki"
 expect "typed domain opens a new tab" 'tabs=2 active='
+expect "themes are listed by name" 'Command — Theme: Moss'
+expect "picking a theme applies it" 'theme="Moss" config.theme="moss"'
+if grep -q '^theme = "moss"' "$home/config.toml"; then ok "the choice is saved in config.toml"; else bad "config.toml theme line: $(grep '^theme' "$home/config.toml")"; fi
 quit
 
 echo "run 4: relaunch restores the tabs"
 launch 10 "8:dump"
 expect "both tabs restored" 'tabs=2 active='
 expect "restored tab listed" 'Tab — Hacker News'
+expect "the theme is still Moss after a restart" 'theme="Moss" config.theme="moss"'
 
 echo "run 4b: a broken theme keeps the last good one"
-sed -i '' 's/^theme = "dusk"/theme = "my-theme"/' "$home/config.toml"; sleep 2
+sed -i '' 's/^theme = "[a-z-]*"/theme = "my-theme"/' "$home/config.toml"; sleep 2
 sed -i '' 's/^accent = "#7FD1B9"/accent = "pinkish"/' "$home/themes/my-theme.toml"; sleep 2
 last=$(grep 'files reloaded' "$log" | tail -1)
 case "$last" in *'"My theme" accent #7FD1B9'*) ok "theme kept after a typo";; *) bad "theme after typo: $last";; esac

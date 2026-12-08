@@ -21,6 +21,8 @@ pub enum BarMode {
     NewTab,
     /// Cmd+L: what you pick replaces the current tab's page.
     Edit,
+    /// Cmd+F: find in page (see `find.rs`).
+    Find,
 }
 
 pub struct Bar {
@@ -49,6 +51,7 @@ pub struct State {
     pub created: HashSet<TabId>,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
+    pub find: crate::find::Find,
     /// The origin each tab's favicon was last fetched for.
     pub favicon_origin: HashMap<TabId, String>,
     pub slot: Option<[f32; 4]>,
@@ -130,6 +133,7 @@ impl State {
             created: HashSet::new(),
             nav: HashMap::new(),
             favicons: HashMap::new(),
+            find: Default::default(),
             favicon_origin: HashMap::new(),
             slot: None,
             shown: None,
@@ -157,10 +161,12 @@ impl State {
     // ---- command bar ------------------------------------------------------------------------
 
     pub fn results(&self) -> Vec<Item> {
+        let mut mods = self.mod_commands.clone();
+        mods.extend(crate::themes::commands(self));
         let src = Sources {
             browser: &self.b,
             history: &self.history,
-            mods: &self.mod_commands,
+            mods: &mods,
             search_template: &self.config.search.url,
             search_name: &self.config.search.name,
         };
@@ -178,7 +184,7 @@ impl State {
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
-            BarMode::NewTab => String::new(),
+            BarMode::NewTab | BarMode::Find => String::new(),
         };
         let mut q = TextEdit::new(&start);
         q.set_selection(0, start.len());
@@ -219,7 +225,11 @@ impl State {
                 }
             }
             Target::Action(a) => self.run(a, tx),
-            Target::Mod(id) => self.run_mod(&id, tx),
+            Target::Mod(id) => {
+                if !crate::themes::run(self, &id) {
+                    self.run_mod(&id, tx)
+                }
+            }
             Target::Space(id) => {
                 let _ = self.b.switch_space(id);
                 self.dirty = true;
@@ -430,15 +440,7 @@ impl State {
         let cycle = if self.config.theme_cycle.is_empty() { self.theme_names.clone() } else { self.config.theme_cycle.clone() };
         let cur = cycle.iter().position(|n| n.eq_ignore_ascii_case(&self.config.theme) || n.eq_ignore_ascii_case(&self.theme.name)).unwrap_or(0);
         let next = cycle[(cur + 1) % cycle.len()].clone();
-        match files::load_theme(&self.dir, &next) {
-            Ok(t) => {
-                self.theme = t;
-                self.config.theme = next;
-                self.apply_theme();
-                self.notify(format!("Theme: {}", self.theme.name));
-            }
-            Err(e) => self.notify(e),
-        }
+        crate::themes::set(self, &next);
     }
 
     pub fn apply_theme(&mut self) {
@@ -544,6 +546,7 @@ impl State {
                 }
             }
             E::Shortcut(s) => self.shortcut(s, tx),
+            E::Found { tab, count, active, .. } => crate::find::on_found(self, tab, count, active),
             E::PageFocused(k) => {
                 if self.bar.open && engine::page_is_key(k) {
                     self.close_bar(tx);
@@ -575,7 +578,7 @@ impl State {
             K::NextSpace => self.cycle_space(1),
             K::PrevSpace => self.cycle_space(-1),
             K::Number(n) => self.nth_tab(n),
-            K::Find => {}
+            K::Find => crate::find::open(self, tx),
             K::ReopenTab => self.reopen(),
             K::CopyUrl => self.run(Action::CopyUrl, tx),
         }

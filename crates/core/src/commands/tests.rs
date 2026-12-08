@@ -97,6 +97,16 @@ fn scattered_letters_do_not_match_commands() {
     assert!(!r.iter().any(|i| i.target == Target::Action(Action::CopyUrl)), "{r:#?}");
 }
 
+#[test]
+fn punctuation_does_not_break_a_prefix() {
+    let b = browser();
+    let mods = [ModCommand { id: "theme:moss".into(), title: "Theme: Moss".into(), keywords: "theme".into() }];
+    let r = rank("theme moss", &Sources { mods: &mods, ..src(&b, &[]) });
+    assert_eq!(r[0].target, Target::Mod("theme:moss".into()), "{r:#?}");
+    assert_eq!(r[0].subtitle, "Theme");
+    assert_eq!(r[1].kind, Kind::Search, "search right after the strong match");
+}
+
 proptest! {
     /// A prefix match (of the text or of one of its words) always ranks above a match that is
     /// only a scattered subsequence.

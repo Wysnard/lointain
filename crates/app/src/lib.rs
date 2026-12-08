@@ -2,12 +2,14 @@
 
 pub mod bar;
 pub mod files;
+pub mod find;
 pub mod icons;
 pub mod look;
 pub mod mods;
 pub mod overlay;
 pub mod poke;
 pub mod state;
+pub mod themes;
 pub mod view;
 
 use std::cell::RefCell;
@@ -66,6 +68,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("ember", |s| {
         s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ember").unwrap()).unwrap();
     }),
+    ("find", |s| {
+        s.bar.open = true;
+        s.bar.mode = state::BarMode::Find;
+        s.bar.query = rune::TextEdit::new("browser");
+        s.find.searched = "browser".into();
+        s.find.found = Some(find::Found { count: 12, active: 3 });
+        s.bar_inline = true;
+    }),
     ("sidebar-sliding", |s| {
         s.sidebar = false;
         s.sidebar_shown = 0.45;
@@ -105,6 +115,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.shown = None;
     }
     changed |= poke::poll(s, tx);
+    changed |= find::poll(s);
     // After everything that can toggle the sidebar this poll, so a toggle starts moving now.
     if s.step_sidebar(clock) {
         changed = true;
@@ -164,6 +175,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         K::ReopenTab
     } else if ev.is_command('t') || ev.is_command('k') {
         K::CommandBar
+    } else if ev.is_command('f') {
+        K::Find
     } else if ev.is_command('l') {
         K::EditUrl
     } else if ev.is_command('w') {

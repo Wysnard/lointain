@@ -17,6 +17,9 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
     if !s.bar.open {
         return root;
     }
+    if s.bar.mode == BarMode::Find {
+        return root.child(crate::find::view(s, &l));
+    }
     let items = s.results();
     let sel = s.bar.sel.min(items.len().saturating_sub(1));
 
@@ -39,6 +42,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
     let mode = match s.bar.mode {
         BarMode::NewTab => "New tab",
         BarMode::Edit => "This tab",
+        BarMode::Find => "Find",
     };
     let head = row()
         .w_full()
@@ -102,6 +106,11 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         .items_center()
         .pt(s.slot.map(|r| r[1] + (r[3] * 0.16).clamp(40.0, 150.0)).unwrap_or(120.0))
         .child(panel)
+}
+
+/// A small key cap ("esc", "⌘T").
+pub fn key_cap(l: &crate::look::Look, keys: &str) -> El {
+    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(TextStyle::new(11.0, 600.0)).color(l.muted))
 }
 
 fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {

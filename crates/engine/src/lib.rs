@@ -34,6 +34,8 @@ pub enum Event {
     OpenTab { from: TabKey, url: String, foreground: bool },
     /// A browser shortcut pressed while the page had focus.
     Shortcut(Shortcut),
+    /// Find-in-page progress: `active` of `count` matches; `last` when the count is final.
+    Found { tab: TabKey, count: u32, active: u32, last: bool },
     /// The page window was clicked and took focus.
     PageFocused(TabKey),
     Closed(TabKey),
@@ -578,6 +580,9 @@ wrap_client! {
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
             Some(LointainKeys::new(self.key))
         }
+        fn find_handler(&self) -> Option<FindHandler> {
+            Some(LointainFind::new(self.key))
+        }
         fn focus_handler(&self) -> Option<FocusHandler> {
             Some(LointainFocus::new(self.key))
         }
@@ -656,6 +661,25 @@ wrap_load_handler! {
     }
 }
 
+wrap_find_handler! {
+    struct LointainFind {
+        key: TabKey,
+    }
+    impl FindHandler {
+        fn on_find_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            _identifier: i32,
+            count: i32,
+            _selection_rect: Option<&Rect>,
+            active_match_ordinal: i32,
+            final_update: i32,
+        ) {
+            emit(Event::Found { tab: self.key, count: count.max(0) as u32, active: active_match_ordinal.max(0) as u32, last: final_update != 0 });
+        }
+    }
+}
+
 wrap_focus_handler! {
     struct LointainFocus {
         key: TabKey,
@@ -682,6 +706,7 @@ pub fn shortcut_for(code: i32, mods: u32) -> Option<Shortcut> {
     Some(match () {
         _ if cmd && !shift && key('T') => Shortcut::CommandBar,
         _ if cmd && !shift && key('K') => Shortcut::CommandBar,
+        _ if cmd && !shift && key('F') => Shortcut::Find,
         _ if cmd && shift && key('T') => Shortcut::ReopenTab,
         _ if cmd && !shift && key('L') => Shortcut::EditUrl,
         _ if cmd && !shift && key('W') => Shortcut::CloseTab,
@@ -856,4 +881,26 @@ pub fn page_rect(key: TabKey) -> Option<[f64; 4]> {
     });
     #[cfg(not(target_os = "macos"))]
     None
+}
+
+/// Finds `text` in `key`'s page (`next` continues the current search, else starts a new one).
+pub fn find(key: TabKey, text: &str, forward: bool, next: bool) {
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            if text.is_empty() {
+                h.stop_finding(1);
+            } else {
+                h.find(Some(&CefString::from(text)), forward as i32, 0, next as i32);
+            }
+        }
+    });
+}
+
+/// Ends find-in-page and clears its highlights.
+pub fn stop_finding(key: TabKey) {
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            h.stop_finding(1);
+        }
+    });
 }

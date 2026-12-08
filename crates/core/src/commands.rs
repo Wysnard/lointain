@@ -171,6 +171,13 @@ pub fn score(query: &str, text: &str) -> Option<(i64, Vec<usize>)> {
         let hits = (0..ql.chars().count()).collect();
         return Some((PREFIX + 100 - t.len().min(100) as i64, hits));
     }
+    // The same, ignoring punctuation: "theme moss" is a prefix of "Theme: Moss".
+    let (nt, map) = loose(&t);
+    let nq = loose(&ql.chars().collect::<Vec<_>>()).0;
+    if !nq.is_empty() && nt.len() >= nq.len() && nt[..nq.len()] == nq[..] {
+        let hits = map[..nq.len()].iter().zip(&nq).filter(|(_, c)| **c != ' ').map(|(i, _)| *i).collect();
+        return Some((PREFIX + 100 - t.len().min(100) as i64 - 1, hits));
+    }
     // Prefix of a word.
     let mut start = 0usize;
     for (ci, c) in t.iter().enumerate() {
@@ -287,7 +294,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     for m in src.mods {
         let words = format!("{} {}", m.title, m.keywords);
         if let Some((s, hits)) = command_score(q, &m.title, &words) {
-            out.push(Item { kind: Kind::Command, title: m.title.clone(), subtitle: "Mod".into(), target: Target::Mod(m.id.clone()), score: s, hits });
+            let subtitle = if m.id.starts_with("theme:") { "Theme" } else { "Mod" };
+            out.push(Item { kind: Kind::Command, title: m.title.clone(), subtitle: subtitle.into(), target: Target::Mod(m.id.clone()), score: s, hits });
         }
     }
     for s in &b.spaces {
@@ -322,6 +330,26 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     }
     out.truncate(9);
     out
+}
+
+/// `t` with punctuation dropped and spaces collapsed, plus where each kept char came from.
+fn loose(t: &[char]) -> (Vec<char>, Vec<usize>) {
+    let mut out = Vec::with_capacity(t.len());
+    let mut map = Vec::with_capacity(t.len());
+    for (i, c) in t.iter().enumerate() {
+        if c.is_alphanumeric() {
+            out.push(*c);
+            map.push(i);
+        } else if c.is_whitespace() && out.last().is_some_and(|l: &char| *l != ' ') {
+            out.push(' ');
+            map.push(i);
+        }
+    }
+    while out.last() == Some(&' ') {
+        out.pop();
+        map.pop();
+    }
+    (out, map)
 }
 
 /// A command matches on its title, or on a keyword that starts with the query. Scattered

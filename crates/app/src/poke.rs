@@ -88,6 +88,12 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 );
             }
         }
+        "find" => crate::find::open(s, tx),
+        "find-next" => {
+            if let Some(t) = s.b.current().active {
+                engine::find(t.0, &s.find.searched, true, true);
+            }
+        }
         "go" => s.navigate_active(arg),
         "back" => s.run(lointain_core::commands::Action::Back, tx),
         // Runs page JS that copies some text into the title; `dump` prints it.
@@ -129,6 +135,8 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 eprintln!("[poke]   {}{} {:?} — {}", if i == s.bar.sel { ">" } else { " " }, i, it.kind, it.title);
             }
             eprintln!("[poke] tabs={} active={:?} first_frame_ms={:?}", s.b.tabs.len(), s.b.current().active, s.bar.first_frame_ms);
+            eprintln!("[poke] theme={:?} config.theme={:?}", s.theme.name, s.config.theme);
+            eprintln!("[poke] find mode={} searched={:?} found={:?}", s.bar.mode == crate::state::BarMode::Find, s.find.searched, s.find.found);
             if let Some(t) = s.b.active_tab() {
                 eprintln!("[poke] active title={:?} url={}", t.title, t.url);
             }
