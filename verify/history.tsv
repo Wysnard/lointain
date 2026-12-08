@@ -171,3 +171,4 @@ ts	id	event	commit	hash	note	result
 2026-12-08T19:39:17Z	window-fit	run	3b0ae13	887c9a66aab023cd	exit 0, 0.1 s	holds
 2026-12-08T19:39:17Z	theme-tokens	run	3b0ae13	2bacbd897e529321	exit 0, 0.1 s	holds
 2026-12-08T19:39:17Z	downloads-text	run	3b0ae13	337702b7c3048bb5	exit 0, 0.2 s	holds
+2026-12-08T19:47:22Z	waived-crates-app-src-bar-rs	waive	a6c887b		command bar layout: key hints, row widths and the bar's shell; no logic beyond keys.rs (row keys-defaults); checked by scenes bar and bar-keys and check-live runs 1 and 1d	waived

@@ -26,3 +26,4 @@ waived-crates-engine-src-bin-helper-rs	waived	CEF and AppKit calls: only the rea
 waived-defaults-extensions-lointain-hello-mark-js	waived	test fixtures for check-live	defaults/extensions/lointain-hello/mark.js	73fe4b0911e5e9d2				waived	2026-12-08T18:27:43Z	90f8059	
 waived-defaults-extensions-lointain-hello-popup-js	waived	test fixtures for check-live	defaults/extensions/lointain-hello/popup.js	7643a700250deec9				waived	2026-12-08T18:27:43Z	90f8059	
 waived-scripts-download-server-py	waived	test fixtures for check-live	scripts/download-server.py	18b6fa3be2924957				waived	2026-12-08T18:27:43Z	90f8059	
+waived-crates-app-src-bar-rs	waived	command bar layout: key hints, row widths and the bar's shell; no logic beyond keys.rs (row keys-defaults); checked by scenes bar and bar-keys and check-live runs 1 and 1d	crates/app/src/bar.rs	033490845e07ab5b				waived	2026-12-08T19:47:22Z	a6c887b	
