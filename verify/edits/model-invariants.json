@@ -1,0 +1,38 @@
+[
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        s.tabs.retain(|t| *t != id);\n        s.pinned.push(id);",
+  "replace": "        s.pinned.push(id);",
+  "why": "pin leaves the tab in both lists"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        for t in &closed {\n            self.tabs.remove(t);\n        }",
+  "replace": "        let _ = &closed;",
+  "why": "close_space leaks its tabs in the map"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        if self.spaces.len() == 1 {",
+  "replace": "        if self.spaces.len() == 0 {",
+  "why": "the last space can be closed"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        if to >= list.len() {",
+  "replace": "        if to > list.len() {",
+  "why": "move accepts an index one past the end"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        self.space_mut(space).expect(\"invariant\").active = Some(id);\n        self.active_space = space;",
+  "replace": "        self.space_mut(space).expect(\"invariant\").active = Some(id);",
+  "why": "select does not switch to the tab's space"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        self.tabs.remove(&id);\n        if was_active",
+  "replace": "        if was_active",
+  "why": "close_tab keeps the tab in the map"
+ }
+]

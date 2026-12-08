@@ -1,0 +1,21 @@
+$ cargo test -q -p lointain-core model::tests::invariants_hold_and_refusals_are_noops
+mutate model-invariants
+files crates/core/src/model.rs
+planted 6 edits from the list you wrote.
+killed    6. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     6 of 6 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/model.rs:205  edit: pin leaves the tab in both lists. exit 101
+  killed    crates/core/src/model.rs:252  edit: close_space leaks its tabs in the map. exit 101
+  killed    crates/core/src/model.rs:245  edit: the last space can be closed. exit 101
+  killed    crates/core/src/model.rs:190  edit: move accepts an index one past the end. exit 101
+  killed    crates/core/src/model.rs:180  edit: select does not switch to the tab's space. exit 101
+  killed    crates/core/src/model.rs:165  edit: close_tab keeps the tab in the map. exit 101

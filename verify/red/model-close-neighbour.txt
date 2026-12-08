@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core -- --exact model::tests::closing_active_selects_next_then_previous model::tests::new_tab_opens_after_active_and_selects_it
+# defect: crates/core/src/model.rs:161 edit: previous before next
+# exit: 101
+# digest: 8513e4a91a6eb44f
+FAIL  model-close-neighbour. a planted defect made the check fail at crates/core/src/model.rs:161: edit: previous before next (exit 101)
+running 2 tests
+. 1/2
+model::tests::closing_active_selects_next_then_previous --- FAILED
+
+failures:
+
+---- model::tests::closing_active_selects_next_then_previous stdout ----
+
+thread 'model::tests::closing_active_selects_next_then_previous' (14333633) panicked at crates/core/src/model/tests.rs:27:5:
+assertion `left == right` failed
+  left: Some(TabId(2))
+ right: Some(TabId(4))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    model::tests::closing_active_selects_next_then_previous
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

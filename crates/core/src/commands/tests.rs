@@ -79,7 +79,9 @@ fn a_strong_tab_match_still_offers_search() {
     let r = rank("arc", &src(&b, &[]));
     assert_eq!(r[0].target, Target::Tab(id), "{r:#?}");
     let at = r.iter().position(|i| i.kind == Kind::Search).expect("a search row");
-    assert!(at <= 3, "search at {at}: {r:#?}");
+    // Right after the strong (prefix) matches, before anything weaker.
+    let strong = r.iter().take_while(|i| i.score >= WORD).count();
+    assert_eq!(at, strong, "search at {at}: {r:#?}");
 }
 
 #[test]
@@ -90,6 +92,9 @@ fn scattered_letters_do_not_match_commands() {
     for a in [Action::ToggleSidebar, Action::CopyUrl, Action::NextSpace, Action::PrevSpace] {
         assert!(!r.iter().any(|i| i.target == Target::Action(a)), "{a:?} in {r:#?}");
     }
+    // Letters strewn across a title: c…y…l in "Copy page URL".
+    let r = rank("cyl", &src(&b, &[]));
+    assert!(!r.iter().any(|i| i.target == Target::Action(Action::CopyUrl)), "{r:#?}");
 }
 
 proptest! {
@@ -99,10 +104,10 @@ proptest! {
     fn prefix_beats_fuzzy(word in "[a-z]{3,8}", pad in "[a-z]{0,6}", other in "[a-z ]{0,10}") {
         let q = &word[..3];
         let prefix_text = format!("{other} {word}{pad}");
-        let fuzzy_text: String = q.chars().flat_map(|c| [c, 'x']).collect::<String>() + &pad;
+        // '0' is never a query letter, so the query is a true scattered subsequence here.
+        let fuzzy_text: String = q.chars().flat_map(|c| [c, '0']).collect::<String>() + &pad;
         let (p, _) = score(q, &prefix_text).unwrap();
         if let Some((f, _)) = score(q, &fuzzy_text) {
-            // fuzzy_text may itself start with q only if q has no gaps; it never does
             prop_assert!(p > f, "prefix {p} <= fuzzy {f} for {q:?} in {prefix_text:?} vs {fuzzy_text:?}");
         }
     }

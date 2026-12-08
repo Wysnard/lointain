@@ -1,0 +1,144 @@
+# Lointain
+
+A Chromium browser for macOS with an Arc-style sidebar. Rune draws the whole window (sidebar, spaces, command bar). Real Chromium renders the pages, through CEF in Chrome style, so Chrome extensions work.
+
+Press **⌘T** anywhere and a command bar springs in over the page. Type three letters, and the tab, site, search or command you want is on top. Press Enter.
+
+## Run it
+
+```sh
+scripts/run.sh            # build, bundle into dist/Lointain.app, launch
+scripts/run.sh --release  # the same, optimized
+```
+
+The first build downloads the CEF binary distribution (about 300 MB) into `cef-cache/`. It needs macOS on Apple silicon and the Rust toolchain pinned in `rust-toolchain.toml`.
+
+Other scripts:
+
+| Script | What it does |
+|---|---|
+| `scripts/bundle.sh [--release]` | Builds and signs `dist/Lointain.app` (ad hoc) without launching it |
+| `scripts/live.sh [url]` | Launches the bundle, muted, against a scratch config in `target/live-home`. Your real config is never touched |
+| `scripts/check-live.sh` | Runs the real app through the main flow and checks each step from its log (see Checks) |
+| `scripts/snapshots.sh [dir]` | Renders every UI scene headlessly to PNG (no Chromium) |
+| `scripts/shot.sh out.png` | Screenshots only Lointain's own windows, page included |
+
+## Keys
+
+| Key | Does |
+|---|---|
+| ⌘T or ⌘K | Command bar: tabs, history, commands, mods, a URL or a search |
+| ⌘L | Edit the current address in the bar |
+| ⌘↵ in the bar | Open the choice in a new tab |
+| ⌘W / ⇧⌘T | Close tab / reopen the last closed one |
+| ⌘1…⌘9 | Go to tab n |
+| ⌃Tab / ⌃⇧Tab | Next / previous tab |
+| ⌥⌘→ / ⌥⌘← | Next / previous space |
+| ⌘S | Show or hide the sidebar |
+| ⌘R, ⌘[, ⌘] | Reload, back, forward |
+| ⇧⌘C | Copy the page URL |
+
+## Make it yours
+
+Everything lives in `~/Library/Application Support/Lointain/`. Save a file and the browser picks it up at once, with no restart. If a file has a mistake, Lointain keeps the last good version and tells you what's wrong in the sidebar.
+
+```
+config.toml          settings (every key optional, commented)
+themes/my-theme.toml a theme of your own, starting from `extends = "dusk"`
+mods/*.luau          commands for the command bar
+README.md            this reference
+Profile/             Chromium's profile: cookies, extensions, cache
+```
+
+### config.toml
+
+| Key | Default | Meaning |
+|---|---|---|
+| `theme` | `"dusk"` | A bundled theme (`dusk`, `paper`, `moss`, `ember`) or a file name in `themes/` |
+| `theme_cycle` | all four | What *Switch theme* steps through |
+| `home` | `""` | What a new tab opens; empty means the command bar only |
+| `extensions` | `[]` | Unpacked extension folders to load (`~` and relative paths work). These apply at the next launch |
+| `spaces` | `["Personal", "Work"]` | The spaces made on first run |
+| `restore_session` | `true` | Bring back tabs and spaces at start |
+| `[search] name, url` | DuckDuckGo | Search engine; `{}` is replaced by the words |
+| `[sidebar] side, visible` | `left`, `true` | |
+| `[mods] enabled` | `true` | Load `mods/*.luau` |
+
+### Themes
+
+A theme is a TOML file of design tokens. `extends = "<theme>"` starts from another theme, and you only write the keys you change.
+
+| Table | Keys |
+|---|---|
+| top level | `name`, `appearance` (`dark` or `light`), `spaces` (the colour for each space, in order) |
+| `[colors]` | `frame` (window background), `tint` (0–1: how much of the space colour the frame takes on), `surface`, `ink` (text), `muted`, `line`, `accent`, `page` (behind a loading page), `scrim` (behind the bar). Hex: `#RGB`, `#RRGGBB` or `#RRGGBBAA` |
+| `[radius]` | `page`, `control`, `bar` (points) |
+| `[layout]` | `sidebar_width`, `gutter`, `row_height`, `bar_width` |
+| `[motion]` | `bar`, `sidebar`, `hover` (seconds) |
+| `[effects]` | `bar_blur` (system blur behind the bar), `sidebar_vibrancy`, `grain` |
+| `[font]` | `family` (empty means the system font), `size` |
+
+### Mods (Luau)
+
+Each `.luau` file in `mods/` runs in its own sandbox. It has no file, OS or network access, a 16 MB memory limit, and a 250 ms time limit per call. Commands registered there show up in the command bar, marked *Mod*.
+
+```lua
+lointain.command({ id = "random", title = "Random Wikipedia article", keywords = "wiki" }, function()
+  lointain.open("https://en.wikipedia.org/wiki/Special:Random")
+end)
+```
+
+| Function | Does |
+|---|---|
+| `lointain.command({id, title, keywords?}, fn)` | Adds a command to the bar |
+| `lointain.open(url)` | Opens a new tab |
+| `lointain.search(words)` | Searches with the configured engine |
+| `lointain.run(action)` | Runs a built-in command: `tab.close`, `tab.pin`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `space.new`, `space.next`, `space.prev`, `sidebar.toggle`, `theme.next`, `theme.reload`, `config.open`, `extensions.load`, `extensions.manage` |
+| `lointain.notify(text)` | Shows a note in the sidebar |
+| `lointain.tabs()` | The tabs of the current space: `{title, url, active}` |
+| `lointain.space()` | The current space's name |
+| `lointain.version` | `"0.1"` |
+
+`mods/examples.luau` holds four working examples.
+
+### Extensions
+
+Unpacked extensions load from `extensions` in config.toml, or for one run from `LOINTAIN_EXTENSIONS=/path/a:/path/b`. `chrome://extensions` also works in a tab. `defaults/extensions/lointain-hello` is a tiny test extension: it puts a "✓ extension running" pill on every page.
+
+## Checks
+
+```sh
+cargo test                              # core model, ranking, config, themes, session, mods
+scripts/bundle.sh && scripts/check-live.sh
+```
+
+`check-live.sh` launches the real bundled app, muted, with a scratch profile. It drives the app with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does, because macOS won't let scripts send keystrokes. Each step is checked from the log. The checks:
+
+- a page loads
+- the bar opens in under 100 ms, finds the tab and keeps a search row
+- the test extension's content script runs, and its marker is absent with no extension (the control)
+- navigate, then back
+- a typed domain opens a new tab
+- tabs come back after quit and relaunch
+- a theme typo keeps the last good theme
+
+`verify/ledger.tsv` records the model and ranking properties. Each one has been shown to catch a planted defect.
+
+## What does not work (honest limits)
+
+- **macOS only.** Windows and Linux would need their own window glue in `crates/engine` (`mac.rs`).
+- **No DRM.** Netflix, Disney+ and other Widevine sites won't play. CEF ships without Widevine.
+- **H.264 and AAC video may not play.** Stock CEF builds leave out proprietary codecs, so some sites fall back or fail.
+- **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
+- **Ad-hoc signed.** Every rebuild changes the signature, so macOS may ask for the keychain password the first time ("Chromium Safe Storage"). Dev scripts use a mock keychain to avoid that prompt. Use `LOINTAIN_MOCK_KEYCHAIN=1` for the same in your own runs.
+- **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
+- No sync, no agent bridge, no mod store yet.
+
+## Layout
+
+```
+crates/core    the browser model, command ranking, themes, config, session (no UI, no Chromium)
+crates/engine  CEF: start-up, the message pump, one Chromium window per tab placed over the page card
+crates/app     the Rune app: sidebar, command bar window, themes, mods, files, session saving
+defaults/      bundled themes, config, example mods, the test extension
+```

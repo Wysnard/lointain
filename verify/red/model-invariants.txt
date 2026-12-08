@@ -1,0 +1,40 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core model::tests::invariants_hold_and_refusals_are_noops
+# defect: crates/core/src/model.rs:205 edit: pin leaves the tab in both lists
+# exit: 101
+# digest: f072b04962db398f
+FAIL  model-invariants. a planted defect made the check fail at crates/core/src/model.rs:205: edit: pin leaves the tab in both lists (exit 101)
+running 1 test
+model::tests::invariants_hold_and_refusals_are_noops --- FAILED
+
+failures:
+
+---- model::tests::invariants_hold_and_refusals_are_noops stdout ----
+proptest: Saving this and future failures in <project>/crates/core/proptest-regressions/model/tests.txt
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file. (You may need to create it.)
+cc 856cedcbd073e07608cf8d5db1e0b68b3b78edfccd8a5e55b598b73c98219ad2
+
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (14302274) panicked at crates/core/src/model/tests.rs:88:1:
+Test failed: invariants broken: ["tab TabId(3) listed twice"] at crates/core/src/model/tests.rs:115.
+minimal failing input: ops = [
+    NewSpace,
+    New(
+        0,
+    ),
+    Pin(
+        2,
+    ),
+]
+	successes: 0
+	local rejects: 0
+	global rejects: 0
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    model::tests::invariants_hold_and_refusals_are_noops
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

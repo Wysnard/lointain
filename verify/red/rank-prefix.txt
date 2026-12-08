@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core commands::tests
+# defect: crates/core/src/commands.rs:172 edit: prefix loses its bonus
+# exit: 101
+# digest: 8025bf891c7b1b74
+FAIL  rank-prefix. a planted defect made the check fail at crates/core/src/commands.rs:172: edit: prefix loses its bonus (exit 101)
+running 10 tests
+..... 5/10
+commands::tests::three_letters_find_the_tab --- FAILED
+....
+failures:
+
+---- commands::tests::three_letters_find_the_tab stdout ----
+
+thread 'commands::tests::three_letters_find_the_tab' (14354708) panicked at crates/core/src/commands/tests.rs:29:5:
+assertion `left == right` failed
+  left: "hack"
+ right: "Hacker News"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    commands::tests::three_letters_find_the_tab
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p lointain-core --lib`
