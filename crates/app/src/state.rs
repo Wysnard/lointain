@@ -15,6 +15,9 @@ use rune::{TextEdit, Tx};
 use crate::files;
 use crate::mods::{self, Mods};
 
+/// The bar's "Keyboard shortcuts" command (opens keys.toml).
+const KEYS_COMMAND: &str = "lointain:keys";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarMode {
     /// Cmd+T: what you pick opens in a new tab (or switches to an open one).
@@ -251,6 +254,7 @@ impl State {
         let mut mods = self.mod_commands.clone();
         mods.extend(crate::themes::commands(self));
         mods.extend(crate::extensions::commands(self));
+        mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
         let src = Sources {
             browser: &self.b,
             history: &self.history,
@@ -259,6 +263,17 @@ impl State {
             search_name: &self.config.search.name,
         };
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // A command's key, as keys.toml has it now, beside its name.
+        for it in &mut items {
+            let id = match &it.target {
+                Target::Action(a) => Some(a.id()),
+                Target::Mod(m) if m == KEYS_COMMAND => Some("keys.open"),
+                _ => None,
+            };
+            if let Some(k) = id.map(|id| self.keymap.hint(id)).filter(|k| !k.is_empty()) {
+                it.subtitle = format!("{}  ·  {k}", it.subtitle);
+            }
+        }
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: the tabs you were just on, then a few things to do.
             for a in [Action::NextTheme, Action::NewSpace, Action::OpenConfig] {
@@ -314,6 +329,7 @@ impl State {
                 }
             }
             Target::Action(a) => self.run(a, tx),
+            Target::Mod(id) if id == KEYS_COMMAND => self.open_keys(),
             Target::Mod(id) => {
                 if !crate::themes::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)

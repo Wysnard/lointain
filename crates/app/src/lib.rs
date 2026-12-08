@@ -105,6 +105,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("wik");
     }),
+    ("bar-keys", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("tab");
+    }),
     ("keys-typo", |s| {
         s.warn("keys.toml: sidebar.toggle: \"cmd+s+\" has no key after its last +");
     }),

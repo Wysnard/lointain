@@ -125,7 +125,7 @@ fn page_card(s: &State, l: &Look) -> El {
         .child(icon(&icons::SEARCH, 17.0).color(l.muted))
         .child(text("Go anywhere").font(l.body()).color(l.muted))
         .child(el().w(40.0))
-        .child(chord(l, "⌘T"));
+        .child(chord(l, &s.keymap.hint("bar.open")));
     let mut recent = row().gap(8.0).flex_wrap().justify_center().max_w(560.0);
     let mut hist = s.history.clone();
     hist.sort_by_key(|h| std::cmp::Reverse(h.last));
@@ -155,7 +155,11 @@ fn page_card(s: &State, l: &Look) -> El {
         .child(recent)
 }
 
+/// A key cap ("⌘T"); nothing when the command has no key (keys.toml unbound it).
 pub fn chord(l: &Look, keys: &str) -> El {
+    if keys.is_empty() {
+        return el();
+    }
     row()
         .h(20.0)
         .px(6.0)
@@ -256,7 +260,7 @@ fn sidebar(s: &State, l: &Look) -> El {
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::PLUS, 16.0).color(l.muted))
         .child(text("New tab").font(l.body()).color(l.muted).grow(1.0))
-        .child(chord(l, "⌘T"));
+        .child(chord(l, &s.keymap.hint("bar.open")));
 
     let mut list = col().w_full().gap(2.0);
     for &id in &sp.tabs {
