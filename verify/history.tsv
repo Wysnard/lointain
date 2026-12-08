@@ -24,3 +24,11 @@ ts	id	event	commit	hash	note	result
 2026-12-08T09:28:12Z	rank-prefix	run	8396aa5	47ebf6e5c401b2e6	exit 0, 0.1 s	holds
 2026-12-08T10:12:26Z	rank-prefix	run	3f4e598	2fed01c60c98ac91	exit 0, 1.7 s	holds
 2026-12-08T10:12:41Z	rank-prefix	sync	3f4e598	2fed01c60c98ac91	Read the commands.rs diff: only the subtitle text for mod rows changed ('Mod' to 'Command'); scoring, prefix matching and search-row placement are untouched, and the check passes	holds
+2026-12-08T10:27:44Z	model-invariants	run	97270ad	52b716f8dec20928	exit 0, 1.8 s	holds
+2026-12-08T10:27:46Z	model-close-neighbour	run	97270ad	52b716f8dec20928	exit 0, 1 s	holds
+2026-12-08T10:27:47Z	model-liveness	run	97270ad	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T10:27:47Z	rank-prefix	run	97270ad	c5da3e28dc975350	exit 0, 0.1 s	holds
+2026-12-08T10:27:47Z	model-invariants	sync	97270ad	52b716f8dec20928	Read the model.rs diff: only nudge_tab was added, which calls the existing move_tab; no existing step changed, and the properties still describe the model. Checks pass.	holds
+2026-12-08T10:27:47Z	model-close-neighbour	sync	97270ad	52b716f8dec20928	Read the model.rs diff: only nudge_tab was added, which calls the existing move_tab; no existing step changed, and the properties still describe the model. Checks pass.	holds
+2026-12-08T10:27:47Z	model-liveness	sync	97270ad	52b716f8dec20928	Read the model.rs diff: only nudge_tab was added, which calls the existing move_tab; no existing step changed, and the properties still describe the model. Checks pass.	holds
+2026-12-08T10:27:47Z	rank-prefix	sync	97270ad	c5da3e28dc975350	Read the commands.rs diff: two actions (Move tab up/down) were added to the command list; prefix scoring and search-row placement are unchanged. Check passes.	holds
