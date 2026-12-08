@@ -84,7 +84,17 @@ fn strip_middle(s: &State, l: &Look, title: String) -> El {
             }
             r
         }
-        None => text(title).font(l.small()).color(l.muted).truncate().max_w(520.0),
+        // The page's own title, and where it really is: a page writes its title, not its host.
+        None => {
+            let host = s.b.active_tab().map(|t| address_of(s, &t.url)).unwrap_or_default();
+            let secure = s.b.active_tab().is_some_and(|t| s.secure.get(&t.id).copied().unwrap_or(false));
+            let mut r = row().gap(6.0).center_y().max_w(620.0);
+            if secure {
+                r = r.child(icon(&icons::LOCK, 11.0).color(l.muted));
+            }
+            r.child(text(host).font(l.font(l.size - 1.5, 650.0)).color(l.ink.alpha(0.8)))
+                .child(text(title).font(l.small()).color(l.muted).truncate())
+        }
     }
 }
 
@@ -197,9 +207,17 @@ fn sidebar(s: &State, l: &Look) -> El {
             }
         }));
 
-    let (addr, secure) = match s.b.active_tab() {
-        Some(t) => (address_of(s, &t.url), t.url.starts_with("https://")),
-        None => ("Search or type a URL".to_string(), false),
+    let (addr, secure, unsafe_page) = match s.b.active_tab() {
+        Some(t) => {
+            // While a typed address loads, the pill shows it; the page's own once it lands.
+            let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
+            let secure = s.secure.get(&t.id).copied().unwrap_or(false) && shown == &t.url;
+            // An http page, or https whose certificate Chromium did not accept, says so.
+            let web = shown.starts_with("http://") || shown.starts_with("https://");
+            let not_secure = web && !t.loading && !secure && s.secure.contains_key(&t.id);
+            (address_of(s, shown), secure, not_secure)
+        }
+        None => ("Search or type a URL".to_string(), false, false),
     };
     let address = row()
         .key("address")
@@ -217,6 +235,7 @@ fn sidebar(s: &State, l: &Look) -> El {
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
         .child(icon(if secure { &icons::LOCK } else { &icons::SEARCH }, 14.0).color(l.muted))
         .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
+    let address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
 
     let sp = s.b.current();
     let mut pins = row().w_full().gap(6.0).flex_wrap();

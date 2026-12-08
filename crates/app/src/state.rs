@@ -61,6 +61,12 @@ pub struct State {
     pub failed: std::collections::HashSet<TabId>,
     /// The tab last scrolled into view in the sidebar.
     pub revealed: Option<TabId>,
+    /// A problem a passing note covered, shown again when the note fades.
+    pub held_problem: Option<(String, std::time::Instant, bool)>,
+    /// An address typed into a tab that Chromium has not reported taking yet.
+    pub pending: HashMap<TabId, String>,
+    /// Tabs whose page Chromium says came over a valid secure connection (the lock).
+    pub secure: HashMap<TabId, bool>,
     pub find: crate::find::Find,
     /// The origin each tab's favicon was last fetched for.
     pub favicon_origin: HashMap<TabId, String>,
@@ -167,6 +173,9 @@ impl State {
             hovered: None,
             failed: Default::default(),
             revealed: None,
+            held_problem: None,
+            pending: HashMap::new(),
+            secure: HashMap::new(),
             notice: None,
             real_keychain: false,
             first_load: None,
@@ -194,11 +203,18 @@ impl State {
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
+        // A passing note never wipes out a problem: the problem comes back when the note fades.
+        if let Some(n) = self.notice.take_if(|n| n.2) {
+            self.held_problem = Some(n);
+        }
         self.notice = Some((text.into(), std::time::Instant::now(), false));
     }
 
     /// Something went wrong: the notice stays until it is clicked away.
     pub fn warn(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        eprintln!("lointain: problem shown: {text}");
+        self.held_problem = None;
         self.notice = Some((text.into(), std::time::Instant::now(), true));
     }
 
@@ -293,6 +309,7 @@ impl State {
     pub fn open_tab(&mut self, url: &str) {
         let space = self.b.active_space;
         if let Ok(id) = self.b.new_tab(space, url) {
+            self.tick += 1;
             session::visit(&mut self.history, url, "", self.tick, 5000);
             self.ensure_engine_tab(id);
             engine::focus_page(id.0);
@@ -305,11 +322,11 @@ impl State {
             Some(id) => {
                 self.ensure_engine_tab(id);
                 engine::navigate(id.0, url);
-                // Recorded here: the address change Chromium reports next matches the model, so it
-                // would not count as a visit.
-                session::visit(&mut self.history, url, "", self.tick, 5000);
+                // The tab's address changes when Chromium reports the page took it (that is
+                // also when it counts as a visit). A download link or a refused load leaves the
+                // page and its address as they were; the pill shows the typed one meanwhile.
+                self.pending.insert(id, url.to_string());
                 if let Some(t) = self.b.tab_mut(id) {
-                    t.url = url.into();
                     t.loading = true;
                 }
                 engine::focus_page(id.0);
@@ -629,6 +646,10 @@ impl State {
             }
             E::Url(k, u) => {
                 let id = TabId(k);
+                if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+                    eprintln!("[url] tab={k} {u}");
+                }
+                self.pending.remove(&id);
                 if let Some(t) = self.b.tab_mut(id)
                     && t.url != u
                 {
@@ -658,6 +679,11 @@ impl State {
                     t.loading = loading;
                 }
 
+                if !loading {
+                    // The load ended without taking the typed address (a download, say).
+                    self.pending.remove(&id);
+                }
+                self.secure.insert(id, engine::secure(tab));
                 if loading && self.nothing_loaded && self.first_load.is_none() {
                     self.first_load = Some(std::time::Instant::now());
                 } else if !loading {
@@ -702,6 +728,16 @@ impl State {
                 if self.bar.open && self.bar.blurred.is_none() && engine::page_is_key(k) {
                     self.bar.blurred = Some(std::time::Instant::now());
                     tx.wake_after(std::time::Duration::ZERO);
+                }
+            }
+            E::Crashed(k) => {
+                let id = TabId(k);
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.loading = false;
+                    self.failed.insert(id);
+                    if self.b.current().active == Some(id) {
+                        self.warn("This page stopped working. ⌘R reloads it.");
+                    }
                 }
             }
             E::Loaded(k) => {

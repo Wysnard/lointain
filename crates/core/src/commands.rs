@@ -153,9 +153,9 @@ impl Action {
             Action::ZoomIn => "bigger larger magnify",
             Action::ZoomOut => "smaller",
             Action::ZoomReset => "zoom reset 100",
-            Action::Print => "pdf paper",
+            Action::Print => "pdf printer",
             Action::DevTools => "dev inspect console debug devtools",
-            Action::Quit => "exit close app",
+            Action::Quit => "exit app",
         }
     }
 }
@@ -451,6 +451,12 @@ fn command_score(q: &str, title: &str, words: &str) -> Option<(i64, Vec<usize>)>
     // The whole title typed ("history") beats a command that only lists it as a keyword.
     if ql.len() >= 3 && title.to_lowercase() == ql {
         return Some((WORD + 100, vec![]));
+    }
+    // A whole word of the title ("paper" in "Theme: Paper") beats a command that only has it
+    // as a keyword.
+    if ql.len() >= 3 && title.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| w == ql) {
+        let hits = score(q, title).map(|(_, h)| h).unwrap_or_default();
+        return Some((WORD + 75, hits));
     }
     if ql.len() >= 3 && words.to_lowercase().split_whitespace().any(|w| w == ql) {
         return Some((WORD + 50, vec![]));

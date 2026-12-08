@@ -57,8 +57,9 @@ LOINTAIN_EXTENSIONS="" LOINTAIN_TEST_POPUPS=1 LOINTAIN_DEBUG=1 launch 13 "1:fron
 expect "the popup opens as a window of the size asked" " 480x560) parent=None"
 expect "the page hears back from its popup" 'active title="OPENER-GOT-IT"'
 if grep -q 'tabs=2' "$log"; then bad "the popup became a tab"; else ok "no extra tab for the popup"; fi
-last=$(grep '480x560' "$log" | tail -1)
-case "$last" in *'vis=false'*) ok "the popup closed itself";; *) bad "popup still shown: $last";; esac
+# After the last window listing, a closed popup is either gone from the list or not visible.
+after=$(awk '/\[poke\] windows/{buf=""} {buf=buf"\n"$0} END{print buf}' "$log" | grep '480x560' | grep 'vis=true')
+if [ -z "$after" ]; then ok "the popup closed itself"; else bad "popup still shown: $after"; fi
 quit
 
 echo "run 1g: a tab you leave goes to the background, and its prompts wait for it"
@@ -69,6 +70,16 @@ rm -rf "$home"
 LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 17 "1:front,6:title-from=eval(atob('$start')),7:bar,7.2:type=en.wikipedia.org/wiki/Horizon,7.4:enter,12:windows,14:next-tab,14.2:title-from=eval(atob('$report')),15.5:dump" "https://www.gnu.org/"
 expect "a tab you left draws no frames and says hidden" 'title="PAGE:FRAMES:0 VIS:hidden/visible"'
 if grep '^\[win \].*wants to.*vis=true' "$log" | grep -q .; then bad "a hidden tab's prompt showed over another tab"; else ok "a hidden tab's prompt waits for its tab"; fi
+quit
+
+echo "run 1h: the lock follows Chromium, the address follows the page, a crash is marked"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 30 "6:dump,7:go=http://http.badssl.com/,13:dump,14:go=https://expired.badssl.com/,20:dump,21:go=chrome://crash,26:dump" "$wiki"
+expect "a valid https page gets the lock" 'secure=Some(true) pending=None failed=false'
+expect "an http page takes its address" 'url=http://http.badssl.com/'
+expect "a certificate error gets no lock and is marked" 'url=https://expired.badssl.com/'
+if grep -A1 'url=https://expired.badssl.com/' "$log" | grep -q 'secure=Some(false)'; then ok "no lock on a certificate error"; else bad "lock state on a certificate error"; fi
+expect "a crashed page is marked and said" 'This page stopped working'
 quit
 
 echo "run 1b: the page window lands exactly on the card, sidebar shown and collapsed"

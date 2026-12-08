@@ -21,16 +21,22 @@ fn main() {
 
     let mut missing = vec![];
     let mut extensions: Vec<std::path::PathBuf> = vec![];
-    for p in loaded.config.extensions.iter().map(|p| files::resolve(&dir, p)) {
-        if p.join("manifest.json").exists() {
-            extensions.push(p);
-        } else {
-            eprintln!("lointain: extension skipped, no manifest.json in {}", p.display());
-            missing.push(format!("Extension not loaded: no manifest.json in {}", p.display()));
+    // Folders from config.toml and from LOINTAIN_EXTENSIONS take the same check: one whose
+    // manifest is missing or not JSON would stop Chromium's start behind an alert.
+    let extra: Vec<std::path::PathBuf> = std::env::var("LOINTAIN_EXTENSIONS").map(|v| v.split(':').filter(|p| !p.is_empty()).map(std::path::PathBuf::from).collect()).unwrap_or_default();
+    for p in loaded.config.extensions.iter().map(|p| files::resolve(&dir, p)).chain(extra) {
+        let manifest = std::fs::read_to_string(p.join("manifest.json")).ok();
+        match manifest.as_deref().map(serde_json::from_str::<serde_json::Value>) {
+            Some(Ok(_)) => extensions.push(p),
+            Some(Err(e)) => {
+                eprintln!("lointain: extension skipped, manifest.json in {} is not valid: {e}", p.display());
+                missing.push(format!("Extension not loaded: manifest.json is not valid in {} ({e})", p.display()));
+            }
+            None => {
+                eprintln!("lointain: extension skipped, no manifest.json in {}", p.display());
+                missing.push(format!("Extension not loaded: no manifest.json in {}", p.display()));
+            }
         }
-    }
-    if let Ok(extra) = std::env::var("LOINTAIN_EXTENSIONS") {
-        extensions.extend(extra.split(':').filter(|p| !p.is_empty()).map(std::path::PathBuf::from));
     }
     let mock_keychain = std::env::var("LOINTAIN_MOCK_KEYCHAIN").is_ok_and(|v| v != "0");
     let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");

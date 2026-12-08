@@ -26,6 +26,30 @@ pub type TabKey = u64;
 /// ignores what it reports.
 pub const POPUP: TabKey = u64::MAX;
 
+/// The key of a browser Chromium made on its own (an extension's `chrome.tabs.create`, a
+/// "new window" from the page menu): its page becomes a Lointain tab and its stock window closes.
+pub const STRAY: TabKey = u64::MAX - 1;
+
+thread_local! {
+    /// Stray browsers already handed over, by Chromium's browser id.
+    static ADOPTED: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
+}
+
+/// Hands a stray browser's page to the app as a tab, once, and closes the stock window.
+fn adopt_stray(browser: &mut Browser, url: &str) {
+    if url.is_empty() || url == "about:blank" || url.starts_with("chrome-error:") {
+        return;
+    }
+    let id = browser.identifier();
+    if !ADOPTED.with(|a| a.borrow_mut().insert(id)) {
+        return;
+    }
+    emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true });
+    if let Some(h) = browser.host() {
+        h.close_browser(1);
+    }
+}
+
 thread_local! {
     /// The size a page asked for in `window.open`, from `on_before_popup` to the popup window's
     /// first bounds (both run on Chromium's UI thread, one right after the other).
@@ -50,6 +74,8 @@ pub enum Event {
     PageFocused(TabKey),
     /// The page's main frame failed to load (no such host, offline, refused).
     LoadFailed(TabKey, String),
+    /// The page's renderer stopped (crashed, killed, out of memory).
+    Crashed(TabKey),
     /// The page's main frame finished loading from the network (an HTTP status came back).
     Loaded(TabKey),
     /// Another app asked to open this address (a clicked link, `open https://…`).
@@ -163,8 +189,9 @@ pub fn start(options: Options) -> Result<(), String> {
         cache_path: CefString::from(options.data_dir.join("Default").to_string_lossy().as_ref()),
         persist_session_cookies: 1,
         log_severity: LogSeverity::WARNING,
-        // A dark neutral so a fresh tab never flashes white on a dark theme.
-        background_color: 0xFF_1B_1A_1F,
+        // White, as the web expects: a page that sets no background of its own (plain HTML,
+        // folder listings, old docs) is black text on this colour.
+        background_color: 0xFF_FF_FF_FF,
         ..Default::default()
     };
     if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) != 1 {
@@ -279,6 +306,12 @@ wrap_browser_process_handler! {
         fn on_schedule_message_pump_work(&self, delay_ms: i64) {
             schedule_pump(delay_ms);
         }
+
+        fn default_client(&self) -> Option<Client> {
+            // Browsers Lointain did not create (an extension opening a tab) get this client,
+            // which turns them into Lointain tabs.
+            Some(LointainClient::new(STRAY))
+        }
     }
 }
 
@@ -367,7 +400,7 @@ pub fn create_tab(key: TabKey, url: &str) {
     }
     let mut client = LointainClient::new(key);
     let mut delegate = LointainBrowserViewDelegate::new(key);
-    let settings = BrowserSettings { background_color: 0xFF_1B_1A_1F, ..Default::default() };
+    let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), None, None, Some(&mut delegate)) else {
         return;
     };
@@ -527,6 +560,22 @@ pub fn zoom(key: TabKey, dir: i32) {
     });
 }
 
+/// Whether the page on screen came over a valid secure connection: https with a certificate
+/// Chromium accepted. A certificate error the person clicked through is not secure.
+pub fn secure(key: TabKey) -> bool {
+    // Chromium's CERT_STATUS_ALL_ERRORS less the two minor revocation flags.
+    const ERRORS: u32 = 1 | 2 | 4 | 64 | 128 | 256 | 1024 | 2048 | 8192 | 16384 | 32768 | 1048576;
+    let mut ok = false;
+    with_browser(key, |b| {
+        let Some(status) = b.host().and_then(|h| h.visible_navigation_entry()).and_then(|e| e.sslstatus()) else { return };
+        let cert = status.cert_status();
+        // The flags arrive OR'ed together in Chromium's enum type; read them as the bits they are.
+        let bits: u32 = unsafe { std::mem::transmute::<cef::sys::cef_cert_status_t, u32>(*cert.as_ref()) };
+        ok = status.is_secure_connection() != 0 && bits & ERRORS == 0;
+    });
+    ok
+}
+
 /// Chromium's print dialog for the page.
 pub fn print(key: TabKey) {
     with_browser(key, |b| {
@@ -649,6 +698,9 @@ wrap_client! {
         fn find_handler(&self) -> Option<FindHandler> {
             Some(LointainFind::new(self.key))
         }
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(LointainRequests::new(self.key))
+        }
         fn focus_handler(&self) -> Option<FocusHandler> {
             Some(LointainFocus::new(self.key))
         }
@@ -661,7 +713,14 @@ wrap_display_handler! {
     }
     impl DisplayHandler {
         fn on_address_change(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
-            if frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+            let main = frame.map(|f| f.is_main() != 0).unwrap_or(false);
+            if self.key == STRAY {
+                if main && let (Some(b), Some(u)) = (_browser, url) {
+                    adopt_stray(b, &u.to_string());
+                }
+                return;
+            }
+            if main {
                 emit(Event::Url(self.key, url.map(|u| u.to_string()).unwrap_or_default()));
             }
         }
@@ -749,12 +808,41 @@ wrap_life_span_handler! {
     }
 }
 
+wrap_request_handler! {
+    struct LointainRequests {
+        key: TabKey,
+    }
+    impl RequestHandler {
+        fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, _status: TerminationStatus, _error_code: i32, _error_string: Option<&CefString>) {
+            emit(Event::Crashed(self.key));
+        }
+    }
+}
+
 wrap_load_handler! {
     struct LointainLoad {
         key: TabKey,
     }
     impl LoadHandler {
-        fn on_loading_state_change(&self, _browser: Option<&mut Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
+        fn on_loading_state_change(&self, browser: Option<&mut Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
+            // Chromium skips the address-change call for some pages (plain http after an
+            // https-first try, certificate error pages): when a load ends, the main frame's
+            // address is the truth.
+            if self.key == STRAY {
+                if let Some(b) = browser
+                    && let Some(u) = b.main_frame().map(|f| CefString::from(&f.url()).to_string())
+                {
+                    adopt_stray(b, &u);
+                }
+                return;
+            }
+            if is_loading == 0
+                && let Some(u) = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string())
+                && !u.is_empty()
+                && !u.starts_with("chrome-error:")
+            {
+                emit(Event::Url(self.key, u));
+            }
             emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0 });
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {

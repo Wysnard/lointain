@@ -149,7 +149,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     if let Some((_, at, false)) = &s.notice {
         if at.elapsed() > Duration::from_secs(5) {
-            s.notice = None;
+            s.notice = s.held_problem.take();
             changed = true;
         } else {
             tx.wake_after(Duration::from_millis(500));
@@ -177,7 +177,7 @@ fn keychain_hint(s: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     s.first_load = None;
-    s.warn("Pages are waiting for the macOS keychain. Look for a password prompt about \"Chromium Safe Storage\", maybe on another display, and choose Always Allow.");
+    s.warn("No page has loaded yet. macOS may be asking for your password for \"Chromium Safe Storage\", maybe on another display: choose Always Allow. If not, the network may just be slow.");
     eprintln!("lointain: no page loaded {}s after the first started: keychain prompt hint shown", WAIT.as_secs());
     true
 }

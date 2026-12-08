@@ -191,3 +191,11 @@ fn the_words_for_chromiums_own_pages_find_them() {
         assert_eq!(r[0].target, Target::Action(a), "{q}: {r:#?}");
     }
 }
+
+#[test]
+fn a_themes_name_finds_the_theme_not_a_keyword() {
+    let b = browser();
+    let themes = [ModCommand { id: "theme:paper".into(), title: "Theme: Paper".into(), keywords: "light".into() }];
+    let r = rank("paper", &Sources { mods: &themes, ..src(&b, &[]) });
+    assert_eq!(r[0].title, "Theme: Paper", "{r:#?}");
+}
