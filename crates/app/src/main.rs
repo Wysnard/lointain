@@ -40,6 +40,7 @@ fn main() {
         std::process::exit(1);
     }
     engine::heartbeat();
+    engine::listen_for_urls();
 
     let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
     let mut session_problem = None;

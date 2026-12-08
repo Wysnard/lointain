@@ -9,7 +9,10 @@ Press **⌘T** anywhere and a command bar springs in over the page. Type three l
 ```sh
 scripts/run.sh            # build, bundle into dist/Lointain.app, launch
 scripts/run.sh --release  # the same, optimized
+scripts/install.sh        # release build copied to /Applications
 ```
+
+Once installed, pick Lointain in System Settings > Desktop & Dock > Default web browser, and links from other apps open as new tabs.
 
 The first build downloads the CEF binary distribution (about 300 MB) into `cef-cache/`. It needs macOS on Apple silicon and the Rust toolchain pinned in `rust-toolchain.toml`.
 
@@ -137,10 +140,9 @@ scripts/bundle.sh && scripts/check-live.sh
 - **Keychain and signing.** `scripts/bundle.sh` signs with your Apple Development certificate when you have one, so macOS sees the same app after every rebuild: answer "Always Allow" to the "Chromium Safe Storage" prompt once and cookies stay under your login keychain. Without a certificate the build is ad-hoc signed, which changes every rebuild, so `scripts/run.sh` uses Chromium's mock keychain instead (cookies encrypted with a fixed key) rather than leaving pages waiting on a prompt. `LOINTAIN_SIGN=<identity or ->` and `LOINTAIN_MOCK_KEYCHAIN=0|1` override either choice.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
 - **Shortcuts are fixed.** There is no `keys.toml` yet; the keys above are the only ones.
-- **No extension toolbar.** Content scripts and background pages run. Each extension's popup (or options page) opens as a tab from the bar: type its name, *Open Bitwarden*. Only the bundled test extension has been tried; a real ad blocker and password manager have not.
+- **No extension toolbar.** Content scripts and background pages run. Each extension's popup (or options page) opens as a tab from the bar: type its name, *Open Bitwarden*. uBlock Origin Lite loads and blocks ads and trackers. Its popup, opened as a tab, cannot see the page you were on, so per-site switches don't work; a password manager's "fill this page" from its popup meets the same wall. No password manager has been tried yet.
 - **Popups open as tabs.** A sign-in popup that reports back to the page that opened it may not finish.
 - Spaces can't be renamed from the app yet. *Delete this space* removes one; ⇧⌘T brings its tabs back.
-- **Not the default browser yet**, and no app icon: links from other apps don't open here.
 - No sync, no agent bridge, no mod store yet.
 
 ## Layout

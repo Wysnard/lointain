@@ -12,6 +12,47 @@ use objc2::{ClassType, DefinedClass, MainThreadMarker, define_class, extern_meth
 use objc2_app_kit::{NSApp, NSApplication, NSColor, NSEvent, NSView, NSWindow, NSWindowOrderingMode};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
+define_class!(
+    /// Takes the "open this link" Apple event (a link clicked in Mail, Slack, the terminal's
+    /// `open https://…`) and hands the address to the app as a new tab.
+    #[unsafe(super(objc2_foundation::NSObject))]
+    #[name = "LointainUrlHandler"]
+    struct UrlHandler;
+
+    impl UrlHandler {
+        #[unsafe(method(handleGetURL:withReplyEvent:))]
+        fn handle_get_url(&self, event: &objc2_foundation::NSAppleEventDescriptor, _reply: &objc2_foundation::NSAppleEventDescriptor) {
+            const KEY_DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
+            if let Some(url) = event.paramDescriptorForKeyword(KEY_DIRECT_OBJECT).and_then(|d| d.stringValue()) {
+                crate::opened_url(url.to_string());
+            }
+        }
+    }
+);
+
+/// Makes Lointain the receiver of "open this link" events. Call again after anything else
+/// (Chromium's or the UI toolkit's start-up) may have installed its own handler.
+pub fn listen_for_urls() {
+    use std::sync::OnceLock;
+    struct Keep(Retained<UrlHandler>);
+    unsafe impl Send for Keep {}
+    unsafe impl Sync for Keep {}
+    static HANDLER: OnceLock<Keep> = OnceLock::new();
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let h = HANDLER.get_or_init(|| Keep(unsafe { msg_send![<UrlHandler as objc2::AllocAnyThread>::alloc(), init] }));
+    const GURL: u32 = u32::from_be_bytes(*b"GURL");
+    unsafe {
+        objc2_foundation::NSAppleEventManager::sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID(
+            &h.0,
+            objc2::sel!(handleGetURL:withReplyEvent:),
+            GURL,
+            GURL,
+        );
+    }
+}
+
 #[derive(Default)]
 pub struct LointainApplicationIvars {
     handling_send_event: Cell<Bool>,
@@ -186,6 +227,13 @@ pub fn screen_rect(parent: &NSWindow, rect: [f64; 4]) -> Option<[f64; 4]> {
 pub fn set_visible(child: &NSWindow, visible: bool) {
     child.setAlphaValue(if visible { 1.0 } else { 0.0 });
     child.setIgnoresMouseEvents(!visible);
+    // Chromium's own prompts (permission asks, the download bubble) are child windows of the
+    // tab's window: they go with it, so a prompt never floats over another tab or space.
+    if let Some(kids) = child.childWindows() {
+        for k in kids.iter() {
+            set_visible(&k, visible);
+        }
+    }
 }
 
 pub fn set_alpha(child: &NSWindow, a: f64) {

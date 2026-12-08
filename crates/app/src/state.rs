@@ -575,6 +575,8 @@ impl State {
         use engine::Event as E;
         match e {
             E::Ready => {
+                // Chromium's start-up may install its own link handler: take it back.
+                engine::listen_for_urls();
                 self.engine_live = true;
                 if let Some(t) = self.b.current().active {
                     self.ensure_engine_tab(t);
@@ -640,6 +642,11 @@ impl State {
                     self.bar.blurred = Some(std::time::Instant::now());
                     tx.wake_after(std::time::Duration::ZERO);
                 }
+            }
+            E::OpenUrl(u) => {
+                eprintln!("lointain: link from another app: {u}");
+                self.open_tab(&u);
+                engine::activate();
             }
             E::Closed(_) => {}
         }

@@ -38,6 +38,8 @@ pub enum Event {
     Found { tab: TabKey, count: u32, active: u32, last: bool },
     /// The page window was clicked and took focus.
     PageFocused(TabKey),
+    /// Another app asked to open this address (a clicked link, `open https://…`).
+    OpenUrl(String),
     Closed(TabKey),
     Ready,
 }
@@ -71,6 +73,17 @@ fn emit(e: Event) {
     if let Some(w) = WAKER.lock().unwrap().as_ref() {
         w();
     }
+}
+
+/// A link from another app, from the "open URL" Apple event.
+pub(crate) fn opened_url(url: String) {
+    emit(Event::OpenUrl(url));
+}
+
+/// Makes Lointain receive links other apps open (macOS "open URL" events) as [`Event::OpenUrl`].
+pub fn listen_for_urls() {
+    #[cfg(target_os = "macos")]
+    mac::listen_for_urls();
 }
 
 /// Drains what CEF reported since the last call.
