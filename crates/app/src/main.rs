@@ -33,8 +33,15 @@ fn main() {
     engine::heartbeat();
 
     let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
+    let mut session_problem = None;
     let restored = if loaded.config.restore_session && std::env::var("LOINTAIN_FRESH").is_err() {
-        files::read_session(&dir).and_then(|s| session::restore(&s))
+        match files::read_session(&dir) {
+            Ok(s) => s.and_then(|s| session::restore(&s)),
+            Err(e) => {
+                session_problem = Some(e);
+                None
+            }
+        }
     } else {
         None
     };
@@ -50,6 +57,7 @@ fn main() {
     });
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
+    problems.extend(session_problem);
     let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods);
     state.theme_names = files::theme_names(&dir);
     state.saver = Some(files::Saver::new(&dir));

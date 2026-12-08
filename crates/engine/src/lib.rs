@@ -59,6 +59,8 @@ pub enum Shortcut {
     Find,
     ReopenTab,
     CopyUrl,
+    MoveTabUp,
+    MoveTabDown,
 }
 
 static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
@@ -705,7 +707,6 @@ pub fn shortcut_for(code: i32, mods: u32) -> Option<Shortcut> {
     let key = |c: char| code == c as i32;
     Some(match () {
         _ if cmd && !shift && key('T') => Shortcut::CommandBar,
-        _ if cmd && !shift && key('K') => Shortcut::CommandBar,
         _ if cmd && !shift && key('F') => Shortcut::Find,
         _ if cmd && shift && key('T') => Shortcut::ReopenTab,
         _ if cmd && !shift && key('L') => Shortcut::EditUrl,
@@ -715,6 +716,8 @@ pub fn shortcut_for(code: i32, mods: u32) -> Option<Shortcut> {
         _ if cmd && shift && key('C') => Shortcut::CopyUrl,
         _ if cmd && !shift && code == 0xDB => Shortcut::Back,   // [
         _ if cmd && !shift && code == 0xDD => Shortcut::Forward, // ]
+        _ if cmd && alt && shift && code == 0x28 => Shortcut::MoveTabDown,
+        _ if cmd && alt && shift && code == 0x26 => Shortcut::MoveTabUp,
         _ if cmd && alt && code == 0x28 => Shortcut::NextTab,    // down
         _ if cmd && alt && code == 0x26 => Shortcut::PrevTab,    // up
         _ if ctrl && code == 0x09 && !shift => Shortcut::NextTab,

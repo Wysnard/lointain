@@ -238,10 +238,7 @@ impl State {
                     self.run_mod(&id, tx)
                 }
             }
-            Target::Space(id) => {
-                let _ = self.b.switch_space(id);
-                self.dirty = true;
-            }
+            Target::Space(id) => self.switch_space(id),
         }
     }
 
@@ -262,6 +259,9 @@ impl State {
             Some(id) => {
                 self.ensure_engine_tab(id);
                 engine::navigate(id.0, url);
+                // Recorded here: the address change Chromium reports next matches the model, so it
+                // would not count as a visit.
+                session::visit(&mut self.history, url, "", self.tick, 5000);
                 if let Some(t) = self.b.tab_mut(id) {
                     t.url = url.into();
                     t.loading = true;
@@ -383,6 +383,13 @@ impl State {
                     self.dirty = true;
                 }
             }
+            Action::MoveTabUp | Action::MoveTabDown => {
+                if let Some(t) = active
+                    && self.b.nudge_tab(t, if a == Action::MoveTabUp { -1 } else { 1 }).is_ok()
+                {
+                    self.dirty = true;
+                }
+            }
             Action::Reload => active.into_iter().for_each(|t| engine::reload(t.0)),
             Action::Back => active.into_iter().for_each(|t| engine::back(t.0)),
             Action::Forward => active.into_iter().for_each(|t| engine::forward(t.0)),
@@ -475,9 +482,16 @@ impl State {
 
     /// Re-reads config, theme and mods after a file changed.
     pub fn reload(&mut self) {
-        let loaded = files::load(&self.dir);
+        let mut loaded = files::load(&self.dir);
         // A file that fails to parse keeps the last good values: a typo while editing never
         // drops the browser back to the defaults.
+        if !loaded.config_ok {
+            // The theme name came from the default config, not the person's: load theirs.
+            match files::load_theme(&self.dir, &self.config.theme) {
+                Ok(t) => (loaded.theme, loaded.theme_ok) = (t, true),
+                Err(e) => (loaded.theme_ok, loaded.problems) = (false, [loaded.problems, vec![e]].concat()),
+            }
+        }
         let theme_changed = loaded.theme_ok && loaded.theme != self.theme;
         let mut problems = loaded.problems;
         if loaded.theme_ok {
@@ -609,6 +623,8 @@ impl State {
             K::Find => crate::find::open(self, tx),
             K::ReopenTab => self.reopen(),
             K::CopyUrl => self.run(Action::CopyUrl, tx),
+            K::MoveTabUp => self.run(Action::MoveTabUp, tx),
+            K::MoveTabDown => self.run(Action::MoveTabDown, tx),
         }
         tx.animated();
     }

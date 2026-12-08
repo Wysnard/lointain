@@ -32,6 +32,7 @@ pub fn retitle(history: &mut [HistoryEntry], url: &str, title: &str) {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct Saved {
     pub spaces: Vec<SavedSpace>,
     pub active_space: usize,
@@ -39,6 +40,7 @@ pub struct Saved {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct SavedSpace {
     pub name: String,
     pub hue: usize,
@@ -48,12 +50,14 @@ pub struct SavedSpace {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct SavedTab {
     pub url: String,
     pub title: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct SavedVisit {
     pub url: String,
     pub title: String,

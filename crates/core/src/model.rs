@@ -196,6 +196,16 @@ impl Browser {
         Ok(())
     }
 
+    /// Moves a tab one place up (`-1`) or down (`1`) within its list (pinned or not).
+    pub fn nudge_tab(&mut self, id: TabId, by: isize) -> Result<(), Refused> {
+        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
+        let s = self.space_mut(space).expect("invariant");
+        let list = s.list_of(id).expect("invariant");
+        let i = list.iter().position(|t| *t == id).expect("present");
+        let to = i.checked_add_signed(by).filter(|to| *to < list.len()).ok_or(Refused::IndexOutOfRange)?;
+        self.move_tab(id, to)
+    }
+
     pub fn pin(&mut self, id: TabId) -> Result<(), Refused> {
         let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
         let s = self.space_mut(space).expect("invariant");

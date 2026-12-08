@@ -38,7 +38,7 @@ expect "page title arrives" 'Tab — Arc (web browser) - Wikipedia'
 expect "bar opens" 'bar open=true query="arc"'
 expect "search row kept beside a strong match" 'Search — arc'
 ms=$(grep -o 'first_frame_ms=Some([0-9.]*' "$log" | head -1 | grep -o '[0-9.]*$')
-if [ -n "$ms" ] && awk "BEGIN{exit !($ms < 100)}"; then ok "bar first frame ${ms} ms (< 100)"; else bad "bar first frame '${ms}' ms"; fi
+if [ -n "$ms" ] && awk "BEGIN{exit !($ms < 100)}"; then ok "key to the bar's first UI turn ${ms} ms (< 100)"; else bad "key to the bar's first UI turn '${ms}' ms"; fi
 expect "extension content script ran" 'EXTENSION-MARKER:present'
 n=$(grep -c 'active title=' "$log"); last=$(grep 'active title=' "$log" | tail -1)
 case "$last" in *'Arc_(web_browser)'*) ok "navigate then back";; *) bad "navigate then back: $last";; esac
@@ -92,6 +92,10 @@ sed -i '' 's/^theme = "[a-z-]*"/theme = "my-theme"/' "$home/config.toml"; sleep 
 sed -i '' 's/^accent = "#7FD1B9"/accent = "pinkish"/' "$home/themes/my-theme.toml"; sleep 2
 last=$(grep 'files reloaded' "$log" | tail -1)
 case "$last" in *'"My theme" accent #7FD1B9'*) ok "theme kept after a typo";; *) bad "theme after typo: $last";; esac
+sed -i '' 's/^accent = "pinkish"/accent = "#7FD1B9"/' "$home/themes/my-theme.toml"; sleep 2
+sed -i '' 's/^theme = "my-theme"/theme = [/' "$home/config.toml"; sleep 2
+last=$(grep 'files reloaded' "$log" | tail -1)
+case "$last" in *'"My theme"'*) ok "theme kept after a config.toml typo";; *) bad "theme after config typo: $last";; esac
 quit
 
 echo

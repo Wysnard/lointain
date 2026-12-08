@@ -14,6 +14,8 @@ pub enum Action {
     NextTheme,
     CloseTab,
     PinTab,
+    MoveTabUp,
+    MoveTabDown,
     Reload,
     Back,
     Forward,
@@ -24,7 +26,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 15] = [
+    pub const ALL: [Action; 17] = [
         Action::NewSpace,
         Action::NextSpace,
         Action::PrevSpace,
@@ -33,6 +35,8 @@ impl Action {
         Action::NextTheme,
         Action::CloseTab,
         Action::PinTab,
+        Action::MoveTabUp,
+        Action::MoveTabDown,
         Action::Reload,
         Action::Back,
         Action::Forward,
@@ -51,6 +55,8 @@ impl Action {
             Action::NextTheme => "theme.next",
             Action::CloseTab => "tab.close",
             Action::PinTab => "tab.pin",
+            Action::MoveTabUp => "tab.move_up",
+            Action::MoveTabDown => "tab.move_down",
             Action::Reload => "page.reload",
             Action::Back => "page.back",
             Action::Forward => "page.forward",
@@ -73,6 +79,8 @@ impl Action {
             Action::NextTheme => "Switch theme",
             Action::CloseTab => "Close tab",
             Action::PinTab => "Pin or unpin tab",
+            Action::MoveTabUp => "Move tab up",
+            Action::MoveTabDown => "Move tab down",
             Action::Reload => "Reload page",
             Action::Back => "Go back",
             Action::Forward => "Go forward",
@@ -91,6 +99,7 @@ impl Action {
             Action::NextTheme => "dark light colors appearance style",
             Action::CloseTab => "remove",
             Action::PinTab => "favorite keep",
+            Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
             Action::CopyUrl => "link clipboard share",

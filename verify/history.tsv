@@ -22,3 +22,5 @@ ts	id	event	commit	hash	note	result
 2026-12-08T09:28:12Z	rank-prefix	sync	8396aa5	47ebf6e5c401b2e6	Read the diff: commands use command_score (title density, keyword word-prefix), search row inserted after strong matches, punctuation-blind prefix via loose(); new tests cover each; mutation 4/4	holds
 2026-12-08T09:28:12Z	rank-prefix	amend	8396aa5	47ebf6e5c401b2e6	was {"property":"A prefix match always ranks above a fuzzy-only match; a strong tab match still leaves a search row in the first four; scattered letters do not match commands","covers":"crates/core/src/commands.rs","command":"cargo test -q -p lointain-core commands::tests","level":"sampled"} evidence: punctuation-blind prefixes added (theme commands)	unchecked
 2026-12-08T09:28:12Z	rank-prefix	run	8396aa5	47ebf6e5c401b2e6	exit 0, 0.1 s	holds
+2026-12-08T10:12:26Z	rank-prefix	run	3f4e598	2fed01c60c98ac91	exit 0, 1.7 s	holds
+2026-12-08T10:12:41Z	rank-prefix	sync	3f4e598	2fed01c60c98ac91	Read the commands.rs diff: only the subtitle text for mod rows changed ('Mod' to 'Command'); scoring, prefix matching and search-row placement are untouched, and the check passes	holds

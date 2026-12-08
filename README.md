@@ -27,13 +27,15 @@ Other scripts:
 
 | Key | Does |
 |---|---|
-| ⌘T or ⌘K | Command bar: tabs, history, commands, mods, a URL or a search |
+| ⌘T | Command bar: tabs, history, commands, mods, a URL or a search. ⌘K is left to the page, for sites with their own palette |
 | ⌘L | Edit the current address in the bar |
 | ⌘F | Find in page: Enter next, ⇧Enter previous, Esc clears |
 | ⌘↵ in the bar | Open the choice in a new tab |
 | ⌘W / ⇧⌘T | Close tab / reopen the last closed one |
 | ⌘1…⌘9 | Go to tab n |
 | ⌃Tab / ⌃⇧Tab | Next / previous tab |
+| ⌥⌘↓ / ⌥⌘↑ | Next / previous tab |
+| ⌥⇧⌘↓ / ⌥⇧⌘↑ | Move the tab down / up (also *Move tab* in the bar) |
 | ⌥⌘→ / ⌥⌘← | Next / previous space |
 | ⌘S | Show or hide the sidebar (it slides; the page follows) |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
@@ -57,12 +59,11 @@ Profile/             Chromium's profile: cookies, extensions, cache
 |---|---|---|
 | `theme` | `"dusk"` | A bundled theme (`dusk`, `paper`, `moss`, `ember`) or a file name in `themes/` |
 | `theme_cycle` | all four | What *Switch theme* steps through |
-| `home` | `""` | What a new tab opens; empty means the command bar only |
 | `extensions` | `[]` | Unpacked extension folders to load (`~` and relative paths work). These apply at the next launch |
 | `spaces` | `["Personal", "Work"]` | The spaces made on first run |
 | `restore_session` | `true` | Bring back tabs and spaces at start |
 | `[search] name, url` | DuckDuckGo | Search engine; `{}` is replaced by the words |
-| `[sidebar] side, visible` | `left`, `true` | |
+| `[sidebar] visible` | `true` | Whether the sidebar shows at start |
 | `[mods] enabled` | `true` | Load `mods/*.luau` |
 
 ### Themes
@@ -135,6 +136,10 @@ scripts/bundle.sh && scripts/check-live.sh
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
 - **Ad-hoc signed.** Every rebuild changes the signature, so macOS may ask for the keychain password the first time ("Chromium Safe Storage"). Dev scripts use a mock keychain to avoid that prompt. Use `LOINTAIN_MOCK_KEYCHAIN=1` for the same in your own runs.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
+- **Shortcuts are fixed.** There is no `keys.toml` yet; the keys above are the only ones.
+- **Extension buttons and popups have no place yet.** Content scripts and background pages run, but there is no toolbar to open an extension's popup, so a password manager that needs its popup to unlock can't be unlocked from Lointain yet.
+- **Popups open as tabs.** A sign-in popup that reports back to the page that opened it may not finish.
+- Spaces can't be renamed or deleted from the app yet (edit `session.json` while it's closed).
 - No sync, no agent bridge, no mod store yet.
 
 ## Layout

@@ -7,9 +7,6 @@ theme = "dusk"
 # The themes "Switch theme" (in the command bar) steps through.
 theme_cycle = ["dusk", "paper", "moss", "ember"]
 
-# What a new tab opens before you type ("" = the command bar only).
-home = ""
-
 # Unpacked Chrome extensions to load at startup (folders with a manifest.json).
 # ~ is your home folder; relative paths are under this config folder.
 # Changes here apply at the next launch. You can also use chrome://extensions.
@@ -26,7 +23,6 @@ name = "DuckDuckGo"
 url = "https://duckduckgo.com/?q={}"
 
 [sidebar]
-side = "left"
 visible = true
 
 [mods]

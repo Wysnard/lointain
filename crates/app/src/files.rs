@@ -147,7 +147,10 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
         if let Ok(rd) = std::fs::read_dir(dir.join(sub)) {
             for e in rd.flatten() {
                 let p = e.path();
+                // The session is ours, written every few seconds: it is not a config change.
+                let ours = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("session."));
                 if p.is_file()
+                    && !ours
                     && let Ok(m) = e.metadata().and_then(|m| m.modified())
                 {
                     out.push((p, m));
@@ -193,7 +196,47 @@ impl Saver {
     }
 }
 
-pub fn read_session(dir: &Path) -> Option<Saved> {
-    let bytes = std::fs::read(dir.join("session.json")).ok()?;
-    serde_json::from_slice(&bytes).ok()
+/// The saved session, or why it could not be read. A file that is there but does not parse is
+/// moved aside to `session.broken-<seconds>.json` first, so the next save cannot overwrite the
+/// only copy of someone's tabs.
+pub fn read_session(dir: &Path) -> Result<Option<Saved>, String> {
+    let file = dir.join("session.json");
+    let Ok(bytes) = std::fs::read(&file) else { return Ok(None) };
+    match serde_json::from_slice(&bytes) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) => {
+            let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let aside = dir.join(format!("session.broken-{secs}.json"));
+            let kept = std::fs::rename(&file, &aside).is_ok();
+            eprintln!("lointain: session.json unreadable ({e}); moved to {}", aside.display());
+            Err(if kept {
+                format!("Your last session could not be read ({e}). It is kept as {}.", aside.file_name().unwrap_or_default().to_string_lossy())
+            } else {
+                format!("Your last session could not be read ({e}).")
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod session_file_tests {
+    use super::read_session;
+
+    #[test]
+    fn a_broken_session_is_moved_aside_not_lost() {
+        let dir = std::env::temp_dir().join(format!("lointain-session-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("session.json"), br#"{"spaces":[{"name":"Work","hue":1,"tabs":[{"url":"https://a.b""#).unwrap();
+        let err = read_session(&dir).unwrap_err();
+        assert!(err.contains("kept as session.broken-"), "{err}");
+        assert!(!dir.join("session.json").exists());
+        let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("session.broken-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert!(std::fs::read_to_string(kept[0].path()).unwrap().contains("https://a.b"));
+        // Missing fields are not an error: an older or newer file still restores what it has.
+        std::fs::write(dir.join("session.json"), br#"{"spaces":[{"name":"Work"}]}"#).unwrap();
+        assert_eq!(read_session(&dir).unwrap().unwrap().spaces[0].name, "Work");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

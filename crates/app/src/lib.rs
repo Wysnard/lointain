@@ -230,6 +230,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         K::Forward
     } else if let Some(n) = (1..=9u8).find(|n| ev.is_command((b'0' + n) as char)) {
         K::Number(n)
+    } else if m.cmd && m.alt && m.shift && ev.key == rune::Key::Down {
+        K::MoveTabDown
+    } else if m.cmd && m.alt && m.shift && ev.key == rune::Key::Up {
+        K::MoveTabUp
     } else if m.cmd && m.alt && ev.key == rune::Key::Down {
         K::NextTab
     } else if m.cmd && m.alt && ev.key == rune::Key::Up {

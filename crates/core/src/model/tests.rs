@@ -129,3 +129,17 @@ fn closing_everything_empties_the_space() {
     }
     assert!(b.current().tabs.is_empty());
 }
+
+#[test]
+fn nudging_a_tab_moves_it_one_place_and_stops_at_the_ends() {
+    let (mut b, _) = three();
+    let order = b.current().tabs.clone();
+    b.nudge_tab(order[0], 1).unwrap();
+    assert_eq!(b.current().tabs, vec![order[1], order[0], order[2]]);
+    b.nudge_tab(order[0], -1).unwrap();
+    assert_eq!(b.current().tabs, order);
+    let before = b.clone();
+    assert_eq!(b.nudge_tab(order[0], -1), Err(Refused::IndexOutOfRange));
+    assert_eq!(b.nudge_tab(order[2], 1), Err(Refused::IndexOutOfRange));
+    assert_eq!(b, before);
+}
