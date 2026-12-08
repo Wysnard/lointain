@@ -23,13 +23,14 @@ scripts/snapshots.sh [dir]                          # every scene as a PNG (defa
 
 ## Flows that involve Chromium: replay a trace
 
-The app talks to Chromium through `lointain_engine::Engine` (`crates/engine/src/seam.rs`): `Command`s out, `Event`s in. `State.engine` is the real `Cef` live and a `Replay` in tests, so a whole flow (keys, command bar, poll, sidebar) runs headlessly against Chromium's recorded answers.
+The app talks to Chromium through `lointain_engine::Engine` (`crates/engine/src/seam.rs`): `Command`s out, `Event`s in. `State.engine` is the real `Cef` live and a `Replay` in tests, so a whole flow (keys, command bar, poll, sidebar) runs headlessly against a history of Chromium's answers.
 
-- A trace is JSON lines in `crates/app/tests/traces/`: `{"sent": Command}` is what the app must send next, and the `{"got": Event}` lines after it are Chromium's answer. `open-page.jsonl` is the example.
-- Add a flow: write or record a trace, then a test in `crates/app/tests/engine_replay.rs` that drives keys and asserts `replay.mismatches` is empty, `replay.finished()`, and what is on screen (`rt.elements()`).
-- Record a real one: `LOINTAIN_E2E=1 LOINTAIN_TRACE=target/trace.jsonl scripts/live.sh <url>` (an end-to-end run, so only when needed), then trim it to the flow.
-- Only tab, navigation, favicon and color-scheme calls go through the seam so far. Focus, popups, find and window placement still call Chromium directly, so flows that need them stay end to end for now.
-- An engine call outside the seam crashes a test (Chromium isn't loaded): route it through `Command` instead of guarding it.
+- A trace is JSON lines in `crates/app/tests/traces/`: `{"sent": Command}` is what the app must send next, and the `{"got": Event}` lines after it are Chromium's answer. `open-page.jsonl` is the example. It is **hand-written** from the event shapes, not recorded, so it shows what the app does with those events, not that Chromium sends them.
+- Add a flow: a test in `crates/app/tests/engine_replay.rs` that takes `Replay::shared(steps)`, drives keys, and asserts `replay.mismatches` is empty, `replay.finished()`, and what is on screen (`rt.elements()`, scoped to the element that should show it).
+- A trace assumes a start state: no tabs, no saved session, default config (so the app's first command after `Ready` is `{"sent":{"SetColorScheme":false}}`). Keys are not in the trace; the test drives them.
+- Record a real one, end to end, so only when needed and with the owner's OK (it takes focus): `LOINTAIN_E2E=1 LOINTAIN_HOME=$(mktemp -d) LOINTAIN_TRACE=target/trace.jsonl scripts/live.sh` with no url, then do the flow by hand and quit. The file must not exist yet (no overwrite). A trace holds every address visited: check it for private ones before committing it.
+- Only tab, navigation, favicon and color-scheme calls go through the seam so far. Focus, popups, find and window placement still call Chromium directly. In a replay test those calls are silent no-ops (no window, no tab), so they are **not checked**: flows that need them stay end to end for now. A direct call that would really reach Chromium (one that crashes the test) belongs in `Command`.
+- A replay answers a command all at once, so a test can't stop between two of Chromium's events (say, mid-load) yet.
 
 ## Only when needed: end to end against the real app
 

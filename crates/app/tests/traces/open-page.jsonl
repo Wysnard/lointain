@@ -1,5 +1,6 @@
 # Open a page from the command bar and get its title.
-# Hand-written for the spike from the shapes of lointain_engine::Event; a live run with
+# HAND-WRITTEN for the spike from the shapes of lointain_engine::Event, not recorded from
+# Chromium. Start state: no tabs, no session, default config. A live run with
 # LOINTAIN_TRACE=<file> writes the same format.
 {"got":"Ready"}
 {"sent":{"SetColorScheme":false}}

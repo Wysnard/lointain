@@ -17,9 +17,11 @@
 //! `got` lines before the first `sent` arrive at start. Each `sent` line is the command the app
 //! must send next, and the `got` lines after it are Chromium's answer to it.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::Write;
 use std::path::Path;
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
@@ -138,6 +140,25 @@ impl Replay {
     pub fn finished(&self) -> bool {
         self.cursor == self.steps.len() && self.queue.is_empty()
     }
+
+    /// A replay to hand the app as its engine, and a handle the test keeps to read what the
+    /// app sent.
+    pub fn shared(steps: Vec<Step>) -> (Box<dyn Engine>, Rc<RefCell<Replay>>) {
+        let r = Rc::new(RefCell::new(Replay::new(steps)));
+        (Box::new(SharedReplay(r.clone())), r)
+    }
+}
+
+struct SharedReplay(Rc<RefCell<Replay>>);
+
+impl Engine for SharedReplay {
+    fn send(&mut self, command: Command) {
+        self.0.borrow_mut().send(command)
+    }
+
+    fn take_events(&mut self) -> Vec<Event> {
+        self.0.borrow_mut().take_events()
+    }
 }
 
 impl Engine for Replay {
@@ -160,11 +181,13 @@ impl Engine for Replay {
 pub struct Recorder<E> {
     inner: E,
     out: Box<dyn Write>,
+    /// A write already failed (and said so once).
+    failed: bool,
 }
 
 impl<E: Engine> Recorder<E> {
     pub fn new(inner: E, out: Box<dyn Write>) -> Recorder<E> {
-        Recorder { inner, out }
+        Recorder { inner, out, failed: false }
     }
 
     fn write(&mut self, step: &Step) {
@@ -172,9 +195,11 @@ impl<E: Engine> Recorder<E> {
         if matches!(step, Step::Got(Event::FaviconRgba(..))) {
             return;
         }
-        if let Ok(line) = serde_json::to_string(step) {
-            let _ = writeln!(self.out, "{line}");
-            let _ = self.out.flush();
+        let Ok(line) = serde_json::to_string(step) else { return };
+        if let Err(e) = writeln!(self.out, "{line}").and_then(|_| self.out.flush())
+            && !std::mem::replace(&mut self.failed, true)
+        {
+            eprintln!("lointain: the trace is incomplete from here, a write failed: {e}");
         }
     }
 }
@@ -194,10 +219,12 @@ impl<E: Engine> Engine for Recorder<E> {
     }
 }
 
-/// The live engine: [`Cef`], recorded to the file `LOINTAIN_TRACE` names when it is set.
+/// The live engine: [`Cef`], recorded to the file `LOINTAIN_TRACE` names when it is set. The
+/// file must not exist yet, so a second run never overwrites a trace. A trace holds every
+/// address visited, so check it for private ones before committing it.
 pub fn live() -> Box<dyn Engine> {
     match std::env::var_os("LOINTAIN_TRACE").filter(|v| !v.is_empty()) {
-        Some(path) => match std::fs::File::create(&path) {
+        Some(path) => match std::fs::File::create_new(&path) {
             Ok(f) => Box::new(Recorder::new(Cef, Box::new(std::io::BufWriter::new(f)))),
             Err(e) => {
                 eprintln!("lointain: cannot write trace {}: {e}", Path::new(&path).display());

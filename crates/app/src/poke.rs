@@ -106,7 +106,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 engine::click_page(t.0);
             }
         }
-        "scheme" => engine::set_color_scheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None }),
+        "scheme" => s.engine.send(lointain_engine::Command::SetColorScheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None })),
         "quit" => s.run(lointain_core::commands::Action::Quit, tx),
         // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.
         "frame" => {
