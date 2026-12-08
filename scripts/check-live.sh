@@ -44,6 +44,12 @@ n=$(grep -c 'active title=' "$log"); last=$(grep 'active title=' "$log" | tail -
 case "$last" in *'Arc_(web_browser)'*) ok "navigate then back";; *) bad "navigate then back: $last";; esac
 quit
 
+echo "run 1e: an extension's popup opens from the bar"
+LOINTAIN_EXTENSIONS="$ext" launch 11 "3:keep-bar,5:bar,5.2:type=lointain hello,5.4:dump,5.6:enter,8:title-from=document.body.innerText,9:dump" "$wiki"
+expect "the bar offers the extension" 'Command — Open Lointain Hello'
+expect "its popup page opens in a tab" 'PAGE:Lointain Hello is running.'
+quit
+
 echo "run 1b: the page window lands exactly on the card, sidebar shown and collapsed"
 LOINTAIN_EXTENSIONS="" launch 12 "8:place=253;9;1058;842,9:page-rect,10:place=9;39;1302;812,11:page-rect" "$wiki"
 expect "page on the card, sidebar shown" 'page-rect Some([253.0, 9.0, 1058.0, 842.0])'

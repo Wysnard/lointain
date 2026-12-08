@@ -81,6 +81,8 @@ pub struct State {
     /// The light or dark system appearance last given to the windows (`true` = dark), so the
     /// bar's system blur and the traffic lights follow the theme, not the Mac's setting.
     pub scheme: Option<bool>,
+    /// Loaded extensions, for "Open <name>" in the bar.
+    pub extensions: Vec<crate::extensions::Extension>,
     pub renaming: Option<(SpaceId, TextEdit)>,
     /// Headless snapshots draw the bar inside the main window.
     pub bar_inline: bool,
@@ -157,6 +159,7 @@ impl State {
             engine_live: false,
             bar_window: None,
             scheme: None,
+            extensions: vec![],
             renaming: None,
             bar_inline: false,
         }
@@ -171,6 +174,7 @@ impl State {
     pub fn results(&self) -> Vec<Item> {
         let mut mods = self.mod_commands.clone();
         mods.extend(crate::themes::commands(self));
+        mods.extend(crate::extensions::commands(self));
         let src = Sources {
             browser: &self.b,
             history: &self.history,
@@ -234,7 +238,7 @@ impl State {
             }
             Target::Action(a) => self.run(a, tx),
             Target::Mod(id) => {
-                if !crate::themes::run(self, &id) {
+                if !crate::themes::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)
                 }
             }
@@ -363,15 +367,22 @@ impl State {
             Action::DeleteSpace => {
                 let id = self.b.active_space;
                 let name = self.b.current().name.clone();
+                // Its pages go on the reopen list, so ⇧⌘T brings them back one by one.
+                let urls: Vec<String> = self.b.current().ordered().filter_map(|t| self.b.tab(t)).map(|t| t.url.clone()).collect();
                 match self.b.close_space(id) {
                     Ok(closed) => {
+                        self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
                         closed.iter().for_each(|t| engine::close_tab(t.0));
                         self.created.retain(|t| !closed.contains(t));
                         if let Some(t) = self.b.current().active {
                             self.ensure_engine_tab(t);
                         }
                         let n = closed.len();
-                        self.notify(if n == 0 { format!("Deleted {name}") } else { format!("Deleted {name} and its {n} tab{}", if n == 1 { "" } else { "s" }) });
+                        self.notify(if n == 0 {
+                            format!("Deleted {name}")
+                        } else {
+                            format!("Deleted {name} and its {n} tab{}. ⇧⌘T brings them back", if n == 1 { "" } else { "s" })
+                        });
                         self.dirty = true;
                     }
                     Err(_) => self.notify("The last space stays: make another one first"),

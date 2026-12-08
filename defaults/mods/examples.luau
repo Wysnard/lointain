@@ -15,12 +15,14 @@ lointain.command({ id = "search-tabs-on-hn", title = "Discuss this page on Hacke
   lointain.notify("No page open")
 end)
 
-lointain.command({ id = "count-tabs", title = "How many tabs are open here?", keywords = "count stats" }, function()
-  local n = 0
-  for _ in lointain.tabs() do n += 1 end
-  lointain.notify(n .. " tabs in " .. lointain.space())
-end)
-
-lointain.command({ id = "night", title = "Next theme, from a mod", keywords = "theme colors" }, function()
-  lointain.run("theme.next")
-end)
+-- Two more to copy from, switched off so they don't crowd the bar:
+--
+-- lointain.command({ id = "count-tabs", title = "How many tabs are open here?", keywords = "count stats" }, function()
+--   local n = 0
+--   for _ in lointain.tabs() do n += 1 end
+--   lointain.notify(n .. " tabs in " .. lointain.space())
+-- end)
+--
+-- lointain.command({ id = "night", title = "Next theme, from a mod", keywords = "theme colors" }, function()
+--   lointain.run("theme.next")
+-- end)

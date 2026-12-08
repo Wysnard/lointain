@@ -154,3 +154,20 @@ fn letters_scattered_across_a_url_do_not_match_a_tab() {
     let r = rank("dark", &src(&b, &[]));
     assert!(r.iter().all(|i| i.kind != Kind::Tab), "{r:#?}");
 }
+
+#[test]
+fn a_whole_keyword_finds_its_command_before_searching() {
+    let b = browser();
+    let r = rank("settings", &src(&b, &[]));
+    assert_eq!(r[0].target, Target::Action(Action::OpenConfig), "{r:#?}");
+    assert_eq!(r[1].kind, Kind::Search);
+}
+
+#[test]
+fn deleting_a_space_needs_the_whole_word() {
+    let b = browser();
+    for q in ["del", "dele", "space"] {
+        assert!(rank(q, &src(&b, &[])).iter().all(|i| i.target != Target::Action(Action::DeleteSpace)), "{q}");
+    }
+    assert!(rank("delete", &src(&b, &[])).iter().any(|i| i.target == Target::Action(Action::DeleteSpace)));
+}

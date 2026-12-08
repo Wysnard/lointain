@@ -303,6 +303,10 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     }
 
     for a in Action::ALL {
+        // Destructive: only for the whole word, never a guess from a few letters.
+        if a == Action::DeleteSpace && !q.to_lowercase().split_whitespace().any(|w| w == "delete") {
+            continue;
+        }
         let words = format!("{} {}", a.title(), a.keywords());
         if let Some((s, hits)) = command_score(q, a.title(), &words) {
             out.push(Item { kind: Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: s, hits });
@@ -311,7 +315,13 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     for m in src.mods {
         let words = format!("{} {}", m.title, m.keywords);
         if let Some((s, hits)) = command_score(q, &m.title, &words) {
-            let subtitle = if m.id.starts_with("theme:") { "Theme" } else { "Command" };
+            let subtitle = if m.id.starts_with("theme:") {
+                "Theme"
+            } else if m.id.starts_with("ext:") {
+                "Extension"
+            } else {
+                "Command"
+            };
             out.push(Item { kind: Kind::Command, title: m.title.clone(), subtitle: subtitle.into(), target: Target::Mod(m.id.clone()), score: s, hits });
         }
     }
@@ -389,6 +399,11 @@ fn loose(t: &[char]) -> (Vec<char>, Vec<usize>) {
 /// A command matches on its title, or on a keyword that starts with the query. Scattered
 /// letters across keywords ("arc" in "toggle sidebar … recent") are noise, not a match.
 fn command_score(q: &str, title: &str, words: &str) -> Option<(i64, Vec<usize>)> {
+    // A whole keyword ("settings" for Open config folder) is as strong as a title prefix.
+    let ql = q.trim().to_lowercase();
+    if ql.len() >= 3 && words.to_lowercase().split_whitespace().any(|w| w == ql) {
+        return Some((WORD + 50, vec![]));
+    }
     score(q, title).filter(|(s, _)| dense(q, *s)).or_else(|| score(q, words).filter(|(s, _)| *s >= WORD).map(|(s, _)| (s - 200, vec![])))
 }
 

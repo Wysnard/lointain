@@ -19,13 +19,22 @@ fn main() {
     files::ensure_defaults(&dir);
     let loaded = files::load(&dir);
 
-    let mut extensions: Vec<std::path::PathBuf> =
-        loaded.config.extensions.iter().map(|p| files::resolve(&dir, p)).filter(|p| p.join("manifest.json").exists()).collect();
+    let mut missing = vec![];
+    let mut extensions: Vec<std::path::PathBuf> = vec![];
+    for p in loaded.config.extensions.iter().map(|p| files::resolve(&dir, p)) {
+        if p.join("manifest.json").exists() {
+            extensions.push(p);
+        } else {
+            eprintln!("lointain: extension skipped, no manifest.json in {}", p.display());
+            missing.push(format!("Extension not loaded: no manifest.json in {}", p.display()));
+        }
+    }
     if let Ok(extra) = std::env::var("LOINTAIN_EXTENSIONS") {
         extensions.extend(extra.split(':').filter(|p| !p.is_empty()).map(std::path::PathBuf::from));
     }
     let mock_keychain = std::env::var("LOINTAIN_MOCK_KEYCHAIN").is_ok_and(|v| v != "0");
     let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");
+    let extension_list = lointain::extensions::read(&extensions);
     if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
@@ -58,9 +67,11 @@ fn main() {
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);
+    problems.extend(missing);
     let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods);
     state.theme_names = files::theme_names(&dir);
     state.saver = Some(files::Saver::new(&dir));
+    state.extensions = extension_list;
     if let Some(p) = problems.first() {
         state.notify(p.clone());
     } else if state.b.tabs.is_empty() {

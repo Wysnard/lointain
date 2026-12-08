@@ -119,7 +119,7 @@ scripts/bundle.sh && scripts/check-live.sh
 `check-live.sh` launches the real bundled app, muted, with a scratch profile. It drives the app with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does, because macOS won't let scripts send keystrokes. Each step is checked from the log. The checks:
 
 - a page loads
-- the bar opens in under 100 ms, finds the tab and keeps a search row
+- the bar reaches its first UI turn under 100 ms after the key (not a presented frame), finds the tab and keeps a search row
 - the test extension's content script runs, and its marker is absent with no extension (the control)
 - navigate, then back
 - a typed domain opens a new tab
@@ -137,9 +137,10 @@ scripts/bundle.sh && scripts/check-live.sh
 - **Ad-hoc signed.** Every rebuild changes the signature, so macOS may ask for the keychain password the first time ("Chromium Safe Storage"). Dev scripts use a mock keychain to avoid that prompt. Use `LOINTAIN_MOCK_KEYCHAIN=1` for the same in your own runs.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
 - **Shortcuts are fixed.** There is no `keys.toml` yet; the keys above are the only ones.
-- **Extension buttons and popups have no place yet.** Content scripts and background pages run, but there is no toolbar to open an extension's popup, so a password manager that needs its popup to unlock can't be unlocked from Lointain yet.
+- **No extension toolbar.** Content scripts and background pages run. Each extension's popup (or options page) opens as a tab from the bar: type its name, *Open Bitwarden*. Only the bundled test extension has been tried; a real ad blocker and password manager have not.
 - **Popups open as tabs.** A sign-in popup that reports back to the page that opened it may not finish.
-- Spaces can't be renamed or deleted from the app yet (edit `session.json` while it's closed).
+- Spaces can't be renamed from the app yet. *Delete this space* removes one; ⇧⌘T brings its tabs back.
+- **Not the default browser yet**, and no app icon: links from other apps don't open here.
 - No sync, no agent bridge, no mod store yet.
 
 ## Layout
@@ -150,3 +151,7 @@ crates/engine  CEF: start-up, the message pump, one Chromium window per tab plac
 crates/app     the Rune app: sidebar, command bar window, themes, mods, files, session saving
 defaults/      bundled themes, config, example mods, the test extension
 ```
+
+## License
+
+MIT. See `LICENSE`.

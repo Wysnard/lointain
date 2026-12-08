@@ -1,6 +1,7 @@
 //! Lointain: Rune draws the browser; Chromium draws the page.
 
 pub mod bar;
+pub mod extensions;
 pub mod files;
 pub mod find;
 pub mod icons;
