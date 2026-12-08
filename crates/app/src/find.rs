@@ -119,7 +119,6 @@ pub fn view(s: &State, l: &Look) -> El {
         (Some(f), false) => format!("{} of {}", f.active.max(1), f.count),
     };
     let none = s.find.found.is_some_and(|f| f.count == 0) && !s.find.searched.is_empty();
-    let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.80 } else { 0.86 }) } else { l.surface };
     let mut pill = row()
         .key("find")
         .role("search")
@@ -130,7 +129,8 @@ pub fn view(s: &State, l: &Look) -> El {
         .gap(10.0)
         .center_y()
         .radius(s.theme.radius.control + 6.0)
-        .fill(glass)
+        // Solid: a small pill over a bright page reads better than a blur, in every theme.
+        .fill(l.surface)
         .border(1.0, if none { l.accent.alpha(0.7) } else if l.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.08) })
         .shadow(10.0, 30.0, Color::BLACK.alpha(if l.dark { 0.45 } else { 0.16 }))
         .on_press(|_s: &mut State| {})
@@ -139,9 +139,6 @@ pub fn view(s: &State, l: &Look) -> El {
         .child(text(count).font(TextStyle::new(12.0, 550.0)).color(if none { l.accent } else { l.muted }))
         .child(el().w(1.0).h(18.0).fill(l.line))
         .child(crate::bar::key_cap(l, "esc"));
-    if s.theme.effects.bar_blur {
-        pill = pill.system_material(rune::SystemMaterial::Popover);
-    }
     if s.theme.motion.bar > 0.0 {
         pill = pill.transition(Transition::offset(0.0, -8.0).combined(Transition::opacity()));
     }

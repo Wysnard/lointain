@@ -294,7 +294,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     for m in src.mods {
         let words = format!("{} {}", m.title, m.keywords);
         if let Some((s, hits)) = command_score(q, &m.title, &words) {
-            let subtitle = if m.id.starts_with("theme:") { "Theme" } else { "Mod" };
+            let subtitle = if m.id.starts_with("theme:") { "Theme" } else { "Command" };
             out.push(Item { kind: Kind::Command, title: m.title.clone(), subtitle: subtitle.into(), target: Target::Mod(m.id.clone()), score: s, hits });
         }
     }

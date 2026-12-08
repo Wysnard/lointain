@@ -33,7 +33,18 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
     let mut page_area = col().grow(1.0).h_full().pt(lerp(38.0, g)).pb(g).pr(g).pl(lerp(g, 0.0));
     if v < 0.999 {
         // The traffic lights still need a home and something to drag.
-        root = root.child(el().absolute(0.0, 0.0).w_full().h(36.0).window_drag());
+        // And the active page's name, so a hidden sidebar still says where you are.
+        let title = s.b.active_tab().map(|t| if t.title.is_empty() { url::display(&t.url) } else { t.title.clone() }).unwrap_or_default();
+        root = root.child(
+            row()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h(36.0)
+                .center()
+                .window_drag()
+                .opacity((1.0 - v).powf(2.0))
+                .child(text(title).font(l.small()).color(l.muted).truncate().max_w(520.0)),
+        );
     }
     page_area = page_area.child(page_card(s, &l));
     root.child(page_area)
@@ -70,7 +81,8 @@ fn page_card(s: &State, l: &Look) -> El {
     let mut recent = row().gap(8.0).flex_wrap().justify_center().max_w(560.0);
     let mut hist = s.history.clone();
     hist.sort_by_key(|h| std::cmp::Reverse(h.last));
-    for h in hist.into_iter().take(6) {
+    // Only pages that loaded (they have a title): a failed address is no place to go back to.
+    for h in hist.into_iter().filter(|h| !h.title.is_empty()).take(6) {
         let u = h.url.clone();
         let label = if h.title.is_empty() { url::display(&h.url) } else { h.title.clone() };
         recent = recent.child(

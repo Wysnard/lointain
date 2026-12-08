@@ -39,19 +39,11 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         })
         .on_input_key(field_key);
 
-    let mode = match s.bar.mode {
-        BarMode::NewTab => "New tab",
-        BarMode::Edit => "This tab",
-        BarMode::Find => "Find",
-    };
-    let head = row()
-        .w_full()
-        .px(18.0)
-        .gap(12.0)
-        .center_y()
-        .child(icon(&icons::SEARCH, 20.0).color(l.space))
-        .child(field)
-        .child(row().h(22.0).px(8.0).center_y().radius(6.0).fill(l.space.alpha(0.18)).child(text(mode).font(TextStyle::new(11.0, 650.0)).color(l.space)));
+    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(&icons::SEARCH, 20.0).color(l.space)).child(field);
+    // Only editing the address needs saying: each row already names what Enter does.
+    if s.bar.mode == BarMode::Edit {
+        head = head.child(row().h(22.0).px(8.0).center_y().radius(6.0).fill(l.space.alpha(0.18)).child(text("This tab").font(TextStyle::new(11.0, 650.0)).color(l.space)));
+    }
 
     let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
     for (i, item) in items.iter().enumerate() {
@@ -80,15 +72,13 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         .label("Command bar")
         .w(s.theme.layout.bar_width)
         .radius(s.theme.radius.bar)
-        .fill(glass)
         .border(1.0, if l.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.08) })
         .shadow(24.0, 60.0, Color::BLACK.alpha(if l.dark { 0.55 } else { 0.22 }))
         .clip_rounded(s.theme.radius.bar)
         .on_press(|_s: &mut State| {})
-        .child(head)
-        .child(el().w_full().h(1.0).fill(l.line))
-        .child(list)
-        .child(foot);
+        // The theme's tint on its own layer over the system blur, so the bar takes the theme's
+        // colour instead of the material's neutral grey.
+        .child(col().w_full().fill(glass).child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot));
     if s.theme.effects.bar_blur {
         panel = panel.system_material(rune::SystemMaterial::Popover);
     }
