@@ -463,6 +463,9 @@ impl State {
                 self.notify("Turn on Developer mode, then Load unpacked");
             }
             Action::Extensions => self.open_tab("chrome://extensions"),
+            Action::History => self.open_tab("chrome://history"),
+            Action::Downloads => self.open_tab("chrome://downloads"),
+            Action::ChromiumSettings => self.open_tab("chrome://settings"),
         }
         tx.animated();
     }

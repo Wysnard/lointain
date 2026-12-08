@@ -171,3 +171,12 @@ fn deleting_a_space_needs_the_whole_word() {
     }
     assert!(rank("delete", &src(&b, &[])).iter().any(|i| i.target == Target::Action(Action::DeleteSpace)));
 }
+
+#[test]
+fn the_words_for_chromiums_own_pages_find_them() {
+    let b = browser();
+    for (q, a) in [("history", Action::History), ("downloads", Action::Downloads), ("passwords", Action::ChromiumSettings)] {
+        let r = rank(q, &src(&b, &[]));
+        assert_eq!(r[0].target, Target::Action(a), "{q}: {r:#?}");
+    }
+}

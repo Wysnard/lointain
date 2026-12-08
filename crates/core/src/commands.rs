@@ -24,10 +24,13 @@ pub enum Action {
     OpenConfig,
     LoadExtension,
     Extensions,
+    History,
+    Downloads,
+    ChromiumSettings,
 }
 
 impl Action {
-    pub const ALL: [Action; 18] = [
+    pub const ALL: [Action; 21] = [
         Action::NewSpace,
         Action::DeleteSpace,
         Action::NextSpace,
@@ -46,6 +49,9 @@ impl Action {
         Action::OpenConfig,
         Action::LoadExtension,
         Action::Extensions,
+        Action::History,
+        Action::Downloads,
+        Action::ChromiumSettings,
     ];
     pub fn id(self) -> &'static str {
         match self {
@@ -67,6 +73,9 @@ impl Action {
             Action::OpenConfig => "config.open",
             Action::LoadExtension => "extensions.load",
             Action::Extensions => "extensions.manage",
+            Action::History => "history.open",
+            Action::Downloads => "downloads.open",
+            Action::ChromiumSettings => "chromium.settings",
         }
     }
     pub fn from_id(id: &str) -> Option<Action> {
@@ -92,6 +101,9 @@ impl Action {
             Action::OpenConfig => "Open config folder",
             Action::LoadExtension => "Load unpacked extension",
             Action::Extensions => "Manage extensions",
+            Action::History => "History",
+            Action::Downloads => "Downloads",
+            Action::ChromiumSettings => "Passwords and privacy",
         }
     }
     pub fn keywords(self) -> &'static str {
@@ -111,6 +123,9 @@ impl Action {
             Action::OpenConfig => "settings preferences options customize toml mods",
             Action::LoadExtension => "addon plugin install unpacked",
             Action::Extensions => "addon plugin chrome://extensions",
+            Action::History => "visited pages past chrome://history",
+            Action::Downloads => "files saved chrome://downloads",
+            Action::ChromiumSettings => "chromium cookies site permissions autofill chrome://settings",
         }
     }
 }
@@ -401,6 +416,10 @@ fn loose(t: &[char]) -> (Vec<char>, Vec<usize>) {
 fn command_score(q: &str, title: &str, words: &str) -> Option<(i64, Vec<usize>)> {
     // A whole keyword ("settings" for Open config folder) is as strong as a title prefix.
     let ql = q.trim().to_lowercase();
+    // The whole title typed ("history") beats a command that only lists it as a keyword.
+    if ql.len() >= 3 && title.to_lowercase() == ql {
+        return Some((WORD + 100, vec![]));
+    }
     if ql.len() >= 3 && words.to_lowercase().split_whitespace().any(|w| w == ql) {
         return Some((WORD + 50, vec![]));
     }
