@@ -75,11 +75,11 @@ A theme is a TOML file of design tokens. `extends = "<theme>"` starts from anoth
 | Table | Keys |
 |---|---|
 | top level | `name`, `appearance` (`dark` or `light`), `spaces` (the colour for each space, in order) |
-| `[colors]` | `frame` (window background), `tint` (0–1: how much of the space colour the frame takes on), `surface`, `ink` (text), `muted`, `line`, `accent`, `page` (behind a loading page), `scrim` (behind the bar). Hex: `#RGB`, `#RRGGBB` or `#RRGGBBAA` |
+| `[colors]` | `frame` (window background), `tint` (0–1: how much of the space colour the frame takes on), `surface`, `ink` (text), `muted`, `line`, `accent` (the command bar's icon, selected row, caret and focus rings), `page` (behind a loading page), `scrim` (behind the bar). Hex: `#RGB`, `#RRGGBB` or `#RRGGBBAA` |
 | `[radius]` | `page`, `control`, `bar` (points) |
 | `[layout]` | `sidebar_width`, `gutter`, `row_height`, `bar_width` |
-| `[motion]` | `bar`, `sidebar`, `hover` (seconds) |
-| `[effects]` | `bar_blur` (system blur behind the bar), `sidebar_vibrancy`, `grain` |
+| `[motion]` | `bar`, `sidebar` (seconds) |
+| `[effects]` | `bar_blur` (system blur behind the bar) |
 | `[font]` | `family` (empty means the system font), `size` |
 
 ### Mods (Luau)

@@ -30,12 +30,9 @@ bar_width = 680.0
 [motion]
 bar = 0.26
 sidebar = 0.32
-hover = 0.14
 
 [effects]
 bar_blur = true
-sidebar_vibrancy = false
-grain = 0.035
 
 [font]
 family = ""

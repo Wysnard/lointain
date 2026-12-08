@@ -15,8 +15,9 @@ pub fn look(s: &State) -> Look {
     Look::new(&s.theme, s.b.current().hue)
 }
 
-pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
+    cx.focus_ring(2.0, 2.0, l.accent);
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
@@ -116,7 +117,7 @@ fn page_card(s: &State, l: &Look) -> El {
         .justify_center()
         .gap(22.0)
         .child(el().size(10.0, 10.0).radius(5.0).fill(l.space))
-        .child(text(s.b.current().name.clone()).font(TextStyle::new(34.0, 300.0).tracking(-0.6)).color(l.ink))
+        .child(text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink))
         .child(hint)
         .child(recent)
 }
@@ -128,7 +129,7 @@ pub fn chord(l: &Look, keys: &str) -> El {
         .center_y()
         .radius(5.0)
         .border(1.0, l.line)
-        .child(text(keys.to_string()).font(TextStyle::new(11.0, 600.0)).color(l.muted))
+        .child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
 }
 
 fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
@@ -287,7 +288,7 @@ fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
         .center()
         .radius(size * 0.28)
         .fill(c.alpha(0.22))
-        .child(text(letter).font(TextStyle::new(size * 0.62, 700.0)).color(c))
+        .child(text(letter).font(l.font(size * 0.62, 700.0)).color(c))
 }
 
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {

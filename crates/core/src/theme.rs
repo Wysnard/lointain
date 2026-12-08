@@ -64,17 +64,12 @@ pub struct Motion {
     /// Seconds for the command bar's spring; 0 turns motion off.
     pub bar: f32,
     pub sidebar: f32,
-    pub hover: f32,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Effects {
     /// Blur what is behind the command bar (the page) with the system material.
     pub bar_blur: bool,
-    /// Draw the sidebar on the system's sidebar material, tinted by the frame colour.
-    pub sidebar_vibrancy: bool,
-    /// Dot grain over the frame.
-    pub grain: f32,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

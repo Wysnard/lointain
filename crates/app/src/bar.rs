@@ -2,7 +2,7 @@
 //! system material blurs the live page behind it.
 
 use lointain_core::commands::{Item, Kind, Target};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Spring, TextStyle, Transition, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Spring, Transition, Tx, col, el, icon, row, text, text_input};
 
 use crate::icons;
 use crate::state::{BarMode, State};
@@ -11,8 +11,9 @@ use crate::view::look;
 pub const INPUT: &str = "bar-input";
 const ROW: f32 = 46.0;
 
-pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
+pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
+    cx.focus_ring(2.0, 2.0, l.accent);
     let root = col().w_full().h_full().key("bar-root");
     if !s.bar.open {
         return root;
@@ -23,11 +24,12 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
     let items = s.results();
     let sel = s.bar.sel.min(items.len().saturating_sub(1));
 
-    let field = text_input(&s.bar.query, TextStyle::new(19.0, 450.0).tracking(-0.2))
+    let field = text_input(&s.bar.query, l.font(19.0, 450.0).tracking(-0.2))
         .key(INPUT)
         .label("Search or enter address")
         .placeholder(if s.bar.mode == BarMode::Edit { "Enter an address" } else { "Search, open a tab, or run a command" }, l.muted)
         .color(l.ink)
+        .caret(l.accent, l.accent.alpha(0.3))
         .grow(1.0)
         .h(58.0)
         .align_y(rune::Align::Center)
@@ -39,10 +41,10 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         })
         .on_input_key(field_key);
 
-    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(&icons::SEARCH, 20.0).color(l.space)).child(field);
+    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(&icons::SEARCH, 20.0).color(l.accent)).child(field);
     // Only editing the address needs saying: each row already names what Enter does.
     if s.bar.mode == BarMode::Edit {
-        head = head.child(row().h(22.0).px(8.0).center_y().radius(6.0).fill(l.space.alpha(0.18)).child(text("This tab").font(TextStyle::new(11.0, 650.0)).color(l.space)));
+        head = head.child(row().h(22.0).px(8.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(text("This tab").font(l.font(11.0, 650.0)).color(l.accent)));
     }
 
     let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
@@ -100,23 +102,23 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
 
 /// A small key cap ("esc", "⌘T").
 pub fn key_cap(l: &crate::look::Look, keys: &str) -> El {
-    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(TextStyle::new(11.0, 600.0)).color(l.muted))
+    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
 }
 
 fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {
     row()
         .gap(6.0)
         .center_y()
-        .child(text(keys.to_string()).font(TextStyle::new(11.0, 700.0)).color(l.ink.alpha(0.7)))
-        .child(text(what.to_string()).font(TextStyle::new(11.0, 500.0)).color(l.muted))
+        .child(text(keys.to_string()).font(l.font(11.0, 700.0)).color(l.ink.alpha(0.7)))
+        .child(text(what.to_string()).font(l.font(11.0, 500.0)).color(l.muted))
 }
 
 fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected: bool) -> El {
     let fav = match &item.target {
         Target::Tab(id) if s.favicons.contains_key(id) => el().size(18.0, 18.0).radius(4.0).pixels(&s.favicons[id]),
-        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.space } else { l.muted }),
+        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
     };
-    let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.space.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
+    let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
     let action = match item.kind {
         Kind::Tab => "Switch to tab",
         Kind::Open => "Open",
@@ -149,14 +151,16 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
             col()
                 .grow(1.0)
                 .gap(1.0)
-                .child(text(item.title.clone()).font(TextStyle::new(14.0, if selected { 600.0 } else { 500.0 })).color(l.ink).truncate())
-                .child(text(item.subtitle.clone()).font(TextStyle::new(11.5, 450.0)).color(l.muted).truncate()),
+                .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(l.ink).truncate())
+                .child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate()),
         );
     if selected {
+        // Small text in a light theme's accent is too faint on cream; the row's fill carries it.
+        let action_ink = if l.dark { l.accent } else { l.ink.alpha(0.72) };
         r = r
-            .fill(l.ink.alpha(if l.dark { 0.09 } else { 0.06 }))
-            .child(text(action).font(TextStyle::new(11.5, 600.0)).color(l.muted))
-            .child(icon(&icons::RETURN, 14.0).color(l.muted));
+            .fill(l.accent.alpha(if l.dark { 0.16 } else { 0.13 }))
+            .child(text(action).font(l.font(11.5, 600.0)).color(action_ink))
+            .child(icon(&icons::RETURN, 14.0).color(action_ink));
     }
     r
 }

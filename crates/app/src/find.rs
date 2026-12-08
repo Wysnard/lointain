@@ -101,11 +101,12 @@ pub fn close(s: &mut State, tx: &mut Tx) {
 
 /// The pill, placed at the page card's top right.
 pub fn view(s: &State, l: &Look) -> El {
-    let field = text_input(&s.bar.query, TextStyle::new(14.0, 450.0))
+    let field = text_input(&s.bar.query, l.font(14.0, 450.0))
         .key(crate::bar::INPUT)
         .label("Find in page")
         .placeholder("Find in page", l.muted)
         .color(l.ink)
+        .caret(l.accent, l.accent.alpha(0.3))
         .grow(1.0)
         .h(36.0)
         .align_y(rune::Align::Center)
@@ -138,7 +139,7 @@ pub fn view(s: &State, l: &Look) -> El {
         .modal_tx(true, |s: &mut State, tx| close(s, tx))
         .child(icon(&icons::SEARCH, 16.0).color(l.muted))
         .child(field)
-        .child(text(count).font(TextStyle::new(12.0, 550.0)).color(if none { l.accent } else { l.muted }))
+        .child(text(count).font(l.font(12.0, 550.0)).color(if none { l.accent } else { l.muted }))
         .child(el().w(1.0).h(18.0).fill(l.line))
         .child(crate::bar::key_cap(l, "esc"));
     if s.theme.motion.bar > 0.0 {

@@ -49,20 +49,29 @@ impl Look {
         color(self.t.space_color(hue))
     }
 
+    /// Text at `size` and `weight` in the theme's `[font] family` (the system font when empty).
+    pub fn font(&self, size: f32, weight: f32) -> TextStyle {
+        let t = TextStyle::new(size, weight);
+        match family(&self.t.font.family) {
+            Some(f) => t.family(f),
+            None => t,
+        }
+    }
+
     pub fn body(&self) -> TextStyle {
-        TextStyle::new(self.size, 450.0)
+        self.font(self.size, 450.0)
     }
     pub fn strong(&self) -> TextStyle {
-        TextStyle::new(self.size, 600.0)
+        self.font(self.size, 600.0)
     }
     pub fn small(&self) -> TextStyle {
-        TextStyle::new(self.size - 1.5, 500.0)
+        self.font(self.size - 1.5, 500.0)
     }
     pub fn label(&self) -> TextStyle {
-        TextStyle::new(self.size - 2.5, 650.0).tracking(0.06 * (self.size - 2.5))
+        self.font(self.size - 2.5, 650.0).tracking(0.06 * (self.size - 2.5))
     }
     pub fn big(&self) -> TextStyle {
-        TextStyle::new(self.size + 5.0, 500.0).tracking(-0.01 * (self.size + 5.0))
+        self.font(self.size + 5.0, 500.0).tracking(-0.01 * (self.size + 5.0))
     }
 
     /// A soft wash of ink for hover and selection.
@@ -74,6 +83,20 @@ impl Look {
     pub fn on_space(&self) -> Color {
         if self.space.luminance() > 0.45 { color("#121016") } else { Color::WHITE }
     }
+}
+
+/// A named family for Rune, which keeps family names for the life of the app: each distinct name
+/// is kept once, so editing the theme back and forth does not grow memory.
+fn family(name: &str) -> Option<rune::Family> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    let name = name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    thread_local! { static NAMES: RefCell<HashMap<String, &'static str>> = RefCell::new(HashMap::new()); }
+    let kept = NAMES.with(|n| *n.borrow_mut().entry(name.to_string()).or_insert_with(|| Box::leak(name.to_string().into_boxed_str())));
+    Some(rune::Family::Named(kept))
 }
 
 /// Mixes in Oklab, so a tint keeps its hue instead of going muddy.
