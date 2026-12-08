@@ -200,7 +200,7 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
         eprintln!("[bar] focus={focused} open={} app_active={}", s.bar.open, lointain_engine::app_active());
     }
-    if !focused && s.bar.open {
+    if !focused && s.bar.open && !crate::poke::keeps_bar() {
         s.close_bar(tx);
     }
 }

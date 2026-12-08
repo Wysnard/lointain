@@ -11,6 +11,16 @@ use rune::{TextEdit, Tx};
 
 use crate::state::State;
 
+thread_local! {
+    static KEEP_BAR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// True after a `keep-bar` step: the bar then stays open when the app loses focus, so a
+/// test shot still finds it even when someone is using the machine meanwhile.
+pub fn keeps_bar() -> bool {
+    KEEP_BAR.with(|k| k.get())
+}
+
 struct Plan {
     start: Instant,
     steps: Vec<(f64, String)>,
@@ -58,7 +68,8 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
     use engine::Shortcut as K;
     let (name, arg) = step.split_once('=').unwrap_or((step, ""));
     match name {
-        "bar" => s.shortcut(K::CommandBar, tx),
+        "bar" => s.open_bar(crate::state::BarMode::NewTab, tx),
+        "toggle-bar" => s.shortcut(K::CommandBar, tx),
         "edit" => s.shortcut(K::EditUrl, tx),
         "close" => s.shortcut(K::CloseTab, tx),
         "reopen" => s.shortcut(K::ReopenTab, tx),
@@ -67,6 +78,17 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         "sidebar" => s.shortcut(K::ToggleSidebar, tx),
         "theme" => s.next_theme(),
         "front" => engine::activate(),
+        // Writes into the page title whether the test extension's marker is in the page; `dump`
+        // then prints the title. Proves a content script ran, with no screenshot needed.
+        "probe" => {
+            if let Some(t) = s.b.current().active {
+                engine::eval(
+                    t.0,
+                    "document.title = (document.getElementById('lointain-hello') ? 'EXTENSION-MARKER:present' : 'EXTENSION-MARKER:absent')",
+                );
+            }
+        }
+        "keep-bar" => KEEP_BAR.with(|k| k.set(true)),
         "type" => {
             let mut q = TextEdit::new(arg);
             q.set_selection(arg.len(), arg.len());
@@ -86,6 +108,9 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 eprintln!("[poke]   {}{} {:?} — {}", if i == s.bar.sel { ">" } else { " " }, i, it.kind, it.title);
             }
             eprintln!("[poke] tabs={} active={:?} first_frame_ms={:?}", s.b.tabs.len(), s.b.current().active, s.bar.first_frame_ms);
+            if let Some(t) = s.b.active_tab() {
+                eprintln!("[poke] active title={:?} url={}", t.title, t.url);
+            }
         }
         _ => eprintln!("[poke] unknown step {step:?}"),
     }

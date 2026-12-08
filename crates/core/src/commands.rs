@@ -280,13 +280,13 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
 
     for a in Action::ALL {
         let words = format!("{} {}", a.title(), a.keywords());
-        if let Some((s, hits)) = score(q, a.title()).or_else(|| score(q, &words).map(|(s, _)| (s - 200, vec![]))) {
+        if let Some((s, hits)) = command_score(q, a.title(), &words) {
             out.push(Item { kind: Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: s, hits });
         }
     }
     for m in src.mods {
         let words = format!("{} {}", m.title, m.keywords);
-        if let Some((s, hits)) = score(q, &m.title).or_else(|| score(q, &words).map(|(s, _)| (s - 200, vec![]))) {
+        if let Some((s, hits)) = command_score(q, &m.title, &words) {
             out.push(Item { kind: Kind::Command, title: m.title.clone(), subtitle: "Mod".into(), target: Target::Mod(m.id.clone()), score: s, hits });
         }
     }
@@ -313,17 +313,27 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                 score: 0,
                 hits: vec![],
             };
-            // A strong match (a prefix) goes first; otherwise searching is the first choice.
-            if out.first().is_some_and(|i| i.score >= WORD) {
-                out.push(item);
-            } else {
-                out.insert(0, item);
-            }
+            // Strong matches (prefixes) go first, then searching; otherwise searching leads.
+            // Never past the visible rows: a search the person cannot see is no search.
+            let strong = out.iter().take_while(|i| i.score >= WORD).count().min(3);
+            out.insert(strong, item);
         }
         None => {}
     }
     out.truncate(9);
     out
+}
+
+/// A command matches on its title, or on a keyword that starts with the query. Scattered
+/// letters across keywords ("arc" in "toggle sidebar … recent") are noise, not a match.
+fn command_score(q: &str, title: &str, words: &str) -> Option<(i64, Vec<usize>)> {
+    score(q, title).filter(|(s, _)| dense(q, *s)).or_else(|| score(q, words).filter(|(s, _)| *s >= WORD).map(|(s, _)| (s - 200, vec![])))
+}
+
+/// A subsequence match counts when most typed letters land on word starts or in runs.
+fn dense(q: &str, s: i64) -> bool {
+    let n = q.chars().filter(|c| !c.is_whitespace()).count() as i64;
+    n < 2 || s >= WORD || s >= 18 * n
 }
 
 fn recency(last: u64, b: &Browser) -> i64 {

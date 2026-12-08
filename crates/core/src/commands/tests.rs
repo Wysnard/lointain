@@ -69,6 +69,29 @@ fn open_tabs_are_not_repeated_from_history() {
     assert_eq!(r.iter().filter(|i| i.title == "Hacker News").count(), 1);
 }
 
+#[test]
+fn a_strong_tab_match_still_offers_search() {
+    // Seen live: "arc" matched the Arc tab by prefix and the search row was cut off.
+    let mut b = browser();
+    let s = b.active_space;
+    let id = b.new_tab(s, "https://en.wikipedia.org/wiki/Arc_(web_browser)").unwrap();
+    b.tab_mut(id).unwrap().title = "Arc (web browser) - Wikipedia".into();
+    let r = rank("arc", &src(&b, &[]));
+    assert_eq!(r[0].target, Target::Tab(id), "{r:#?}");
+    let at = r.iter().position(|i| i.kind == Kind::Search).expect("a search row");
+    assert!(at <= 3, "search at {at}: {r:#?}");
+}
+
+#[test]
+fn scattered_letters_do_not_match_commands() {
+    // Seen live: "arc" listed Toggle sidebar, Copy page URL, Next space….
+    let b = browser();
+    let r = rank("arc", &src(&b, &[]));
+    for a in [Action::ToggleSidebar, Action::CopyUrl, Action::NextSpace, Action::PrevSpace] {
+        assert!(!r.iter().any(|i| i.target == Target::Action(a)), "{a:?} in {r:#?}");
+    }
+}
+
 proptest! {
     /// A prefix match (of the text or of one of its words) always ranks above a match that is
     /// only a scattered subsequence.
