@@ -62,7 +62,9 @@ pub struct State {
     pub shown: Option<(Option<TabId>, [f32; 4])>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
-    pub notice: Option<(String, std::time::Instant)>,
+    /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
+    /// stays until it is clicked away; the rest fade after a few seconds.
+    pub notice: Option<(String, std::time::Instant, bool)>,
     pub mods: Mods,
     pub mod_commands: Vec<ModCommand>,
     pub closed: Vec<(SpaceId, String)>,
@@ -166,7 +168,21 @@ impl State {
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
-        self.notice = Some((text.into(), std::time::Instant::now()));
+        self.notice = Some((text.into(), std::time::Instant::now(), false));
+    }
+
+    /// Something went wrong: the notice stays until it is clicked away.
+    pub fn warn(&mut self, text: impl Into<String>) {
+        self.notice = Some((text.into(), std::time::Instant::now(), true));
+    }
+
+    /// The first problem, saying how many more there are (they are all in the log).
+    pub fn warn_all(&mut self, problems: &[String]) {
+        match problems {
+            [] => {}
+            [p] => self.warn(p.clone()),
+            [p, rest @ ..] => self.warn(format!("{p} (and {} more)", rest.len())),
+        }
     }
 
     // ---- command bar ------------------------------------------------------------------------
@@ -469,13 +485,13 @@ impl State {
                         }
                         mods::Effect::Run(a) => match Action::from_id(&a) {
                             Some(a) => self.run(a, tx),
-                            None => self.notify(format!("A mod asked for \"{a}\", which is not a command")),
+                            None => self.warn(format!("A mod asked for \"{a}\", which is not a command")),
                         },
                         mods::Effect::Notify(t) => self.notify(t),
                     }
                 }
             }
-            Err(e) => self.notify(e),
+            Err(e) => self.warn(e),
         }
     }
 
@@ -497,7 +513,7 @@ impl State {
                 true
             }
             Err(e) => {
-                self.notify(e);
+                self.warn(e);
                 false
             }
         }
@@ -543,10 +559,13 @@ impl State {
         self.mod_commands = self.mods.commands();
         self.apply_theme();
         eprintln!("lointain: files reloaded: theme {:?} accent {} frame {}", self.theme.name, self.theme.colors.accent, self.theme.colors.frame);
-        match problems.first() {
-            Some(p) => self.notify(p.clone()),
-            None if theme_changed => self.notify(format!("Theme reloaded: {}", self.theme.name)),
-            None => {}
+        if !problems.is_empty() {
+            self.warn_all(&problems);
+        } else if theme_changed {
+            self.notify(format!("Theme reloaded: {}", self.theme.name));
+        } else if self.notice.as_ref().is_some_and(|n| n.2) {
+            // The file that was wrong is fine now.
+            self.notice = None;
         }
     }
 

@@ -138,7 +138,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.bar.first_frame_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
         changed = true;
     }
-    if let Some((_, at)) = &s.notice {
+    if let Some((_, at, false)) = &s.notice {
         if at.elapsed() > Duration::from_secs(5) {
             s.notice = None;
             changed = true;

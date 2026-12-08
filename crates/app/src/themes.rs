@@ -38,7 +38,7 @@ pub fn set(s: &mut State, name: &str) {
     if s.use_theme(name)
         && let Err(e) = remember(&s.dir.join("config.toml"), name)
     {
-        s.notify(format!("Theme applied, not saved: {e}"));
+        s.warn(format!("Theme applied, not saved: {e}"));
     }
 }
 

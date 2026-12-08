@@ -9,7 +9,7 @@
 //! `find`/`find-next` steps and the find line of `dump`.
 
 use lointain_engine as engine;
-use rune::{Color, El, Key, KeyEvent, TextStyle, Transition, Tx, el, icon, row, text, text_input};
+use rune::{Color, El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
 
 use crate::icons;
 use crate::look::Look;

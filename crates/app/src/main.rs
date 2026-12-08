@@ -72,8 +72,8 @@ fn main() {
     state.theme_names = files::theme_names(&dir);
     state.saver = Some(files::Saver::new(&dir));
     state.extensions = extension_list;
-    if let Some(p) = problems.first() {
-        state.notify(p.clone());
+    if !problems.is_empty() {
+        state.warn_all(&problems);
     } else if state.b.tabs.is_empty() {
         state.notify("Press ⌘T to go anywhere. ⌘L edits the address, ⌘S hides the sidebar.");
     }

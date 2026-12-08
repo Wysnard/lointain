@@ -3,7 +3,7 @@
 
 use lointain_core::url;
 use lointain_core::{SpaceId, TabId};
-use rune::{Color, Cursor, Cx, El, TextStyle, Transition, Tx, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, Cx, El, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
 use crate::look::Look;
@@ -238,18 +238,29 @@ fn sidebar(s: &State, l: &Look) -> El {
         .child(el().w_full().h(1.0).fill(l.line).mx(4.0))
         .child(new_tab)
         .child(col().w_full().grow(1.0).scroll(rune::ScrollSpec::default()).child(list));
-    if let Some((msg, _)) = &s.notice {
-        c = c.child(
-            row()
-                .key("notice")
-                .w_full()
-                .padding(10.0)
-                .radius(s.theme.radius.control)
-                .fill(l.surface)
-                .border(1.0, l.line)
-                .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
-                .child(text(msg.clone()).font(l.small()).color(l.ink).wrap()),
-        );
+    if let Some((msg, _, sticky)) = &s.notice {
+        // The text gets the row's width so a long message wraps instead of being cut off.
+        let mut n = row()
+            .key("notice")
+            .w_full()
+            .padding(10.0)
+            .gap(8.0)
+            .radius(s.theme.radius.control)
+            .fill(l.surface)
+            .border(1.0, if *sticky { l.accent.alpha(0.6) } else { l.line })
+            .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
+            .child(col().grow(1.0).min_w(0.0).child(text(msg.clone()).font(l.small()).color(l.ink).wrap().w_full()));
+        if *sticky {
+            n = n
+                .cursor(rune::Cursor::Pointer)
+                .label("Dismiss")
+                .on_press_tx(|s: &mut State, tx| {
+                    s.notice = None;
+                    tx.animated();
+                })
+                .child(icon(&icons::CLOSE, 12.0).color(l.muted));
+        }
+        c = c.child(n);
     }
     c.child(spaces_bar(s, l))
 }
