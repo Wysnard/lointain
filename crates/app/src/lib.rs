@@ -171,7 +171,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             engine::exclude_from_parent(n);
         }
     }
-    for e in engine::take_events() {
+    for e in s.engine.take_events() {
         changed |= s.on_engine(e, tx);
     }
     if engine::flush_pending() {

@@ -9,6 +9,9 @@
 
 #[cfg(target_os = "macos")]
 pub mod mac;
+pub mod seam;
+
+pub use seam::{Command, Engine};
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -59,7 +62,7 @@ thread_local! {
     static NEXT_POPUP_SIZE: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) };
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Event {
     Url(TabKey, String),
     Title(TabKey, String),
@@ -92,7 +95,7 @@ pub enum Event {
 }
 
 /// A download, as the sidebar shows it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Download {
     pub id: u32,
     /// The file's name (the path's last part once Chromium picked it).
@@ -108,7 +111,7 @@ pub struct Download {
     pub url: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DownloadState {
     Going,
     Done,

@@ -1,0 +1,32 @@
+# typed by hand: a defect planted in a throwaway edit, then restored
+# command: cargo test -q -p lointain --test engine_replay
+# defect: crates/app/src/state.rs on_engine E::Title no longer sets t.title
+# exit: 101
+FAIL  seam-open-page. a planted defect made the check fail: the sidebar never shows the title Chromium reported (exit 101)
+
+running 3 tests
+a_different_title_in_the_trace_shows_that_title --- FAILED
+. 2/3
+open_a_page_and_get_its_title --- FAILED
+
+failures:
+
+---- a_different_title_in_the_trace_shows_that_title stdout ----
+
+thread 'a_different_title_in_the_trace_shows_that_title' (17225808) panicked at crates/app/tests/engine_replay.rs:99:5:
+["example.com", "Not secure", "PERSONAL", "1 tab", "New tab", "⌘T", "E", "example.com", "Search or type a URL", "PERSONAL", "", "New tab", "⌘T", "Personal", "Go anywhere", "⌘T", "example.com", "example.com", "Open", "Open", "↑↓", "move", "↵", "open", "⌘↵", "new tab", "esc", "close", "Personal", "Go anywhere", "⌘T"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- open_a_page_and_get_its_title stdout ----
+
+thread 'open_a_page_and_get_its_title' (17225809) panicked at crates/app/tests/engine_replay.rs:81:5:
+the sidebar shows the page's title; it shows ["example.com", "Not secure", "PERSONAL", "1 tab", "New tab", "⌘T", "E", "example.com", "Search or type a URL", "PERSONAL", "", "New tab", "⌘T", "Personal", "Go anywhere", "⌘T", "example.com", "example.com", "Open", "Open", "↑↓", "move", "↵", "open", "⌘↵", "new tab", "esc", "close", "Personal", "Go anywhere", "⌘T"]
+
+
+failures:
+    a_different_title_in_the_trace_shows_that_title
+    open_a_page_and_get_its_title
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

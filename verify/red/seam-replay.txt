@@ -1,0 +1,36 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-engine seam::tests
+# defect: crates/engine/src/seam.rs:124 edit: events delivered out of trace order
+# exit: 101
+# digest: 435700d9094e894d
+FAIL  seam-replay. a planted defect made the check fail at crates/engine/src/seam.rs:124: edit: events delivered out of trace order (exit 101)
+running 5 tests
+... 3/5
+seam::tests::the_expected_command_releases_exactly_its_answer_in_order --- FAILED
+seam::tests::a_recording_replays_to_the_same_steps --- FAILED
+
+failures:
+
+---- seam::tests::the_expected_command_releases_exactly_its_answer_in_order stdout ----
+
+thread 'seam::tests::the_expected_command_releases_exactly_its_answer_in_order' (17362464) panicked at crates/engine/src/seam.rs:242:9:
+assertion `left == right` failed
+  left: [Title(1, "Example Domain"), Url(1, "https://example.com/")]
+ right: [Url(1, "https://example.com/"), Title(1, "Example Domain")]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- seam::tests::a_recording_replays_to_the_same_steps stdout ----
+
+thread 'seam::tests::a_recording_replays_to_the_same_steps' (17362461) panicked at crates/engine/src/seam.rs:290:9:
+assertion `left == right` failed
+  left: [Got(Ready), Sent(CreateTab { tab: 1, url: "https://example.com/" }), Got(Title(1, "Example Domain")), Got(Url(1, "https://example.com/")), Sent(Reload(1)), Got(Loading { tab: 1, loading: false, back: false, forward: false })]
+ right: [Got(Ready), Sent(CreateTab { tab: 1, url: "https://example.com/" }), Got(Url(1, "https://example.com/")), Got(Title(1, "Example Domain")), Sent(Reload(1)), Got(Loading { tab: 1, loading: false, back: false, forward: false })]
+
+
+failures:
+    seam::tests::a_recording_replays_to_the_same_steps
+    seam::tests::the_expected_command_releases_exactly_its_answer_in_order
+
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`

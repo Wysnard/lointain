@@ -92,6 +92,8 @@ fn main() {
     state.apply_theme();
     state.host_icons = files::load_icons(&dir);
     state.real_keychain = !mock_keychain;
+    // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
+    state.engine = engine::seam::live();
     if !problems.is_empty() {
         state.warn_all(&problems);
     } else if state.b.tabs.is_empty() {

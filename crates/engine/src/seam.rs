@@ -1,0 +1,298 @@
+//! The seam between the app and Chromium, as data.
+//!
+//! The app sends [`Command`]s and drains [`Event`]s through the [`Engine`] trait. [`Cef`] is the
+//! real one. [`Replay`] plays back a trace (what the app sent, what Chromium answered) so the
+//! Rune side can be tested headlessly, with no Chromium and no window. [`Recorder`] wraps any
+//! engine and writes the same trace format, so a live run produces the history a test replays.
+//!
+//! A trace is JSON lines, one step each, in the order they happened:
+//!
+//! ```text
+//! {"got":"Ready"}
+//! {"sent":{"CreateTab":{"tab":1,"url":"https://example.com/"}}}
+//! {"got":{"Url":[1,"https://example.com/"]}}
+//! {"got":{"Title":[1,"Example Domain"]}}
+//! ```
+//!
+//! `got` lines before the first `sent` arrive at start. Each `sent` line is the command the app
+//! must send next, and the `got` lines after it are Chromium's answer to it.
+
+use std::collections::VecDeque;
+use std::io::Write;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Event, TabKey};
+
+/// What the app asks Chromium to do. Only the tab and navigation calls go through here so far;
+/// focus, popups, find and window placement are still direct calls into this crate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Command {
+    CreateTab { tab: TabKey, url: String },
+    Navigate { tab: TabKey, url: String },
+    CloseTab(TabKey),
+    Back(TabKey),
+    Forward(TabKey),
+    Reload(TabKey),
+    FetchFavicon { tab: TabKey, url: String },
+    /// Light (`Some(false)`) or dark (`Some(true)`) pages, or `None` to follow the Mac.
+    SetColorScheme(Option<bool>),
+}
+
+/// Chromium as the app sees it: commands out, events in.
+pub trait Engine {
+    fn send(&mut self, command: Command);
+    /// What Chromium reported since the last call.
+    fn take_events(&mut self) -> Vec<Event>;
+}
+
+/// The real Chromium: each command is the same call into this crate the app made before.
+#[derive(Default)]
+pub struct Cef;
+
+impl Engine for Cef {
+    fn send(&mut self, command: Command) {
+        match command {
+            Command::CreateTab { tab, url } => crate::create_tab(tab, &url),
+            Command::Navigate { tab, url } => crate::navigate(tab, &url),
+            Command::CloseTab(tab) => crate::close_tab(tab),
+            Command::Back(tab) => crate::back(tab),
+            Command::Forward(tab) => crate::forward(tab),
+            Command::Reload(tab) => crate::reload(tab),
+            Command::FetchFavicon { tab, url } => crate::fetch_favicon(tab, &url),
+            Command::SetColorScheme(dark) => crate::set_color_scheme(dark),
+        }
+    }
+
+    fn take_events(&mut self) -> Vec<Event> {
+        crate::take_events()
+    }
+}
+
+/// One line of a trace.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Step {
+    Sent(Command),
+    Got(Event),
+}
+
+/// Reads a trace: one [`Step`] per line, blank lines and `#` comments skipped.
+pub fn parse_trace(text: &str) -> Result<Vec<Step>, String> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+        .map(|(i, l)| serde_json::from_str(l).map_err(|e| format!("line {}: {e}", i + 1)))
+        .collect()
+}
+
+pub fn read_trace(path: &Path) -> Result<Vec<Step>, String> {
+    parse_trace(&std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?)
+}
+
+/// A command the app sent that the trace did not expect next.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mismatch {
+    /// The `sent` step the trace expected, or `None` past the trace's end.
+    pub expected: Option<Command>,
+    pub got: Command,
+}
+
+/// Chromium played back from a trace. A command that matches the trace's next `sent` step
+/// releases the `got` steps after it; any other command is kept as a [`Mismatch`] and moves
+/// nothing, so a test sees exactly where the app went off script.
+pub struct Replay {
+    steps: Vec<Step>,
+    /// Index of the next step not yet played.
+    cursor: usize,
+    queue: VecDeque<Event>,
+    pub sent: Vec<Command>,
+    pub mismatches: Vec<Mismatch>,
+}
+
+impl Replay {
+    pub fn new(steps: Vec<Step>) -> Replay {
+        let mut r = Replay { steps, cursor: 0, queue: VecDeque::new(), sent: vec![], mismatches: vec![] };
+        r.release();
+        r
+    }
+
+    /// Queues the `got` steps from the cursor up to the next `sent` step.
+    fn release(&mut self) {
+        while let Some(Step::Got(e)) = self.steps.get(self.cursor) {
+            self.queue.push_back(e.clone());
+            self.cursor += 1;
+        }
+    }
+
+    /// The command the trace expects next, if any.
+    pub fn expected(&self) -> Option<&Command> {
+        match self.steps.get(self.cursor) {
+            Some(Step::Sent(c)) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// Every step played and every event taken.
+    pub fn finished(&self) -> bool {
+        self.cursor == self.steps.len() && self.queue.is_empty()
+    }
+}
+
+impl Engine for Replay {
+    fn send(&mut self, command: Command) {
+        self.sent.push(command.clone());
+        if self.expected() == Some(&command) {
+            self.cursor += 1;
+            self.release();
+        } else {
+            self.mismatches.push(Mismatch { expected: self.expected().cloned(), got: command });
+        }
+    }
+
+    fn take_events(&mut self) -> Vec<Event> {
+        self.queue.drain(..).collect()
+    }
+}
+
+/// Wraps an engine and writes every command and event to a trace, as they pass.
+pub struct Recorder<E> {
+    inner: E,
+    out: Box<dyn Write>,
+}
+
+impl<E: Engine> Recorder<E> {
+    pub fn new(inner: E, out: Box<dyn Write>) -> Recorder<E> {
+        Recorder { inner, out }
+    }
+
+    fn write(&mut self, step: &Step) {
+        // Favicon pixels are large and say nothing about the flow: leave them out of the trace.
+        if matches!(step, Step::Got(Event::FaviconRgba(..))) {
+            return;
+        }
+        if let Ok(line) = serde_json::to_string(step) {
+            let _ = writeln!(self.out, "{line}");
+            let _ = self.out.flush();
+        }
+    }
+}
+
+impl<E: Engine> Engine for Recorder<E> {
+    fn send(&mut self, command: Command) {
+        self.write(&Step::Sent(command.clone()));
+        self.inner.send(command);
+    }
+
+    fn take_events(&mut self) -> Vec<Event> {
+        let events = self.inner.take_events();
+        for e in &events {
+            self.write(&Step::Got(e.clone()));
+        }
+        events
+    }
+}
+
+/// The live engine: [`Cef`], recorded to the file `LOINTAIN_TRACE` names when it is set.
+pub fn live() -> Box<dyn Engine> {
+    match std::env::var_os("LOINTAIN_TRACE").filter(|v| !v.is_empty()) {
+        Some(path) => match std::fs::File::create(&path) {
+            Ok(f) => Box::new(Recorder::new(Cef, Box::new(std::io::BufWriter::new(f)))),
+            Err(e) => {
+                eprintln!("lointain: cannot write trace {}: {e}", Path::new(&path).display());
+                Box::new(Cef)
+            }
+        },
+        None => Box::new(Cef),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TRACE: &str = r#"
+# an open-page flow
+{"got":"Ready"}
+{"sent":{"CreateTab":{"tab":1,"url":"https://example.com/"}}}
+{"got":{"Url":[1,"https://example.com/"]}}
+{"got":{"Title":[1,"Example Domain"]}}
+{"sent":{"Reload":1}}
+{"got":{"Loading":{"tab":1,"loading":false,"back":false,"forward":false}}}
+"#;
+
+    fn create() -> Command {
+        Command::CreateTab { tab: 1, url: "https://example.com/".into() }
+    }
+
+    #[test]
+    fn events_before_the_first_command_arrive_at_start() {
+        let mut r = Replay::new(parse_trace(TRACE).unwrap());
+        assert_eq!(r.take_events(), vec![Event::Ready]);
+        assert_eq!(r.take_events(), vec![]);
+        assert_eq!(r.expected(), Some(&create()));
+    }
+
+    #[test]
+    fn the_expected_command_releases_exactly_its_answer_in_order() {
+        let mut r = Replay::new(parse_trace(TRACE).unwrap());
+        r.take_events();
+        r.send(create());
+        assert_eq!(r.take_events(), vec![Event::Url(1, "https://example.com/".into()), Event::Title(1, "Example Domain".into())]);
+        assert!(!r.finished());
+        r.send(Command::Reload(1));
+        assert!(!r.finished(), "not finished while an answer waits to be taken");
+        assert_eq!(r.take_events(), vec![Event::Loading { tab: 1, loading: false, back: false, forward: false }]);
+        assert!(r.finished(), "every step played");
+        assert!(r.mismatches.is_empty());
+    }
+
+    #[test]
+    fn an_unexpected_command_is_a_mismatch_and_moves_nothing() {
+        let mut r = Replay::new(parse_trace(TRACE).unwrap());
+        r.take_events();
+        r.send(Command::Back(1));
+        assert_eq!(r.mismatches, vec![Mismatch { expected: Some(create()), got: Command::Back(1) }]);
+        assert_eq!(r.take_events(), vec![], "nothing released");
+        assert_eq!(r.expected(), Some(&create()), "cursor did not move");
+        // Past the end, every command is a mismatch too.
+        r.send(create());
+        r.send(Command::Reload(1));
+        r.send(Command::Reload(1));
+        assert_eq!(r.mismatches.last(), Some(&Mismatch { expected: None, got: Command::Reload(1) }));
+        assert_eq!(r.sent.len(), 4, "every command is kept");
+    }
+
+    #[test]
+    fn a_recording_replays_to_the_same_steps() {
+        // Record a replay of the trace, then read the recording back: the same steps.
+        #[derive(Clone, Default)]
+        struct Buf(std::rc::Rc<std::cell::RefCell<Vec<u8>>>);
+        impl Write for Buf {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.borrow_mut().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let steps = parse_trace(TRACE).unwrap();
+        let buf = Buf::default();
+        let mut rec = Recorder::new(Replay::new(steps.clone()), Box::new(buf.clone()));
+        rec.take_events();
+        rec.send(create());
+        rec.take_events();
+        rec.send(Command::Reload(1));
+        rec.take_events();
+        let text = String::from_utf8(buf.0.borrow().clone()).unwrap();
+        assert_eq!(parse_trace(&text).unwrap(), steps);
+    }
+
+    #[test]
+    fn a_bad_line_names_its_line_number() {
+        let e = parse_trace("{\"got\":\"Ready\"}\n{\"sent\":{\"Fly\":1}}").unwrap_err();
+        assert!(e.starts_with("line 2:"), "{e}");
+    }
+}

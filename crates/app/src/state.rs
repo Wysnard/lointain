@@ -10,6 +10,7 @@ use lointain_core::theme::Theme;
 use lointain_core::url::{self, Typed};
 use lointain_core::{Browser, SpaceId, TabId};
 use lointain_engine as engine;
+use lointain_engine::Command;
 use rune::{TextEdit, Tx};
 
 use crate::files;
@@ -101,6 +102,8 @@ pub struct State {
     pub dirty: bool,
     pub reload_files: bool,
     pub engine_live: bool,
+    /// Chromium, as commands out and events in: the real one live, a replayed trace in tests.
+    pub engine: Box<dyn engine::Engine>,
     pub bar_window: Option<rune::WindowHandle>,
     /// The light or dark system appearance last given to the windows (`true` = dark), so the
     /// bar's system blur and the traffic lights follow the theme, not the Mac's setting.
@@ -204,6 +207,7 @@ impl State {
             dirty: false,
             reload_files: false,
             engine_live: false,
+            engine: Box::new(engine::seam::Cef),
             bar_window: None,
             scheme: None,
             extensions: vec![],
@@ -356,7 +360,7 @@ impl State {
         match self.b.current().active {
             Some(id) => {
                 self.ensure_engine_tab(id);
-                engine::navigate(id.0, url);
+                self.engine.send(Command::Navigate { tab: id.0, url: url.to_string() });
                 // The tab's address changes when Chromium reports the page took it (that is
                 // also when it counts as a visit). A download link or a refused load leaves the
                 // page and its address as they were; the pill shows the typed one meanwhile.
@@ -384,7 +388,7 @@ impl State {
             self.closed.push((t.space, t.url.clone()));
         }
         if self.b.close_tab(id).is_ok() {
-            engine::close_tab(id.0);
+            self.engine.send(Command::CloseTab(id.0));
             self.created.remove(&id);
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
@@ -410,7 +414,7 @@ impl State {
             return;
         }
         if let Some(t) = self.b.tab(id) {
-            engine::create_tab(id.0, &t.url);
+            self.engine.send(Command::CreateTab { tab: id.0, url: t.url.clone() });
             self.created.insert(id);
         }
     }
@@ -466,7 +470,7 @@ impl State {
                 match self.b.close_space(id) {
                     Ok(closed) => {
                         self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
-                        closed.iter().for_each(|t| engine::close_tab(t.0));
+                        closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
                         self.created.retain(|t| !closed.contains(t));
                         if let Some(t) = self.b.current().active {
                             self.ensure_engine_tab(t);
@@ -512,9 +516,9 @@ impl State {
                     self.dirty = true;
                 }
             }
-            Action::Reload => active.into_iter().for_each(|t| engine::reload(t.0)),
-            Action::Back => active.into_iter().for_each(|t| engine::back(t.0)),
-            Action::Forward => active.into_iter().for_each(|t| engine::forward(t.0)),
+            Action::Reload => active.into_iter().for_each(|t| self.engine.send(Command::Reload(t.0))),
+            Action::Back => active.into_iter().for_each(|t| self.engine.send(Command::Back(t.0))),
+            Action::Forward => active.into_iter().for_each(|t| self.engine.send(Command::Forward(t.0))),
             Action::CopyUrl => {
                 if let Some(t) = self.b.active_tab() {
                     let u = t.url.clone();
@@ -764,11 +768,11 @@ impl State {
                     && let Some(origin) = self.b.tab(id).and_then(|t| origin(&t.url))
                     && self.favicon_origin.get(&id) != Some(&origin)
                 {
-                    engine::fetch_favicon(tab, &format!("{origin}/favicon.ico"));
+                    self.engine.send(Command::FetchFavicon { tab, url: format!("{origin}/favicon.ico") });
                     self.favicon_origin.insert(id, origin);
                 }
             }
-            E::Favicon(k, u) => engine::fetch_favicon(k, &u),
+            E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),
             E::FaviconRgba(k, w, h, rgba) => {
                 if let Some(host) = self.b.tab(TabId(k)).and_then(|t| url::host(&t.url)) {
                     crate::files::save_icon(&self.dir, &host, w, h, &rgba);
@@ -864,23 +868,24 @@ impl State {
     }
 
     /// Hands the engine the settings it keeps itself: the download folder, the popup's corner.
-    pub fn apply_config(&self) {
+    pub fn apply_config(&mut self) {
         engine::set_download_dir(files::resolve(&self.dir, &self.config.downloads.folder));
         engine::set_popover_left(self.config.sidebar.popup.eq_ignore_ascii_case("left"));
         self.apply_scheme();
     }
 
     /// Light or dark mode for pages and popups, from `[pages] scheme`.
-    pub fn apply_scheme(&self) {
+    pub fn apply_scheme(&mut self) {
         if !self.engine_live && !engine::ready() {
             return;
         }
-        engine::set_color_scheme(match self.config.pages.scheme.to_ascii_lowercase().as_str() {
+        let dark = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
             "light" => Some(false),
             "dark" => Some(true),
             "theme" => Some(self.theme.dark()),
             _ => None,
-        });
+        };
+        self.engine.send(Command::SetColorScheme(dark));
     }
 
     /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.

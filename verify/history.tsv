@@ -172,3 +172,16 @@ ts	id	event	commit	hash	note	result
 2026-12-08T19:39:17Z	theme-tokens	run	3b0ae13	2bacbd897e529321	exit 0, 0.1 s	holds
 2026-12-08T19:39:17Z	downloads-text	run	3b0ae13	337702b7c3048bb5	exit 0, 0.2 s	holds
 2026-12-08T19:47:22Z	waived-crates-app-src-bar-rs	waive	a6c887b		command bar layout: key hints, row widths and the bar's shell; no logic beyond keys.rs (row keys-defaults); checked by scenes bar and bar-keys and check-live runs 1 and 1d	waived
+2026-12-08T20:18:36Z	seam-replay	add	4be5ed6	da26917a59d5a21e	A replay releases a command's answer only when that command is the trace's next sent step, in trace order; any other command is kept as a mismatch and moves nothing; a recording reads back to the same steps	unchecked
+2026-12-08T20:18:37Z	seam-open-page	add	4be5ed6	8f90a6b03021ec5c	Through the real keymap, command bar, poll and view, opening example.com sends exactly the trace's commands and the sidebar then shows the title Chromium reported, never one it did not	unchecked
+2026-12-08T20:18:39Z	seam-replay	run	4be5ed6	da26917a59d5a21e	exit 0, 2.6 s	holds
+2026-12-08T20:18:42Z	seam-open-page	run	4be5ed6	8f90a6b03021ec5c	exit 0, 0.3 s	holds
+2026-12-08T20:22:25Z	seam-replay	mutate	4be5ed6	da26917a59d5a21e	killed 20, survived 0, invalid 0. 20 planted of 238 possible, seed 1. Report in verify/mutation/seam-replay.txt	killed 20 of 20
+2026-12-08T20:28:49Z	seam-replay	mutate	4be5ed6	da26917a59d5a21e	killed 5, survived 1, invalid 0. 6 planted. Report in verify/mutation/seam-replay.txt	killed 5 of 6
+2026-12-08T20:33:27Z	seam-replay	mutate	4be5ed6	bf3c03036c129f42	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-replay.txt	killed 6 of 6
+2026-12-08T20:33:32Z	seam-replay	run	4be5ed6	bf3c03036c129f42	exit 0, 2.1 s	holds
+2026-12-08T20:33:34Z	seam-open-page	run	4be5ed6	c650246f6b5d4300	exit 0, 3.9 s	holds
+2026-12-08T20:33:42Z	seam-replay	sync	4be5ed6	bf3c03036c129f42	added the finished-before-take case after a surviving planted defect; property unchanged	holds
+2026-12-08T20:33:42Z	seam-open-page	sync	4be5ed6	c650246f6b5d4300	seam.rs gained one test assertion; flow and property unchanged	holds
+2026-12-08T20:33:42Z	seam-replay	run	4be5ed6	bf3c03036c129f42	exit 0, 0.6 s	holds
+2026-12-08T20:33:43Z	seam-open-page	run	4be5ed6	c650246f6b5d4300	exit 0, 0.7 s	holds
