@@ -56,13 +56,36 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(el().w(78.0))
                 .child(controls)
                 .child(spacer())
-                .child(text(title).font(l.small()).color(l.muted).truncate().max_w(520.0))
+                .child(strip_middle(s, &l, title))
                 .child(spacer())
                 .child(el().w(78.0 + 90.0)),
         );
     }
     page_area = page_area.child(page_card(s, &l));
     root.child(page_area)
+}
+
+/// The middle of the top strip while the sidebar is hidden: the page's name, or a message the
+/// sidebar would show. A problem reads in the accent and opens the sidebar, where it is in full.
+fn strip_middle(s: &State, l: &Look, title: String) -> El {
+    match &s.notice {
+        Some((msg, _, sticky)) => {
+            let mut r = row()
+                .gap(8.0)
+                .center_y()
+                .max_w(560.0)
+                .child(el().size(6.0, 6.0).radius(3.0).fill(if *sticky { l.accent } else { l.muted }))
+                .child(text(msg.clone()).font(l.small()).color(if *sticky { l.ink } else { l.muted }).truncate());
+            if *sticky {
+                r = r
+                    .cursor(Cursor::Pointer)
+                    .label("Show the message in the sidebar")
+                    .on_press_tx(|s: &mut State, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+            }
+            r
+        }
+        None => text(title).font(l.small()).color(l.muted).truncate().max_w(520.0),
+    }
 }
 
 fn page_card(s: &State, l: &Look) -> El {
