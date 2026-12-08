@@ -121,6 +121,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     changed |= bar::settle_focus(s, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
+    changed |= keychain_hint(s, tx);
     // After everything that can toggle the sidebar this poll, so a toggle starts moving now.
     if s.step_sidebar(clock) {
         changed = true;
@@ -152,6 +153,25 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         tx.animated();
     }
     changed
+}
+
+/// If no page has loaded several seconds after the first one started, Chromium is most likely
+/// waiting on the macOS keychain, whose password prompt can open on another display or behind
+/// a window. Say so once, instead of leaving a blank page.
+fn keychain_hint(s: &mut State, tx: &mut Tx) -> bool {
+    const WAIT: Duration = Duration::from_secs(8);
+    let Some(at) = s.first_load else { return false };
+    if !s.real_keychain || !s.nothing_loaded {
+        return false;
+    }
+    if at.elapsed() < WAIT {
+        tx.wake_after(WAIT - at.elapsed());
+        return false;
+    }
+    s.first_load = None;
+    s.warn("Pages are waiting for the macOS keychain. Look for a password prompt about \"Chromium Safe Storage\", maybe on another display, and choose Always Allow.");
+    eprintln!("lointain: no page loaded {}s after the first started: keychain prompt hint shown", WAIT.as_secs());
+    true
 }
 
 /// Light themes get the light system appearance and dark themes the dark one, so the bar's

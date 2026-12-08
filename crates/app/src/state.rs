@@ -65,6 +65,13 @@ pub struct State {
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
     /// stays until it is clicked away; the rest fade after a few seconds.
     pub notice: Option<(String, std::time::Instant, bool)>,
+    /// Cookies are kept with the real macOS keychain (not Chromium's mock one).
+    pub real_keychain: bool,
+    /// When the first page of this launch started loading, until any page finishes: Chromium
+    /// waits on the keychain before it loads anything, and its prompt can open out of sight.
+    pub first_load: Option<std::time::Instant>,
+    /// No page has finished loading yet this launch.
+    pub nothing_loaded: bool,
     pub mods: Mods,
     pub mod_commands: Vec<ModCommand>,
     pub closed: Vec<(SpaceId, String)>,
@@ -151,6 +158,9 @@ impl State {
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
             notice: None,
+            real_keychain: false,
+            first_load: None,
+            nothing_loaded: true,
             mods,
             mod_commands,
             closed: vec![],
@@ -606,6 +616,12 @@ impl State {
                 let id = TabId(tab);
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
+                }
+                if loading && self.nothing_loaded && self.first_load.is_none() {
+                    self.first_load = Some(std::time::Instant::now());
+                } else if !loading {
+                    self.nothing_loaded = false;
+                    self.first_load = None;
                 }
                 self.nav.insert(id, Nav { back, forward });
                 // Chrome-style CEF does not report favicon URLs, so fetch the site's
