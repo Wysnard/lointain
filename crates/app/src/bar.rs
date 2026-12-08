@@ -2,9 +2,10 @@
 //! system material blurs the live page behind it.
 
 use lointain_core::commands::{Item, Kind, Target};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Spring, Transition, Tx, col, el, icon, row, text, text_input};
+use rune::{Cursor, Cx, El, Key, KeyEvent, Spring, Transition, Tx, col, el, icon, row, text, text_input};
 
 use crate::icons;
+use crate::look::Edges;
 use crate::state::{BarMode, State};
 use crate::view::look;
 
@@ -80,8 +81,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .label("Command bar")
         .w(s.theme.layout.bar_width)
         .radius(s.theme.radius.bar)
-        .border(1.0, if l.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.08) })
-        .shadow(24.0, 60.0, Color::BLACK.alpha(if l.dark { 0.55 } else { 0.22 }))
+        .edge(l.border_bar)
+        .shade(l.shadow_bar)
         .clip_rounded(s.theme.radius.bar)
         .on_press(|_s: &mut State| {})
         // A modal, so its `autofocus` field takes the keys as the bar opens: type right away.
@@ -188,7 +189,8 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         _ => {
-            if ev.is_command('t') || ev.is_command('k') {
+            // The bar's own key (⌘T, or whatever keys.toml gives it) closes it again.
+            if crate::chord_of(ev).is_some_and(|c| s.keymap.lookup(&c) == Some("bar.open")) {
                 s.close_bar(tx);
                 return true;
             }

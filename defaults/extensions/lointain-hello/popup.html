@@ -1,1 +1,31 @@
-<!doctype html><meta charset="utf-8"><body style="font:13px system-ui;margin:14px;width:200px">Lointain Hello is running.</body>
+<!doctype html>
+<meta charset="utf-8">
+<title>Lointain Hello</title>
+<style>
+  :root { color-scheme: light dark; --ink: #17151c; --muted: #6f6a78; --line: #0000001a; --lime: #9fd94a; --bg: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f1eef6; --muted: #9a94a8; --line: #ffffff1a; --bg: #211e28; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 280px; font: 13px/1.35 -apple-system, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px; }
+  header img { width: 28px; height: 28px; }
+  h1 { font-size: 14px; margin: 0; font-weight: 650; }
+  .site { color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .row b { font-weight: 600; display: block; }
+  .row small { color: var(--muted); font-size: 11.5px; }
+  .switch { position: relative; width: 36px; height: 21px; flex: none; }
+  .switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; z-index: 1; }
+  .switch span { position: absolute; inset: 0; border-radius: 11px; background: #8884; transition: background .15s; }
+  .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transition: transform .15s; }
+  .switch input:checked + span { background: var(--lime); }
+  .switch input:checked + span::after { transform: translateX(15px); }
+</style>
+<header>
+  <img src="icon48.png" alt="">
+  <div><h1>Lointain Hello</h1><div class="site" id="tab">Looking for the page…</div></div>
+</header>
+<div class="row">
+  <div><b>Badge on this site</b><small id="hint">The green “extension running” pill</small></div>
+  <label class="switch"><input type="checkbox" id="on" checked disabled><span></span></label>
+</div>
+<script src="popup.js"></script>

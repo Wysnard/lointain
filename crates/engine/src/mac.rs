@@ -192,6 +192,11 @@ pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
     }
 }
 
+/// Gives a child window the system's drop shadow (popups float; pages sit flat in their card).
+pub fn set_shadow(child: &NSWindow, on: bool) {
+    child.setHasShadow(on);
+}
+
 pub fn set_radius(child: &NSWindow, radius: f64) {
     unsafe {
         if let Some(view) = child.contentView()
@@ -345,4 +350,57 @@ pub fn rect_in_parent(parent: &NSWindow, child: &NSWindow) -> Option<[f64; 4]> {
     let r = content.convertRect_fromView(in_window, None);
     let y = if content.isFlipped() { r.origin.y } else { content.frame().size.height - r.origin.y - r.size.height };
     Some([r.origin.x, y, r.size.width, r.size.height])
+}
+
+fn primary_height() -> Option<f64> {
+    let mtm = MainThreadMarker::new()?;
+    Some(objc2_app_kit::NSScreen::screens(mtm).firstObject()?.frame().size.height)
+}
+
+/// A window's frame as a top-left rect in screen points (the primary screen's top-left is 0,0).
+pub fn frame_top_left(w: &NSWindow) -> Option<[f64; 4]> {
+    let f = w.frame();
+    let ph = primary_height()?;
+    Some([f.origin.x, ph - f.origin.y - f.size.height, f.size.width, f.size.height])
+}
+
+pub fn set_frame_top_left(w: &NSWindow, [x, y, width, height]: [f64; 4]) {
+    let Some(ph) = primary_height() else { return };
+    w.setFrame_display(NSRect::new(NSPoint::new(x, ph - y - height), NSSize::new(width, height)), true);
+}
+
+/// Every screen's visible area (no menu bar, no Dock), top-left rects in screen points.
+pub fn screen_areas() -> Vec<[f64; 4]> {
+    let (Some(mtm), Some(ph)) = (MainThreadMarker::new(), primary_height()) else { return vec![] };
+    objc2_app_kit::NSScreen::screens(mtm)
+        .iter()
+        .map(|s| {
+            let f = s.visibleFrame();
+            [f.origin.x, ph - f.origin.y - f.size.height, f.size.width, f.size.height]
+        })
+        .collect()
+}
+
+/// Whether the window fills its screen in its own Space (full screen) or is minimised: then its
+/// frame is not a place to come back to.
+pub fn is_full_screen_or_minimized(w: &NSWindow) -> bool {
+    w.isMiniaturized() || w.styleMask().contains(objc2_app_kit::NSWindowStyleMask::FullScreen)
+}
+
+/// Orders out `parent`'s child windows whose title contains `needle` (Chrome's download bubble,
+/// "Recent Download History"). True when it hid one.
+pub fn hide_children_titled(parent: &NSWindow, needle: &str) -> bool {
+    let mut hid = false;
+    if let Some(kids) = parent.childWindows() {
+        for k in kids.iter() {
+            if k.isVisible() && k.title().to_string().contains(needle) {
+                k.setAlphaValue(0.0);
+                k.setIgnoresMouseEvents(true);
+                parent.removeChildWindow(&k);
+                k.orderOut(None);
+                hid = true;
+            }
+        }
+    }
+    hid
 }

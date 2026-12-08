@@ -18,24 +18,61 @@ pub struct Look {
     /// The active space's colour.
     pub space: Color,
     pub size: f32,
+    pub border_page: (f32, Color),
+    pub border_bar: (f32, Color),
+    pub border_notice: (f32, Color),
+    pub border_tab: (f32, Color),
+    pub shadow_page: Option<(f32, f32, Color)>,
+    pub shadow_bar: Option<(f32, f32, Color)>,
+    pub shadow_tab: Option<(f32, f32, Color)>,
+    pub shadow_notice: Option<(f32, f32, Color)>,
 }
 
 pub fn color(hex: &str) -> Color {
     debug_assert!(parse_hex(hex).is_some(), "theme colours are checked when the theme loads");
+    // Rune reads #rgb, #rrggbb and #rrggbbaa; a theme may also write #rgba.
+    let long;
+    let hex = match hex.strip_prefix('#') {
+        Some(h) if h.len() == 4 => {
+            long = format!("#{}", h.chars().flat_map(|c| [c, c]).collect::<String>());
+            long.as_str()
+        }
+        _ => hex,
+    };
     rune::color::hex(hex).unwrap_or(Color { r: 1.0, g: 0.0, b: 1.0, a: 1.0 })
+}
+
+/// A theme `[borders]` line: (width, colour); the line colour when the theme gives none.
+fn edge(l: &lointain_core::theme::Line, line: Color) -> (f32, Color) {
+    (l.width, if l.color.is_empty() { line } else { color(&l.color) })
+}
+
+/// A theme `[shadows]` entry, `None` when it draws nothing (no blur and no offset, or clear).
+fn shade(s: &lointain_core::theme::Shade) -> Option<(f32, f32, Color)> {
+    let c = color(&s.color);
+    (c.a > 0.0 && (s.blur > 0.0 || s.y != 0.0)).then_some((s.y, s.blur, c))
 }
 
 impl Look {
     pub fn new(t: &Theme, space_hue: usize) -> Look {
         let space = color(t.space_color(space_hue));
         let base = color(&t.colors.frame);
+        let line = color(&t.colors.line);
         Look {
+            border_page: edge(&t.borders.page, line),
+            border_bar: edge(&t.borders.bar, line),
+            border_notice: edge(&t.borders.notice, line),
+            border_tab: edge(&t.borders.active_tab, line),
+            shadow_page: shade(&t.shadows.page),
+            shadow_bar: shade(&t.shadows.bar),
+            shadow_tab: shade(&t.shadows.active_tab),
+            shadow_notice: shade(&t.shadows.notice),
             dark: t.dark(),
             frame: mix_oklab(base, space, t.colors.tint.clamp(0.0, 1.0)),
             surface: color(&t.colors.surface),
             ink: color(&t.colors.ink),
             muted: color(&t.colors.muted),
-            line: color(&t.colors.line),
+            line,
             accent: color(&t.colors.accent),
             page: color(&t.colors.page),
             scrim: color(&t.colors.scrim),
@@ -103,4 +140,22 @@ fn family(name: &str) -> Option<rune::Family> {
 pub fn mix_oklab(a: Color, b: Color, t: f32) -> Color {
     let (x, y) = (a.to_oklab(), b.to_oklab());
     Color::from_oklab(std::array::from_fn(|i| x[i] + (y[i] - x[i]) * t))
+}
+
+/// Draws a theme border or shadow on an element (nothing for a zero width or no shadow).
+pub trait Edges: Sized {
+    fn edge(self, e: (f32, Color)) -> Self;
+    fn shade(self, s: Option<(f32, f32, Color)>) -> Self;
+}
+
+impl Edges for rune::El {
+    fn edge(self, (w, c): (f32, Color)) -> Self {
+        if w > 0.0 { self.border(w, c) } else { self }
+    }
+    fn shade(self, s: Option<(f32, f32, Color)>) -> Self {
+        match s {
+            Some((y, blur, c)) => self.shadow(y, blur, c),
+            None => self,
+        }
+    }
 }

@@ -1,6 +1,7 @@
 //! Lointain: Rune draws the browser; Chromium draws the page.
 
 pub mod bar;
+pub mod downloads;
 pub mod extensions;
 pub mod files;
 pub mod find;
@@ -155,12 +156,59 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_after(Duration::from_millis(500));
         }
     }
+    keep_window_place(s, tx);
     place_page(s);
     s.save_session();
     if changed {
         tx.animated();
     }
     changed
+}
+
+/// The window's frame, for main to save once more at quit.
+pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::new(None);
+
+/// Puts the window back where it was last run (made to fit today's screens), then keeps its
+/// place in `window.json` once it has been still for half a second.
+fn keep_window_place(s: &mut State, tx: &mut Tx) {
+    let Some(now) = engine::window_frame() else { return };
+    if let Some(saved) = s.saved_window.take() {
+        let min = spec().min_size.map(|(w, h)| (w as f64, h as f64)).unwrap_or((720.0, 480.0));
+        match lointain_core::window::fit(saved.rect(), &engine::screen_areas(), min) {
+            Some(r) => {
+                eprintln!("lointain: window placed {:?} (saved {:?})", r.map(f64::round), saved.rect().map(f64::round));
+                engine::set_window_frame(r);
+                s.shown = None;
+                s.window_seen = Some((r, std::time::Instant::now(), true));
+            }
+            None => eprintln!("lointain: saved window place {:?} not usable", saved.rect()),
+        }
+        return;
+    }
+    const STILL: Duration = Duration::from_millis(500);
+    match &mut s.window_seen {
+        Some((f, at, saved)) if *f == now => {
+            if !*saved && at.elapsed() >= STILL {
+                *saved = true;
+                *LAST_FRAME.lock().unwrap() = Some(now);
+                if s.saver.is_some() {
+                    files::save_window(&s.dir, lointain_core::window::Saved::from_rect(now));
+                    eprintln!("lointain: window place saved {:?}", now.map(f64::round));
+                }
+            } else if !*saved {
+                tx.wake_after(STILL - at.elapsed());
+            }
+        }
+        _ => {
+            // The first sighting is the restored or default place: nothing new to save yet.
+            let first = s.window_seen.is_none();
+            s.window_seen = Some((now, std::time::Instant::now(), first));
+            *LAST_FRAME.lock().unwrap() = Some(now);
+            if !first {
+                tx.wake_after(STILL);
+            }
+        }
+    }
 }
 
 /// If no page has loaded several seconds after the first one started, Chromium is most likely
@@ -235,49 +283,43 @@ fn place_page(s: &mut State) {
     }
 }
 
+/// The keys.toml chord for a key pressed in a Lointain window.
+pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
+    use lointain_core::keys::{Chord, Key as K, unshift};
+    let key = match &ev.key {
+        rune::Key::Command(c) => K::Char(unshift(*c)),
+        rune::Key::Text(t) if t == " " => K::Space,
+        rune::Key::Text(t) if t.chars().count() == 1 => K::Char(unshift(t.chars().next()?)),
+        rune::Key::Up => K::Up,
+        rune::Key::Down => K::Down,
+        rune::Key::Left => K::Left,
+        rune::Key::Right => K::Right,
+        rune::Key::Tab => K::Tab,
+        rune::Key::Enter => K::Enter,
+        rune::Key::Escape => K::Escape,
+        rune::Key::Backspace => K::Backspace,
+        rune::Key::Delete => K::Delete,
+        rune::Key::Home => K::Home,
+        rune::Key::End => K::End,
+        rune::Key::PageUp => K::PageUp,
+        rune::Key::PageDown => K::PageDown,
+        rune::Key::Function(n) if (1..=20).contains(n) => K::F(*n),
+        _ => return None,
+    };
+    let m = ev.mods;
+    let c = Chord { cmd: m.cmd, ctrl: m.ctrl, alt: m.alt, shift: m.shift, key };
+    // Letters and digits only count as shortcuts with a modifier (typing in a field is not one).
+    (c.cmd || c.ctrl || c.alt || matches!(key, K::F(_))).then_some(c)
+}
+
 /// Keys that reach the browser window itself (the page has its own handler in the engine).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    use engine::Shortcut as K;
-    let m = ev.mods;
-    let k = if ev.is_command('t') && m.shift {
-        K::ReopenTab
-    } else if ev.is_command('t') || ev.is_command('k') {
-        K::CommandBar
-    } else if ev.is_command('f') {
-        K::Find
-    } else if ev.is_command('l') {
-        K::EditUrl
-    } else if ev.is_command('w') {
-        K::CloseTab
-    } else if ev.is_command('r') {
-        K::Reload
-    } else if ev.is_command('s') {
-        K::ToggleSidebar
-    } else if ev.is_command('[') {
-        K::Back
-    } else if ev.is_command(']') {
-        K::Forward
-    } else if let Some(n) = (1..=9u8).find(|n| ev.is_command((b'0' + n) as char)) {
-        K::Number(n)
-    } else if m.cmd && m.alt && m.shift && ev.key == rune::Key::Down {
-        K::MoveTabDown
-    } else if m.cmd && m.alt && m.shift && ev.key == rune::Key::Up {
-        K::MoveTabUp
-    } else if m.cmd && m.alt && ev.key == rune::Key::Down {
-        K::NextTab
-    } else if m.cmd && m.alt && ev.key == rune::Key::Up {
-        K::PrevTab
-    } else if m.cmd && m.alt && ev.key == rune::Key::Right {
-        K::NextSpace
-    } else if m.cmd && m.alt && ev.key == rune::Key::Left {
-        K::PrevSpace
-    } else if ev.key == rune::Key::Escape && s.bar.open {
+    if ev.key == rune::Key::Escape && s.bar.open {
         s.close_bar(tx);
         return true;
-    } else {
-        return false;
-    };
-    s.shortcut(k, tx);
+    }
+    let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };
+    s.shortcut(&id, tx);
     true
 }
 

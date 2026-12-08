@@ -3,9 +3,11 @@
 
 pub mod commands;
 pub mod config;
+pub mod keys;
 pub mod model;
 pub mod session;
 pub mod theme;
 pub mod url;
+pub mod window;
 
 pub use model::{Browser, Refused, Space, SpaceId, Tab, TabId};

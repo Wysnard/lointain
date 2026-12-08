@@ -78,7 +78,16 @@ fn main() {
     let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods);
     state.theme_names = files::theme_names(&dir);
     state.saver = Some(files::Saver::new(&dir));
+    state.extension_icons = lointain::extensions::load_icons(&extension_list);
     state.extensions = extension_list;
+    match files::load_keys(&dir) {
+        Ok(k) => state.set_keymap(k),
+        Err(e) => {
+            problems.push(e);
+            state.set_keymap(Default::default());
+        }
+    }
+    state.saved_window = files::read_window(&dir);
     state.host_icons = files::load_icons(&dir);
     state.real_keychain = !mock_keychain;
     if !problems.is_empty() {
@@ -101,10 +110,17 @@ fn main() {
     let h = app.handle();
     engine::set_waker(move || h.wake());
     let h = app.handle();
+    let dir_for_quit = dir.clone();
     files::watch(dir, move || {
         lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
         h.wake();
     });
     app.run();
+    // The last place the window had, in case it moved in the final half second.
+    if let Some(f) = *lointain::LAST_FRAME.lock().unwrap()
+        && let Ok(json) = serde_json::to_vec(&lointain_core::window::Saved::from_rect(f))
+    {
+        let _ = std::fs::write(dir_for_quit.join("window.json"), json);
+    }
     engine::shutdown();
 }

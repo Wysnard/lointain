@@ -16,3 +16,11 @@ page = "#FFFFFF"
 scrim = "#2A241C33"
 
 [effects]
+
+[borders]
+bar = { width = 1.0, color = "#00000014" }
+
+[shadows]
+page = { y = 2.0, blur = 14.0, color = "#0000001A" }
+bar = { y = 24.0, blur = 60.0, color = "#00000038" }
+active_tab = { y = 1.0, blur = 4.0, color = "#00000014" }

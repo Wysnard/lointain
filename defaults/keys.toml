@@ -1,0 +1,27 @@
+# Lointain keyboard shortcuts. Save this file and the new keys work at once, no restart.
+# Every line is optional: a command you leave out keeps its default key.
+#
+#   command = "cmd+shift+t"          one chord
+#   command = ["cmd+t", "cmd+k"]     several
+#   command = ""                     no key: the page gets it instead (⌘S for a web app's Save)
+#
+# Modifiers: cmd, ctrl, alt (or opt), shift. Keys: a to z, 0 to 9, [ ] = - , . / ; ' ` \,
+# up down left right, tab, enter, esc, space, backspace, delete, home end pageup pagedown, f1 to f20.
+# A chord needs cmd, ctrl or alt, so plain typing is never taken (F keys can stand alone).
+#
+# Commands with a default key:
+#   bar.open ⌘T   bar.edit ⌘L   find.open ⌘F   tab.close ⌘W   tab.reopen ⇧⌘T
+#   page.reload ⌘R   page.back ⌘[   page.forward ⌘]   page.copy_url ⇧⌘C   sidebar.toggle ⌘S
+#   tab.next ⌥⌘↓ ⌃⇥   tab.prev ⌥⌘↑ ⌃⇧⇥   tab.move_down ⌥⇧⌘↓   tab.move_up ⌥⇧⌘↑
+#   space.next ⌥⌘→   space.prev ⌥⌘←   tab.1 … tab.9 ⌘1 … ⌘9
+# With no key until you give one: extension.popup, keys.open, and every command bar
+# action: page.zoom_in, page.zoom_out, page.zoom_reset, page.print, page.dev_tools, tab.pin,
+# space.new, space.delete, theme.next, theme.reload, config.open, history.open,
+# downloads.open, extensions.manage, extensions.load, chromium.settings, app.quit.
+#
+# Examples (remove the # to use one):
+# "sidebar.toggle" = ""
+# "bar.open" = ["cmd+t", "cmd+k"]
+# "page.dev_tools" = "cmd+alt+i"
+# "page.zoom_in" = "cmd+="
+# "extension.popup" = "cmd+shift+e"

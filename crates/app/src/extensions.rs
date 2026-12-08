@@ -1,11 +1,12 @@
-//! Extensions in the command bar: "Open Bitwarden" opens an extension's popup (or its options
-//! page) as a tab, so one that needs its popup, like a password manager to unlock, is usable
-//! without a toolbar.
+//! Extensions: a row of their icons in the sidebar, and "Open Bitwarden" in the command bar.
+//! Either opens the extension's popup in a panel pinned to the page's top-right corner, where it
+//! knows which page it is about (see the engine's `open_popover`). An extension with only an
+//! options page opens that as a tab.
 //!
 //! Cut: delete this file and its `mod extensions;` line in lib.rs; in state.rs drop the
-//! `extensions::commands` line in `results` and the `extensions::run` call in `choose`, and the
-//! `extensions` field. Content scripts and background pages keep working; popups are then
-//! unreachable again.
+//! `extensions::commands` line in `results`, the `extensions::run` call in `choose`, and the
+//! `extensions`, `extension_icons` and `popover` fields; in view.rs drop `extensions::strip`.
+//! Content scripts and background pages keep working; popups are then unreachable again.
 
 use std::path::Path;
 
@@ -22,6 +23,10 @@ pub struct Extension {
     pub name: String,
     /// The page to open, relative to the extension: its popup, else its options page.
     pub page: Option<String>,
+    /// Whether `page` is the toolbar popup (opened over the page) rather than an options page.
+    pub popup: bool,
+    /// Its toolbar icon (the largest PNG up to 64 px), read once at start.
+    pub icon: Option<std::path::PathBuf>,
 }
 
 /// Chromium's id for an unpacked extension: SHA-256 of its absolute path, the first 32 hex
@@ -45,13 +50,79 @@ pub fn read(paths: &[std::path::PathBuf]) -> Vec<Extension> {
                     None => Some(n),
                 })
                 .unwrap_or_else(|| p.file_name().unwrap_or_default().to_string_lossy().into_owned());
-            let page = s(&m["action"]["default_popup"])
-                .or_else(|| s(&m["browser_action"]["default_popup"]))
-                .or_else(|| s(&m["options_ui"]["page"]))
-                .or_else(|| s(&m["options_page"]));
-            Some(Extension { id: unpacked_id(p), name, page })
+            let popup = s(&m["action"]["default_popup"]).or_else(|| s(&m["browser_action"]["default_popup"])).filter(|p| !p.is_empty());
+            let is_popup = popup.is_some();
+            let page = popup.or_else(|| s(&m["options_ui"]["page"])).or_else(|| s(&m["options_page"]));
+            Some(Extension { id: unpacked_id(p), name, page, popup: is_popup, icon: icon_file(p, &m) })
         })
         .collect()
+}
+
+/// The icon file to show: the action's icon, else the extension's, the largest up to 64 px.
+fn icon_file(dir: &Path, m: &serde_json::Value) -> Option<std::path::PathBuf> {
+    let pick = |v: &serde_json::Value| -> Option<String> {
+        if let Some(one) = v.as_str() {
+            return Some(one.to_string());
+        }
+        let sizes = v.as_object()?;
+        let mut best: Option<(u32, String)> = None;
+        for (k, f) in sizes {
+            let (Ok(n), Some(f)) = (k.parse::<u32>(), f.as_str()) else { continue };
+            let better = match &best {
+                None => true,
+                Some((b, _)) => (n <= 64 && (n > *b || *b > 64)) || (*b > 64 && n < *b),
+            };
+            if better {
+                best = Some((n, f.to_string()));
+            }
+        }
+        best.map(|(_, f)| f)
+    };
+    let f = pick(&m["action"]["default_icon"]).or_else(|| pick(&m["browser_action"]["default_icon"])).or_else(|| pick(&m["icons"]))?;
+    let path = dir.join(f.trim_start_matches('/'));
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")).then_some(path).filter(|p| p.is_file())
+}
+
+/// Decodes the extensions' PNG icons (once, at start).
+pub fn load_icons(list: &[Extension]) -> std::collections::HashMap<String, rune::Pixels> {
+    let mut out = std::collections::HashMap::new();
+    for e in list {
+        let Some(path) = &e.icon else { continue };
+        match decode_png(path) {
+            Some(px) => {
+                out.insert(e.id.clone(), px);
+            }
+            None => eprintln!("lointain: could not read the icon {}", path.display()),
+        }
+    }
+    out
+}
+
+fn decode_png(path: &Path) -> Option<rune::Pixels> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut d = png::Decoder::new(std::io::BufReader::new(file));
+    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA);
+    let mut r = d.read_info().ok()?;
+    let mut buf = vec![0; r.output_buffer_size()?];
+    let info = r.next_frame(&mut buf).ok()?;
+    let (w, h) = (info.width, info.height);
+    if w == 0 || h == 0 || w > 512 || h > 512 {
+        return None;
+    }
+    let px = &buf[..info.buffer_size()];
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => px.to_vec(),
+        png::ColorType::GrayscaleAlpha => px.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Rgb => px.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::Grayscale => px.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        _ => return None,
+    };
+    // Rune takes premultiplied pixels (as CEF's favicons are).
+    let pre: Vec<u8> = rgba.chunks(4).flat_map(|c| {
+        let a = c[3] as u32;
+        [(c[0] as u32 * a / 255) as u8, (c[1] as u32 * a / 255) as u8, (c[2] as u32 * a / 255) as u8, c[3]]
+    }).collect();
+    Some(rune::Pixels::from_rgba(w, h, pre))
 }
 
 /// A `__MSG_key__` name from `_locales/<locale>/messages.json`, as Chromium resolves it
@@ -80,8 +151,87 @@ pub fn commands(s: &State) -> Vec<ModCommand> {
 /// Runs `id` when it is an extension command. False for anything else.
 pub fn run(s: &mut State, id: &str) -> bool {
     let Some(url) = id.strip_prefix(PREFIX) else { return false };
-    s.open_tab(url);
+    match s.extensions.iter().find(|e| url.starts_with(&format!("chrome-extension://{}/", e.id))).map(|e| (e.id.clone(), e.popup)) {
+        Some((ext, true)) => toggle_popup(s, &ext),
+        _ => s.open_tab(url),
+    }
     true
+}
+
+/// Opens extension `id`'s popup over the page on screen, or closes it when it is the one open.
+/// With no page on screen it opens as a tab, as before.
+pub fn toggle_popup(s: &mut State, id: &str) {
+    let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
+    let Some(page) = e.page.as_ref() else { return };
+    let url = format!("chrome-extension://{}/{}", e.id, page.trim_start_matches('/'));
+    if !e.popup {
+        s.open_tab(&url);
+        return;
+    }
+    if s.popover.as_deref() == Some(id) {
+        lointain_engine::close_popover();
+        s.popover = None;
+        return;
+    }
+    match s.b.current().active.filter(|t| s.created.contains(t)) {
+        Some(tab) if lointain_engine::open_popover(tab.0, &url) => {
+            eprintln!("lointain: popup of {} over tab {}", e.name, tab.0);
+            s.popover = Some(id.to_string());
+        }
+        _ => s.open_tab(&url),
+    }
+}
+
+/// The sidebar's row of extension buttons (popup extensions and ones with options), or nothing.
+pub fn strip(s: &State, l: &crate::look::Look) -> Option<rune::El> {
+    use rune::{Cursor, el, icon, row, text};
+    let shown: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
+    if shown.is_empty() {
+        return None;
+    }
+    let mut r = row().key("extensions").w_full().gap(4.0).px(2.0).center_y().flex_wrap();
+    for e in shown {
+        let open = s.popover.as_deref() == Some(e.id.as_str());
+        let glyph = match s.extension_icons.get(&e.id) {
+            Some(px) => el().size(18.0, 18.0).radius(4.0).pixels(px),
+            None => {
+                // No PNG icon: its first letter, like a site with no favicon.
+                let letter = e.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+                row().size(18.0, 18.0).center().radius(5.0).fill(l.accent.alpha(0.2)).child(text(letter).font(l.font(11.0, 700.0)).color(l.accent))
+            }
+        };
+        let id = e.id.clone();
+        let mut b = row()
+            .key(format!("ext-{}", e.id))
+            .role("button")
+            .label(if e.popup { format!("{} (popup)", e.name) } else { format!("{} options", e.name) })
+            .size(32.0, 30.0)
+            .center()
+            .radius(s.theme.radius.control - 1.0)
+            .cursor(Cursor::Pointer)
+            .on_press_tx(move |s: &mut State, tx| {
+                toggle_popup(s, &id);
+                tx.animated();
+            })
+            .child(glyph);
+        b = if open { b.fill(l.space.alpha(0.22)).border(1.0, l.space.alpha(0.6)) } else { b.hover_fill(l.wash(0.08)) };
+        r = r.child(b);
+    }
+    if !s.extensions.is_empty() {
+        r = r.child(rune::spacer()).child(
+            row()
+                .size(26.0, 26.0)
+                .center()
+                .radius(6.0)
+                .role("button")
+                .label("Manage extensions")
+                .cursor(Cursor::Pointer)
+                .hover_fill(l.wash(0.08))
+                .on_press_tx(|s: &mut State, tx| s.run(lointain_core::commands::Action::Extensions, tx))
+                .child(icon(&crate::icons::PUZZLE, 14.0).color(l.muted)),
+        );
+    }
+    Some(r)
 }
 
 #[cfg(test)]
@@ -103,6 +253,9 @@ mod tests {
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].name, "Lointain Hello");
         assert_eq!(e[0].page.as_deref(), Some("popup.html"));
+        assert!(e[0].popup);
+        assert!(e[0].icon.as_ref().is_some_and(|p| p.ends_with("icon48.png")), "{:?}", e[0].icon);
+        assert_eq!(load_icons(&e).len(), 1);
     }
 
     #[test]

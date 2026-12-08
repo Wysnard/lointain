@@ -24,6 +24,80 @@ pub struct Theme {
     pub motion: Motion,
     pub effects: Effects,
     pub font: Font,
+    /// Edges: each element's line width and colour. Missing in an old theme file: Dusk's.
+    #[serde(default)]
+    pub borders: Borders,
+    /// Drop shadows under the page card, the command bar, the selected tab and notices.
+    #[serde(default)]
+    pub shadows: Shadows,
+}
+
+/// A line around an element. `color` "" is the theme's `[colors] line`.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Line {
+    pub width: f32,
+    #[serde(default)]
+    pub color: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Borders {
+    /// The hairline around the page card.
+    pub page: Line,
+    /// The command bar's and the find bar's edge.
+    pub bar: Line,
+    /// Notices and download cards in the sidebar.
+    pub notice: Line,
+    /// The selected tab's row.
+    pub active_tab: Line,
+}
+
+/// A drop shadow: how far down it falls (`y`), how soft it is (`blur`, 0 = none) and its colour.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Shade {
+    pub y: f32,
+    pub blur: f32,
+    pub color: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Shadows {
+    pub page: Shade,
+    pub bar: Shade,
+    pub active_tab: Shade,
+    pub notice: Shade,
+}
+
+fn line(width: f32, color: &str) -> Line {
+    Line { width, color: color.into() }
+}
+fn shade(y: f32, blur: f32, color: &str) -> Shade {
+    Shade { y, blur, color: color.into() }
+}
+
+impl Default for Borders {
+    /// Dusk's: what every dark theme had before these keys existed.
+    fn default() -> Self {
+        Borders { page: line(1.0, ""), bar: line(1.0, "#FFFFFF1A"), notice: line(1.0, ""), active_tab: line(0.0, "") }
+    }
+}
+impl Default for Shadows {
+    fn default() -> Self {
+        Shadows { page: shade(2.0, 14.0, "#00000059"), bar: shade(24.0, 60.0, "#0000008C"), active_tab: shade(1.0, 4.0, "#00000040"), notice: shade(0.0, 0.0, "#00000000") }
+    }
+}
+
+impl Borders {
+    pub fn named(&self) -> [(&'static str, &Line); 4] {
+        [("page", &self.page), ("bar", &self.bar), ("notice", &self.notice), ("active_tab", &self.active_tab)]
+    }
+}
+impl Shadows {
+    pub fn named(&self) -> [(&'static str, &Shade); 4] {
+        [("page", &self.page), ("bar", &self.bar), ("active_tab", &self.active_tab), ("notice", &self.notice)]
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -93,7 +167,7 @@ impl std::fmt::Display for ThemeError {
         match self {
             ThemeError::Toml(e) => write!(f, "theme file: {e}"),
             ThemeError::UnknownBase(b) => write!(f, "theme extends \"{b}\", which is not a bundled theme"),
-            ThemeError::BadColor(k, v) => write!(f, "colour {k} = \"{v}\" is not #rgb, #rrggbb or #rrggbbaa"),
+            ThemeError::BadColor(k, v) => write!(f, "colour {k} = \"{v}\" is not #rgb, #rgba, #rrggbb or #rrggbbaa"),
             ThemeError::OutOfRange(k, v, lo, hi) => write!(f, "{k} = {v} is outside {lo} to {hi}"),
         }
     }
@@ -115,6 +189,23 @@ pub fn parse(src: &str) -> Result<Theme, ThemeError> {
     let theme: Theme = toml::Value::Table(merged).try_into().map_err(|e: toml::de::Error| ThemeError::Toml(e.message().to_string()))?;
     for (k, v) in theme.colors.named() {
         parse_hex(v).ok_or_else(|| ThemeError::BadColor(k.into(), v.into()))?;
+    }
+    for (k, l) in theme.borders.named() {
+        if !l.color.is_empty() {
+            parse_hex(&l.color).ok_or_else(|| ThemeError::BadColor(format!("[borders] {k}"), l.color.clone()))?;
+        }
+        if !(0.0..=8.0).contains(&l.width) || l.width.is_nan() {
+            return Err(ThemeError::OutOfRange(format!("[borders] {k} width"), l.width, 0.0, 8.0));
+        }
+    }
+    for (k, sh) in theme.shadows.named() {
+        parse_hex(&sh.color).ok_or_else(|| ThemeError::BadColor(format!("[shadows] {k}"), sh.color.clone()))?;
+        if !(0.0..=120.0).contains(&sh.blur) || sh.blur.is_nan() {
+            return Err(ThemeError::OutOfRange(format!("[shadows] {k} blur"), sh.blur, 0.0, 120.0));
+        }
+        if !(-40.0..=60.0).contains(&sh.y) || sh.y.is_nan() {
+            return Err(ThemeError::OutOfRange(format!("[shadows] {k} y"), sh.y, -40.0, 60.0));
+        }
     }
     for (i, v) in theme.spaces.iter().enumerate() {
         parse_hex(v).ok_or_else(|| ThemeError::BadColor(format!("spaces[{i}]"), v.clone()))?;
@@ -182,12 +273,13 @@ impl Theme {
     }
 }
 
-/// `#rgb`, `#rrggbb` or `#rrggbbaa` to sRGB channels in 0..=1.
+/// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` to sRGB channels in 0..=1.
 pub fn parse_hex(s: &str) -> Option<[f32; 4]> {
     let h = s.strip_prefix('#')?;
     let n = |i: usize, len: usize| u8::from_str_radix(h.get(i..i + len)?, 16).ok();
     let (r, g, b, a) = match h.len() {
         3 => (n(0, 1)? * 17, n(1, 1)? * 17, n(2, 1)? * 17, 255),
+        4 => (n(0, 1)? * 17, n(1, 1)? * 17, n(2, 1)? * 17, n(3, 1)? * 17),
         6 => (n(0, 2)?, n(2, 2)?, n(4, 2)?, 255),
         8 => (n(0, 2)?, n(2, 2)?, n(4, 2)?, n(6, 2)?),
         _ => return None,
@@ -222,6 +314,26 @@ mod tests {
         assert_eq!(parse("extends = \"nope\"").unwrap_err(), ThemeError::UnknownBase("nope".into()));
         assert!(matches!(parse("extends = \"dusk\"\n[colors]\nink = \"red\"").unwrap_err(), ThemeError::BadColor(k, _) if k == "ink"));
         assert!(matches!(parse("extends = \"dusk\"\n[colors\n").unwrap_err(), ThemeError::Toml(_)));
+    }
+
+    #[test]
+    fn border_and_shadow_tokens_layer_and_check() {
+        let base = Theme::default_dark();
+        assert_eq!(base.borders, Borders::default());
+        assert_eq!(base.shadows, Shadows::default());
+        let t = parse("extends = \"dusk\"\n[borders]\npage = { width = 2.0, color = \"#ff00aa\" }\n[shadows]\npage = { y = 0, blur = 0, color = \"#0000\" }\n").unwrap();
+        assert_eq!(t.borders.page, line(2.0, "#ff00aa"));
+        assert_eq!(t.borders.bar, base.borders.bar);
+        assert_eq!(t.shadows.page.blur, 0.0);
+        assert_eq!(t.shadows.bar, base.shadows.bar);
+        // A table with only width keeps the line colour.
+        assert_eq!(parse("extends = \"dusk\"\n[borders]\nnotice = { width = 0.5 }\n").unwrap().borders.notice, line(0.5, ""));
+        let e = parse("extends = \"dusk\"\n[shadows]\nbar = { y = 1, blur = 500, color = \"#000\" }\n").unwrap_err();
+        assert_eq!(e.to_string(), "[shadows] bar blur = 500 is outside 0 to 120");
+        assert!(matches!(parse("extends = \"dusk\"\n[borders]\npage = { width = 1, color = \"blue\" }\n").unwrap_err(), ThemeError::BadColor(k, _) if k == "[borders] page"));
+        // A theme file from before these keys (no extends, no tables) still loads.
+        let old: String = bundled("dusk").unwrap().split("[borders]").next().unwrap().to_string();
+        assert_eq!(parse(&old).unwrap().borders, Borders::default());
     }
 
     #[test]

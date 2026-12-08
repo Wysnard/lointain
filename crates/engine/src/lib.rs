@@ -30,6 +30,9 @@ pub const POPUP: TabKey = u64::MAX;
 /// "new window" from the page menu): its page becomes a Lointain tab and its stock window closes.
 pub const STRAY: TabKey = u64::MAX - 1;
 
+/// The key of the extension popup panel (see [`open_popover`]).
+pub const POPOVER: TabKey = u64::MAX - 2;
+
 thread_local! {
     /// Stray browsers already handed over, by Chromium's browser id.
     static ADOPTED: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
@@ -66,8 +69,8 @@ pub enum Event {
     FaviconRgba(TabKey, u32, u32, Vec<u8>),
     /// The page asked for a new tab or window (target=_blank, window.open, middle click).
     OpenTab { from: TabKey, url: String, foreground: bool },
-    /// A browser shortcut pressed while the page had focus.
-    Shortcut(Shortcut),
+    /// A browser shortcut pressed while the page had focus: its keys.toml id (`tab.close`).
+    Shortcut(String),
     /// Find-in-page progress: `active` of `count` matches; `last` when the count is final.
     Found { tab: TabKey, count: u32, active: u32, last: bool },
     /// The page window was clicked and took focus.
@@ -81,28 +84,42 @@ pub enum Event {
     /// Another app asked to open this address (a clicked link, `open https://…`).
     OpenUrl(String),
     Closed(TabKey),
+    /// The extension popup panel closed (clicked away, Escape, or the popup closed itself).
+    PopoverClosed,
+    /// A download started or moved on.
+    Download(Download),
     Ready,
 }
 
+/// A download, as the sidebar shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Download {
+    pub id: u32,
+    /// The file's name (the path's last part once Chromium picked it).
+    pub name: String,
+    pub path: String,
+    pub received: i64,
+    /// 0 when the server did not say.
+    pub total: i64,
+    /// Bytes per second.
+    pub speed: i64,
+    pub state: DownloadState,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shortcut {
-    CommandBar,
-    EditUrl,
-    CloseTab,
-    Reload,
-    Back,
-    Forward,
-    ToggleSidebar,
-    NextTab,
-    PrevTab,
-    NextSpace,
-    PrevSpace,
-    Number(u8),
-    Find,
-    ReopenTab,
-    CopyUrl,
-    MoveTabUp,
-    MoveTabDown,
+pub enum DownloadState {
+    Going,
+    Done,
+    Canceled,
+    Failed,
+}
+
+static PAGE_KEYS: Mutex<Vec<(i32, u32, String)>> = Mutex::new(Vec::new());
+
+/// The page side of keys.toml: (Windows key code, modifier bits, id). A page key event whose
+/// code and modifiers match exactly is the browser's; every other key goes to the page.
+pub fn set_page_keys(table: Vec<(i32, u32, String)>) {
+    *PAGE_KEYS.lock().unwrap() = table;
 }
 
 static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
@@ -317,6 +334,7 @@ wrap_browser_process_handler! {
 
 static READY: AtomicBool = AtomicBool::new(false);
 
+
 pub fn ready() -> bool {
     READY.load(Ordering::SeqCst)
 }
@@ -468,6 +486,10 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
                 mac::dump_windows(&n.to_string());
             }
         }
+        if POP.with(|pop| pop.borrow().as_ref().is_some_and(|pop| Some(pop.tab) != key)) {
+            close_popover();
+        }
+        SHOWN.with(|s| s.set(key.map(|k| (k, rect))));
         TABS.with(|t| {
             for (k, tab) in t.borrow_mut().iter_mut() {
                 let Some(ns) = tab.ns.clone() else { continue };
@@ -492,6 +514,13 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
                     }
                 }
                 if want != tab.visible {
+                    if !want {
+                        // Off screen while hidden, so only the page on screen has its bounds
+                        // (the popup panel finds its page that way). Its size stays, so
+                        // coming back costs no relayout.
+                        let b = tab.window.bounds();
+                        tab.window.set_bounds(Some(&Rect { x: -30000, ..b }));
+                    }
                     mac::set_visible(&ns, want);
                     if let Some(b) = tab.view.browser()
                         && let Some(h) = b.host()
@@ -500,6 +529,196 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
                     }
                     tab.visible = want;
                 }
+            }
+        });
+        place_popover();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The extension popup panel
+//
+// Chrome opens an extension's popup only in a window with its own toolbar, and CEF makes every
+// browser it hosts in a view a toolbar-less "popup" window (chrome_browser_host_impl.cc), so
+// `chrome.action.openPopup()` refuses ("Browser window has no toolbar"). Lointain opens the popup
+// page itself, in a panel pinned to the page's top-right corner and sized to the page as Chrome
+// sizes popups. The helper process points the popup's "current window" questions
+// (`tabs.query({active, currentWindow})`, `windows.getCurrent`) at the page's window, found by
+// its bounds, which only the page on screen has (hidden tabs wait off screen).
+
+struct Pop {
+    window: Window,
+    #[allow(dead_code)]
+    view: BrowserView,
+    #[cfg(target_os = "macos")]
+    ns: Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>,
+    tab: TabKey,
+    size: (i32, i32),
+    url: String,
+}
+
+thread_local! {
+    static POP: RefCell<Option<Pop>> = const { RefCell::new(None) };
+    /// The tab on screen and its rect (content points), from the last [`show`].
+    static SHOWN: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
+}
+
+/// Gap between the panel and the page card's edges.
+const POP_INSET: f64 = 10.0;
+
+/// Opens `url` (an extension's popup page) in the panel over `tab`'s page. Opening the one that
+/// is already open closes it, as clicking a toolbar button twice does.
+pub fn open_popover(tab: TabKey, url: &str) -> bool {
+    let same = POP.with(|p| p.borrow().as_ref().is_some_and(|p| p.url == url && p.tab == tab));
+    close_popover();
+    if same || !ready() {
+        return false;
+    }
+    let Some(target) = TABS.with(|t| t.borrow().get(&tab).map(|w| w.window.bounds())) else { return false };
+    let mut extra = dictionary_value_create();
+    if let Some(d) = extra.as_mut() {
+        let b = format!("[{},{},{},{}]", target.x, target.y, target.width, target.height);
+        d.set_string(Some(&CefString::from("lointain_target")), Some(&CefString::from(b.as_str())));
+    }
+    let mut client = LointainClient::new(POPOVER);
+    let mut delegate = LointainBrowserViewDelegate::new(POPOVER);
+    let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
+    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), None, Some(&mut delegate)) else {
+        return false;
+    };
+    let mut wdel = LointainWindowDelegate::new(POPOVER, RefCell::new(Some(view.clone())));
+    let Some(window) = window_create_top_level(Some(&mut wdel)) else { return false };
+    #[cfg(target_os = "macos")]
+    let ns = {
+        let ns = mac::window_of_view(window.window_handle() as *mut c_void);
+        if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
+            mac::adopt(&p, n, 12.0);
+            mac::set_shadow(n, true);
+        }
+        ns
+    };
+    if debug() {
+        eprintln!("[popover] open {url} over tab {tab} target={target:?}");
+    }
+    POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, tab, size: (360, 240), url: url.to_string() }));
+    place_popover();
+    #[cfg(target_os = "macos")]
+    POP.with(|p| {
+        if let Some(n) = p.borrow().as_ref().and_then(|p| p.ns.clone()) {
+            n.makeKeyAndOrderFront(None);
+        }
+    });
+    true
+}
+
+pub fn popover_open() -> bool {
+    POP.with(|p| p.borrow().is_some())
+}
+
+/// Closes the panel, if open.
+pub fn close_popover() {
+    let Some(pop) = POP.with(|p| p.borrow_mut().take()) else { return };
+    #[cfg(target_os = "macos")]
+    if let Some(ns) = &pop.ns {
+        mac::set_visible(ns, false);
+    }
+    if let Some(h) = pop.view.browser().and_then(|b| b.host()) {
+        h.close_browser(1);
+    }
+    pop.window.close();
+    emit(Event::PopoverClosed);
+}
+
+extern "C" fn close_popover_soon(_: *mut c_void) {
+    // Losing focus to its own page load is not clicking away: only close when another window
+    // (Lointain's or another app's) now has the keys.
+    #[cfg(target_os = "macos")]
+    if POP.with(|p| p.borrow().as_ref().and_then(|p| p.ns.as_ref().map(|n| n.isKeyWindow()))).unwrap_or(false) {
+        return;
+    }
+    close_popover();
+}
+
+/// The popup closed itself (`window.close()`) or its window went away.
+fn popover_gone() {
+    if POP.with(|p| p.borrow_mut().take()).is_some() {
+        emit(Event::PopoverClosed);
+    }
+}
+
+fn popover_resized(w: i32, h: i32) {
+    POP.with(|p| {
+        if let Some(p) = p.borrow_mut().as_mut() {
+            p.size = (w.clamp(25, 800), h.clamp(25, 600));
+        }
+    });
+    if debug() {
+        eprintln!("[popover] size {w}x{h}");
+    }
+    // Not from inside Chromium's layout pass: moving the window there lays it out again.
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(0, place_popover_later);
+}
+
+extern "C" fn place_popover_later(_: *mut c_void) {
+    place_popover();
+}
+
+/// Where the panel goes in the browser window's content: the page card's top-right corner.
+pub fn popover_rect(page: [f64; 4], size: (i32, i32)) -> [f64; 4] {
+    let [x, y, w, h] = page;
+    let pw = (size.0 as f64).min(w - 2.0 * POP_INSET).max(1.0);
+    let ph = (size.1 as f64).min(h - 2.0 * POP_INSET).max(1.0);
+    [(x + w - pw - POP_INSET).max(x), y + POP_INSET, pw, ph]
+}
+
+/// Where the panel is now, in the browser window's content (for checks), and its page's key.
+pub fn popover_place() -> Option<(TabKey, [f64; 4])> {
+    #[cfg(target_os = "macos")]
+    return POP.with(|p| {
+        let p = p.borrow();
+        let p = p.as_ref()?;
+        let par = parent()?;
+        let r = mac::rect_in_parent(&par, p.ns.as_ref()?)?;
+        Some((p.tab, r))
+    });
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+fn place_popover() {
+    thread_local! { static PLACING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    if PLACING.with(|p| p.replace(true)) {
+        return;
+    }
+    place_popover_now();
+    PLACING.with(|p| p.set(false));
+}
+
+fn place_popover_now() {
+    #[cfg(target_os = "macos")]
+    {
+        let Some((key, page)) = SHOWN.with(|s| s.get()) else { return };
+        let Some(p) = parent() else { return };
+        POP.with(|pop| {
+            let pop = pop.borrow();
+            let Some(pop) = pop.as_ref() else { return };
+            if pop.tab != key {
+                return;
+            }
+            let r = popover_rect(page, pop.size);
+            if let Some([x, y, w, h]) = mac::screen_rect(&p, r) {
+                let want = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
+                let now = pop.window.bounds();
+                if debug() {
+                    eprintln!("[popover] place page={page:?} want={want:?} now={now:?}");
+                }
+                if (now.x, now.y, now.width, now.height) != (want.x, want.y, want.width, want.height) {
+                    pop.window.set_bounds(Some(&want));
+                }
+            }
+            if let Some(ns) = &pop.ns {
+                mac::set_visible(ns, true);
             }
         });
     }
@@ -704,7 +923,115 @@ wrap_client! {
         fn focus_handler(&self) -> Option<FocusHandler> {
             Some(LointainFocus::new(self.key))
         }
+        fn download_handler(&self) -> Option<DownloadHandler> {
+            Some(LointainDownloads::new(self.key))
+        }
     }
+}
+
+thread_local! {
+    /// Running downloads' cancel handles, by Chromium's download id.
+    static DOWNLOADS: RefCell<HashMap<u32, DownloadItemCallback>> = RefCell::new(HashMap::new());
+}
+
+/// Where downloads go: `~/Downloads`, made if missing.
+fn downloads_dir() -> PathBuf {
+    let home = std::env::var("LOINTAIN_DOWNLOADS").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join("Downloads"));
+    let _ = std::fs::create_dir_all(&home);
+    home
+}
+
+/// `name` in `dir`, or `name (1)`, `name (2)`… when a file already has it, as Safari and Chrome do.
+pub fn unique_path(dir: &std::path::Path, name: &str) -> PathBuf {
+    let name = name.replace(['/', ':'], "_");
+    let name = if name.trim().is_empty() || name.starts_with('.') { format!("download{name}") } else { name };
+    let first = dir.join(&name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (name.clone(), String::new()),
+    };
+    (1..10_000).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).unwrap_or(first)
+}
+
+/// Stops a running download.
+pub fn cancel_download(id: u32) {
+    if let Some(cb) = DOWNLOADS.with(|d| d.borrow_mut().remove(&id)) {
+        cb.cancel();
+    }
+}
+
+wrap_download_handler! {
+    struct LointainDownloads {
+        key: TabKey,
+    }
+    impl DownloadHandler {
+        fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> i32 {
+            1
+        }
+        fn on_before_download(&self, _browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, suggested_name: Option<&CefString>, callback: Option<&mut BeforeDownloadCallback>) -> i32 {
+            let (Some(item), Some(cb)) = (item, callback) else { return 0 };
+            let name = suggested_name.map(|n| n.to_string()).unwrap_or_default();
+            let path = unique_path(&downloads_dir(), &name);
+            if debug() {
+                eprintln!("[download] start id={} -> {}", item.id(), path.display());
+            }
+            // Straight to the folder, no dialog: the sidebar shows it, not Chromium's bubble.
+            cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
+            let _ = self.key;
+            1
+        }
+        fn on_download_updated(&self, _browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
+            let Some(item) = item else { return };
+            let id = item.id();
+            let state = if item.is_complete() != 0 {
+                DownloadState::Done
+            } else if item.is_canceled() != 0 {
+                DownloadState::Canceled
+            } else if item.is_interrupted() != 0 {
+                DownloadState::Failed
+            } else {
+                DownloadState::Going
+            };
+            if state == DownloadState::Going {
+                if let Some(cb) = callback {
+                    DOWNLOADS.with(|d| d.borrow_mut().insert(id, cb.clone()));
+                }
+            } else {
+                DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
+            }
+            let path = CefString::from(&item.full_path()).to_string();
+            let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());
+            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state }));
+            // Chrome opens its download bubble over the page as a download starts and ends; the
+            // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
+            // ordered out as it appears.
+            #[cfg(target_os = "macos")]
+            for ms in [0, 150, 400, 900, 1600] {
+                mac::on_main_after(ms, hide_download_bubbles);
+            }
+        }
+    }
+}
+
+extern "C" fn hide_download_bubbles(_: *mut c_void) {
+    #[cfg(target_os = "macos")]
+    TABS.with(|t| {
+        for tab in t.borrow().values() {
+            if let Some(ns) = &tab.ns
+                && mac::hide_children_titled(ns, "Download")
+                && debug()
+            {
+                eprintln!("[download] hid Chromium's bubble");
+            }
+        }
+    });
+}
+
+fn debug() -> bool {
+    std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty())
 }
 
 wrap_display_handler! {
@@ -713,6 +1040,9 @@ wrap_display_handler! {
     }
     impl DisplayHandler {
         fn on_address_change(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
+            if self.key == POPOVER {
+                return;
+            }
             let main = frame.map(|f| f.is_main() != 0).unwrap_or(false);
             if self.key == STRAY {
                 if main && let (Some(b), Some(u)) = (_browser, url) {
@@ -726,6 +1056,12 @@ wrap_display_handler! {
         }
         fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
             let title = title.map(|t| t.to_string()).unwrap_or_default();
+            if self.key == POPOVER {
+                if debug() {
+                    eprintln!("[popover] title {title}");
+                }
+                return;
+            }
             if self.key == POPUP {
                 // A popup's window says what it is and where it really is: "Sign in — github.com".
                 if let Some(b) = browser {
@@ -745,6 +1081,9 @@ wrap_display_handler! {
             emit(Event::Title(self.key, title));
         }
         fn on_favicon_urlchange(&self, _browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
+            if self.key == POPOVER {
+                return;
+            }
             if let Some(list) = icon_urls {
                 if let Some(u) = list.clone().into_iter().next() {
                     if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
@@ -753,6 +1092,15 @@ wrap_display_handler! {
                     emit(Event::Favicon(self.key, u.to_string()));
                 }
             }
+        }
+        fn on_auto_resize(&self, _browser: Option<&mut Browser>, new_size: Option<&Size>) -> i32 {
+            if self.key != POPOVER {
+                return 0;
+            }
+            if let Some(sz) = new_size {
+                popover_resized(sz.width, sz.height);
+            }
+            1
         }
     }
 }
@@ -802,7 +1150,19 @@ wrap_life_span_handler! {
             emit(Event::OpenTab { from: self.key, url, foreground });
             1
         }
+        fn on_after_created(&self, browser: Option<&mut Browser>) {
+            if self.key == POPOVER
+                && let Some(h) = browser.and_then(|b| b.host())
+            {
+                // Chrome sizes a popup to its page, from 25x25 to 800x600.
+                h.set_auto_resize_enabled(1, Some(&Size { width: 25, height: 25 }), Some(&Size { width: 800, height: 600 }));
+            }
+        }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
+            if self.key == POPOVER {
+                popover_gone();
+                return;
+            }
             emit(Event::Closed(self.key));
         }
     }
@@ -814,6 +1174,10 @@ wrap_request_handler! {
     }
     impl RequestHandler {
         fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, _status: TerminationStatus, _error_code: i32, _error_string: Option<&CefString>) {
+            if self.key == POPOVER {
+                close_popover();
+                return;
+            }
             emit(Event::Crashed(self.key));
         }
     }
@@ -836,6 +1200,9 @@ wrap_load_handler! {
                 }
                 return;
             }
+            if self.key == POPOVER {
+                return;
+            }
             if is_loading == 0
                 && let Some(u) = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string())
                 && !u.is_empty()
@@ -846,6 +1213,9 @@ wrap_load_handler! {
             emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0 });
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
+            if self.key == POPOVER {
+                return;
+            }
             if http_status_code > 0 && frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                 emit(Event::Loaded(self.key));
             }
@@ -853,7 +1223,7 @@ wrap_load_handler! {
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, error_code: Errorcode, _error_text: Option<&CefString>, failed_url: Option<&CefString>) {
             // A stopped or replaced load (ERR_ABORTED) is not a failure.
             let aborted = error_code == Errorcode::from(cef::sys::cef_errorcode_t::ERR_ABORTED);
-            if aborted || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+            if aborted || self.key == POPOVER || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                 return;
             }
             emit(Event::LoadFailed(self.key, failed_url.map(|u| u.to_string()).unwrap_or_default()));
@@ -886,6 +1256,9 @@ wrap_focus_handler! {
     }
     impl FocusHandler {
         fn on_got_focus(&self, _browser: Option<&mut Browser>) {
+            if self.key == POPOVER {
+                return;
+            }
             emit(Event::PageFocused(self.key));
         }
     }
@@ -896,35 +1269,11 @@ const SHIFT: u32 = 2;
 const CTRL: u32 = 4;
 const ALT: u32 = 8;
 
-/// The browser's own shortcuts, read from a page key event (Windows virtual key codes).
-pub fn shortcut_for(code: i32, mods: u32) -> Option<Shortcut> {
-    let cmd = mods & CMD != 0;
-    let shift = mods & SHIFT != 0;
-    let ctrl = mods & CTRL != 0;
-    let alt = mods & ALT != 0;
-    let key = |c: char| code == c as i32;
-    Some(match () {
-        _ if cmd && !shift && key('T') => Shortcut::CommandBar,
-        _ if cmd && !shift && key('F') => Shortcut::Find,
-        _ if cmd && shift && key('T') => Shortcut::ReopenTab,
-        _ if cmd && !shift && key('L') => Shortcut::EditUrl,
-        _ if cmd && !shift && key('W') => Shortcut::CloseTab,
-        _ if cmd && !shift && key('R') => Shortcut::Reload,
-        _ if cmd && !shift && key('S') => Shortcut::ToggleSidebar,
-        _ if cmd && shift && key('C') => Shortcut::CopyUrl,
-        _ if cmd && !shift && code == 0xDB => Shortcut::Back,   // [
-        _ if cmd && !shift && code == 0xDD => Shortcut::Forward, // ]
-        _ if cmd && alt && shift && code == 0x28 => Shortcut::MoveTabDown,
-        _ if cmd && alt && shift && code == 0x26 => Shortcut::MoveTabUp,
-        _ if cmd && alt && code == 0x28 => Shortcut::NextTab,    // down
-        _ if cmd && alt && code == 0x26 => Shortcut::PrevTab,    // up
-        _ if ctrl && code == 0x09 && !shift => Shortcut::NextTab,
-        _ if ctrl && code == 0x09 && shift => Shortcut::PrevTab,
-        _ if cmd && alt && code == 0x27 => Shortcut::NextSpace,  // right
-        _ if cmd && alt && code == 0x25 => Shortcut::PrevSpace,  // left
-        _ if cmd && (0x31..=0x39).contains(&code) => Shortcut::Number((code - 0x30) as u8),
-        _ => return None,
-    })
+/// The browser's own shortcut for a page key event (Windows key code, Chromium's modifier bits),
+/// from the table [`set_page_keys`] gave.
+pub fn shortcut_for(code: i32, mods: u32) -> Option<String> {
+    let mods = mods & (CMD | SHIFT | CTRL | ALT);
+    PAGE_KEYS.lock().unwrap().iter().find(|(c, m, _)| *c == code && *m == mods).map(|(_, _, id)| id.clone())
 }
 
 wrap_keyboard_handler! {
@@ -934,12 +1283,23 @@ wrap_keyboard_handler! {
     impl KeyboardHandler {
         fn on_pre_key_event(&self, _browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: *mut u8, _is_shortcut: Option<&mut i32>) -> i32 {
             let Some(e) = event else { return 0 };
+            if debug() {
+                eprintln!("[key] page={} type={:?} code={:#x} mods={}", self.key, e.type_, e.windows_key_code, e.modifiers);
+            }
             if e.type_ != KeyEventType::RAWKEYDOWN {
+                return 0;
+            }
+            if self.key == POPOVER {
+                // Escape or ⌘W closes the extension popup; other keys are the popup's.
+                if e.windows_key_code == 0x1B || shortcut_for(e.windows_key_code, e.modifiers).as_deref() == Some("tab.close") {
+                    close_popover();
+                    return 1;
+                }
                 return 0;
             }
             if self.key == POPUP {
                 // In a popup, ⌘W closes the popup; the browser's own keys stay with the browser.
-                if shortcut_for(e.windows_key_code, e.modifiers) == Some(Shortcut::CloseTab) {
+                if shortcut_for(e.windows_key_code, e.modifiers).as_deref() == Some("tab.close") {
                     if let Some(h) = _browser.and_then(|b| b.host()) {
                         h.close_browser(0);
                     }
@@ -949,7 +1309,6 @@ wrap_keyboard_handler! {
             }
             match shortcut_for(e.windows_key_code, e.modifiers) {
                 Some(s) => {
-                    let _ = self.key;
                     emit(Event::Shortcut(s));
                     1
                 }
@@ -1005,6 +1364,13 @@ wrap_window_delegate! {
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
             *self.view.borrow_mut() = None;
         }
+        fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: i32) {
+            // The popup is a dropdown: clicking anywhere else closes it, as Chrome's does.
+            if self.key == POPOVER && active == 0 {
+                #[cfg(target_os = "macos")]
+                mac::on_main_after(0, close_popover_soon);
+            }
+        }
         fn with_standard_window_buttons(&self, _window: Option<&mut Window>) -> i32 {
             // Popups get close, minimise and zoom buttons; tab windows have none.
             (self.key == POPUP) as i32
@@ -1025,7 +1391,7 @@ wrap_window_delegate! {
                 let screen_h = parent().and_then(|p| p.screen()).map(|s| s.frame().size.height as i32).unwrap_or(1000);
                 Rect { x: cx - w / 2, y: screen_h - cy - h / 2, width: w, height: h }
             } else {
-                Rect { x: 0, y: 0, width: 800, height: 600 }
+                Rect { x: -30000, y: 0, width: 800, height: 600 }
             }
         }
         fn window_runtime_style(&self) -> RuntimeStyle {
@@ -1046,12 +1412,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shortcuts() {
-        assert_eq!(shortcut_for('T' as i32, CMD), Some(Shortcut::CommandBar));
-        assert_eq!(shortcut_for('T' as i32, CMD | SHIFT), Some(Shortcut::ReopenTab));
+    fn page_keys_match_exactly_and_ignore_lock_bits() {
+        set_page_keys(vec![('T' as i32, CMD, "bar.open".into()), ('T' as i32, CMD | SHIFT, "tab.reopen".into())]);
+        assert_eq!(shortcut_for('T' as i32, CMD).as_deref(), Some("bar.open"));
+        assert_eq!(shortcut_for('T' as i32, CMD | 1 | 256).as_deref(), Some("bar.open"));
+        assert_eq!(shortcut_for('T' as i32, CMD | SHIFT).as_deref(), Some("tab.reopen"));
+        assert_eq!(shortcut_for('T' as i32, CMD | ALT), None);
         assert_eq!(shortcut_for('T' as i32, 0), None);
-        assert_eq!(shortcut_for(0x33, CMD), Some(Shortcut::Number(3)));
-        assert_eq!(shortcut_for('A' as i32, CMD), None);
     }
 }
 
@@ -1126,5 +1493,62 @@ pub fn stop_finding(key: TabKey) {
         if let Some(h) = b.host() {
             h.stop_finding(1);
         }
+    });
+}
+
+/// The browser window's frame, top-left rect in screen points; `None` while it is full screen or
+/// minimised (not a place to come back to) or not yet found.
+pub fn window_frame() -> Option<[f64; 4]> {
+    #[cfg(target_os = "macos")]
+    {
+        let p = parent()?;
+        if mac::is_full_screen_or_minimized(&p) {
+            return None;
+        }
+        return mac::frame_top_left(&p);
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+/// Moves and sizes the browser window (top-left rect in screen points).
+pub fn set_window_frame(r: [f64; 4]) {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent() {
+        mac::set_frame_top_left(&p, r);
+    }
+}
+
+/// The screens' visible areas, top-left rects in screen points.
+pub fn screen_areas() -> Vec<[f64; 4]> {
+    #[cfg(target_os = "macos")]
+    return mac::screen_areas();
+    #[cfg(not(target_os = "macos"))]
+    vec![]
+}
+
+/// Sends a key press to `key`'s page as if typed (test runs): `vk` is the Windows key code,
+/// `mac` the macOS key code, `ch` the character, `mods` Chromium's modifier bits. It goes through
+/// the same path a real key does, so the browser's own shortcuts get it first.
+pub fn send_key(key: TabKey, vk: i32, mac: i32, ch: char, mods: u32) {
+    focus_page(key);
+    with_browser(key, |b| {
+        let Some(h) = b.host() else { return };
+        let mut e = KeyEvent {
+            size: std::mem::size_of::<sys::cef_key_event_t>(),
+            type_: KeyEventType::RAWKEYDOWN,
+            modifiers: mods,
+            windows_key_code: vk,
+            native_key_code: mac,
+            is_system_key: 0,
+            character: ch as u16,
+            unmodified_character: ch as u16,
+            focus_on_editable_field: 0,
+        };
+        h.send_key_event(Some(&e));
+        e.type_ = KeyEventType::CHAR;
+        h.send_key_event(Some(&e));
+        e.type_ = KeyEventType::KEYUP;
+        h.send_key_event(Some(&e));
     });
 }

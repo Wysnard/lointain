@@ -9,8 +9,9 @@
 //! `find`/`find-next` steps and the find line of `dump`.
 
 use lointain_engine as engine;
-use rune::{Color, El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
+use rune::{El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
 
+use crate::look::Edges;
 use crate::icons;
 use crate::look::Look;
 use crate::state::{BarMode, State};
@@ -132,8 +133,9 @@ pub fn view(s: &State, l: &Look) -> El {
         .radius(s.theme.radius.control + 6.0)
         // Solid: a small pill over a bright page reads better than a blur, in every theme.
         .fill(l.surface)
-        .border(1.0, if none { l.accent.alpha(0.7) } else if l.dark { Color::WHITE.alpha(0.10) } else { Color::BLACK.alpha(0.08) })
-        .shadow(10.0, 30.0, Color::BLACK.alpha(if l.dark { 0.45 } else { 0.16 }))
+        .edge(if none { (l.border_bar.0.max(1.0), l.accent.alpha(0.7)) } else { l.border_bar })
+        // The find bar is smaller than the command bar: the same shadow, scaled down.
+        .shade(l.shadow_bar.map(|(y, b, c)| (y * 0.42, b * 0.5, c.alpha(c.a * 0.82))))
         .on_press(|_s: &mut State| {})
         // A modal, so its `autofocus` field takes the keys as soon as it opens.
         .modal_tx(true, |s: &mut State, tx| close(s, tx))

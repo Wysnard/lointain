@@ -1,0 +1,223 @@
+//! Downloads in the sidebar: each one a small card with its name and progress while it runs,
+//! then "Show in Finder". Files go straight to ~/Downloads (see the engine's download handler),
+//! so Chromium's own download bubble never covers the page.
+//!
+//! Cut: delete this file and its `mod downloads;` line in lib.rs; in state.rs drop the
+//! `downloads` field and the `E::Download` arm; in view.rs drop the `downloads::view` call.
+//! Downloads then fall back to Chromium's default handling.
+
+use std::time::Instant;
+
+use lointain_engine::{self as engine, Download, DownloadState};
+use rune::{Cursor, El, Transition, col, el, icon, row, text};
+
+use crate::icons;
+use crate::look::{Edges, Look};
+use crate::state::State;
+
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub id: u32,
+    pub name: String,
+    pub path: String,
+    pub received: i64,
+    pub total: i64,
+    pub speed: i64,
+    pub state: DownloadState,
+    pub started: Instant,
+}
+
+/// How many cards the sidebar shows at once (newest first); the rest wait their turn.
+pub const SHOWN: usize = 3;
+
+pub fn on_event(s: &mut State, d: Download) {
+    let was_going = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state == DownloadState::Going);
+    match s.downloads.iter_mut().find(|i| i.id == d.id) {
+        Some(i) => {
+            i.name = d.name;
+            i.path = d.path;
+            i.received = d.received;
+            i.total = d.total;
+            i.speed = d.speed;
+            i.state = d.state;
+        }
+        None => {
+            if d.name.is_empty() && d.path.is_empty() {
+                return;
+            }
+            eprintln!("lointain: download started: {}", d.name);
+            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now() });
+        }
+    }
+    let now = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
+    if was_going == Some(true) && now != Some(DownloadState::Going) {
+        eprintln!("lointain: download {:?}: {}", now.unwrap(), s.downloads.iter().find(|i| i.id == d.id).map(|i| i.path.as_str()).unwrap_or(""));
+    }
+}
+
+pub fn dismiss(s: &mut State, id: u32) {
+    if s.downloads.iter().any(|i| i.id == id && i.state == DownloadState::Going) {
+        engine::cancel_download(id);
+    }
+    s.downloads.retain(|i| i.id != id);
+}
+
+pub fn reveal(path: &str) {
+    let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
+}
+
+pub fn open(path: &str) {
+    let _ = std::process::Command::new("open").arg(path).spawn();
+}
+
+/// "8.1 MB", "640 KB", "12 bytes".
+pub fn size(bytes: i64) -> String {
+    let b = bytes.max(0) as f64;
+    if b >= 1e9 {
+        format!("{:.1} GB", b / 1e9)
+    } else if b >= 1e6 {
+        format!("{:.1} MB", b / 1e6)
+    } else if b >= 1e3 {
+        format!("{:.0} KB", b / 1e3)
+    } else {
+        format!("{} bytes", bytes.max(0))
+    }
+}
+
+/// The line under the name.
+pub fn status(i: &Item) -> String {
+    match i.state {
+        DownloadState::Going if i.total > 0 => {
+            let left = if i.speed > 0 { (i.total - i.received).max(0) / i.speed } else { -1 };
+            let eta = match left {
+                l if l < 0 => String::new(),
+                l if l < 60 => format!(" · {l} s left"),
+                l => format!(" · {} min left", (l + 59) / 60),
+            };
+            format!("{} of {}{eta}", size(i.received), size(i.total))
+        }
+        DownloadState::Going => format!("{} so far", size(i.received)),
+        DownloadState::Done => format!("Done · {}", size(i.received.max(i.total))),
+        DownloadState::Canceled => "Canceled".into(),
+        DownloadState::Failed => "Failed. The site may have stopped sending it.".into(),
+    }
+}
+
+/// The file's kind as a short label for its tile: "PDF", "ZIP", "DMG".
+fn kind(name: &str) -> String {
+    name.rsplit_once('.').map(|(_, e)| e.to_uppercase()).filter(|e| !e.is_empty() && e.len() <= 4).unwrap_or_else(|| "FILE".into())
+}
+
+pub fn view(s: &State, l: &Look) -> Option<El> {
+    if s.downloads.is_empty() {
+        return None;
+    }
+    let mut list = col().key("downloads").w_full().gap(6.0);
+    for i in s.downloads.iter().rev().take(SHOWN) {
+        list = list.child(card(s, l, i));
+    }
+    let more = s.downloads.len().saturating_sub(SHOWN);
+    if more > 0 {
+        list = list.child(text(format!("and {more} more in Downloads")).font(l.small()).color(l.muted).mx(6.0));
+    }
+    Some(list)
+}
+
+fn card(s: &State, l: &Look, i: &Item) -> El {
+    let id = i.id;
+    let done = i.state == DownloadState::Done;
+    let going = i.state == DownloadState::Going;
+    let bad = matches!(i.state, DownloadState::Failed | DownloadState::Canceled);
+    let tint = if bad { l.muted } else { l.space };
+    let tile = col()
+        .size(34.0, 34.0)
+        .center()
+        .radius(8.0)
+        .fill(tint.alpha(0.16))
+        .child(if done {
+            icon(&icons::CHECK, 15.0).color(tint)
+        } else if going {
+            icon(&icons::DOWNLOAD, 15.0).color(tint)
+        } else {
+            icon(&icons::CLOSE, 13.0).color(tint)
+        })
+        .child(text(kind(&i.name)).font(l.font(7.5, 750.0).tracking(0.3)).color(tint));
+    let path = i.path.clone();
+    let mut body = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
+        .child(text(i.name.clone()).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate())
+        .child(text(status(i)).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate());
+    if going {
+        let frac = if i.total > 0 { (i.received as f32 / i.total as f32).clamp(0.0, 1.0) } else { 0.0 };
+        // An unknown size gets a short bar that sits still, not a fake percentage.
+        let bar = if i.total > 0 { el().h_full().w_frac(frac).radius(2.0).fill(l.space) } else { el().h_full().w(24.0).radius(2.0).fill(l.space.alpha(0.6)) };
+        body = body.child(el().w_full().h(3.0).radius(2.0).fill(l.wash(0.10)).child(bar));
+    }
+    if done {
+        let p = path.clone();
+        body = body.child(
+            row()
+                .gap(5.0)
+                .center_y()
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label("Show in Finder")
+                .on_press(move |_s: &mut State| reveal(&p))
+                .child(icon(&icons::FOLDER, 12.0).color(l.accent))
+                .child(text("Show in Finder").font(l.font(l.size - 2.0, 650.0)).color(if l.dark { l.accent } else { l.ink.alpha(0.75) })),
+        );
+    }
+    let close = row()
+        .size(22.0, 22.0)
+        .center()
+        .radius(6.0)
+        .role("button")
+        .label(if going { "Cancel download" } else { "Dismiss" })
+        .hover_fill(l.wash(0.10))
+        .cursor(Cursor::Pointer)
+        .on_press_tx(move |s: &mut State, tx| {
+            dismiss(s, id);
+            tx.animated();
+        })
+        .child(icon(&icons::CLOSE, 12.0).color(l.muted));
+    let mut c = row()
+        .key(format!("download-{id}"))
+        .w_full()
+        .padding(9.0)
+        .gap(10.0)
+        .radius(s.theme.radius.control)
+        .fill(l.surface)
+        .edge(l.border_notice)
+        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+        .child(tile)
+        .child(body)
+        .child(close);
+    c = c.shade(l.shadow_notice);
+    if done {
+        // The card itself opens the file.
+        c = c.cursor(Cursor::Pointer).label(format!("Open {}", i.name)).on_press(move |_s: &mut State| open(&path));
+    }
+    c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(received: i64, total: i64, speed: i64, state: DownloadState) -> Item {
+        Item { id: 1, name: "report.pdf".into(), path: "/tmp/report.pdf".into(), received, total, speed, state, started: Instant::now() }
+    }
+
+    #[test]
+    fn status_lines() {
+        assert_eq!(status(&item(2_400_000, 8_100_000, 1_000_000, DownloadState::Going)), "2.4 MB of 8.1 MB · 5 s left");
+        assert_eq!(status(&item(2_400_000, 0, 0, DownloadState::Going)), "2.4 MB so far");
+        assert_eq!(status(&item(8_100_000, 8_100_000, 0, DownloadState::Done)), "Done · 8.1 MB");
+        assert_eq!(status(&item(0, 0, 0, DownloadState::Done)), "Done · 0 bytes");
+        assert_eq!(kind("report.pdf"), "PDF");
+        assert_eq!(kind("archive.tar.gz"), "GZ");
+        assert_eq!(kind("README"), "FILE");
+    }
+}

@@ -1,6 +1,119 @@
 //! Chromium's helper processes (renderer, GPU, utility). The bundle copies this binary into
 //! `Lointain Helper (*).app`; it loads the framework and runs the process it is asked to.
+//!
+//! In renderers it does one more thing: the extension popup panel (engine `open_popover`) is a
+//! page of its own, so its "current window" is itself. Before the popup's scripts run, its
+//! `chrome.tabs.query({active, currentWindow})` and `chrome.windows.getCurrent()` are pointed at
+//! the page's window, as they are in Chrome's own popup.
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use cef::{args::Args, *};
+
+thread_local! {
+    /// Popup panels in this renderer, by browser id: the page window's bounds.
+    static TARGETS: RefCell<HashMap<i32, String>> = RefCell::new(HashMap::new());
+}
+
+/// Runs before the popup's own scripts. `B` is the page window's [left, top, width, height].
+const SHIM: &str = r#"(() => {
+  const B = __BOUNDS__;
+  // Chrome adds `chrome` just after this context is made, and before the popup's first script
+  // runs; a DOM observer's callback runs in that gap (the parser checks microtasks first).
+  const install = () => {
+    const c = globalThis.chrome;
+    if (!c || !c.tabs || !c.windows) return false;
+    if (c.__lointain) return true;
+    Object.defineProperty(c, "__lointain", { value: true });
+    const near = (a, b) => Math.abs(a - b) <= 2;
+    let found = null;
+    const target = () => found || (found = c.windows.getAll({}).then(ws => {
+      const w = ws.find(w => near(w.left, B[0]) && near(w.top, B[1]) && near(w.width, B[2]) && near(w.height, B[3]));
+      return w ? w.id : null;
+    }).catch(() => null));
+    const wrap = (fn, cb) => { const p = fn(); if (typeof cb === "function") { p.then(r => cb(r), () => cb(undefined)); return; } return p; };
+    const query = c.tabs.query.bind(c.tabs);
+    c.tabs.query = function (info, cb) {
+      return wrap(() => target().then(id => {
+        const q = Object.assign({}, info || {});
+        if (id !== null && (q.currentWindow === true || q.lastFocusedWindow === true || q.windowId === c.windows.WINDOW_ID_CURRENT)) {
+          delete q.currentWindow; delete q.lastFocusedWindow; q.windowId = id;
+        }
+        return query(q);
+      }), cb);
+    };
+    const get = c.windows.get.bind(c.windows);
+    const current = c.windows.getCurrent.bind(c.windows);
+    const here = function (opts, cb) {
+      if (typeof opts === "function") { cb = opts; opts = {}; }
+      return wrap(() => target().then(id => id !== null ? get(id, opts || {}) : current(opts || {})), cb);
+    };
+    c.windows.getCurrent = here;
+    c.windows.getLastFocused = here;
+    // A real popup is not a tab.
+    if (c.tabs.getCurrent) c.tabs.getCurrent = function (cb) { return wrap(() => Promise.resolve(undefined), cb); };
+    return true;
+  };
+  if (install()) return;
+  queueMicrotask(install);
+  const mo = new MutationObserver(() => { if (install()) mo.disconnect(); });
+  mo.observe(document, { childList: true, subtree: true });
+})();"#;
+
+wrap_app! {
+    struct HelperApp;
+    impl App {
+        fn render_process_handler(&self) -> Option<RenderProcessHandler> {
+            Some(Renderer::new())
+        }
+    }
+}
+
+wrap_render_process_handler! {
+    struct Renderer;
+    impl RenderProcessHandler {
+        fn on_browser_created(&self, browser: Option<&mut Browser>, extra_info: Option<&mut DictionaryValue>) {
+            let (Some(b), Some(d)) = (browser, extra_info) else {
+                if debug() { eprintln!("[helper] browser created without extra info"); }
+                return;
+            };
+            if debug() { eprintln!("[helper] browser created id={} has_target={}", b.identifier(), d.has_key(Some(&CefString::from("lointain_target")))); }
+            let key = CefString::from("lointain_target");
+            if d.has_key(Some(&key)) == 0 {
+                return;
+            }
+            let bounds = CefString::from(&d.string(Some(&key))).to_string();
+            // Only numbers go into the script.
+            if bounds.chars().all(|c| c.is_ascii_digit() || "[],-".contains(c)) {
+                TARGETS.with(|t| t.borrow_mut().insert(b.identifier(), bounds));
+            }
+        }
+        fn on_browser_destroyed(&self, browser: Option<&mut Browser>) {
+            if let Some(b) = browser {
+                TARGETS.with(|t| t.borrow_mut().remove(&b.identifier()));
+            }
+        }
+        fn on_context_created(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, context: Option<&mut V8Context>) {
+            let (Some(b), Some(f), Some(ctx)) = (browser, frame, context) else { return };
+            if debug() { eprintln!("[helper] context id={} main={} url={}", b.identifier(), f.is_main(), CefString::from(&f.url())); }
+            let Some(bounds) = TARGETS.with(|t| t.borrow().get(&b.identifier()).cloned()) else { return };
+            if f.is_main() == 0 || !CefString::from(&f.url()).to_string().starts_with("chrome-extension://") {
+                return;
+            }
+            let js = SHIM.replace("__BOUNDS__", &bounds);
+            let mut ret = None;
+            let mut exc = None;
+            ctx.enter();
+            let ok = ctx.eval(Some(&CefString::from(js.as_str())), Some(&CefString::from("lointain://popup")), 0, Some(&mut ret), Some(&mut exc));
+            ctx.exit();
+            if debug() { eprintln!("[helper] shim ok={ok} exc={:?}", exc.map(|e| CefString::from(&e.message()).to_string())); }
+        }
+    }
+}
+
+fn debug() -> bool {
+    std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty())
+}
 
 fn main() {
     let args = Args::new();
@@ -13,5 +126,6 @@ fn main() {
     let loader = library_loader::LibraryLoader::new(&std::env::current_exe().expect("exe"), true);
     assert!(loader.load());
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
-    execute_process(Some(args.as_main_args()), None::<&mut App>, std::ptr::null_mut());
+    let mut app = HelperApp::new();
+    execute_process(Some(args.as_main_args()), Some(&mut app), std::ptr::null_mut());
 }
