@@ -874,6 +874,9 @@ impl State {
     /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.
     pub fn set_keymap(&mut self, k: lointain_core::keys::Keymap) {
         engine::set_page_keys(k.page_table());
+        if k.chords("bar.open").is_empty() && !self.keymap.chords("bar.open").is_empty() {
+            self.notify("keys.toml leaves the command bar with no key. The New tab row still opens it.");
+        }
         self.keymap = k;
     }
 

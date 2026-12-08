@@ -34,5 +34,17 @@
   "find": "    if saved.iter().any(|v| !v.is_finite()) || saved[2] <= 0.0 || saved[3] <= 0.0 {",
   "replace": "    if saved.iter().any(|v| !v.is_finite()) {",
   "why": "a zero-size saved frame is used"
+ },
+ {
+  "file": "crates/core/src/window.rs",
+  "find": "        top_on && w >= GRAB.min(frame[2])",
+  "replace": "        w >= GRAB.min(frame[2])",
+  "why": "a title bar above the screen counts as reachable"
+ },
+ {
+  "file": "crates/core/src/window.rs",
+  "find": "    if reachable(saved, &screens) && saved[2] >= min.0 && saved[3] >= min.1 {",
+  "replace": "    if false && reachable(saved, &screens) {",
+  "why": "a reachable parked window is moved anyway"
  }
 ]

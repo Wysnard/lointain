@@ -197,7 +197,17 @@ pub fn buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
         return vec![];
     }
     let mut out = vec![];
-    for e in s.extensions.iter().filter(|e| e.page.is_some()) {
+    let all: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
+    // Two fit beside a readable address; the rest wait behind "+N", which lists them in the bar.
+    // The one whose popup is open always shows.
+    let mut shown: Vec<&Extension> = all.iter().take(2).copied().collect();
+    if let Some(open) = all.iter().find(|e| s.popover.as_deref() == Some(e.id.as_str()))
+        && !shown.iter().any(|e| e.id == open.id)
+    {
+        shown.pop();
+        shown.push(open);
+    }
+    for e in shown.iter().copied() {
         let open = s.popover.as_deref() == Some(e.id.as_str());
         let glyph = match s.extension_icons.get(&e.id) {
             Some(px) => el().size(16.0, 16.0).radius(3.0).pixels(px),
@@ -223,6 +233,28 @@ pub fn buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
             .child(glyph);
         b = if open { b.fill(l.accent.alpha(0.20)).border(1.0, l.accent.alpha(0.65)) } else { b.hover_fill(l.wash(0.12)) };
         out.push(b);
+    }
+    let more = all.len().saturating_sub(shown.len());
+    if more > 0 {
+        out.push(
+            row()
+                .key("ext-more")
+                .role("button")
+                .label(format!("{more} more extensions"))
+                .h(26.0)
+                .px(6.0)
+                .center()
+                .radius((s.theme.radius.control - 3.0).max(4.0))
+                .cursor(Cursor::Pointer)
+                .hover_fill(l.wash(0.12))
+                .on_press_tx(|s: &mut State, tx| {
+                    s.open_bar(crate::state::BarMode::NewTab, tx);
+                    let q = "Open ";
+                    s.bar.query = rune::TextEdit::new(q);
+                    s.bar.query.set_selection(q.len(), q.len());
+                })
+                .child(text(format!("+{more}")).font(l.font(11.0, 700.0)).color(l.muted)),
+        );
     }
     out
 }

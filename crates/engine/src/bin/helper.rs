@@ -33,13 +33,19 @@ const SHIM: &str = r#"(() => {
     }).catch(() => null));
     const wrap = (fn, cb) => { const p = fn(); if (typeof cb === "function") { p.then(r => cb(r), () => cb(undefined)); return; } return p; };
     const query = c.tabs.query.bind(c.tabs);
+    let own = null;
+    const self = () => own || (own = c.windows.getCurrent.call(c.windows, {}).then(w => w.id).catch(() => null));
     c.tabs.query = function (info, cb) {
-      return wrap(() => target().then(id => {
+      return wrap(() => Promise.all([target(), self()]).then(([id, me]) => {
         const q = Object.assign({}, info || {});
-        if (id !== null && (q.currentWindow === true || q.lastFocusedWindow === true || q.windowId === c.windows.WINDOW_ID_CURRENT)) {
+        // Each Lointain tab is its own Chromium window, so "the active tab" with no window named
+        // would be one per tab: the page under the popup is the one meant, as in one Chrome window.
+        const here = q.currentWindow === true || q.lastFocusedWindow === true || q.windowId === c.windows.WINDOW_ID_CURRENT || (q.active === true && q.windowId === undefined);
+        if (id !== null && here) {
           delete q.currentWindow; delete q.lastFocusedWindow; q.windowId = id;
         }
-        return query(q);
+        // A popup is not a tab: its own page never shows up in a list of tabs.
+        return query(q).then(tabs => tabs.filter(t => me === null || t.windowId !== me));
       }), cb);
     };
     const get = c.windows.get.bind(c.windows);

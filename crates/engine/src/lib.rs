@@ -1395,12 +1395,23 @@ wrap_keyboard_handler! {
                 return 0;
             }
             if self.key == POPOVER {
-                // Escape or ⌘W closes the extension popup; other keys are the popup's.
-                if e.windows_key_code == 0x1B || shortcut_for(e.windows_key_code, e.modifiers).as_deref() == Some("tab.close") {
+                // Escape, ⌘W or the popup's own key closes the extension popup. Any other browser
+                // key closes it too and then does its job (⌘T opens the bar, ⌘2 goes to a tab);
+                // the rest are the popup's.
+                if e.windows_key_code == 0x1B {
                     close_popover();
                     return 1;
                 }
-                return 0;
+                return match shortcut_for(e.windows_key_code, e.modifiers) {
+                    Some(id) => {
+                        close_popover();
+                        if id != "tab.close" && id != "extension.popup" {
+                            emit(Event::Shortcut(id));
+                        }
+                        1
+                    }
+                    None => 0,
+                };
             }
             if self.key == POPUP {
                 // In a popup, ⌘W closes the popup; the browser's own keys stay with the browser.

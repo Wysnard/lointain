@@ -27,16 +27,36 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> f64 {
     if w > 0.0 && h > 0.0 { w * h } else { 0.0 }
 }
 
-/// The frame to open at: `saved` moved and, only if it must, shrunk so it lies wholly on the
-/// screen it overlaps most (the first screen when it overlaps none), and no smaller than `min`
-/// unless that screen is. A frame that already fits comes back unchanged. `None` with no
-/// screens, or a saved frame that is not a real size.
+/// The title bar's height: the strip a person drags a window by.
+pub const TITLE: f64 = 38.0;
+/// How much of the title bar must be on a screen for the window to count as reachable.
+pub const GRAB: f64 = 100.0;
+
+/// Whether a person can still reach `frame` to drag it: a `GRAB`-wide piece of its title bar
+/// lies on one of the screens.
+pub fn reachable(frame: [f64; 4], screens: &[[f64; 4]]) -> bool {
+    let bar = [frame[0], frame[1], frame[2], TITLE.min(frame[3])];
+    screens.iter().any(|s| {
+        let w = (bar[0] + bar[2]).min(s[0] + s[2]) - bar[0].max(s[0]);
+        let top_on = bar[1] >= s[1] && bar[1] + bar[3] <= s[1] + s[3];
+        top_on && w >= GRAB.min(frame[2])
+    })
+}
+
+/// The frame to open at. A saved place a person can still reach (its title bar on a screen)
+/// comes back exactly as it was, even hanging off an edge, as macOS allows. Otherwise `saved`
+/// is moved and, only if it must, shrunk so it lies wholly on the screen it overlaps most (the
+/// first screen when it overlaps none), and no smaller than `min` unless that screen is. `None`
+/// with no screens, or a saved frame that is not a real size.
 pub fn fit(saved: [f64; 4], screens: &[[f64; 4]], min: (f64, f64)) -> Option<[f64; 4]> {
     if saved.iter().any(|v| !v.is_finite()) || saved[2] <= 0.0 || saved[3] <= 0.0 {
         return None;
     }
     let screens: Vec<[f64; 4]> = screens.iter().copied().filter(|s| s.iter().all(|v| v.is_finite()) && s[2] > 0.0 && s[3] > 0.0).collect();
     let first = *screens.first()?;
+    if reachable(saved, &screens) && saved[2] >= min.0 && saved[3] >= min.1 {
+        return Some(saved);
+    }
     let screen = screens.iter().copied().max_by(|a, b| overlap(saved, *a).total_cmp(&overlap(saved, *b))).filter(|s| overlap(saved, *s) > 0.0).unwrap_or(first);
     let [sx, sy, sw, sh] = screen;
     let w = saved[2].max(min.0).min(sw);
@@ -85,10 +105,20 @@ mod tests {
     }
 
     #[test]
-    fn half_off_the_edge_slides_back_on() {
-        let r = fit([1300.0, 800.0, 1320.0, 860.0], &[LAPTOP], MIN).unwrap();
+    fn half_off_the_edge_stays_where_it_was_left() {
+        // Parked hanging off the right and bottom, title bar on screen: macOS allows it, so it
+        // comes back exactly there.
+        let f = [900.0, 300.0, 1100.0, 700.0];
+        assert_eq!(fit(f, &[LAPTOP], MIN), Some(f));
+    }
+
+    #[test]
+    fn a_title_bar_off_screen_slides_back_on() {
+        let r = fit([1450.0, 800.0, 1320.0, 860.0], &[LAPTOP], MIN).unwrap();
         assert!(inside(r, LAPTOP));
         assert_eq!((r[2], r[3]), (1320.0, 860.0));
+        let r = fit([100.0, -400.0, 1000.0, 700.0], &[LAPTOP], MIN).unwrap();
+        assert!(inside(r, LAPTOP), "a title bar above the screen top cannot be grabbed: {r:?}");
     }
 
     #[test]
@@ -106,6 +136,11 @@ mod tests {
         #[test]
         fn the_frame_always_lands_whole_on_a_present_screen(saved in rect(-10000.0, 10000.0), screens in proptest::collection::vec(rect(-5000.0, 5000.0).prop_map(|[x, y, w, h]| [x, y, w.max(400.0), h.max(300.0)]), 1..4)) {
             let r = fit(saved, &screens, MIN).unwrap();
+            // Either kept as it was, because a person can still grab it, or wholly on a screen.
+            if r == saved && reachable(saved, &screens) {
+                prop_assert!(saved[2] >= MIN.0 && saved[3] >= MIN.1);
+                return Ok(());
+            }
             let on = screens.iter().find(|s| inside(r, **s));
             prop_assert!(on.is_some(), "{r:?} not inside any of {screens:?}");
             let s = on.unwrap();

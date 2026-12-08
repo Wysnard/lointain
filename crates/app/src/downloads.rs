@@ -45,8 +45,13 @@ pub fn on_event(s: &mut State, d: Download) {
     let was_going = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state == DownloadState::Going);
     match s.downloads.iter_mut().find(|i| i.id == d.id) {
         Some(i) => {
-            i.name = d.name;
-            i.path = d.path;
+            // A failed download's last update can come with no name or path: keep the ones it had.
+            if !d.name.is_empty() {
+                i.name = d.name;
+            }
+            if !d.path.is_empty() {
+                i.path = d.path;
+            }
             i.received = d.received;
             i.total = d.total;
             i.speed = d.speed;
@@ -251,7 +256,7 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
         .w_full()
         .gap(4.0)
         .center_y()
-        .child(text(short_name(&i.name, 24)).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate().grow(1.0).min_w(0.0))
+        .child(text(short_name(&i.name, 20)).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate().grow(1.0).min_w(0.0))
         .child(close);
     let mut line = row().w_full().gap(8.0).center_y().child(text(status(i)).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
     if bad && !i.url.is_empty() {

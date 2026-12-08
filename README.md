@@ -160,7 +160,7 @@ cargo test                              # core model, ranking, config, themes, s
 scripts/bundle.sh && scripts/check-live.sh
 ```
 
-`check-live.sh` launches the real bundled app, muted, with a scratch profile. It drives the app with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does, because macOS won't let scripts send keystrokes. Each step is checked from the log. The checks:
+`check-live.sh` launches the real bundled app, muted, with a scratch profile. It drives the app with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does (macOS won't let scripts type into other apps), and posts real key and click events into the app itself (`press=cmd+s`, `click-page`) where the path through AppKit and Chromium is what is being checked. Each step is checked from the log. Most runs load public sites (Wikipedia, gnu.org, badssl.com), so the checks need a network. The checks:
 
 - a page loads
 - the bar reaches its first UI turn under 100 ms after the key (not a presented frame), finds the tab and keeps a search row
@@ -169,10 +169,10 @@ scripts/bundle.sh && scripts/check-live.sh
 - a typed domain opens a new tab
 - tabs come back after quit and relaunch
 - a theme typo keeps the last good theme
-- an extension's popup opens over the page, at its top-right corner, follows it, and its tab query answers with the page
-- keys.toml rebinds live on the page side, and a typo keeps the last good keys
+- an extension's popup opens over the page, at its top-right corner, follows it, its tab query answers with the page, and a click on the page closes it
+- a real ⌘S hides the sidebar; after keys.toml frees it, the page's own listener gets it; a typo keeps the last good keys
 - a download lands whole in the folder, its card runs to Done, and no Chromium bubble shows
-- the window's place comes back after a relaunch, and a place on a missing display opens on screen
+- the window's place comes back after a relaunch, and a place on a missing display opens on screen (a window parked half off an edge, title bar still on screen, comes back exactly there)
 
 `verify/ledger.tsv` records the model and ranking properties. Each one has been shown to catch a planted defect.
 
@@ -184,8 +184,9 @@ scripts/bundle.sh && scripts/check-live.sh
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
 - **Keychain and signing.** `scripts/bundle.sh` signs with your Apple Development certificate when you have one, so macOS sees the same app after every rebuild: answer "Always Allow" to the "Chromium Safe Storage" prompt once and cookies stay under your login keychain. Without a certificate the build is ad-hoc signed, which changes every rebuild, so that build keeps cookies with Chromium's mock keychain instead (a fixed key), however it is opened (`run.sh`, Finder or the `install.sh` copy), rather than leaving pages waiting on a prompt. `LOINTAIN_SIGN=<identity or ->` and `LOINTAIN_MOCK_KEYCHAIN=0|1` override either choice.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
-- **The extension popup is Lointain's panel, not Chrome's.** Chrome opens an action popup only in a window with its own toolbar, and CEF gives every embedded browser a toolbar-less window (`chrome.action.openPopup()` answers "Browser window has no toolbar"). So Lointain loads the popup page itself and points its tab questions at the page. What that does not give: Chrome's `activeTab` grant. An extension that sees a site only through `activeTab` (no host permission for it) gets the page's tab but not its address. `chrome.action.openPopup()` from an extension does nothing, and the popup's badge text is not shown. uBlock Origin Lite and a password manager have not been tried in the panel yet. The popup page follows the Mac's light or dark mode, not Lointain's theme (Chromium takes its colour scheme from the system), so with `[pages] scheme = "system"` a dark Mac shows a dark popup over Paper or Ink.
+- **The extension popup is Lointain's panel, not Chrome's.** Chrome opens an action popup only in a window with its own toolbar, and CEF gives every embedded browser a toolbar-less window (`chrome.action.openPopup()` answers "Browser window has no toolbar"). So Lointain loads the popup page itself and points its tab questions at the page. Inside the popup, a query for "the active tab" with no window named also answers with the page under it (each Lointain tab is its own Chromium window), and the popup never lists itself as a tab. What that does not give: Chrome's `activeTab` grant, and the extension's background worker is not told: a worker asking for the last focused window gets the popup's. An extension that sees a site only through `activeTab` (no host permission for it) gets the page's tab but not its address. `chrome.action.openPopup()` from an extension does nothing, and the popup's badge text is not shown. uBlock Origin Lite and a password manager have not been tried in the panel yet. The popup page follows the Mac's light or dark mode, not Lointain's theme (Chromium takes its colour scheme from the system), so with `[pages] scheme = "system"` a dark Mac shows a dark popup over Paper or Ink.
 - **Sites' own dark mode is off by default.** In dark mode, Chromium as embedded here paints a page with no background of its own (plain HTML, folder listings) dark grey under black text, so `[pages] scheme` defaults to `"light"`. Set it to `"system"` to get sites' dark mode on a dark Mac, with that flaw.
+- **Only extensions listed in config.toml get a button.** One loaded through `chrome://extensions` runs but has no button and no *Open …* row, and neither has one whose button acts on a click with no popup or sets its popup at run time. With more than two, the rest wait behind a "+N" button that lists them in the bar.
 - **Downloads go straight to the folder.** No save dialog; a name already taken becomes `name (1).ext`. Chromium's own download bubble is closed as it appears (no setting turns it off in this CEF; it is found by its English title, so on a Mac in another language it may still show); the cards are only in this session, and `chrome://downloads` keeps the full list.
 - **Sign-in popups** (a page's `window.open` with a size) open as their own small window and keep their link to the page, so they can report back and close; other new windows open as tabs. No real Google or GitHub sign-in has been tried yet.
 - Spaces can't be renamed from the app yet. *Delete this space* removes one; ⇧⌘T brings its tabs back.
