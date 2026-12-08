@@ -74,7 +74,8 @@ fn main() {
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);
     problems.extend(missing);
-    let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods);
+    // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
+    let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods, engine::seam::live());
     state.theme_names = files::theme_names(&dir);
     state.saver = Some(files::Saver::new(&dir));
     state.extension_icons = lointain::extensions::load_icons(&extension_list);
@@ -91,8 +92,6 @@ fn main() {
     state.apply_theme();
     state.host_icons = files::load_icons(&dir);
     state.real_keychain = !mock_keychain;
-    // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
-    state.engine = engine::seam::live();
     if !problems.is_empty() {
         state.warn_all(&problems);
     } else if state.b.tabs.is_empty() {
@@ -156,6 +155,10 @@ fn check_trace(path: Option<&str>) -> i32 {
             }
             if code == 0 {
                 println!("ok   {path}: Chromium still answers as recorded ({} events)", report.received.len());
+                let none: Vec<String> = engine::seam::unanswered(&steps).into_iter().map(|(k, n)| if n > 1 { format!("{k} x{n}") } else { k }).collect();
+                if !none.is_empty() {
+                    println!("     sent, not checked (Chromium answers them with no event): {}", none.join(", "));
+                }
             }
             if code != 0 || std::env::var_os("LOINTAIN_DEBUG").is_some() {
                 for e in &report.received {
@@ -177,8 +180,8 @@ fn scratch_profile() -> std::path::PathBuf {
 
 /// `--record-trace SCRIPT OUT`: sends the `sent` commands of SCRIPT (its `got` lines are
 /// ignored) to hidden Chromium and writes what it answered to OUT, which must not exist yet.
-/// SCRIPT's `#` header lines are kept. Exit 0 when written, 1 when Chromium took focus, 2 on a
-/// bad call.
+/// SCRIPT's `#` header lines are kept. Exit 0 when written; 1, and nothing written, when a load
+/// failed or did not end or the run took focus; 2 on a bad call.
 fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
     let (Some(script), Some(out)) = (script, out) else {
         eprintln!("usage: lointain --record-trace SCRIPT OUT");
@@ -208,13 +211,27 @@ fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
     let dir = scratch_profile();
     let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0));
     let _ = std::fs::remove_dir_all(&dir);
-    let (steps, intruded) = match result {
+    let (rec, intruded) = match result {
         Ok(r) => r,
         Err(e) => {
+            let _ = std::fs::remove_file(out);
             eprintln!("record-trace: {e}");
             return 2;
         }
     };
+    if !rec.problems.is_empty() || intruded {
+        // Nothing written: a trace of a failed or unfinished load would test the app against it.
+        let _ = std::fs::remove_file(out);
+        for p in &rec.problems {
+            eprintln!("record-trace: {p}");
+        }
+        if intruded {
+            eprintln!("record-trace: the run became the active app or showed a window");
+        }
+        eprintln!("record-trace: nothing written to {out}; run it again");
+        return 1;
+    }
+    let steps = rec.steps;
     use std::io::Write;
     let mut w = std::io::BufWriter::new(file);
     for line in text.lines().filter(|l| l.trim_start().starts_with('#')) {
@@ -223,10 +240,6 @@ fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
     let _ = writeln!(w, "{}", engine::seam::format_line());
     for s in &steps {
         let _ = writeln!(w, "{}", serde_json::to_string(s).unwrap_or_default());
-    }
-    if intruded {
-        eprintln!("record-trace: the run became the active app or showed a window");
-        return 1;
     }
     println!("wrote {out}: {} commands, {} events", commands.len(), steps.len() - commands.len());
     0

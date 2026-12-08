@@ -225,7 +225,7 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     if focused {
         s.bar.blurred = None;
     } else if s.bar.open && !crate::poke::keeps_bar() {
-        s.bar.blurred = Some(std::time::Instant::now());
+        s.bar.blurred = Some(f64::NAN);
         tx.wake_after(BLUR_GRACE);
     }
 }
@@ -234,10 +234,16 @@ const BLUR_GRACE: std::time::Duration = std::time::Duration::from_millis(60);
 
 /// A moment after the bar lost focus: take it back if Lointain is still the active app (Chromium
 /// took it for a loading page), close the bar if the person went to another app.
-pub fn settle_focus(s: &mut State, tx: &mut Tx) -> bool {
+pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let Some(at) = s.bar.blurred else { return false };
-    if at.elapsed() < BLUR_GRACE {
-        tx.wake_after(BLUR_GRACE - at.elapsed());
+    if at.is_nan() {
+        s.bar.blurred = Some(clock);
+        tx.wake_after(BLUR_GRACE);
+        return false;
+    }
+    let waited = clock - at;
+    if waited < BLUR_GRACE.as_secs_f64() {
+        tx.wake_after(BLUR_GRACE - std::time::Duration::from_secs_f64(waited.max(0.0)));
         return false;
     }
     s.bar.blurred = None;

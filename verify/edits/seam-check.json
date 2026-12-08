@@ -43,8 +43,26 @@
  },
  {
   "file": "crates/engine/src/seam.rs",
-  "find": "        while start.elapsed() < max && (!ready || last.elapsed() < quiet) {",
-  "replace": "        while start.elapsed() < max && !ready {",
-  "why": "record does not wait for a command's answer"
+  "find": "        while start.elapsed() < max && (!wait.ready || wait.load.is_some() || last.elapsed() < quiet) {",
+  "replace": "        while start.elapsed() < max && (!wait.ready || last.elapsed() < quiet) {",
+  "why": "record moves on after a quiet moment while the page still loads"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "                    Event::LoadFailed(tab, url) => rec.problems.push(format!(\"after {after}: tab {tab} failed to load {url}\")),",
+  "replace": "",
+  "why": "a failed load is recorded as if fine"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "        if let Some(tab) = wait.load {\n            rec.problems.push(",
+  "replace": "        if let Some(tab) = wait.load.filter(|_| false) {\n            rec.problems.push(",
+  "why": "an unfinished load is not reported"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "        let answered = steps[i + 1..].iter().take_while(|s| matches!(s, Step::Got(_))).any(|s| matches!(s, Step::Got(e) if !window_only(e)));",
+  "replace": "        let answered = true;",
+  "why": "unanswered commands are never named"
  }
 ]

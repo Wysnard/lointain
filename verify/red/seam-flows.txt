@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain --test engine_replay -- navigate_back zoom_from not_secure
-# defect: crates/app/src/state.rs:521 edit: ⌘[ goes forward
+# defect: crates/app/src/state.rs:526 edit: ⌘[ goes forward
 # exit: 101
-# digest: eafddfe4dbe9e67d
-FAIL  seam-flows. a planted defect made the check fail at crates/app/src/state.rs:521: edit: ⌘[ goes forward (exit 101)
+# digest: bbb17ce3e6064131
+FAIL  seam-flows. a planted defect made the check fail at crates/app/src/state.rs:526: edit: ⌘[ goes forward (exit 101)
 running 3 tests
 . 1/3
 navigate_back_forward_reload_close --- FAILED
@@ -12,16 +12,16 @@ failures:
 
 ---- navigate_back_forward_reload_close stdout ----
 
-thread 'navigate_back_forward_reload_close' (17882313) panicked at crates/app/tests/engine_replay.rs:221:5:
+thread 'navigate_back_forward_reload_close' (18193297) panicked at crates/app/tests/engine_replay.rs:235:5:
 assertion `left == right` failed: back
-  left: Some("https://www.gnu.org/philosophy/")
- right: Some("https://www.gnu.org/")
+  left: Some(("http://127.0.0.1:47183/next.html", "Lointain test next"))
+ right: Some(("http://127.0.0.1:47183/home.html", "Lointain test home"))
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     navigate_back_forward_reload_close
 
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.04s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.05s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

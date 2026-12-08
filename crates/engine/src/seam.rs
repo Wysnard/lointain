@@ -138,6 +138,8 @@ impl Engine for Cef {
             Command::Stop(tab) => crate::stop(tab),
             Command::CancelDownload(id) => crate::cancel_download(id),
             Command::Activate => crate::activate(),
+            // The app opens popups with `Engine::open_popover`, which answers; this arm is for a
+            // trace played into Chromium, where the answer is not checked (no extension loaded).
             Command::OpenPopover { tab, url } => {
                 crate::open_popover(tab, &url);
             }
@@ -330,12 +332,24 @@ struct SharedReplay(Rc<RefCell<Replay>>);
 
 /// `LOINTAIN_REPLAY_SCRIPT=<dir>`: when a test's app goes away (passing or not), what it sent is
 /// written to `<dir>/<test name>.jsonl`, the script `lointain --record-trace` turns into a trace.
+/// The folder is made if missing; a test that builds several apps gets `<test name>-2.jsonl` and
+/// so on for the second and later. A failed write says so.
 impl Drop for SharedReplay {
     fn drop(&mut self) {
-        let Some(dir) = std::env::var_os("LOINTAIN_REPLAY_SCRIPT") else { return };
+        thread_local! {
+            static APPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        }
+        let Some(dir) = std::env::var_os("LOINTAIN_REPLAY_SCRIPT").filter(|d| !d.is_empty()) else { return };
         let name = std::thread::current().name().unwrap_or("replay").rsplit("::").next().unwrap_or("replay").to_string();
+        let n = APPS.with(|a| {
+            a.set(a.get() + 1);
+            a.get()
+        });
+        let file = Path::new(&dir).join(if n == 1 { format!("{name}.jsonl") } else { format!("{name}-{n}.jsonl") });
         let lines: String = self.0.borrow().sent.iter().filter_map(|c| serde_json::to_string(&Step::Sent(c.clone())).ok()).map(|l| l + "\n").collect();
-        let _ = std::fs::write(Path::new(&dir).join(format!("{name}.jsonl")), lines);
+        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, lines)) {
+            eprintln!("LOINTAIN_REPLAY_SCRIPT: could not write {}: {e}", file.display());
+        }
     }
 }
 
@@ -479,6 +493,8 @@ impl<E: Engine> Engine for Recorder<E> {
         events
     }
 
+    // The trace keeps the attempt: the app sent it whatever Chromium answered, and a replay
+    // answers from its `World` (`popover_opens`), as it does any on-the-spot answer.
     fn open_popover(&mut self, tab: TabKey, url: &str) -> bool {
         self.write(&Step::Sent(Command::OpenPopover { tab, url: url.to_string() }));
         self.inner.open_popover(tab, url)
@@ -552,6 +568,30 @@ pub struct CheckReport {
     pub received: Vec<Event>,
 }
 
+/// The commands in a trace that no event answers (zoom, focus, a favicon fetch): sending them
+/// to Chromium checks nothing but that it does not fail, so a trace check names them. By kind,
+/// with how many times each was sent.
+pub fn unanswered(steps: &[Step]) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (i, s) in steps.iter().enumerate() {
+        let Step::Sent(c) = s else { continue };
+        let answered = steps[i + 1..].iter().take_while(|s| matches!(s, Step::Got(_))).any(|s| matches!(s, Step::Got(e) if !window_only(e)));
+        if answered {
+            continue;
+        }
+        let kind = match serde_json::to_value(c) {
+            Ok(serde_json::Value::String(k)) => k,
+            Ok(serde_json::Value::Object(m)) => m.keys().next().cloned().unwrap_or_default(),
+            _ => continue,
+        };
+        match out.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, n)) => *n += 1,
+            None => out.push((kind, 1)),
+        }
+    }
+    out
+}
+
 /// The other side of [`Replay`]: plays a trace's commands into a real engine, and checks that
 /// its events still come back. Each command is sent once the events before it have arrived.
 /// The trace's events must arrive in their order; events between them are allowed (Chromium
@@ -590,36 +630,68 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
     report
 }
 
+/// The tab whose page this command starts loading, if it starts a load.
+fn starts_load(c: &Command) -> Option<TabKey> {
+    match c {
+        Command::CreateTab { tab, .. } | Command::Navigate { tab, .. } | Command::Back(tab) | Command::Forward(tab) | Command::Reload(tab) => Some(*tab),
+        _ => None,
+    }
+}
+
+/// A trace [`record`] made, and what went wrong while making it. A trace with problems is not
+/// one to commit: it holds a failed or unfinished load the app would be tested against.
+#[derive(Debug, Default)]
+pub struct Recording {
+    pub steps: Vec<Step>,
+    pub problems: Vec<String>,
+}
+
 /// Writes a trace from a real engine: sends `commands` in order and keeps what comes back.
-/// It waits for `Ready` first, then after each command until no event has come for `quiet`
-/// (at most `max`), so every answer lands after the command it answers. `turn` lets the engine
-/// work between polls. With the hidden Chromium of the trace check, this records a flow with
-/// no window and no focus taken; the replay test then proves the app sends these commands.
-pub fn record(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration) -> Vec<Step> {
-    fn settle(out: &mut Vec<Step>, engine: &mut dyn Engine, turn: &mut impl FnMut(), until_ready: bool, quiet: std::time::Duration, max: std::time::Duration) {
+/// It waits for `Ready` first. After a command that starts a load, it waits for that tab's
+/// load to end (`Loading` with `loading: false`); after any command it then waits until no
+/// event has come for `quiet`. All within `max` per command, so every answer lands after the
+/// command it answers. A load that fails (`LoadFailed`) or does not end in time is a problem.
+/// `turn` lets the engine work between polls. With the hidden Chromium of the trace check this
+/// records a flow with no window and no focus taken; the replay test then proves the app sends
+/// these commands.
+pub fn record(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration) -> Recording {
+    struct Wait {
+        ready: bool,
+        load: Option<TabKey>,
+    }
+    fn settle(rec: &mut Recording, engine: &mut dyn Engine, turn: &mut impl FnMut(), mut wait: Wait, after: &str, quiet: std::time::Duration, max: std::time::Duration) {
         let start = std::time::Instant::now();
         let mut last = start;
-        let mut ready = !until_ready;
-        while start.elapsed() < max && (!ready || last.elapsed() < quiet) {
+        while start.elapsed() < max && (!wait.ready || wait.load.is_some() || last.elapsed() < quiet) {
             turn();
             for e in engine.take_events() {
-                if matches!(e, Event::FaviconRgba(..)) {
-                    continue;
+                match &e {
+                    Event::FaviconRgba(..) => continue,
+                    Event::Ready => wait.ready = true,
+                    Event::Loading { tab, loading: false, .. } if wait.load == Some(*tab) => wait.load = None,
+                    Event::LoadFailed(tab, url) => rec.problems.push(format!("after {after}: tab {tab} failed to load {url}")),
+                    _ => {}
                 }
-                ready |= e == Event::Ready;
                 last = std::time::Instant::now();
-                out.push(Step::Got(e));
+                rec.steps.push(Step::Got(e));
             }
         }
+        if !wait.ready {
+            rec.problems.push(format!("Chromium did not start within {}s", max.as_secs_f64()));
+        }
+        if let Some(tab) = wait.load {
+            rec.problems.push(format!("after {after}: tab {tab}'s load did not end within {}s", max.as_secs_f64()));
+        }
     }
-    let mut out = Vec::new();
-    settle(&mut out, engine, &mut turn, true, quiet, max);
+    let mut rec = Recording::default();
+    settle(&mut rec, engine, &mut turn, Wait { ready: false, load: None }, "start", quiet, max);
     for c in commands {
-        out.push(Step::Sent(c.clone()));
+        rec.steps.push(Step::Sent(c.clone()));
         engine.send(c.clone());
-        settle(&mut out, engine, &mut turn, false, quiet, max);
+        let after = serde_json::to_string(c).unwrap_or_default();
+        settle(&mut rec, engine, &mut turn, Wait { ready: true, load: starts_load(c) }, &after, quiet, max);
     }
-    out
+    rec
 }
 
 #[cfg(test)]
@@ -777,10 +849,15 @@ mod tests {
     /// Recording a replayed trace gives the same trace back: each answer after its command.
     #[test]
     fn record_keeps_each_answer_after_its_command() {
-        let steps = parse_trace(TRACE).unwrap();
+        // Each load ends in its own answer, as Chromium's do.
+        let full = format!("{TRACE}{{\"got\":{{\"Loading\":{{\"tab\":1,\"loading\":false,\"back\":false,\"forward\":false}}}}}}\n");
+        let full = full.replacen("{\"got\":{\"Title\":[1,\"Example Domain\"]}}\n", "{\"got\":{\"Title\":[1,\"Example Domain\"]}}\n{\"got\":{\"Loading\":{\"tab\":1,\"loading\":false,\"back\":false,\"forward\":false}}}\n", 1);
+        let steps = parse_trace(&full).unwrap();
         let commands: Vec<Command> = steps.iter().filter_map(|s| if let Step::Sent(c) = s { Some(c.clone()) } else { None }).collect();
         let mut engine = Replay::new(steps.clone());
-        assert_eq!(record(&commands, &mut engine, || {}, ms(5), ms(200)), steps);
+        let rec = record(&commands, &mut engine, || {}, ms(5), ms(200));
+        assert_eq!(rec.steps, steps);
+        assert!(rec.problems.is_empty(), "{:?}", rec.problems);
     }
 
     /// A trace says its format; a newer one is refused with its line, an older or unmarked one
@@ -792,5 +869,38 @@ mod tests {
         let newer = format!("# header\n{{\"format\":{}}}\n{TRACE}", TRACE_FORMAT + 1);
         let e = parse_trace(&newer).unwrap_err();
         assert!(e.starts_with("line 2: trace format"), "{e}");
+    }
+
+    /// A load that fails, or never ends, is a problem of the recording, named with its command;
+    /// the recorder does not move on after a quiet moment while the page still loads.
+    #[test]
+    fn record_waits_for_loads_and_names_a_failed_one() {
+        let commands = vec![create()];
+        // After CreateTab the trace answers Url and Title but never ends the load: with 1 ms of
+        // quiet allowed, a recorder that waits only for quiet would move on at once.
+        let mut engine = Replay::new(parse_trace(TRACE).unwrap());
+        let start = std::time::Instant::now();
+        let rec = record(&commands, &mut engine, || {}, ms(1), ms(100));
+        assert!(start.elapsed() >= ms(100), "it waited for the load, up to max, not for a quiet moment");
+        assert_eq!(rec.problems.len(), 1, "{:?}", rec.problems);
+        assert!(rec.problems[0].ends_with("tab 1's load did not end within 0.1s"), "{:?}", rec.problems);
+
+        let failing = "{\"got\":\"Ready\"}\n{\"sent\":{\"CreateTab\":{\"tab\":1,\"url\":\"https://example.com/\"}}}\n{\"got\":{\"LoadFailed\":[1,\"https://example.com/\"]}}\n{\"got\":{\"Loading\":{\"tab\":1,\"loading\":false,\"back\":false,\"forward\":false}}}\n";
+        let mut engine = Replay::new(parse_trace(failing).unwrap());
+        let rec = record(&commands, &mut engine, || {}, ms(1), ms(100));
+        assert_eq!(rec.problems, vec!["after {\"CreateTab\":{\"tab\":1,\"url\":\"https://example.com/\"}}: tab 1 failed to load https://example.com/".to_string()]);
+    }
+
+    /// A command with no answer in the trace is named as not checked; one with an answer is not.
+    #[test]
+    fn unanswered_commands_are_named() {
+        let steps = parse_trace(TRACE).unwrap();
+        assert!(unanswered(&steps).is_empty(), "{:?}", unanswered(&steps));
+        let mut more = steps.clone();
+        more.push(Step::Sent(Command::Zoom { tab: 1, dir: 1 }));
+        more.push(Step::Sent(Command::Zoom { tab: 1, dir: 0 }));
+        more.push(Step::Sent(Command::FocusUi));
+        more.push(Step::Got(Event::PageFocused(1)));
+        assert_eq!(unanswered(&more), vec![("Zoom".to_string(), 2), ("FocusUi".to_string(), 1)]);
     }
 }

@@ -30,10 +30,9 @@ fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
 fn app_with(steps: Vec<Step>, world: World, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = world;
-    let mut s = State::with(std::env::temp_dir().join("lointain-engine-replay"), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default());
+    let mut s = State::with(std::env::temp_dir().join("lointain-engine-replay"), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
     s.set_keymap(Default::default());
     s.bar_inline = true; // the bar draws in the main window, as in headless snapshots
-    s.engine = engine;
     tweak(&mut s);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
     let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
@@ -87,9 +86,12 @@ fn texts_in(rt: &Runtime<State>, key: &str) -> Vec<String> {
     all.iter().filter(|e| !e.exiting && inside(e.rect)).filter_map(|e| e.text.clone()).collect()
 }
 
-/// The page in open-page.jsonl, recorded from the real app.
+/// The page in open-page.jsonl: a live https page, for the lock.
 const TAB: u64 = 3;
 const TITLE: &str = "The GNU Operating System and the Free Software Movement";
+/// The fixed pages the other traces visit (crates/app/tests/pages, served by check-traces.sh).
+const HOME: &str = "127.0.0.1:47183/home.html";
+const NEXT: &str = "127.0.0.1:47183/next.html";
 
 /// ⌘T, type an address, Enter: the flow every test here plays.
 fn open_from_bar(rt: &mut Runtime<State>, address: &str) {
@@ -109,13 +111,25 @@ fn open_a_page_and_get_its_title() {
     let (mut rt, replay) = app(trace("open-page.jsonl"));
     open_from_bar(&mut rt, "www.gnu.org");
     played_to_the_end(&replay, "open-page");
+    // Settings went to this test's engine, not to the real one (the engine is set before any).
+    assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::PageKeys(t) if !t.is_empty())), "keys.toml's page table reached the replay");
     assert!(!rt.state.bar.open, "Enter closes the bar");
     assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
     let row = tab_row_texts(&rt, TAB);
     assert!(row.iter().any(|t| t == TITLE), "the tab's sidebar row shows the page's title; it shows {row:?}");
     // LOINTAIN_REPLAY_SHOT=<file.png> saves the sidebar as the replay left it, to look at.
     if let Some(path) = std::env::var_os("LOINTAIN_REPLAY_SHOT") {
-        let (w, h, rgba) = rt.capture_subtree_pixels("sidebar").unwrap().to_rgba().unwrap();
+        let (w, h, mut rgba) = rt.capture_subtree_pixels("sidebar").unwrap().to_rgba().unwrap();
+        // The sidebar draws on the window's frame colour: put it back under the capture, so the
+        // picture reads as it does in the app (not light text on a transparent background).
+        let frame = lointain_core::theme::parse_hex(&rt.state.theme.colors.frame).unwrap_or([0.1, 0.1, 0.1, 1.0]).map(|c| (c * 255.0).round());
+        for px in rgba.as_chunks_mut::<4>().0 {
+            let a = px[3] as f32 / 255.0;
+            for i in 0..3 {
+                px[i] = (px[i] as f32 * a + frame[i] * (1.0 - a)).round().min(255.0) as u8; // straight alpha
+            }
+            px[3] = 255;
+        }
         let mut enc = png::Encoder::new(std::fs::File::create(path).unwrap(), w, h);
         enc.set_color(png::ColorType::Rgba);
         enc.set_depth(png::BitDepth::Eight);
@@ -161,19 +175,19 @@ fn a_command_the_trace_does_not_expect_is_caught() {
 fn find_in_page_shows_chromiums_count_and_steps() {
     use lointain::find::Found;
     let (mut rt, replay) = app(trace("find.jsonl"));
-    open_from_bar(&mut rt, "www.gnu.org");
+    open_from_bar(&mut rt, HOME);
     key(&mut rt, Key::Command('f'), true);
     assert_eq!(rt.state.bar.mode, lointain::state::BarMode::Find, "⌘F opens find");
-    for c in "free".chars() {
+    for c in "orbit".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     settle(&mut rt);
-    assert_eq!(rt.state.find.found, Some(Found { count: 45, active: 0 }));
+    assert_eq!(rt.state.find.found, Some(Found { count: 3, active: 0 }));
     let pill = texts_in(&rt, "find");
-    assert!(pill.iter().any(|t| t == "1 of 45"), "the find pill shows Chromium's count; it shows {pill:?}");
+    assert!(pill.iter().any(|t| t == "1 of 3"), "the find pill shows Chromium's count; it shows {pill:?}");
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
-    assert_eq!(rt.state.find.found, Some(Found { count: 45, active: 1 }), "Enter asks for the next match");
+    assert_eq!(rt.state.find.found, Some(Found { count: 3, active: 1 }), "Enter asks for the next match");
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
     assert!(!rt.state.bar.open, "Esc closes find");
@@ -205,23 +219,23 @@ fn run_from_bar(rt: &mut Runtime<State>, words: &str) {
 #[test]
 fn navigate_back_forward_reload_close() {
     let (mut rt, replay) = app(trace("navigate.jsonl"));
-    open_from_bar(&mut rt, "www.gnu.org");
+    open_from_bar(&mut rt, HOME);
     key(&mut rt, Key::Command('l'), true);
-    assert_eq!(rt.state.bar.query.text, "https://www.gnu.org/", "⌘L starts from the page's address");
-    for c in "www.gnu.org/philosophy/".chars() {
+    assert_eq!(rt.state.bar.query.text, format!("http://{HOME}"), "⌘L starts from the page's address");
+    for c in NEXT.chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
     let title = |rt: &Runtime<State>| rt.state.b.tab(TabId(TAB)).map(|t| (t.url.clone(), t.title.clone()));
-    assert_eq!(title(&rt).map(|t| t.0), Some("https://www.gnu.org/philosophy/".into()));
+    assert_eq!(title(&rt), Some((format!("http://{NEXT}"), "Lointain test next".into())));
     assert!(rt.state.nav.get(&TabId(TAB)).is_some_and(|n| n.back && !n.forward), "Chromium says there is a page to go back to");
     key(&mut rt, Key::Command('['), true);
     settle(&mut rt);
-    assert_eq!(title(&rt).map(|t| t.0), Some("https://www.gnu.org/".into()), "back");
+    assert_eq!(title(&rt), Some((format!("http://{HOME}"), "Lointain test home".into())), "back");
     key(&mut rt, Key::Command(']'), true);
     settle(&mut rt);
-    assert_eq!(title(&rt).map(|t| t.0), Some("https://www.gnu.org/philosophy/".into()), "forward");
+    assert_eq!(title(&rt), Some((format!("http://{NEXT}"), "Lointain test next".into())), "forward");
     key(&mut rt, Key::Command('r'), true);
     settle(&mut rt);
     key(&mut rt, Key::Command('w'), true);
@@ -234,7 +248,7 @@ fn navigate_back_forward_reload_close() {
 #[test]
 fn zoom_from_the_bar() {
     let (mut rt, replay) = app(trace("zoom.jsonl"));
-    open_from_bar(&mut rt, "www.gnu.org");
+    open_from_bar(&mut rt, HOME);
     run_from_bar(&mut rt, "zoom in");
     run_from_bar(&mut rt, "zoom out");
     run_from_bar(&mut rt, "actual size");
@@ -328,9 +342,7 @@ fn the_bar_closes_only_when_another_app_took_focus() {
         open_from_bar(&mut rt, "www.gnu.org");
         key(&mut rt, Key::Command('t'), true);
         replay.borrow_mut().deliver(Event::PageFocused(TAB));
-        settle(&mut rt);
-        std::thread::sleep(std::time::Duration::from_millis(80)); // the bar's grace before it settles
-        settle(&mut rt);
+        settle(&mut rt); // 10 frames: past the bar's 60 ms grace on the app clock, not the wall clock
         assert_eq!(rt.state.bar.open, active, "app active={active}");
         played_to_the_end(&replay, "bar-focus");
     }

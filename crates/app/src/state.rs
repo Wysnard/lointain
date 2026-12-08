@@ -41,7 +41,9 @@ pub struct Bar {
     /// When the bar's window last lost focus while open. Chromium takes focus for itself while a
     /// page loads or a tab switches, so the bar waits a moment and then either takes focus back
     /// (Lointain is still the active app) or closes (the person went to another app).
-    pub blurred: Option<std::time::Instant>,
+    /// When the bar lost focus, on the app clock (seconds); NaN until the next poll stamps it,
+    /// as callers that blur it have no clock. Settled in `bar::settle_focus`.
+    pub blurred: Option<f64>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -164,10 +166,13 @@ impl State {
         for (i, (u, t)) in [("https://en.wikipedia.org/wiki/Arc_(web_browser)", "Arc (web browser) - Wikipedia"), ("https://www.rust-lang.org/", "Rust Programming Language")].iter().enumerate() {
             session::visit(&mut history, u, t, i as u64, 1000);
         }
-        State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default())
+        // Demo data for headless scenes: no Chromium, so an empty replay answers.
+        State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])))
     }
 
-    pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods) -> State {
+    /// A browser state talking to Chromium through `engine`: the real one live (`seam::live()`),
+    /// a replay in tests. Given here, before anything can send, so nothing reaches another engine.
+    pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
         let mod_commands = mods.commands();
         let last_visit = history.iter().map(|h| h.last).max().unwrap_or(0);
         State {
@@ -208,7 +213,7 @@ impl State {
             dirty: false,
             reload_files: false,
             engine_live: false,
-            engine: Box::new(engine::seam::Cef),
+            engine,
             bar_window: None,
             scheme: None,
             extensions: vec![],
@@ -800,7 +805,7 @@ impl State {
                 // The bar covers the page, so a page taking focus while it is open is Chromium
                 // grabbing it for a load: let the bar settle it (take it back or close).
                 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {
-                    self.bar.blurred = Some(std::time::Instant::now());
+                    self.bar.blurred = Some(f64::NAN);
                     tx.wake_after(std::time::Duration::ZERO);
                 }
             }

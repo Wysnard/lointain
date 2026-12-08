@@ -1,6 +1,6 @@
-# Zoom from the command bar: in, out, actual size.
-# RECORDED from real Chromium, hidden (no window, no focus taken), with
-#   lointain --record-trace <script> <this file>
+# Zoom from the command bar: in, out, actual size. Chromium answers zoom with no event: this trace checks the page loads, not the zoom.
+# RECORDED from real Chromium, hidden (no window, no focus taken), against the fixed pages in
+# crates/app/tests/pages, with: scripts/check-traces.sh --record <script> <this file>
 # The script is what the app sends in this flow: crates/app/tests/engine_replay.rs proves it
 # sends exactly these. Start state: a first run with default config (spaces Personal and Work,
 # so the first tab is 3).
@@ -9,17 +9,17 @@
 {"sent":{"SetColorScheme":false}}
 {"sent":"ClosePopover"}
 {"sent":"FocusUi"}
-{"sent":{"CreateTab":{"tab":3,"url":"https://www.gnu.org"}}}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/home.html"}}}
 {"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
 {"got":{"PageFocused":3}}
-{"got":{"Url":[3,"https://www.gnu.org/"]}}
-{"got":{"Title":[3,"The GNU Operating System and the Free Software Movement"]}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Title":[3,"Lointain test home"]}}
 {"got":{"Loaded":3}}
-{"got":{"Url":[3,"https://www.gnu.org/"]}}
-{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":true}}}
-{"got":{"Title":[3,"The GNU Operating System and the Free Software Movement"]}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"Lointain test home"]}}
 {"sent":{"FocusPage":3}}
-{"sent":{"FetchFavicon":{"tab":3,"url":"https://www.gnu.org/favicon.ico"}}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"http://127.0.0.1:47183/favicon.ico"}}}
 {"sent":"ClosePopover"}
 {"sent":{"FocusPage":3}}
 {"sent":{"Zoom":{"tab":3,"dir":1}}}

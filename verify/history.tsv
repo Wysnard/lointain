@@ -268,3 +268,28 @@ ts	id	event	commit	hash	note	result
 2026-12-08T22:26:21Z	seam-replay	sync	f8d041a	04966cc356c501ae	seam.rs gained Host, World, deliver, the on-the-spot answers and the format line; Replay's send/release/mismatch logic unchanged; format test added under seam::tests	holds
 2026-12-08T22:26:22Z	seam-open-page	sync	f8d041a	7d8030e2e662f442	state.rs and seam.rs now route focus, popups, host calls; the open-page trace was re-recorded from hidden Chromium with the new commands, test passes	holds
 2026-12-08T22:26:22Z	seam-check	sync	f8d041a	04966cc356c501ae	seam.rs: check() and record() unchanged; additions are Host/World/format elsewhere in the file	holds
+2026-12-08T22:43:36Z	seam-check	amend	fc201f6	d89d46f1a7904867	was {"property":"Checking a trace against an engine passes only when every recorded event (except focus events) comes back in the trace's order after the command it answers, allows extra events between them, and on failure names the missing event and the command it follows","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::","level":"sampled"} evidence: round 2 F2/F4: record() waits for loads and reports failed or unfinished ones; unanswered() names commands the check cannot see	unchecked
+2026-12-08T22:45:10Z	seam-check	mutate	fc201f6	d89d46f1a7904867	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/seam-check.txt	killed 11 of 11
+2026-12-08T22:45:10Z	model-invariants	run	fc201f6	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T22:45:10Z	model-close-neighbour	run	fc201f6	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T22:45:10Z	model-liveness	run	fc201f6	b05ccdede4edf0ca	exit 0, 0.1 s	holds
+2026-12-08T22:45:10Z	rank-prefix	run	fc201f6	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T22:45:10Z	keys-defaults	run	fc201f6	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T22:45:11Z	window-fit	run	fc201f6	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T22:45:11Z	theme-tokens	run	fc201f6	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T22:45:11Z	downloads-text	run	fc201f6	7e9663c647f05714	exit 0, 0.4 s	holds
+2026-12-08T22:45:11Z	seam-replay	run	fc201f6	d89d46f1a7904867	exit 0, 3 s	holds
+2026-12-08T22:45:14Z	seam-open-page	run	fc201f6	40f0c153363760fe	exit 0, 0.3 s	holds
+2026-12-08T22:45:15Z	seam-check	run	fc201f6	d89d46f1a7904867	exit 0, 0.3 s	holds
+2026-12-08T22:45:15Z	seam-find	run	fc201f6	77e72912d46988e8	exit 0, 0.3 s	holds
+2026-12-08T22:45:15Z	seam-flows	run	fc201f6	4ea3b21563dcb42b	exit 0, 0.3 s	holds
+2026-12-08T22:45:15Z	seam-app-side	run	fc201f6	b768ddc38c4db499	exit 0, 0.3 s	holds
+2026-12-08T22:45:16Z	seam-host	run	fc201f6	03e18e6b3a370997	exit 0, 0.3 s	holds
+2026-12-08T22:45:22Z	seam-replay	sync	fc201f6	d89d46f1a7904867	seam.rs: Replay unchanged; added Recording/record load wait, unanswered(), numbered script dumps	holds
+2026-12-08T22:45:22Z	seam-open-page	sync	fc201f6	40f0c153363760fe	State::with takes the engine; the open-page test also asserts PageKeys reach the replay; trace unchanged	holds
+2026-12-08T22:45:22Z	seam-flows	amend	fc201f6	4ea3b21563dcb42b	was {"property":"From the live first-run state, through the real keys and bar, navigating, back, forward, reload, close, zoom in/out/actual size and the lock follow Chromium's recorded answers exactly: the app sends each trace's commands in order, the tab's address and back/forward state follow Chromium, and Not secure shows only when Chromium says the page is not secure","covers":"crates/app/src/state.rs,crates/app/src/view.rs","command":"cargo test -q -p lointain --test engine_replay -- navigate_back zoom_from not_secure","level":"sampled"} evidence: round 2 F3: navigate and zoom traces moved to the fixed local pages	unchecked
+2026-12-08T22:45:22Z	seam-flows	run	fc201f6	4ea3b21563dcb42b	exit 0, 0.3 s	holds
+2026-12-08T22:45:23Z	seam-app-side	sync	fc201f6	b768ddc38c4db499	bar.rs: the grace period now runs on the app clock (blurred: f64); the focus test needs no sleep and still fails on both planted focus defects	holds
+2026-12-08T22:45:23Z	seam-host	sync	fc201f6	03e18e6b3a370997	lib.rs: settle_focus takes the clock; placement code unchanged	holds
+2026-12-08T22:49:30Z	seam-app-side	mutate	fc201f6	b768ddc38c4db499	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/seam-app-side.txt	killed 9 of 9
+2026-12-08T22:53:03Z	seam-flows	mutate	fc201f6	4ea3b21563dcb42b	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-flows.txt	killed 6 of 6

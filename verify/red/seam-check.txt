@@ -1,37 +1,37 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain-engine seam::tests::
-# defect: crates/engine/src/seam.rs:287 edit: order not held: an earlier event matches again
+# defect: crates/engine/src/seam.rs:615 edit: order not held: an earlier event matches again
 # exit: 101
-# digest: c4e25ca1a18e92e1
-FAIL  seam-check. a planted defect made the check fail at crates/engine/src/seam.rs:287: edit: order not held: an earlier event matches again (exit 101)
+# digest: c707eda9ff5cac1c
+FAIL  seam-check. a planted defect made the check fail at crates/engine/src/seam.rs:615: edit: order not held: an earlier event matches again (exit 101)
 warning: variable `seen` is assigned to, but never used
-   --> crates/engine/src/seam.rs:274:9
+   --> crates/engine/src/seam.rs:602:9
     |
-274 |     let mut seen = 0; // events of `received` already matched or skipped
+602 |     let mut seen = 0; // events of `received` already matched or skipped
     |         ^^^^^^^^
     |
     = note: consider using `_seen` instead
     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
 warning: value assigned to `seen` is never read
-   --> crates/engine/src/seam.rs:288:25
+   --> crates/engine/src/seam.rs:616:25
     |
-288 |                         seen += at + 1;
+616 |                         seen += at + 1;
     |                         ^^^^^^^^^^^^^^
     |
     = help: maybe it is overwritten before being read?
     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
 
 
-running 11 tests
-........ 8/11
+running 14 tests
+.......... 10/14
 seam::tests::check_holds_the_order --- FAILED
-..
+...
 failures:
 
 ---- seam::tests::check_holds_the_order stdout ----
 
-thread 'seam::tests::check_holds_the_order' (17762763) panicked at crates/engine/src/seam.rs:477:9:
+thread 'seam::tests::check_holds_the_order' (18106564) panicked at crates/engine/src/seam.rs:837:9:
 assertion failed: check(&steps, &mut engine, || {}, ms(50)).missing.is_some()
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -39,6 +39,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     seam::tests::check_holds_the_order
 
-test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.05s
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.10s
 
 error: test failed, to rerun pass `-p lointain-engine --lib`

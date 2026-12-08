@@ -178,7 +178,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.shown = None;
     }
     follow_theme_appearance(s, tx);
-    changed |= bar::settle_focus(s, tx);
+    changed |= bar::settle_focus(s, clock, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= keychain_hint(s, tx);
