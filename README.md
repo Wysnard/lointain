@@ -4,6 +4,8 @@ A Chromium browser for macOS with an Arc-style sidebar. Rune draws the whole win
 
 Press **⌘T** anywhere and a command bar springs in over the page. Type three letters, and the tab, site, search or command you want is on top. Press Enter.
 
+Click an extension's icon at the end of the address and its own popup drops from the page's corner, already knowing which site you are on. Downloads show up in the sidebar, the window opens where you left it, and every shortcut can be changed in `keys.toml`.
+
 ## Run it
 
 ```sh
@@ -44,12 +46,15 @@ Other scripts:
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |
 
+Every key above can be changed or turned off in `keys.toml` (see below). The command bar shows each command's current key beside its name.
+
 ## Make it yours
 
 Everything lives in `~/Library/Application Support/Lointain/`. Save a file and the browser picks it up at once, with no restart (the `extensions` list waits for the next launch). If a file has a mistake, Lointain keeps the last good version and tells you what's wrong in the sidebar.
 
 ```
 config.toml          settings (every key optional, commented)
+keys.toml            keyboard shortcuts: rebind or free any of them
 themes/my-theme.toml a theme of your own, starting from `extends = "dusk"`
 mods/*.luau          commands for the command bar
 README.md            a short guide to these files (the full reference is this README)
@@ -60,26 +65,49 @@ Profile/             Chromium's profile: cookies, extensions, cache
 
 | Key | Default | Meaning |
 |---|---|---|
-| `theme` | `"dusk"` | A bundled theme (`dusk`, `paper`, `moss`, `ember`) or a file name in `themes/` |
-| `theme_cycle` | all four | What *Switch theme* steps through |
+| `theme` | `"dusk"` | A bundled theme (`dusk`, `paper`, `moss`, `ember`, `ink`) or a file name in `themes/` |
+| `theme_cycle` | all five | What *Switch theme* steps through |
 | `extensions` | `[]` | Unpacked extension folders to load (`~` and relative paths work). These apply at the next launch |
 | `spaces` | `["Personal", "Work"]` | The spaces made on first run |
 | `restore_session` | `true` | Bring back tabs and spaces at start |
 | `[search] name, url` | DuckDuckGo | Search engine; `{}` is replaced by the words |
 | `[sidebar] visible` | `true` | Whether the sidebar shows at start |
 | `[mods] enabled` | `true` | Load `mods/*.luau` |
+| `[sidebar] extensions` | `true` | Show extension buttons at the end of the address |
+| `[sidebar] popup` | `"right"` | Where an extension's popup opens: the page's top `"right"` corner, or `"left"` |
+| `[downloads] folder` | `"~/Downloads"` | Where downloads go, straight away with no dialog. Relative paths are under the config folder |
+| `[downloads] sidebar` | `true` | Show downloads as cards in the sidebar |
+
+The window's size and place are kept in `window.json` beside these files and come back at the next launch, made to fit the screens you have then (a window left on a display that is gone opens on one that is there). Delete the file to start at the default size.
+
+### keys.toml
+
+Each line names a command and gives it a chord, a list of chords, or `""` for none. A command you leave out keeps its default. Save the file and the new keys work at once, whether the page or the sidebar has focus. A mistake keeps the last good keys and says what is wrong in the sidebar.
+
+```toml
+"sidebar.toggle" = ""                  # ⌘S goes to the page again (a web app's Save)
+"bar.open" = ["cmd+t", "cmd+k"]
+"page.dev_tools" = "cmd+alt+i"
+"extension.popup" = "cmd+shift+e"      # the first extension's popup
+```
+
+Modifiers are `cmd`, `ctrl`, `alt` (or `opt`) and `shift`. Keys are letters, digits, `[` `]` `=` `-` `,` `.` `/` `;` `'` `\` and the backquote, `up down left right tab enter esc space backspace delete home end pageup pagedown` and `f1` to `f20`. A chord needs cmd, ctrl or alt (F keys can stand alone), so plain typing is never taken. Giving a chord to a command takes it from the command that had it by default; giving one chord to two commands in the file is a mistake.
+
+Commands: `bar.open`, `bar.edit`, `find.open`, `tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1` … `tab.9`, `space.next`, `space.prev`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `sidebar.toggle`, `extension.popup`, `keys.open`, and every command bar action (`page.zoom_in`, `page.print`, `page.dev_tools`, `tab.pin`, `theme.next`, `app.quit` and the rest listed under Mods). *Keyboard shortcuts* in the bar opens the file.
 
 ### Themes
 
 Type a theme's name in the command bar ("moss", "theme paper") to switch to it. Your choice is saved to `theme = …` in config.toml, and nothing else in the file changes. *Switch theme* steps through `theme_cycle`.
 
-A theme is a TOML file of design tokens. `extends = "<theme>"` starts from another theme, and you only write the keys you change.
+A theme is a TOML file of design tokens. `extends = "<theme>"` starts from another theme (any bundled one, even one that itself extends another), and you only write the keys you change. **Ink** shows what `[borders]` and `[shadows]` can do: every edge inked, shadows that fall straight down and stay hard.
 
 | Table | Keys |
 |---|---|
 | top level | `name`, `appearance` (`dark` or `light`), `spaces` (the colour for each space, in order) |
-| `[colors]` | `frame` (window background), `tint` (0–1: how much of the space colour the frame takes on), `surface`, `ink` (text), `muted`, `line`, `accent` (the command bar's icon, selected row, caret and focus rings), `page` (behind a loading page), `scrim` (behind the bar). Hex: `#RGB`, `#RRGGBB` or `#RRGGBBAA` |
+| `[colors]` | `frame` (window background), `tint` (0–1: how much of the space colour the frame takes on), `surface`, `ink` (text), `muted`, `line`, `accent` (the command bar's icon, selected row, caret and focus rings), `page` (behind a loading page), `scrim` (behind the bar). Hex: `#RGB`, `#RGBA`, `#RRGGBB` or `#RRGGBBAA` |
 | `[radius]` | `page`, `control`, `bar` (points) |
+| `[borders]` | `page`, `bar`, `notice`, `active_tab`: each `{ width = 1.0, color = "#RRGGBBAA" }`. `width` 0 draws none; `color` `""` uses `[colors] line`. `bar` is the command bar, the find bar and the extension popup's edge; `notice` is notices and download cards |
+| `[shadows]` | `page`, `bar`, `active_tab`, `notice`: each `{ y = 2.0, blur = 14.0, color = "#00000059" }`. `y` is how far it falls, `blur` how soft (0 = a hard edge, as Ink uses); a clear colour or zero `y` and `blur` draws none |
 | `[layout]` | `sidebar_width`, `gutter`, `row_height`, `bar_width` |
 | `[motion]` | `bar`, `sidebar` (seconds) |
 | `[effects]` | `bar_blur` (system blur behind the bar) |
@@ -110,7 +138,9 @@ end)
 
 ### Extensions
 
-Unpacked extensions load from `extensions` in config.toml, or for one run from `LOINTAIN_EXTENSIONS=/path/a:/path/b`. `chrome://extensions` also works in a tab. `defaults/extensions/lointain-hello` is a tiny test extension: it puts a "✓ extension running" pill on every page.
+Unpacked extensions load from `extensions` in config.toml, or for one run from `LOINTAIN_EXTENSIONS=/path/a:/path/b`. `chrome://extensions` also works in a tab. `defaults/extensions/lointain-hello` is a tiny test extension: it puts a "✓ extension running" pill on every page, and its popup names the site and turns the pill off there.
+
+Each extension with a popup gets a button at the end of the address. Click it (or *Open <name>* in the bar) and its popup opens in a panel pinned to the page's top-right corner, sized to the popup as Chrome sizes it, in the theme's corners and edge. Click it again, press Escape, click elsewhere or switch tabs to close it. The popup's "current tab" is the page under it: `chrome.tabs.query({active: true, currentWindow: true})` and `chrome.windows.getCurrent()` answer with that page, so per-site switches and "fill this page" have their page. An extension with only an options page opens it as a tab.
 
 ## Checks
 
@@ -128,6 +158,10 @@ scripts/bundle.sh && scripts/check-live.sh
 - a typed domain opens a new tab
 - tabs come back after quit and relaunch
 - a theme typo keeps the last good theme
+- an extension's popup opens over the page, at its top-right corner, follows it, and its tab query answers with the page
+- keys.toml rebinds live on the page side, and a typo keeps the last good keys
+- a download lands whole in the folder, its card runs to Done, and no Chromium bubble shows
+- the window's place comes back after a relaunch, and a place on a missing display opens on screen
 
 `verify/ledger.tsv` records the model and ranking properties. Each one has been shown to catch a planted defect.
 
@@ -139,8 +173,8 @@ scripts/bundle.sh && scripts/check-live.sh
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
 - **Keychain and signing.** `scripts/bundle.sh` signs with your Apple Development certificate when you have one, so macOS sees the same app after every rebuild: answer "Always Allow" to the "Chromium Safe Storage" prompt once and cookies stay under your login keychain. Without a certificate the build is ad-hoc signed, which changes every rebuild, so that build keeps cookies with Chromium's mock keychain instead (a fixed key), however it is opened (`run.sh`, Finder or the `install.sh` copy), rather than leaving pages waiting on a prompt. `LOINTAIN_SIGN=<identity or ->` and `LOINTAIN_MOCK_KEYCHAIN=0|1` override either choice.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
-- **Shortcuts are fixed.** There is no `keys.toml` yet; the keys above are the only ones.
-- **No extension toolbar.** Content scripts and background pages run. Each extension's popup (or options page) opens as a tab from the bar: type its name, *Open Bitwarden*. uBlock Origin Lite loads and blocks ads and trackers. Its popup, opened as a tab, cannot see the page you were on, so per-site switches don't work; a password manager's "fill this page" from its popup meets the same wall. No password manager has been tried yet.
+- **The extension popup is Lointain's panel, not Chrome's.** Chrome opens an action popup only in a window with its own toolbar, and CEF gives every embedded browser a toolbar-less window (`chrome.action.openPopup()` answers "Browser window has no toolbar"). So Lointain loads the popup page itself and points its tab questions at the page. What that does not give: Chrome's `activeTab` grant. An extension that sees a site only through `activeTab` (no host permission for it) gets the page's tab but not its address. `chrome.action.openPopup()` from an extension does nothing, and the popup's badge text is not shown. uBlock Origin Lite and a password manager have not been tried in the panel yet.
+- **Downloads go straight to the folder.** No save dialog; a name already taken becomes `name (1).ext`. Chromium's own download bubble is closed as it appears (no setting turns it off in this CEF); the cards are only in this session, and `chrome://downloads` keeps the full list.
 - **Sign-in popups** (a page's `window.open` with a size) open as their own small window and keep their link to the page, so they can report back and close; other new windows open as tabs. No real Google or GitHub sign-in has been tried yet.
 - Spaces can't be renamed from the app yet. *Delete this space* removes one; ⇧⌘T brings its tabs back.
 - **Passkeys stored on this Mac (Touch ID) don't work**: Chromium needs a keychain access group the build is not signed with. Passwords and security keys are unaffected; a phone's passkey is untried.
@@ -155,8 +189,9 @@ scripts/bundle.sh && scripts/check-live.sh
 ## Layout
 
 ```
-crates/core    the browser model, command ranking, themes, config, session (no UI, no Chromium)
-crates/engine  CEF: start-up, the message pump, one Chromium window per tab placed over the page card
+crates/core    the browser model, command ranking, themes, config, keys.toml, window place, session (no UI, no Chromium)
+crates/engine  CEF: start-up, the message pump, one Chromium window per tab placed over the page card,
+               the extension popup panel, downloads; bin/helper.rs points a popup's tab queries at its page
 crates/app     the Rune app: sidebar, command bar window, themes, mods, files, session saving
 defaults/      bundled themes, config, example mods, the test extension
 ```
