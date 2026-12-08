@@ -113,3 +113,27 @@ ts	id	event	commit	hash	note	result
 2026-12-08T18:27:52Z	window-fit	run	90f8059	326b598182c2420d	exit 0, 0.1 s	holds
 2026-12-08T18:27:53Z	theme-tokens	run	90f8059	3fd8d744f2aae65d	exit 0, 0.1 s	holds
 2026-12-08T18:27:53Z	downloads-text	run	90f8059	4ce1cb4aabc38b68	exit 0, 0.2 s	holds
+2026-12-08T18:50:50Z	window-fit	sync	0e2e0e7	326b598182c2420d	review round 1: shifted chords set shift; light defaults for old light themes	holds
+2026-12-08T18:50:50Z	downloads-text	sync	0e2e0e7	4ce1cb4aabc38b68	review round 1: shifted chords set shift; light defaults for old light themes	holds
+2026-12-08T18:50:50Z	model-invariants	run	0e2e0e7	52b716f8dec20928	exit 0, 2.9 s	holds
+2026-12-08T18:50:53Z	model-close-neighbour	run	0e2e0e7	52b716f8dec20928	exit 0, 2 s	holds
+2026-12-08T18:50:55Z	model-liveness	run	0e2e0e7	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T18:50:55Z	rank-prefix	run	0e2e0e7	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T18:50:55Z	keys-defaults	run	0e2e0e7	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T18:50:55Z	window-fit	run	0e2e0e7	326b598182c2420d	exit 0, 0.1 s	holds
+2026-12-08T18:50:56Z	theme-tokens	run	0e2e0e7	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T18:50:56Z	downloads-text	run	0e2e0e7	4ce1cb4aabc38b68	exit 0, 0.3 s	holds
+2026-12-08T18:58:29Z	keys-defaults	run	0e2e0e7	d320f8e555b14f37	exit 0, 0.3 s	holds
+2026-12-08T18:58:29Z	keys-defaults	sync	0e2e0e7	d320f8e555b14f37	review round 1: shifted chords set shift; light defaults for old light themes	holds
+2026-12-08T18:58:29Z	keys-defaults	run	0e2e0e7	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T18:58:29Z	theme-tokens	run	0e2e0e7	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T18:58:29Z	theme-tokens	sync	0e2e0e7	2bacbd897e529321	review round 1: shifted chords set shift; light defaults for old light themes	holds
+2026-12-08T18:58:30Z	theme-tokens	run	0e2e0e7	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-08T18:58:30Z	model-invariants	run	0e2e0e7	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T18:58:30Z	model-close-neighbour	run	0e2e0e7	52b716f8dec20928	exit 0, 0.3 s	holds
+2026-12-08T18:58:30Z	model-liveness	run	0e2e0e7	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T18:58:30Z	rank-prefix	run	0e2e0e7	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T18:58:30Z	keys-defaults	run	0e2e0e7	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T18:58:31Z	window-fit	run	0e2e0e7	326b598182c2420d	exit 0, 0.1 s	holds
+2026-12-08T18:58:31Z	theme-tokens	run	0e2e0e7	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T18:58:31Z	downloads-text	run	0e2e0e7	4ce1cb4aabc38b68	exit 0, 3.9 s	holds

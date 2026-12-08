@@ -478,11 +478,8 @@ pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
         if ty == T::KeyDown && m.contains(M::Command) && w.performKeyEquivalent(&e) {
             continue;
         }
-        if app.isActive() {
-            app.sendEvent(&e);
-        } else {
-            w.sendEvent(&e);
-        }
+        let _ = &app;
+        w.sendEvent(&e);
     }
 }
 

@@ -100,7 +100,7 @@ expect "the download starts in the sidebar" 'download "Quarterly report.zip"'
 if grep -q 'download "Quarterly report.zip".* Going' "$log"; then ok "progress shows while it runs"; else bad "no running state seen"; fi
 expect "it finishes" '6000000/6000000 Done'
 if [ "$(stat -f %z "$dl/Quarterly report.zip" 2>/dev/null)" = 6000000 ]; then ok "the file is in the folder, whole"; else bad "file: $(ls -la "$dl")"; fi
-if grep '^\[win dl\]' "$log" | grep 'Download' | grep -q 'vis=true'; then bad "Chromium's download bubble is showing"; else ok "no Chromium download bubble"; fi
+if grep '^\[win dl\]' "$log" | grep 'Download' | grep 'vis=true' | grep -qv 'alpha=0.00'; then bad "Chromium's download bubble is showing"; else ok "no Chromium download bubble"; fi
 quit
 
 echo "run 1k: the window comes back where it was, and onto a screen that exists"

@@ -1117,7 +1117,7 @@ wrap_download_handler! {
             // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
             // ordered out as it appears.
             #[cfg(target_os = "macos")]
-            for ms in [0, 150, 400, 900, 1600] {
+            for ms in [0, 150, 400, 900, 1600, 2500, 4000, 6500] {
                 mac::on_main_after(ms, hide_download_bubbles);
             }
         }
@@ -1635,11 +1635,24 @@ pub fn screen_areas() -> Vec<[f64; 4]> {
 /// key code, `ch` the character, `mods` Chromium's modifier bits.
 pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32) {
     focus_page(key);
+    // Chromium gives its view the keys a moment after the focus call; a key sent at once can
+    // reach the bare window instead and be lost.
+    PENDING_KEY.with(|p| p.set(Some((key, mac, ch, mods))));
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(150, send_pending_key);
+}
+
+thread_local! {
+    static PENDING_KEY: std::cell::Cell<Option<(TabKey, u16, char, u32)>> = const { std::cell::Cell::new(None) };
+}
+
+extern "C" fn send_pending_key(_: *mut c_void) {
+    let Some((key, code, ch, mods)) = PENDING_KEY.with(|p| p.take()) else { return };
     #[cfg(target_os = "macos")]
     TABS.with(|t| {
         if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
             ns.makeKeyWindow();
-            mac::post_key(&ns, mac, ch, mods);
+            mac::post_key(&ns, code, ch, mods);
         }
     });
 }
