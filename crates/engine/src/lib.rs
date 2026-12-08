@@ -1567,27 +1567,44 @@ pub fn app_active() -> bool {
 }
 
 /// Plays a trace's commands into real Chromium and checks its events still come back (see
-/// [`seam::check`]). Call after [`boot`], instead of starting the app: it starts Chromium hidden,
-/// in a process that cannot become the active app, so it takes no focus from anyone. Fails
-/// (in `missing`), and says (the bool) if it ever became the active app or showed a window, when Chromium answers differently from the recording.
+/// [`seam::check`]). Call after [`boot`], instead of starting the app. The bool says if it
+/// ever became the active app or showed a window (it should not: see [`hidden`]).
 #[cfg(target_os = "macos")]
 pub fn check_trace(steps: &[seam::Step], data_dir: PathBuf, timeout: std::time::Duration) -> Result<(seam::CheckReport, bool), String> {
+    hidden(data_dir, |engine, turn| seam::check(steps, engine, turn, timeout))
+}
+
+/// Records what real Chromium answers to `commands` (see [`seam::record`]), hidden, as
+/// [`check_trace`] runs it. Call after [`boot`], instead of starting the app.
+#[cfg(target_os = "macos")]
+pub fn record_trace(commands: &[seam::Command], data_dir: PathBuf, quiet: std::time::Duration, max: std::time::Duration) -> Result<(Vec<seam::Step>, bool), String> {
+    hidden(data_dir, |engine, turn| seam::record(commands, engine, turn, quiet, max))
+}
+
+/// Runs `f` against Chromium started hidden: no tab window ever shows, and the process cannot
+/// become the active app, so it takes no focus from the people and agents using the Mac.
+/// `f` gets the engine and a `turn` that lets Chromium work. Also returns whether the process
+/// became active or showed a window anyway.
+#[cfg(target_os = "macos")]
+fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn FnMut()) -> R) -> Result<(R, bool), String> {
     mac::stay_in_background();
     start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![] })?;
     let mut intruded = false;
-    let mut engine = seam::Cef;
-    let report = seam::check(steps, &mut engine, || {
-        mac::run_loop_for(0.01);
-        pump();
-        intruded |= app_active();
-    }, timeout);
+    let r = {
+        let mut turn = || {
+            mac::run_loop_for(0.01);
+            pump();
+            intruded |= app_active();
+        };
+        f(&mut seam::Cef, &mut turn)
+    };
     TABS.with(|t| {
         for tab in t.borrow().values() {
             intruded |= tab.ns.as_ref().is_some_and(|n| n.isVisible());
         }
     });
     shutdown();
-    Ok((report, intruded))
+    Ok((r, intruded))
 }
 
 /// Brings Lointain to the front (test runs only).

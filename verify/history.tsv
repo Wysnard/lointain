@@ -224,3 +224,22 @@ ts	id	event	commit	hash	note	result
 2026-12-08T21:51:50Z	model-liveness	sync	a5d9ea7	b05ccdede4edf0ca	model.rs only gained Browser::first_run; no step changed	holds
 2026-12-08T21:51:50Z	seam-replay	sync	a5d9ea7	44a65b2207b602df	seam.rs gained window_only, Missing, CheckReport and check() plus their tests; Replay, Recorder and parse_trace unchanged	holds
 2026-12-08T21:54:14Z	seam-open-page	mutate	a5d9ea7	56357daac177503b	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/seam-open-page.txt	killed 2 of 2
+2026-12-08T21:58:39Z	seam-find	add	7c8019c	77e72912d46988e8	Through the real keymap and find pill, from the live first-run state, ⌘F then typing sends one new search per letter, the pill shows the match count Chromium reported for the active tab, Enter asks for the next match, and Esc stops finding, all exactly as in the trace recorded from Chromium	unchecked
+2026-12-08T22:01:07Z	seam-find	mutate	7c8019c	77e72912d46988e8	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/seam-find.txt	killed 7 of 7
+2026-12-08T22:01:23Z	seam-check	amend	7c8019c	e547fb79e48fd03c	was {"property":"Checking a trace against an engine passes only when every recorded event (except focus events) comes back in the trace's order after the command it answers, allows extra events between them, and on failure names the missing event and the command it follows","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::check","level":"sampled"} evidence: seam.rs gained record(); its unit test runs under the same filter widened to seam::tests::rec as well	unchecked
+2026-12-08T22:01:23Z	model-invariants	run	7c8019c	b05ccdede4edf0ca	exit 0, 0.3 s	holds
+2026-12-08T22:01:23Z	model-close-neighbour	run	7c8019c	b05ccdede4edf0ca	exit 0, 0.3 s	holds
+2026-12-08T22:01:23Z	model-liveness	run	7c8019c	b05ccdede4edf0ca	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	rank-prefix	run	7c8019c	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	keys-defaults	run	7c8019c	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	window-fit	run	7c8019c	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	theme-tokens	run	7c8019c	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	downloads-text	run	7c8019c	337702b7c3048bb5	exit 0, 5.2 s	holds
+2026-12-08T22:01:29Z	seam-replay	run	7c8019c	e547fb79e48fd03c	exit 0, 2.9 s	holds
+2026-12-08T22:01:32Z	seam-open-page	run	7c8019c	8cee892b5f91ad8e	exit 0, 0.3 s	holds
+2026-12-08T22:01:33Z	seam-check	run	7c8019c	e547fb79e48fd03c	exit 0, 0.2 s	holds
+2026-12-08T22:01:33Z	seam-find	run	7c8019c	77e72912d46988e8	exit 0, 0.2 s	holds
+2026-12-08T22:01:33Z	seam-replay	sync	7c8019c	e547fb79e48fd03c	seam.rs gained Find/StopFinding commands (Cef maps them to the existing find/stop_finding) and record(); Replay, Recorder and parse_trace unchanged	holds
+2026-12-08T22:01:33Z	seam-open-page	sync	7c8019c	8cee892b5f91ad8e	seam.rs gained Find/StopFinding and record(); the open-page flow sends none of them	holds
+2026-12-08T22:02:59Z	seam-check	mutate	7c8019c	e547fb79e48fd03c	killed 8, survived 1, invalid 0. 9 planted. Report in verify/mutation/seam-check.txt	killed 8 of 9
+2026-12-08T22:04:19Z	seam-check	mutate	7c8019c	e547fb79e48fd03c	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/seam-check.txt	killed 8 of 8

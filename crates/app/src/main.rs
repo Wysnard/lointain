@@ -20,6 +20,9 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--check-trace") {
         std::process::exit(check_trace(args.get(i + 1).map(String::as_str)));
     }
+    if let Some(i) = args.iter().position(|a| a == "--record-trace") {
+        std::process::exit(record_trace(args.get(i + 1).map(String::as_str), args.get(i + 2).map(String::as_str)));
+    }
     let dir = files::config_dir();
     files::ensure_defaults(&dir);
     let loaded = files::load(&dir);
@@ -133,10 +136,7 @@ fn check_trace(path: Option<&str>) -> i32 {
         }
     };
     let secs = std::env::var("LOINTAIN_CHECK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0);
-    // A fresh profile each run, at its real path (Chromium refuses a cache path through a symlink).
-    let dir = std::env::temp_dir().join(format!("lointain-check-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
-    let dir = dir.canonicalize().unwrap_or(dir);
+    let dir = scratch_profile();
     let result = engine::check_trace(&steps, dir.clone(), std::time::Duration::from_secs_f64(secs));
     let _ = std::fs::remove_dir_all(&dir);
     match result {
@@ -165,4 +165,68 @@ fn check_trace(path: Option<&str>) -> i32 {
             code
         }
     }
+}
+
+/// A fresh profile for one hidden run, at its real path (Chromium refuses a cache path through
+/// a symlink, and /var is one).
+fn scratch_profile() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("lointain-check-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    dir.canonicalize().unwrap_or(dir)
+}
+
+/// `--record-trace SCRIPT OUT`: sends the `sent` commands of SCRIPT (its `got` lines are
+/// ignored) to hidden Chromium and writes what it answered to OUT, which must not exist yet.
+/// SCRIPT's `#` header lines are kept. Exit 0 when written, 1 when Chromium took focus, 2 on a
+/// bad call.
+fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
+    let (Some(script), Some(out)) = (script, out) else {
+        eprintln!("usage: lointain --record-trace SCRIPT OUT");
+        return 2;
+    };
+    let text = match std::fs::read_to_string(script) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("record-trace: {script}: {e}");
+            return 2;
+        }
+    };
+    let commands: Vec<engine::Command> = match engine::seam::parse_trace(&text) {
+        Ok(steps) => steps.into_iter().filter_map(|s| if let engine::seam::Step::Sent(c) = s { Some(c) } else { None }).collect(),
+        Err(e) => {
+            eprintln!("record-trace: {script}: {e}");
+            return 2;
+        }
+    };
+    let file = match std::fs::File::create_new(out) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("record-trace: {out}: {e}");
+            return 2;
+        }
+    };
+    let dir = scratch_profile();
+    let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (steps, intruded) = match result {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("record-trace: {e}");
+            return 2;
+        }
+    };
+    use std::io::Write;
+    let mut w = std::io::BufWriter::new(file);
+    for line in text.lines().filter(|l| l.trim_start().starts_with('#')) {
+        let _ = writeln!(w, "{line}");
+    }
+    for s in &steps {
+        let _ = writeln!(w, "{}", serde_json::to_string(s).unwrap_or_default());
+    }
+    if intruded {
+        eprintln!("record-trace: the run became the active app or showed a window");
+        return 1;
+    }
+    println!("wrote {out}: {} commands, {} events", commands.len(), steps.len() - commands.len());
+    0
 }

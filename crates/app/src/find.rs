@@ -8,7 +8,7 @@
 //! and `K::Find => {}`, and match `BarMode::NewTab` alone in `open_bar`; in poke.rs drop the
 //! `find`/`find-next` steps and the find line of `dump`.
 
-use lointain_engine as engine;
+use lointain_engine::Command;
 use rune::{El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
 
 use crate::look::Edges;
@@ -47,7 +47,7 @@ pub fn poll(s: &mut State) -> bool {
         // Closed some other way (a click outside, the window losing focus): clear the
         // highlights, keep the words for next time.
         if let Some(t) = s.b.current().active {
-            engine::stop_finding(t.0);
+            s.engine.send(Command::StopFinding(t.0));
         }
         s.find.found = None;
         return true;
@@ -58,7 +58,7 @@ pub fn poll(s: &mut State) -> bool {
     s.find.searched = s.bar.query.text.clone();
     s.find.found = None;
     if let Some(t) = s.b.current().active {
-        engine::find(t.0, &s.find.searched, true, false);
+        s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: false });
     }
     true
 }
@@ -76,7 +76,7 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if let Some(t) = s.b.current().active
                 && !s.find.searched.is_empty()
             {
-                engine::find(t.0, &s.find.searched, !ev.mods.shift, true);
+                s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: !ev.mods.shift, next: true });
             }
             true
         }
@@ -94,7 +94,7 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub fn close(s: &mut State, tx: &mut Tx) {
     if let Some(t) = s.b.current().active {
-        engine::stop_finding(t.0);
+        s.engine.send(Command::StopFinding(t.0));
     }
     s.find.found = None;
     s.close_bar(tx);

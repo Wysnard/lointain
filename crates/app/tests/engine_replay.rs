@@ -48,8 +48,13 @@ fn texts(rt: &Runtime<State>) -> Vec<String> {
 
 /// The texts drawn inside the sidebar row of a tab (the element keyed `tab-<id>`).
 fn tab_row_texts(rt: &Runtime<State>, id: u64) -> Vec<String> {
+    texts_in(rt, &format!("tab-{id}"))
+}
+
+/// The texts drawn inside the element with this key.
+fn texts_in(rt: &Runtime<State>, key: &str) -> Vec<String> {
     let all = rt.elements();
-    let Some(row) = all.iter().find(|e| e.key.as_deref() == Some(&format!("tab-{id}")) && !e.exiting) else { return vec![] };
+    let Some(row) = all.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting) else { return vec![] };
     let [x, y, w, h] = row.rect;
     let inside = |r: [f32; 4]| r[0] >= x && r[1] >= y && r[0] + r[2] <= x + w + 0.5 && r[1] + r[3] <= y + h + 0.5;
     all.iter().filter(|e| !e.exiting && inside(e.rect)).filter_map(|e| e.text.clone()).collect()
@@ -122,4 +127,31 @@ fn a_command_the_trace_does_not_expect_is_caught() {
     assert!(matches!(&r.mismatches[0].got, lointain_engine::Command::CreateTab { url, .. } if url.contains("www.fsf.org")));
     assert!(!r.finished());
     assert!(!texts(&rt).iter().any(|t| t == TITLE), "no answer was played for the wrong command");
+}
+
+/// Find in page against Chromium's recorded answers: ⌘F, type, Enter for the next match, Esc.
+#[test]
+fn find_in_page_shows_chromiums_count_and_steps() {
+    use lointain::find::Found;
+    let (mut rt, replay) = app(trace("find.jsonl"));
+    open_from_bar(&mut rt, "www.gnu.org");
+    key(&mut rt, Key::Command('f'), true);
+    assert_eq!(rt.state.bar.mode, lointain::state::BarMode::Find, "⌘F opens find");
+    for c in "free".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    settle(&mut rt);
+    assert_eq!(rt.state.find.found, Some(Found { count: 45, active: 0 }));
+    let pill = texts_in(&rt, "find");
+    assert!(pill.iter().any(|t| t == "1 of 45"), "the find pill shows Chromium's count; it shows {pill:?}");
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.find.found, Some(Found { count: 45, active: 1 }), "Enter asks for the next match");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.bar.open, "Esc closes find");
+    assert_eq!(rt.state.find.found, None);
+    let r = replay.borrow();
+    assert!(r.mismatches.is_empty(), "the app went off script: {:#?}\nsent: {:#?}", r.mismatches, r.sent);
+    assert!(r.finished(), "the trace was not played to its end; next expected: {:?}", r.expected());
 }

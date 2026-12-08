@@ -1,9 +1,50 @@
 [
- {"file": "crates/engine/src/seam.rs", "find": "                    if let Some(at) = report.received[seen..].iter().position(|e| e == want) {", "replace": "                    if let Some(at) = report.received.iter().position(|e| e == want) {", "why": "order not held: an earlier event matches again"},
- {"file": "crates/engine/src/seam.rs", "find": "                        seen += at + 1;", "replace": "                        let _ = at;", "why": "matched events are not consumed"},
- {"file": "crates/engine/src/seam.rs", "find": "                        report.missing = Some(Missing { after, expected: want.clone() });", "replace": "                        let _ = (&after, want);", "why": "a missing event is not reported"},
- {"file": "crates/engine/src/seam.rs", "find": "            Step::Got(want) if window_only(want) => {}", "replace": "            Step::Got(want) if window_only(want) || matches!(want, Event::Title(..)) => {}", "why": "titles are skipped"},
- {"file": "crates/engine/src/seam.rs", "find": "                engine.send(c.clone());", "replace": "                let _ = c;", "why": "commands are never sent"},
- {"file": "crates/engine/src/seam.rs", "find": "    matches!(e, Event::PageFocused(_))", "replace": "    matches!(e, Event::PageFocused(_) | Event::Url(..))", "why": "the window-only filter swallows real events"},
- {"file": "crates/engine/src/seam.rs", "find": "                after = Some(c.clone());", "replace": "", "why": "the failure names the wrong command"}
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "                    if let Some(at) = report.received[seen..].iter().position(|e| e == want) {",
+  "replace": "                    if let Some(at) = report.received.iter().position(|e| e == want) {",
+  "why": "order not held: an earlier event matches again"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "                        seen += at + 1;",
+  "replace": "                        let _ = at;",
+  "why": "matched events are not consumed"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "                        report.missing = Some(Missing { after, expected: want.clone() });",
+  "replace": "                        let _ = (&after, want);",
+  "why": "a missing event is not reported"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "            Step::Got(want) if window_only(want) => {}",
+  "replace": "            Step::Got(want) if window_only(want) || matches!(want, Event::Title(..)) => {}",
+  "why": "titles are skipped"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "                engine.send(c.clone());",
+  "replace": "                let _ = c;",
+  "why": "commands are never sent"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "    matches!(e, Event::PageFocused(_))",
+  "replace": "    matches!(e, Event::PageFocused(_) | Event::Url(..))",
+  "why": "the window-only filter swallows real events"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "                after = Some(c.clone());",
+  "replace": "",
+  "why": "the failure names the wrong command"
+ },
+ {
+  "file": "crates/engine/src/seam.rs",
+  "find": "        while start.elapsed() < max && (!ready || last.elapsed() < quiet) {",
+  "replace": "        while start.elapsed() < max && !ready {",
+  "why": "record does not wait for a command's answer"
+ }
 ]

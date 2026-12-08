@@ -27,8 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Event, TabKey};
 
-/// What the app asks Chromium to do. Only the tab and navigation calls go through here so far;
-/// focus, popups, find and window placement are still direct calls into this crate.
+/// What the app asks Chromium to do. Tab, navigation and find calls go through here so far;
+/// focus, popups and window placement are still direct calls into this crate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     CreateTab { tab: TabKey, url: String },
@@ -40,6 +40,11 @@ pub enum Command {
     FetchFavicon { tab: TabKey, url: String },
     /// Light (`Some(false)`) or dark (`Some(true)`) pages, or `None` to follow the Mac.
     SetColorScheme(Option<bool>),
+    /// Find in page: a new search (`next: false`), or the next or previous match of the same
+    /// one. Empty text stops finding.
+    Find { tab: TabKey, text: String, forward: bool, next: bool },
+    /// Ends find in page and clears its highlights.
+    StopFinding(TabKey),
 }
 
 /// Chromium as the app sees it: commands out, events in.
@@ -64,6 +69,8 @@ impl Engine for Cef {
             Command::Reload(tab) => crate::reload(tab),
             Command::FetchFavicon { tab, url } => crate::fetch_favicon(tab, &url),
             Command::SetColorScheme(dark) => crate::set_color_scheme(dark),
+            Command::Find { tab, text, forward, next } => crate::find(tab, &text, forward, next),
+            Command::StopFinding(tab) => crate::stop_finding(tab),
         }
     }
 
@@ -295,6 +302,38 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
     report
 }
 
+/// Writes a trace from a real engine: sends `commands` in order and keeps what comes back.
+/// It waits for `Ready` first, then after each command until no event has come for `quiet`
+/// (at most `max`), so every answer lands after the command it answers. `turn` lets the engine
+/// work between polls. With the hidden Chromium of the trace check, this records a flow with
+/// no window and no focus taken; the replay test then proves the app sends these commands.
+pub fn record(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration) -> Vec<Step> {
+    fn settle(out: &mut Vec<Step>, engine: &mut dyn Engine, turn: &mut impl FnMut(), until_ready: bool, quiet: std::time::Duration, max: std::time::Duration) {
+        let start = std::time::Instant::now();
+        let mut last = start;
+        let mut ready = !until_ready;
+        while start.elapsed() < max && (!ready || last.elapsed() < quiet) {
+            turn();
+            for e in engine.take_events() {
+                if matches!(e, Event::FaviconRgba(..)) {
+                    continue;
+                }
+                ready |= e == Event::Ready;
+                last = std::time::Instant::now();
+                out.push(Step::Got(e));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    settle(&mut out, engine, &mut turn, true, quiet, max);
+    for c in commands {
+        out.push(Step::Sent(c.clone()));
+        engine.send(c.clone());
+        settle(&mut out, engine, &mut turn, false, quiet, max);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,5 +484,14 @@ mod tests {
         steps.push(Step::Got(Event::PageFocused(1)));
         let mut engine = Replay::new(parse_trace(TRACE).unwrap());
         assert_eq!(check(&steps, &mut engine, || {}, ms(50)).missing, None);
+    }
+
+    /// Recording a replayed trace gives the same trace back: each answer after its command.
+    #[test]
+    fn record_keeps_each_answer_after_its_command() {
+        let steps = parse_trace(TRACE).unwrap();
+        let commands: Vec<Command> = steps.iter().filter_map(|s| if let Step::Sent(c) = s { Some(c.clone()) } else { None }).collect();
+        let mut engine = Replay::new(steps.clone());
+        assert_eq!(record(&commands, &mut engine, || {}, ms(5), ms(200)), steps);
     }
 }
