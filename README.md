@@ -141,9 +141,15 @@ scripts/bundle.sh && scripts/check-live.sh
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
 - **Shortcuts are fixed.** There is no `keys.toml` yet; the keys above are the only ones.
 - **No extension toolbar.** Content scripts and background pages run. Each extension's popup (or options page) opens as a tab from the bar: type its name, *Open Bitwarden*. uBlock Origin Lite loads and blocks ads and trackers. Its popup, opened as a tab, cannot see the page you were on, so per-site switches don't work; a password manager's "fill this page" from its popup meets the same wall. No password manager has been tried yet.
-- **Popups open as tabs.** A sign-in popup that reports back to the page that opened it may not finish.
+- **Sign-in popups** (a page's `window.open` with a size) open as their own small window and keep their link to the page, so they can report back and close; other new windows open as tabs. No real Google or GitHub sign-in has been tried yet.
 - Spaces can't be renamed from the app yet. *Delete this space* removes one; ⇧⌘T brings its tabs back.
 - No sync, no agent bridge, no mod store yet.
+
+## Chromium updates and what it talks to
+
+- **Updates come with a rebuild.** Chromium is pinned by the `cef` crate version in the workspace `Cargo.toml` (`=158.1.0` now). To take a security update, raise that pin to the newer `cef` release and run `scripts/install.sh` again. Lointain does not update itself.
+- **Chromium's stock services stay on**, as in Chrome: Safe Browsing checks, component updates (certificate revocation lists, Safe Browsing lists and similar data files), field-trial settings ("Variations") and optimization hints. These talk to Google's servers. Google sign-in and sync are off: the build has no Google API keys.
+- No remote debugging port is opened.
 
 ## Layout
 
