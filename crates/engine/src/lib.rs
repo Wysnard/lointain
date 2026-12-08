@@ -591,9 +591,11 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
+        let look = *POP_LOOK.lock().unwrap();
         if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
-            mac::adopt(&p, n, 12.0);
+            mac::adopt(&p, n, look.radius);
             mac::set_shadow(n, true);
+            mac::set_edge(n, look.edge, look.edge_rgba);
         }
         ns
     };
@@ -606,6 +608,10 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     POP.with(|p| {
         if let Some(n) = p.borrow().as_ref().and_then(|p| p.ns.clone()) {
             n.makeKeyAndOrderFront(None);
+            let fade = POP_LOOK.lock().unwrap().fade;
+            if fade > 0.0 {
+                mac::fade_in(&n, fade);
+            }
         }
     });
     true
@@ -618,6 +624,9 @@ pub fn popover_open() -> bool {
 /// Closes the panel, if open.
 pub fn close_popover() {
     let Some(pop) = POP.with(|p| p.borrow_mut().take()) else { return };
+    if debug() {
+        eprintln!("[popover] close");
+    }
     #[cfg(target_os = "macos")]
     if let Some(ns) = &pop.ns {
         mac::set_visible(ns, false);
@@ -629,18 +638,46 @@ pub fn close_popover() {
     emit(Event::PopoverClosed);
 }
 
+static POP_STICKY: AtomicBool = AtomicBool::new(false);
+
+/// Test runs only: the panel stays open when focus leaves it (the machine may be in use, or
+/// locked, while a check runs). Escape and a second click still close it.
+pub fn keep_popover_open(on: bool) {
+    POP_STICKY.store(on, Ordering::SeqCst);
+}
+
+thread_local! {
+    /// Whether the panel's loss of focus came with a person's click or key press.
+    static POP_BLUR_BY_USER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 extern "C" fn close_popover_soon(_: *mut c_void) {
-    // Losing focus to its own page load is not clicking away: only close when another window
-    // (Lointain's or another app's) now has the keys.
     #[cfg(target_os = "macos")]
-    if POP.with(|p| p.borrow().as_ref().and_then(|p| p.ns.as_ref().map(|n| n.isKeyWindow()))).unwrap_or(false) {
-        return;
+    {
+        let Some(ns) = POP.with(|p| p.borrow().as_ref().and_then(|p| p.ns.clone())) else { return };
+        if ns.isKeyWindow() || POP_STICKY.load(Ordering::SeqCst) {
+            return;
+        }
+        // Clicking elsewhere, typing elsewhere or leaving the app closes it, as Chrome's popup
+        // does. Chromium also moves focus on its own (a page finishing a load focuses itself):
+        // that is not the person leaving, so the panel takes the keys back.
+        let by_user = POP_BLUR_BY_USER.with(|b| b.get());
+        if by_user || !app_active() {
+            close_popover();
+        } else {
+            if debug() {
+                eprintln!("[popover] focus taken without a click: taking it back");
+            }
+            ns.makeKeyWindow();
+        }
     }
-    close_popover();
 }
 
 /// The popup closed itself (`window.close()`) or its window went away.
 fn popover_gone() {
+    if debug() {
+        eprintln!("[popover] gone");
+    }
     if POP.with(|p| p.borrow_mut().take()).is_some() {
         emit(Event::PopoverClosed);
     }
@@ -665,6 +702,30 @@ extern "C" fn place_popover_later(_: *mut c_void) {
 }
 
 static POP_LEFT: AtomicBool = AtomicBool::new(false);
+
+/// The panel's look from the theme: corner radius, edge width, edge colour (sRGB 0..1), and how
+/// long it takes to fade in (0 = at once).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PopoverLook {
+    pub radius: f64,
+    pub edge: f64,
+    pub edge_rgba: [f64; 4],
+    pub fade: f64,
+}
+
+static POP_LOOK: Mutex<PopoverLook> = Mutex::new(PopoverLook { radius: 12.0, edge: 0.0, edge_rgba: [0.0; 4], fade: 0.14 });
+
+/// Sets the panel's look (and restyles an open one).
+pub fn set_popover_look(look: PopoverLook) {
+    *POP_LOOK.lock().unwrap() = look;
+    #[cfg(target_os = "macos")]
+    POP.with(|p| {
+        if let Some(ns) = p.borrow().as_ref().and_then(|p| p.ns.clone()) {
+            mac::set_radius(&ns, look.radius);
+            mac::set_edge(&ns, look.edge, look.edge_rgba);
+        }
+    });
+}
 
 /// Opens popups at the page's top-left corner (`true`) or its top-right (the default).
 pub fn set_popover_left(left: bool) {
@@ -1388,6 +1449,14 @@ wrap_window_delegate! {
         fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: i32) {
             // The popup is a dropdown: clicking anywhere else closes it, as Chrome's does.
             if self.key == POPOVER && active == 0 {
+                #[cfg(target_os = "macos")]
+                {
+                    let (user, key) = mac::user_event_now();
+                    POP_BLUR_BY_USER.with(|b| b.set(user));
+                    if debug() {
+                        eprintln!("[popover] lost focus to {key} (by a click or key: {user})");
+                    }
+                }
                 #[cfg(target_os = "macos")]
                 mac::on_main_after(0, close_popover_soon);
             }

@@ -114,7 +114,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 crate::extensions::toggle_popup(s, &id);
             }
         }
-        "popup-place" => eprintln!("[poke] popup-place {:?} page {:?}", engine::popover_place().map(|(k, r)| (k, r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round))),
+        "popup-place" => eprintln!("[poke] popup-place {:?} page {:?} state={:?} tabs={}", engine::popover_place().map(|(k, r)| (k, r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round)), s.popover, s.b.tabs.len()),
         "downloads" => {
             for d in &s.downloads {
                 eprintln!("[poke] download {:?} {} {}/{} {:?}", d.name, d.path, d.received, d.total, d.state);
@@ -159,7 +159,10 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
         }
         "windows" => engine::dump_windows(arg),
-        "keep-bar" => KEEP_BAR.with(|k| k.set(true)),
+        "keep-bar" => {
+            KEEP_BAR.with(|k| k.set(true));
+            engine::keep_popover_open(true);
+        }
         "type" => {
             let mut q = TextEdit::new(arg);
             q.set_selection(arg.len(), arg.len());

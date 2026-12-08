@@ -404,3 +404,52 @@ pub fn hide_children_titled(parent: &NSWindow, needle: &str) -> bool {
     }
     hid
 }
+
+/// Core Graphics' colour, only ever passed through by pointer.
+#[repr(C)]
+pub struct CGColor {
+    _p: [u8; 0],
+}
+unsafe impl objc2::encode::RefEncode for CGColor {
+    const ENCODING_REF: objc2::encode::Encoding = objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("CGColor", &[]));
+}
+
+/// Draws a hairline around a rounded child window's content (the popup panel's edge, from the
+/// theme), inside its corners. `rgba` is straight sRGB 0..1; width 0 removes it.
+pub fn set_edge(child: &NSWindow, width: f64, rgba: [f64; 4]) {
+    unsafe {
+        let Some(view) = child.contentView() else { return };
+        view.setWantsLayer(true);
+        let Some(layer) = view.layer() else { return };
+        let c = NSColor::colorWithSRGBRed_green_blue_alpha(rgba[0], rgba[1], rgba[2], rgba[3]);
+        let cg: *const CGColor = msg_send![&*c, CGColor];
+        let _: () = msg_send![&*layer, setBorderWidth: width];
+        let _: () = msg_send![&*layer, setBorderColor: cg];
+    }
+}
+
+/// Fades a window in over `seconds` (the popup panel opening).
+pub fn fade_in(w: &NSWindow, seconds: f64) {
+    w.setAlphaValue(0.0);
+    unsafe {
+        let ctx: *mut AnyObject = msg_send![objc2::class!(NSAnimationContext), currentContext];
+        let _: () = msg_send![objc2::class!(NSAnimationContext), beginGrouping];
+        let _: () = msg_send![ctx, setDuration: seconds];
+        let animator: *mut AnyObject = msg_send![w, animator];
+        let _: () = msg_send![animator, setAlphaValue: 1.0f64];
+        let _: () = msg_send![objc2::class!(NSAnimationContext), endGrouping];
+    }
+}
+
+/// Whether the event AppKit is handling right now is a person's click or key press (not a
+/// window Chromium focused on its own), and a short name of the key window, for logs.
+pub fn user_event_now() -> (bool, String) {
+    let Some(mtm) = MainThreadMarker::new() else { return (false, String::new()) };
+    let app = NSApp(mtm);
+    let user = app.currentEvent().is_some_and(|e| {
+        use objc2_app_kit::NSEventType as T;
+        matches!(e.r#type(), T::LeftMouseDown | T::RightMouseDown | T::OtherMouseDown | T::KeyDown)
+    });
+    let key = app.keyWindow().map(|w| format!("#{} {:?}", w.windowNumber(), w.title().to_string())).unwrap_or_else(|| "none".into());
+    (user, key)
+}

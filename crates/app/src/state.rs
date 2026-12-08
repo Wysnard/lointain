@@ -618,6 +618,17 @@ impl State {
 
     pub fn apply_theme(&mut self) {
         engine::set_corner_radius(self.theme.radius.page as f64);
+        // The extension popup panel takes the command bar's corners and edge, so it belongs
+        // to the theme like the bar does; it fades in at half the bar's spring.
+        let edge = &self.theme.borders.bar;
+        let line = if edge.color.is_empty() { &self.theme.colors.line } else { &edge.color };
+        let rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
+        engine::set_popover_look(engine::PopoverLook {
+            radius: (self.theme.radius.bar as f64).min(16.0),
+            edge: edge.width as f64,
+            edge_rgba: rgba,
+            fade: (self.theme.motion.bar as f64 * 0.55).min(0.3),
+        });
         self.shown = None;
     }
 

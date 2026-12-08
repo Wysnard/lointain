@@ -89,6 +89,7 @@ fn main() {
     }
     state.saved_window = files::read_window(&dir);
     state.apply_config();
+    state.apply_theme();
     state.host_icons = files::load_icons(&dir);
     state.real_keychain = !mock_keychain;
     if !problems.is_empty() {
