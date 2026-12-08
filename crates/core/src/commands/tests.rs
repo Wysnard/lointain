@@ -55,10 +55,13 @@ fn commands_are_found_by_keyword() {
 fn empty_query_lists_recent_tabs_of_space() {
     let mut b = browser();
     let first = b.current().tabs[0];
+    let second = b.current().tabs[1];
     b.select_tab(first).unwrap();
+    b.select_tab(second).unwrap();
     let r = rank("", &src(&b, &[]));
+    // The tab you are on is left out; the one before it comes first.
     assert_eq!(r[0].target, Target::Tab(first));
-    assert!(r.iter().all(|i| i.kind == Kind::Tab));
+    assert!(r.iter().all(|i| i.kind == Kind::Tab && i.target != Target::Tab(second)));
 }
 
 #[test]

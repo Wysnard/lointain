@@ -254,7 +254,9 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let b = src.browser;
 
     if q.is_empty() {
-        let mut tabs: Vec<_> = b.current().ordered().filter_map(|id| b.tab(id)).collect();
+        // The tab you are on is not somewhere to go.
+        let here = b.current().active;
+        let mut tabs: Vec<_> = b.current().ordered().filter(|id| Some(*id) != here).filter_map(|id| b.tab(id)).collect();
         tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active));
         for t in tabs.into_iter().take(8) {
             out.push(Item {
@@ -380,9 +382,9 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                 score: 0,
                 hits: vec![],
             };
-            // Strong matches (prefixes) go first, then searching; otherwise searching leads.
-            // Never past the visible rows: a search the person cannot see is no search.
-            let strong = out.iter().take_while(|i| i.score >= WORD).count().min(3);
+            // Strong matches (prefixes) go first as one group, then searching; otherwise
+            // searching leads. Within the nine rows the bar shows, so it is always in sight.
+            let strong = out.iter().take_while(|i| i.score >= WORD).count().min(8);
             out.insert(strong, item);
         }
         None => {}

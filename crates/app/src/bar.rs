@@ -47,6 +47,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         head = head.child(row().h(22.0).px(8.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(text("This tab").font(l.font(11.0, 650.0)).color(l.accent)));
     }
 
+    // The bar sits a little below the card's top; in a short window the rows scroll instead of
+    // running off the bottom.
+    let top = s.slot.map(|r| r[1] + (r[3] * 0.16).clamp(40.0, 150.0)).unwrap_or(120.0);
+    let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
+    let room = (bottom - top - 58.0 - 1.0 - 32.0 - 16.0).max(ROW * 2.0 + 12.0);
     let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
     for (i, item) in items.iter().enumerate() {
         list = list.child(result_row(s, &l, item, i, i == sel));
@@ -55,6 +60,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         list = list.child(row().h(ROW).px(14.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
     }
 
+    let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
     let foot = row()
         .w_full()
         .h(32.0)
@@ -96,7 +102,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     root.fill(l.scrim)
         .on_press_tx(|s: &mut State, tx| s.close_bar(tx))
         .items_center()
-        .pt(s.slot.map(|r| r[1] + (r[3] * 0.16).clamp(40.0, 150.0)).unwrap_or(120.0))
+        .pt(top)
         .child(panel)
 }
 
