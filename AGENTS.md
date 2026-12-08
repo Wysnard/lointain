@@ -25,10 +25,15 @@ scripts/snapshots.sh [dir]                          # every scene as a PNG (defa
 
 The app talks to Chromium through `lointain_engine::Engine` (`crates/engine/src/seam.rs`): `Command`s out, `Event`s in. `State.engine` is the real `Cef` live and a `Replay` in tests, so a whole flow (keys, command bar, poll, sidebar) runs headlessly against a history of Chromium's answers.
 
-- A trace is JSON lines in `crates/app/tests/traces/`: `{"sent": Command}` is what the app must send next, and the `{"got": Event}` lines after it are Chromium's answer. `open-page.jsonl` is the example. It is **hand-written** from the event shapes, not recorded, so it shows what the app does with those events, not that Chromium sends them.
+- A trace is JSON lines in `crates/app/tests/traces/`: `{"sent": Command}` is what the app must send next, and the `{"got": Event}` lines after it are Chromium's answer. `open-page.jsonl` is the example, **recorded** from the real app (its header says how).
 - Add a flow: a test in `crates/app/tests/engine_replay.rs` that takes `Replay::shared(steps)`, drives keys, and asserts `replay.mismatches` is empty, `replay.finished()`, and what is on screen (`rt.elements()`, scoped to the element that should show it).
-- A trace assumes a start state: no tabs, no saved session, default config (so the app's first command after `Ready` is `{"sent":{"SetColorScheme":false}}`). Keys are not in the trace; the test drives them.
-- Record a real one, end to end, so only when needed and with the owner's OK (it takes focus): `LOINTAIN_E2E=1 LOINTAIN_HOME=$(mktemp -d) LOINTAIN_TRACE=target/trace.jsonl scripts/live.sh` with no url, then do the flow by hand and quit. The file must not exist yet (no overwrite). A trace holds every address visited: check it for private ones before committing it.
+- A trace assumes the live first-run start state: no saved session, default config, `Browser::first_run` (spaces Personal and Work, so the first new tab is id 3), and the app's first command after `Ready` is `{"sent":{"SetColorScheme":false}}`. Keys are not in the trace; the test drives them.
+- Record a real one, end to end, so only when needed and with the owner's OK (it takes focus for about 15 seconds). `scripts/bundle.sh`, then drive the flow with `LOINTAIN_POKE` steps (see `crates/app/src/poke.rs`) and end with `quit`:
+  ```sh
+  LOINTAIN_E2E=1 LOINTAIN_HOME=$(cd "$(mktemp -d)" && pwd -P) LOINTAIN_EXTENSIONS="" \
+    LOINTAIN_TRACE=$PWD/target/trace.jsonl LOINTAIN_POKE="3:bar,3.3:type=www.gnu.org,3.6:enter,11:quit" scripts/live.sh
+  ```
+  The home must be a real path (`pwd -P`: under `/var`, Chromium falls back to an in-memory cache). The file must not exist yet (no overwrite). Cut the quit tail (`Closed`, `CloseTab`) unless the test quits too. A trace holds every address visited: check it for private ones before committing it.
 - Only tab, navigation, favicon and color-scheme calls go through the seam so far. Focus, popups, find and window placement still call Chromium directly. In a replay test those calls are silent no-ops (no window, no tab), so they are **not checked**: flows that need them stay end to end for now. A direct call that would really reach Chromium (one that crashes the test) belongs in `Command`.
 - A replay answers a command all at once, so a test can't stop between two of Chromium's events (say, mid-load) yet.
 

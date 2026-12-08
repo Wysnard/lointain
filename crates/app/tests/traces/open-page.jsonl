@@ -1,12 +1,20 @@
 # Open a page from the command bar and get its title.
-# HAND-WRITTEN for the spike from the shapes of lointain_engine::Event, not recorded from
-# Chromium. Start state: no tabs, no session, default config. A live run with
-# LOINTAIN_TRACE=<file> writes the same format.
+# RECORDED from the real app (Chromium 2026-12-08, bundled debug build), not hand-written:
+#   LOINTAIN_E2E=1 LOINTAIN_HOME=<fresh dir> LOINTAIN_EXTENSIONS="" LOINTAIN_TRACE=<file> \
+#   LOINTAIN_POKE="3:bar,3.3:type=www.gnu.org,3.6:enter,11:quit" scripts/live.sh
+# Start state: a first run with default config (spaces Personal and Work, so the first tab is 3).
+# Cut after the favicon fetch: the recording went on with quit (Closed 3, then CloseTab 3).
 {"got":"Ready"}
 {"sent":{"SetColorScheme":false}}
-{"sent":{"CreateTab":{"tab":2,"url":"https://example.com"}}}
-{"got":{"Loading":{"tab":2,"loading":true,"back":false,"forward":false}}}
-{"got":{"Url":[2,"https://example.com/"]}}
-{"got":{"Title":[2,"Example Domain"]}}
-{"got":{"Loading":{"tab":2,"loading":false,"back":false,"forward":false}}}
-{"sent":{"FetchFavicon":{"tab":2,"url":"https://example.com/favicon.ico"}}}
+{"sent":{"CreateTab":{"tab":3,"url":"https://www.gnu.org"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"PageFocused":3}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"https://www.gnu.org/"]}}
+{"got":{"Title":[3,"The GNU Operating System and the Free Software Movement"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"https://www.gnu.org/"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false}}}
+{"got":{"Title":[3,"The GNU Operating System and the Free Software Movement"]}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"https://www.gnu.org/favicon.ico"}}}

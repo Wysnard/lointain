@@ -61,16 +61,7 @@ fn main() {
     } else {
         None
     };
-    let (browser, history) = restored.unwrap_or_else(|| {
-        let names = if loaded.config.spaces.is_empty() { vec!["Personal".to_string()] } else { loaded.config.spaces.clone() };
-        let mut b = Browser::new(&names[0]);
-        let first = b.active_space;
-        for n in &names[1..] {
-            b.new_space(n);
-        }
-        let _ = b.switch_space(first);
-        (b, vec![])
-    });
+    let (browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);

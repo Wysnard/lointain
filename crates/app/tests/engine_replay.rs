@@ -16,10 +16,11 @@ fn trace(name: &str) -> Vec<Step> {
     read_trace(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/traces").join(name)).unwrap()
 }
 
-/// A fresh browser (no tabs, default keys) whose engine is the given trace.
+/// A first run (default config, no session, default keys), as the live app starts, whose
+/// engine is the given trace.
 fn app(steps: Vec<Step>) -> (Runtime<State>, std::rc::Rc<std::cell::RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
-    let mut s = State::with(std::env::temp_dir().join("lointain-engine-replay"), Config::default(), Theme::default_dark(), Browser::new("Personal"), vec![], Default::default());
+    let mut s = State::with(std::env::temp_dir().join("lointain-engine-replay"), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default());
     s.set_keymap(Default::default());
     s.bar_inline = true; // the bar draws in the main window, as in headless snapshots
     s.engine = engine;
@@ -54,6 +55,10 @@ fn tab_row_texts(rt: &Runtime<State>, id: u64) -> Vec<String> {
     all.iter().filter(|e| !e.exiting && inside(e.rect)).filter_map(|e| e.text.clone()).collect()
 }
 
+/// The page in open-page.jsonl, recorded from the real app.
+const TAB: u64 = 3;
+const TITLE: &str = "The GNU Operating System and the Free Software Movement";
+
 /// ⌘T, type an address, Enter: the flow every test here plays.
 fn open_from_bar(rt: &mut Runtime<State>, address: &str) {
     settle(rt); // Ready arrives
@@ -70,14 +75,14 @@ fn open_from_bar(rt: &mut Runtime<State>, address: &str) {
 #[test]
 fn open_a_page_and_get_its_title() {
     let (mut rt, replay) = app(trace("open-page.jsonl"));
-    open_from_bar(&mut rt, "example.com");
+    open_from_bar(&mut rt, "www.gnu.org");
     let r = replay.borrow();
     assert!(r.mismatches.is_empty(), "the app went off script: {:#?}\nsent: {:#?}", r.mismatches, r.sent);
     assert!(r.finished(), "the trace was not played to its end; next expected: {:?}", r.expected());
     assert!(!rt.state.bar.open, "Enter closes the bar");
-    assert_eq!(rt.state.b.tab(TabId(2)).map(|t| t.title.as_str()), Some("Example Domain"));
-    let row = tab_row_texts(&rt, 2);
-    assert!(row.iter().any(|t| t == "Example Domain"), "the tab's sidebar row shows the page's title; it shows {row:?}");
+    assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == TITLE), "the tab's sidebar row shows the page's title; it shows {row:?}");
     // LOINTAIN_REPLAY_SHOT=<file.png> saves the sidebar as the replay left it, to look at.
     if let Some(path) = std::env::var_os("LOINTAIN_REPLAY_SHOT") {
         let (w, h, rgba) = rt.capture_subtree_pixels("sidebar").unwrap().to_rgba().unwrap();
@@ -89,7 +94,7 @@ fn open_a_page_and_get_its_title() {
 }
 
 /// Proof the test can fail: the same flow against a trace whose page title differs must not
-/// show "Example Domain".
+/// show the recorded one.
 #[test]
 fn a_different_title_in_the_trace_shows_that_title() {
     let mut steps = trace("open-page.jsonl");
@@ -99,10 +104,10 @@ fn a_different_title_in_the_trace_shows_that_title() {
         }
     }
     let (mut rt, replay) = app(steps);
-    open_from_bar(&mut rt, "example.com");
+    open_from_bar(&mut rt, "www.gnu.org");
     assert!(replay.borrow().mismatches.is_empty());
-    assert!(!texts(&rt).iter().any(|t| t == "Example Domain"), "a title the trace never sent is on screen");
-    let row = tab_row_texts(&rt, 2);
+    assert!(!texts(&rt).iter().any(|t| t == TITLE), "a title the trace never sent is on screen");
+    let row = tab_row_texts(&rt, TAB);
     assert!(row.iter().any(|t| t == "Something Else"), "{row:?}");
 }
 
@@ -111,10 +116,10 @@ fn a_different_title_in_the_trace_shows_that_title() {
 #[test]
 fn a_command_the_trace_does_not_expect_is_caught() {
     let (mut rt, replay) = app(trace("open-page.jsonl"));
-    open_from_bar(&mut rt, "example.org");
+    open_from_bar(&mut rt, "www.fsf.org");
     let r = replay.borrow();
     assert_eq!(r.mismatches.len(), 1, "sent: {:#?}", r.sent);
-    assert!(matches!(&r.mismatches[0].got, lointain_engine::Command::CreateTab { url, .. } if url.contains("example.org")));
+    assert!(matches!(&r.mismatches[0].got, lointain_engine::Command::CreateTab { url, .. } if url.contains("www.fsf.org")));
     assert!(!r.finished());
-    assert!(!texts(&rt).iter().any(|t| t == "Example Domain"), "no answer was played for the wrong command");
+    assert!(!texts(&rt).iter().any(|t| t == TITLE), "no answer was played for the wrong command");
 }
