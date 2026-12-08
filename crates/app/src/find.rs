@@ -2,8 +2,11 @@
 //! overlay window with no scrim, so the page and its highlights stay in view. Chromium does the
 //! finding and reports "n of m" back.
 //!
-//! Cut: delete this file, its `mod find;` line, `BarMode::Find` and the three calls marked
-//! `find::` (bar.rs view, lib.rs poll, state.rs shortcut).
+//! Cut (tested): delete this file; in lib.rs drop `pub mod find;`, the `find::poll` line and
+//! the "find" scene; in bar.rs drop the `BarMode::Find` early return and its label arm; in
+//! state.rs drop `BarMode::Find`, the `find` field and its init, make `E::Found { .. } => {}`
+//! and `K::Find => {}`, and match `BarMode::NewTab` alone in `open_bar`; in poke.rs drop the
+//! `find`/`find-next` steps and the find line of `dump`.
 
 use lointain_engine as engine;
 use rune::{Color, El, Key, KeyEvent, TextStyle, Transition, Tx, el, icon, row, text, text_input};

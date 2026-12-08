@@ -29,12 +29,13 @@ Other scripts:
 |---|---|
 | ⌘T or ⌘K | Command bar: tabs, history, commands, mods, a URL or a search |
 | ⌘L | Edit the current address in the bar |
+| ⌘F | Find in page: Enter next, ⇧Enter previous, Esc clears |
 | ⌘↵ in the bar | Open the choice in a new tab |
 | ⌘W / ⇧⌘T | Close tab / reopen the last closed one |
 | ⌘1…⌘9 | Go to tab n |
 | ⌃Tab / ⌃⇧Tab | Next / previous tab |
 | ⌥⌘→ / ⌥⌘← | Next / previous space |
-| ⌘S | Show or hide the sidebar |
+| ⌘S | Show or hide the sidebar (it slides; the page follows) |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |
 
@@ -65,6 +66,8 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `[mods] enabled` | `true` | Load `mods/*.luau` |
 
 ### Themes
+
+Type a theme's name in the command bar ("moss", "theme paper") to switch to it. Your choice is saved to `theme = …` in config.toml, and nothing else in the file changes. *Switch theme* steps through `theme_cycle`.
 
 A theme is a TOML file of design tokens. `extends = "<theme>"` starts from another theme, and you only write the keys you change.
 
