@@ -664,12 +664,21 @@ extern "C" fn place_popover_later(_: *mut c_void) {
     place_popover();
 }
 
-/// Where the panel goes in the browser window's content: the page card's top-right corner.
-pub fn popover_rect(page: [f64; 4], size: (i32, i32)) -> [f64; 4] {
+static POP_LEFT: AtomicBool = AtomicBool::new(false);
+
+/// Opens popups at the page's top-left corner (`true`) or its top-right (the default).
+pub fn set_popover_left(left: bool) {
+    POP_LEFT.store(left, Ordering::SeqCst);
+    place_popover();
+}
+
+/// Where the panel goes in the browser window's content: a top corner of the page card.
+pub fn popover_rect(page: [f64; 4], size: (i32, i32), left: bool) -> [f64; 4] {
     let [x, y, w, h] = page;
     let pw = (size.0 as f64).min(w - 2.0 * POP_INSET).max(1.0);
     let ph = (size.1 as f64).min(h - 2.0 * POP_INSET).max(1.0);
-    [(x + w - pw - POP_INSET).max(x), y + POP_INSET, pw, ph]
+    let px = if left { x + POP_INSET } else { (x + w - pw - POP_INSET).max(x) };
+    [px, y + POP_INSET, pw, ph]
 }
 
 /// Where the panel is now, in the browser window's content (for checks), and its page's key.
@@ -706,7 +715,7 @@ fn place_popover_now() {
             if pop.tab != key {
                 return;
             }
-            let r = popover_rect(page, pop.size);
+            let r = popover_rect(page, pop.size, POP_LEFT.load(Ordering::SeqCst));
             if let Some([x, y, w, h]) = mac::screen_rect(&p, r) {
                 let want = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
                 let now = pop.window.bounds();
@@ -934,11 +943,23 @@ thread_local! {
     static DOWNLOADS: RefCell<HashMap<u32, DownloadItemCallback>> = RefCell::new(HashMap::new());
 }
 
-/// Where downloads go: `~/Downloads`, made if missing.
+static DOWNLOAD_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Where downloads go from now on (config.toml `[downloads] folder`).
+pub fn set_download_dir(dir: PathBuf) {
+    *DOWNLOAD_DIR.lock().unwrap() = Some(dir);
+}
+
+/// Where downloads go: `LOINTAIN_DOWNLOADS` (test runs), the configured folder, else
+/// `~/Downloads`; made if missing.
 fn downloads_dir() -> PathBuf {
-    let home = std::env::var("LOINTAIN_DOWNLOADS").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join("Downloads"));
-    let _ = std::fs::create_dir_all(&home);
-    home
+    let dir = std::env::var("LOINTAIN_DOWNLOADS")
+        .map(PathBuf::from)
+        .ok()
+        .or_else(|| DOWNLOAD_DIR.lock().unwrap().clone())
+        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join("Downloads"));
+    let _ = std::fs::create_dir_all(&dir);
+    dir
 }
 
 /// `name` in `dir`, or `name (1)`, `name (2)`… when a file already has it, as Safari and Chrome do.

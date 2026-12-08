@@ -658,6 +658,7 @@ impl State {
             Ok(k) => self.set_keymap(k),
             Err(e) => problems.push(e),
         }
+        self.apply_config();
         self.apply_theme();
         eprintln!("lointain: files reloaded: theme {:?} accent {} frame {}", self.theme.name, self.theme.colors.accent, self.theme.colors.frame);
         if !problems.is_empty() {
@@ -833,6 +834,12 @@ impl State {
             },
         }
         tx.animated();
+    }
+
+    /// Hands the engine the settings it keeps itself: the download folder, the popup's corner.
+    pub fn apply_config(&self) {
+        engine::set_download_dir(files::resolve(&self.dir, &self.config.downloads.folder));
+        engine::set_popover_left(self.config.sidebar.popup.eq_ignore_ascii_case("left"));
     }
 
     /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.

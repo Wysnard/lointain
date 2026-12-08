@@ -4,7 +4,8 @@
 //!
 //! Cut: delete this file and its `mod downloads;` line in lib.rs; in state.rs drop the
 //! `downloads` field and the `E::Download` arm; in view.rs drop the `downloads::view` call.
-//! Downloads then fall back to Chromium's default handling.
+//! Downloads then fall back to Chromium's default handling. To hide the cards but keep the
+//! straight-to-folder downloads, set `[downloads] sidebar = false` in config.toml.
 
 use std::time::Instant;
 
@@ -122,7 +123,7 @@ fn kind(name: &str) -> String {
 }
 
 pub fn view(s: &State, l: &Look) -> Option<El> {
-    if s.downloads.is_empty() {
+    if s.downloads.is_empty() || !s.config.downloads.sidebar {
         return None;
     }
     let mut list = col().key("downloads").w_full().gap(6.0);

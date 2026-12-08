@@ -24,6 +24,16 @@ url = "https://duckduckgo.com/?q={}"
 
 [sidebar]
 visible = true
+# The row of extension buttons under the address.
+extensions = true
+# Where an extension's popup opens over the page: "right" (top-right corner) or "left".
+popup = "right"
+
+[downloads]
+# Downloads go straight here, no dialog. ~ is your home folder.
+folder = "~/Downloads"
+# Show downloads as cards at the bottom of the sidebar.
+sidebar = true
 
 [mods]
 # Luau scripts in mods/ that add commands to the command bar.

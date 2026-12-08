@@ -186,7 +186,7 @@ pub fn toggle_popup(s: &mut State, id: &str) {
 pub fn strip(s: &State, l: &crate::look::Look) -> Option<rune::El> {
     use rune::{Cursor, el, icon, row, text};
     let shown: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
-    if shown.is_empty() {
+    if shown.is_empty() || !s.config.sidebar.extensions {
         return None;
     }
     let mut r = row().key("extensions").w_full().gap(4.0).px(2.0).center_y().flex_wrap();
