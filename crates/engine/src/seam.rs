@@ -235,6 +235,66 @@ pub fn live() -> Box<dyn Engine> {
     }
 }
 
+/// Events a trace check does not ask for: they come from a window being shown and clicked,
+/// and the check keeps every window hidden.
+pub fn window_only(e: &Event) -> bool {
+    matches!(e, Event::PageFocused(_))
+}
+
+/// Where a trace check stopped: the event Chromium did not send (in time).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Missing {
+    /// The command it answers (`None`: what arrives before the first command).
+    pub after: Option<Command>,
+    pub expected: Event,
+}
+
+/// What a trace check found. `missing` is `None` when every event of the trace came back.
+#[derive(Debug, Default)]
+pub struct CheckReport {
+    pub missing: Option<Missing>,
+    /// Everything the engine sent, in order, including events the trace does not have.
+    pub received: Vec<Event>,
+}
+
+/// The other side of [`Replay`]: plays a trace's commands into a real engine, and checks that
+/// its events still come back. Each command is sent once the events before it have arrived.
+/// The trace's events must arrive in their order; events between them are allowed (Chromium
+/// sends a title twice, or a focus event), since a stricter rule fails on noise. `turn` lets
+/// the engine work (pump Chromium) between polls; each answer gets `timeout` to arrive.
+pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), timeout: std::time::Duration) -> CheckReport {
+    let mut report = CheckReport::default();
+    let mut seen = 0; // events of `received` already matched or skipped
+    let mut after = None;
+    let mut i = 0;
+    while i < steps.len() {
+        match &steps[i] {
+            Step::Sent(c) => {
+                engine.send(c.clone());
+                after = Some(c.clone());
+            }
+            Step::Got(want) if window_only(want) => {}
+            Step::Got(want) => {
+                let start = std::time::Instant::now();
+                loop {
+                    if let Some(at) = report.received[seen..].iter().position(|e| e == want) {
+                        seen += at + 1;
+                        break;
+                    }
+                    if start.elapsed() > timeout {
+                        report.missing = Some(Missing { after, expected: want.clone() });
+                        return report;
+                    }
+                    turn();
+                    report.received.extend(engine.take_events().into_iter().filter(|e| !matches!(e, Event::FaviconRgba(..))));
+                }
+            }
+        }
+        i += 1;
+    }
+    report
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,5 +381,69 @@ mod tests {
     fn a_bad_line_names_its_line_number() {
         let e = parse_trace("{\"got\":\"Ready\"}\n{\"sent\":{\"Fly\":1}}").unwrap_err();
         assert!(e.starts_with("line 2:"), "{e}");
+    }
+
+    fn ms(n: u64) -> std::time::Duration {
+        std::time::Duration::from_millis(n)
+    }
+
+    /// The engine under check gives back the trace itself: everything matches.
+    #[test]
+    fn check_passes_when_the_engine_answers_as_recorded() {
+        let steps = parse_trace(TRACE).unwrap();
+        let mut engine = Replay::new(steps.clone());
+        let r = check(&steps, &mut engine, || {}, ms(50));
+        assert_eq!(r.missing, None, "{:?}", r.received);
+        assert!(engine.finished());
+    }
+
+    /// Extra events in between (a repeated title, a focus event) are noise, not a failure.
+    #[test]
+    fn check_allows_extra_events() {
+        let steps = parse_trace(TRACE).unwrap();
+        let mut noisy = steps.clone();
+        noisy.insert(3, Step::Got(Event::PageFocused(1)));
+        noisy.insert(3, Step::Got(Event::Title(1, "loading…".into())));
+        let mut engine = Replay::new(noisy);
+        assert_eq!(check(&steps, &mut engine, || {}, ms(50)).missing, None);
+    }
+
+    /// Chromium changed what it sends: the check names the event that never came, and after
+    /// which command.
+    #[test]
+    fn check_names_the_event_that_did_not_come() {
+        let steps = parse_trace(TRACE).unwrap();
+        let mut changed = steps.clone();
+        for s in &mut changed {
+            if let Step::Got(Event::Title(_, t)) = s {
+                *t = "Renamed".into();
+            }
+        }
+        let mut engine = Replay::new(changed);
+        let r = check(&steps, &mut engine, || {}, ms(50));
+        let m = r.missing.expect("a changed title is caught");
+        assert!(matches!(m.expected, Event::Title(1, ref t) if t == "Example Domain"));
+        assert!(matches!(m.after, Some(Command::CreateTab { tab: 1, .. })));
+        assert!(r.received.contains(&Event::Title(1, "Renamed".into())));
+    }
+
+    /// Events out of the trace's order do not count as matching it.
+    #[test]
+    fn check_holds_the_order() {
+        let steps = parse_trace(TRACE).unwrap();
+        let mut swapped = steps.clone();
+        let (u, t) = (swapped.iter().position(|s| matches!(s, Step::Got(Event::Url(..)))).unwrap(), swapped.iter().position(|s| matches!(s, Step::Got(Event::Title(..)))).unwrap());
+        swapped.swap(u, t);
+        let mut engine = Replay::new(swapped);
+        assert!(check(&steps, &mut engine, || {}, ms(50)).missing.is_some());
+    }
+
+    /// A focus event in the trace is not asked for: the check keeps windows hidden.
+    #[test]
+    fn check_does_not_ask_for_focus_events() {
+        let mut steps = parse_trace(TRACE).unwrap();
+        steps.push(Step::Got(Event::PageFocused(1)));
+        let mut engine = Replay::new(parse_trace(TRACE).unwrap());
+        assert_eq!(check(&steps, &mut engine, || {}, ms(50)).missing, None);
     }
 }

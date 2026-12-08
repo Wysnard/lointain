@@ -200,3 +200,27 @@ ts	id	event	commit	hash	note	result
 2026-12-08T20:40:08Z	seam-open-page	sync	c73d0b0	41f16a2b0473e880	optional LOINTAIN_REPLAY_SHOT capture added; assertions unchanged	holds
 2026-12-08T20:40:08Z	seam-open-page	run	c73d0b0	41f16a2b0473e880	exit 0, 0.2 s	holds
 2026-12-08T20:40:08Z	seam-open-page	sync	c73d0b0	41f16a2b0473e880	optional LOINTAIN_REPLAY_SHOT capture added; assertions unchanged	holds
+2026-12-08T21:50:05Z	seam-check	add	a5d9ea7	44a65b2207b602df	Checking a trace against an engine passes only when every recorded event (bar focus events) comes back in the trace's order after the command it answers, allows extra events between them, and on failure names the missing event and the command it follows	unchecked
+2026-12-08T21:51:22Z	seam-check	mutate	a5d9ea7	44a65b2207b602df	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/seam-check.txt	killed 7 of 7
+2026-12-08T21:51:28Z	seam-check	amend	a5d9ea7	44a65b2207b602df	was {"property":"Checking a trace against an engine passes only when every recorded event (bar focus events) comes back in the trace's order after the command it answers, allows extra events between them, and on failure names the missing event and the command it follows","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::check","level":"sampled"} evidence: typo: 'bar' meant 'except'	unchecked
+2026-12-08T21:51:28Z	seam-open-page	amend	a5d9ea7	56357daac177503b	was {"property":"Through the real keymap, command bar, poll and view, opening example.com sends exactly the trace's commands and the sidebar then shows the title Chromium reported, never one it did not","covers":"crates/app/src/state.rs,crates/engine/src/seam.rs","command":"cargo test -q -p lointain --test engine_replay","level":"sampled"} evidence: the trace is now recorded from the real app (www.gnu.org, tab 3) and tests start from Browser::first_run, the live first-run state	unchecked
+2026-12-08T21:51:28Z	model-invariants	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T21:51:28Z	model-close-neighbour	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.3 s	holds
+2026-12-08T21:51:28Z	model-liveness	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T21:51:29Z	rank-prefix	run	a5d9ea7	5946fe8c77cd5be8	exit 0, 0.2 s	holds
+2026-12-08T21:51:29Z	keys-defaults	run	a5d9ea7	d320f8e555b14f37	exit 0, 0.2 s	holds
+2026-12-08T21:51:29Z	window-fit	run	a5d9ea7	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T21:51:29Z	theme-tokens	run	a5d9ea7	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-08T21:51:29Z	downloads-text	run	a5d9ea7	337702b7c3048bb5	exit 0, 10.5 s	holds
+2026-12-08T21:51:40Z	seam-replay	run	a5d9ea7	44a65b2207b602df	exit 0, 2.9 s	holds
+2026-12-08T21:51:43Z	seam-open-page	run	a5d9ea7	56357daac177503b	exit 0, 0.4 s	holds
+2026-12-08T21:51:43Z	seam-check	run	a5d9ea7	44a65b2207b602df	exit 0, 0.3 s	holds
+2026-12-08T21:51:49Z	model-invariants	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T21:51:49Z	model-close-neighbour	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T21:51:49Z	model-liveness	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.1 s	holds
+2026-12-08T21:51:49Z	seam-replay	run	a5d9ea7	44a65b2207b602df	exit 0, 0.2 s	holds
+2026-12-08T21:51:50Z	model-invariants	sync	a5d9ea7	b05ccdede4edf0ca	model.rs only gained Browser::first_run (built from new/new_space/switch_space); no existing step changed	holds
+2026-12-08T21:51:50Z	model-close-neighbour	sync	a5d9ea7	b05ccdede4edf0ca	model.rs only gained Browser::first_run; close and neighbour code untouched	holds
+2026-12-08T21:51:50Z	model-liveness	sync	a5d9ea7	b05ccdede4edf0ca	model.rs only gained Browser::first_run; no step changed	holds
+2026-12-08T21:51:50Z	seam-replay	sync	a5d9ea7	44a65b2207b602df	seam.rs gained window_only, Missing, CheckReport and check() plus their tests; Replay, Recorder and parse_trace unchanged	holds
+2026-12-08T21:54:14Z	seam-open-page	mutate	a5d9ea7	56357daac177503b	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/seam-open-page.txt	killed 2 of 2

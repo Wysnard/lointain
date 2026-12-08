@@ -15,6 +15,11 @@ fn main() {
         return;
     }
     let _lib = engine::boot();
+    // `--check-trace FILE`: the Chromium side of a replay test. No UI, no window, no focus.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--check-trace") {
+        std::process::exit(check_trace(args.get(i + 1).map(String::as_str)));
+    }
     let dir = files::config_dir();
     files::ensure_defaults(&dir);
     let loaded = files::load(&dir);
@@ -41,7 +46,7 @@ fn main() {
     let mock_keychain = std::env::var("LOINTAIN_MOCK_KEYCHAIN").is_ok_and(|v| v != "0");
     let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");
     let extension_list = lointain::extensions::read(&extensions);
-    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain }) {
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }
@@ -111,4 +116,53 @@ fn main() {
     });
     app.run();
     engine::shutdown();
+}
+
+/// Plays a recorded trace into real Chromium (hidden, unable to take focus) and says whether
+/// Chromium still answers as recorded. Exit 0 when it does, 1 when not, 2 on a bad call.
+fn check_trace(path: Option<&str>) -> i32 {
+    let Some(path) = path else {
+        eprintln!("usage: lointain --check-trace FILE");
+        return 2;
+    };
+    let steps = match engine::seam::read_trace(std::path::Path::new(path)) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("check-trace: {path}: {e}");
+            return 2;
+        }
+    };
+    let secs = std::env::var("LOINTAIN_CHECK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0);
+    // A fresh profile each run, at its real path (Chromium refuses a cache path through a symlink).
+    let dir = std::env::temp_dir().join(format!("lointain-check-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let dir = dir.canonicalize().unwrap_or(dir);
+    let result = engine::check_trace(&steps, dir.clone(), std::time::Duration::from_secs_f64(secs));
+    let _ = std::fs::remove_dir_all(&dir);
+    match result {
+        Err(e) => {
+            eprintln!("check-trace: {e}");
+            2
+        }
+        Ok((report, intruded)) => {
+            let mut code = 0;
+            if let Some(m) = &report.missing {
+                println!("FAIL {path}: Chromium did not send {:?} (after {:?}) within {secs}s", m.expected, m.after);
+                code = 1;
+            }
+            if intruded {
+                println!("FAIL {path}: the check became the active app or showed a window");
+                code = 1;
+            }
+            if code == 0 {
+                println!("ok   {path}: Chromium still answers as recorded ({} events)", report.received.len());
+            }
+            if code != 0 || std::env::var_os("LOINTAIN_DEBUG").is_some() {
+                for e in &report.received {
+                    println!("  got {}", serde_json::to_string(e).unwrap_or_default());
+                }
+            }
+            code
+        }
+    }
 }

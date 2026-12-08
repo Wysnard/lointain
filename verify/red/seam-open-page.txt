@@ -1,26 +1,29 @@
-# typed by hand: a defect planted in a throwaway edit, then restored
+# made by 100x verify mutate
 # command: cargo test -q -p lointain --test engine_replay
-# defect: crates/app/src/state.rs on_engine E::Title no longer sets t.title
+# defect: crates/app/src/state.rs:741 edit: Chromium's title never reaches the tab
 # exit: 101
-FAIL  seam-open-page. a planted defect made the check fail: the sidebar never shows the title Chromium reported (exit 101)
-
+# digest: ca62b62b6e6e2e4d
+FAIL  seam-open-page. a planted defect made the check fail at crates/app/src/state.rs:741: edit: Chromium's title never reaches the tab (exit 101)
 running 3 tests
-a_different_title_in_the_trace_shows_that_title --- FAILED
-. 2/3
 open_a_page_and_get_its_title --- FAILED
+. 2/3
+a_different_title_in_the_trace_shows_that_title --- FAILED
 
 failures:
 
----- a_different_title_in_the_trace_shows_that_title stdout ----
+---- open_a_page_and_get_its_title stdout ----
+rune: unkeyed sibling shift under "#0" (2 -> 1 unkeyed children; reused "#0/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
 
-thread 'a_different_title_in_the_trace_shows_that_title' (17225808) panicked at crates/app/tests/engine_replay.rs:99:5:
-["example.com", "Not secure", "PERSONAL", "1 tab", "New tab", "⌘T", "E", "example.com", "Search or type a URL", "PERSONAL", "", "New tab", "⌘T", "Personal", "Go anywhere", "⌘T", "example.com", "example.com", "Open", "Open", "↑↓", "move", "↵", "open", "⌘↵", "new tab", "esc", "close", "Personal", "Go anywhere", "⌘T"]
+thread 'open_a_page_and_get_its_title' (17647816) panicked at crates/app/tests/engine_replay.rs:83:5:
+assertion `left == right` failed
+  left: Some("")
+ right: Some("The GNU Operating System and the Free Software Movement")
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- open_a_page_and_get_its_title stdout ----
+---- a_different_title_in_the_trace_shows_that_title stdout ----
 
-thread 'open_a_page_and_get_its_title' (17225809) panicked at crates/app/tests/engine_replay.rs:81:5:
-the sidebar shows the page's title; it shows ["example.com", "Not secure", "PERSONAL", "1 tab", "New tab", "⌘T", "E", "example.com", "Search or type a URL", "PERSONAL", "", "New tab", "⌘T", "Personal", "Go anywhere", "⌘T", "example.com", "example.com", "Open", "Open", "↑↓", "move", "↵", "open", "⌘↵", "new tab", "esc", "close", "Personal", "Go anywhere", "⌘T"]
+thread 'a_different_title_in_the_trace_shows_that_title' (17647815) panicked at crates/app/tests/engine_replay.rs:111:5:
+["G", "gnu.org"]
 
 
 failures:

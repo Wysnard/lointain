@@ -340,6 +340,28 @@ pub fn app_active() -> bool {
     MainThreadMarker::new().is_some_and(|m| NSApp(m).isActive())
 }
 
+/// Makes this process unable to become the active app: no Dock icon, no menu bar, never key.
+/// For the trace check, which runs Chromium beside people and agents using the Mac.
+pub fn stay_in_background() {
+    if let Some(m) = MainThreadMarker::new() {
+        NSApp(m).setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Prohibited);
+    }
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFRunLoopDefaultMode: *const c_void;
+    fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, return_after_source_handled: u8) -> i32;
+}
+
+/// Turns the main run loop for up to `seconds` (main-queue work, timers, Chromium's pumps), for
+/// a caller that has no UI loop of its own.
+pub fn run_loop_for(seconds: f64) {
+    unsafe {
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, 0);
+    }
+}
+
 /// Brings Lointain to the front (test runs only).
 pub fn activate() {
     if let Some(m) = MainThreadMarker::new() {

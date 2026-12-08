@@ -173,9 +173,12 @@ pub struct Options {
     /// ad-hoc signed build changes signature on every rebuild, and the keychain then asks
     /// for the login password, blocking Chromium's start-up until someone answers.
     pub mock_keychain: bool,
+    /// Never shows a tab window (the trace check: Chromium with no UI, beside people working).
+    pub hidden: bool,
 }
 
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
+static HIDDEN: AtomicBool = AtomicBool::new(false);
 
 /// The first thing `main` calls. Loads the CEF framework, and when this process is one of
 /// Chromium's helpers (renderer, GPU, …) runs it and exits. Returns in the browser process.
@@ -195,6 +198,7 @@ thread_local! {
 /// Starts Chromium. Call once, on the main thread, after [`boot`] and before the UI loop runs.
 pub fn start(options: Options) -> Result<(), String> {
     *OPTIONS.lock().unwrap() = Some(options.clone());
+    HIDDEN.store(options.hidden, Ordering::SeqCst);
     let args = args::Args::new();
     let mut app = LointainApp::new();
     let ret = execute_process(Some(args.as_main_args()), Some(&mut app), std::ptr::null_mut());
@@ -443,7 +447,8 @@ pub fn create_tab(key: TabKey, url: &str) {
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
-        if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
+        // Hidden (the trace check): no parent window, and the tab window never shows.
+        if let (false, Some(p), Some(n)) = (HIDDEN.load(Ordering::SeqCst), parent(), ns.as_ref()) {
             mac::adopt(&p, n, *RADIUS.lock().unwrap());
             mac::set_visible(n, false);
         }
@@ -1478,7 +1483,9 @@ wrap_window_delegate! {
             let (Some(window), Some(view)) = (window, self.view.borrow().clone()) else { return };
             let mut v = View::from(&view);
             window.add_child_view(Some(&mut v));
-            window.show();
+            if !HIDDEN.load(Ordering::SeqCst) {
+                window.show();
+            }
         }
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
             *self.view.borrow_mut() = None;
@@ -1557,6 +1564,30 @@ pub fn app_active() -> bool {
     return mac::app_active();
     #[cfg(not(target_os = "macos"))]
     true
+}
+
+/// Plays a trace's commands into real Chromium and checks its events still come back (see
+/// [`seam::check`]). Call after [`boot`], instead of starting the app: it starts Chromium hidden,
+/// in a process that cannot become the active app, so it takes no focus from anyone. Fails
+/// (in `missing`), and says (the bool) if it ever became the active app or showed a window, when Chromium answers differently from the recording.
+#[cfg(target_os = "macos")]
+pub fn check_trace(steps: &[seam::Step], data_dir: PathBuf, timeout: std::time::Duration) -> Result<(seam::CheckReport, bool), String> {
+    mac::stay_in_background();
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![] })?;
+    let mut intruded = false;
+    let mut engine = seam::Cef;
+    let report = seam::check(steps, &mut engine, || {
+        mac::run_loop_for(0.01);
+        pump();
+        intruded |= app_active();
+    }, timeout);
+    TABS.with(|t| {
+        for tab in t.borrow().values() {
+            intruded |= tab.ns.as_ref().is_some_and(|n| n.isVisible());
+        }
+    });
+    shutdown();
+    Ok((report, intruded))
 }
 
 /// Brings Lointain to the front (test runs only).
