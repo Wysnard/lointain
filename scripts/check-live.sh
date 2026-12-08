@@ -59,6 +59,12 @@ last=$(grep 'find mode=' "$log" | tail -1)
 case "$last" in *'searched="zqxjv" found=None'*) ok "closing clears the highlights";; *) bad "after close: $last";; esac
 quit
 
+echo "run 1d: ⌘T holds while the app starts and while a page loads"
+LOINTAIN_EXTENSIONS="" launch 13 "1:front,2:bar,2.3:type=exa,4.5:dump,5:esc,7:front,7.2:go=https://en.wikipedia.org/wiki/Chromium_(web_browser),7.35:bar,7.6:type=chr,10.5:dump,11:esc" "$wiki"
+expect "bar stays open during launch" 'bar open=true query="exa"'
+expect "bar stays open during a page load" 'bar open=true query="chr"'
+quit
+
 echo "run 2: control, no extension"
 rm -rf "$home"
 LOINTAIN_EXTENSIONS="" launch 12 "9:probe,10:dump" "$wiki"

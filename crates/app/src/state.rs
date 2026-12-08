@@ -33,6 +33,10 @@ pub struct Bar {
     /// When it opened (app clock, seconds), for the key-to-frame timing.
     pub opened_at: Option<std::time::Instant>,
     pub first_frame_ms: Option<f64>,
+    /// When the bar's window last lost focus while open. Chromium takes focus for itself while a
+    /// page loads or a tab switches, so the bar waits a moment and then either takes focus back
+    /// (Lointain is still the active app) or closes (the person went to another app).
+    pub blurred: Option<std::time::Instant>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -74,6 +78,9 @@ pub struct State {
     pub reload_files: bool,
     pub engine_live: bool,
     pub bar_window: Option<rune::WindowHandle>,
+    /// The light or dark system appearance last given to the windows (`true` = dark), so the
+    /// bar's system blur and the traffic lights follow the theme, not the Mac's setting.
+    pub scheme: Option<bool>,
     pub renaming: Option<(SpaceId, TextEdit)>,
     /// Headless snapshots draw the bar inside the main window.
     pub bar_inline: bool,
@@ -137,7 +144,7 @@ impl State {
             favicon_origin: HashMap::new(),
             slot: None,
             shown: None,
-            bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None },
+            bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
             notice: None,
             mods,
@@ -149,6 +156,7 @@ impl State {
             reload_files: false,
             engine_live: false,
             bar_window: None,
+            scheme: None,
             renaming: None,
             bar_inline: false,
         }
@@ -188,7 +196,7 @@ impl State {
         };
         let mut q = TextEdit::new(&start);
         q.set_selection(0, start.len());
-        self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None };
+        self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None, blurred: None };
         if let Some(w) = &self.bar_window {
             crate::overlay::show(w, true);
         }
@@ -565,8 +573,11 @@ impl State {
             E::Shortcut(s) => self.shortcut(s, tx),
             E::Found { tab, count, active, .. } => crate::find::on_found(self, tab, count, active),
             E::PageFocused(k) => {
-                if self.bar.open && engine::page_is_key(k) {
-                    self.close_bar(tx);
+                // The bar covers the page, so a page taking focus while it is open is Chromium
+                // grabbing it for a load: let the bar settle it (take it back or close).
+                if self.bar.open && self.bar.blurred.is_none() && engine::page_is_key(k) {
+                    self.bar.blurred = Some(std::time::Instant::now());
+                    tx.wake_after(std::time::Duration::ZERO);
                 }
             }
             E::Closed(_) => {}

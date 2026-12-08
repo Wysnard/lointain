@@ -2,7 +2,7 @@
 //! system material blurs the live page behind it.
 
 use lointain_core::commands::{Item, Kind, Target};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Spring, TextStyle, Transition, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Spring, TextStyle, Transition, Tx, col, el, icon, row, text, text_input};
 
 use crate::icons;
 use crate::state::{BarMode, State};
@@ -61,7 +61,6 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         list = list.child(row().h(ROW).px(14.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
     }
 
-    let timing = s.bar.first_frame_ms.map(|ms| format!("opened in {ms:.0} ms")).unwrap_or_default();
     let foot = row()
         .w_full()
         .h(32.0)
@@ -72,9 +71,7 @@ pub fn view(s: &State, _cx: &mut Cx<State>) -> El {
         .child(hint(&l, "↑↓", "move"))
         .child(hint(&l, "↵", "open"))
         .child(hint(&l, "⌘↵", "new tab"))
-        .child(hint(&l, "esc", "close"))
-        .child(spacer())
-        .child(text(timing).font(TextStyle::new(11.0, 500.0)).color(l.muted.alpha(0.8)));
+        .child(hint(&l, "esc", "close"));
 
     let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
     let mut panel = col()
@@ -204,12 +201,43 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     field_key(s, ev, tx)
 }
 
-/// The bar window lost focus (a click went elsewhere): close it.
+/// The bar window gained or lost focus. Losing it is settled in [`settle_focus`], a moment later.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
         eprintln!("[bar] focus={focused} open={} app_active={}", s.bar.open, lointain_engine::app_active());
     }
-    if !focused && s.bar.open && !crate::poke::keeps_bar() {
+    if focused {
+        s.bar.blurred = None;
+    } else if s.bar.open && !crate::poke::keeps_bar() {
+        s.bar.blurred = Some(std::time::Instant::now());
+        tx.wake_after(BLUR_GRACE);
+    }
+}
+
+const BLUR_GRACE: std::time::Duration = std::time::Duration::from_millis(60);
+
+/// A moment after the bar lost focus: take it back if Lointain is still the active app (Chromium
+/// took it for a loading page), close the bar if the person went to another app.
+pub fn settle_focus(s: &mut State, tx: &mut Tx) -> bool {
+    let Some(at) = s.bar.blurred else { return false };
+    if at.elapsed() < BLUR_GRACE {
+        tx.wake_after(BLUR_GRACE - at.elapsed());
+        return false;
+    }
+    s.bar.blurred = None;
+    if !s.bar.open {
+        return false;
+    }
+    let active = lointain_engine::app_active();
+    if std::env::var_os("LOINTAIN_DEBUG").is_some() {
+        eprintln!("[bar] settle app_active={active} -> {}", if active { "refocus" } else { "close" });
+    }
+    if active {
+        if let Some(w) = &s.bar_window {
+            crate::overlay::show(w, true);
+        }
+    } else {
         s.close_bar(tx);
     }
+    true
 }

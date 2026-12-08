@@ -116,6 +116,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if engine::flush_pending() {
         s.shown = None;
     }
+    follow_theme_appearance(s, tx);
+    changed |= bar::settle_focus(s, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     // After everything that can toggle the sidebar this poll, so a toggle starts moving now.
@@ -149,6 +151,20 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         tx.animated();
     }
     changed
+}
+
+/// Light themes get the light system appearance and dark themes the dark one, so the bar's
+/// frosted material reads as the theme's surface instead of the Mac's own setting.
+fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
+    let dark = s.theme.dark();
+    if s.scheme == Some(dark) {
+        return;
+    }
+    let scheme = if dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
+    tx.set_color_scheme(scheme);
+    let Some(bar) = &s.bar_window else { return };
+    bar.set_color_scheme(scheme);
+    s.scheme = Some(dark);
 }
 
 fn place_page(s: &mut State) {
