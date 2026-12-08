@@ -51,3 +51,8 @@ ts	id	event	commit	hash	note	result
 2026-12-08T16:08:06Z	model-liveness	run	fa927ed	52b716f8dec20928	exit 0, 0.1 s	holds
 2026-12-08T16:08:06Z	rank-prefix	run	fa927ed	6c7cbede5d416f93	exit 0, 0.1 s	holds
 2026-12-08T16:08:13Z	rank-prefix	sync	fa927ed	6c7cbede5d416f93	grind r5: new commands; whole-title rule unchanged; 37 core tests pass	holds
+2026-12-08T16:55:31Z	model-invariants	run	9a05230	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T16:55:31Z	model-close-neighbour	run	9a05230	52b716f8dec20928	exit 0, 0.2 s	holds
+2026-12-08T16:55:32Z	model-liveness	run	9a05230	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T16:55:32Z	rank-prefix	run	9a05230	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T16:55:39Z	rank-prefix	sync	9a05230	5946fe8c77cd5be8	grind r6: a whole word of a title ranks above a keyword (paper finds Theme: Paper); 38 core tests pass	holds
