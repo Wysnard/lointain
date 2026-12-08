@@ -1,0 +1,26 @@
+# Open a page from the command bar and get its title, RECORDED through the real app (2026-12-09,
+# owner-approved end-to-end run, bundle at ac7002e), so it holds the true interleaving:
+#   LOINTAIN_E2E=1 LOINTAIN_HOME=<fresh dir> LOINTAIN_EXTENSIONS="" LOINTAIN_TRACE=<file> \
+#   LOINTAIN_POKE="3:bar,3.3:type=www.gnu.org,3.6:enter,10:dump,11:quit" scripts/live.sh
+# Unlike the hidden recordings, the app sends FocusPage right after CreateTab, before any event,
+# and the first SetColorScheme comes before Ready: main.rs applies the config once Chromium is
+# up, before the window opens. The quit tail (Closed, CloseTab) is cut.
+{"format":1}
+{"sent":{"SetColorScheme":false}}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":false}}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreateTab":{"tab":3,"url":"https://www.gnu.org"}}}
+{"sent":{"FocusPage":3}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"PageFocused":3}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"https://www.gnu.org/"]}}
+{"got":{"Title":[3,"The GNU Operating System and the Free Software Movement"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"https://www.gnu.org/"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":true}}}
+{"got":{"Title":[3,"The GNU Operating System and the Free Software Movement"]}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"https://www.gnu.org/favicon.ico"}}}

@@ -157,7 +157,7 @@ fn check_trace(path: Option<&str>) -> i32 {
                 println!("ok   {path}: Chromium still answers as recorded ({} events)", report.received.len());
                 let none: Vec<String> = engine::seam::unanswered(&steps).into_iter().map(|(k, n)| if n > 1 { format!("{k} x{n}") } else { k }).collect();
                 if !none.is_empty() {
-                    println!("     sent, not checked (Chromium answers them with no event): {}", none.join(", "));
+                    println!("     no event before the next command, so not checked on their own: {}", none.join(", "));
                 }
             }
             if code != 0 || std::env::var_os("LOINTAIN_DEBUG").is_some() {

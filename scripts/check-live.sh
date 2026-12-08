@@ -28,7 +28,7 @@ ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; fails=$((fails + 1)); }
 expect() { if grep -qF -- "$2" "$log"; then ok "$1"; else bad "$1 (no \"$2\" in log)"; fi; }
 runs=0
-quit() { runs=$((runs + 1)); cp "$log" "target/check-run-$runs.log" 2>/dev/null; osascript -e 'tell application "Lointain" to quit' >/dev/null 2>&1; sleep 3; pkill -f "Lointain.app/Contents/MacOS/lointain" 2>/dev/null; sleep 1; }
+quit() { runs=$((runs + 1)); cp "$log" "target/check-run-$runs.log" 2>/dev/null; osascript -e 'tell application "Lointain" to quit' >/dev/null 2>&1; sleep 3; pkill -f "Lointain.app/Contents/MacOS/lointain$" 2>/dev/null; sleep 1; }
 launch() { # seconds poke [url]
   LOINTAIN_HOME="$home" LOINTAIN_POKE="$2" scripts/live.sh "${3:-}" >/dev/null
   sleep "$1"

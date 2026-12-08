@@ -398,3 +398,18 @@ fn stop_a_loading_page() {
     click_label(&mut rt, "Reload");
     played_to_the_end(&replay, "stop");
 }
+
+/// The same flow against a trace recorded through the real app, with its true interleaving
+/// (FocusPage before any event). The live app also set the colour scheme once before Ready, at
+/// start-up in main.rs, which a test's state does not run: that one line is skipped here.
+#[test]
+fn open_a_page_against_a_trace_from_the_real_app() {
+    let mut steps = trace("open-page-live.jsonl");
+    assert_eq!(steps.first(), Some(&Step::Sent(Command::SetColorScheme(Some(false)))), "the live start-up line this test skips");
+    steps.remove(0);
+    let (mut rt, replay) = app(steps);
+    open_from_bar(&mut rt, "www.gnu.org");
+    played_to_the_end(&replay, "open-page-live");
+    assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
+    assert_eq!(rt.state.secure.get(&TabId(TAB)), Some(&true), "the lock, as the real app saw it");
+}

@@ -568,9 +568,12 @@ pub struct CheckReport {
     pub received: Vec<Event>,
 }
 
-/// The commands in a trace that no event answers (zoom, focus, a favicon fetch): sending them
-/// to Chromium checks nothing but that it does not fail, so a trace check names them. By kind,
-/// with how many times each was sent.
+/// The commands in a trace with no event between them and the next command: mostly ones
+/// Chromium answers with no event (zoom, focus, a favicon fetch), where sending them checks
+/// nothing but that it does not fail, so a trace check names them. In a trace recorded through
+/// the real app a command can also be followed at once by another (`CreateTab`, then
+/// `FocusPage`, then the page's events), and a trace cannot say which of the two an event
+/// answers. By kind, with how many times each was sent.
 pub fn unanswered(steps: &[Step]) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
     for (i, s) in steps.iter().enumerate() {
