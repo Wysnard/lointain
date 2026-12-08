@@ -132,6 +132,7 @@ fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {
 fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected: bool) -> El {
     let fav = match &item.target {
         Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
+        Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
     };
     let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
@@ -166,6 +167,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         .child(
             col()
                 .grow(1.0)
+                .min_w(0.0)
                 .gap(1.0)
                 .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(l.ink).truncate())
                 .child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate()),

@@ -400,6 +400,10 @@ pub fn hide_children_titled(parent: &NSWindow, needle: &str) -> bool {
     if let Some(kids) = parent.childWindows() {
         for k in kids.iter() {
             if k.isVisible() && k.title().to_string().contains(needle) {
+                // The bubble must never keep the keys: give them back to the window it hung on.
+                if k.isKeyWindow() {
+                    parent.makeKeyWindow();
+                }
                 k.setAlphaValue(0.0);
                 k.setIgnoresMouseEvents(true);
                 parent.removeChildWindow(&k);
@@ -506,6 +510,18 @@ pub fn hide_download_bubbles() -> bool {
     let mut hid = false;
     for w in NSApp(mtm).windows().iter() {
         hid |= hide_children_titled(&w, "Download");
+        // Chrome's download-start animation: a small untitled child that flies to where its
+        // toolbar button would be. Chrome animates its alpha, so it is ordered out, not faded.
+        if let Some(kids) = w.childWindows() {
+            for k in kids.iter() {
+                let f = k.frame();
+                if k.isVisible() && k.title().to_string().is_empty() && f.size.width <= 96.0 && f.size.height <= 96.0 {
+                    w.removeChildWindow(&k);
+                    k.orderOut(None);
+                    hid = true;
+                }
+            }
+        }
     }
     hid
 }

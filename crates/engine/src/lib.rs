@@ -104,6 +104,8 @@ pub struct Download {
     /// Bytes per second.
     pub speed: i64,
     pub state: DownloadState,
+    /// The address it came from.
+    pub url: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1112,12 +1114,12 @@ wrap_download_handler! {
             }
             let path = CefString::from(&item.full_path()).to_string();
             let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());
-            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state }));
+            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url: CefString::from(&item.original_url()).to_string() }));
             // Chrome opens its download bubble over the page as a download starts and ends; the
             // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
             // ordered out as it appears.
             #[cfg(target_os = "macos")]
-            for ms in [0, 150, 400, 900, 1600, 2500, 4000, 6500] {
+            for ms in [0, 16, 40, 80, 150, 250, 400, 900, 1600, 2500, 4000, 6500] {
                 mac::on_main_after(ms, hide_download_bubbles);
             }
         }

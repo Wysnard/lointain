@@ -148,6 +148,13 @@ pub fn commands(s: &State) -> Vec<ModCommand> {
         .collect()
 }
 
+/// The icon of the extension a bar command opens, if it has one.
+pub fn icon_for_command<'a>(s: &'a State, id: &str) -> Option<&'a rune::Pixels> {
+    let url = id.strip_prefix(PREFIX)?;
+    let e = s.extensions.iter().find(|e| url.starts_with(&format!("chrome-extension://{}/", e.id)))?;
+    s.extension_icons.get(&e.id)
+}
+
 /// Runs `id` when it is an extension command. False for anything else.
 pub fn run(s: &mut State, id: &str) -> bool {
     let Some(url) = id.strip_prefix(PREFIX) else { return false };

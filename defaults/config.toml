@@ -30,10 +30,11 @@ extensions = true
 popup = "right"
 
 [pages]
-# Light or dark mode for pages and extension popups: "system" (the Mac's), "light", "dark",
-# or "theme" (follow the Lointain theme). In dark mode Chromium (as embedded here) shows a page
-# that sets no colours of its own as black text on dark grey; "light" keeps such pages white.
-scheme = "system"
+# Light or dark mode for pages and extension popups: "light", "system" (the Mac's), "dark",
+# or "theme" (follow the Lointain theme). Light is the default because in dark mode Chromium
+# (as embedded here) shows a page that sets no colours of its own as black text on dark grey;
+# "system" gives sites their own dark mode on a dark Mac, with that flaw.
+scheme = "light"
 
 [downloads]
 # Downloads go straight here, no dialog. ~ is your home folder.

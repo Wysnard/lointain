@@ -26,10 +26,20 @@ pub struct Item {
     pub speed: i64,
     pub state: DownloadState,
     pub started: Instant,
+    /// Where it came from, for "Try again".
+    pub url: String,
 }
 
-/// How many cards the sidebar shows at once (newest first); the rest wait their turn.
-pub const SHOWN: usize = 3;
+/// How many cards the sidebar shows at once (newest first); the rest wait their turn. A short
+/// window shows one, so the tabs keep their room.
+pub fn shown(s: &State) -> usize {
+    match s.slot.map(|r| r[1] + r[3]) {
+        Some(h) if h < 560.0 => 0,
+        Some(h) if h < 640.0 => 1,
+        Some(h) if h < 780.0 => 2,
+        _ => 3,
+    }
+}
 
 pub fn on_event(s: &mut State, d: Download) {
     let was_going = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state == DownloadState::Going);
@@ -47,7 +57,7 @@ pub fn on_event(s: &mut State, d: Download) {
                 return;
             }
             eprintln!("lointain: download started: {}", d.name);
-            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now() });
+            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url });
         }
     }
     let now = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
@@ -101,7 +111,7 @@ pub fn of(received: i64, total: i64) -> String {
 /// The line under the name.
 pub fn status(i: &Item) -> String {
     match i.state {
-        DownloadState::Going if i.total > 0 => {
+        DownloadState::Going if i.total > 0 && i.received > 0 => {
             let left = if i.speed > 0 { ((i.total - i.received).max(0) + i.speed - 1) / i.speed } else { -1 };
             let eta = match left {
                 l if l < 0 => String::new(),
@@ -110,10 +120,11 @@ pub fn status(i: &Item) -> String {
             };
             format!("{}{eta}", of(i.received, i.total))
         }
+        DownloadState::Going if i.received == 0 => "Starting…".into(),
         DownloadState::Going => format!("{} so far", size(i.received)),
         DownloadState::Done => format!("Done · {}", size(i.received.max(i.total))),
         DownloadState::Canceled => "Canceled".into(),
-        DownloadState::Failed => "Failed".into(),
+        DownloadState::Failed => "Stopped before the end".into(),
     }
 }
 
@@ -139,7 +150,7 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
     if finished > 0 {
         // Aligned with the space header's "5 tabs" above: text at the same inset, no box.
         head = head.child(
-            text(if finished == s.downloads.len() { "Clear" } else { "Clear done" })
+            text("Clear finished")
                 .font(l.small())
                 .color(l.muted)
                 .role("button")
@@ -152,12 +163,40 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
         );
     }
     let mut list = col().key("downloads").w_full().gap(6.0).child(head);
-    for i in s.downloads.iter().rev().take(SHOWN) {
+    let n = shown(s);
+    if n == 0 {
+        // A very short window: one line for the newest download, so the tabs keep their room.
+        let i = s.downloads.last().expect("not empty");
+        return Some(
+            list.child(
+                row()
+                    .w_full()
+                    .px(6.0)
+                    .gap(6.0)
+                    .center_y()
+                    .role("button")
+                    .label("Show all downloads")
+                    .cursor(Cursor::Pointer)
+                    .on_press(|s: &mut State| s.open_tab("chrome://downloads"))
+                    .child(text(short_name(&i.name, 18)).font(l.font(l.size - 1.5, 600.0)).color(l.ink).truncate().min_w(0.0))
+                    .child(text(status(i)).font(l.small()).color(l.muted).truncate().grow(1.0).min_w(0.0)),
+            ),
+        );
+    }
+    for i in s.downloads.iter().rev().take(n) {
         list = list.child(card(s, l, i));
     }
-    let more = s.downloads.len().saturating_sub(SHOWN);
+    let more = s.downloads.len().saturating_sub(n);
     if more > 0 {
-        list = list.child(text(format!("and {more} more in Downloads")).font(l.small()).color(l.muted).mx(6.0));
+        list = list.child(
+            text(format!("Show all downloads ({more} more)"))
+                .font(l.small())
+                .color(l.muted)
+                .mx(6.0)
+                .role("button")
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut State| s.open_tab("chrome://downloads")),
+        );
     }
     Some(list)
 }
@@ -212,9 +251,20 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
         .w_full()
         .gap(4.0)
         .center_y()
-        .child(text(short_name(&i.name, 30)).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate().grow(1.0).min_w(0.0))
+        .child(text(short_name(&i.name, 24)).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate().grow(1.0).min_w(0.0))
         .child(close);
     let mut line = row().w_full().gap(8.0).center_y().child(text(status(i)).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
+    if bad && !i.url.is_empty() {
+        let u = i.url.clone();
+        line = line.child(
+            text("Try again")
+                .font(l.font(l.size - 2.5, 650.0))
+                .color(if l.dark { l.accent } else { l.ink.alpha(0.75) })
+                .role("button")
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut State| s.navigate_active(&u)),
+        );
+    }
     if done {
         let p = path.clone();
         line = line.child(
@@ -262,7 +312,7 @@ mod tests {
     use super::*;
 
     fn item(received: i64, total: i64, speed: i64, state: DownloadState) -> Item {
-        Item { id: 1, name: "report.pdf".into(), path: "/tmp/report.pdf".into(), received, total, speed, state, started: Instant::now() }
+        Item { id: 1, name: "report.pdf".into(), path: "/tmp/report.pdf".into(), received, total, speed, state, started: Instant::now(), url: String::new() }
     }
 
     #[test]
@@ -271,6 +321,7 @@ mod tests {
         assert_eq!(status(&item(48_200_000, 131_000_000, 9_400_000, DownloadState::Going)), "48 of 131 MB · 9s");
         assert_eq!(status(&item(900_000, 131_000_000, 0, DownloadState::Going)), "900 KB of 131.0 MB");
         assert_eq!(status(&item(2_400_000, 0, 0, DownloadState::Going)), "2.4 MB so far");
+        assert_eq!(status(&item(0, 6_000_000, 0, DownloadState::Going)), "Starting…");
         assert_eq!(status(&item(8_100_000, 8_100_000, 0, DownloadState::Done)), "Done · 8.1 MB");
         assert_eq!(status(&item(0, 0, 0, DownloadState::Done)), "Done · 0 bytes");
         assert_eq!(status(&item(5_000_000, 0, 0, DownloadState::Done)), "Done · 5.0 MB", "a server that sent no size");

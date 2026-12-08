@@ -58,6 +58,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(spacer())
                 .child(strip_middle(s, &l, title))
                 .child(spacer())
+                // The extension buttons come up here too, so a popup opens by mouse with the
+                // sidebar hidden.
+                .child(row().gap(2.0).center_y().children(crate::extensions::buttons(s, &l)))
                 .child(el().w(78.0 + 90.0)),
         );
     }

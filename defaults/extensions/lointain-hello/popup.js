@@ -5,8 +5,8 @@ const el = (id) => document.getElementById(id);
 chrome.tabs.query({ active: true, currentWindow: true }, async (tabs) => {
   const t = tabs && tabs[0];
   const host = t && t.url ? new URL(t.url).host : "";
-  const what = t ? host || "tab " + t.id + " (no address)" : "no tab";
-  el("tab").textContent = t ? "On " + what : "No page to work on";
+  const what = t ? host || "this page" : "no tab";
+  el("tab").textContent = !t ? "No page to work on" : host ? "On " + host : "On this page (it has no site)";
   document.title = "SAW:" + what + " shim=" + !!chrome.__lointain;
   if (!t) return;
   chrome.tabs.sendMessage(t.id, { popupSaw: what }).catch(() => {});

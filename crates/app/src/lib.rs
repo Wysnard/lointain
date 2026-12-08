@@ -109,6 +109,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("tab");
     }),
+    ("small-downloads", |s| {
+        demo_extensions(s);
+        demo_downloads(s);
+        s.notify("Theme: Dusk");
+    }),
     ("keys-typo", |s| {
         let e = lointain_core::keys::Keymap::parse("sidebar.toggle = \"cmd+s+\"\n", &[]).unwrap_err();
         s.warn(e);
@@ -118,6 +123,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar_shown = 0.45;
     }),
     ("no-sidebar", |s| {
+        demo_extensions(s);
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     }),
@@ -135,7 +141,7 @@ fn demo_extensions(s: &mut State) {
 fn demo_downloads(s: &mut State) {
     use lointain_engine::DownloadState as D;
     let at = std::time::Instant::now();
-    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at };
+    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at, url: format!("https://example.com/{name}") };
     s.downloads = vec![
         item(1, "old-invoice.pdf", 0, 0, 0, D::Failed),
         item(2, "Quarterly report.zip", 6_000_000, 6_000_000, 0, D::Done),
