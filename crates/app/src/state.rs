@@ -365,7 +365,7 @@ impl State {
     pub fn navigate_active(&mut self, url: &str) {
         match self.b.current().active {
             Some(id) => {
-                self.ensure_engine_tab(id);
+                self.ensure_engine_tab(id); // sweep: allow, defensive: the active tab has its page once Chromium is ready (Ready, select, open, close, switch, delete make it)
                 self.engine.send(Command::Navigate { tab: id.0, url: url.to_string() });
                 // The tab's address changes when Chromium reports the page took it (that is
                 // also when it counts as a visit). A download link or a refused load leaves the

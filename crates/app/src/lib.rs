@@ -168,7 +168,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.bar_window.is_none() {
         s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
         if let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number()) {
-            s.engine.host(Host::ExcludeFromParent(n));
+            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar's own window, which a headless run has none of; check-live runs 1 and 1e
         }
     }
     for e in s.engine.take_events() {
@@ -399,7 +399,7 @@ pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
 /// Keys that reach the browser window itself (the page has its own handler in the engine).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == rune::Key::Escape && s.bar.open {
-        s.close_bar(tx);
+        s.close_bar(tx); // sweep: allow, Escape reaches the window only when the bar field lost the keys; the field's own Escape is tested
         return true;
     }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };

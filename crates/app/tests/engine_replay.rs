@@ -50,10 +50,10 @@ fn then_sent(name: &str, more: &[Command]) -> Vec<Step> {
 
 /// The checks every flow ends with: the app sent exactly the trace's commands, all of them.
 /// (`LOINTAIN_REPLAY_SCRIPT=<dir>` writes what it sent, per test: see `seam::SharedReplay`.)
-fn played_to_the_end(replay: &RefCell<Replay>, _name: &str) {
+fn played_to_the_end(replay: &RefCell<Replay>, flow: &str) {
     let r = replay.borrow();
-    assert!(r.mismatches.is_empty(), "the app went off script: {:#?}\nsent: {:#?}", r.mismatches, r.sent);
-    assert!(r.finished(), "the trace was not played to its end; next expected: {:?}", r.expected());
+    assert!(r.mismatches.is_empty(), "{flow}: the app went off script: {:#?}\nsent: {:#?}", r.mismatches, r.sent);
+    assert!(r.finished(), "{flow}: the trace was not played to its end; next expected: {:?}", r.expected());
 }
 
 fn key(rt: &mut Runtime<State>, key: Key, cmd: bool) {
@@ -943,4 +943,76 @@ fn edit_with_no_tab_opens_one() {
     settle(&mut rt);
     played_to_the_end(&replay, "edit-no-tab");
     assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
+}
+
+/// A tab picked from the bar's results.
+#[test]
+fn a_tab_picked_from_the_bar() {
+    let steps = with(started(4, NEXT), &[Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
+        session(&[HOME, NEXT])(s);
+        s.b.tab_mut(TabId(3)).unwrap().title = "Lointain test home".into();
+    });
+    settle(&mut rt);
+    run_from_bar(&mut rt, "lointain test home");
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)), "the bar switched to the open tab instead of opening another");
+    played_to_the_end(&replay, "bar-tab");
+}
+
+/// More extensions than fit: the "more" button opens the bar on them.
+#[test]
+fn the_more_extensions_button_opens_the_bar() {
+    use lointain::extensions::Extension;
+    let exts: Vec<Extension> = (0..12).map(|i| Extension { id: format!("{:a<32}", i), name: format!("Ext {i}"), page: Some("options.html".into()), popup: false, icon: None }).collect();
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover], move |s| s.extensions = exts);
+    click_key(&mut rt, "ext-more");
+    assert!(rt.state.bar.open && rt.state.bar.query.text.starts_with("Open "), "the bar opens on the extensions");
+    played_to_the_end(&replay, "ext-more");
+}
+
+/// A mod's command opens a page and runs a search, each in a new tab.
+#[test]
+fn a_mod_opens_and_searches() {
+    let dir = std::env::temp_dir().join(format!("lointain-replay-mods-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("t.luau"), "lointain.command({ id = \"go\", title = \"Zebra go\", keywords = \"zebra\" }, function()\n  lointain.open(\"127.0.0.1:47183/next.html\")\n  lointain.search(\"lointain\")\nend)\n").unwrap();
+    let mods = lointain::mods::Mods::load(&dir);
+    let search = lointain_core::url::search_url(&Config::default().search.url, "lointain");
+    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4), Command::CreateTab { tab: 5, url: search }, Command::FocusPage(5)];
+    let (mut rt, replay) = after_open_page(&more, move |s| {
+        s.mod_commands = mods.commands();
+        s.mods = mods;
+    });
+    run_from_bar(&mut rt, "zebra go");
+    let _ = std::fs::remove_dir_all(&dir);
+    played_to_the_end(&replay, "mod");
+}
+
+/// An address nothing answers, as real Chromium answers it (failed-load.jsonl): the tab is
+/// marked as not loaded.
+#[test]
+fn a_failed_load_from_chromium_is_marked() {
+    let (mut rt, replay) = app(trace("failed-load.jsonl"));
+    open_from_bar(&mut rt, HOME);
+    key(&mut rt, Key::Command('l'), true);
+    for c in "127.0.0.1:1/nothing.html".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "failed-load");
+    assert!(rt.state.failed.contains(&TabId(TAB)), "Chromium's failed load marks the tab");
+    assert!(rt.elements().iter().any(|e| e.label.as_deref().is_some_and(|l| l.ends_with("(did not load)"))), "the row says it did not load");
+}
+
+/// A click outside the bar closes it (its scrim and its modal both do: see the sweep marks in
+/// bar.rs).
+#[test]
+fn a_click_outside_closes_the_bar() {
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB)], |_| {});
+    key(&mut rt, Key::Command('t'), true);
+    assert!(rt.state.bar.open);
+    click_rect(&mut rt, [1200.0, 780.0, 10.0, 10.0]);
+    assert!(!rt.state.bar.open, "a click outside closed the bar");
+    played_to_the_end(&replay, "click-outside");
 }

@@ -98,7 +98,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_press(|_s: &mut State| {})
         // A modal, so its `autofocus` field takes the keys as the bar opens: type right away.
         // Clicking outside or Escape closes it.
-        .modal_tx(true, |s: &mut State, tx| s.close_bar(tx))
+        .modal_tx(true, |s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the scrim's close below, both on a click outside: either alone still closes; a_click_outside_closes_the_bar checks the pair
         .child(glass_layer);
     if l.border_bar.0 > 0.0 {
         panel = panel.outline(l.border_bar.0, 0.0, l.border_bar.1);
@@ -110,7 +110,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     root.fill(l.scrim)
-        .on_press_tx(|s: &mut State, tx| s.close_bar(tx))
+        .on_press_tx(|s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_the_bar checks the pair
         .items_center()
         .pt(top)
         .child(panel)

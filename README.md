@@ -25,6 +25,7 @@ Other scripts:
 | `scripts/bundle.sh [--release]` | Builds and signs `dist/Lointain.app` (with your Apple Development certificate if you have one, else ad hoc) without launching it |
 | `scripts/live.sh [url]` | Launches the bundle, muted, against a scratch config in `target/live-home`. Your real config is never touched |
 | `scripts/check-live.sh` | Runs the real app through the main flow and checks each step from its log (see Checks) |
+| `scripts/install-hooks.sh` | Turns on the pre-commit hook: commits that touch `crates/` must pass the replay tests |
 | `scripts/check-traces.sh [trace ...]` | Plays recorded Chromium traces into real, hidden Chromium and checks its events still match (no window, no focus taken) |
 | `scripts/snapshots.sh [dir]` | Renders every UI scene headlessly to PNG (no Chromium) |
 | `scripts/shot.sh out.png` | Screenshots only Lointain's own windows, page included |

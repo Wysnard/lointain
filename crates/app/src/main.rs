@@ -217,7 +217,9 @@ fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
         }
     };
     let dir = scratch_profile();
-    let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0));
+    // `# expect: a failed load` in the script: the flow means to fail one, so keep it.
+    let failed_ok = text.lines().any(|l| l.trim() == "# expect: a failed load");
+    let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0), failed_ok);
     let _ = std::fs::remove_dir_all(&dir);
     let (rec, intruded) = match result {
         Ok(r) => r,

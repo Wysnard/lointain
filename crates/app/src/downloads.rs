@@ -182,7 +182,7 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
                     .role("button")
                     .label("Show all downloads")
                     .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State| s.open_tab("chrome://downloads"))
+                    .on_press(|s: &mut State| s.open_tab("chrome://downloads")) // sweep: allow, the one-line card shows only in a window too short for the list; same call as the tested Show all row
                     .child(text(short_name(&i.name, 18)).font(l.font(l.size - 1.5, 600.0)).color(l.ink).truncate().min_w(0.0))
                     .child(text(status(i)).font(l.small()).color(l.muted).truncate().grow(1.0).min_w(0.0)),
             ),

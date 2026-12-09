@@ -47,6 +47,11 @@ opt-level = 2
 [profile.test]
 opt-level = 2
 
+# The app crate is what `100x verify mutate` rebuilds once per planted defect; unoptimised it
+# compiles much faster. Dependencies and lointain-core keep opt-level 2 (never 1, see above).
+[profile.test.package.lointain]
+opt-level = 0
+
 [profile.release]
 codegen-units = 16
 lto = "thin"

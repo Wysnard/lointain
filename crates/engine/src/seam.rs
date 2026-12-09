@@ -678,12 +678,20 @@ pub struct Recording {
 /// `turn` lets the engine work between polls. With the hidden Chromium of the trace check this
 /// records a flow with no window and no focus taken; the replay test then proves the app sends
 /// these commands.
-pub fn record(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration) -> Recording {
+pub fn record(commands: &[Command], engine: &mut dyn Engine, turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration) -> Recording {
+    record_expecting(commands, engine, turn, quiet, max, false)
+}
+
+/// [`record`], for a flow that means to fail a load (an address nothing answers): with
+/// `failed_load_expected` a `LoadFailed` is kept as Chromium's answer, not a problem; a load
+/// that never ends still is one.
+pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration, failed_load_expected: bool) -> Recording {
     struct Wait {
         ready: bool,
         load: Option<TabKey>,
     }
-    fn settle(rec: &mut Recording, engine: &mut dyn Engine, turn: &mut impl FnMut(), mut wait: Wait, after: &str, quiet: std::time::Duration, max: std::time::Duration) {
+    #[allow(clippy::too_many_arguments)]
+    fn settle(rec: &mut Recording, engine: &mut dyn Engine, turn: &mut impl FnMut(), mut wait: Wait, after: &str, quiet: std::time::Duration, max: std::time::Duration, failed_ok: bool) {
         let start = std::time::Instant::now();
         let mut last = start;
         while start.elapsed() < max && (!wait.ready || wait.load.is_some() || last.elapsed() < quiet) {
@@ -693,7 +701,7 @@ pub fn record(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMu
                     Event::FaviconRgba(..) => continue,
                     Event::Ready => wait.ready = true,
                     Event::Loading { tab, loading: false, .. } if wait.load == Some(*tab) => wait.load = None,
-                    Event::LoadFailed(tab, url) => rec.problems.push(format!("after {after}: tab {tab} failed to load {url}")),
+                    Event::LoadFailed(tab, url) if !failed_ok => rec.problems.push(format!("after {after}: tab {tab} failed to load {url}")),
                     _ => {}
                 }
                 last = std::time::Instant::now();
@@ -708,12 +716,12 @@ pub fn record(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMu
         }
     }
     let mut rec = Recording::default();
-    settle(&mut rec, engine, &mut turn, Wait { ready: false, load: None }, "start", quiet, max);
+    settle(&mut rec, engine, &mut turn, Wait { ready: false, load: None }, "start", quiet, max, failed_load_expected);
     for c in commands {
         rec.steps.push(Step::Sent(c.clone()));
         engine.send(c.clone());
         let after = serde_json::to_string(c).unwrap_or_default();
-        settle(&mut rec, engine, &mut turn, Wait { ready: true, load: starts_load(c) }, &after, quiet, max);
+        settle(&mut rec, engine, &mut turn, Wait { ready: true, load: starts_load(c) }, &after, quiet, max, failed_load_expected);
     }
     rec
 }
@@ -960,5 +968,15 @@ mod tests {
         late.push(Step::Got(Event::Crashed(1)));
         let mut engine = Replay::new(late);
         assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(1)));
+    }
+
+    /// A flow that means to fail a load keeps Chromium's LoadFailed as its answer.
+    #[test]
+    fn an_expected_failed_load_is_recorded() {
+        let failing = "{\"got\":\"Ready\"}\n{\"sent\":{\"CreateTab\":{\"tab\":1,\"url\":\"http://127.0.0.1:1/\"}}}\n{\"got\":{\"LoadFailed\":[1,\"http://127.0.0.1:1/\"]}}\n{\"got\":{\"Loading\":{\"tab\":1,\"loading\":false,\"back\":false,\"forward\":false}}}\n";
+        let commands = vec![Command::CreateTab { tab: 1, url: "http://127.0.0.1:1/".into() }];
+        let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), true);
+        assert!(rec.problems.is_empty(), "{:?}", rec.problems);
+        assert!(rec.steps.contains(&Step::Got(Event::LoadFailed(1, "http://127.0.0.1:1/".into()))));
     }
 }
