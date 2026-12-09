@@ -40,6 +40,12 @@ pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, 
     }
 }
 
+/// Whether history already holds `title` for `url` (or has no entry for it): retitling it would
+/// change nothing.
+pub fn titled(history: &[HistoryEntry], url: &str, title: &str) -> bool {
+    history.iter().find(|h| same_page(&h.url, url)).is_none_or(|h| h.title == title)
+}
+
 pub fn retitle(history: &mut [HistoryEntry], url: &str, title: &str) {
     if let Some(h) = history.iter_mut().find(|h| same_page(&h.url, url)) {
         h.title = title.into();

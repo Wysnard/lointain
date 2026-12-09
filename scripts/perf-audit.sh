@@ -2,7 +2,7 @@
 # The perf audit: scrolls a heavy, YouTube-shaped page (crates/app/tests/pages/bench.html: a
 # playing canvas "video" over a grid of 400 thumbnails) in real Chromium with 120 Hz wheel and
 # pointer events, while a stand-in for the browser UI's drawing keeps the main thread busy, and
-# reads how smooth the page's own animation frames were and how late Chromium's work ran.
+# reads how smooth the page's own animation frames and a real 60 fps video (bench.webm) were and how late Chromium's work ran.
 #
 # The page window sits behind every other window and the app never activates: no focus taken,
 # so agents may run it (it does draw, so it needs a logged-in, awake Mac).
@@ -13,6 +13,7 @@
 # Usage: scripts/perf-audit.sh [--runs N] [--secs S] [--load MS] [--legacy]
 #   --legacy  measures the old Chromium pump scheduling (LOINTAIN_PUMP=legacy), for before/after.
 #   --no-ledger  measures without writing a ledger row.
+#   LOINTAIN_PERF_LEDGER=FILE  another ledger (a trial), LOINTAIN_PERF_REPORT=FILE  another page.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 bin=dist/Lointain.app/Contents/MacOS/lointain
@@ -66,7 +67,7 @@ for o in outs:
     rows.append({**page, **{k: v for k, v in pump.items()}})
 def med(k):
     return statistics.median(float(r[k]) for r in rows)
-m = {k: med(k) for k in ['frames', 'p50', 'p95', 'p99', 'max', 'janky_pct', 'uneven_pct', 'scrolled', 'wheels', 'late_us_p50', 'late_us_p99', 'late_us_max', 'main_late8', 'main_late16', 'main_max_ms']}
+m = {k: med(k) for k in ['frames', 'p50', 'p95', 'p99', 'max', 'janky_pct', 'uneven_pct', 'scrolled', 'wheels', 'late_us_p50', 'late_us_p99', 'late_us_max', 'main_late8', 'main_late16', 'main_max_ms', 'video_dropped_pct', 'video_late_pct', 'video_frames']}
 mode = 'legacy' if legacy else 'new'
 budget = {}
 for line in open('verify/perf-budget.tsv'):
@@ -82,13 +83,13 @@ for k, limit in budget.items():
     elif k == 'frames_min':
         checks.append(('animation frames (at least)', m['frames'], limit, m['frames'] < limit))
     elif k in m:
-        names = {'uneven_pct': 'uneven scroll frames (%)', 'janky_pct': 'janky animation frames (%)', 'p99': 'frame gap p99 (ms)',
+        names = {'video_dropped_pct': 'video frames dropped (%)', 'video_late_pct': 'video frames shown late (%)', 'uneven_pct': 'uneven scroll frames (%)', 'janky_pct': 'janky animation frames (%)', 'p99': 'frame gap p99 (ms)',
                  'late_us_p99': "Chromium's work late, p99 (us)", 'main_late16': 'main thread a frame late (times)'}
         checks.append((names.get(k, k), m[k], limit, m[k] > limit))
 fails = [c for c in checks if c[3]]
 # The last ledger row measured the same way, to compare against.
 prev = None
-path = 'verify/perf-ledger.tsv'
+path = os.environ.get('LOINTAIN_PERF_LEDGER', 'verify/perf-ledger.tsv')
 if os.path.exists(path):
     rows_l = [l.rstrip('\n').split('\t') for l in open(path) if l.strip() and not l.startswith('#')]
     same = [r for r in rows_l if len(r) >= 17 and r[2] == mode and r[3] == load]
@@ -96,17 +97,18 @@ if os.path.exists(path):
 verdict = 'FAIL: over the perf budget' if fails else 'ok: within the perf budget'
 print(f"{verdict}  ({mode} pump, median of {len(rows)} runs of {secs} s, {load} ms of UI work a frame)")
 print(f"  {'measure':<36}{'now':>10}{'budget':>10}{'last':>10}")
-prev_of = {'uneven scroll frames (%)': 10, 'janky animation frames (%)': 9, 'frame gap p99 (ms)': 7, 'main thread a frame late (times)': 11,
+prev_of = {'video frames dropped (%)': 17, 'video frames shown late (%)': 18, 'uneven scroll frames (%)': 10, 'janky animation frames (%)': 9, 'frame gap p99 (ms)': 7, 'main thread a frame late (times)': 11,
            "Chromium's work late, p99 (us)": 13, 'page scrolled (px, at least)': 15, 'animation frames (at least)': 4}
 for what, v, limit, over in checks:
     last = ''
     if prev and what in prev_of:
-        x = float(prev[prev_of[what]])
-        last = f"{x * 1000:.0f}" if what.startswith("Chromium") else f"{x:g}"
+        x = float(prev[prev_of[what]]) if len(prev) > prev_of[what] else float('nan')
+        last = '' if x != x else f"{x * 1000:.0f}" if what.startswith("Chromium") else f"{x:g}"
     mark = '  <- over' if over else ''
     print(f"  {what:<36}{v:>10g}{limit:>10g}{last:>10}{mark}")
 if prev:
     print(f"  (last: {prev[0]} at {prev[1]})")
+print(f"  video: {m['video_frames']:.0f} frames presented (60 fps source)")
 print(f"  also: frame gap p50 {m['p50']:.1f} ms, worst main-thread delay {m['main_max_ms']:.1f} ms, {m['wheels']:.0f} wheel events reached the page")
 if ledger:
     sha = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
@@ -114,10 +116,10 @@ if ledger:
     new = not os.path.exists(path)
     with open(path, 'a') as f:
         if new:
-            f.write('# when\tcommit\tpump\tui_load_ms\tframes\tp50_ms\tp95_ms\tp99_ms\tmax_ms\tjanky_pct\tuneven_pct\tmain_late16\tlate_p50_ms\tlate_p99_ms\tlate_max_ms\tscrolled_px\tverdict\n')
+            f.write('# when\tcommit\tpump\tui_load_ms\tframes\tp50_ms\tp95_ms\tp99_ms\tmax_ms\tjanky_pct\tuneven_pct\tmain_late16\tlate_p50_ms\tlate_p99_ms\tlate_max_ms\tscrolled_px\tverdict\tvideo_dropped_pct\tvideo_late_pct\n')
         f.write('\t'.join(map(str, [datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), sha + ('+' if dirty else ''), mode, load,
             f"{m['frames']:.0f}", m['p50'], m['p95'], m['p99'], m['max'], m['janky_pct'], m['uneven_pct'], f"{m['main_late16']:.0f}", f"{m['late_us_p50']/1000:.2f}",
-            f"{m['late_us_p99']/1000:.2f}", f"{m['late_us_max']/1000:.1f}", f"{m['scrolled']:.0f}", 'fail' if fails else 'ok'])) + '\n')
+            f"{m['late_us_p99']/1000:.2f}", f"{m['late_us_max']/1000:.1f}", f"{m['scrolled']:.0f}", 'fail' if fails else 'ok', m['video_dropped_pct'], m['video_late_pct']])) + '\n')
     sys.stdout.flush()
     subprocess.run([sys.executable, '-I', 'scripts/perf-report.py'])
 if fails:

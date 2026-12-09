@@ -416,3 +416,32 @@ ts	id	event	commit	hash	note	result
 2026-12-09T03:55:03Z	seam-sweep	sync	d2a28ac	06eba0339f7cd337	regenerated edit lists (verify/sweep.py, --events); mutate: seam-sweep 128/128, seam-events-sweep 32/32	holds
 2026-12-09T03:55:03Z	seam-events-sweep	run	d2a28ac	47e672766929c0f3	exit 0, 0.5 s	holds
 2026-12-09T03:55:03Z	seam-events-sweep	sync	d2a28ac	47e672766929c0f3	regenerated edit lists (verify/sweep.py, --events); mutate: seam-sweep 128/128, seam-events-sweep 32/32	holds
+2026-12-09T03:55:50Z	pump-liveness	run	ec12003	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:55:50Z	pump-transitions	run	ec12003	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:55:50Z	ui-idle-no-work	run	ec12003	39899da2c81afedc	exit 0, 0.3 s	holds
+2026-12-09T03:55:51Z	seam-flows	run	ec12003	e2645cba5726c420	exit 0, 0.3 s	holds
+2026-12-09T03:55:51Z	seam-events	run	ec12003	0770fec450ae22bf	exit 0, 0.3 s	holds
+2026-12-09T04:02:24Z	pointer-owner	add	ec12003	42ec9d12aef0fcbc	A pointer move onto the page hands it the pointer (browser cursor rects off, Rune told it left), moves over the page aimed at the browser window are dropped, and leaving the page gives the browser window its pointer back	unchecked
+2026-12-09T04:02:24Z	pointer-owner	run	ec12003	42ec9d12aef0fcbc	exit 0, 0.2 s	holds
+2026-12-09T04:04:20Z	pointer-owner	mutate	ec12003	42ec9d12aef0fcbc	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/pointer-owner.txt	killed 4 of 4
+2026-12-09T04:04:24Z	pointer-owner	amend	ec12003	42ec9d12aef0fcbc	was {"property":"A pointer move onto the page hands it the pointer (browser cursor rects off, Rune told it left), moves over the page aimed at the browser window are dropped, and leaving the page gives the browser window its pointer back","covers":"crates/engine/src/pointer.rs","command":"cargo test -q -p lointain-engine --lib pointer::","level":"exhaustive"} evidence: cases, not every input: bounded	unchecked
+2026-12-09T04:04:25Z	seam-open-page	run	ec12003	fd87f7fc8fc403f6	exit 0, 5.2 s	holds
+2026-12-09T04:04:30Z	seam-open-page	sync	ec12003	fd87f7fc8fc403f6	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:30Z	seam-flows	run	ec12003	1584d65fdd9b198b	exit 0, 0.3 s	holds
+2026-12-09T04:04:30Z	seam-flows	sync	ec12003	1584d65fdd9b198b	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:30Z	seam-app-side	run	ec12003	1b38e19a6f880e35	exit 0, 0.3 s	holds
+2026-12-09T04:04:31Z	seam-app-side	sync	ec12003	1b38e19a6f880e35	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:31Z	seam-events	run	ec12003	db4678af8d0d103c	exit 0, 0.3 s	holds
+2026-12-09T04:04:31Z	seam-events	sync	ec12003	db4678af8d0d103c	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:31Z	seam-sweep	run	ec12003	7428ea091dffbe78	exit 0, 0.4 s	holds
+2026-12-09T04:04:32Z	seam-sweep	sync	ec12003	7428ea091dffbe78	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:32Z	seam-events-sweep	run	ec12003	51e675a27e50d5fc	exit 0, 0.4 s	holds
+2026-12-09T04:04:32Z	seam-events-sweep	sync	ec12003	51e675a27e50d5fc	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:32Z	ui-idle-no-work	run	ec12003	47433ab2fac98405	exit 0, 1.5 s	holds
+2026-12-09T04:04:34Z	ui-idle-no-work	sync	ec12003	47433ab2fac98405	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:37Z	pointer-owner	run	ec12003	42ec9d12aef0fcbc	exit 0, 0.2 s	holds
+2026-12-09T04:04:37Z	seam-open-page	run	ec12003	fd87f7fc8fc403f6	exit 0, 0.4 s	holds
+2026-12-09T04:04:37Z	seam-flows	run	ec12003	1584d65fdd9b198b	exit 0, 0.3 s	holds
+2026-12-09T04:04:38Z	seam-app-side	run	ec12003	1b38e19a6f880e35	exit 0, 0.3 s	holds
+2026-12-09T04:04:38Z	seam-events	run	ec12003	db4678af8d0d103c	exit 0, 0.3 s	holds
+2026-12-09T04:04:38Z	ui-idle-no-work	run	ec12003	47433ab2fac98405	exit 0, 0.3 s	holds

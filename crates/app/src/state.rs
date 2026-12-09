@@ -745,7 +745,9 @@ impl State {
                 let id = TabId(k);
                 // Pages repeat their title (players, feeds, chat counters): the same one again
                 // changes nothing, so it costs no redraw and no session save.
-                if self.b.tab(id).is_some_and(|t| t.title == title) {
+                // A new address keeps the last page's title until this news: history must
+                // still get it for the new address.
+                if self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title)) {
                     return false;
                 }
                 if let Some(t) = self.b.tab_mut(id) {

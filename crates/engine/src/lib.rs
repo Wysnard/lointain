@@ -9,6 +9,7 @@
 
 #[cfg(target_os = "macos")]
 pub mod mac;
+pub mod pointer;
 pub mod pump;
 pub mod seam;
 
@@ -688,6 +689,9 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
                 }
             }
         });
+        if key.is_none() || !TABS.with(|t| t.borrow().values().any(|w| w.visible)) {
+            mac::page_left_screen(&p);
+        }
         place_popover();
     }
 }

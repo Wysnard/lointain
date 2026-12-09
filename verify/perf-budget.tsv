@@ -7,5 +7,7 @@ p99	34	99th percentile gap between animation frames, ms (two 60 Hz frames)
 late_us_p99	8000	99th percentile lateness of Chromium's browser-thread work, microseconds
 scrolled_min	2000	pixels the page scrolled: the wheel events must reach it
 frames_min	200	animation frames drawn in the run
-uneven_pct	15	scroll frames that moved over 1.5x or under 0.5x their neighbours, in percent (about 3-8% today; 99% with 14 ms of UI work per frame)
-main_late16	10	times the main thread ran a whole 60 Hz frame (16 ms) late during the run
+uneven_pct	10	scroll frames that moved over 1.5x or under 0.5x their neighbours, in percent (about 3-8% today; 99% with 14 ms of UI work per frame)
+main_late16	6	times the main thread ran a whole 60 Hz frame (16 ms) late during the run
+video_dropped_pct	1	frames of the real 60 fps video (bench.webm) Chromium dropped, in percent (0 today)
+video_late_pct	3	video frames shown over 1.5x their usual gap, in percent (0.3-0.6% today)

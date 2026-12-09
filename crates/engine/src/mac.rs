@@ -133,9 +133,11 @@ fn pointer_moved(event: &NSEvent) -> bool {
         None => NSEvent::mouseLocation(),
     };
     let f = page.frame();
-    let over = inside((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height]);
     let Some(parent) = page.parentWindow() else { return false };
-    if OVER_PAGE.with(|o| o.replace(over)) != over {
+    let was = OVER_PAGE.with(|o| o.get());
+    let step = crate::pointer::step(was, (at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], event.windowNumber() == parent.windowNumber());
+    OVER_PAGE.with(|o| o.set(step.over));
+    if let Some(over) = step.crossed {
         crate::pointer_over_page(over);
         let view = parent.contentView();
         unsafe {
@@ -154,18 +156,24 @@ fn pointer_moved(event: &NSEvent) -> bool {
             }
         }
     }
-    let aimed_at_parent = event.windowNumber() == parent.windowNumber();
-    if over && aimed_at_parent {
+    if step.drop {
         MOVES_DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        return true;
     }
-    false
+    step.drop
 }
 
-/// Whether `p` (screen points, bottom-left origin) is inside `r`.
-pub fn inside(p: (f64, f64), r: [f64; 4]) -> bool {
-    p.0 >= r[0] && p.0 < r[0] + r[2] && p.1 >= r[1] && p.1 < r[1] + r[3]
+/// No page is on screen any more (the last tab closed, an empty space): if the pointer was
+/// over the page, the browser window gets its cursor rects back, or its cursors stay off.
+pub fn page_left_screen(parent: &NSWindow) {
+    if OVER_PAGE.with(|o| o.replace(false)) {
+        crate::pointer_over_page(false);
+        parent.enableCursorRects();
+        if let Some(v) = parent.contentView() {
+            parent.invalidateCursorRectsForView(&v);
+        }
+    }
 }
+
 
 impl LointainApplication {
     extern_methods! {
