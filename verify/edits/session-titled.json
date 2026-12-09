@@ -1,0 +1,5 @@
+[
+ {"file": "crates/core/src/session.rs", "find": ".is_none_or(|h| h.title == title)", "replace": ".is_some_and(|h| h.title == title)", "why": "an address with no entry counts as untitled"},
+ {"file": "crates/core/src/session.rs", "find": ".is_none_or(|h| h.title == title)", "replace": ".is_none_or(|_| true)", "why": "any title counts as already saved"},
+ {"file": "crates/core/src/session.rs", "find": "history.iter().find(|h| same_page(&h.url, url)).is_none_or", "replace": "history.iter().find(|h| h.url != url).is_none_or", "why": "looks up the wrong entry"}
+]

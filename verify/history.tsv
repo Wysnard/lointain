@@ -445,3 +445,32 @@ ts	id	event	commit	hash	note	result
 2026-12-09T04:04:38Z	seam-app-side	run	ec12003	1b38e19a6f880e35	exit 0, 0.3 s	holds
 2026-12-09T04:04:38Z	seam-events	run	ec12003	db4678af8d0d103c	exit 0, 0.3 s	holds
 2026-12-09T04:04:38Z	ui-idle-no-work	run	ec12003	47433ab2fac98405	exit 0, 0.3 s	holds
+2026-12-09T04:22:22Z	session-titled	add	4372651	8eabb2a6a4bc08d5	session::titled is true exactly when history has no entry for the address or the entry already holds that title, so the repeated-title shortcut never leaves an address untitled	unchecked
+2026-12-09T04:22:22Z	session-titled	run	4372651	8eabb2a6a4bc08d5	exit 0, 0.3 s	holds
+2026-12-09T04:22:53Z	seam-events-sweep	mutate	4372651	2951e074f6fbc26e	killed 32, survived 0, invalid 0. 32 planted. Report in verify/mutation/seam-events-sweep.txt	killed 32 of 32
+2026-12-09T04:22:57Z	session-titled	mutate	4372651	8eabb2a6a4bc08d5	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/session-titled.txt	killed 3 of 3
+2026-12-09T04:22:57Z	waived-scripts-perf-report-py	waive	4372651		report rendering and a lock probe: checked by 100x shots of the report (15 sizes, 0 broken), the empty-ledger run, and the audit refusing a locked screen (exit 2)	waived
+2026-12-09T04:22:57Z	waived-scripts-screen-locked-py	waive	4372651		report rendering and a lock probe: checked by 100x shots of the report (15 sizes, 0 broken), the empty-ledger run, and the audit refusing a locked screen (exit 2)	waived
+2026-12-09T04:23:01Z	session-titled	run	4372651	8eabb2a6a4bc08d5	exit 0, 0.2 s	holds
+2026-12-09T04:25:16Z	seam-sweep	mutate	4372651	9ee0a67182d5c0cc	killed 130, survived 0, invalid 0. 130 planted. Report in verify/mutation/seam-sweep.txt	killed 130 of 130
+2026-12-09T04:25:20Z	seam-open-page	run	4372651	906a3adde5430144	exit 0, 4.4 s	holds
+2026-12-09T04:25:25Z	seam-open-page	sync	4372651	906a3adde5430144	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:25Z	seam-open-page	run	4372651	906a3adde5430144	exit 0, 0.5 s	holds
+2026-12-09T04:25:25Z	seam-flows	run	4372651	1142cb9ca91f63ea	exit 0, 0.3 s	holds
+2026-12-09T04:25:26Z	seam-flows	sync	4372651	1142cb9ca91f63ea	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:26Z	seam-flows	run	4372651	1142cb9ca91f63ea	exit 0, 0.3 s	holds
+2026-12-09T04:25:26Z	seam-app-side	run	4372651	e96fa5d726bb1968	exit 0, 0.3 s	holds
+2026-12-09T04:25:26Z	seam-app-side	sync	4372651	e96fa5d726bb1968	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:26Z	seam-app-side	run	4372651	e96fa5d726bb1968	exit 0, 0.3 s	holds
+2026-12-09T04:25:27Z	seam-events	run	4372651	accc1124f21df0d3	exit 0, 0.3 s	holds
+2026-12-09T04:25:27Z	seam-events	sync	4372651	accc1124f21df0d3	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:27Z	seam-events	run	4372651	accc1124f21df0d3	exit 0, 0.3 s	holds
+2026-12-09T04:25:28Z	seam-sweep	run	4372651	9ee0a67182d5c0cc	exit 0, 0.4 s	holds
+2026-12-09T04:25:28Z	seam-sweep	sync	4372651	9ee0a67182d5c0cc	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:28Z	seam-sweep	run	4372651	9ee0a67182d5c0cc	exit 0, 0.5 s	holds
+2026-12-09T04:25:29Z	seam-events-sweep	run	4372651	2951e074f6fbc26e	exit 0, 0.5 s	holds
+2026-12-09T04:25:29Z	seam-events-sweep	sync	4372651	2951e074f6fbc26e	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:29Z	seam-events-sweep	run	4372651	2951e074f6fbc26e	exit 0, 0.5 s	holds
+2026-12-09T04:25:30Z	ui-idle-no-work	run	4372651	d69b2e1eb5f84ac1	exit 0, 2 s	holds
+2026-12-09T04:25:32Z	ui-idle-no-work	sync	4372651	d69b2e1eb5f84ac1	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:32Z	ui-idle-no-work	run	4372651	d69b2e1eb5f84ac1	exit 0, 0.6 s	holds

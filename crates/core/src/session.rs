@@ -189,4 +189,16 @@ mod tests {
         forget(&mut h, "https://news.ycombinator.com/");
         assert_eq!(h.len(), 2);
     }
+
+    #[test]
+    fn titled_says_whether_retitling_would_change_anything() {
+        let mut h = vec![];
+        visit(&mut h, "https://a.example/x", "", 1, 10);
+        assert!(!titled(&h, "https://a.example/x", "Page"), "a new address has no title yet");
+        retitle(&mut h, "https://a.example/x", "Page");
+        assert!(titled(&h, "https://a.example/x", "Page"));
+        assert!(!titled(&h, "https://a.example/x", "Other"));
+        assert!(titled(&h, "https://b.example/", "Anything"), "no entry: nothing to retitle");
+        assert!(titled(&h, "https://a.example/x", "Page"));
+    }
 }
