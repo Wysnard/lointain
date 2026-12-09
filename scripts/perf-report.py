@@ -51,7 +51,7 @@ for col, label, unit, bkey, scale, least in TILES:
     lim = budget.get(bkey)
     bad = over(last, col, bkey, scale, least)
     lim_txt = '' if lim is None else f"{'at least' if least else 'budget'} {lim / scale:g}"
-    was = ''
+    was = '' if prev else "<span class=was>no earlier audit measured the same way</span>"
     if prev and prev.get(col):
         d = v - float(prev[col])
         was = f"<span class=was>last {float(prev[col]):g} ({'+' if d >= 0 else ''}{d:.2f})</span>"
@@ -96,7 +96,7 @@ td.bad {{ color:var(--bad); font-weight:600; }}
 p.note {{ color:var(--mute); font-size:13px; margin-top:14px; }}
 </style></head><body><main>
 <h1>Lointain perf audit</h1>
-<p class=sub>Real Chromium scrolls a YouTube-shaped page (a playing 60 fps video pinned like a mini-player, a canvas animation and 400 thumbnails) with trackpad-like events at 120 Hz, beside {html.escape(last['ui_load_ms'])} ms of UI work a frame. Latest: {html.escape(last['when'])}, commit {html.escape(last['commit'])}, {html.escape(last['pump'])} pump. &ldquo;last&rdquo; is the audit before it, measured the same way; differences of a few points in uneven frames are run-to-run noise.</p>
+<p class=sub>Real Chromium scrolls a YouTube-shaped page (a playing 60 fps video pinned like a mini-player, a canvas animation and 400 thumbnails) with trackpad-like events at 120 Hz, beside {html.escape(last['ui_load_ms'])} ms of UI work a frame. Latest: {html.escape(last['when'])}, commit {html.escape(last['commit'])}, {html.escape(last['pump'])} pump. &ldquo;last&rdquo; is the audit before it, measured the same way; uneven scroll frames vary by about 3 points from run to run at the default load, more under a heavy one.</p>
 <div class=verdict>{'Within the perf budget' if ok else 'Over the perf budget'}</div>
 <div class=tiles>{''.join(tiles)}</div>
 <div class=wrap><table><tr>{''.join(f'<th>{n}</th>' for n in names)}</tr>{trs}</table></div>

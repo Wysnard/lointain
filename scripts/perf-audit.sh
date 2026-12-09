@@ -106,8 +106,7 @@ for what, v, limit, over in checks:
         last = '' if x != x else f"{x * 1000:.0f}" if what.startswith("Chromium") else f"{x:g}"
     mark = '  <- over' if over else ''
     print(f"  {what:<36}{v:>10g}{limit:>10g}{last:>10}{mark}")
-if prev:
-    print(f"  (last: {prev[0]} at {prev[1]})")
+print(f"  (last: {prev[0]} at {prev[1]})" if prev else "  (last: no earlier audit measured the same way)")
 print(f"  video: {m['video_frames']:.0f} frames presented (60 fps source)")
 print(f"  also: frame gap p50 {m['p50']:.1f} ms, worst main-thread delay {m['main_max_ms']:.1f} ms, {m['wheels']:.0f} wheel events reached the page")
 if ledger:
