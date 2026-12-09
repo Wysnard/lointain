@@ -1,0 +1,24 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core session::tests::titled_says_whether_retitling_would_change_anything
+# defect: crates/core/src/session.rs:46 edit: an address with no entry counts as untitled
+# exit: 101
+# digest: 95783929e8465093
+FAIL  session-titled. a planted defect made the check fail at crates/core/src/session.rs:46: edit: an address with no entry counts as untitled (exit 101)
+running 1 test
+session::tests::titled_says_whether_retitling_would_change_anything --- FAILED
+
+failures:
+
+---- session::tests::titled_says_whether_retitling_would_change_anything stdout ----
+
+thread 'session::tests::titled_says_whether_retitling_would_change_anything' (22322601) panicked at crates/core/src/session.rs:201:9:
+no entry: nothing to retitle
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    session::tests::titled_says_whether_retitling_would_change_anything
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 59 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

@@ -379,3 +379,98 @@ ts	id	event	commit	hash	note	result
 2026-12-09T02:23:58Z	seam-app-side	sync	375d41c	fe915125427eb829	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
 2026-12-09T02:23:59Z	seam-events	sync	375d41c	548f333df39a4b53	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
 2026-12-09T02:24:08Z	seam-sweep	sync	222f928	b4ec71f3ad06db09	round 7: labels and allow markers only; full sweep 128 of 128 ran at this code	holds
+2026-12-09T03:29:36Z	pump-liveness	add	641bc66	c72e65ab7dda410a	Whatever the order of Chromium's asks, each is served by a pump no later than its deadline (capped at 1000/30 ms), assuming the main queue runs dispatches on time	unchecked
+2026-12-09T03:29:36Z	pump-transitions	add	641bc66	c72e65ab7dda410a	A sooner ask replaces a pending later timer, a later ask rides on an earlier one, now asks coalesce until their pump runs, and delays are clamped to 0..=33 ms	unchecked
+2026-12-09T03:29:36Z	ui-idle-no-work	add	641bc66	39899da2c81afedc	With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once	unchecked
+2026-12-09T03:30:07Z	pump-liveness	run	641bc66	c72e65ab7dda410a	exit 0, 2 s	holds
+2026-12-09T03:30:09Z	pump-transitions	run	641bc66	c72e65ab7dda410a	exit 0, 0.2 s	holds
+2026-12-09T03:30:09Z	ui-idle-no-work	run	641bc66	39899da2c81afedc	exit 0, 3.1 s	holds
+2026-12-09T03:33:24Z	pump-liveness	mutate	641bc66	c72e65ab7dda410a	killed 2, survived 4, invalid 0. 6 planted. Report in verify/mutation/pump-liveness.txt	killed 2 of 6
+2026-12-09T03:36:46Z	pump-transitions	mutate	641bc66	c72e65ab7dda410a	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/pump-transitions.txt	killed 6 of 6
+2026-12-09T03:40:12Z	pump-liveness	mutate	641bc66	2df8794cc0abe7da	killed 4, survived 2, invalid 0. 6 planted. Report in verify/mutation/pump-liveness.txt	killed 4 of 6
+2026-12-09T03:45:22Z	ui-idle-no-work	mutate	641bc66	39899da2c81afedc	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 4
+2026-12-09T03:48:05Z	pump-liveness	run	641bc66	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:48:05Z	pump-transitions	run	641bc66	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:48:11Z	pump-liveness	sync	641bc66	2df8794cc0abe7da	pump.rs: liveness test now also checks nothing stays unserved past its deadline and drains the queue at the end; Lateness gained work-time counters (not under this property)	holds
+2026-12-09T03:48:11Z	pump-transitions	sync	641bc66	2df8794cc0abe7da	pump.rs: only the liveness test and Lateness counters changed; transitions unchanged	holds
+2026-12-09T03:48:12Z	seam-open-page	run	641bc66	6d3d16f5e1f93abb	exit 0, 0.4 s	holds
+2026-12-09T03:48:12Z	seam-open-page	sync	641bc66	6d3d16f5e1f93abb	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:12Z	seam-flows	run	641bc66	e2645cba5726c420	exit 0, 0.3 s	holds
+2026-12-09T03:48:12Z	seam-flows	sync	641bc66	e2645cba5726c420	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:13Z	seam-app-side	run	641bc66	00459f1118409bc1	exit 0, 0.3 s	holds
+2026-12-09T03:48:13Z	seam-app-side	sync	641bc66	00459f1118409bc1	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:13Z	seam-host	run	641bc66	c9608cc7322b4d47	exit 0, 0.3 s	holds
+2026-12-09T03:48:13Z	seam-host	sync	641bc66	c9608cc7322b4d47	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:13Z	seam-events	run	641bc66	0770fec450ae22bf	exit 0, 0.3 s	holds
+2026-12-09T03:48:14Z	seam-events	sync	641bc66	0770fec450ae22bf	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:16Z	pump-liveness	run	641bc66	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:48:16Z	pump-transitions	run	641bc66	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:48:17Z	seam-open-page	run	641bc66	6d3d16f5e1f93abb	exit 0, 0.4 s	holds
+2026-12-09T03:48:17Z	seam-flows	run	641bc66	e2645cba5726c420	exit 0, 0.3 s	holds
+2026-12-09T03:48:18Z	seam-app-side	run	641bc66	00459f1118409bc1	exit 0, 0.3 s	holds
+2026-12-09T03:48:18Z	seam-host	run	641bc66	c9608cc7322b4d47	exit 0, 0.3 s	holds
+2026-12-09T03:48:18Z	seam-events	run	641bc66	0770fec450ae22bf	exit 0, 0.3 s	holds
+2026-12-09T03:52:03Z	seam-events-sweep	mutate	d2a28ac	47e672766929c0f3	killed 32, survived 0, invalid 0. 32 planted. Report in verify/mutation/seam-events-sweep.txt	killed 32 of 32
+2026-12-09T03:54:17Z	seam-sweep	mutate	d2a28ac	06eba0339f7cd337	killed 128, survived 0, invalid 0. 128 planted. Report in verify/mutation/seam-sweep.txt	killed 128 of 128
+2026-12-09T03:55:02Z	seam-sweep	run	d2a28ac	06eba0339f7cd337	exit 0, 0.7 s	holds
+2026-12-09T03:55:03Z	seam-sweep	sync	d2a28ac	06eba0339f7cd337	regenerated edit lists (verify/sweep.py, --events); mutate: seam-sweep 128/128, seam-events-sweep 32/32	holds
+2026-12-09T03:55:03Z	seam-events-sweep	run	d2a28ac	47e672766929c0f3	exit 0, 0.5 s	holds
+2026-12-09T03:55:03Z	seam-events-sweep	sync	d2a28ac	47e672766929c0f3	regenerated edit lists (verify/sweep.py, --events); mutate: seam-sweep 128/128, seam-events-sweep 32/32	holds
+2026-12-09T03:55:50Z	pump-liveness	run	ec12003	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:55:50Z	pump-transitions	run	ec12003	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:55:50Z	ui-idle-no-work	run	ec12003	39899da2c81afedc	exit 0, 0.3 s	holds
+2026-12-09T03:55:51Z	seam-flows	run	ec12003	e2645cba5726c420	exit 0, 0.3 s	holds
+2026-12-09T03:55:51Z	seam-events	run	ec12003	0770fec450ae22bf	exit 0, 0.3 s	holds
+2026-12-09T04:02:24Z	pointer-owner	add	ec12003	42ec9d12aef0fcbc	A pointer move onto the page hands it the pointer (browser cursor rects off, Rune told it left), moves over the page aimed at the browser window are dropped, and leaving the page gives the browser window its pointer back	unchecked
+2026-12-09T04:02:24Z	pointer-owner	run	ec12003	42ec9d12aef0fcbc	exit 0, 0.2 s	holds
+2026-12-09T04:04:20Z	pointer-owner	mutate	ec12003	42ec9d12aef0fcbc	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/pointer-owner.txt	killed 4 of 4
+2026-12-09T04:04:24Z	pointer-owner	amend	ec12003	42ec9d12aef0fcbc	was {"property":"A pointer move onto the page hands it the pointer (browser cursor rects off, Rune told it left), moves over the page aimed at the browser window are dropped, and leaving the page gives the browser window its pointer back","covers":"crates/engine/src/pointer.rs","command":"cargo test -q -p lointain-engine --lib pointer::","level":"exhaustive"} evidence: cases, not every input: bounded	unchecked
+2026-12-09T04:04:25Z	seam-open-page	run	ec12003	fd87f7fc8fc403f6	exit 0, 5.2 s	holds
+2026-12-09T04:04:30Z	seam-open-page	sync	ec12003	fd87f7fc8fc403f6	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:30Z	seam-flows	run	ec12003	1584d65fdd9b198b	exit 0, 0.3 s	holds
+2026-12-09T04:04:30Z	seam-flows	sync	ec12003	1584d65fdd9b198b	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:30Z	seam-app-side	run	ec12003	1b38e19a6f880e35	exit 0, 0.3 s	holds
+2026-12-09T04:04:31Z	seam-app-side	sync	ec12003	1b38e19a6f880e35	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:31Z	seam-events	run	ec12003	db4678af8d0d103c	exit 0, 0.3 s	holds
+2026-12-09T04:04:31Z	seam-events	sync	ec12003	db4678af8d0d103c	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:31Z	seam-sweep	run	ec12003	7428ea091dffbe78	exit 0, 0.4 s	holds
+2026-12-09T04:04:32Z	seam-sweep	sync	ec12003	7428ea091dffbe78	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:32Z	seam-events-sweep	run	ec12003	51e675a27e50d5fc	exit 0, 0.4 s	holds
+2026-12-09T04:04:32Z	seam-events-sweep	sync	ec12003	51e675a27e50d5fc	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:32Z	ui-idle-no-work	run	ec12003	47433ab2fac98405	exit 0, 1.5 s	holds
+2026-12-09T04:04:34Z	ui-idle-no-work	sync	ec12003	47433ab2fac98405	round 1 fixes: same-title shortcut keeps history titled (session::titled), cursor rects back when no page is on screen, pointer decision moved to pointer.rs; tests pass	holds
+2026-12-09T04:04:37Z	pointer-owner	run	ec12003	42ec9d12aef0fcbc	exit 0, 0.2 s	holds
+2026-12-09T04:04:37Z	seam-open-page	run	ec12003	fd87f7fc8fc403f6	exit 0, 0.4 s	holds
+2026-12-09T04:04:37Z	seam-flows	run	ec12003	1584d65fdd9b198b	exit 0, 0.3 s	holds
+2026-12-09T04:04:38Z	seam-app-side	run	ec12003	1b38e19a6f880e35	exit 0, 0.3 s	holds
+2026-12-09T04:04:38Z	seam-events	run	ec12003	db4678af8d0d103c	exit 0, 0.3 s	holds
+2026-12-09T04:04:38Z	ui-idle-no-work	run	ec12003	47433ab2fac98405	exit 0, 0.3 s	holds
+2026-12-09T04:22:22Z	session-titled	add	4372651	8eabb2a6a4bc08d5	session::titled is true exactly when history has no entry for the address or the entry already holds that title, so the repeated-title shortcut never leaves an address untitled	unchecked
+2026-12-09T04:22:22Z	session-titled	run	4372651	8eabb2a6a4bc08d5	exit 0, 0.3 s	holds
+2026-12-09T04:22:53Z	seam-events-sweep	mutate	4372651	2951e074f6fbc26e	killed 32, survived 0, invalid 0. 32 planted. Report in verify/mutation/seam-events-sweep.txt	killed 32 of 32
+2026-12-09T04:22:57Z	session-titled	mutate	4372651	8eabb2a6a4bc08d5	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/session-titled.txt	killed 3 of 3
+2026-12-09T04:22:57Z	waived-scripts-perf-report-py	waive	4372651		report rendering and a lock probe: checked by 100x shots of the report (15 sizes, 0 broken), the empty-ledger run, and the audit refusing a locked screen (exit 2)	waived
+2026-12-09T04:22:57Z	waived-scripts-screen-locked-py	waive	4372651		report rendering and a lock probe: checked by 100x shots of the report (15 sizes, 0 broken), the empty-ledger run, and the audit refusing a locked screen (exit 2)	waived
+2026-12-09T04:23:01Z	session-titled	run	4372651	8eabb2a6a4bc08d5	exit 0, 0.2 s	holds
+2026-12-09T04:25:16Z	seam-sweep	mutate	4372651	9ee0a67182d5c0cc	killed 130, survived 0, invalid 0. 130 planted. Report in verify/mutation/seam-sweep.txt	killed 130 of 130
+2026-12-09T04:25:20Z	seam-open-page	run	4372651	906a3adde5430144	exit 0, 4.4 s	holds
+2026-12-09T04:25:25Z	seam-open-page	sync	4372651	906a3adde5430144	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:25Z	seam-open-page	run	4372651	906a3adde5430144	exit 0, 0.5 s	holds
+2026-12-09T04:25:25Z	seam-flows	run	4372651	1142cb9ca91f63ea	exit 0, 0.3 s	holds
+2026-12-09T04:25:26Z	seam-flows	sync	4372651	1142cb9ca91f63ea	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:26Z	seam-flows	run	4372651	1142cb9ca91f63ea	exit 0, 0.3 s	holds
+2026-12-09T04:25:26Z	seam-app-side	run	4372651	e96fa5d726bb1968	exit 0, 0.3 s	holds
+2026-12-09T04:25:26Z	seam-app-side	sync	4372651	e96fa5d726bb1968	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:26Z	seam-app-side	run	4372651	e96fa5d726bb1968	exit 0, 0.3 s	holds
+2026-12-09T04:25:27Z	seam-events	run	4372651	accc1124f21df0d3	exit 0, 0.3 s	holds
+2026-12-09T04:25:27Z	seam-events	sync	4372651	accc1124f21df0d3	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:27Z	seam-events	run	4372651	accc1124f21df0d3	exit 0, 0.3 s	holds
+2026-12-09T04:25:28Z	seam-sweep	run	4372651	9ee0a67182d5c0cc	exit 0, 0.4 s	holds
+2026-12-09T04:25:28Z	seam-sweep	sync	4372651	9ee0a67182d5c0cc	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:28Z	seam-sweep	run	4372651	9ee0a67182d5c0cc	exit 0, 0.5 s	holds
+2026-12-09T04:25:29Z	seam-events-sweep	run	4372651	2951e074f6fbc26e	exit 0, 0.5 s	holds
+2026-12-09T04:25:29Z	seam-events-sweep	sync	4372651	2951e074f6fbc26e	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:29Z	seam-events-sweep	run	4372651	2951e074f6fbc26e	exit 0, 0.5 s	holds
+2026-12-09T04:25:30Z	ui-idle-no-work	run	4372651	d69b2e1eb5f84ac1	exit 0, 2 s	holds
+2026-12-09T04:25:32Z	ui-idle-no-work	sync	4372651	d69b2e1eb5f84ac1	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
+2026-12-09T04:25:32Z	ui-idle-no-work	run	4372651	d69b2e1eb5f84ac1	exit 0, 0.6 s	holds

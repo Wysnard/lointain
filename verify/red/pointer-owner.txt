@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-engine --lib pointer::
+# defect: crates/engine/src/pointer.rs:25 edit: moves off the page are dropped too
+# exit: 101
+# digest: e4c7935047665442
+FAIL  pointer-owner. a planted defect made the check fail at crates/engine/src/pointer.rs:25: edit: moves off the page are dropped too (exit 101)
+running 4 tests
+... 3/4
+pointer::tests::leaving_the_page_gives_the_browser_its_pointer_back --- FAILED
+
+failures:
+
+---- pointer::tests::leaving_the_page_gives_the_browser_its_pointer_back stdout ----
+
+thread 'pointer::tests::leaving_the_page_gives_the_browser_its_pointer_back' (22182843) panicked at crates/engine/src/pointer.rs:46:9:
+assertion `left == right` failed
+  left: Step { over: false, crossed: Some(false), drop: true }
+ right: Step { over: false, crossed: Some(false), drop: false }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pointer::tests::leaving_the_page_gives_the_browser_its_pointer_back
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`

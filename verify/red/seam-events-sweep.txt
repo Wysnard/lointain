@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay
-# defect: crates/app/src/state.rs:715 edit: crates/app/src/state.rs:715 E::Ready ignored
+# defect: crates/app/src/state.rs:720 edit: crates/app/src/state.rs:720 E::Ready ignored
 # exit: 101
-# digest: 52df50ec4d1be43c
-FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:715: edit: crates/app/src/state.rs:715 E::Ready ignored (exit 101)
+# digest: 2e19f1d0cfceded5
+FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:720: edit: crates/app/src/state.rs:720 E::Ready ignored (exit 101)
     Mismatch {
         expected: Some(
             SetColorScheme(
@@ -201,6 +201,6 @@ failures:
     two_tabs_against_chromium
     zoom_from_the_bar
 
-test result: FAILED. 3 passed; 79 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+test result: FAILED. 3 passed; 79 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

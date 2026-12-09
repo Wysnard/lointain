@@ -40,6 +40,12 @@ pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, 
     }
 }
 
+/// Whether history already holds `title` for `url` (or has no entry for it): retitling it would
+/// change nothing.
+pub fn titled(history: &[HistoryEntry], url: &str, title: &str) -> bool {
+    history.iter().find(|h| same_page(&h.url, url)).is_none_or(|h| h.title == title)
+}
+
 pub fn retitle(history: &mut [HistoryEntry], url: &str, title: &str) {
     if let Some(h) = history.iter_mut().find(|h| same_page(&h.url, url)) {
         h.title = title.into();
@@ -182,5 +188,17 @@ mod tests {
         assert_eq!(h[0].visits, 2);
         forget(&mut h, "https://news.ycombinator.com/");
         assert_eq!(h.len(), 2);
+    }
+
+    #[test]
+    fn titled_says_whether_retitling_would_change_anything() {
+        let mut h = vec![];
+        visit(&mut h, "https://a.example/x", "", 1, 10);
+        assert!(!titled(&h, "https://a.example/x", "Page"), "a new address has no title yet");
+        retitle(&mut h, "https://a.example/x", "Page");
+        assert!(titled(&h, "https://a.example/x", "Page"));
+        assert!(!titled(&h, "https://a.example/x", "Other"));
+        assert!(titled(&h, "https://b.example/", "Anything"), "no entry: nothing to retitle");
+        assert!(titled(&h, "https://a.example/x", "Page"));
     }
 }

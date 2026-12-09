@@ -1,0 +1,24 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-engine --lib pump::tests::every_ask_is_served_by_its_deadline
+# defect: crates/engine/src/pump.rs:54 edit: a sooner ask behind a pending timer is dropped (the old scheduling)
+# exit: 101
+# digest: 8ebc01b044fa4330
+FAIL  pump-liveness. a planted defect made the check fail at crates/engine/src/pump.rs:54: edit: a sooner ask behind a pending timer is dropped (the old scheduling) (exit 101)
+running 1 test
+pump::tests::every_ask_is_served_by_its_deadline --- FAILED
+
+failures:
+
+---- pump::tests::every_ask_is_served_by_its_deadline stdout ----
+
+thread 'pump::tests::every_ask_is_served_by_its_deadline' (21792273) panicked at crates/engine/src/pump.rs:220:21:
+an ask due at 15823105 is still unserved at 17188147
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pump::tests::every_ask_is_served_by_its_deadline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`

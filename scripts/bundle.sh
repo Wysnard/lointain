@@ -12,6 +12,8 @@ rm -rf dist/.stage dist/Lointain.app
 app=$(./target/$profile/lointain-bundle "target/$profile" dist/.stage | tail -1)
 # A friendlier bundle name than the binary's (the filesystem ignores case, so stage it first).
 mv "$app" dist/Lointain.app
+# Which build this is (debug or release): the perf audit files its numbers under it.
+echo "$profile" > dist/build-profile
 rm -rf dist/.stage
 # What macOS reads about the app: its name, its icon, and that it opens web links (so it can be
 # the default browser and other apps can hand it a link).

@@ -1,0 +1,8 @@
+[
+ {"file": "crates/engine/src/pump.rs", "find": "self.timer_at.is_some_and(|t| t <= at)", "replace": "self.timer_at.is_some()", "why": "a sooner ask behind a pending timer is dropped (the old scheduling)"},
+ {"file": "crates/engine/src/pump.rs", "find": "            if self.now_pending {\n                return Dispatch::None;\n            }\n", "replace": "", "why": "now asks no longer coalesce"},
+ {"file": "crates/engine/src/pump.rs", "find": "let delay = delay_ms.clamp(0, MAX_DELAY_MS);", "replace": "let delay = delay_ms.max(0);", "why": "no cap on the delay"},
+ {"file": "crates/engine/src/pump.rs", "find": "Some(at) if now + 1_000_000 >= at => {", "replace": "Some(at) if now >= at + 1_000_000 => {", "why": "the deadline's own timer does not pump"},
+ {"file": "crates/engine/src/pump.rs", "find": "        self.now_pending = false;\n        self.timer_at = None;\n        true", "replace": "        self.timer_at = None;\n        true", "why": "a now pump never clears its pending flag"},
+ {"file": "crates/engine/src/pump.rs", "find": "        if self.now_pending || self.timer_at.is_some_and", "replace": "        if self.timer_at.is_some_and", "why": "a pending now pump no longer covers a later deadline"}
+]

@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-engine --lib -- pump::tests::a_sooner_request_replaces_a_later_timer pump::tests::a_later_request_rides_on_an_earlier_timer pump::tests::now_requests_coalesce_until_the_pump_runs pump::tests::delays_are_capped
+# defect: crates/engine/src/pump.rs:54 edit: a sooner ask behind a pending timer is dropped (the old scheduling)
+# exit: 101
+# digest: d1057a3c11dcce49
+FAIL  pump-transitions. a planted defect made the check fail at crates/engine/src/pump.rs:54: edit: a sooner ask behind a pending timer is dropped (the old scheduling) (exit 101)
+running 4 tests
+... 3/4
+pump::tests::a_sooner_request_replaces_a_later_timer --- FAILED
+
+failures:
+
+---- pump::tests::a_sooner_request_replaces_a_later_timer stdout ----
+
+thread 'pump::tests::a_sooner_request_replaces_a_later_timer' (21729063) panicked at crates/engine/src/pump.rs:152:9:
+assertion `left == right` failed: a 4 ms ask behind a 30 ms timer must get its own timer
+  left: None
+ right: After(4)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pump::tests::a_sooner_request_replaces_a_later_timer
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`

@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Bench</title>
+<style>
+  /* A YouTube-shaped page: a playing "video" on top, then a long grid of thumbnails with
+     hover effects. Everything is drawn locally (no network, no media file). */
+  body { margin: 0; font: 14px -apple-system, sans-serif; background: #0f0f0f; color: #f1f1f1; }
+  header { position: sticky; top: 0; height: 56px; background: rgba(15,15,15,.95); backdrop-filter: blur(8px); z-index: 2; display: flex; align-items: center; padding: 0 24px; }
+  #player { display: block; width: 100%; height: 360px; background: #000; }
+  /* Pinned like a mini-player: a muted autoplay video that scrolls out of view is paused. */
+  #video { position: fixed; right: 16px; bottom: 16px; width: 480px; height: 270px; z-index: 3; background: #000; border-radius: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 24px; }
+  .card { border-radius: 12px; overflow: hidden; background: #1f1f1f; transition: transform .2s; }
+  .card:hover { transform: scale(1.02); cursor: pointer; }
+  .thumb { height: 150px; }
+  .meta { padding: 10px; }
+  .meta b { display: block; margin-bottom: 4px; }
+  .live { animation: pulse 1s infinite alternate; }
+  @keyframes pulse { from { opacity: .4 } to { opacity: 1 } }
+</style>
+</head>
+<body>
+<header><b>Bench</b>&nbsp;<span class="live">● live</span></header>
+<video id="video" src="bench.webm" muted loop autoplay playsinline></video>
+<canvas id="player" width="1280" height="360"></canvas>
+<div class="grid" id="grid"></div>
+<script>
+  // `?yt=VIDEO_ID`: a real YouTube player (muted, autoplaying) above the grid, for live checks
+  // of the case people feel (needs the network; never in the gate).
+  const yt = new URLSearchParams(location.search).get('yt');
+  if (yt) {
+    const f = document.createElement('iframe');
+    f.src = `https://www.youtube.com/embed/${encodeURIComponent(yt)}?autoplay=1&mute=1&loop=1&playlist=${encodeURIComponent(yt)}`;
+    f.allow = 'autoplay; encrypted-media';
+    f.style.cssText = 'display:block;width:100%;height:480px;border:0';
+    document.body.insertBefore(f, document.getElementById('player'));
+  }
+  const grid = document.getElementById('grid');
+  for (let i = 0; i < 400; i++) {
+    const c = document.createElement('div');
+    c.className = 'card';
+    const h = (i * 47) % 360;
+    c.innerHTML = `<div class="thumb" style="background:linear-gradient(135deg,hsl(${h},70%,45%),hsl(${(h+90)%360},70%,25%))"></div>` +
+      `<div class="meta"><b>Video ${i + 1}: a long title that wraps onto a second line</b>Channel ${i % 37} · ${(i * 13) % 900}K views</div>`;
+    grid.appendChild(c);
+  }
+  // The "video": a frame drawn every animation frame, as a playing video presents frames.
+  const cv = document.getElementById('player'), g = cv.getContext('2d');
+  let gaps = [], deltas = [], last = 0, measuring = false, wheels = 0, moves = 0, scrolled = 0, lastY = 0;
+  function frame(t) {
+    const x = (t / 4) % cv.width;
+    g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#e33'; g.fillRect(x, 120, 120, 120);
+    g.fillStyle = '#fff'; g.fillText(t.toFixed(0), 10, 20);
+    if (measuring && last) gaps.push(t - last);
+    last = t;
+    if (measuring) { const d = Math.abs(scrollY - lastY); scrolled += d; deltas.push(d); lastY = scrollY; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  // The real video (bench.webm, 60 fps, made with ffmpeg's test pattern): Chromium's own count
+  // of frames it dropped, and the gaps between frames it presented.
+  const video = document.getElementById('video');
+  let vgaps = [], vlast = 0, q0 = null;
+  function vframe(now) {
+    if (measuring && vlast) vgaps.push(now - vlast);
+    vlast = now;
+    video.requestVideoFrameCallback(vframe);
+  }
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(vframe);
+  addEventListener('wheel', () => { if (measuring) wheels++; }, { passive: true });
+  addEventListener('mousemove', () => { if (measuring) moves++; });
+  window.__benchStart = () => { vgaps = []; vlast = 0; q0 = video.getVideoPlaybackQuality(); gaps = []; deltas = []; last = 0; wheels = 0; moves = 0; scrolled = 0; lastY = scrollY; measuring = true; };
+  window.__benchStop = () => {
+    measuring = false;
+    const s = gaps.slice().sort((a, b) => a - b);
+    const q = p => s.length ? s[Math.min(s.length - 1, Math.round((s.length - 1) * p))] : 0;
+    const vsync = q(0.5);
+    const janky = gaps.filter(v => v > vsync * 1.5).length;
+    // Scroll evenness: while the page is moving, how often a frame moved much more or much
+    // less than the frames around it (a stall then a jump is what the eye reads as stutter).
+    let uneven = 0, moving = 0;
+    for (let i = 2; i < deltas.length - 2; i++) {
+      const around = [deltas[i-2], deltas[i-1], deltas[i+1], deltas[i+2]].sort((a, b) => a - b);
+      const ref = (around[1] + around[2]) / 2;
+      if (ref < 2) continue;
+      moving++;
+      if (Math.abs(deltas[i] - ref) > ref * 0.5) uneven++;
+    }
+    const q1 = video.getVideoPlaybackQuality();
+    const vframes = q0 ? q1.totalVideoFrames - q0.totalVideoFrames : 0;
+    const vdropped = q0 ? q1.droppedVideoFrames - q0.droppedVideoFrames : 0;
+    const vs = vgaps.slice().sort((a, b) => a - b);
+    const vq = p => vs.length ? vs[Math.min(vs.length - 1, Math.round((vs.length - 1) * p))] : 0;
+    // A 60 fps video on a 120 Hz screen shows each frame for two refreshes: a gap over 1.5x the
+    // median is a frame shown late (a hitch in the picture).
+    const vmed = vq(0.5);
+    const vlate = vgaps.filter(v => v > vmed * 1.5).length;
+    const r = { video_frames: vframes, video_dropped: vdropped, video_dropped_pct: vframes ? +(100 * vdropped / vframes).toFixed(2) : 100,
+                video_shown: vgaps.length, video_gap_p50: +vmed.toFixed(2), video_gap_p99: +vq(0.99).toFixed(2),
+                video_late_pct: vgaps.length ? +(100 * vlate / vgaps.length).toFixed(2) : 100, video_playing: !video.paused,
+                uneven_pct: moving ? +(100 * uneven / moving).toFixed(2) : 100, moving, frames: gaps.length, p50: +vsync.toFixed(2), p95: +q(0.95).toFixed(2), p99: +q(0.99).toFixed(2), max: +q(1).toFixed(2),
+                janky, janky_pct: gaps.length ? +(100 * janky / gaps.length).toFixed(2) : 100, wheels, moves, scrolled: Math.round(scrolled) };
+    document.title = 'BENCH:' + JSON.stringify(r);
+  };
+</script>
+</body>
+</html>

@@ -9,6 +9,8 @@
 
 #[cfg(target_os = "macos")]
 pub mod mac;
+pub mod pointer;
+pub mod pump;
 pub mod seam;
 
 pub use seam::{Command, Engine};
@@ -184,6 +186,8 @@ pub struct Options {
     pub mock_keychain: bool,
     /// Never shows a tab window (the trace check: Chromium with no UI, beside people working).
     pub hidden: bool,
+    /// The perf bench: pages keep drawing while their window sits behind every other window.
+    pub bench: bool,
 }
 
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
@@ -197,6 +201,7 @@ pub fn boot() -> library_loader::LibraryLoader {
     assert!(loader.load(), "could not load the Chromium Embedded Framework; run the bundled app (scripts/run.sh)");
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     mac::install_application();
+    mac::cursor_trace::install();
     loader
 }
 
@@ -208,6 +213,11 @@ thread_local! {
 pub fn start(options: Options) -> Result<(), String> {
     *OPTIONS.lock().unwrap() = Some(options.clone());
     HIDDEN.store(options.hidden, Ordering::SeqCst);
+    LEGACY.store(std::env::var("LOINTAIN_PUMP").is_ok_and(|v| v == "legacy"), Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("LOINTAIN_PERF").is_some() {
+        mac::stalls::start();
+    }
     let args = args::Args::new();
     let mut app = LointainApp::new();
     let ret = execute_process(Some(args.as_main_args()), Some(&mut app), std::ptr::null_mut());
@@ -238,29 +248,96 @@ pub fn start(options: Options) -> Result<(), String> {
 }
 
 static PUMPING: AtomicBool = AtomicBool::new(false);
-static SCHEDULED: AtomicBool = AtomicBool::new(false);
+/// A pump was asked for while one was running (a nested run loop inside Chromium's work): run
+/// one more as soon as it returns, instead of waiting for the next ask.
+static MISSED: AtomicBool = AtomicBool::new(false);
+static SCHEDULER: Mutex<pump::Scheduler> = Mutex::new(pump::Scheduler::new());
+/// How late pumps ran against Chromium's deadlines (`LOINTAIN_PERF=1` logs it at quit).
+static LATENESS: Mutex<pump::Lateness> = Mutex::new(pump::Lateness::new());
+/// The deadline of the earliest unserved ask, for the lateness measure (ns on [`now_ns`]).
+static DUE: Mutex<Option<u64>> = Mutex::new(None);
+/// `LOINTAIN_PUMP=legacy`: the old scheduling (drops a sooner ask behind a pending timer, one
+/// dispatch per "now" ask), kept for the perf audit's before/after.
+static LEGACY: AtomicBool = AtomicBool::new(false);
+static LEGACY_SCHEDULED: AtomicBool = AtomicBool::new(false);
 
-extern "C" fn pump_now(_: *mut c_void) {
-    SCHEDULED.store(false, Ordering::SeqCst);
-    pump();
+fn now_ns() -> u64 {
+    use std::sync::OnceLock;
+    static T0: OnceLock<std::time::Instant> = OnceLock::new();
+    T0.get_or_init(std::time::Instant::now).elapsed().as_nanos() as u64
 }
 
-/// Lets Chromium do its pending work. Safe to call often; re-entrant calls are ignored.
-pub fn pump() {
-    if PUMPING.swap(true, Ordering::SeqCst) {
+extern "C" fn pump_now(_: *mut c_void) {
+    if LEGACY.load(Ordering::Relaxed) {
+        LEGACY_SCHEDULED.store(false, Ordering::SeqCst);
+        pump();
         return;
     }
+    if SCHEDULER.lock().unwrap().on_now() {
+        pump();
+    }
+}
+
+extern "C" fn pump_timer(_: *mut c_void) {
+    if SCHEDULER.lock().unwrap().on_timer(now_ns()) {
+        pump();
+    }
+}
+
+/// Lets Chromium do its pending work. Safe to call often; a re-entrant call runs once the
+/// outer one returns.
+pub fn pump() {
+    if PUMPING.swap(true, Ordering::SeqCst) {
+        MISSED.store(true, Ordering::SeqCst);
+        return;
+    }
+    let start = now_ns();
+    if let Some(due) = DUE.lock().unwrap().take() {
+        let mut l = LATENESS.lock().unwrap();
+        l.pumps += 1;
+        l.record(start.saturating_sub(due) / 1000);
+    }
     do_message_loop_work();
+    LATENESS.lock().unwrap().took((now_ns() - start) / 1000);
+    SCHEDULER.lock().unwrap().on_pumped(start);
     PUMPING.store(false, Ordering::SeqCst);
+    if MISSED.swap(false, Ordering::SeqCst) {
+        schedule_pump(0);
+    }
 }
 
 fn schedule_pump(delay_ms: i64) {
     // Chromium asks for work from any thread; it always runs on the main queue.
-    let delay = delay_ms.clamp(0, 1000 / 30);
-    if delay == 0 || !SCHEDULED.swap(true, Ordering::SeqCst) {
-        #[cfg(target_os = "macos")]
-        mac::on_main_after(delay, pump_now);
+    let now = now_ns();
+    {
+        let due = now + delay_ms.clamp(0, pump::MAX_DELAY_MS) as u64 * 1_000_000;
+        let mut d = DUE.lock().unwrap();
+        if d.is_none_or(|t| due < t) {
+            *d = Some(due);
+        }
+        LATENESS.lock().unwrap().requests += 1;
     }
+    if LEGACY.load(Ordering::Relaxed) {
+        let delay = delay_ms.clamp(0, pump::MAX_DELAY_MS);
+        if delay == 0 || !LEGACY_SCHEDULED.swap(true, Ordering::SeqCst) {
+            #[cfg(target_os = "macos")]
+            mac::on_main_after(delay, pump_now);
+        }
+        return;
+    }
+    let dispatch = SCHEDULER.lock().unwrap().request(now, delay_ms);
+    #[cfg(target_os = "macos")]
+    match dispatch {
+        pump::Dispatch::Now => mac::on_main_after(0, pump_now),
+        pump::Dispatch::After(ms) => mac::on_main_after(ms, pump_timer),
+        pump::Dispatch::None => {}
+    }
+}
+
+/// (pumps, asks, p50, p99, max lateness in µs) since start: how late Chromium's work ran.
+pub fn pump_lateness() -> Option<(u64, u64, u32, u32, u32)> {
+    let l = LATENESS.lock().unwrap();
+    l.summary().map(|(a, b, c)| (l.pumps, l.requests, a, b, c))
 }
 
 /// Keeps the pump turning even when Chromium forgets to ask (it sometimes relies on a timer).
@@ -268,10 +345,27 @@ pub fn heartbeat() {
     extern "C" fn beat(_: *mut c_void) {
         pump();
         #[cfg(target_os = "macos")]
-        mac::on_main_after(1000 / 30, beat);
+        mac::on_main_after(pump::MAX_DELAY_MS, beat);
     }
     #[cfg(target_os = "macos")]
-    mac::on_main_after(1000 / 30, beat);
+    mac::on_main_after(pump::MAX_DELAY_MS, beat);
+}
+
+/// One line on how smoothly Chromium's work ran this session (`LOINTAIN_PERF=1` prints it at
+/// quit; the perf audit reads it).
+pub fn perf_line() -> String {
+    #[cfg(target_os = "macos")]
+    let (moves, stalls) = (mac::MOVES_DROPPED.load(Ordering::Relaxed), mac::stalls::line());
+    #[cfg(not(target_os = "macos"))]
+    let (moves, stalls) = (0, String::new());
+    match pump_lateness() {
+        Some((pumps, asks, p50, p99, max)) => format!(
+            "perf: pump={} pumps={pumps} asks={asks} late_us_p50={p50} late_us_p99={p99} late_us_max={max} {} moves_dropped={moves} {stalls}",
+            if LEGACY.load(Ordering::Relaxed) { "legacy" } else { "new" },
+            LATENESS.lock().unwrap().work_line()
+        ),
+        None => format!("perf: no pumps moves_dropped={moves} {stalls}"),
+    }
 }
 
 pub fn shutdown() {
@@ -311,6 +405,12 @@ wrap_app! {
             cl.append_switch(Some(&CefString::from("disable-session-crashed-bubble")));
             cl.append_switch(Some(&CefString::from("no-default-browser-check")));
             cl.append_switch(Some(&CefString::from("no-first-run")));
+            if opts.bench {
+                // The bench's window sits behind the person's windows: keep it drawing at full rate.
+                cl.append_switch(Some(&CefString::from("disable-backgrounding-occluded-windows")));
+                cl.append_switch(Some(&CefString::from("disable-renderer-backgrounding")));
+                cl.append_switch(Some(&CefString::from("disable-background-timer-throttling")));
+            }
             // Live checks only: scripts can't click, and Chromium blocks a popup without a click.
             if std::env::var("LOINTAIN_TEST_POPUPS").is_ok_and(|v| v == "1") {
                 cl.append_switch(Some(&CefString::from("disable-popup-blocking")));
@@ -480,6 +580,20 @@ pub fn flush_pending() -> bool {
     made
 }
 
+/// The page window on screen (the shown tab), if any.
+#[cfg(target_os = "macos")]
+pub(crate) fn page_on_screen() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    // `try_borrow`: AppKit can call back in (a cursor set, a crossing) while a tab is being made.
+    TABS.with(|t| t.try_borrow().ok()?.values().find(|w| w.visible).and_then(|w| w.ns.clone()))
+}
+
+/// The pointer went onto (`true`) or off the page. Times both, for the perf log.
+pub(crate) fn pointer_over_page(over: bool) {
+    if debug() {
+        eprintln!("[pointer] over page: {over}");
+    }
+}
+
 pub fn has_tab(key: TabKey) -> bool {
     TABS.with(|t| t.borrow().contains_key(&key))
 }
@@ -559,8 +673,24 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
                     }
                     tab.visible = want;
                 }
+                // The keys it asked for before it was on screen.
+                if want && tab.visible && FOCUS_ON_SHOW.with(|f| f.get()) == Some(*k) {
+                    FOCUS_ON_SHOW.with(|f| f.set(None));
+                    mac::focus(&ns);
+                    if let Some(b) = tab.view.browser()
+                        && let Some(h) = b.host()
+                    {
+                        h.set_focus(1);
+                    }
+                    if debug() {
+                        eprintln!("[focus] tab {k} took the keys it asked for once shown");
+                    }
+                }
             }
         });
+        if key.is_none() || !TABS.with(|t| t.borrow().values().any(|w| w.visible)) {
+            mac::page_left_screen(&p);
+        }
         place_popover();
     }
 }
@@ -931,19 +1061,25 @@ pub fn stop(key: TabKey) {
     with_browser(key, |b| b.stop_load());
 }
 
-/// Gives keyboard focus to the page.
+thread_local! {
+    /// A page asked for the keys while its window was not on screen yet (a new tab: it shows on
+    /// the next frame). macOS cannot make a hidden window key, so [`show`] gives it the keys then.
+    static FOCUS_ON_SHOW: std::cell::Cell<Option<TabKey>> = const { std::cell::Cell::new(None) };
+}
+
+/// Gives keyboard focus to the page, now or as soon as its window is on screen.
 pub fn focus_page(key: TabKey) {
     // Hidden (the trace check): Chromium's focus only, no window made key.
     #[cfg(target_os = "macos")]
-    if !HIDDEN.load(Ordering::SeqCst)
-    {
-        TABS.with(|t| {
-        if let Some(tab) = t.borrow().get(&key)
-            && let Some(ns) = &tab.ns
-        {
-                mac::focus(ns);
-            }
+    if !HIDDEN.load(Ordering::SeqCst) {
+        let shown = TABS.with(|t| {
+            let t = t.borrow();
+            let tab = t.get(&key)?;
+            let ns = tab.ns.as_ref()?;
+            tab.visible.then(|| mac::focus(ns))
         });
+        let legacy = std::env::var("LOINTAIN_FOCUS").is_ok_and(|v| v == "legacy");
+        FOCUS_ON_SHOW.with(|f| f.set(if shown.is_some() || legacy { None } else { Some(key) }));
     }
     with_browser(key, |b| {
         if let Some(h) = b.host() {
@@ -954,6 +1090,7 @@ pub fn focus_page(key: TabKey) {
 
 /// Gives keyboard focus back to the Rune window.
 pub fn focus_ui() {
+    FOCUS_ON_SHOW.with(|f| f.set(None));
     #[cfg(target_os = "macos")]
     if let (false, Some(p)) = (HIDDEN.load(Ordering::SeqCst), parent()) {
         mac::focus(&p);
@@ -1180,6 +1317,14 @@ wrap_display_handler! {
                 emit(Event::Url(self.key, url.map(|u| u.to_string()).unwrap_or_default()));
             }
         }
+        fn on_cursor_change(&self, _browser: Option<&mut Browser>, cursor: *mut u8, _type: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
+            #[cfg(target_os = "macos")]
+            if self.key != POPOVER && self.key != POPUP && self.key != STRAY {
+                mac::page_cursor(cursor.cast());
+            }
+            // Chromium still sets it itself whenever the page's window is key.
+            0
+        }
         fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
             let title = title.map(|t| t.to_string()).unwrap_or_default();
             if self.key == POPOVER {
@@ -1203,6 +1348,9 @@ wrap_display_handler! {
                     }
                 }
                 return;
+            }
+            if title.starts_with("BENCH:") && std::env::var_os("LOINTAIN_PERF").is_some() {
+                eprintln!("perf: page {}", &title[6..]);
             }
             emit(Event::Title(self.key, title));
         }
@@ -1601,7 +1749,7 @@ pub fn record_trace(commands: &[seam::Command], data_dir: PathBuf, quiet: std::t
 #[cfg(target_os = "macos")]
 fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn FnMut()) -> R) -> Result<(R, bool), String> {
     mac::stay_in_background();
-    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![] })?;
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: false })?;
     let mut intruded = false;
     let r = {
         let mut turn = || {
@@ -1618,6 +1766,135 @@ fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn F
     });
     shutdown();
     Ok((r, intruded))
+}
+
+/// What one perf bench run measured.
+#[derive(Clone, Debug, Default)]
+pub struct BenchRun {
+    /// The page's own report: rAF gaps (p50/p95/p99/max ms), janky frames, wheels, moves.
+    pub page: String,
+    /// [`perf_line`] at the end: how late Chromium's work ran.
+    pub pump: String,
+    /// It became the active app or took the key window (it must not).
+    pub intruded: bool,
+}
+
+/// The perf bench: loads `url` in a real, drawing page window placed behind every other window
+/// (the app never activates, so it takes no focus), then for `secs` scrolls it with wheel
+/// events and moves the pointer over it at 120 Hz, as a trackpad does, through Chromium's
+/// browser-side input path, while `ui_load_ms` of work per 16 ms frame stands in for the
+/// browser UI drawing on the same thread. The page measures its own animation frames.
+/// Call after [`boot`], instead of starting the app.
+#[cfg(target_os = "macos")]
+pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result<BenchRun, String> {
+    use std::time::{Duration, Instant};
+    mac::bench_policy();
+    mac::stalls::start();
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: true })?;
+    heartbeat();
+    let turn = |d: f64| mac::run_loop_for(d);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !ready() {
+        turn(0.01);
+        if Instant::now() > deadline {
+            return Err("Chromium did not start within 20 s".into());
+        }
+    }
+    const KEY: TabKey = 1;
+    create_tab(KEY, url);
+    let (w, h) = (1100.0, 760.0);
+    let Some(ns) = TABS.with(|t| t.borrow().get(&KEY).and_then(|w| w.ns.clone())) else {
+        return Err("no page window".into());
+    };
+    if let Some(r) = mac::screen_areas().first() {
+        let rect = Rect { x: r[0] as i32 + 40, y: r[1] as i32 + 40, width: w as i32, height: h as i32 };
+        TABS.with(|t| t.borrow().get(&KEY).map(|tab| tab.window.set_bounds(Some(&rect))));
+    }
+    mac::order_back(&ns);
+    with_browser(KEY, |b| {
+        if let Some(h) = b.host() {
+            h.was_hidden(0);
+        }
+    });
+    // Wait for the load, then let it settle.
+    let mut loaded = false;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !loaded && Instant::now() < deadline {
+        turn(0.01);
+        loaded = take_events().iter().any(|e| matches!(e, Event::Loading { loading: false, .. }));
+    }
+    if !loaded {
+        return Err(format!("{url} did not load within 15 s"));
+    }
+    let settle = Instant::now() + Duration::from_millis(800);
+    while Instant::now() < settle {
+        turn(0.01);
+    }
+    let js = |code: &str| {
+        with_browser(KEY, |b| {
+            if let Some(f) = b.main_frame() {
+                f.execute_java_script(Some(&CefString::from(code)), Some(&CefString::from("")), 0);
+            }
+        })
+    };
+    // Measure from here: reset the pump's lateness so page load does not count.
+    *LATENESS.lock().unwrap() = pump::Lateness::new();
+    mac::MOVES_DROPPED.store(0, Ordering::Relaxed);
+    mac::stalls::reset();
+    js("window.__benchStart()");
+    let start = Instant::now();
+    let mut next_input = start;
+    let mut next_frame = start;
+    let mut n = 0u64;
+    let mut intruded = false;
+    while start.elapsed().as_secs_f64() < secs {
+        let now = Instant::now();
+        if now >= next_input {
+            // A trackpad flick through a feed: 1.5 s down, then 1.5 s up, 120 events a second,
+            // each a gesture phase (began, changed..., ended), the pointer drifting with it.
+            let step = n % 180;
+            let down = (n / 180) % 2 == 0;
+            let phase = match step {
+                0 => 1,
+                179 => 4,
+                _ => 2,
+            };
+            let at = (300.0 + ((n * 7) % 500) as f64, 200.0 + ((n * 3) % 300) as f64);
+            mac::post_move(&ns, at);
+            mac::post_scroll(&ns, at, if down { -12 } else { 12 }, phase);
+            n += 1;
+            next_input += Duration::from_micros(8_333);
+        }
+        if ui_load_ms > 0.0 && now >= next_frame {
+            // The browser UI's frame: busy on the main thread, as a draw is.
+            let until = Instant::now() + Duration::from_secs_f64(ui_load_ms / 1000.0);
+            while Instant::now() < until {
+                std::hint::spin_loop();
+            }
+            next_frame += Duration::from_micros(16_667);
+        }
+        intruded |= app_active() || ns.isKeyWindow();
+        turn(0.001);
+    }
+    let pump = perf_line();
+    js("window.__benchStop()");
+    let mut page = String::new();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while page.is_empty() && Instant::now() < deadline {
+        turn(0.01);
+        for e in take_events() {
+            if let Event::Title(_, t) = e
+                && let Some(r) = t.strip_prefix("BENCH:")
+            {
+                page = r.to_string();
+            }
+        }
+    }
+    shutdown();
+    if page.is_empty() {
+        return Err("the page sent no report".into());
+    }
+    Ok(BenchRun { page, pump, intruded })
 }
 
 /// Brings Lointain to the front (test runs only).
@@ -1734,6 +2011,69 @@ extern "C" fn send_pending_key(_: *mut c_void) {
             mac::post_key(&ns, code, ch, mods);
         }
     });
+}
+
+thread_local! {
+    /// The live scroll drive: (tab, events left, events sent).
+    static DRIVE: std::cell::Cell<Option<(TabKey, u32, u32)>> = const { std::cell::Cell::new(None) };
+    /// When the drive's next event is due: ticks keep to a 120 Hz grid instead of drifting.
+    static DRIVE_DUE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Scrolls `key`'s page for `secs` as a trackpad flick through a feed does (120 events a
+/// second, 1.5 s down then up, with gesture phases), from a main-queue timer, so the browser UI
+/// runs as it does for a person. The page's `__benchStart`/`__benchStop` (tests/pages/bench.html)
+/// run around it; with `LOINTAIN_PERF=1` the page's report and [`perf_line`] are printed at the
+/// end. Live perf checks only (`LOINTAIN_POKE=…:scroll=6`).
+pub fn drive_scroll(key: TabKey, secs: f64) {
+    #[cfg(target_os = "macos")]
+    mac::stalls::reset();
+    *LATENESS.lock().unwrap() = pump::Lateness::new();
+    #[cfg(target_os = "macos")]
+    mac::MOVES_DROPPED.store(0, Ordering::Relaxed);
+    eval(key, "window.__benchStart && window.__benchStart()");
+    DRIVE.with(|d| d.set(Some((key, (secs * 120.0) as u32, 0))));
+    DRIVE_DUE.with(|d| d.set(None));
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(8, drive_tick);
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn drive_tick(_: *mut c_void) {
+    let Some((key, left, n)) = DRIVE.with(|d| d.get()) else { return };
+    if left == 0 {
+        DRIVE.with(|d| d.set(None));
+        eprintln!("{}", perf_line());
+        eval(key, "window.__benchStop && window.__benchStop()");
+        return;
+    }
+    let step = n % 180;
+    let phase = match step {
+        0 => 1,
+        179 => 4,
+        _ => 2,
+    };
+    let down = (n / 180) % 2 == 0;
+    TABS.with(|t| {
+        if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
+            let f = ns.frame();
+            let at = (f.size.width * 0.3 + ((n * 7) % 300) as f64, f.size.height * 0.3 + ((n * 3) % 200) as f64);
+            if std::env::var_os("LOINTAIN_PERF_PARENT_MOVES").is_some() {
+                mac::post_parent_move(&ns, at);
+            } else if std::env::var_os("LOINTAIN_PERF_REAL_POINTER").is_some() {
+                mac::post_real_move(&ns, at);
+            } else {
+                mac::post_move(&ns, at);
+            }
+            mac::post_scroll(&ns, at, if down { -12 } else { 12 }, phase);
+        }
+    });
+    DRIVE.with(|d| d.set(Some((key, left - 1, n + 1))));
+    let now = std::time::Instant::now();
+    let due = DRIVE_DUE.with(|d| d.get()).unwrap_or(now) + std::time::Duration::from_micros(8_333);
+    DRIVE_DUE.with(|d| d.set(Some(due)));
+    // Whole milliseconds: libdispatch's own rounding is spread over the grid by the due time.
+    mac::on_main_after(due.saturating_duration_since(now).as_millis() as i64, drive_tick);
 }
 
 /// Clicks the middle of `key`'s page window through AppKit (test runs): what clicking the page

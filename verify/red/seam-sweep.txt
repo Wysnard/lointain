@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay
 # defect: crates/app/src/bar.rs:165 edit: crates/app/src/bar.rs:165 s.choose(Some(it.clone()), false, tx) does nothing
 # exit: 101
-# digest: 40fe09cd25854ed1
+# digest: aac11505074cac08
 FAIL  seam-sweep. a planted defect made the check fail at crates/app/src/bar.rs:165: edit: crates/app/src/bar.rs:165 s.choose(Some(it.clone()), false, tx) does nothing (exit 101)
 warning: unused variable: `s`
    --> crates/app/src/bar.rs:165:28
@@ -14,14 +14,14 @@ warning: unused variable: `s`
 
 
 running 82 tests
-............................................................. 61/82
+.......................................................... 58/82
 the_bar_opens_and_closes_every_way --- FAILED
-....................
+.......................
 failures:
 
 ---- the_bar_opens_and_closes_every_way stdout ----
 
-thread 'the_bar_opens_and_closes_every_way' (20883943) panicked at crates/app/tests/engine_replay.rs:60:5:
+thread 'the_bar_opens_and_closes_every_way' (22334281) panicked at crates/app/tests/engine_replay.rs:60:5:
 bar-click: the trace was not played to its end; next expected: Some(FocusUi)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -29,6 +29,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     the_bar_opens_and_closes_every_way
 
-test result: FAILED. 81 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+test result: FAILED. 81 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

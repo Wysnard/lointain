@@ -106,6 +106,17 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 engine::click_page(t.0);
             }
         }
+        // Scrolls the page like a trackpad for SECS (the live perf check, scripts/perf-live.sh).
+        "scroll" => {
+            if let Some(t) = s.b.current().active {
+                engine::drive_scroll(t.0, arg.parse().unwrap_or(6.0));
+            }
+        }
+        // Prints whether the active tab's page has the keys (its window is key).
+        "focus?" => {
+            let t = s.b.current().active.map(|t| t.0);
+            eprintln!("[poke] focus tab={t:?} page_is_key={}", t.is_some_and(engine::page_is_key));
+        }
         "scheme" => s.engine.send(lointain_engine::Command::SetColorScheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None })),
         "quit" => s.run(lointain_core::commands::Action::Quit, tx),
         // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.
