@@ -410,3 +410,9 @@ ts	id	event	commit	hash	note	result
 2026-12-09T03:48:18Z	seam-app-side	run	641bc66	00459f1118409bc1	exit 0, 0.3 s	holds
 2026-12-09T03:48:18Z	seam-host	run	641bc66	c9608cc7322b4d47	exit 0, 0.3 s	holds
 2026-12-09T03:48:18Z	seam-events	run	641bc66	0770fec450ae22bf	exit 0, 0.3 s	holds
+2026-12-09T03:52:03Z	seam-events-sweep	mutate	d2a28ac	47e672766929c0f3	killed 32, survived 0, invalid 0. 32 planted. Report in verify/mutation/seam-events-sweep.txt	killed 32 of 32
+2026-12-09T03:54:17Z	seam-sweep	mutate	d2a28ac	06eba0339f7cd337	killed 128, survived 0, invalid 0. 128 planted. Report in verify/mutation/seam-sweep.txt	killed 128 of 128
+2026-12-09T03:55:02Z	seam-sweep	run	d2a28ac	06eba0339f7cd337	exit 0, 0.7 s	holds
+2026-12-09T03:55:03Z	seam-sweep	sync	d2a28ac	06eba0339f7cd337	regenerated edit lists (verify/sweep.py, --events); mutate: seam-sweep 128/128, seam-events-sweep 32/32	holds
+2026-12-09T03:55:03Z	seam-events-sweep	run	d2a28ac	47e672766929c0f3	exit 0, 0.5 s	holds
+2026-12-09T03:55:03Z	seam-events-sweep	sync	d2a28ac	47e672766929c0f3	regenerated edit lists (verify/sweep.py, --events); mutate: seam-sweep 128/128, seam-events-sweep 32/32	holds

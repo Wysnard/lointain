@@ -68,30 +68,49 @@ def med(k):
     return statistics.median(float(r[k]) for r in rows)
 m = {k: med(k) for k in ['frames', 'p50', 'p95', 'p99', 'max', 'janky_pct', 'uneven_pct', 'scrolled', 'wheels', 'late_us_p50', 'late_us_p99', 'late_us_max', 'main_late8', 'main_late16', 'main_max_ms']}
 mode = 'legacy' if legacy else 'new'
-print(f"perf audit ({mode} pump, {len(rows)} runs of {secs}s, {load} ms UI load per frame), medians:")
-print(f"  frames {m['frames']:.0f}, frame gap p50 {m['p50']:.1f} ms, p95 {m['p95']:.1f}, p99 {m['p99']:.1f}, max {m['max']:.1f}")
-print(f"  janky frames {m['janky_pct']:.1f}% (gap > 1.5x the median), uneven scroll frames {m['uneven_pct']:.1f}%")
-print(f"  main thread late by 8 ms+ {m['main_late8']:.0f} times, 16 ms+ {m['main_late16']:.0f} times, worst {m['main_max_ms']:.1f} ms")
-print(f"  Chromium work late by p50 {m['late_us_p50']/1000:.2f} ms, p99 {m['late_us_p99']/1000:.2f} ms, max {m['late_us_max']/1000:.1f} ms")
-print(f"  page scrolled {m['scrolled']:.0f} px from {m['wheels']:.0f} wheel events")
 budget = {}
 for line in open('verify/perf-budget.tsv'):
     if line.startswith('#') or not line.strip():
         continue
     k, limit, *_ = line.rstrip('\n').split('\t')
     budget[k] = float(limit)
-fails = []
+# Each budget line: (what, value, limit, over?)
+checks = []
 for k, limit in budget.items():
     if k == 'scrolled_min':
-        if m['scrolled'] < limit: fails.append(f"scrolled {m['scrolled']:.0f} px < {limit:.0f} (wheel events not reaching the page)")
+        checks.append(('page scrolled (px, at least)', m['scrolled'], limit, m['scrolled'] < limit))
     elif k == 'frames_min':
-        if m['frames'] < limit: fails.append(f"frames {m['frames']:.0f} < {limit:.0f}")
-    elif k in m and m[k] > limit:
-        fails.append(f"{k} {m[k]:.2f} > budget {limit:g}")
+        checks.append(('animation frames (at least)', m['frames'], limit, m['frames'] < limit))
+    elif k in m:
+        names = {'uneven_pct': 'uneven scroll frames (%)', 'janky_pct': 'janky animation frames (%)', 'p99': 'frame gap p99 (ms)',
+                 'late_us_p99': "Chromium's work late, p99 (us)", 'main_late16': 'main thread a frame late (times)'}
+        checks.append((names.get(k, k), m[k], limit, m[k] > limit))
+fails = [c for c in checks if c[3]]
+# The last ledger row measured the same way, to compare against.
+prev = None
+path = 'verify/perf-ledger.tsv'
+if os.path.exists(path):
+    rows_l = [l.rstrip('\n').split('\t') for l in open(path) if l.strip() and not l.startswith('#')]
+    same = [r for r in rows_l if len(r) >= 17 and r[2] == mode and r[3] == load]
+    prev = same[-1] if same else None
+verdict = 'FAIL: over the perf budget' if fails else 'ok: within the perf budget'
+print(f"{verdict}  ({mode} pump, median of {len(rows)} runs of {secs} s, {load} ms of UI work a frame)")
+print(f"  {'measure':<36}{'now':>10}{'budget':>10}{'last':>10}")
+prev_of = {'uneven scroll frames (%)': 10, 'janky animation frames (%)': 9, 'frame gap p99 (ms)': 7, 'main thread a frame late (times)': 11,
+           "Chromium's work late, p99 (us)": 13, 'page scrolled (px, at least)': 15, 'animation frames (at least)': 4}
+for what, v, limit, over in checks:
+    last = ''
+    if prev and what in prev_of:
+        x = float(prev[prev_of[what]])
+        last = f"{x * 1000:.0f}" if what.startswith("Chromium") else f"{x:g}"
+    mark = '  <- over' if over else ''
+    print(f"  {what:<36}{v:>10g}{limit:>10g}{last:>10}{mark}")
+if prev:
+    print(f"  (last: {prev[0]} at {prev[1]})")
+print(f"  also: frame gap p50 {m['p50']:.1f} ms, worst main-thread delay {m['main_max_ms']:.1f} ms, {m['wheels']:.0f} wheel events reached the page")
 if ledger:
     sha = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(['git', 'status', '--porcelain', 'crates'], capture_output=True, text=True).stdout.strip()
-    path = 'verify/perf-ledger.tsv'
     new = not os.path.exists(path)
     with open(path, 'a') as f:
         if new:
@@ -99,9 +118,9 @@ if ledger:
         f.write('\t'.join(map(str, [datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), sha + ('+' if dirty else ''), mode, load,
             f"{m['frames']:.0f}", m['p50'], m['p95'], m['p99'], m['max'], m['janky_pct'], m['uneven_pct'], f"{m['main_late16']:.0f}", f"{m['late_us_p50']/1000:.2f}",
             f"{m['late_us_p99']/1000:.2f}", f"{m['late_us_max']/1000:.1f}", f"{m['scrolled']:.0f}", 'fail' if fails else 'ok'])) + '\n')
+    sys.stdout.flush()
+    subprocess.run([sys.executable, '-I', 'scripts/perf-report.py'])
 if fails:
-    print("FAIL over the perf budget (verify/perf-budget.tsv):")
-    for x in fails: print("  " + x)
+    print("What moves these numbers: main-thread time (the UI's poll and redraws, Chromium's pump). See AGENTS.md, Performance.")
     sys.exit(1)
-print("ok: within the perf budget")
 PY

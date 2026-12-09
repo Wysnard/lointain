@@ -2,9 +2,8 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay
 # defect: crates/app/src/state.rs:715 edit: crates/app/src/state.rs:715 E::Ready ignored
 # exit: 101
-# digest: 52df50ec4d1be43c
+# digest: 34c24cfc85fd9499
 FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:715: edit: crates/app/src/state.rs:715 E::Ready ignored (exit 101)
-    Mismatch {
         expected: Some(
             SetColorScheme(
                 Some(
@@ -12,31 +11,9 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
                 ),
             ),
         ),
-        got: ClosePopover,
-    },
-    Mismatch {
-        expected: Some(
-            SetColorScheme(
-                Some(
-                    false,
-                ),
-            ),
-        ),
-        got: FocusPage(
-            4,
-        ),
-    },
-    Mismatch {
-        expected: Some(
-            SetColorScheme(
-                Some(
-                    false,
-                ),
-            ),
-        ),
-        got: Navigate {
-            tab: 4,
-            url: "http://127.0.0.1:47183/home.html",
+        got: Zoom {
+            tab: 3,
+            dir: 1,
         },
     },
     Mismatch {
@@ -47,9 +24,32 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
                 ),
             ),
         ),
-        got: FocusPage(
-            4,
+        got: ClosePopover,
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
         ),
+        got: FocusPage(
+            3,
+        ),
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: Zoom {
+            tab: 3,
+            dir: -1,
+        },
     },
     Mismatch {
         expected: Some(
@@ -70,7 +70,7 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
             ),
         ),
         got: FocusPage(
-            4,
+            3,
         ),
     },
     Mismatch {
@@ -81,9 +81,10 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
                 ),
             ),
         ),
-        got: FocusPage(
-            5,
-        ),
+        got: Zoom {
+            tab: 3,
+            dir: 0,
+        },
     },
 ]
 sent: [
@@ -96,27 +97,26 @@ sent: [
     FocusPage(
         3,
     ),
-    FocusPage(
-        4,
-    ),
-    ClosePopover,
-    FocusPage(
-        4,
-    ),
-    Navigate {
-        tab: 4,
-        url: "http://127.0.0.1:47183/home.html",
+    Zoom {
+        tab: 3,
+        dir: 1,
     },
-    FocusPage(
-        4,
-    ),
     ClosePopover,
     FocusPage(
-        4,
+        3,
     ),
+    Zoom {
+        tab: 3,
+        dir: -1,
+    },
+    ClosePopover,
     FocusPage(
-        5,
+        3,
     ),
+    Zoom {
+        tab: 3,
+        dir: 0,
+    },
 ]
 
 
@@ -201,6 +201,6 @@ failures:
     two_tabs_against_chromium
     zoom_from_the_bar
 
-test result: FAILED. 3 passed; 79 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+test result: FAILED. 3 passed; 79 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`
