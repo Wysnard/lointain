@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# The perf audit: scrolls a heavy, YouTube-shaped page (crates/app/tests/pages/bench.html: a
-# playing canvas "video" over a grid of 400 thumbnails) in real Chromium with 120 Hz wheel and
-# pointer events, while a stand-in for the browser UI's drawing keeps the main thread busy, and
-# reads how smooth the page's own animation frames and a real 60 fps video (bench.webm) were and how late Chromium's work ran.
+# The perf audit: scrolls a heavy, YouTube-shaped page (crates/app/tests/pages/bench.html: a real
+# 60 fps video, bench.webm, pinned like a mini-player, a canvas animation and a grid of 400
+# thumbnails) in real Chromium with 120 Hz trackpad-like wheel and pointer events, while a stand-in
+# for the browser UI's drawing keeps the main thread busy, and reads how smooth the page's frames,
+# its scrolling and the video were, and how late Chromium's work ran.
 #
 # The page window sits behind every other window and the app never activates: no focus taken,
-# so agents may run it (it does draw, so it needs a logged-in, awake Mac).
+# so agents may run it. It refuses a locked screen (nothing reaches a display) and a stale build.
 #
 # Fails (exit 1) when the run is worse than verify/perf-budget.tsv allows: that is the gate.
 # Every run appends a row to verify/perf-ledger.tsv, so the trend stays in git.
@@ -30,8 +31,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -x "$bin" ] || { echo "build first: scripts/bundle.sh --release" >&2; exit 2; }
-if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
-  echo "not measured: crates/ has changes newer than the bundle, so this would measure old code. Run scripts/bundle.sh first." >&2
+if [ -n "$(find crates Cargo.toml Cargo.lock -newer "$bin" -type f -not -path '*/tests/*' -print -quit)" ]; then
+  echo "not measured: crates/ or Cargo.toml/lock has changes newer than the bundle, so this would measure old code. Run scripts/bundle.sh first." >&2
   exit 2
 fi
 if python3 -I scripts/screen-locked.py; then
@@ -93,6 +94,9 @@ for k, limit in budget.items():
                  'late_us_p99': "Chromium's work late, p99 (us)", 'main_late16': 'main thread a frame late (times)'}
         checks.append((names.get(k, k), m[k], limit, m[k] > limit))
 fails = [c for c in checks if c[3]]
+# Creeping slower: more than 4 points of uneven scroll frames over the last audit of the same
+# build is a fail even under the ceiling (run-to-run noise is about 3 points).
+creep = None
 # The last ledger row measured the same way, to compare against.
 prev = None
 path = os.environ.get('LOINTAIN_PERF_LEDGER', 'verify/perf-ledger.tsv')
@@ -100,6 +104,13 @@ if os.path.exists(path):
     rows_l = [l.rstrip('\n').split('\t') for l in open(path) if l.strip() and not l.startswith('#')]
     same = [r for r in rows_l if len(r) >= 17 and r[2] == mode and r[3] == load and (r[19] if len(r) > 19 else 'debug') == build]
     prev = same[-1] if same else None
+if prev and len(prev) > 10:
+    try:
+        if m['uneven_pct'] > float(prev[10]) + 4:
+            creep = f"uneven scroll frames {m['uneven_pct']:g}% vs {float(prev[10]):g}% at the last audit ({prev[1]}): more than 4 points worse"
+            fails.append(('creep', m['uneven_pct'], float(prev[10]) + 4, True))
+    except ValueError:
+        pass
 verdict = 'FAIL: over the perf budget' if fails else 'ok: within the perf budget'
 print(f"{verdict}  ({build} build, {mode} pump, median of {len(rows)} runs of {secs} s, {load} ms of UI work a frame)")
 print(f"  {'measure':<36}{'now':>10}{'budget':>10}{'last':>10}")
@@ -113,6 +124,8 @@ for what, v, limit, over in checks:
     mark = '  <- over' if over else ''
     print(f"  {what:<36}{v:>10g}{limit:>10g}{last:>10}{mark}")
 print(f"  (last: {prev[0]} at {prev[1]})" if prev else "  (last: no earlier audit measured the same way)")
+if creep:
+    print("  " + creep + "  <- over")
 print(f"  video: {m['video_frames']:.0f} frames presented (60 fps source)")
 print(f"  also: frame gap p50 {m['p50']:.1f} ms, worst main-thread delay {m['main_max_ms']:.1f} ms, {m['wheels']:.0f} wheel events reached the page")
 if ledger:

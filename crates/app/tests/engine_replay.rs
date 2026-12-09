@@ -679,8 +679,10 @@ fn going_to_another_space_makes_its_page() {
     let make_work = Command::CreateTab { tab: 3, url: format!("http://{NEXT}") };
     for how in ["dot", "bar", "key", "delete"] {
         let more: Vec<Command> = match how {
-            "dot" | "key" => vec![make_work.clone()],
-            "bar" => vec![Command::ClosePopover, Command::FocusPage(4), make_work.clone()],
+            // Going there gives its page the keys (FocusPage 3).
+            "dot" | "key" => vec![make_work.clone(), Command::FocusPage(3)],
+            "bar" => vec![Command::ClosePopover, Command::FocusPage(4), make_work.clone(), Command::FocusPage(3)],
+            // Deleting a space moves to the next without a switch: no focus handed over.
             _ => vec![Command::ClosePopover, Command::FocusPage(4), Command::CloseTab(4), make_work.clone()],
         };
         let (mut rt, replay) = app_with(with(started(4, HOME), &more), World::default(), work_tab);
@@ -1170,7 +1172,18 @@ fn three_tabs_next_previous_and_last() {
 fn reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen() {
     let next = format!("http://{NEXT}");
     // In Work: open a tab and close it; back in Personal, reopen it.
-    let more = [Command::CreateTab { tab: 4, url: next.clone() }, Command::FocusPage(4), Command::CloseTab(4), Command::CreateTab { tab: 5, url: next.clone() }, Command::FocusPage(5)];
+    // A space switch hands the keys over too: to the browser for an empty space (FocusUi), to
+    // its page otherwise (FocusPage 3 back in Personal).
+    let more = [
+        Command::FocusUi,
+        Command::CreateTab { tab: 4, url: next.clone() },
+        Command::FocusPage(4),
+        Command::CloseTab(4),
+        Command::FocusPage(3),
+        // Reopening moves to the tab's space itself, then the new tab takes the keys.
+        Command::CreateTab { tab: 5, url: next.clone() },
+        Command::FocusPage(5),
+    ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
     rt.update(move |s, _| {

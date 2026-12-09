@@ -2,7 +2,8 @@
 # Blocks a push that makes pages less smooth: when the pushed commits touch crates/, bundles the
 # app and runs the live perf audit (scripts/perf-audit.sh: real Chromium scrolling a heavy page
 # with trackpad-like events, its window behind every other window, no focus taken) and refuses
-# the push when it goes over verify/perf-budget.tsv. About a minute. Skip once with
+# the push when it goes over verify/perf-budget.tsv, or when it could not measure (a locked
+# screen, say). About a minute. Skip once with
 # `git push --no-verify` (say why in the PR). Installed by scripts/install-hooks.sh.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -31,6 +32,7 @@ if [ $code -eq 1 ]; then
   echo "pre-push: over the perf budget. Find what made pages slower, or push with --no-verify and say why." >&2
   exit 1
 elif [ $code -ne 0 ]; then
-  echo "pre-push: the perf audit could not run (exit $code, target/perf-audit.log); not blocking" >&2
+  echo "pre-push: the perf audit could not measure (exit $code: a locked screen, a busy port, a bench error; target/perf-audit.log). Nothing unmeasured goes out: fix it and push again, or push with --no-verify and say why." >&2
+  exit 1
 fi
 exit 0

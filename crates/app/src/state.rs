@@ -445,8 +445,13 @@ impl State {
 
     pub fn switch_space(&mut self, id: SpaceId) {
         if self.b.switch_space(id).is_ok() {
+            // The keys go with the space: to its page, or to the browser when it has none
+            // (they stayed with the last space's page, so typing went nowhere you could see).
             if let Some(t) = self.b.current().active {
                 self.ensure_engine_tab(t);
+                self.engine.send(Command::FocusPage(t.0));
+            } else {
+                self.engine.send(Command::FocusUi);
             }
             self.dirty = true;
         }

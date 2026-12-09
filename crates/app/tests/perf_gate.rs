@@ -89,15 +89,15 @@ fn an_idle_browser_does_no_work() {
     let before = redraws();
     for _ in 0..240 {
         if planted() {
-            rt.state.dirty = true;
+            // A feature that has the frame loop report a change every frame.
             rt.state.reload_files = true;
         }
         rt.frame(1.0 / 120.0);
     }
     let r = replay.borrow();
-    assert_eq!(r.sent.len(), sent, "idle frames sent commands to Chromium: {:?}", &r.sent[sent..]);
-    assert_eq!(r.host.len(), host, "idle frames moved windows or changed settings: {:?}", &r.host[host..]);
-    assert_eq!(redraws() - before, 0, "idle frames asked for redraws: the browser UI drew while nothing changed");
+    assert_eq!(redraws() - before, 0, "240 idle frames asked for {} redraws: the browser UI drew while nothing changed", redraws() - before);
+    assert_eq!(r.sent.len(), sent, "240 idle frames sent {} commands to Chromium, first {:?}", r.sent.len() - sent, r.sent.get(sent));
+    assert_eq!(r.host.len(), host, "240 idle frames made {} window or setting calls, first {:?}", r.host.len() - host, r.host.get(host));
 }
 
 #[test]
@@ -160,13 +160,19 @@ fn a_new_address_with_the_same_title_keeps_its_title_in_history() {
     assert_eq!(h.title, title, "the new address was saved without its title");
 }
 
-/// A full redraw of the browser UI (view and layout, headless: no GPU paint) stays far under a
-/// 120 Hz frame on average (about 0.1 ms today, budget 1 ms): a feature that makes every redraw slow fails here, not only one that
+/// A full redraw of the browser UI with 200 tabs in the sidebar (view and layout, headless: no
+/// GPU paint, which no gate here sees) stays far under a 120 Hz frame on average: a feature that makes every redraw slow fails here, not only one that
 /// redraws too often. Each frame gets a new title, so each frame redraws.
 #[test]
 fn a_redraw_of_the_browser_ui_is_cheap() {
     let (mut rt, replay) = page_open();
     let tab = rt.state.b.current().active.expect("a tab is open").0;
+    // A heavy sidebar: 200 tabs in this space, so a cost that grows with the tab count shows.
+    let space = rt.state.b.active_space;
+    for i in 0..200 {
+        let _ = rt.state.b.new_tab(space, &format!("http://127.0.0.1:47183/home.html?{i}"));
+    }
+    let _ = rt.state.b.select_tab(lointain_core::TabId(tab));
     for i in 0..20 {
         replay.borrow_mut().deliver(Event::Title(tab, format!("warm {i}")));
         rt.frame(1.0 / 120.0);
@@ -180,6 +186,98 @@ fn a_redraw_of_the_browser_ui_is_cheap() {
     }
     let mean_ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
     assert_eq!(redraws() - before, n as u64, "every frame was meant to redraw");
-    let budget = std::env::var("LOINTAIN_PERF_REDRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
-    assert!(mean_ms < budget, "a redraw of the browser UI takes {mean_ms:.2} ms on average (budget {budget} ms; about 0.1 ms today)");
+    let budget = std::env::var("LOINTAIN_PERF_REDRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
+    assert!(mean_ms < budget, "a redraw of the browser UI with 200 tabs takes {mean_ms:.2} ms on average (budget {budget} ms; about 1.2 ms today, 0.1 ms with one tab)");
+}
+
+// ---- switching: tabs, spaces, a new tab -------------------------------------------------------
+//
+// What each switch costs the main thread: the commands it sends to Chromium, the window and
+// setting calls (`Host`), the redraws, and the wall time of its frames. Chromium's answers are
+// not needed (the page windows exist once created), so these run against a replay that only
+// says Chromium is ready.
+
+fn ready_app() -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready)]);
+    for _ in 0..5 {
+        rt.frame(1.0 / 120.0);
+    }
+    (rt, replay)
+}
+
+fn chord(rt: &mut Runtime<State>, key: Key, mods: Mods) {
+    rt.key(KeyEvent { key, mods });
+    rt.frame(1.0 / 120.0);
+}
+
+fn open(rt: &mut Runtime<State>, address: &str) {
+    key(rt, Key::Command('t'), true);
+    for c in address.chars() {
+        key(rt, Key::Text(c.to_string()), false);
+    }
+    key(rt, Key::Enter, false);
+    for _ in 0..3 {
+        rt.frame(1.0 / 120.0);
+    }
+}
+
+/// (commands, host calls, redraws, wall ms) per switch, over `n` switches made by `switch`.
+fn cost(rt: &mut Runtime<State>, replay: &Rc<RefCell<Replay>>, n: usize, mut switch: impl FnMut(&mut Runtime<State>, usize)) -> (f64, f64, f64, f64, Vec<String>) {
+    let (sent0, host0) = {
+        let r = replay.borrow();
+        (r.sent.len(), r.host.len())
+    };
+    let red0 = redraws();
+    let start = std::time::Instant::now();
+    for i in 0..n {
+        switch(rt, i);
+        rt.frame(1.0 / 120.0);
+    }
+    let ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
+    let r = replay.borrow();
+    let sample: Vec<String> = r.sent[sent0..].iter().take(6).map(|c| format!("{c:?}")).chain(r.host[host0..].iter().take(6).map(|h| format!("{h:?}"))).collect();
+    let n = n as f64;
+    ((r.sent.len() - sent0) as f64 / n, (r.host.len() - host0) as f64 / n, (redraws() - red0) as f64 / n, ms, sample)
+}
+
+const CMD_ALT: Mods = Mods { cmd: true, alt: true, ctrl: false, shift: false, logo: false };
+
+#[test]
+fn switching_tabs_is_cheap() {
+    let (mut rt, replay) = ready_app();
+    open(&mut rt, "127.0.0.1:47183/home.html");
+    open(&mut rt, "127.0.0.1:47183/next.html");
+    let (cmds, hosts, redraws, ms, sample) = cost(&mut rt, &replay, 100, |rt, i| key(rt, Key::Command(if i % 2 == 0 { '1' } else { '2' }), true));
+    let _ = &sample;
+    eprintln!("tab switch: {cmds} commands, {hosts} host calls, {redraws} redraws, {ms:.3} ms; {sample:?}");
+    assert!(cmds <= 1.0, "a tab switch sends {cmds} commands to Chromium (budget 1: focus the page); {sample:?}");
+    assert!(hosts <= 2.0, "a tab switch makes {hosts} window calls (budget 2: find the window once, show the page); {sample:?}");
+    assert!(redraws <= 2.0, "a tab switch redraws the UI {redraws} times (budget 2)");
+    assert!(ms < 2.0, "a tab switch takes {ms:.2} ms of the main thread in the browser UI (budget 2 ms)");
+}
+
+#[test]
+fn switching_spaces_is_cheap() {
+    let (mut rt, replay) = ready_app();
+    open(&mut rt, "127.0.0.1:47183/home.html");
+    chord(&mut rt, Key::Right, CMD_ALT);
+    open(&mut rt, "127.0.0.1:47183/next.html");
+    let (cmds, hosts, redraws, ms, sample) = cost(&mut rt, &replay, 100, |rt, i| chord(rt, if i % 2 == 0 { Key::Left } else { Key::Right }, CMD_ALT));
+    eprintln!("space switch: {cmds} commands, {hosts} host calls, {redraws} redraws, {ms:.3} ms; {sample:?}");
+    assert_eq!(cmds, 1.0, "a space switch must send exactly one command, the page's focus (it sent {cmds}); {sample:?}");
+    assert!(replay.borrow().sent.iter().rev().take(10).all(|c| matches!(c, lointain_engine::Command::FocusPage(_))), "a space switch gives its page the keys");
+    assert!(hosts <= 2.0, "a space switch makes {hosts} window calls (budget 2); {sample:?}");
+    assert!(redraws <= 3.0, "a space switch redraws the UI {redraws} times (budget 3: the sidebar slides)");
+    assert!(ms < 2.0, "a space switch takes {ms:.2} ms of the main thread in the browser UI (budget 2 ms)");
+}
+
+#[test]
+fn opening_a_new_tab_is_cheap() {
+    let (mut rt, replay) = ready_app();
+    open(&mut rt, "127.0.0.1:47183/home.html");
+    let (cmds, hosts, redraws, ms, sample) = cost(&mut rt, &replay, 20, |rt, i| open(rt, &format!("127.0.0.1:47183/next.html?{i}")));
+    eprintln!("new tab: {cmds} commands, {hosts} host calls, {redraws} redraws, {ms:.3} ms; {sample:?}");
+    assert!(cmds <= 6.0, "opening a tab sends {cmds} commands to Chromium (budget 6); {sample:?}");
+    assert!(hosts <= 6.0, "opening a tab makes {hosts} window calls (budget 6); {sample:?}");
+    assert!(ms < 20.0, "opening a tab from the bar (⌘T, typing, Enter: ~30 frames) takes {ms:.2} ms of the main thread in the browser UI (budget 20 ms)");
 }

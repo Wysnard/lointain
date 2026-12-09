@@ -25,7 +25,9 @@ Other scripts:
 | `scripts/bundle.sh [--release]` | Builds and signs `dist/Lointain.app` (with your Apple Development certificate if you have one, else ad hoc) without launching it |
 | `scripts/live.sh [url]` | Launches the bundle, muted, against a scratch config in `target/live-home`. Your real config is never touched |
 | `scripts/check-live.sh` | Runs the real app through the main flow and checks each step from its log (see Checks) |
-| `scripts/install-hooks.sh` | Turns on the pre-commit hook: commits that touch `crates/` must pass the replay tests |
+| `scripts/install-hooks.sh` | Turns on the hooks: commits that touch `crates/` must pass the replay tests and the headless perf gate; pushes must pass the perf audit |
+| `scripts/perf-audit.sh` | Scrolls a YouTube-shaped page with a real video in hidden-behind-everything Chromium and checks smoothness against `verify/perf-budget.tsv` (no focus taken; refuses a locked screen); writes `target/perf-report.html` |
+| `scripts/perf-live.sh [secs]` | The same scroll through the real app, UI included (takes focus about 15 s) |
 | `scripts/check-traces.sh [trace ...]` | Plays recorded Chromium traces into real, hidden Chromium and checks its events still match (no window, no focus taken) |
 | `scripts/snapshots.sh [dir]` | Renders every UI scene headlessly to PNG (no Chromium) |
 | `scripts/shot.sh out.png` | Screenshots only Lointain's own windows, page included |

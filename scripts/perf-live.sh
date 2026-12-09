@@ -30,8 +30,9 @@ home=$(cd "$(mktemp -d)" && pwd -P)
 wait=${LOINTAIN_PERF_WAIT:-5}
 end=$(python3 -c "print(int($wait + $secs + 3))")
 LOINTAIN_PERF=1 LOINTAIN_FRESH=1 LOINTAIN_HOME="$home" LOINTAIN_EXTENSIONS="" \
-  LOINTAIN_POKE="$wait:scroll=$secs,$end:quit" scripts/live.sh "http://127.0.0.1:$port/bench.html$query" >/dev/null || exit 2
-for _ in $(seq 1 $((end + 15))); do pgrep -f "Lointain.app/Contents/MacOS/lointain$" >/dev/null || break; sleep 1; done
-pkill -f "Lointain.app/Contents/MacOS/lointain$" 2>/dev/null
+  LOINTAIN_POKE="$wait:scroll=$secs,$end:quit" scripts/live.sh "http://127.0.0.1:$port/bench.html$query" >target/perf-live.pid || exit 2
+pid=$(tail -1 target/perf-live.pid)
+for _ in $(seq 1 $((end + 15))); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+kill "$pid" 2>/dev/null
 case "$home" in /*/*) rm -rf -- "$home" ;; esac
 grep '^perf:' target/live.log
