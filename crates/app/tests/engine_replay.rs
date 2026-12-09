@@ -30,7 +30,11 @@ fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
 fn app_with(steps: Vec<Step>, world: World, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = world;
-    let mut s = State::with(std::env::temp_dir().join("lointain-engine-replay"), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    // Each test its own folder (named after it), emptied first: nothing carries over.
+    let name = std::thread::current().name().unwrap_or("replay").replace("::", "-");
+    let dir = std::env::temp_dir().join(format!("lointain-engine-replay-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut s = State::with(dir, Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
     s.set_keymap(Default::default());
     s.bar_inline = true; // the bar draws in the main window, as in headless snapshots
     tweak(&mut s);
@@ -1413,4 +1417,331 @@ fn an_opened_page_is_saved_for_next_time() {
     }
     let _ = std::fs::remove_dir_all(&dir);
     assert!(saved.contains("https://www.gnu.org"), "session.json names the open page: {saved}");
+}
+
+// ---- round 7: what the app does after an event, when no command follows --------------------
+
+/// A download's life as Chromium reports it: a nameless first event is ignored; a card follows
+/// progress and the total; a failed update with no name keeps the card's name; newest first;
+/// Clear finished keeps the running one; Try again only on a failed one.
+#[test]
+fn a_download_from_start_to_finish() {
+    use lointain_engine::{Download, DownloadState as D};
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}") });
+    deliver(&mut rt, &replay, ev(1, "", 0, 0, D::Going));
+    assert!(rt.state.downloads.is_empty(), "a nameless first event makes no card");
+    deliver(&mut rt, &replay, ev(1, "a.zip", 100, 1000, D::Going));
+    let first = lointain::downloads::status(&rt.state.downloads[0]);
+    // Chromium picks the final path once the name is settled: the card takes it.
+    replay.borrow_mut().deliver(Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new() }));
+    settle(&mut rt);
+    assert_eq!(rt.state.downloads[0].path, "/tmp/a (1).zip", "a new path replaces the old");
+    deliver(&mut rt, &replay, ev(1, "a.zip", 600, 2000, D::Going));
+    let item = &rt.state.downloads[0];
+    assert_eq!((item.received, item.total), (600, 2000), "progress and the total follow Chromium");
+    let now = lointain::downloads::status(item);
+    assert_ne!(first, now);
+    assert!(texts_in(&rt, "downloads").contains(&now), "the card shows {now:?}");
+    deliver(&mut rt, &replay, ev(2, "b.zip", 10, 10, D::Done));
+    let names: Vec<String> = texts_in(&rt, "downloads").into_iter().filter(|t| t.ends_with(".zip")).collect();
+    assert_eq!(names.first().map(String::as_str), Some("b.zip"), "newest first: {names:?}");
+    assert!(!texts_in(&rt, "downloads").iter().any(|t| t == "Try again"), "no Try again on running or finished ones");
+    deliver(&mut rt, &replay, ev(1, "", 600, 2000, D::Failed));
+    assert_eq!(rt.state.downloads.iter().find(|i| i.id == 1).map(|i| i.name.as_str()), Some("a.zip"), "a failed update with no name keeps the name");
+    assert_eq!(rt.state.downloads.iter().find(|i| i.id == 1).map(|i| i.path.as_str()), Some("/tmp/a.zip"), "and keeps the last path");
+    assert!(texts_in(&rt, "downloads").iter().any(|t| t == "Try again"));
+    deliver(&mut rt, &replay, ev(3, "c.zip", 1, 10, D::Going));
+    click_label(&mut rt, "Clear finished downloads");
+    let left: Vec<u32> = rt.state.downloads.iter().map(|i| i.id).collect();
+    assert_eq!(left, vec![3], "Clear finished keeps the running one");
+    played_to_the_end(&replay, "download-life");
+}
+
+/// `[downloads] sidebar = false`: no cards.
+#[test]
+fn downloads_can_stay_out_of_the_sidebar() {
+    use lointain_engine::{Download, DownloadState};
+    let (mut rt, replay) = after_open_page(&[], |s| s.config.downloads.sidebar = false);
+    deliver(&mut rt, &replay, Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new() }));
+    assert!(texts_in(&rt, "downloads").is_empty() && !texts(&rt).iter().any(|t| t == "a.zip"));
+    played_to_the_end(&replay, "downloads-off");
+}
+
+fn locked(rt: &Runtime<State>) -> bool {
+    rt.elements().iter().any(|e| e.label.as_deref() == Some("Secure connection") && !e.exiting)
+}
+fn not_secure(rt: &Runtime<State>) -> bool {
+    texts(rt).iter().any(|t| t == "Not secure")
+}
+
+/// The address pill through a load: nothing said before Chromium speaks or while it loads; the
+/// lock only for the page's own address once Chromium calls it secure; Not secure only for a
+/// finished http(s) page Chromium did not call secure; never for chrome:// pages.
+#[test]
+fn the_address_pill_through_a_load() {
+    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: format!("http://{NEXT}") }, Command::FocusPage(TAB), Command::FetchFavicon { tab: TAB, url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://history".into() }, Command::FocusPage(4)]));
+    open_from_bar(&mut rt, "www.gnu.org");
+    assert!(locked(&rt) && !not_secure(&rt), "a secure page: the lock");
+    // A typed address the page has not taken yet: no lock, nothing said, while it loads.
+    key(&mut rt, Key::Command('l'), true);
+    for c in NEXT.chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    assert!(!locked(&rt), "no lock for an address the page has not taken");
+    assert!(!not_secure(&rt), "nothing said while it loads");
+    // Chromium answers: an http page, finished, not secure.
+    deliver(&mut rt, &replay, Event::Url(TAB, format!("http://{NEXT}")));
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: false });
+    assert!(!locked(&rt) && not_secure(&rt), "a finished http page: Not secure");
+    // Chromium's own pages are never called not secure.
+    run_from_bar(&mut rt, "history");
+    deliver(&mut rt, &replay, Event::Loading { tab: 4, loading: false, back: false, forward: false, secure: false });
+    assert!(!not_secure(&rt), "chrome:// is not a web page");
+    played_to_the_end(&replay, "pill");
+}
+
+/// Nothing is said about a page before Chromium reports on it.
+#[test]
+fn nothing_is_said_before_chromium_reports() {
+    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false))), Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::CreateTab { tab: 3, url: "http://example.com".into() }), Step::Sent(Command::FocusPage(3))];
+    let (mut rt, replay) = app(steps);
+    open_from_bar(&mut rt, "http://example.com");
+    assert!(!not_secure(&rt) && !locked(&rt), "no event yet: neither lock nor warning");
+    played_to_the_end(&replay, "before-report");
+}
+
+/// With the sidebar hidden, the title bar shows the lock only for a secure page.
+#[test]
+fn the_hidden_sidebar_title_shows_the_lock_only_when_secure() {
+    for secure in [true, false] {
+        let mut steps = trace("open-page.jsonl");
+        for s in &mut steps {
+            if let Step::Got(Event::Loading { secure: x, .. }) = s {
+                *x = secure;
+            }
+        }
+        let (mut rt, replay) = app(steps);
+        open_from_bar(&mut rt, "www.gnu.org");
+        key(&mut rt, Key::Command('s'), true);
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert_eq!(locked(&rt), secure, "secure={secure}");
+        played_to_the_end(&replay, "hidden-title");
+    }
+}
+
+/// The bar's list: Down and Up move one row, typing starts again at the top, and Enter opens
+/// the row picked (its address is what Chromium is asked for).
+#[test]
+fn arrow_keys_in_the_bar_pick_the_row() {
+    let history = |s: &mut State| {
+        s.history = (1..=4).map(|i| lointain_core::commands::HistoryEntry { url: format!("http://127.0.0.1:47183/zz{i}.html"), title: format!("Zebra page {i}"), visits: 10 - i, last: i as u64 }).collect();
+    };
+    // Which address is the third row: the same flow, run once to read it.
+    let third = {
+        let (mut rt, _) = after_open_page(&[], history);
+        key(&mut rt, Key::Command('t'), true);
+        for c in "zebra".chars() {
+            key(&mut rt, Key::Text(c.to_string()), false);
+        }
+        match &rt.state.results()[2].target {
+            lointain_core::commands::Target::Open(u) => u.clone(),
+            other => panic!("row 3 is {other:?}"),
+        }
+    };
+    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: third.clone() }, Command::FocusPage(4)];
+    let (mut rt, replay) = after_open_page(&more, history);
+    key(&mut rt, Key::Command('t'), true);
+    for c in "zebra".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Down, false);
+    assert_eq!(rt.state.bar.sel, 1, "Down moves one row");
+    key(&mut rt, Key::Down, false);
+    key(&mut rt, Key::Up, false);
+    assert_eq!(rt.state.bar.sel, 1, "Up moves back one");
+    key(&mut rt, Key::Text(" ".into()), false);
+    assert_eq!(rt.state.bar.sel, 0, "typing starts again at the top");
+    key(&mut rt, Key::Backspace, false);
+    key(&mut rt, Key::Down, false);
+    key(&mut rt, Key::Down, false);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.url.clone()), Some(third), "Enter opened the third row");
+    played_to_the_end(&replay, "bar-arrows");
+}
+
+/// Chromium closing a page in a background tab closes that tab, not the one in front.
+#[test]
+fn a_background_page_closing_itself_closes_its_own_tab() {
+    let (mut rt, replay) = app_with(with(started(4, NEXT), &[Command::CloseTab(3)]), World::default(), session(&[HOME, NEXT]));
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Closed(3));
+    assert!(rt.state.b.tab(TabId(3)).is_none() && rt.state.b.tab(TabId(4)).is_some(), "the background tab closed, the front one stayed");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    played_to_the_end(&replay, "bg-closed");
+}
+
+/// ⇧⌘T brings back the last closed tab first, then the one before.
+#[test]
+fn reopen_brings_back_the_last_closed_first() {
+    let (a, b) = (format!("http://{HOME}"), format!("http://{NEXT}"));
+    let steps = with(started(4, NEXT), &[
+        Command::CloseTab(4), Command::CreateTab { tab: 3, url: a.clone() },
+        Command::CloseTab(3),
+        Command::CreateTab { tab: 5, url: a.clone() }, Command::FocusPage(5),
+        Command::CreateTab { tab: 6, url: b.clone() }, Command::FocusPage(6),
+    ]);
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
+    settle(&mut rt);
+    shortcut(&mut rt, &replay, "tab.close"); // NEXT
+    shortcut(&mut rt, &replay, "tab.close"); // HOME
+    shortcut(&mut rt, &replay, "tab.reopen");
+    assert_eq!(rt.state.b.tab(TabId(5)).map(|t| t.url.clone()), Some(a), "the last closed comes back first");
+    shortcut(&mut rt, &replay, "tab.reopen");
+    assert_eq!(rt.state.b.tab(TabId(6)).map(|t| t.url.clone()), Some(b));
+    played_to_the_end(&replay, "reopen-order");
+}
+
+/// A page reached by a link goes into history with its title, and the empty page offers it.
+#[test]
+fn a_page_reached_by_a_link_goes_into_history() {
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    deliver(&mut rt, &replay, Event::Url(TAB, "https://www.gnu.org/philosophy/".into()));
+    deliver(&mut rt, &replay, Event::Title(TAB, "Philosophy".into()));
+    let h = rt.state.history.iter().find(|h| h.url == "https://www.gnu.org/philosophy/").cloned();
+    assert_eq!(h.map(|h| h.title), Some("Philosophy".to_string()), "history has the page and its title");
+    played_to_the_end(&replay, "history");
+}
+
+/// A failed load does not stay in history.
+#[test]
+fn a_failed_load_leaves_history() {
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    deliver(&mut rt, &replay, Event::Url(TAB, "https://nowhere.invalid/".into()));
+    assert!(rt.state.history.iter().any(|h| h.url == "https://nowhere.invalid/"));
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://nowhere.invalid/".into()));
+    assert!(!rt.state.history.iter().any(|h| h.url == "https://nowhere.invalid/"), "not a page worth finding again");
+    played_to_the_end(&replay, "failed-history");
+}
+
+/// A config file with a typo keeps the last good settings and says what is wrong.
+#[test]
+fn a_broken_config_file_keeps_the_last_good_one() {
+    let dir = config_dir("broken");
+    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(false))]));
+    open_from_bar(&mut rt, "www.gnu.org");
+    rt.update(|s, _| s.config.pages.scheme = "light".into());
+    std::fs::write(dir.join("config.toml"), "[pages\nscheme = \"dark\"\n").unwrap();
+    rt.update(|s, _| s.reload_files = true);
+    settle(&mut rt);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(rt.state.config.pages.scheme, "light", "the last good settings stay");
+    assert!(rt.state.notice.as_ref().is_some_and(|n| n.0.contains("config.toml")), "the problem is said: {:?}", rt.state.notice);
+    played_to_the_end(&replay, "broken-config");
+}
+
+/// Find: Enter with nothing typed asks Chromium for nothing; a new search shows the waiting
+/// dots, not the last count.
+#[test]
+fn find_enter_on_nothing_and_a_new_search_waits() {
+    let more = [Command::ClosePopover, Command::Find { tab: TAB, text: "g".into(), forward: true, next: false }, Command::Find { tab: TAB, text: "gn".into(), forward: true, next: false }];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    key(&mut rt, Key::Command('f'), true);
+    key(&mut rt, Key::Enter, false);
+    key(&mut rt, Key::Text("g".into()), false);
+    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 9, active: 1, last: true });
+    key(&mut rt, Key::Text("n".into()), false);
+    assert_eq!(rt.state.find.found, None, "a new search forgets the last count");
+    assert!(texts_in(&rt, "find").iter().any(|t| t == "…"), "waiting dots: {:?}", texts_in(&rt, "find"));
+    played_to_the_end(&replay, "find-enter-empty");
+}
+
+/// The page window is not placed before Chromium is ready.
+#[test]
+fn no_page_window_is_placed_before_ready() {
+    let (mut rt, replay) = app(vec![Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::FocusPage(3))]);
+    key(&mut rt, Key::Command('t'), true);
+    for c in "www.gnu.org".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(!replay.borrow().host.iter().any(|h| matches!(h, Host::Show(..))), "no Show before Ready");
+    played_to_the_end(&replay, "no-show-before-ready");
+}
+
+/// `[mods] enabled = false` loads no mods on reload; `[extensions] buttons` off hides the
+/// extension buttons.
+#[test]
+fn mods_and_extension_buttons_can_be_turned_off() {
+    let dir = config_dir("mods-off");
+    std::fs::create_dir_all(dir.join("mods")).unwrap();
+    std::fs::write(dir.join("mods/t.luau"), "lointain.command({ id = \"x\", title = \"Okapi\", keywords = \"okapi\" }, function() end)\n").unwrap();
+    let cfg = dir.join("config.toml");
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    std::fs::write(&cfg, format!("{text}\n")).unwrap();
+    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(false)), Command::SetColorScheme(Some(false))]));
+    open_from_bar(&mut rt, "www.gnu.org");
+    rt.update(|s, _| s.reload_files = true);
+    settle(&mut rt);
+    assert!(rt.state.mod_commands.iter().any(|m| m.title == "Okapi"), "mods on: the mod loads");
+    let off = std::fs::read_to_string(&cfg).unwrap().replace("enabled = true", "enabled = false");
+    std::fs::write(&cfg, off).unwrap();
+    rt.update(|s, _| s.reload_files = true);
+    settle(&mut rt);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!rt.state.mod_commands.iter().any(|m| m.title == "Okapi"), "mods off: none loaded");
+    played_to_the_end(&replay, "mods-off");
+
+    // `[sidebar] extensions = false`: no extension buttons by the address.
+    let ext = lointain::extensions::Extension { id: "c".repeat(32), name: "Opts".into(), page: Some("o.html".into()), popup: false, icon: None };
+    let (rt, _) = after_open_page(&[], move |s| {
+        s.extensions = vec![ext];
+        s.config.sidebar.extensions = false;
+    });
+    assert!(!rt.elements().iter().any(|e| e.label.as_deref() == Some("Opts options")), "buttons hidden");
+}
+
+/// The keychain hint: a first load that starts is timed, any finished load ends the wait, and a
+/// first load still running after 8 s says why the page may be blank.
+#[test]
+fn the_keychain_hint_waits_for_the_first_load() {
+    let (mut rt, replay) = app_with(trace("open-page.jsonl"), World::default(), |s| s.real_keychain = true);
+    settle(&mut rt);
+    replay.borrow_mut().deliver(Event::Loading { tab: 3, loading: true, back: false, forward: false, secure: false });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.first_load.is_some(), "the first load is timed");
+    replay.borrow_mut().deliver(Event::Loading { tab: 3, loading: false, back: false, forward: false, secure: false });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.first_load.is_none() && !rt.state.nothing_loaded, "a finished load ends the wait");
+
+    let (mut rt, _) = app_with(trace("open-page.jsonl"), World::default(), |s| s.real_keychain = true);
+    settle(&mut rt);
+    rt.update(|s, _| s.first_load = Some(std::time::Instant::now() - std::time::Duration::from_secs(9)));
+    settle(&mut rt);
+    assert!(rt.state.notice.as_ref().is_some_and(|n| n.0.starts_with("No page has loaded yet")), "the hint: {:?}", rt.state.notice);
+}
+
+/// Two tabs against Chromium's recorded answers (two-tabs.jsonl): open a page, open a second
+/// from ⌘T, go back to the first with ⌘1, reload it, close it; the second stays.
+#[test]
+fn two_tabs_against_chromium() {
+    let (mut rt, replay) = app(trace("two-tabs.jsonl"));
+    open_from_bar(&mut rt, HOME);
+    run_from_bar(&mut rt, NEXT);
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.title.as_str()), Some("Lointain test next"), "the second tab's title from Chromium");
+    key(&mut rt, Key::Command('1'), true);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    key(&mut rt, Key::Command('r'), true);
+    settle(&mut rt);
+    key(&mut rt, Key::Command('w'), true);
+    settle(&mut rt);
+    assert!(rt.state.b.tab(TabId(3)).is_none());
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "the second tab is in front");
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.title.as_str()), Some("Lointain test next"));
+    played_to_the_end(&replay, "two-tabs");
 }

@@ -1,0 +1,206 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay
+# defect: crates/app/src/state.rs:715 edit: crates/app/src/state.rs:715 E::Ready ignored
+# exit: 101
+# digest: 52df50ec4d1be43c
+FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:715: edit: crates/app/src/state.rs:715 E::Ready ignored (exit 101)
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: ClosePopover,
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: FocusPage(
+            4,
+        ),
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: Navigate {
+            tab: 4,
+            url: "http://127.0.0.1:47183/home.html",
+        },
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: FocusPage(
+            4,
+        ),
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: ClosePopover,
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: FocusPage(
+            4,
+        ),
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: FocusPage(
+            5,
+        ),
+    },
+]
+sent: [
+    ClosePopover,
+    FocusUi,
+    FocusPage(
+        3,
+    ),
+    ClosePopover,
+    FocusPage(
+        3,
+    ),
+    FocusPage(
+        4,
+    ),
+    ClosePopover,
+    FocusPage(
+        4,
+    ),
+    Navigate {
+        tab: 4,
+        url: "http://127.0.0.1:47183/home.html",
+    },
+    FocusPage(
+        4,
+    ),
+    ClosePopover,
+    FocusPage(
+        4,
+    ),
+    FocusPage(
+        5,
+    ),
+]
+
+
+failures:
+    a_background_page_closing_itself_closes_its_own_tab
+    a_broken_config_file_keeps_the_last_good_one
+    a_click_outside_closes_find
+    a_click_outside_closes_the_bar
+    a_command_the_trace_does_not_expect_is_caught
+    a_crash_in_a_background_tab_is_quiet
+    a_deleted_spaces_pages_can_be_reopened
+    a_different_title_in_the_trace_shows_that_title
+    a_download_from_start_to_finish
+    a_download_shows_and_cancels
+    a_failed_load_and_a_crash_are_marked
+    a_failed_load_from_chromium_is_marked
+    a_failed_load_leaves_history
+    a_focus_event_from_a_page_without_the_keys_leaves_the_bar
+    a_link_from_another_app_opens_and_comes_forward
+    a_link_opens_a_tab_in_front_or_behind
+    a_link_opens_in_its_tabs_space
+    a_mod_opens_and_searches
+    a_mod_runs_a_command
+    a_named_favicon_is_fetched
+    a_new_site_gets_its_own_icon
+    a_notice_with_the_sidebar_hidden_brings_it_back
+    a_page_reached_by_a_link_goes_into_history
+    a_page_that_closes_itself_closes_its_tab
+    a_page_that_loads_after_failing_is_no_longer_marked
+    a_pinned_tile_picks_its_tab
+    a_recent_page_on_the_empty_page_opens
+    a_saved_config_file_reaches_chromium
+    a_shortcut_from_the_page_runs
+    a_tab_opened_before_chromium_is_ready_waits
+    a_tab_picked_from_the_bar
+    a_theme_changed_on_disk_is_applied
+    an_extension_popup_opens_over_the_page
+    an_extension_popup_picked_again_closes
+    an_opened_page_is_saved_for_next_time
+    arrow_keys_in_the_bar_pick_the_row
+    chromium_pages_from_the_bar
+    clicking_a_tab_row_and_its_close_button
+    deleting_a_space_closes_its_pages
+    dismissing_a_finished_download_cancels_nothing
+    download_try_again_and_show_all
+    downloads_can_stay_out_of_the_sidebar
+    edit_with_no_tab_opens_one
+    extension_buttons_options_and_a_refused_popup
+    find_closed_from_outside_clears_the_highlights
+    find_enter_on_nothing_and_a_new_search_waits
+    find_ignores_counts_for_another_tab
+    find_in_page_shows_chromiums_count_and_steps
+    find_previous_no_matches_close_and_reopen
+    going_to_another_space_makes_its_page
+    mods_and_extension_buttons_can_be_turned_off
+    navigate_back_forward_reload_close
+    new_tab_edit_and_cmd_enter
+    next_previous_close_and_reopen
+    nothing_is_said_before_chromium_reports
+    open_a_page_against_a_trace_from_the_real_app
+    open_a_page_and_get_its_title
+    picking_a_theme_applies_and_saves_it
+    print_and_dev_tools_reach_the_page
+    reopen_brings_back_the_last_closed_first
+    reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen
+    settings_reach_the_engine
+    stop_a_loading_page
+    switching_tabs_makes_a_page_once_and_focuses_it
+    the_address_pill_through_a_load
+    the_address_says_not_secure_only_when_chromium_does
+    the_bar_closes_only_when_another_app_took_focus
+    the_bar_key_from_the_page_closes_the_bar
+    the_bar_opens_and_closes_every_way
+    the_hidden_sidebar_title_shows_the_lock_only_when_secure
+    the_more_extensions_button_opens_the_bar
+    the_new_space_button
+    the_page_window_sits_on_the_card
+    the_theme_button_switches_theme_and_pages_follow
+    the_toolbar_buttons_in_both_layouts
+    the_typed_address_waits_for_chromium
+    three_tabs_next_previous_and_last
+    two_tabs_against_chromium
+    zoom_from_the_bar
+
+test result: FAILED. 3 passed; 79 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

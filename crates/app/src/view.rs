@@ -93,7 +93,7 @@ fn strip_middle(s: &State, l: &Look, title: String) -> El {
             let secure = s.b.active_tab().is_some_and(|t| s.secure.get(&t.id).copied().unwrap_or(false));
             let mut r = row().gap(6.0).center_y().max_w(620.0);
             if secure {
-                r = r.child(icon(&icons::LOCK, 11.0).color(l.muted));
+                r = r.child(icon(&icons::LOCK, 11.0).color(l.muted).label("Secure connection"));
             }
             r.child(text(host).font(l.font(l.size - 1.5, 650.0)).color(l.ink.alpha(0.8)))
                 .child(text(title).font(l.small()).color(l.muted).truncate())
@@ -240,7 +240,7 @@ fn sidebar(s: &State, l: &Look) -> El {
         .hover_fill(l.wash(0.10))
         .cursor(Cursor::Text)
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
-        .child(icon(if secure { &icons::LOCK } else { &icons::SEARCH }, 14.0).color(l.muted))
+        .child(if secure { icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection") } else { icon(&icons::SEARCH, 14.0).color(l.muted) })
         .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
     let mut address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
     let ext = crate::extensions::buttons(s, l);

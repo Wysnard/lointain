@@ -723,7 +723,7 @@ impl State {
             }
             E::Url(k, u) => {
                 let id = TabId(k);
-                if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+                if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only
                     eprintln!("[url] tab={k} {u}");
                 }
                 self.pending.remove(&id);

@@ -66,7 +66,7 @@ pub fn on_event(s: &mut State, d: Download) {
         }
     }
     let now = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
-    if was_going == Some(true) && now != Some(DownloadState::Going) {
+    if was_going == Some(true) && now != Some(DownloadState::Going) { // sweep: allow, logging only: the line printed when a download ends
         eprintln!("lointain: download {:?}: {}", now.unwrap(), s.downloads.iter().find(|i| i.id == d.id).map(|i| i.path.as_str()).unwrap_or(""));
     }
 }

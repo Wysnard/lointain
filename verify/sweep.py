@@ -149,4 +149,72 @@ def compile_check(edits):
     print(file=sys.stderr)
     return broken
 
-main()
+
+# ---- `--events`: what the app does with Chromium's events (verify/edits/seam-events-sweep.json)
+# Two kinds of edit, each compiled once like the calls: every arm of `State::on_engine` emptied
+# (the event ignored), and every plain `if` in the event handling turned round (on_engine, the
+# download and find handlers). A site left as it is on purpose carries `// sweep: allow, <reason>`
+# on its line.
+EVENT_SCOPES = [("crates/app/src/state.rs", "pub fn on_engine("), ("crates/app/src/downloads.rs", "pub fn on_event("),
+                ("crates/app/src/downloads.rs", "pub fn dismiss("), ("crates/app/src/find.rs", "pub fn poll("),
+                ("crates/app/src/find.rs", "pub fn on_found("), ("crates/app/src/find.rs", "pub fn field_key(")]
+
+
+def fn_lines(lines, start):
+    """The lines of the function starting at `start`, to its closing brace at the same indent."""
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    for j in range(start + 1, len(lines)):
+        if lines[j].startswith(" " * indent + "}") and len(lines[j]) - len(lines[j].lstrip()) == indent:
+            return range(start, j + 1)
+    return range(start, start + 1)
+
+
+def unique_edit(text, lines, lo, hi, new_lines, rel, why):
+    while text.count("\n".join(lines[lo:hi + 1])) > 1 and (lo > 0 or hi < len(lines) - 1):
+        lo, hi = max(lo - 1, 0), min(hi + 1, len(lines) - 1)
+    return {"file": rel, "find": "\n".join(lines[lo:hi + 1]), "replace": "\n".join(new_lines(lo, hi)), "why": why}
+
+
+def events():
+    edits, allowed = [], []
+    for rel, head in EVENT_SCOPES:
+        text = (ROOT / rel).read_text()
+        lines = text.split("\n")
+        start = next(i for i, l in enumerate(lines) if head in l)
+        for n in fn_lines(lines, start):
+            line = lines[n]
+            if "// sweep: allow," in line:
+                allowed.append(f"{rel}:{n + 1}: {line.split('// sweep: allow,')[1].strip()}")
+                continue
+            arm = re.match(r"(\s*)(E::\w+(?:\s*\{[^}]*\}|\([^)]*\))?)\s*=>\s*(.*)$", line)
+            if arm and rel.endswith("state.rs"):
+                pad, pat, rest = arm.groups()
+                if rest == "{":
+                    body = fn_lines(lines, n)
+                    end = body[-1]
+                    edits.append(unique_edit(text, lines, n, end, lambda lo, hi, n=n, end=end, pad=pad, pat=pat: lines[lo:n] + [f"{pad}{pat} => {{}}"] + lines[end + 1:hi + 1], rel, f"{rel}:{n + 1} {pat.strip()} ignored"))
+                else:
+                    edits.append(unique_edit(text, lines, n, n, lambda lo, hi, n=n, pad=pad, pat=pat: lines[lo:n] + [f"{pad}{pat} => {{}}"] + lines[n + 1:hi + 1], rel, f"{rel}:{n + 1} {pat.strip()} ignored"))
+                continue
+            cond = re.match(r"(\s*(?:\} else )?if )(?!let )(.+?)( \{)\s*$", line)
+            if cond and " let " not in cond.group(2):
+                new = f"{cond.group(1)}!({cond.group(2)}){cond.group(3)}"
+                edits.append(unique_edit(text, lines, n, n, lambda lo, hi, n=n, new=new: lines[lo:n] + [new] + lines[n + 1:hi + 1], rel, f"{rel}:{n + 1} if {cond.group(2).strip()} turned round"))
+    broken = [] if "--no-check" in sys.argv else compile_check(edits)
+    edits = [e for e in edits if e["why"] not in {b["why"] for b in broken}]
+    out = ROOT / "verify/edits/seam-events-sweep.json"
+    out.write_text(json.dumps(edits, indent=1, ensure_ascii=False) + "\n")
+    print(f"{len(edits)} edits to {out.relative_to(ROOT)}; {len(allowed)} sites allowed:")
+    for a in allowed:
+        print("  " + a)
+    print(f"{len(broken)} left out (does not compile):")
+    for b in broken:
+        print("  " + b["why"])
+    if broken:
+        sys.exit("sites above are not planted and not marked: add `// sweep: allow, <reason>` to each, or rewrite it")
+
+
+if "--events" in sys.argv:
+    events()
+else:
+    main()
