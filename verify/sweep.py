@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Plants one bug per call site that reaches Chromium or changes what a page shows, so the
+replay suite has to catch it: `verify/edits/seam-sweep.json`, run by `100x verify mutate
+seam-sweep --edits verify/edits/seam-sweep.json`.
+
+Each edit turns one call `recv.method(args)` into `{ let _ = &(args); }`: the code still compiles
+and the call does nothing. Call sites, read from the code so a new one joins by itself: every
+`engine.send/host/open_popover`, every `&mut self` method of `State` (state.rs) called on `self`
+or `s`, and every function of the modules the views call (find, downloads, extensions, themes,
+overlay). It plants whole calls only: a wrong argument, a turned condition or an event handled
+wrongly is not planted here (the replay tests themselves cover those cases).
+A site left unchecked on purpose carries `// sweep: allow, <reason>` at the end of its line, so
+the reason sits beside the code and moves with it: `grep -rn "sweep: allow" crates/app/src`
+lists them all. Such a site gets no edit. Regenerate after changing the app:
+`python3 -I verify/sweep.py`.
+
+A call whose value is used (`root.child(f(..))`, `if f(..).is_some()`) does not compile as
+a no-op. Cargo exits 101 for a compile error as for a failing test, so `100x verify mutate`
+would count it as caught. Each edit is therefore compiled once (`cargo check --tests`, about a
+second each, in place, the file and its time put back) and one that does not compile is left
+out. A site left out or skipped (a call over several lines) without a `sweep: allow` mark makes
+the script exit 1: mark it with its reason, or write the call so it can be planted.
+`--no-check` skips the compile step.
+"""
+import json, os, re, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "crates/app/src"
+SKIP_FILES = {"poke.rs", "main.rs"}  # the live test hook and process start: outside the seam
+MODULES = ["find", "downloads", "extensions", "themes", "overlay"]
+# Not the seam: notices on screen, and the Mac opening a file (Finder, an editor).
+NOT_SEAM = {"notify", "warn", "warn_all", "open_keys", ("downloads", "reveal"), ("downloads", "open")}
+
+
+def names(path, pattern):
+    return sorted(set(re.findall(pattern, path.read_text())))
+
+
+def call_pattern(module=None):
+    """`self.m(`/`s.m(` for State's `&mut self` methods, the engine calls, and the modules'
+    functions, called as `crate::module::f(`, or bare inside their own `module`."""
+    # Only actions: a function that returns a value (a query, a view) is not planted.
+    methods = [m for m in names(SRC / "state.rs", r"pub fn (\w+)\(&mut self[^)]*\)\s*\{") if m not in NOT_SEAM]
+    funcs = {m: [f for f in names(SRC / f"{m}.rs", r"(?:pub )?fn (\w+)\([^)]*\)\s*\{") if (m, f) not in NOT_SEAM] for m in MODULES}
+    alt = "|".join(re.escape(m) for m in methods)
+    mods = "|".join(f"crate::{m}::(?:{'|'.join(map(re.escape, fs))})" for m, fs in funcs.items() if fs)
+    own = "|".join(funcs.get(module, [])) if module else ""
+    bare = f"|(?<![\\w:.])(?:{own})" if own else ""
+    return re.compile(rf"(?:(?<![\w:.])(?:(?:self|s)\.(?:engine\.(?:send|host|open_popover)|{alt})|{mods}){bare})\(")
+
+def split_args(s):
+    """The call's arguments, split at top-level commas."""
+    out, depth, cur = [], 0, ""
+    for ch in s:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def close_paren(s, i):
+    depth = 0
+    for j in range(i, len(s)):
+        if s[j] == "(":
+            depth += 1
+        elif s[j] == ")":
+            depth -= 1
+            if depth == 0:
+                return j
+    return None
+
+def main():
+    edits, skipped, allowed = [], [], []
+    for path in sorted(SRC.glob("*.rs")):
+        if path.name in SKIP_FILES:
+            continue
+        rel = str(path.relative_to(ROOT))
+        text = path.read_text()
+        lines = text.split("\n")
+        # Unit tests at the end of a file are not app code.
+        end = next((i for i, l in enumerate(lines) if l.strip() == "#[cfg(test)]"), len(lines))
+        for n, line in enumerate(lines[:end]):
+            if re.match(r"\s*(pub )?fn ", line) or line.strip().startswith("//"):
+                continue
+            if "// sweep: allow," in line:
+                allowed.append(f"{rel}:{n + 1}: {line.split('// sweep: allow,')[1].strip()}")
+                continue
+            for m in call_pattern(path.stem if path.stem in MODULES else None).finditer(line):
+                open_at = m.end() - 1
+                end = close_paren(line, open_at)
+                if end is None:
+                    skipped.append(f"{rel}:{n + 1}: call spans lines: {line.strip()}")
+                    continue
+                call = line[m.start():end + 1]
+                args = split_args(line[open_at + 1:end])
+                noop = f"{{ let _ = ({', '.join('&' + a for a in args)},); }}" if args else "{}"
+                new = line[:m.start()] + noop + line[end + 1:]
+                # The find text must occur once in the file: widen it with the lines around.
+                lo, hi = n, n
+                while text.count("\n".join(lines[lo:hi + 1])) > 1 and (lo > 0 or hi < len(lines) - 1):
+                    lo, hi = max(lo - 1, 0), min(hi + 1, len(lines) - 1)
+                find = "\n".join(lines[lo:hi + 1])
+                repl = "\n".join(lines[lo:n] + [new] + lines[n + 1:hi + 1])
+                edits.append({"file": rel, "find": find, "replace": repl, "why": f"{rel}:{n + 1} {call} does nothing"})
+    broken = [] if "--no-check" in sys.argv else compile_check(edits)
+    edits = [e for e in edits if e["why"] not in {b["why"] for b in broken}]
+    out = ROOT / "verify/edits/seam-sweep.json"
+    out.write_text(json.dumps(edits, indent=1, ensure_ascii=False) + "\n")
+    print(f"{len(edits)} edits to {out.relative_to(ROOT)}; {len(allowed)} sites allowed:")
+    for a in allowed:
+        print("  " + a)
+    print(f"{len(skipped)} skipped (a call over several lines):")
+    for s in skipped:
+        print("  " + s)
+    print(f"{len(broken)} left out (does not compile: the call's value is used):")
+    for b in broken:
+        print("  " + b["why"])
+    if skipped or broken:
+        sys.exit("sites above are not planted and not marked: add `// sweep: allow, <reason>` to each, or rewrite it")
+
+def compile_check(edits):
+    """The edits that do not compile, each tried in place and put back."""
+    check = ["cargo", "check", "-q", "-p", "lointain", "--tests"]
+    if subprocess.run(check, cwd=ROOT, capture_output=True).returncode != 0:
+        sys.exit("cargo check fails on the code as it is: fix that first, or pass --no-check")
+    broken = []
+    for i, e in enumerate(edits):
+        path = ROOT / e["file"]
+        original = path.read_text()
+        st = path.stat()
+        try:
+            path.write_text(original.replace(e["find"], e["replace"], 1))
+            if subprocess.run(check, cwd=ROOT, capture_output=True).returncode != 0:
+                broken.append(e)
+        finally:
+            path.write_text(original)
+            # Put the time back too: a newer source makes check-traces.sh call the bundle stale.
+            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+        print(f"\rcompiling edits {i + 1}/{len(edits)}", end="", file=sys.stderr, flush=True)
+    print(file=sys.stderr)
+    return broken
+
+
+# ---- `--events`: what the app does with Chromium's events (verify/edits/seam-events-sweep.json)
+# Two kinds of edit, each compiled once like the calls: every arm of `State::on_engine` emptied
+# (the event ignored), and every plain `if` in the event handling turned round (on_engine, the
+# download and find handlers). A site left as it is on purpose carries `// sweep: allow, <reason>`
+# on its line.
+EVENT_SCOPES = [("crates/app/src/state.rs", "pub fn on_engine("), ("crates/app/src/downloads.rs", "pub fn on_event("),
+                ("crates/app/src/downloads.rs", "pub fn dismiss("), ("crates/app/src/find.rs", "pub fn poll("),
+                ("crates/app/src/find.rs", "pub fn on_found("), ("crates/app/src/find.rs", "pub fn field_key(")]
+
+
+def fn_lines(lines, start):
+    """The lines of the function starting at `start`, to its closing brace at the same indent."""
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    for j in range(start + 1, len(lines)):
+        if lines[j].startswith(" " * indent + "}") and len(lines[j]) - len(lines[j].lstrip()) == indent:
+            return range(start, j + 1)
+    return range(start, start + 1)
+
+
+def unique_edit(text, lines, lo, hi, new_lines, rel, why):
+    while text.count("\n".join(lines[lo:hi + 1])) > 1 and (lo > 0 or hi < len(lines) - 1):
+        lo, hi = max(lo - 1, 0), min(hi + 1, len(lines) - 1)
+    return {"file": rel, "find": "\n".join(lines[lo:hi + 1]), "replace": "\n".join(new_lines(lo, hi)), "why": why}
+
+
+def events():
+    edits, allowed = [], []
+    for rel, head in EVENT_SCOPES:
+        text = (ROOT / rel).read_text()
+        lines = text.split("\n")
+        start = next(i for i, l in enumerate(lines) if head in l)
+        for n in fn_lines(lines, start):
+            line = lines[n]
+            if "// sweep: allow," in line:
+                allowed.append(f"{rel}:{n + 1}: {line.split('// sweep: allow,')[1].strip()}")
+                continue
+            arm = re.match(r"(\s*)(E::\w+(?:\s*\{[^}]*\}|\([^)]*\))?)\s*=>\s*(.*)$", line)
+            if arm and rel.endswith("state.rs"):
+                pad, pat, rest = arm.groups()
+                if rest == "{":
+                    body = fn_lines(lines, n)
+                    end = body[-1]
+                    edits.append(unique_edit(text, lines, n, end, lambda lo, hi, n=n, end=end, pad=pad, pat=pat: lines[lo:n] + [f"{pad}{pat} => {{}}"] + lines[end + 1:hi + 1], rel, f"{rel}:{n + 1} {pat.strip()} ignored"))
+                else:
+                    edits.append(unique_edit(text, lines, n, n, lambda lo, hi, n=n, pad=pad, pat=pat: lines[lo:n] + [f"{pad}{pat} => {{}}"] + lines[n + 1:hi + 1], rel, f"{rel}:{n + 1} {pat.strip()} ignored"))
+                continue
+            cond = re.match(r"(\s*(?:\} else )?if )(?!let )(.+?)( \{)\s*$", line)
+            if cond and " let " not in cond.group(2):
+                new = f"{cond.group(1)}!({cond.group(2)}){cond.group(3)}"
+                edits.append(unique_edit(text, lines, n, n, lambda lo, hi, n=n, new=new: lines[lo:n] + [new] + lines[n + 1:hi + 1], rel, f"{rel}:{n + 1} if {cond.group(2).strip()} turned round"))
+    broken = [] if "--no-check" in sys.argv else compile_check(edits)
+    edits = [e for e in edits if e["why"] not in {b["why"] for b in broken}]
+    out = ROOT / "verify/edits/seam-events-sweep.json"
+    out.write_text(json.dumps(edits, indent=1, ensure_ascii=False) + "\n")
+    print(f"{len(edits)} edits to {out.relative_to(ROOT)}; {len(allowed)} sites allowed:")
+    for a in allowed:
+        print("  " + a)
+    print(f"{len(broken)} left out (does not compile):")
+    for b in broken:
+        print("  " + b["why"])
+    if broken:
+        sys.exit("sites above are not planted and not marked: add `// sweep: allow, <reason>` to each, or rewrite it")
+
+
+if "--events" in sys.argv:
+    events()
+else:
+    main()

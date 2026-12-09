@@ -1,0 +1,45 @@
+# A failed load: open a page, edit the address (⌘L) to one nothing answers (port 1), Enter.
+# RECORDED from real Chromium, hidden (no window, no focus taken), against the fixed pages in
+# crates/app/tests/pages, with: scripts/check-traces.sh --record <script> <this file>
+# The script is what the app sends in this flow: crates/app/tests/engine_replay.rs proves it
+# sends exactly these. Start state: a first run with default config (spaces Personal and Work,
+# so the first tab is 3).
+# expect: a failed load of http://127.0.0.1:1/nothing.html
+# The FetchFavicon for http://127.0.0.1:1 after the failed load is what the app does today
+# (a next ask is not to); it is on file as today's behaviour, not as a promise.
+{"format":1}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":false}}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/home.html"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Title":[3,"Lointain test home"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"Lointain test home"]}}
+{"sent":{"FocusPage":3}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":"ClosePopover"}
+{"sent":{"FocusPage":3}}
+{"sent":{"Navigate":{"tab":3,"url":"http://127.0.0.1:1/nothing.html"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"LoadFailed":[3,"http://127.0.0.1:1/nothing.html"]}}
+{"got":{"Title":[3,"127.0.0.1"]}}
+{"got":{"Url":[3,"http://127.0.0.1:1/nothing.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":true,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"127.0.0.1"]}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":true,"forward":false,"secure":false}}}
+{"got":{"Url":[3,"http://127.0.0.1:1/nothing.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":true,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"127.0.0.1"]}}
+{"sent":{"FocusPage":3}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"http://127.0.0.1:1/favicon.ico"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":true,"forward":false,"secure":false}}}
+{"got":{"Url":[3,"http://127.0.0.1:1/nothing.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":true,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"127.0.0.1"]}}

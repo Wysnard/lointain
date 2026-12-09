@@ -15,6 +15,14 @@ fn main() {
         return;
     }
     let _lib = engine::boot();
+    // `--check-trace FILE`: the Chromium side of a replay test. No UI, no window, no focus.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--check-trace") {
+        std::process::exit(check_trace(args.get(i + 1).map(String::as_str)));
+    }
+    if let Some(i) = args.iter().position(|a| a == "--record-trace") {
+        std::process::exit(record_trace(args.get(i + 1).map(String::as_str), args.get(i + 2).map(String::as_str)));
+    }
     let dir = files::config_dir();
     files::ensure_defaults(&dir);
     let loaded = files::load(&dir);
@@ -41,7 +49,7 @@ fn main() {
     let mock_keychain = std::env::var("LOINTAIN_MOCK_KEYCHAIN").is_ok_and(|v| v != "0");
     let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");
     let extension_list = lointain::extensions::read(&extensions);
-    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain }) {
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }
@@ -61,21 +69,13 @@ fn main() {
     } else {
         None
     };
-    let (browser, history) = restored.unwrap_or_else(|| {
-        let names = if loaded.config.spaces.is_empty() { vec!["Personal".to_string()] } else { loaded.config.spaces.clone() };
-        let mut b = Browser::new(&names[0]);
-        let first = b.active_space;
-        for n in &names[1..] {
-            b.new_space(n);
-        }
-        let _ = b.switch_space(first);
-        (b, vec![])
-    });
+    let (browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);
     problems.extend(missing);
-    let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods);
+    // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
+    let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods, engine::seam::live());
     state.theme_names = files::theme_names(&dir);
     state.saver = Some(files::Saver::new(&dir));
     state.extension_icons = lointain::extensions::load_icons(&extension_list);
@@ -118,4 +118,149 @@ fn main() {
     });
     app.run();
     engine::shutdown();
+}
+
+/// Plays a recorded trace into real Chromium (hidden, unable to take focus) and says whether
+/// Chromium still answers as recorded. Exit 0 when it does, 1 when not, 2 on a bad call.
+fn check_trace(path: Option<&str>) -> i32 {
+    let Some(path) = path else {
+        eprintln!("usage: lointain --check-trace FILE");
+        return 2;
+    };
+    let steps = match engine::seam::read_trace(std::path::Path::new(path)) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("check-trace: {path}: {e}");
+            return 2;
+        }
+    };
+    if !steps.iter().any(|s| matches!(s, engine::seam::Step::Sent(_))) {
+        eprintln!("check-trace: {path}: no steps in this trace (no `sent` line)");
+        return 2;
+    }
+    let secs = std::env::var("LOINTAIN_CHECK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0);
+    let dir = scratch_profile();
+    let result = engine::check_trace(&steps, dir.clone(), std::time::Duration::from_secs_f64(secs));
+    let _ = std::fs::remove_dir_all(&dir);
+    match result {
+        Err(e) => {
+            eprintln!("check-trace: {e}");
+            2
+        }
+        Ok((report, intruded)) => {
+            let mut code = 0;
+            if let Some(m) = &report.missing {
+                println!("FAIL {path}: Chromium did not send {:?} (after {:?}) within {secs}s", m.expected, m.after);
+                code = 1;
+            }
+            if let Some(e) = &report.trouble {
+                println!("FAIL {path}: Chromium sent {e:?}, which the trace does not have and which is never noise");
+                code = 1;
+            }
+            if intruded {
+                println!("FAIL {path}: the check became the active app or showed a window");
+                code = 1;
+            }
+            if code == 0 {
+                println!("ok   {path}: Chromium still answers as recorded ({} events)", report.received.len());
+                let none: Vec<String> = engine::seam::unanswered(&steps).into_iter().map(|(k, n)| if n > 1 { format!("{k} x{n}") } else { k }).collect();
+                if !none.is_empty() {
+                    println!("     sent, not checked (no event answers them): {}", none.join(", "));
+                }
+            }
+            if code != 0 || std::env::var_os("LOINTAIN_DEBUG").is_some() {
+                for e in &report.received {
+                    println!("  got {}", serde_json::to_string(e).unwrap_or_default());
+                }
+            }
+            code
+        }
+    }
+}
+
+/// A fresh profile for one hidden run, at its real path (Chromium refuses a cache path through
+/// a symlink, and /var is one).
+fn scratch_profile() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("lointain-check-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    dir.canonicalize().unwrap_or(dir)
+}
+
+/// `--record-trace SCRIPT OUT`: sends the `sent` commands of SCRIPT (its `got` lines are
+/// ignored) to hidden Chromium and writes what it answered to OUT, which must not exist yet.
+/// SCRIPT's `#` header lines are kept. Exit 0 when written; 1, and nothing written, when a load
+/// failed or did not end or the run took focus; 2 on a bad call.
+fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
+    let (Some(script), Some(out)) = (script, out) else {
+        eprintln!("usage: lointain --record-trace SCRIPT OUT");
+        return 2;
+    };
+    let text = match std::fs::read_to_string(script) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("record-trace: {script}: {e}");
+            return 2;
+        }
+    };
+    let commands: Vec<engine::Command> = match engine::seam::parse_trace(&text) {
+        Ok(steps) => steps.into_iter().filter_map(|s| if let engine::seam::Step::Sent(c) = s { Some(c) } else { None }).collect(),
+        Err(e) => {
+            eprintln!("record-trace: {script}: {e}");
+            return 2;
+        }
+    };
+    let file = match std::fs::File::create_new(out) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("record-trace: {out}: {e}");
+            return 2;
+        }
+    };
+    let dir = scratch_profile();
+    // `# expect: a failed load of <url>` in the script: the flow means that load to fail, so
+    // keep Chromium's answer to it. Any other failed load is still a problem.
+    let failing = text.lines().find_map(|l| l.trim().strip_prefix("# expect: a failed load of ").map(str::trim));
+    let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0), failing);
+    let _ = std::fs::remove_dir_all(&dir);
+    let (rec, intruded) = match result {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = std::fs::remove_file(out);
+            eprintln!("record-trace: {e}");
+            return 2;
+        }
+    };
+    if !rec.problems.is_empty() || intruded {
+        // Nothing written: a trace of a failed or unfinished load would test the app against it.
+        let _ = std::fs::remove_file(out);
+        for p in &rec.problems {
+            eprintln!("record-trace: {p}");
+        }
+        if intruded {
+            eprintln!("record-trace: the run became the active app or showed a window");
+        }
+        eprintln!("record-trace: nothing written to {out}; run it again");
+        return 1;
+    }
+    let steps = rec.steps;
+    use std::io::Write;
+    let mut w = std::io::BufWriter::new(file);
+    let written = (|| -> std::io::Result<()> {
+        for line in text.lines().filter(|l| l.trim_start().starts_with('#')) {
+            writeln!(w, "{line}")?;
+        }
+        writeln!(w, "{}", engine::seam::format_line())?;
+        for s in &steps {
+            writeln!(w, "{}", serde_json::to_string(s).map_err(std::io::Error::other)?)?;
+        }
+        w.flush()?;
+        w.get_ref().sync_all()
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(out);
+        eprintln!("record-trace: writing {out} failed: {e}; nothing kept");
+        return 1;
+    }
+    println!("wrote {out}: {} commands, {} events", commands.len(), steps.len() - commands.len());
+    0
 }

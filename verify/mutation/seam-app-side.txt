@@ -1,0 +1,24 @@
+$ cargo test -q -p lointain --test engine_replay -- print_and stop_a extension_popup download_shows bar_closes
+mutate seam-app-side
+files crates/app/src/state.rs, crates/app/src/view.rs, crates/app/src/extensions.rs, crates/app/src/downloads.rs, crates/app/src/bar.rs
+planted 9 edits from the list you wrote.
+killed    9. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     9 of 9 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/state.rs:554  edit: print does nothing. exit 101
+  killed    crates/app/src/state.rs:559  edit: devtools prints. exit 101
+  killed    crates/app/src/view.rs:210  edit: stop reloads. exit 101
+  killed    crates/app/src/extensions.rs:184  edit: a popup always opens as a tab. exit 101
+  killed    crates/app/src/state.rs:801  edit: a closed popup is still thought open. exit 101
+  killed    crates/app/src/downloads.rs:76  edit: dismiss leaves the download running. exit 101
+  killed    crates/app/src/bar.rs:253  edit: the bar never closes when another app takes focus. exit 101
+  killed    crates/app/src/bar.rs:253  edit: the bar closes on Chromium's own focus grab. exit 101
+  killed    crates/app/src/state.rs:807  edit: a page taking focus is ignored. exit 101

@@ -100,6 +100,20 @@ impl Browser {
         }
     }
 
+    /// The browser a first run starts with: one space per name (the first active, none with
+    /// tabs). `names` empty gives one "Personal" space.
+    pub fn first_run(names: &[String]) -> Self {
+        let personal = ["Personal".to_string()];
+        let names = if names.is_empty() { &personal[..] } else { names };
+        let mut b = Browser::new(&names[0]);
+        let first = b.active_space;
+        for n in &names[1..] {
+            b.new_space(n);
+        }
+        let _ = b.switch_space(first);
+        b
+    }
+
     fn fresh(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;

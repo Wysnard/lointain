@@ -10,6 +10,8 @@ use lointain_core::theme::Theme;
 use lointain_core::url::{self, Typed};
 use lointain_core::{Browser, SpaceId, TabId};
 use lointain_engine as engine;
+use lointain_engine::Command;
+use lointain_engine::seam::Host;
 use rune::{TextEdit, Tx};
 
 use crate::files;
@@ -39,7 +41,9 @@ pub struct Bar {
     /// When the bar's window last lost focus while open. Chromium takes focus for itself while a
     /// page loads or a tab switches, so the bar waits a moment and then either takes focus back
     /// (Lointain is still the active app) or closes (the person went to another app).
-    pub blurred: Option<std::time::Instant>,
+    /// When the bar lost focus, on the app clock (seconds); NaN until the next poll stamps it,
+    /// as callers that blur it have no clock. Settled in `bar::settle_focus`.
+    pub blurred: Option<f64>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -101,6 +105,8 @@ pub struct State {
     pub dirty: bool,
     pub reload_files: bool,
     pub engine_live: bool,
+    /// Chromium, as commands out and events in: the real one live, a replayed trace in tests.
+    pub engine: Box<dyn engine::Engine>,
     pub bar_window: Option<rune::WindowHandle>,
     /// The light or dark system appearance last given to the windows (`true` = dark), so the
     /// bar's system blur and the traffic lights follow the theme, not the Mac's setting.
@@ -160,10 +166,13 @@ impl State {
         for (i, (u, t)) in [("https://en.wikipedia.org/wiki/Arc_(web_browser)", "Arc (web browser) - Wikipedia"), ("https://www.rust-lang.org/", "Rust Programming Language")].iter().enumerate() {
             session::visit(&mut history, u, t, i as u64, 1000);
         }
-        State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default())
+        // Demo data for headless scenes: no Chromium, so an empty replay answers.
+        State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])))
     }
 
-    pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods) -> State {
+    /// A browser state talking to Chromium through `engine`: the real one live (`seam::live()`),
+    /// a replay in tests. Given here, before anything can send, so nothing reaches another engine.
+    pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
         let mod_commands = mods.commands();
         let last_visit = history.iter().map(|h| h.last).max().unwrap_or(0);
         State {
@@ -204,6 +213,7 @@ impl State {
             dirty: false,
             reload_files: false,
             engine_live: false,
+            engine,
             bar_window: None,
             scheme: None,
             extensions: vec![],
@@ -289,12 +299,12 @@ impl State {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
             BarMode::NewTab | BarMode::Find => String::new(),
         };
-        engine::close_popover();
+        self.engine.send(Command::ClosePopover);
         let mut q = TextEdit::new(&start);
         q.set_selection(0, start.len());
         self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None, blurred: None };
         if let Some(w) = &self.bar_window {
-            crate::overlay::show(w, true);
+            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live run 1 checks the bar over the page
         }
         tx.animated();
     }
@@ -305,12 +315,12 @@ impl State {
         }
         self.bar.open = false;
         if let Some(w) = &self.bar_window {
-            crate::overlay::show(w, false);
+            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live run 1 checks the bar over the page
         }
         if let Some(t) = self.b.current().active {
-            engine::focus_page(t.0);
+            self.engine.send(Command::FocusPage(t.0));
         } else {
-            engine::focus_ui();
+            self.engine.send(Command::FocusUi);
         }
         tx.animated();
     }
@@ -347,7 +357,7 @@ impl State {
             self.tick += 1;
             session::visit(&mut self.history, url, "", self.tick, 5000);
             self.ensure_engine_tab(id);
-            engine::focus_page(id.0);
+            self.engine.send(Command::FocusPage(id.0));
             self.dirty = true;
         }
     }
@@ -355,8 +365,8 @@ impl State {
     pub fn navigate_active(&mut self, url: &str) {
         match self.b.current().active {
             Some(id) => {
-                self.ensure_engine_tab(id);
-                engine::navigate(id.0, url);
+                self.ensure_engine_tab(id); // sweep: allow, defensive: the active tab has its page once Chromium is ready (Ready, select, open, close, switch, delete make it)
+                self.engine.send(Command::Navigate { tab: id.0, url: url.to_string() });
                 // The tab's address changes when Chromium reports the page took it (that is
                 // also when it counts as a visit). A download link or a refused load leaves the
                 // page and its address as they were; the pill shows the typed one meanwhile.
@@ -364,7 +374,7 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = true;
                 }
-                engine::focus_page(id.0);
+                self.engine.send(Command::FocusPage(id.0));
                 self.dirty = true;
             }
             None => self.open_tab(url),
@@ -374,7 +384,7 @@ impl State {
     pub fn select(&mut self, id: TabId) {
         if self.b.select_tab(id).is_ok() {
             self.ensure_engine_tab(id);
-            engine::focus_page(id.0);
+            self.engine.send(Command::FocusPage(id.0));
             self.dirty = true;
         }
     }
@@ -384,7 +394,7 @@ impl State {
             self.closed.push((t.space, t.url.clone()));
         }
         if self.b.close_tab(id).is_ok() {
-            engine::close_tab(id.0);
+            self.engine.send(Command::CloseTab(id.0));
             self.created.remove(&id);
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
@@ -410,7 +420,7 @@ impl State {
             return;
         }
         if let Some(t) = self.b.tab(id) {
-            engine::create_tab(id.0, &t.url);
+            self.engine.send(Command::CreateTab { tab: id.0, url: t.url.clone() });
             self.created.insert(id);
         }
     }
@@ -466,13 +476,13 @@ impl State {
                 match self.b.close_space(id) {
                     Ok(closed) => {
                         self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
-                        closed.iter().for_each(|t| engine::close_tab(t.0));
+                        closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
                         self.created.retain(|t| !closed.contains(t));
                         if let Some(t) = self.b.current().active {
                             self.ensure_engine_tab(t);
                         }
                         let n = closed.len();
-                        self.notify(if n == 0 {
+                        self.notify(if n == 0 { // sweep: allow, spans lines (a notice's wording); the space closing is what the delete tests check
                             format!("Deleted {name}")
                         } else {
                             format!("Deleted {name} and its {n} tab{}. ⇧⌘T reopens them here, one at a time", if n == 1 { "" } else { "s" })
@@ -512,9 +522,9 @@ impl State {
                     self.dirty = true;
                 }
             }
-            Action::Reload => active.into_iter().for_each(|t| engine::reload(t.0)),
-            Action::Back => active.into_iter().for_each(|t| engine::back(t.0)),
-            Action::Forward => active.into_iter().for_each(|t| engine::forward(t.0)),
+            Action::Reload => active.into_iter().for_each(|t| self.engine.send(Command::Reload(t.0))),
+            Action::Back => active.into_iter().for_each(|t| self.engine.send(Command::Back(t.0))),
+            Action::Forward => active.into_iter().for_each(|t| self.engine.send(Command::Forward(t.0))),
             Action::CopyUrl => {
                 if let Some(t) = self.b.active_tab() {
                     let u = t.url.clone();
@@ -536,17 +546,17 @@ impl State {
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
                 if let Some(id) = self.b.current().active {
-                    engine::zoom(id.0, match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 });
+                    self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } });
                 }
             }
             Action::Print => {
                 if let Some(id) = self.b.current().active {
-                    engine::print(id.0);
+                    self.engine.send(Command::Print(id.0));
                 }
             }
             Action::DevTools => {
                 if let Some(id) = self.b.current().active {
-                    engine::dev_tools(id.0);
+                    self.engine.send(Command::DevTools(id.0));
                 }
             }
             Action::Quit => tx.quit(),
@@ -617,7 +627,7 @@ impl State {
     }
 
     pub fn apply_theme(&mut self) {
-        engine::set_corner_radius(self.theme.radius.page as f64);
+        self.engine.host(Host::CornerRadius(self.theme.radius.page as f64));
         // The extension popup panel takes the command bar's corners and edge, so it belongs
         // to the theme like the bar does; it fades in at half the bar's spring.
         let edge = &self.theme.borders.bar;
@@ -635,12 +645,12 @@ impl State {
         if popup_light && rgba[3] < 0.5 {
             rgba = [0.0, 0.0, 0.0, 0.18];
         }
-        engine::set_popover_look(engine::PopoverLook {
+        self.engine.host(Host::PopoverLook(engine::PopoverLook { // sweep: allow, spans lines; settings_reach_the_engine asserts the PopoverLook host call
             radius: (self.theme.radius.bar as f64).min(16.0),
             edge: (edge.width as f64).max(if popup_light { 1.0 } else { 0.0 }),
             edge_rgba: rgba,
             fade: (self.theme.motion.bar as f64 * 0.55).min(0.3),
-        });
+        }));
         if self.config.pages.scheme.eq_ignore_ascii_case("theme") {
             self.apply_scheme();
         }
@@ -704,7 +714,7 @@ impl State {
         match e {
             E::Ready => {
                 // Chromium's start-up may install its own link handler: take it back.
-                engine::listen_for_urls();
+                self.engine.host(Host::ListenForUrls);
                 self.engine_live = true;
                 self.apply_scheme();
                 if let Some(t) = self.b.current().active {
@@ -713,7 +723,7 @@ impl State {
             }
             E::Url(k, u) => {
                 let id = TabId(k);
-                if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+                if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only
                     eprintln!("[url] tab={k} {u}");
                 }
                 self.pending.remove(&id);
@@ -740,7 +750,7 @@ impl State {
                     self.dirty = true;
                 }
             }
-            E::Loading { tab, loading, back, forward } => {
+            E::Loading { tab, loading, back, forward, secure } => {
                 let id = TabId(tab);
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
@@ -750,7 +760,7 @@ impl State {
                     // The load ended without taking the typed address (a download, say).
                     self.pending.remove(&id);
                 }
-                self.secure.insert(id, engine::secure(tab));
+                self.secure.insert(id, secure);
                 if loading && self.nothing_loaded && self.first_load.is_none() {
                     self.first_load = Some(std::time::Instant::now());
                 } else if !loading {
@@ -764,11 +774,11 @@ impl State {
                     && let Some(origin) = self.b.tab(id).and_then(|t| origin(&t.url))
                     && self.favicon_origin.get(&id) != Some(&origin)
                 {
-                    engine::fetch_favicon(tab, &format!("{origin}/favicon.ico"));
+                    self.engine.send(Command::FetchFavicon { tab, url: format!("{origin}/favicon.ico") });
                     self.favicon_origin.insert(id, origin);
                 }
             }
-            E::Favicon(k, u) => engine::fetch_favicon(k, &u),
+            E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),
             E::FaviconRgba(k, w, h, rgba) => {
                 if let Some(host) = self.b.tab(TabId(k)).and_then(|t| url::host(&t.url)) {
                     crate::files::save_icon(&self.dir, &host, w, h, &rgba);
@@ -794,8 +804,8 @@ impl State {
             E::PageFocused(k) => {
                 // The bar covers the page, so a page taking focus while it is open is Chromium
                 // grabbing it for a load: let the bar settle it (take it back or close).
-                if self.bar.open && self.bar.blurred.is_none() && engine::page_is_key(k) {
-                    self.bar.blurred = Some(std::time::Instant::now());
+                if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {
+                    self.bar.blurred = Some(f64::NAN);
                     tx.wake_after(std::time::Duration::ZERO);
                 }
             }
@@ -821,7 +831,7 @@ impl State {
             E::OpenUrl(u) => {
                 eprintln!("lointain: link from another app: {u}");
                 self.open_tab(&u);
-                engine::activate();
+                self.engine.send(Command::Activate);
             }
             E::Closed(k) => {
                 // A page that closed itself (window.close() after a sign-in, say) closes its tab.
@@ -854,7 +864,7 @@ impl State {
                 }
             }
             "keys.open" => self.open_keys(),
-            n if n.starts_with("tab.") && n[4..].parse::<u8>().is_ok_and(|n| (1..=9).contains(&n)) => self.nth_tab(n[4..].parse().unwrap()),
+            n if n.starts_with("tab.") && n[4..].parse::<u8>().is_ok_and(|n| (1..=9).contains(&n)) => self.nth_tab(n[4..].parse().unwrap()), // sweep: allow, the argument's type comes from the call, so it cannot be planted; three_tabs_next_previous_and_last checks ⌘1 and ⌘9
             other => match Action::from_id(other) {
                 Some(a) => self.run(a, tx),
                 None => eprintln!("lointain: no command {other:?} for a key"),
@@ -864,28 +874,30 @@ impl State {
     }
 
     /// Hands the engine the settings it keeps itself: the download folder, the popup's corner.
-    pub fn apply_config(&self) {
-        engine::set_download_dir(files::resolve(&self.dir, &self.config.downloads.folder));
-        engine::set_popover_left(self.config.sidebar.popup.eq_ignore_ascii_case("left"));
+    pub fn apply_config(&mut self) {
+        let dir = files::resolve(&self.dir, &self.config.downloads.folder);
+        self.engine.host(Host::DownloadDir(dir));
+        self.engine.host(Host::PopoverLeft(self.config.sidebar.popup.eq_ignore_ascii_case("left")));
         self.apply_scheme();
     }
 
     /// Light or dark mode for pages and popups, from `[pages] scheme`.
-    pub fn apply_scheme(&self) {
-        if !self.engine_live && !engine::ready() {
+    pub fn apply_scheme(&mut self) {
+        if !self.engine_live && !self.engine.ready() {
             return;
         }
-        engine::set_color_scheme(match self.config.pages.scheme.to_ascii_lowercase().as_str() {
+        let dark = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
             "light" => Some(false),
             "dark" => Some(true),
             "theme" => Some(self.theme.dark()),
             _ => None,
-        });
+        };
+        self.engine.send(Command::SetColorScheme(dark));
     }
 
     /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.
     pub fn set_keymap(&mut self, k: lointain_core::keys::Keymap) {
-        engine::set_page_keys(k.page_table());
+        self.engine.host(Host::PageKeys(k.page_table()));
         if k.chords("bar.open").is_empty() && !self.keymap.chords("bar.open").is_empty() {
             self.notify("keys.toml leaves the command bar with no key. The New tab row still opens it.");
         }

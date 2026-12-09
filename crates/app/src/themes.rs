@@ -35,8 +35,8 @@ pub fn run(s: &mut State, id: &str) -> bool {
 
 /// Applies the theme `name` now and remembers it in config.toml.
 pub fn set(s: &mut State, name: &str) {
-    if s.use_theme(name)
-        && let Err(e) = remember(&s.dir.join("config.toml"), name)
+    if s.use_theme(name) // sweep: allow, its answer is used (applied or not); picking_a_theme_applies_and_saves_it checks both
+        && let Err(e) = remember(&s.dir.join("config.toml"), name) // sweep: allow, its answer is used; picking_a_theme_applies_and_saves_it reads config.toml back
     {
         s.warn(format!("Theme applied, not saved: {e}"));
     }

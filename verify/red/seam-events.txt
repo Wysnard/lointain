@@ -1,0 +1,64 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --test engine_replay -- switching_tabs a_link_opens a_link_from a_shortcut closes_itself failed_load_and named_favicon deleting_a_space picked_again find_closed_from
+# defect: crates/app/src/state.rs:384 edit: a restored tab picked from the sidebar never gets a page
+# exit: 101
+# digest: c105b7039a8ace37
+FAIL  seam-events. a planted defect made the check fail at crates/app/src/state.rs:384: edit: a restored tab picked from the sidebar never gets a page (exit 101)
+running 10 tests
+switching_tabs_makes_a_page_once_and_focuses_it --- FAILED
+.........
+failures:
+
+---- switching_tabs_makes_a_page_once_and_focuses_it stdout ----
+
+thread 'switching_tabs_makes_a_page_once_and_focuses_it' (18506045) panicked at crates/app/tests/engine_replay.rs:55:5:
+the app went off script: [
+    Mismatch {
+        expected: Some(
+            CreateTab {
+                tab: 3,
+                url: "http://127.0.0.1:47183/home.html",
+            },
+        ),
+        got: FocusPage(
+            3,
+        ),
+    },
+    Mismatch {
+        expected: Some(
+            CreateTab {
+                tab: 3,
+                url: "http://127.0.0.1:47183/home.html",
+            },
+        ),
+        got: FocusPage(
+            4,
+        ),
+    },
+]
+sent: [
+    SetColorScheme(
+        Some(
+            false,
+        ),
+    ),
+    CreateTab {
+        tab: 4,
+        url: "http://127.0.0.1:47183/next.html",
+    },
+    FocusPage(
+        3,
+    ),
+    FocusPage(
+        4,
+    ),
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    switching_tabs_makes_a_page_once_and_focuses_it
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

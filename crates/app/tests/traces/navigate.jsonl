@@ -1,0 +1,58 @@
+# Navigate: open a page, edit the address (⌘L) to another, back, forward, reload, close (⌘W).
+# RECORDED from real Chromium, hidden (no window, no focus taken), against the fixed pages in
+# crates/app/tests/pages, with: scripts/check-traces.sh --record <script> <this file>
+# The script is what the app sends in this flow: crates/app/tests/engine_replay.rs proves it
+# sends exactly these. Start state: a first run with default config (spaces Personal and Work,
+# so the first tab is 3).
+{"format":1}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":false}}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/home.html"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Title":[3,"Lointain test home"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"Lointain test home"]}}
+{"sent":{"FocusPage":3}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":"ClosePopover"}
+{"sent":{"FocusPage":3}}
+{"sent":{"Navigate":{"tab":3,"url":"http://127.0.0.1:47183/next.html"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/next.html"]}}
+{"got":{"Title":[3,"Lointain test next"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/next.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":true,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"Lointain test next"]}}
+{"sent":{"FocusPage":3}}
+{"sent":{"Back":3}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":true,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":true,"secure":false}}}
+{"got":{"Title":[3,"Lointain test home"]}}
+{"sent":{"Forward":3}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":true,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/next.html"]}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/next.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":true,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"Lointain test next"]}}
+{"sent":{"Reload":3}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":true,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/next.html"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/next.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":true,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"Lointain test next"]}}
+{"sent":{"CloseTab":3}}
+{"got":{"Closed":3}}

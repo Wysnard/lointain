@@ -1,0 +1,94 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --test engine_replay -- print_and stop_a extension_popup download_shows bar_closes
+# defect: crates/app/src/state.rs:554 edit: print does nothing
+# exit: 101
+# digest: 1d5bc46f2ba5704f
+FAIL  seam-app-side. a planted defect made the check fail at crates/app/src/state.rs:554: edit: print does nothing (exit 101)
+warning: unused variable: `id`
+   --> crates/app/src/state.rs:553:29
+    |
+553 |                 if let Some(id) = self.b.current().active {
+    |                             ^^ help: if this is intentional, prefix it with an underscore: `_id`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+
+running 5 tests
+.... 4/5
+print_and_dev_tools_reach_the_page --- FAILED
+
+failures:
+
+---- print_and_dev_tools_reach_the_page stdout ----
+
+thread 'print_and_dev_tools_reach_the_page' (18150818) panicked at crates/app/tests/engine_replay.rs:55:5:
+the app went off script: [
+    Mismatch {
+        expected: Some(
+            Print(
+                3,
+            ),
+        ),
+        got: ClosePopover,
+    },
+    Mismatch {
+        expected: Some(
+            Print(
+                3,
+            ),
+        ),
+        got: FocusPage(
+            3,
+        ),
+    },
+    Mismatch {
+        expected: Some(
+            Print(
+                3,
+            ),
+        ),
+        got: DevTools(
+            3,
+        ),
+    },
+]
+sent: [
+    SetColorScheme(
+        Some(
+            false,
+        ),
+    ),
+    ClosePopover,
+    FocusUi,
+    CreateTab {
+        tab: 3,
+        url: "https://www.gnu.org",
+    },
+    FocusPage(
+        3,
+    ),
+    FetchFavicon {
+        tab: 3,
+        url: "https://www.gnu.org/favicon.ico",
+    },
+    ClosePopover,
+    FocusPage(
+        3,
+    ),
+    ClosePopover,
+    FocusPage(
+        3,
+    ),
+    DevTools(
+        3,
+    ),
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    print_and_dev_tools_reach_the_page
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

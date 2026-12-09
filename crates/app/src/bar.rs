@@ -98,7 +98,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_press(|_s: &mut State| {})
         // A modal, so its `autofocus` field takes the keys as the bar opens: type right away.
         // Clicking outside or Escape closes it.
-        .modal_tx(true, |s: &mut State, tx| s.close_bar(tx))
+        .modal_tx(true, |s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the scrim's close below, both on a click outside: either alone still closes; a_click_outside_closes_the_bar checks the pair
         .child(glass_layer);
     if l.border_bar.0 > 0.0 {
         panel = panel.outline(l.border_bar.0, 0.0, l.border_bar.1);
@@ -110,7 +110,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     root.fill(l.scrim)
-        .on_press_tx(|s: &mut State, tx| s.close_bar(tx))
+        .on_press_tx(|s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_the_bar checks the pair
         .items_center()
         .pt(top)
         .child(panel)
@@ -220,12 +220,12 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// The bar window gained or lost focus. Losing it is settled in [`settle_focus`], a moment later.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
-        eprintln!("[bar] focus={focused} open={} app_active={}", s.bar.open, lointain_engine::app_active());
+        eprintln!("[bar] focus={focused} open={} app_active={}", s.bar.open, s.engine.app_active());
     }
     if focused {
         s.bar.blurred = None;
     } else if s.bar.open && !crate::poke::keeps_bar() {
-        s.bar.blurred = Some(std::time::Instant::now());
+        s.bar.blurred = Some(f64::NAN);
         tx.wake_after(BLUR_GRACE);
     }
 }
@@ -234,23 +234,29 @@ const BLUR_GRACE: std::time::Duration = std::time::Duration::from_millis(60);
 
 /// A moment after the bar lost focus: take it back if Lointain is still the active app (Chromium
 /// took it for a loading page), close the bar if the person went to another app.
-pub fn settle_focus(s: &mut State, tx: &mut Tx) -> bool {
+pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let Some(at) = s.bar.blurred else { return false };
-    if at.elapsed() < BLUR_GRACE {
-        tx.wake_after(BLUR_GRACE - at.elapsed());
+    if at.is_nan() {
+        s.bar.blurred = Some(clock);
+        tx.wake_after(BLUR_GRACE);
+        return false;
+    }
+    let waited = clock - at;
+    if waited < BLUR_GRACE.as_secs_f64() {
+        tx.wake_after(BLUR_GRACE - std::time::Duration::from_secs_f64(waited.max(0.0)));
         return false;
     }
     s.bar.blurred = None;
     if !s.bar.open {
         return false;
     }
-    let active = lointain_engine::app_active();
+    let active = s.engine.app_active();
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
         eprintln!("[bar] settle app_active={active} -> {}", if active { "refocus" } else { "close" });
     }
     if active {
         if let Some(w) = &s.bar_window {
-            crate::overlay::show(w, true);
+            crate::overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live run 1 checks the bar over the page
         }
     } else {
         s.close_bar(tx);

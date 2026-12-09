@@ -8,7 +8,7 @@
 //! and `K::Find => {}`, and match `BarMode::NewTab` alone in `open_bar`; in poke.rs drop the
 //! `find`/`find-next` steps and the find line of `dump`.
 
-use lointain_engine as engine;
+use lointain_engine::Command;
 use rune::{El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
 
 use crate::look::Edges;
@@ -47,7 +47,7 @@ pub fn poll(s: &mut State) -> bool {
         // Closed some other way (a click outside, the window losing focus): clear the
         // highlights, keep the words for next time.
         if let Some(t) = s.b.current().active {
-            engine::stop_finding(t.0);
+            s.engine.send(Command::StopFinding(t.0));
         }
         s.find.found = None;
         return true;
@@ -58,7 +58,7 @@ pub fn poll(s: &mut State) -> bool {
     s.find.searched = s.bar.query.text.clone();
     s.find.found = None;
     if let Some(t) = s.b.current().active {
-        engine::find(t.0, &s.find.searched, true, false);
+        s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: false });
     }
     true
 }
@@ -76,7 +76,7 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if let Some(t) = s.b.current().active
                 && !s.find.searched.is_empty()
             {
-                engine::find(t.0, &s.find.searched, !ev.mods.shift, true);
+                s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: !ev.mods.shift, next: true });
             }
             true
         }
@@ -94,7 +94,7 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub fn close(s: &mut State, tx: &mut Tx) {
     if let Some(t) = s.b.current().active {
-        engine::stop_finding(t.0);
+        s.engine.send(Command::StopFinding(t.0));
     }
     s.find.found = None;
     s.close_bar(tx);
@@ -138,7 +138,7 @@ pub fn view(s: &State, l: &Look) -> El {
         .shade(l.shadow_bar.map(|(y, b, c)| (y * 0.42, b * 0.5, c.alpha(c.a * 0.82))))
         .on_press(|_s: &mut State| {})
         // A modal, so its `autofocus` field takes the keys as soon as it opens.
-        .modal_tx(true, |s: &mut State, tx| close(s, tx))
+        .modal_tx(true, |s: &mut State, tx| close(s, tx)) // sweep: allow, one of a pair with the backdrop's close below; a_click_outside_closes_find checks the pair
         .child(icon(&icons::SEARCH, 16.0).color(l.muted))
         .child(field)
         .child(text(count).font(l.font(12.0, 550.0)).color(if none { l.accent } else { l.muted }))
@@ -148,5 +148,5 @@ pub fn view(s: &State, l: &Look) -> El {
         pill = pill.transition(Transition::offset(0.0, -8.0).combined(Transition::opacity()));
     }
     let [x, y, w, _] = s.slot.unwrap_or([0.0, 0.0, 800.0, 600.0]);
-    el().w_full().h_full().on_press_tx(|s: &mut State, tx| close(s, tx)).child(pill.absolute(x + w - 340.0 - 14.0, y + 12.0))
+    el().w_full().h_full().on_press_tx(|s: &mut State, tx| close(s, tx)).child(pill.absolute(x + w - 340.0 - 14.0, y + 12.0)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_find checks the pair
 }

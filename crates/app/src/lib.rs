@@ -18,7 +18,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use lointain_engine as engine;
+use lointain_engine::seam::Host;
 use rune::{AppSpec, Cx, El, KeyEvent, Tx};
 use state::State;
 
@@ -168,17 +168,17 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.bar_window.is_none() {
         s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
         if let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number()) {
-            engine::exclude_from_parent(n);
+            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar's own window, which a headless run has none of; check-live runs 1 and 1e
         }
     }
-    for e in engine::take_events() {
+    for e in s.engine.take_events() {
         changed |= s.on_engine(e, tx);
     }
-    if engine::flush_pending() {
+    if s.engine.flush_pending() {
         s.shown = None;
     }
     follow_theme_appearance(s, tx);
-    changed |= bar::settle_focus(s, tx);
+    changed |= bar::settle_focus(s, clock, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= keychain_hint(s, tx);
@@ -231,7 +231,7 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 /// script): Rune's quit hook runs before the process ends, so a window moved in its last half
 /// second keeps its place too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
-    let frame = engine::window_frame().or(*LAST_FRAME.lock().unwrap());
+    let frame = s.engine.window_frame().or(*LAST_FRAME.lock().unwrap());
     if let (Some(f), true) = (frame, s.saver.is_some())
         && let Ok(json) = serde_json::to_vec(&lointain_core::window::Saved::from_rect(f))
     {
@@ -243,13 +243,13 @@ pub fn on_quit(s: &mut State, _tx: &mut Tx) {
 /// Puts the window back where it was last run (made to fit today's screens), then keeps its
 /// place in `window.json` once it has been still for half a second.
 fn keep_window_place(s: &mut State, tx: &mut Tx) {
-    let Some(now) = engine::window_frame() else { return };
+    let Some(now) = s.engine.window_frame() else { return };
     if let Some(saved) = s.saved_window.take() {
         let min = spec().min_size.map(|(w, h)| (w as f64, h as f64)).unwrap_or((720.0, 480.0));
-        match lointain_core::window::fit(saved.rect(), &engine::screen_areas(), min) {
+        match lointain_core::window::fit(saved.rect(), &s.engine.screen_areas(), min) {
             Some(r) => {
                 eprintln!("lointain: window placed {:?} (saved {:?})", r.map(f64::round), saved.rect().map(f64::round));
-                engine::set_window_frame(r);
+                s.engine.host(Host::SetWindowFrame(r));
                 s.shown = None;
                 s.window_seen = Some((r, std::time::Instant::now(), true));
             }
@@ -324,7 +324,7 @@ fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     let g = s.theme.layout.gutter;
     // The window's real size when known: right after a resize (the restored place, say) the
     // laid-out slot is a frame old, and Rune draws no frame at all while the screen is locked.
-    let (win_w, win_h) = match engine::window_frame() {
+    let (win_w, win_h) = match s.engine.window_frame() {
         Some([_, _, w, h]) => (w as f32, h as f32),
         None => (laid[0] + laid[2] + g, laid[1] + laid[3] + g),
     };
@@ -356,8 +356,8 @@ fn place_page(s: &mut State) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
             eprintln!("[place] sidebar={:.3} rect={:?}", s.sidebar_shown, rect.map(|v| v.round()));
         }
-        engine::set_parent_from_key_window_once();
-        engine::show(target.0.map(|t| t.0), rect.map(|v| v as f64));
+        s.engine.host(Host::ParentFromKeyWindowOnce);
+        s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64)));
         s.shown = Some(target);
     }
 }
@@ -399,7 +399,7 @@ pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
 /// Keys that reach the browser window itself (the page has its own handler in the engine).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == rune::Key::Escape && s.bar.open {
-        s.close_bar(tx);
+        s.close_bar(tx); // sweep: allow, Escape reaches the window only when the bar field lost the keys; the field's own Escape is tested
         return true;
     }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };

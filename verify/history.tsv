@@ -172,3 +172,210 @@ ts	id	event	commit	hash	note	result
 2026-12-08T19:39:17Z	theme-tokens	run	3b0ae13	2bacbd897e529321	exit 0, 0.1 s	holds
 2026-12-08T19:39:17Z	downloads-text	run	3b0ae13	337702b7c3048bb5	exit 0, 0.2 s	holds
 2026-12-08T19:47:22Z	waived-crates-app-src-bar-rs	waive	a6c887b		command bar layout: key hints, row widths and the bar's shell; no logic beyond keys.rs (row keys-defaults); checked by scenes bar and bar-keys and check-live runs 1 and 1d	waived
+2026-12-08T20:18:36Z	seam-replay	add	4be5ed6	da26917a59d5a21e	A replay releases a command's answer only when that command is the trace's next sent step, in trace order; any other command is kept as a mismatch and moves nothing; a recording reads back to the same steps	unchecked
+2026-12-08T20:18:37Z	seam-open-page	add	4be5ed6	8f90a6b03021ec5c	Through the real keymap, command bar, poll and view, opening example.com sends exactly the trace's commands and the sidebar then shows the title Chromium reported, never one it did not	unchecked
+2026-12-08T20:18:39Z	seam-replay	run	4be5ed6	da26917a59d5a21e	exit 0, 2.6 s	holds
+2026-12-08T20:18:42Z	seam-open-page	run	4be5ed6	8f90a6b03021ec5c	exit 0, 0.3 s	holds
+2026-12-08T20:22:25Z	seam-replay	mutate	4be5ed6	da26917a59d5a21e	killed 20, survived 0, invalid 0. 20 planted of 238 possible, seed 1. Report in verify/mutation/seam-replay.txt	killed 20 of 20
+2026-12-08T20:28:49Z	seam-replay	mutate	4be5ed6	da26917a59d5a21e	killed 5, survived 1, invalid 0. 6 planted. Report in verify/mutation/seam-replay.txt	killed 5 of 6
+2026-12-08T20:33:27Z	seam-replay	mutate	4be5ed6	bf3c03036c129f42	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-replay.txt	killed 6 of 6
+2026-12-08T20:33:32Z	seam-replay	run	4be5ed6	bf3c03036c129f42	exit 0, 2.1 s	holds
+2026-12-08T20:33:34Z	seam-open-page	run	4be5ed6	c650246f6b5d4300	exit 0, 3.9 s	holds
+2026-12-08T20:33:42Z	seam-replay	sync	4be5ed6	bf3c03036c129f42	added the finished-before-take case after a surviving planted defect; property unchanged	holds
+2026-12-08T20:33:42Z	seam-open-page	sync	4be5ed6	c650246f6b5d4300	seam.rs gained one test assertion; flow and property unchanged	holds
+2026-12-08T20:33:42Z	seam-replay	run	4be5ed6	bf3c03036c129f42	exit 0, 0.6 s	holds
+2026-12-08T20:33:43Z	seam-open-page	run	4be5ed6	c650246f6b5d4300	exit 0, 0.7 s	holds
+2026-12-08T20:39:09Z	model-invariants	run	2fe68d3	52b716f8dec20928	exit 0, 9 s	holds
+2026-12-08T20:39:18Z	model-close-neighbour	run	2fe68d3	52b716f8dec20928	exit 0, 1.6 s	holds
+2026-12-08T20:39:20Z	model-liveness	run	2fe68d3	52b716f8dec20928	exit 0, 0.1 s	holds
+2026-12-08T20:39:20Z	rank-prefix	run	2fe68d3	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T20:39:20Z	keys-defaults	run	2fe68d3	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T20:39:20Z	window-fit	run	2fe68d3	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T20:39:20Z	theme-tokens	run	2fe68d3	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T20:39:20Z	downloads-text	run	2fe68d3	337702b7c3048bb5	exit 0, 0.2 s	holds
+2026-12-08T20:39:21Z	seam-replay	run	2fe68d3	b671f378adef58c1	exit 0, 0.2 s	holds
+2026-12-08T20:39:21Z	seam-open-page	run	2fe68d3	41f16a2b0473e880	exit 0, 0.2 s	holds
+2026-12-08T20:39:25Z	seam-replay	sync	c73d0b0	b671f378adef58c1	Replay::shared and recorder safety; property unchanged	holds
+2026-12-08T20:39:25Z	seam-open-page	sync	c73d0b0	41f16a2b0473e880	assertions scoped to the tab row; property unchanged	holds
+2026-12-08T20:40:08Z	seam-open-page	sync	c73d0b0	41f16a2b0473e880	optional LOINTAIN_REPLAY_SHOT capture added; assertions unchanged	holds
+2026-12-08T20:40:08Z	seam-open-page	run	c73d0b0	41f16a2b0473e880	exit 0, 0.2 s	holds
+2026-12-08T20:40:08Z	seam-open-page	sync	c73d0b0	41f16a2b0473e880	optional LOINTAIN_REPLAY_SHOT capture added; assertions unchanged	holds
+2026-12-08T21:50:05Z	seam-check	add	a5d9ea7	44a65b2207b602df	Checking a trace against an engine passes only when every recorded event (bar focus events) comes back in the trace's order after the command it answers, allows extra events between them, and on failure names the missing event and the command it follows	unchecked
+2026-12-08T21:51:22Z	seam-check	mutate	a5d9ea7	44a65b2207b602df	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/seam-check.txt	killed 7 of 7
+2026-12-08T21:51:28Z	seam-check	amend	a5d9ea7	44a65b2207b602df	was {"property":"Checking a trace against an engine passes only when every recorded event (bar focus events) comes back in the trace's order after the command it answers, allows extra events between them, and on failure names the missing event and the command it follows","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::check","level":"sampled"} evidence: typo: 'bar' meant 'except'	unchecked
+2026-12-08T21:51:28Z	seam-open-page	amend	a5d9ea7	56357daac177503b	was {"property":"Through the real keymap, command bar, poll and view, opening example.com sends exactly the trace's commands and the sidebar then shows the title Chromium reported, never one it did not","covers":"crates/app/src/state.rs,crates/engine/src/seam.rs","command":"cargo test -q -p lointain --test engine_replay","level":"sampled"} evidence: the trace is now recorded from the real app (www.gnu.org, tab 3) and tests start from Browser::first_run, the live first-run state	unchecked
+2026-12-08T21:51:28Z	model-invariants	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T21:51:28Z	model-close-neighbour	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.3 s	holds
+2026-12-08T21:51:28Z	model-liveness	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T21:51:29Z	rank-prefix	run	a5d9ea7	5946fe8c77cd5be8	exit 0, 0.2 s	holds
+2026-12-08T21:51:29Z	keys-defaults	run	a5d9ea7	d320f8e555b14f37	exit 0, 0.2 s	holds
+2026-12-08T21:51:29Z	window-fit	run	a5d9ea7	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T21:51:29Z	theme-tokens	run	a5d9ea7	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-08T21:51:29Z	downloads-text	run	a5d9ea7	337702b7c3048bb5	exit 0, 10.5 s	holds
+2026-12-08T21:51:40Z	seam-replay	run	a5d9ea7	44a65b2207b602df	exit 0, 2.9 s	holds
+2026-12-08T21:51:43Z	seam-open-page	run	a5d9ea7	56357daac177503b	exit 0, 0.4 s	holds
+2026-12-08T21:51:43Z	seam-check	run	a5d9ea7	44a65b2207b602df	exit 0, 0.3 s	holds
+2026-12-08T21:51:49Z	model-invariants	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T21:51:49Z	model-close-neighbour	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T21:51:49Z	model-liveness	run	a5d9ea7	b05ccdede4edf0ca	exit 0, 0.1 s	holds
+2026-12-08T21:51:49Z	seam-replay	run	a5d9ea7	44a65b2207b602df	exit 0, 0.2 s	holds
+2026-12-08T21:51:50Z	model-invariants	sync	a5d9ea7	b05ccdede4edf0ca	model.rs only gained Browser::first_run (built from new/new_space/switch_space); no existing step changed	holds
+2026-12-08T21:51:50Z	model-close-neighbour	sync	a5d9ea7	b05ccdede4edf0ca	model.rs only gained Browser::first_run; close and neighbour code untouched	holds
+2026-12-08T21:51:50Z	model-liveness	sync	a5d9ea7	b05ccdede4edf0ca	model.rs only gained Browser::first_run; no step changed	holds
+2026-12-08T21:51:50Z	seam-replay	sync	a5d9ea7	44a65b2207b602df	seam.rs gained window_only, Missing, CheckReport and check() plus their tests; Replay, Recorder and parse_trace unchanged	holds
+2026-12-08T21:54:14Z	seam-open-page	mutate	a5d9ea7	56357daac177503b	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/seam-open-page.txt	killed 2 of 2
+2026-12-08T21:58:39Z	seam-find	add	7c8019c	77e72912d46988e8	Through the real keymap and find pill, from the live first-run state, ⌘F then typing sends one new search per letter, the pill shows the match count Chromium reported for the active tab, Enter asks for the next match, and Esc stops finding, all exactly as in the trace recorded from Chromium	unchecked
+2026-12-08T22:01:07Z	seam-find	mutate	7c8019c	77e72912d46988e8	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/seam-find.txt	killed 7 of 7
+2026-12-08T22:01:23Z	seam-check	amend	7c8019c	e547fb79e48fd03c	was {"property":"Checking a trace against an engine passes only when every recorded event (except focus events) comes back in the trace's order after the command it answers, allows extra events between them, and on failure names the missing event and the command it follows","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::check","level":"sampled"} evidence: seam.rs gained record(); its unit test runs under the same filter widened to seam::tests::rec as well	unchecked
+2026-12-08T22:01:23Z	model-invariants	run	7c8019c	b05ccdede4edf0ca	exit 0, 0.3 s	holds
+2026-12-08T22:01:23Z	model-close-neighbour	run	7c8019c	b05ccdede4edf0ca	exit 0, 0.3 s	holds
+2026-12-08T22:01:23Z	model-liveness	run	7c8019c	b05ccdede4edf0ca	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	rank-prefix	run	7c8019c	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	keys-defaults	run	7c8019c	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	window-fit	run	7c8019c	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	theme-tokens	run	7c8019c	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T22:01:24Z	downloads-text	run	7c8019c	337702b7c3048bb5	exit 0, 5.2 s	holds
+2026-12-08T22:01:29Z	seam-replay	run	7c8019c	e547fb79e48fd03c	exit 0, 2.9 s	holds
+2026-12-08T22:01:32Z	seam-open-page	run	7c8019c	8cee892b5f91ad8e	exit 0, 0.3 s	holds
+2026-12-08T22:01:33Z	seam-check	run	7c8019c	e547fb79e48fd03c	exit 0, 0.2 s	holds
+2026-12-08T22:01:33Z	seam-find	run	7c8019c	77e72912d46988e8	exit 0, 0.2 s	holds
+2026-12-08T22:01:33Z	seam-replay	sync	7c8019c	e547fb79e48fd03c	seam.rs gained Find/StopFinding commands (Cef maps them to the existing find/stop_finding) and record(); Replay, Recorder and parse_trace unchanged	holds
+2026-12-08T22:01:33Z	seam-open-page	sync	7c8019c	8cee892b5f91ad8e	seam.rs gained Find/StopFinding and record(); the open-page flow sends none of them	holds
+2026-12-08T22:02:59Z	seam-check	mutate	7c8019c	e547fb79e48fd03c	killed 8, survived 1, invalid 0. 9 planted. Report in verify/mutation/seam-check.txt	killed 8 of 9
+2026-12-08T22:04:19Z	seam-check	mutate	7c8019c	e547fb79e48fd03c	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/seam-check.txt	killed 8 of 8
+2026-12-08T22:17:06Z	seam-flows	add	f8d041a	c93d65f2910872ae	From the live first-run state, through the real keys and bar, navigating, back, forward, reload, close, zoom in/out/actual size and the lock follow Chromium's recorded answers exactly: the app sends each trace's commands in order, the tab's address and back/forward state follow Chromium, and Not secure shows only when Chromium says the page is not secure	unchecked
+2026-12-08T22:17:06Z	seam-app-side	add	f8d041a	f9930ae17a72e4f7	Print, devtools, stop, an extension's popup (open over the page, forgotten when Chromium says it closed), a download's cancel button, and the bar's focus rule (take focus back while Lointain is active, close when another app took it) each send exactly the expected commands and change what is on screen	unchecked
+2026-12-08T22:17:07Z	seam-host	add	f8d041a	f8e6c8604fb02daf	The page window is placed exactly inside the page card's edge and follows it when the sidebar hides; a saved window place comes back as it was when it fits a screen and onto a screen when its display is gone	unchecked
+2026-12-08T22:20:27Z	seam-flows	mutate	f8d041a	c93d65f2910872ae	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-flows.txt	killed 6 of 6
+2026-12-08T22:23:15Z	seam-app-side	mutate	f8d041a	f9930ae17a72e4f7	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/seam-app-side.txt	killed 9 of 9
+2026-12-08T22:26:07Z	seam-host	mutate	f8d041a	f8e6c8604fb02daf	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/seam-host.txt	killed 5 of 5
+2026-12-08T22:26:10Z	model-invariants	run	f8d041a	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T22:26:10Z	model-close-neighbour	run	f8d041a	b05ccdede4edf0ca	exit 0, 0.4 s	holds
+2026-12-08T22:26:10Z	model-liveness	run	f8d041a	b05ccdede4edf0ca	exit 0, 0.1 s	holds
+2026-12-08T22:26:10Z	rank-prefix	run	f8d041a	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T22:26:10Z	keys-defaults	run	f8d041a	d320f8e555b14f37	exit 0, 0.2 s	holds
+2026-12-08T22:26:11Z	window-fit	run	f8d041a	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T22:26:11Z	theme-tokens	run	f8d041a	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T22:26:11Z	downloads-text	run	f8d041a	7e9663c647f05714	exit 0, 0.4 s	holds
+2026-12-08T22:26:11Z	seam-replay	run	f8d041a	04966cc356c501ae	exit 0, 2.8 s	holds
+2026-12-08T22:26:14Z	seam-open-page	run	f8d041a	7d8030e2e662f442	exit 0, 0.5 s	holds
+2026-12-08T22:26:15Z	seam-check	run	f8d041a	04966cc356c501ae	exit 0, 0.3 s	holds
+2026-12-08T22:26:15Z	seam-find	run	f8d041a	77e72912d46988e8	exit 0, 0.3 s	holds
+2026-12-08T22:26:15Z	seam-flows	run	f8d041a	c93d65f2910872ae	exit 0, 0.3 s	holds
+2026-12-08T22:26:15Z	seam-app-side	run	f8d041a	f9930ae17a72e4f7	exit 0, 0.4 s	holds
+2026-12-08T22:26:16Z	seam-host	run	f8d041a	f8e6c8604fb02daf	exit 0, 0.3 s	holds
+2026-12-08T22:26:21Z	downloads-text	sync	f8d041a	7e9663c647f05714	downloads.rs: dismiss now sends CancelDownload through s.engine; the card text code is unchanged	holds
+2026-12-08T22:26:21Z	seam-replay	sync	f8d041a	04966cc356c501ae	seam.rs gained Host, World, deliver, the on-the-spot answers and the format line; Replay's send/release/mismatch logic unchanged; format test added under seam::tests	holds
+2026-12-08T22:26:22Z	seam-open-page	sync	f8d041a	7d8030e2e662f442	state.rs and seam.rs now route focus, popups, host calls; the open-page trace was re-recorded from hidden Chromium with the new commands, test passes	holds
+2026-12-08T22:26:22Z	seam-check	sync	f8d041a	04966cc356c501ae	seam.rs: check() and record() unchanged; additions are Host/World/format elsewhere in the file	holds
+2026-12-08T22:43:36Z	seam-check	amend	fc201f6	d89d46f1a7904867	was {"property":"Checking a trace against an engine passes only when every recorded event (except focus events) comes back in the trace's order after the command it answers, allows extra events between them, and on failure names the missing event and the command it follows","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::","level":"sampled"} evidence: round 2 F2/F4: record() waits for loads and reports failed or unfinished ones; unanswered() names commands the check cannot see	unchecked
+2026-12-08T22:45:10Z	seam-check	mutate	fc201f6	d89d46f1a7904867	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/seam-check.txt	killed 11 of 11
+2026-12-08T22:45:10Z	model-invariants	run	fc201f6	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T22:45:10Z	model-close-neighbour	run	fc201f6	b05ccdede4edf0ca	exit 0, 0.2 s	holds
+2026-12-08T22:45:10Z	model-liveness	run	fc201f6	b05ccdede4edf0ca	exit 0, 0.1 s	holds
+2026-12-08T22:45:10Z	rank-prefix	run	fc201f6	5946fe8c77cd5be8	exit 0, 0.1 s	holds
+2026-12-08T22:45:10Z	keys-defaults	run	fc201f6	d320f8e555b14f37	exit 0, 0.1 s	holds
+2026-12-08T22:45:11Z	window-fit	run	fc201f6	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-08T22:45:11Z	theme-tokens	run	fc201f6	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-08T22:45:11Z	downloads-text	run	fc201f6	7e9663c647f05714	exit 0, 0.4 s	holds
+2026-12-08T22:45:11Z	seam-replay	run	fc201f6	d89d46f1a7904867	exit 0, 3 s	holds
+2026-12-08T22:45:14Z	seam-open-page	run	fc201f6	40f0c153363760fe	exit 0, 0.3 s	holds
+2026-12-08T22:45:15Z	seam-check	run	fc201f6	d89d46f1a7904867	exit 0, 0.3 s	holds
+2026-12-08T22:45:15Z	seam-find	run	fc201f6	77e72912d46988e8	exit 0, 0.3 s	holds
+2026-12-08T22:45:15Z	seam-flows	run	fc201f6	4ea3b21563dcb42b	exit 0, 0.3 s	holds
+2026-12-08T22:45:15Z	seam-app-side	run	fc201f6	b768ddc38c4db499	exit 0, 0.3 s	holds
+2026-12-08T22:45:16Z	seam-host	run	fc201f6	03e18e6b3a370997	exit 0, 0.3 s	holds
+2026-12-08T22:45:22Z	seam-replay	sync	fc201f6	d89d46f1a7904867	seam.rs: Replay unchanged; added Recording/record load wait, unanswered(), numbered script dumps	holds
+2026-12-08T22:45:22Z	seam-open-page	sync	fc201f6	40f0c153363760fe	State::with takes the engine; the open-page test also asserts PageKeys reach the replay; trace unchanged	holds
+2026-12-08T22:45:22Z	seam-flows	amend	fc201f6	4ea3b21563dcb42b	was {"property":"From the live first-run state, through the real keys and bar, navigating, back, forward, reload, close, zoom in/out/actual size and the lock follow Chromium's recorded answers exactly: the app sends each trace's commands in order, the tab's address and back/forward state follow Chromium, and Not secure shows only when Chromium says the page is not secure","covers":"crates/app/src/state.rs,crates/app/src/view.rs","command":"cargo test -q -p lointain --test engine_replay -- navigate_back zoom_from not_secure","level":"sampled"} evidence: round 2 F3: navigate and zoom traces moved to the fixed local pages	unchecked
+2026-12-08T22:45:22Z	seam-flows	run	fc201f6	4ea3b21563dcb42b	exit 0, 0.3 s	holds
+2026-12-08T22:45:23Z	seam-app-side	sync	fc201f6	b768ddc38c4db499	bar.rs: the grace period now runs on the app clock (blurred: f64); the focus test needs no sleep and still fails on both planted focus defects	holds
+2026-12-08T22:45:23Z	seam-host	sync	fc201f6	03e18e6b3a370997	lib.rs: settle_focus takes the clock; placement code unchanged	holds
+2026-12-08T22:49:30Z	seam-app-side	mutate	fc201f6	b768ddc38c4db499	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/seam-app-side.txt	killed 9 of 9
+2026-12-08T22:53:03Z	seam-flows	mutate	fc201f6	4ea3b21563dcb42b	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-flows.txt	killed 6 of 6
+2026-12-08T23:04:14Z	seam-replay	run	9815dfa	94766884daf00dee	exit 0, 2.7 s	holds
+2026-12-08T23:04:17Z	seam-open-page	run	9815dfa	dade7ad1cca42b74	exit 0, 0.3 s	holds
+2026-12-08T23:04:17Z	seam-check	run	9815dfa	94766884daf00dee	exit 0, 0.3 s	holds
+2026-12-08T23:04:18Z	seam-replay	sync	9815dfa	94766884daf00dee	seam.rs: only the unanswered() doc comment changed	holds
+2026-12-08T23:04:18Z	seam-check	sync	9815dfa	94766884daf00dee	seam.rs: only the unanswered() doc comment changed	holds
+2026-12-08T23:04:18Z	seam-open-page	sync	9815dfa	dade7ad1cca42b74	engine_replay.rs gained open_a_page_against_a_trace_from_the_real_app on open-page-live.jsonl; open-page flow unchanged	holds
+2026-12-08T23:11:17Z	seam-check	amend	9815dfa	42f5ec3eac3bd9b7	was {"property":"Checking a trace against an engine passes only when every recorded event (except focus events) comes back in the trace's order after the command it answers, allows extra events between them, names the missing event and its command on failure, and names the commands no event answers; recording waits for each started load to end and reports a failed or unfinished load instead of writing it","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::","level":"sampled"} evidence: round 3 F5/F8: a failed load or crash between recorded events fails the check; commands sent back to back share their answer	unchecked
+2026-12-08T23:12:57Z	seam-check	mutate	9815dfa	42f5ec3eac3bd9b7	killed 14, survived 0, invalid 0. 14 planted. Report in verify/mutation/seam-check.txt	killed 14 of 14
+2026-12-08T23:13:02Z	seam-replay	run	9815dfa	42f5ec3eac3bd9b7	exit 0, 2.6 s	holds
+2026-12-08T23:13:05Z	seam-open-page	run	9815dfa	38c1244afd87e438	exit 0, 0.5 s	holds
+2026-12-08T23:13:05Z	seam-check	run	9815dfa	42f5ec3eac3bd9b7	exit 0, 0.3 s	holds
+2026-12-08T23:13:05Z	seam-replay	sync	9815dfa	42f5ec3eac3bd9b7	seam.rs: Replay unchanged; check gained trouble events, unanswered groups runs, live() comment lists private data	holds
+2026-12-08T23:13:06Z	seam-open-page	sync	9815dfa	38c1244afd87e438	seam.rs changes are in check/unanswered only; open-page flow unchanged	holds
+2026-12-08T23:23:58Z	seam-events	add	51d6572	146cba32dcba0d55	Every event Chromium or the Mac sends reaches the app's handling with the expected commands and screen: switching between restored tabs makes each page once and focuses it, a link's new tab (front or behind), a link from another app (open, focus, bring forward), a shortcut pressed in the page, a page closing itself, a failed load and a crash marked, a named favicon fetched, a deleted space's pages closed, a popup picked again closed, and find closed from outside clearing its highlights	unchecked
+2026-12-08T23:27:30Z	seam-events	mutate	51d6572	146cba32dcba0d55	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/seam-events.txt	killed 13 of 13
+2026-12-08T23:29:39Z	seam-check	amend	51d6572	a2b71b855bf8681f	was {"property":"Checking a trace against an engine passes only when every recorded event (except focus events) comes back in the trace's order after the command it answers, with no failed load or crash between them, names the missing or trouble event on failure, and names the commands no event answers (commands sent back to back share the events after them); recording waits for each started load to end and reports a failed or unfinished load instead of writing it","covers":"crates/engine/src/seam.rs","command":"cargo test -q -p lointain-engine seam::tests::","level":"sampled"} evidence: round 4 F2/F6: unanswered by kind (Command::has_no_answer), and trouble after the last event is seen	unchecked
+2026-12-08T23:31:51Z	seam-check	mutate	51d6572	a2b71b855bf8681f	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/seam-check.txt	killed 15 of 15
+2026-12-08T23:31:51Z	seam-replay	run	51d6572	a2b71b855bf8681f	exit 0, 3.2 s	holds
+2026-12-08T23:31:55Z	seam-open-page	run	51d6572	c4976f60102a3038	exit 0, 0.7 s	holds
+2026-12-08T23:31:55Z	seam-check	run	51d6572	a2b71b855bf8681f	exit 0, 0.3 s	holds
+2026-12-08T23:31:56Z	seam-events	run	51d6572	146cba32dcba0d55	exit 0, 0.3 s	holds
+2026-12-08T23:31:59Z	seam-replay	sync	51d6572	a2b71b855bf8681f	seam.rs: Replay unchanged; unanswered by kind, has_no_answer, trailing trouble scan in check	holds
+2026-12-08T23:31:59Z	seam-open-page	sync	51d6572	c4976f60102a3038	engine_replay.rs gained the event and multi-tab tests; the open-page flow is unchanged	holds
+2026-12-08T23:43:40Z	seam-sweep	add	fad511f	a34b1a53ecc15ea2	Every call site in crates/app/src that reaches Chromium or changes what a page shows (engine send/host/open_popover, making, picking, closing and loading tabs, running commands, the view's module calls), generated by verify/sweep.py, is caught by the replay suite when it does nothing, except the sites verify/sweep-allow.txt names with a reason	unchecked
+2026-12-09T00:00:51Z	seam-sweep	mutate	fad511f	a34b1a53ecc15ea2	killed 73 (6 by a timeout), survived 60, invalid 0. 133 planted. Report in verify/mutation/seam-sweep.txt	killed 73 of 133
+2026-12-09T00:20:18Z	seam-sweep	mutate	df67515	a34b1a53ecc15ea2	killed 124 (6 by a timeout), survived 8, invalid 0. 132 planted. Report in verify/mutation/seam-sweep.txt	killed 124 of 132
+2026-12-09T00:40:08Z	seam-sweep	mutate	df67515	b67c8fd9264e3ee3	killed 128 (6 by a timeout), survived 0, invalid 0. 128 planted. Report in verify/mutation/seam-sweep.txt	killed 128 of 128
+2026-12-09T00:44:14Z	seam-sweep	mutate	df67515	b67c8fd9264e3ee3	killed 5, survived 2, invalid 0. 7 planted. Report in verify/mutation/seam-sweep.txt	killed 5 of 7
+2026-12-09T00:55:58Z	seam-sweep	amend	df67515	61d5b6a9cccd8939	was {"property":"Every call site in crates/app/src that reaches Chromium or changes what a page shows (engine send/host/open_popover, making, picking, closing and loading tabs, running commands, the view's module calls), generated by verify/sweep.py, is caught by the replay suite when it does nothing, except the sites verify/sweep-allow.txt names with a reason","covers":"crates/app/src","command":"cargo test -q -p lointain --test engine_replay","level":"sampled"} evidence: verify/cargo-test.sh: a mutate copy has no target/ or cef-cache/, so plain cargo test cold-built every copy and copies 1-3 'killed' their first defects by timeout	unchecked
+2026-12-09T00:55:58Z	seam-sweep	run	df67515	61d5b6a9cccd8939	exit 0, 3.3 s	holds
+2026-12-09T00:58:46Z	seam-sweep	mutate	df67515	61d5b6a9cccd8939	killed 108, survived 0, invalid 0. 108 planted. Report in verify/mutation/seam-sweep.txt	killed 108 of 108
+2026-12-09T00:59:40Z	seam-app-side	run	df67515	61204e4708475c18	exit 0, 0.4 s	holds
+2026-12-09T00:59:40Z	seam-host	run	df67515	82adb8f51f6585d5	exit 0, 0.3 s	holds
+2026-12-09T00:59:41Z	seam-events	run	df67515	19b9400aa8898b81	exit 0, 0.3 s	holds
+2026-12-09T00:59:41Z	seam-app-side	sync	df67515	61204e4708475c18	bar.rs: two sweep allow markers (comments only); downloads/state/extensions unchanged in behaviour; tests pass	holds
+2026-12-09T00:59:41Z	seam-host	sync	df67515	82adb8f51f6585d5	lib.rs: sweep allow markers on two lines (comments only); placement code unchanged	holds
+2026-12-09T00:59:41Z	seam-events	sync	df67515	19b9400aa8898b81	state.rs: a sweep allow marker (comment); event handling unchanged	holds
+2026-12-09T00:59:41Z	seam-sweep	amend	df67515	61d5b6a9cccd8939	was {"property":"Every call site in crates/app/src that reaches Chromium or changes what a page shows (engine send/host/open_popover, making, picking, closing and loading tabs, running commands, the view's module calls), generated by verify/sweep.py, is caught by the replay suite when it does nothing, except the sites verify/sweep-allow.txt names with a reason","covers":"crates/app/src","command":"sh verify/cargo-test.sh -q -p lointain --test engine_replay","level":"sampled"} evidence: allows are now inline // sweep: allow, markers, not verify/sweep-allow.txt	unchecked
+2026-12-09T00:59:41Z	seam-sweep	run	df67515	61d5b6a9cccd8939	exit 0, 0.4 s	holds
+2026-12-09T00:59:46Z	downloads-text	run	df67515	768e4fe2b618278a	exit 0, 0.3 s	holds
+2026-12-09T00:59:46Z	seam-replay	run	df67515	ef0493bdfdeabd8a	exit 0, 2.7 s	holds
+2026-12-09T00:59:49Z	seam-open-page	run	df67515	11b743bfc491c410	exit 0, 0.4 s	holds
+2026-12-09T00:59:49Z	seam-check	run	df67515	ef0493bdfdeabd8a	exit 0, 0.3 s	holds
+2026-12-09T00:59:50Z	seam-flows	run	df67515	ef758a6421d650e4	exit 0, 0.3 s	holds
+2026-12-09T00:59:50Z	downloads-text	sync	df67515	768e4fe2b618278a	downloads.rs: one sweep allow marker (comment); card text unchanged	holds
+2026-12-09T00:59:50Z	seam-replay	sync	df67515	ef0493bdfdeabd8a	seam.rs: record_expecting (keeps an expected failed load); Replay unchanged	holds
+2026-12-09T00:59:50Z	seam-open-page	sync	df67515	11b743bfc491c410	engine_replay.rs: new tests and flow names in messages; open-page flow unchanged	holds
+2026-12-09T00:59:50Z	seam-check	sync	df67515	ef0493bdfdeabd8a	seam.rs: record_expecting added; check unchanged; its mutation edits still apply	holds
+2026-12-09T00:59:50Z	seam-flows	sync	df67515	ef758a6421d650e4	state.rs/view.rs: sweep allow marker comment only	holds
+2026-12-09T01:40:23Z	seam-sweep	mutate	e2a96f0	98f3f14e131a56ff	killed 123 (4 by a timeout), survived 29, invalid 0. 152 planted. Report in verify/mutation/seam-sweep.txt	killed 123 of 152
+2026-12-09T01:53:27Z	seam-sweep	mutate	e2a96f0	46b5b3db7baabf94	killed 127, survived 1, invalid 0. 128 planted. Report in verify/mutation/seam-sweep.txt	killed 127 of 128
+2026-12-09T01:55:31Z	seam-replay	run	e2a96f0	0fd5856a1127803b	exit 0, 3.2 s	holds
+2026-12-09T01:55:35Z	seam-open-page	run	e2a96f0	69db28ad1e8fa5bd	exit 0, 0.5 s	holds
+2026-12-09T01:55:35Z	seam-check	run	e2a96f0	0fd5856a1127803b	exit 0, 0.3 s	holds
+2026-12-09T01:55:36Z	seam-find	run	e2a96f0	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-09T01:55:36Z	seam-flows	run	e2a96f0	3d8b406ad32a650d	exit 0, 0.3 s	holds
+2026-12-09T01:55:36Z	seam-app-side	run	e2a96f0	dfabee8f7d1baa10	exit 0, 0.3 s	holds
+2026-12-09T01:55:37Z	seam-events	run	e2a96f0	fc6e3f1b1d701bcd	exit 0, 0.3 s	holds
+2026-12-09T01:55:37Z	seam-sweep	run	e2a96f0	0bfb208801fedb34	exit 0, 0.5 s	holds
+2026-12-09T01:55:42Z	seam-replay	sync	e2a96f0	0fd5856a1127803b	round 6: sweep allow markers (comments), record_expecting takes the failing url, 21 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T01:55:43Z	seam-open-page	sync	e2a96f0	69db28ad1e8fa5bd	round 6: sweep allow markers (comments), record_expecting takes the failing url, 21 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T01:55:43Z	seam-check	sync	e2a96f0	0fd5856a1127803b	round 6: sweep allow markers (comments), record_expecting takes the failing url, 21 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T01:55:43Z	seam-find	sync	e2a96f0	621b4d53e658e9c2	round 6: sweep allow markers (comments), record_expecting takes the failing url, 21 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T01:55:43Z	seam-flows	sync	e2a96f0	3d8b406ad32a650d	round 6: sweep allow markers (comments), record_expecting takes the failing url, 21 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T01:55:43Z	seam-app-side	sync	e2a96f0	dfabee8f7d1baa10	round 6: sweep allow markers (comments), record_expecting takes the failing url, 21 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T01:55:43Z	seam-events	sync	e2a96f0	fc6e3f1b1d701bcd	round 6: sweep allow markers (comments), record_expecting takes the failing url, 21 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T01:55:43Z	seam-sweep	amend	e2a96f0	0bfb208801fedb34	was {"property":"Every call site in crates/app/src that reaches Chromium or changes what a page shows (engine send/host/open_popover, making, picking, closing and loading tabs, running commands, the view's module calls), generated by verify/sweep.py, is caught by the replay suite when it does nothing, except the sites marked // sweep: allow, <reason> in the code","covers":"crates/app/src","command":"sh verify/cargo-test.sh -q -p lointain --test engine_replay","level":"sampled"} evidence: round 6 F2: call sites read from the code (State's &mut self methods, module functions), calls planted as borrow-only blocks, unmarked gaps fail the generator	unchecked
+2026-12-09T02:00:16Z	seam-sweep	mutate	e2a96f0	0bfb208801fedb34	killed 128, survived 0, invalid 0. 128 planted. Report in verify/mutation/seam-sweep.txt	killed 128 of 128
+2026-12-09T02:00:28Z	seam-sweep	run	e2a96f0	0bfb208801fedb34	exit 0, 0.6 s	holds
+2026-12-09T02:14:22Z	seam-events-sweep	add	375d41c	95d134d944e8aa62	What the app does with Chromium's events is checked: every arm of State::on_engine emptied, and every plain if in the event handling (on_engine, the download and find handlers) turned round, generated by python3 -I verify/sweep.py --events, is caught by the replay suite, except the sites marked // sweep: allow, <reason>	unchecked
+2026-12-09T02:15:19Z	seam-events-sweep	mutate	375d41c	95d134d944e8aa62	killed 28, survived 3, invalid 0. 31 planted. Report in verify/mutation/seam-events-sweep.txt	killed 28 of 31
+2026-12-09T02:22:22Z	seam-sweep	mutate	375d41c	b4ec71f3ad06db09	killed 128, survived 0, invalid 0. 128 planted. Report in verify/mutation/seam-sweep.txt	killed 128 of 128
+2026-12-09T02:23:34Z	seam-events-sweep	mutate	375d41c	95d134d944e8aa62	killed 31, survived 0, invalid 0. 31 planted. Report in verify/mutation/seam-events-sweep.txt	killed 31 of 31
+2026-12-09T02:23:50Z	downloads-text	run	375d41c	66c409335c87a052	exit 0, 0.3 s	holds
+2026-12-09T02:23:50Z	seam-open-page	run	375d41c	f4b7bf7b46f5d9b3	exit 0, 0.6 s	holds
+2026-12-09T02:23:51Z	seam-flows	run	375d41c	24c8d513a2c42424	exit 0, 0.3 s	holds
+2026-12-09T02:23:51Z	seam-app-side	run	375d41c	fe915125427eb829	exit 0, 0.3 s	holds
+2026-12-09T02:23:52Z	seam-events	run	375d41c	548f333df39a4b53	exit 0, 0.3 s	holds
+2026-12-09T02:23:52Z	seam-sweep	run	375d41c	b4ec71f3ad06db09	exit 0, 0.5 s	holds
+2026-12-09T02:23:53Z	seam-events-sweep	run	375d41c	95d134d944e8aa62	exit 0, 0.6 s	holds
+2026-12-09T02:23:58Z	downloads-text	sync	375d41c	66c409335c87a052	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T02:23:58Z	seam-open-page	sync	375d41c	f4b7bf7b46f5d9b3	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T02:23:58Z	seam-flows	sync	375d41c	24c8d513a2c42424	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T02:23:58Z	seam-app-side	sync	375d41c	fe915125427eb829	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T02:23:59Z	seam-events	sync	375d41c	548f333df39a4b53	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T02:24:08Z	seam-sweep	sync	222f928	b4ec71f3ad06db09	round 7: labels and allow markers only; full sweep 128 of 128 ran at this code	holds

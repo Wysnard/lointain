@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# The Chromium side of the replay tests: plays each recorded trace's commands into real Chromium
+# and checks its events still come back as recorded (a Chromium upgrade that changes them fails
+# here, while the replay tests in crates/app/tests/engine_replay.rs keep passing).
+# Chromium runs hidden, in a process that cannot become the active app: no window, no focus
+# taken, so agents may run it. The fixed pages in crates/app/tests/pages are served on
+# 127.0.0.1:47183 while it runs; open-page.jsonl also visits https://www.gnu.org (the lock needs
+# real https), so it needs the network.
+# Usage: scripts/check-traces.sh [trace.jsonl ...]   (default: every trace in crates/app/tests/traces)
+#        scripts/check-traces.sh --record SCRIPT OUT  (lointain --record-trace, with the pages served)
+set -uo pipefail
+cd "$(dirname "$0")/.."
+bin=dist/Lointain.app/Contents/MacOS/lointain
+log=target/check-traces.log
+port=47183
+[ -x "$bin" ] || { echo "build first: scripts/bundle.sh"; exit 2; }
+if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
+  echo "warning: crates/ has changes newer than the bundle; run scripts/bundle.sh first, or this checks old code" >&2
+fi
+mkdir -p target && : > "$log"
+if curl -s -o /dev/null "http://127.0.0.1:$port/"; then
+  echo "port $port is taken (another check running?); wait for it to finish" >&2
+  exit 2
+fi
+python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >>"$log" 2>&1 &
+server=$!
+trap 'kill $server 2>/dev/null' EXIT
+for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$port/home.html" && break; sleep 0.1; done
+
+# Profiles left by runs that were killed before they could clean up (a clean run removes its own).
+for d in "${TMPDIR:-/tmp}"/lointain-check-*; do
+  [ -d "$d" ] || continue
+  kill -0 "${d##*-}" 2>/dev/null || rm -rf "$d"
+done
+
+# Chromium's own warnings, without the noise every run prints.
+show_err() { grep -v -e 'ERROR:mojo' -e 'interface_endpoint_client' "$1" | tail -20 | sed 's/^/    /'; }
+
+if [ "${1:-}" = "--record" ]; then
+  [ $# -eq 3 ] || { echo "usage: scripts/check-traces.sh --record SCRIPT OUT"; exit 2; }
+  err=$(mktemp); out=$(mktemp)
+  "$bin" --record-trace "$2" "$3" >"$out" 2>"$err"; code=$?
+  cat "$out"; cat "$err" >>"$log"
+  # A run killed before it finished exits 0 too: only a "wrote" line and a trace with steps count.
+  if [ $code -eq 0 ] && { ! grep -q "^wrote $3:" "$out" || ! grep -q '"sent"' "$3" 2>/dev/null; }; then
+    echo "the recording ended without a result (killed or crashed?); nothing kept" >&2
+    rm -f "$3"; code=1
+  fi
+  [ $code -eq 0 ] || show_err "$err"
+  rm -f "$err" "$out"
+  exit $code
+fi
+
+[ $# -gt 0 ] || set -- crates/app/tests/traces/*.jsonl
+changed=0; unread=0; passed=0
+for t in "$@"; do
+  err=$(mktemp); out=$(mktemp)
+  "$bin" --check-trace "$t" >"$out" 2>"$err"; code=$?
+  cat "$out"; cat "$err" >>"$log"
+  # A run killed before it checked anything exits 0 with no output: a pass needs its "ok" line.
+  if [ $code -eq 0 ] && ! grep -qF "ok   $t:" "$out"; then code=3; fi
+  case $code in
+    0) passed=$((passed + 1)) ;;
+    1) changed=$((changed + 1)) ;;
+    3) unread=$((unread + 1)); echo "no result for $t: the check ended without saying ok (killed or crashed?)" ;;
+    *) unread=$((unread + 1)); echo "could not check $t (exit $code):"; show_err "$err" ;;
+  esac
+  rm -f "$err" "$out"
+done
+[ $((passed + changed + unread)) -eq $# ] || { echo "only $((passed + changed + unread)) of $# traces gave a result"; unread=$((unread + 1)); }
+[ $unread -eq 0 ] || echo "$unread trace(s) could not be checked: read the lines above (a stale bundle, a trace this build cannot read, a run that was killed)"
+[ $changed -eq 0 ] || echo "$changed trace(s) no longer match Chromium: the FAIL lines above name the event that did not come (Chromium's log: $log)"
+[ $changed -eq 0 ] && [ $unread -eq 0 ]

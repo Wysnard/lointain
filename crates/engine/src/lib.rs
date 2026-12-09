@@ -9,6 +9,9 @@
 
 #[cfg(target_os = "macos")]
 pub mod mac;
+pub mod seam;
+
+pub use seam::{Command, Engine};
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -59,11 +62,20 @@ thread_local! {
     static NEXT_POPUP_SIZE: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) };
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Event {
     Url(TabKey, String),
     Title(TabKey, String),
-    Loading { tab: TabKey, loading: bool, back: bool, forward: bool },
+    /// `secure`: the page came over a valid https connection (the lock), as the load stands
+    /// now. Older traces have no `secure`, read as false.
+    Loading {
+        tab: TabKey,
+        loading: bool,
+        back: bool,
+        forward: bool,
+        #[serde(default)]
+        secure: bool,
+    },
     Favicon(TabKey, String),
     /// A page's favicon as straight RGBA pixels: width, height, bytes.
     FaviconRgba(TabKey, u32, u32, Vec<u8>),
@@ -92,7 +104,7 @@ pub enum Event {
 }
 
 /// A download, as the sidebar shows it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Download {
     pub id: u32,
     /// The file's name (the path's last part once Chromium picked it).
@@ -108,7 +120,7 @@ pub struct Download {
     pub url: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DownloadState {
     Going,
     Done,
@@ -170,9 +182,12 @@ pub struct Options {
     /// ad-hoc signed build changes signature on every rebuild, and the keychain then asks
     /// for the login password, blocking Chromium's start-up until someone answers.
     pub mock_keychain: bool,
+    /// Never shows a tab window (the trace check: Chromium with no UI, beside people working).
+    pub hidden: bool,
 }
 
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
+static HIDDEN: AtomicBool = AtomicBool::new(false);
 
 /// The first thing `main` calls. Loads the CEF framework, and when this process is one of
 /// Chromium's helpers (renderer, GPU, …) runs it and exits. Returns in the browser process.
@@ -192,6 +207,7 @@ thread_local! {
 /// Starts Chromium. Call once, on the main thread, after [`boot`] and before the UI loop runs.
 pub fn start(options: Options) -> Result<(), String> {
     *OPTIONS.lock().unwrap() = Some(options.clone());
+    HIDDEN.store(options.hidden, Ordering::SeqCst);
     let args = args::Args::new();
     let mut app = LointainApp::new();
     let ret = execute_process(Some(args.as_main_args()), Some(&mut app), std::ptr::null_mut());
@@ -440,7 +456,8 @@ pub fn create_tab(key: TabKey, url: &str) {
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
-        if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
+        // Hidden (the trace check): no parent window, and the tab window never shows.
+        if let (false, Some(p), Some(n)) = (HIDDEN.load(Ordering::SeqCst), parent(), ns.as_ref()) {
             mac::adopt(&p, n, *RADIUS.lock().unwrap());
             mac::set_visible(n, false);
         }
@@ -619,7 +636,7 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     place_popover();
     #[cfg(target_os = "macos")]
     POP.with(|p| {
-        if let Some(n) = p.borrow().as_ref().and_then(|p| p.ns.clone()) {
+        if let (false, Some(n)) = (HIDDEN.load(Ordering::SeqCst), p.borrow().as_ref().and_then(|p| p.ns.clone())) {
             n.makeKeyAndOrderFront(None);
             let fade = POP_LOOK.lock().unwrap().fade;
             if fade > 0.0 {
@@ -916,14 +933,18 @@ pub fn stop(key: TabKey) {
 
 /// Gives keyboard focus to the page.
 pub fn focus_page(key: TabKey) {
+    // Hidden (the trace check): Chromium's focus only, no window made key.
     #[cfg(target_os = "macos")]
-    TABS.with(|t| {
+    if !HIDDEN.load(Ordering::SeqCst)
+    {
+        TABS.with(|t| {
         if let Some(tab) = t.borrow().get(&key)
             && let Some(ns) = &tab.ns
         {
-            mac::focus(ns);
-        }
-    });
+                mac::focus(ns);
+            }
+        });
+    }
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             h.set_focus(1);
@@ -934,7 +955,7 @@ pub fn focus_page(key: TabKey) {
 /// Gives keyboard focus back to the Rune window.
 pub fn focus_ui() {
     #[cfg(target_os = "macos")]
-    if let Some(p) = parent() {
+    if let (false, Some(p)) = (HIDDEN.load(Ordering::SeqCst), parent()) {
         mac::focus(&p);
     }
 }
@@ -1315,7 +1336,7 @@ wrap_load_handler! {
             {
                 emit(Event::Url(self.key, u));
             }
-            emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0 });
+            emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(self.key) });
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
             if self.key == POPOVER {
@@ -1475,7 +1496,9 @@ wrap_window_delegate! {
             let (Some(window), Some(view)) = (window, self.view.borrow().clone()) else { return };
             let mut v = View::from(&view);
             window.add_child_view(Some(&mut v));
-            window.show();
+            if !HIDDEN.load(Ordering::SeqCst) {
+                window.show();
+            }
         }
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
             *self.view.borrow_mut() = None;
@@ -1556,10 +1579,53 @@ pub fn app_active() -> bool {
     true
 }
 
+/// Plays a trace's commands into real Chromium and checks its events still come back (see
+/// [`seam::check`]). Call after [`boot`], instead of starting the app. The bool says if it
+/// ever became the active app or showed a window (it should not: see [`hidden`]).
+#[cfg(target_os = "macos")]
+pub fn check_trace(steps: &[seam::Step], data_dir: PathBuf, timeout: std::time::Duration) -> Result<(seam::CheckReport, bool), String> {
+    hidden(data_dir, |engine, turn| seam::check(steps, engine, turn, timeout))
+}
+
+/// Records what real Chromium answers to `commands` (see [`seam::record`]), hidden, as
+/// [`check_trace`] runs it. Call after [`boot`], instead of starting the app.
+#[cfg(target_os = "macos")]
+pub fn record_trace(commands: &[seam::Command], data_dir: PathBuf, quiet: std::time::Duration, max: std::time::Duration, failing_url: Option<&str>) -> Result<(seam::Recording, bool), String> {
+    hidden(data_dir, |engine, turn| seam::record_expecting(commands, engine, turn, quiet, max, failing_url))
+}
+
+/// Runs `f` against Chromium started hidden: no tab window ever shows, and the process cannot
+/// become the active app, so it takes no focus from the people and agents using the Mac.
+/// `f` gets the engine and a `turn` that lets Chromium work. Also returns whether the process
+/// became active or showed a window anyway.
+#[cfg(target_os = "macos")]
+fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn FnMut()) -> R) -> Result<(R, bool), String> {
+    mac::stay_in_background();
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![] })?;
+    let mut intruded = false;
+    let r = {
+        let mut turn = || {
+            mac::run_loop_for(0.01);
+            pump();
+            intruded |= app_active();
+        };
+        f(&mut seam::Cef, &mut turn)
+    };
+    TABS.with(|t| {
+        for tab in t.borrow().values() {
+            intruded |= tab.ns.as_ref().is_some_and(|n| n.isVisible());
+        }
+    });
+    shutdown();
+    Ok((r, intruded))
+}
+
 /// Brings Lointain to the front (test runs only).
 pub fn activate() {
     #[cfg(target_os = "macos")]
-    mac::activate();
+    if !HIDDEN.load(Ordering::SeqCst) {
+        mac::activate();
+    }
 }
 
 /// Whether `key`'s page window is the key window right now. Chromium reports focus late and

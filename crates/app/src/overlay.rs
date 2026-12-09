@@ -3,12 +3,12 @@
 
 pub const KEY: &str = "command-bar";
 
-pub fn show(w: &rune::WindowHandle, visible: bool) {
+pub fn show(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, visible: bool) {
     if visible {
         w.show();
     }
     if let Some(n) = w.window_number() {
-        lointain_engine::overlay(n, visible);
+        engine.host(lointain_engine::seam::Host::Overlay(n, visible));
     }
     if visible {
         w.focus();

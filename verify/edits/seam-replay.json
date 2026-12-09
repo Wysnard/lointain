@@ -1,0 +1,8 @@
+[
+ {"file": "crates/engine/src/seam.rs", "find": "            self.queue.push_back(e.clone());", "replace": "            self.queue.push_front(e.clone());", "why": "events delivered out of trace order"},
+ {"file": "crates/engine/src/seam.rs", "find": "        if self.expected() == Some(&command) {", "replace": "        if self.expected().is_some() {", "why": "any command releases the next answer"},
+ {"file": "crates/engine/src/seam.rs", "find": "            self.mismatches.push(Mismatch { expected: self.expected().cloned(), got: command });", "replace": "            let _ = command;", "why": "an unexpected command is dropped silently"},
+ {"file": "crates/engine/src/seam.rs", "find": "        self.cursor == self.steps.len() && self.queue.is_empty()", "replace": "        self.cursor == self.steps.len()", "why": "finished while events are still undelivered"},
+ {"file": "crates/engine/src/seam.rs", "find": "        self.sent.push(command.clone());\n", "replace": "", "why": "commands are not kept"},
+ {"file": "crates/engine/src/seam.rs", "find": "        if matches!(step, Step::Got(Event::FaviconRgba(..))) {\n            return;\n        }", "replace": "        if matches!(step, Step::Got(_)) {\n            return;\n        }", "why": "the recorder drops every event"}
+]

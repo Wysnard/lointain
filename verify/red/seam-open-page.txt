@@ -1,0 +1,35 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --test engine_replay
+# defect: crates/app/src/state.rs:741 edit: Chromium's title never reaches the tab
+# exit: 101
+# digest: ca62b62b6e6e2e4d
+FAIL  seam-open-page. a planted defect made the check fail at crates/app/src/state.rs:741: edit: Chromium's title never reaches the tab (exit 101)
+running 3 tests
+open_a_page_and_get_its_title --- FAILED
+. 2/3
+a_different_title_in_the_trace_shows_that_title --- FAILED
+
+failures:
+
+---- open_a_page_and_get_its_title stdout ----
+rune: unkeyed sibling shift under "#0" (2 -> 1 unkeyed children; reused "#0/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+
+thread 'open_a_page_and_get_its_title' (17647816) panicked at crates/app/tests/engine_replay.rs:83:5:
+assertion `left == right` failed
+  left: Some("")
+ right: Some("The GNU Operating System and the Free Software Movement")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_different_title_in_the_trace_shows_that_title stdout ----
+
+thread 'a_different_title_in_the_trace_shows_that_title' (17647815) panicked at crates/app/tests/engine_replay.rs:111:5:
+["G", "gnu.org"]
+
+
+failures:
+    a_different_title_in_the_trace_shows_that_title
+    open_a_page_and_get_its_title
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

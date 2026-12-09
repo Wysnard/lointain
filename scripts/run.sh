@@ -2,6 +2,7 @@
 # Builds, bundles and opens Lointain. Usage: scripts/run.sh [--release] [-- app args]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/e2e-guard.sh
 app=$(scripts/bundle.sh "${1:-}" | tail -1)
 # A stable signature lets the real keychain remember "Always Allow". An ad-hoc one changes every
 # rebuild, so the keychain would ask each time and no page loads until it's answered: those
