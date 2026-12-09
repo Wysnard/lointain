@@ -15,7 +15,7 @@ mkdir -p target  # a fresh clone has none yet
 if ! cargo test -q -p lointain --test engine_replay >target/pre-commit.log 2>&1 \
   || ! cargo test -q -p lointain --test perf_gate >>target/pre-commit.log 2>&1 \
   || ! cargo test -q -p lointain-engine --lib -- seam:: pump:: pointer:: >>target/pre-commit.log 2>&1; then
-  grep -E 'panicked at|FAILED|error(\[|:)' target/pre-commit.log | head -20 >&2 || true
+  grep -E -A2 'panicked at|error(\[|:)' target/pre-commit.log | head -30 >&2 || true
   if grep -q 'test result: FAILED' target/pre-commit.log; then
     echo "pre-commit: a replay or perf-gate test failed (full output: target/pre-commit.log). Fix it, or commit with --no-verify to skip." >&2
   else

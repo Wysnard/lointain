@@ -31,7 +31,12 @@ while [ $# -gt 0 ]; do
 done
 [ -x "$bin" ] || { echo "build first: scripts/bundle.sh --release" >&2; exit 2; }
 if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
-  echo "warning: crates/ has changes newer than the bundle; run scripts/bundle.sh first, or this measures old code" >&2
+  echo "not measured: crates/ has changes newer than the bundle, so this would measure old code. Run scripts/bundle.sh first." >&2
+  exit 2
+fi
+if python3 -I scripts/screen-locked.py; then
+  echo "not measured: the screen is locked, so no frame reaches a display and the numbers would not be what a person sees. Unlock and run again." >&2
+  exit 2
 fi
 mkdir -p target
 log=target/perf-audit.log; : > "$log"
@@ -57,9 +62,10 @@ for i in $(seq 1 "$runs"); do
 done
 
 # Median of each measure across runs, then the budget check.
-python3 -I - "$legacy" "$load" "$secs" "$ledger" "${results[@]}" <<'PY'
+build=$(cat dist/build-profile 2>/dev/null || echo unknown)
+python3 -I - "$legacy" "$load" "$secs" "$ledger" "$build" "${results[@]}" <<'PY'
 import json, re, subprocess, sys, statistics, datetime, os
-legacy, load, secs, ledger, *outs = sys.argv[1:]
+legacy, load, secs, ledger, build, *outs = sys.argv[1:]
 rows = []
 for o in outs:
     page = json.loads(re.search(r'page (\{.*?\})', o).group(1))
@@ -92,10 +98,10 @@ prev = None
 path = os.environ.get('LOINTAIN_PERF_LEDGER', 'verify/perf-ledger.tsv')
 if os.path.exists(path):
     rows_l = [l.rstrip('\n').split('\t') for l in open(path) if l.strip() and not l.startswith('#')]
-    same = [r for r in rows_l if len(r) >= 17 and r[2] == mode and r[3] == load]
+    same = [r for r in rows_l if len(r) >= 17 and r[2] == mode and r[3] == load and (r[19] if len(r) > 19 else 'debug') == build]
     prev = same[-1] if same else None
 verdict = 'FAIL: over the perf budget' if fails else 'ok: within the perf budget'
-print(f"{verdict}  ({mode} pump, median of {len(rows)} runs of {secs} s, {load} ms of UI work a frame)")
+print(f"{verdict}  ({build} build, {mode} pump, median of {len(rows)} runs of {secs} s, {load} ms of UI work a frame)")
 print(f"  {'measure':<36}{'now':>10}{'budget':>10}{'last':>10}")
 prev_of = {'video frames dropped (%)': 17, 'video frames shown late (%)': 18, 'uneven scroll frames (%)': 10, 'janky animation frames (%)': 9, 'frame gap p99 (ms)': 7, 'main thread a frame late (times)': 11,
            "Chromium's work late, p99 (us)": 13, 'page scrolled (px, at least)': 15, 'animation frames (at least)': 4}
@@ -115,10 +121,10 @@ if ledger:
     new = not os.path.exists(path)
     with open(path, 'a') as f:
         if new:
-            f.write('# when\tcommit\tpump\tui_load_ms\tframes\tp50_ms\tp95_ms\tp99_ms\tmax_ms\tjanky_pct\tuneven_pct\tmain_late16\tlate_p50_ms\tlate_p99_ms\tlate_max_ms\tscrolled_px\tverdict\tvideo_dropped_pct\tvideo_late_pct\n')
+            f.write('# when\tcommit\tpump\tui_load_ms\tframes\tp50_ms\tp95_ms\tp99_ms\tmax_ms\tjanky_pct\tuneven_pct\tmain_late16\tlate_p50_ms\tlate_p99_ms\tlate_max_ms\tscrolled_px\tverdict\tvideo_dropped_pct\tvideo_late_pct\tbuild\n')
         f.write('\t'.join(map(str, [datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), sha + ('+' if dirty else ''), mode, load,
             f"{m['frames']:.0f}", m['p50'], m['p95'], m['p99'], m['max'], m['janky_pct'], m['uneven_pct'], f"{m['main_late16']:.0f}", f"{m['late_us_p50']/1000:.2f}",
-            f"{m['late_us_p99']/1000:.2f}", f"{m['late_us_max']/1000:.1f}", f"{m['scrolled']:.0f}", 'fail' if fails else 'ok', m['video_dropped_pct'], m['video_late_pct']])) + '\n')
+            f"{m['late_us_p99']/1000:.2f}", f"{m['late_us_max']/1000:.1f}", f"{m['scrolled']:.0f}", 'fail' if fails else 'ok', m['video_dropped_pct'], m['video_late_pct'], build])) + '\n')
     sys.stdout.flush()
     subprocess.run([sys.executable, '-I', 'scripts/perf-report.py'])
 if fails:

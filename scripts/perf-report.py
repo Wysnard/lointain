@@ -21,9 +21,12 @@ for line in open(BUDGET):
     if line.strip() and not line.startswith('#'):
         k, v, *rest = line.rstrip('\n').split('\t')
         budget[k] = float(v)
+if not rows:
+    raise SystemExit(f"{LEDGER} has no audits yet: run scripts/perf-audit.sh first")
 last = rows[-1]
 # The audit before this one, measured the same way (same pump, same UI load).
-prev = next((r for r in reversed(rows[:-1]) if r['pump'] == last['pump'] and r['ui_load_ms'] == last['ui_load_ms']), None)
+build = lambda r: r.get('build') or 'debug'
+prev = next((r for r in reversed(rows[:-1]) if r['pump'] == last['pump'] and r['ui_load_ms'] == last['ui_load_ms'] and build(r) == build(last)), None)
 
 # Every budgeted measure: (ledger column, label, unit, budget key, scale to budget units, at least?)
 TILES = [
@@ -56,9 +59,9 @@ for col, label, unit, bkey, scale, least in TILES:
         d = v - float(prev[col])
         was = f"<span class=was>last {float(prev[col]):g} ({'+' if d >= 0 else ''}{d:.2f})</span>"
     tiles.append(f"<div class='tile{' over' if bad else ''}'><div class=num>{v:g}<small>{unit}</small></div>"
-                 f"<div class=label>{label}{' &mdash; over budget' if bad else ''}</div><div class=meta>{lim_txt}{was}</div></div>")
-cols = ['when', 'commit', 'pump', 'ui_load_ms', 'uneven_pct', 'janky_pct', 'video_dropped_pct', 'main_late16', 'late_p99_ms', 'verdict']
-names = ['when', 'commit', 'pump', 'UI ms', 'uneven %', 'janky %', 'video drop %', 'late frames', 'Chromium p99 ms', 'verdict']
+                 f"<div class=label>{label}{(' &mdash; under the minimum' if least else ' &mdash; over budget') if bad else ''}</div><div class=meta>{lim_txt}{was}</div></div>")
+cols = ['when', 'commit', 'build', 'pump', 'ui_load_ms', 'uneven_pct', 'janky_pct', 'video_dropped_pct', 'main_late16', 'late_p99_ms', 'verdict']
+names = ['when', 'commit', 'build', 'pump', 'UI ms', 'uneven %', 'janky %', 'video drop %', 'late frames', 'Chromium p99 ms', 'verdict']
 budget_of = {c: (k, sc, le) for c, _, _, k, sc, le in TILES}
 def cell(r, c):
     cls = ''
@@ -69,7 +72,7 @@ def cell(r, c):
     return f"<td class='{cls}'>{html.escape(r.get(c, ''))}</td>"
 trs = ''.join('<tr>' + ''.join(cell(r, c) for c in cols) + '</tr>' for r in reversed(rows))
 ok = last['verdict'] == 'ok'
-page = f"""<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+page = f"""<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Lointain perf audit</title><style>
 :root {{ --bg:#111214; --card:#1b1c20; --ink:#ececf1; --mute:#9a9ca6; --line:#2a2c32; --good:#4fbf7f; --bad:#e5654b; }}
 @media (prefers-color-scheme: light) {{ :root {{ --bg:#f6f5f2; --card:#fff; --ink:#18181b; --mute:#63636b; --line:#e3e1dc; --good:#1f8a52; --bad:#c2410c; }} }}
@@ -93,13 +96,14 @@ th, td {{ text-align:right; padding:7px 8px; border-bottom:1px solid var(--line)
 th {{ color:var(--mute); font-weight:500; font-family:-apple-system, system-ui, sans-serif; }}
 td:nth-child(-n+3), th:nth-child(-n+3) {{ text-align:left; }}
 td.bad {{ color:var(--bad); font-weight:600; }}
+caption.cap {{ text-align:left; color:var(--mute); font:13px -apple-system, system-ui, sans-serif; padding:8px 10px; }}
 p.note {{ color:var(--mute); font-size:13px; margin-top:14px; }}
 </style></head><body><main>
 <h1>Lointain perf audit</h1>
-<p class=sub>Real Chromium scrolls a YouTube-shaped page (a playing 60 fps video pinned like a mini-player, a canvas animation and 400 thumbnails) with trackpad-like events at 120 Hz, beside {html.escape(last['ui_load_ms'])} ms of UI work a frame. Latest: {html.escape(last['when'])}, commit {html.escape(last['commit'])}, {html.escape(last['pump'])} pump. &ldquo;last&rdquo; is the audit before it, measured the same way; uneven scroll frames vary by about 3 points from run to run at the default load, more under a heavy one.</p>
+<p class=sub>Real Chromium scrolls a YouTube-shaped page (a playing 60 fps video pinned like a mini-player, a canvas animation and 400 thumbnails) with trackpad-like events at 120 Hz, beside {html.escape(last['ui_load_ms'])} ms of UI work a frame. Latest: {html.escape(last['when'])}, commit {html.escape(last['commit'])}, {html.escape(build(last))} build, {html.escape(last['pump'])} pump. &ldquo;last&rdquo; is the audit before it, measured the same way; uneven scroll frames vary by about 3 points from run to run at the default load, more under a heavy one.</p>
 <div class=verdict>{'Within the perf budget' if ok else 'Over the perf budget'}</div>
 <div class=tiles>{''.join(tiles)}</div>
-<div class=wrap><table><tr>{''.join(f'<th>{n}</th>' for n in names)}</tr>{trs}</table></div>
+<div class=wrap><table><caption class=cap>Every audit, newest first (scrolls sideways on a narrow screen)</caption><tr>{''.join(f'<th scope=col>{n}</th>' for n in names)}</tr>{trs}</table></div>
 <p class=note>Medians of each audit's runs. The budget is verify/perf-budget.tsv; the pre-push hook refuses a push over it. Rebuilt by scripts/perf-report.py.</p>
 </main></body></html>"""
 os.makedirs(os.path.dirname(OUT) or '.', exist_ok=True)
