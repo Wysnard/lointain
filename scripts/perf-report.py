@@ -11,11 +11,19 @@ if not os.path.exists(LEDGER):
     raise SystemExit(f"no {LEDGER} yet: run scripts/perf-audit.sh first")
 head = None
 rows = []
+locked = False
 for line in open(LEDGER):
     if line.startswith('# when'):
         head = line[2:].rstrip('\n').split('\t')
-    elif line.strip() and not line.startswith('#'):
-        rows.append(dict(zip(head, line.rstrip('\n').split('\t'))))
+    elif line.startswith('#'):
+        # A note: "measured with the screen locked" marks the rows after it, until the next note.
+        locked = 'screen locked' in line
+    elif line.strip():
+        r = dict(zip(head, line.rstrip('\n').split('\t')))
+        r['build'] = r.get('build') or 'debug'
+        if locked:
+            r['when'] += ' (screen locked)'
+        rows.append(r)
 budget = {}
 for line in open(BUDGET):
     if line.strip() and not line.startswith('#'):
