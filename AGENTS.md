@@ -2,6 +2,44 @@
 
 Several agents often work on this repo at once, beside a person using the same Mac. The real app takes keyboard focus when it opens, so every launch pulls focus away from the person and from the other agents. **Check UI headlessly. Open the real app only for an end-to-end check that needs it.**
 
+## Finding your way
+
+The repo is about 12k lines of Rust. An audit of past sessions found that agents spent the most time on exploration, not building: nearly half of all tool calls were reads, mostly sequential `sed -n` slices of the same few files (`state.rs` alone was read in pieces 212 times), plus long `grep` chains through Rune's source. Start from this map, then read with intent.
+
+**How to read**
+- **Navigate with the `LSP` tool (rust-analyzer), not `grep`:** `goToDefinition`, `findReferences`, `incomingCalls`, `workspaceSymbol`, `hover` for a type. It reaches into Rune and CEF's bindings too. Set up in `rust-analyzer.toml` (its own `target/rust-analyzer`, so it never locks your build) and `.claude/settings.json`. The first query after a session starts waits for indexing.
+- **Read a file whole, once,** when it is under ~1,500 lines (all of them except `engine/src/lib.rs` and `tests/engine_replay.rs`). One full read costs less than ten slices. For those two, read the section you need (the map below names them).
+- **Batch independent lookups in one message** (several reads, searches or LSP calls in parallel), not one per turn.
+- **Edit with the Edit tool,** not `python3` heredocs or `sed -i`. Mixing the two made `Write` refuse stale files.
+- Use `grep`/`rg` for text (strings, log lines, comments, `sweep: allow` marks), not for finding Rust symbols.
+
+**Code map** (`cargo` workspace: `crates/core` → `crates/engine` → `crates/app`)
+- `crates/core`: the model, no drawing, no Chromium, all unit-tested.
+  - `model.rs`: `Browser`, `Space`, `Tab`, every tab/space step (`Err(Refused)` leaves the state alone). `session.rs`: history and the saved session. `url.rs`: what the user typed (`interpret`).
+  - `commands.rs`: `Action` (every bar command, `Action::ALL`), `Item`, `Sources`, `rank`/`score`. `keys.rs`: `keys.toml`, `Key`, `Chord`, `Keymap` (Rune keys and Windows virtual key codes). `theme.rs`: design tokens (`Theme`, bundled themes, `extends`). `config.rs`: `config.toml`. `window.rs`: `fit` a saved frame to the screens.
+- `crates/engine`: Chromium (CEF).
+  - `seam.rs`: the seam as data. `Command`, `Host`, the `Engine` trait, `Cef` (live), `Replay`/`World` (tests), the trace format.
+  - `lib.rs` (1,750 lines, sectioned by `// ----` banners): Process start (`boot`, `start`, `pump`), Tabs (`create_tab`, `show`, `close_tab`), the extension popup panel (`open_popover`), CEF handlers (`wrap_client!` and friends: load, display, focus, find, download, keyboard). `Event` and `Download` are defined at the top.
+  - `mac.rs`: AppKit (`NSApplication` subclass, child windows, focus, `app_active`). `bin/bundle.rs`, `bin/helper.rs`: the .app and Chromium's helper processes.
+- `crates/app`: the Rune UI.
+  - `state.rs`: `State` and every method that changes it, in `// ---- ` sections: command bar (`open_bar`, `close_bar`, `choose`), tabs (`open_tab`, `navigate_active`, `select`, `close`), actions (`run(Action)`, the dispatch for every command), engine events (`on_engine`, Chromium's answers). Also `shortcut`, `reload`, `save_session`, `step_sidebar`.
+  - `lib.rs`: `SCENES` (headless starting states), `poll` (the frame loop: engine events, files, saving), `on_key`/`chord_of` (the keymap). `main.rs`: process start (order matters).
+  - Views: `view.rs` (window, sidebar, page card), `bar.rs` (command bar), `find.rs`, `downloads.rs`, `extensions.rs`, `look.rs` (theme tokens as Rune `Color`/`TextStyle`: start here for any colour or font), `icons.rs`, `overlay.rs` (the bar's window).
+  - `files.rs`: the config folder, live reload, saving off the UI thread. `themes.rs`: theme commands. `mods.rs`: Luau mods. `poke.rs`: the `LOINTAIN_POKE` live test hook.
+  - `tests/engine_replay.rs`: the headless flows (`app`, `app_with`, `played_to_the_end`, `texts_in`). `tests/traces/*.jsonl`, `tests/pages/`.
+- `verify/`: the property ledger (`ledger.tsv`), mutation edit lists (`edits/`), `sweep.py`. `scripts/`: see the sections below.
+
+**Rune** (pinned rev in `Cargo.toml`; source at `opensrc path anomalyco/rune`, or `~/.cargo/git/checkouts/rune-*/<first 7 of the rev>`). Prefer `goToDefinition` from a use site. Where the usual lookups live:
+- `TextStyle`, `Family`: `crates/rune-core/src/tok.rs`. `Color`: `crates/rune-core/src/color.rs`.
+- `El` and builders: `crates/rune/src/el.rs`, `crates/rune/src/el/` (`Tx`: `el/tx.rs`, `ScrollSpec`: `el/scroll.rs`).
+- `TextEdit`, `Key`, `KeyEvent`: `crates/rune-edit/src/`. `Transition`: `crates/rune-motion/src/transition.rs`.
+- Windows: `crates/rune/src/window/spec/` (`WindowOptions::launcher_panel`, `SharedWindowSpec`). `SystemMaterial`: `crates/rune/src/system_material/`.
+- Headless tooling: `crates/rune/src/tooling/` (`headless_run`), and the `Agent tooling` section of `crates/rune/README.md`.
+
+**Slow commands: run them only when needed**
+- Mutation sweeps (`100x verify mutate`, minutes each; the full `seam-sweep` is 128 edits). While iterating, run a sample (`--max 20`) or only what you touched (`--file`, `--lines`). Run the full sweep once, at the end, in the background.
+- Run long commands with the Bash tool's `run_in_background` and wait with `t3_background_wait`, not `sleep`/`until pgrep` loops.
+
 ## Default: headless Rune
 
 Rune draws the whole browser UI (sidebar, spaces, command bar, find, downloads) from `State`. A debug build runs it headlessly, with demo data, the real renderer and layout, and a virtual clock. It opens no window and loads no Chromium, so it never takes focus.
