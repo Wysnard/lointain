@@ -3,30 +3,69 @@
 replay suite has to catch it: `verify/edits/seam-sweep.json`, run by `100x verify mutate
 seam-sweep --edits verify/edits/seam-sweep.json`.
 
-Each edit turns one call `recv.method(args)` into `drop((args))`: the code still compiles and the
-call does nothing. Call sites: every `engine.send/host/open_popover`, the State methods that
-make, pick, close or load tabs and run commands, and the module functions the views call.
+Each edit turns one call `recv.method(args)` into `{ let _ = &(args); }`: the code still compiles
+and the call does nothing. Call sites, read from the code so a new one joins by itself: every
+`engine.send/host/open_popover`, every `&mut self` method of `State` (state.rs) called on `self`
+or `s`, and every function of the modules the views call (find, downloads, extensions, themes,
+overlay). It plants whole calls only: a wrong argument, a turned condition or an event handled
+wrongly is not planted here (the replay tests themselves cover those cases).
 A site left unchecked on purpose carries `// sweep: allow, <reason>` at the end of its line, so
 the reason sits beside the code and moves with it: `grep -rn "sweep: allow" crates/app/src`
 lists them all. Such a site gets no edit. Regenerate after changing the app:
 `python3 -I verify/sweep.py`.
 
 A call whose value is used (`root.child(f(..))`, `if f(..).is_some()`) does not compile as
-`drop(..)`. Cargo exits 101 for a compile error as for a failing test, so `100x verify mutate`
+a no-op. Cargo exits 101 for a compile error as for a failing test, so `100x verify mutate`
 would count it as caught. Each edit is therefore compiled once (`cargo check --tests`, about a
-second each) and one that does not compile is left out and listed. `--no-check` skips that.
+second each, in place, the file and its time put back) and one that does not compile is left
+out. A site left out or skipped (a call over several lines) without a `sweep: allow` mark makes
+the script exit 1: mark it with its reason, or write the call so it can be planted.
+`--no-check` skips the compile step.
 """
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "crates/app/src"
 SKIP_FILES = {"poke.rs", "main.rs"}  # the live test hook and process start: outside the seam
-CALL = re.compile(
-    r"\b(?:(?:self|s)\.(?:engine\.(?:send|host|open_popover)|ensure_engine_tab|open_tab|select|close|run|shortcut|"
-    r"navigate_active|switch_space|open_bar|close_bar|choose|apply_scheme|reopen|cycle_tab)"
-    r"|crate::(?:find|downloads|extensions|themes)::\w+|dismiss|toggle_popup)\("
-)
+MODULES = ["find", "downloads", "extensions", "themes", "overlay"]
+# Not the seam: notices on screen, and the Mac opening a file (Finder, an editor).
+NOT_SEAM = {"notify", "warn", "warn_all", "open_keys", ("downloads", "reveal"), ("downloads", "open")}
+
+
+def names(path, pattern):
+    return sorted(set(re.findall(pattern, path.read_text())))
+
+
+def call_pattern(module=None):
+    """`self.m(`/`s.m(` for State's `&mut self` methods, the engine calls, and the modules'
+    functions, called as `crate::module::f(`, or bare inside their own `module`."""
+    # Only actions: a function that returns a value (a query, a view) is not planted.
+    methods = [m for m in names(SRC / "state.rs", r"pub fn (\w+)\(&mut self[^)]*\)\s*\{") if m not in NOT_SEAM]
+    funcs = {m: [f for f in names(SRC / f"{m}.rs", r"(?:pub )?fn (\w+)\([^)]*\)\s*\{") if (m, f) not in NOT_SEAM] for m in MODULES}
+    alt = "|".join(re.escape(m) for m in methods)
+    mods = "|".join(f"crate::{m}::(?:{'|'.join(map(re.escape, fs))})" for m, fs in funcs.items() if fs)
+    own = "|".join(funcs.get(module, [])) if module else ""
+    bare = f"|(?<![\\w:.])(?:{own})" if own else ""
+    return re.compile(rf"(?:(?<![\w:.])(?:(?:self|s)\.(?:engine\.(?:send|host|open_popover)|{alt})|{mods}){bare})\(")
+
+def split_args(s):
+    """The call's arguments, split at top-level commas."""
+    out, depth, cur = [], 0, ""
+    for ch in s:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
 
 def close_paren(s, i):
     depth = 0
@@ -55,14 +94,16 @@ def main():
             if "// sweep: allow," in line:
                 allowed.append(f"{rel}:{n + 1}: {line.split('// sweep: allow,')[1].strip()}")
                 continue
-            for m in CALL.finditer(line):
+            for m in call_pattern(path.stem if path.stem in MODULES else None).finditer(line):
                 open_at = m.end() - 1
                 end = close_paren(line, open_at)
                 if end is None:
                     skipped.append(f"{rel}:{n + 1}: call spans lines: {line.strip()}")
                     continue
                 call = line[m.start():end + 1]
-                new = line[:m.start()] + "drop((" + line[open_at + 1:end] + "))" + line[end + 1:]
+                args = split_args(line[open_at + 1:end])
+                noop = f"{{ let _ = ({', '.join('&' + a for a in args)},); }}" if args else "{}"
+                new = line[:m.start()] + noop + line[end + 1:]
                 # The find text must occur once in the file: widen it with the lines around.
                 lo, hi = n, n
                 while text.count("\n".join(lines[lo:hi + 1])) > 1 and (lo > 0 or hi < len(lines) - 1):
@@ -83,6 +124,8 @@ def main():
     print(f"{len(broken)} left out (does not compile: the call's value is used):")
     for b in broken:
         print("  " + b["why"])
+    if skipped or broken:
+        sys.exit("sites above are not planted and not marked: add `// sweep: allow, <reason>` to each, or rewrite it")
 
 def compile_check(edits):
     """The edits that do not compile, each tried in place and put back."""
@@ -93,12 +136,15 @@ def compile_check(edits):
     for i, e in enumerate(edits):
         path = ROOT / e["file"]
         original = path.read_text()
+        st = path.stat()
         try:
             path.write_text(original.replace(e["find"], e["replace"], 1))
             if subprocess.run(check, cwd=ROOT, capture_output=True).returncode != 0:
                 broken.append(e)
         finally:
             path.write_text(original)
+            # Put the time back too: a newer source makes check-traces.sh call the bundle stale.
+            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
         print(f"\rcompiling edits {i + 1}/{len(edits)}", end="", file=sys.stderr, flush=True)
     print(file=sys.stderr)
     return broken

@@ -1016,3 +1016,401 @@ fn a_click_outside_closes_the_bar() {
     assert!(!rt.state.bar.open, "a click outside closed the bar");
     played_to_the_end(&replay, "click-outside");
 }
+
+// ---- round 6: the call is made, but in the wrong case or with the wrong argument ------------
+
+/// Chromium's `Loaded` clears a tab's "did not load" mark.
+#[test]
+fn a_page_that_loads_after_failing_is_no_longer_marked() {
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://www.gnu.org/".into()));
+    assert!(rt.state.failed.contains(&TabId(TAB)));
+    deliver(&mut rt, &replay, Event::Loaded(TAB));
+    assert!(!rt.state.failed.contains(&TabId(TAB)), "Loaded clears the mark");
+    played_to_the_end(&replay, "loaded");
+}
+
+/// A crash in a tab you are not on marks it and stops its spinner, but says nothing over the
+/// page you are on.
+#[test]
+fn a_crash_in_a_background_tab_is_quiet() {
+    let (mut rt, replay) = app_with(started(4, NEXT), World::default(), session(&[HOME, NEXT]));
+    settle(&mut rt);
+    rt.update(|s, _| s.b.tab_mut(TabId(3)).unwrap().loading = true);
+    deliver(&mut rt, &replay, Event::Crashed(3));
+    assert!(rt.state.failed.contains(&TabId(3)));
+    assert!(!rt.state.b.tab(TabId(3)).unwrap().loading, "its spinner stops");
+    assert!(!texts(&rt).iter().any(|t| t.starts_with("This page stopped working")), "no warning over the page in front");
+    played_to_the_end(&replay, "bg-crash");
+}
+
+/// A page that moves to another site drops the last site's icon and fetches the new one.
+#[test]
+fn a_new_site_gets_its_own_icon() {
+    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: TAB, url: "https://www.fsf.org/favicon.ico".into() }], |_| {});
+    deliver(&mut rt, &replay, Event::FaviconRgba(TAB, 1, 1, vec![255, 0, 0, 255]));
+    assert!(rt.state.favicons.contains_key(&TabId(TAB)));
+    deliver(&mut rt, &replay, Event::Url(TAB, "https://www.fsf.org/".into()));
+    assert!(!rt.state.favicons.contains_key(&TabId(TAB)), "the old site's icon is gone");
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: true });
+    played_to_the_end(&replay, "new-site-icon");
+}
+
+/// Find's count for another tab is not shown on this one.
+#[test]
+fn find_ignores_counts_for_another_tab() {
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::Find { tab: TAB, text: "g".into(), forward: true, next: false }], |_| {});
+    key(&mut rt, Key::Command('f'), true);
+    key(&mut rt, Key::Text("g".into()), false);
+    deliver(&mut rt, &replay, Event::Found { tab: 99, count: 7, active: 1, last: true });
+    assert_eq!(rt.state.find.found, None);
+    played_to_the_end(&replay, "find-other-tab");
+}
+
+/// Find: ⇧Enter goes to the previous match, No matches says so, ⌘F closes find, and reopening
+/// find with the same words searches again.
+#[test]
+fn find_previous_no_matches_close_and_reopen() {
+    use lointain::find::Found;
+    let f = |text: &str, forward: bool, next: bool| Command::Find { tab: TAB, text: text.into(), forward, next };
+    let more = [Command::ClosePopover, f("g", true, false), f("g", false, true), Command::StopFinding(TAB), Command::FocusPage(TAB), Command::ClosePopover, f("g", true, false)];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    key(&mut rt, Key::Command('f'), true);
+    key(&mut rt, Key::Text("g".into()), false);
+    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 0, active: 0, last: true });
+    assert!(texts_in(&rt, "find").iter().any(|t| t == "No matches"), "{:?}", texts_in(&rt, "find"));
+    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 4, active: 2, last: true });
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods { shift: true, ..Default::default() } });
+    settle(&mut rt);
+    key(&mut rt, Key::Command('f'), true);
+    assert!(!rt.state.bar.open, "⌘F closes find");
+    key(&mut rt, Key::Command('f'), true);
+    settle(&mut rt);
+    assert_eq!(rt.state.bar.query.text, "g", "find reopens with the last words");
+    assert_eq!(rt.state.find.found, None::<Found>);
+    played_to_the_end(&replay, "find-prev");
+}
+
+/// Dismissing a finished download only removes its card: nothing to cancel.
+#[test]
+fn dismissing_a_finished_download_cancels_nothing() {
+    use lointain_engine::{Download, DownloadState};
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    let d = |state| Download { id: 9, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into() };
+    deliver(&mut rt, &replay, Event::Download(d(DownloadState::Going)));
+    deliver(&mut rt, &replay, Event::Download(d(DownloadState::Done)));
+    assert_eq!(rt.state.downloads[0].state, DownloadState::Done, "the card follows Chromium's state");
+    click_label(&mut rt, "Dismiss");
+    assert!(rt.state.downloads.is_empty());
+    played_to_the_end(&replay, "dismiss-done");
+}
+
+/// With a tab open, an address from ⌘T opens a second tab; from ⌘L it replaces the page, and
+/// ⌘Enter from ⌘L opens it in a new tab.
+#[test]
+fn new_tab_edit_and_cmd_enter() {
+    // Addresses no open tab shows, so the bar's first result is to open them, not to switch.
+    let (next, home, other) = (format!("http://{NEXT}"), format!("http://{HOME}"), "http://127.0.0.1:47183/other.html".to_string());
+    let more = [
+        Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: next.clone() }, Command::FocusPage(4),
+        Command::ClosePopover, Command::FocusPage(4), Command::Navigate { tab: 4, url: home.clone() }, Command::FocusPage(4),
+        Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 5, url: other.clone() }, Command::FocusPage(5),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    run_from_bar(&mut rt, NEXT);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "⌘T opens a second tab");
+    let type_in = |rt: &mut Runtime<State>, t: &str| {
+        for c in t.chars() {
+            key(rt, Key::Text(c.to_string()), false);
+        }
+    };
+    key(&mut rt, Key::Command('l'), true);
+    type_in(&mut rt, HOME);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.tabs.len(), 2, "⌘L replaces the page, no new tab");
+    key(&mut rt, Key::Command('l'), true);
+    type_in(&mut rt, "127.0.0.1:47183/other.html");
+    key(&mut rt, Key::Enter, true);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)), "⌘Enter opens a new tab");
+    played_to_the_end(&replay, "new-edit-cmdenter");
+}
+
+/// Next and previous tab with three tabs go the right way; ⌘9 goes to the last tab.
+#[test]
+fn three_tabs_next_previous_and_last() {
+    let u = |p: &str| format!("http://127.0.0.1:47183/{p}.html");
+    let steps = with(started(5, "127.0.0.1:47183/c.html"), &[
+        Command::CreateTab { tab: 3, url: u("a") }, Command::FocusPage(3),
+        Command::CreateTab { tab: 4, url: u("b") }, Command::FocusPage(4),
+        Command::FocusPage(3),
+        Command::FocusPage(5),
+    ]);
+    let (mut rt, replay) = app_with(steps, World::default(), session(&["127.0.0.1:47183/a.html", "127.0.0.1:47183/b.html", "127.0.0.1:47183/c.html"]));
+    settle(&mut rt);
+    shortcut(&mut rt, &replay, "tab.next");
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)), "next from the last wraps to the first");
+    shortcut(&mut rt, &replay, "tab.next");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    shortcut(&mut rt, &replay, "tab.prev");
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    key(&mut rt, Key::Command('9'), true);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)), "⌘9 is the last tab");
+    played_to_the_end(&replay, "three-tabs");
+}
+
+/// A closed tab comes back in its own space, even from another; a deleted space's pages go on
+/// the reopen list; previous space goes back.
+#[test]
+fn reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen() {
+    let next = format!("http://{NEXT}");
+    // In Work: open a tab and close it; back in Personal, reopen it.
+    let more = [Command::CreateTab { tab: 4, url: next.clone() }, Command::FocusPage(4), Command::CloseTab(4), Command::CreateTab { tab: 5, url: next.clone() }, Command::FocusPage(5)];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    rt.update(move |s, _| {
+        s.switch_space(work);
+        s.open_tab(&next);
+        let id = s.b.current().active.unwrap();
+        s.close(id);
+    });
+    shortcut(&mut rt, &replay, "space.prev");
+    assert_eq!(rt.state.b.current().name, "Personal", "previous space");
+    shortcut(&mut rt, &replay, "tab.reopen");
+    assert_eq!(rt.state.b.current().name, "Work", "reopened in its own space");
+    played_to_the_end(&replay, "reopen-space");
+}
+
+/// A deleted space's pages can be reopened one by one.
+#[test]
+fn a_deleted_spaces_pages_can_be_reopened() {
+    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CloseTab(TAB), Command::CreateTab { tab: 4, url: "https://www.gnu.org/".into() }, Command::FocusPage(4)];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    run_from_bar(&mut rt, "delete this space");
+    shortcut(&mut rt, &replay, "tab.reopen");
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.url.as_str()), Some("https://www.gnu.org/"));
+    played_to_the_end(&replay, "reopen-deleted");
+}
+
+/// A link from a tab in another space opens in that tab's space.
+#[test]
+fn a_link_opens_in_its_tabs_space() {
+    let url = format!("http://{NEXT}");
+    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone() }], |_| {});
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    rt.update(move |s, _| {
+        let _ = s.b.switch_space(work);
+    });
+    deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground: false });
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.space), rt.state.b.tab(TabId(TAB)).map(|t| t.space), "in the linking tab's space");
+    played_to_the_end(&replay, "link-space");
+}
+
+/// A page taking focus that is not the page window with the keys leaves the bar alone.
+#[test]
+fn a_focus_event_from_a_page_without_the_keys_leaves_the_bar() {
+    let world = World { app_active: false, key_page: None, ..World::default() };
+    let (mut rt, replay) = app_with(then_sent("open-page.jsonl", &[Command::ClosePopover]), world, |_| {});
+    open_from_bar(&mut rt, "www.gnu.org");
+    key(&mut rt, Key::Command('t'), true);
+    deliver(&mut rt, &replay, Event::PageFocused(TAB));
+    assert!(rt.state.bar.open && rt.state.bar.blurred.is_none(), "not the key page: not a focus grab");
+    played_to_the_end(&replay, "focus-not-key");
+}
+
+/// The address pill shows a typed address until Chromium says where the page went, and drops it
+/// when a load ends without going there (a download).
+#[test]
+fn the_typed_address_waits_for_chromium() {
+    let next = format!("http://{NEXT}");
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: next.clone() }, Command::FocusPage(TAB)], |_| {});
+    key(&mut rt, Key::Command('l'), true);
+    for c in NEXT.chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    assert_eq!(rt.state.pending.get(&TabId(TAB)), Some(&next), "the typed address shows while it loads");
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true });
+    assert_eq!(rt.state.pending.get(&TabId(TAB)), None, "a load that ended elsewhere drops it");
+    rt.update(|s, _| {
+        s.pending.insert(TabId(TAB), "x".into());
+    });
+    deliver(&mut rt, &replay, Event::Url(TAB, next.clone()));
+    assert_eq!(rt.state.pending.get(&TabId(TAB)), None, "Chromium's address replaces it");
+    played_to_the_end(&replay, "pending");
+}
+
+/// Typed before Chromium is ready: the tab waits, and its page is made when Ready comes.
+#[test]
+fn a_tab_opened_before_chromium_is_ready_waits() {
+    let steps = vec![
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into() }),
+    ];
+    let (mut rt, replay) = app(steps);
+    key(&mut rt, Key::Command('t'), true);
+    for c in "www.gnu.org".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.created.is_empty(), "no page before Ready");
+    deliver(&mut rt, &replay, Event::Ready);
+    assert!(rt.state.created.contains(&TabId(3)));
+    played_to_the_end(&replay, "before-ready");
+}
+
+/// keys.toml's bar.open, pressed while the bar is open, closes it.
+#[test]
+fn the_bar_key_from_the_page_closes_the_bar() {
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB)], |_| {});
+    key(&mut rt, Key::Command('t'), true);
+    shortcut(&mut rt, &replay, "bar.open");
+    assert!(!rt.state.bar.open);
+    played_to_the_end(&replay, "bar-key-page");
+}
+
+/// A mod's `lointain.run` runs a built-in command.
+#[test]
+fn a_mod_runs_a_command() {
+    let dir = std::env::temp_dir().join(format!("lointain-replay-modrun-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("t.luau"), "lointain.command({ id = \"x\", title = \"Quagga close\", keywords = \"quagga\" }, function()\n  lointain.run(\"tab.close\")\nend)\n").unwrap();
+    let mods = lointain::mods::Mods::load(&dir);
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::CloseTab(TAB)], move |s| {
+        s.mod_commands = mods.commands();
+        s.mods = mods;
+    });
+    run_from_bar(&mut rt, "quagga close");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(rt.state.b.tab(TabId(TAB)).is_none());
+    played_to_the_end(&replay, "mod-run");
+}
+
+/// A saved config file reaches Chromium: reloading it applies the page scheme, the keys and the
+/// theme again.
+#[test]
+fn a_saved_config_file_reaches_chromium() {
+    let dir = std::env::temp_dir().join(format!("lointain-replay-config-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    lointain::files::ensure_defaults(&dir);
+    let cfg = dir.join("config.toml");
+    std::fs::write(&cfg, std::fs::read_to_string(&cfg).unwrap().replace("scheme = \"light\"", "scheme = \"dark\"")).unwrap();
+    let steps = then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(true))]);
+    let (engine, replay) = Replay::shared(steps);
+    let mut s = State::with(dir.clone(), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    s.set_keymap(Default::default());
+    s.bar_inline = true;
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    open_from_bar(&mut rt, "www.gnu.org");
+    let keys_before = replay.borrow().host.iter().filter(|h| matches!(h, Host::PageKeys(_))).count();
+    rt.update(|s, _| s.reload_files = true);
+    settle(&mut rt);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(rt.state.config.pages.scheme, "dark");
+    assert!(replay.borrow().host.iter().filter(|h| matches!(h, Host::PageKeys(_))).count() > keys_before, "the keys were handed over again");
+    played_to_the_end(&replay, "config-reload");
+}
+
+/// A click outside find's pill closes find and clears the highlights.
+#[test]
+fn a_click_outside_closes_find() {
+    let more = [Command::ClosePopover, Command::Find { tab: TAB, text: "g".into(), forward: true, next: false }, Command::StopFinding(TAB), Command::FocusPage(TAB)];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    key(&mut rt, Key::Command('f'), true);
+    key(&mut rt, Key::Text("g".into()), false);
+    settle(&mut rt);
+    click_rect(&mut rt, [700.0, 600.0, 10.0, 10.0]);
+    assert!(!rt.state.bar.open, "find closed");
+    played_to_the_end(&replay, "find-outside-click");
+}
+
+/// A config folder for a test: the defaults, in a fresh temp folder.
+fn config_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("lointain-replay-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    lointain::files::ensure_defaults(&dir);
+    dir
+}
+
+/// The app on a real config folder (for flows that read or write its files).
+fn app_in(dir: &std::path::Path, steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    let (engine, replay) = Replay::shared(steps);
+    let mut s = State::with(dir.to_path_buf(), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    s.set_keymap(Default::default());
+    s.bar_inline = true;
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    (rt, replay)
+}
+
+/// Picking a theme in the bar applies it (page corners and popup look follow) and saves it.
+#[test]
+fn picking_a_theme_applies_and_saves_it() {
+    let dir = config_dir("theme-pick");
+    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB)]));
+    open_from_bar(&mut rt, "www.gnu.org");
+    let corners = replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count();
+    run_from_bar(&mut rt, "theme moss");
+    let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(rt.state.theme.name, "Moss");
+    assert!(saved.lines().any(|l| l.trim() == "theme = \"moss\""), "saved in config.toml");
+    assert!(replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count() > corners, "the page corners follow");
+    played_to_the_end(&replay, "theme-pick");
+}
+
+/// A theme changed in config.toml while the app runs is applied when the file is reloaded.
+#[test]
+fn a_theme_changed_on_disk_is_applied() {
+    let dir = config_dir("theme-disk");
+    // A reload hands the page scheme to Chromium again (apply_config), whatever changed.
+    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(false))]));
+    open_from_bar(&mut rt, "www.gnu.org");
+    let cfg = dir.join("config.toml");
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    let line = text.lines().find(|l| l.starts_with("theme = ")).unwrap().to_string();
+    std::fs::write(&cfg, text.replace(&line, "theme = \"moss\"")).unwrap();
+    let corners = replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count();
+    rt.update(|s, _| s.reload_files = true);
+    settle(&mut rt);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(rt.state.theme.name, "Moss");
+    assert!(replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count() > corners, "the new theme's corners reach the engine");
+    played_to_the_end(&replay, "theme-disk");
+}
+
+/// What you open is saved for the next launch: the session file names the page.
+#[test]
+fn an_opened_page_is_saved_for_next_time() {
+    let dir = config_dir("session");
+    let (engine, replay) = Replay::shared(trace("open-page.jsonl"));
+    let mut st = State::with(dir.clone(), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    st.set_keymap(Default::default());
+    st.bar_inline = true;
+    st.saver = Some(lointain::files::Saver::new(&dir));
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(st));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    open_from_bar(&mut rt, "www.gnu.org");
+    played_to_the_end(&replay, "session");
+    // The saver writes on its own thread: give it a moment.
+    let file = dir.join("session.json");
+    let mut saved = String::new();
+    for _ in 0..100 {
+        saved = std::fs::read_to_string(&file).unwrap_or_default();
+        if saved.contains("www.gnu.org") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(saved.contains("https://www.gnu.org"), "session.json names the open page: {saved}");
+}

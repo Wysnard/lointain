@@ -1590,8 +1590,8 @@ pub fn check_trace(steps: &[seam::Step], data_dir: PathBuf, timeout: std::time::
 /// Records what real Chromium answers to `commands` (see [`seam::record`]), hidden, as
 /// [`check_trace`] runs it. Call after [`boot`], instead of starting the app.
 #[cfg(target_os = "macos")]
-pub fn record_trace(commands: &[seam::Command], data_dir: PathBuf, quiet: std::time::Duration, max: std::time::Duration, failed_load_expected: bool) -> Result<(seam::Recording, bool), String> {
-    hidden(data_dir, |engine, turn| seam::record_expecting(commands, engine, turn, quiet, max, failed_load_expected))
+pub fn record_trace(commands: &[seam::Command], data_dir: PathBuf, quiet: std::time::Duration, max: std::time::Duration, failing_url: Option<&str>) -> Result<(seam::Recording, bool), String> {
+    hidden(data_dir, |engine, turn| seam::record_expecting(commands, engine, turn, quiet, max, failing_url))
 }
 
 /// Runs `f` against Chromium started hidden: no tab window ever shows, and the process cannot

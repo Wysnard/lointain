@@ -304,7 +304,7 @@ impl State {
         q.set_selection(0, start.len());
         self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None, blurred: None };
         if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, true);
+            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live run 1 checks the bar over the page
         }
         tx.animated();
     }
@@ -315,7 +315,7 @@ impl State {
         }
         self.bar.open = false;
         if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, false);
+            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live run 1 checks the bar over the page
         }
         if let Some(t) = self.b.current().active {
             self.engine.send(Command::FocusPage(t.0));
@@ -482,7 +482,7 @@ impl State {
                             self.ensure_engine_tab(t);
                         }
                         let n = closed.len();
-                        self.notify(if n == 0 {
+                        self.notify(if n == 0 { // sweep: allow, spans lines (a notice's wording); the space closing is what the delete tests check
                             format!("Deleted {name}")
                         } else {
                             format!("Deleted {name} and its {n} tab{}. ⇧⌘T reopens them here, one at a time", if n == 1 { "" } else { "s" })
@@ -645,7 +645,7 @@ impl State {
         if popup_light && rgba[3] < 0.5 {
             rgba = [0.0, 0.0, 0.0, 0.18];
         }
-        self.engine.host(Host::PopoverLook(engine::PopoverLook {
+        self.engine.host(Host::PopoverLook(engine::PopoverLook { // sweep: allow, spans lines; settings_reach_the_engine asserts the PopoverLook host call
             radius: (self.theme.radius.bar as f64).min(16.0),
             edge: (edge.width as f64).max(if popup_light { 1.0 } else { 0.0 }),
             edge_rgba: rgba,
@@ -864,7 +864,7 @@ impl State {
                 }
             }
             "keys.open" => self.open_keys(),
-            n if n.starts_with("tab.") && n[4..].parse::<u8>().is_ok_and(|n| (1..=9).contains(&n)) => self.nth_tab(n[4..].parse().unwrap()),
+            n if n.starts_with("tab.") && n[4..].parse::<u8>().is_ok_and(|n| (1..=9).contains(&n)) => self.nth_tab(n[4..].parse().unwrap()), // sweep: allow, the argument's type comes from the call, so it cannot be planted; three_tabs_next_previous_and_last checks ⌘1 and ⌘9
             other => match Action::from_id(other) {
                 Some(a) => self.run(a, tx),
                 None => eprintln!("lointain: no command {other:?} for a key"),

@@ -4,7 +4,9 @@
 # The script is what the app sends in this flow: crates/app/tests/engine_replay.rs proves it
 # sends exactly these. Start state: a first run with default config (spaces Personal and Work,
 # so the first tab is 3).
-# expect: a failed load
+# expect: a failed load of http://127.0.0.1:1/nothing.html
+# The FetchFavicon for http://127.0.0.1:1 after the failed load is what the app does today
+# (a next ask is not to); it is on file as today's behaviour, not as a promise.
 {"format":1}
 {"got":"Ready"}
 {"sent":{"SetColorScheme":false}}

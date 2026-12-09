@@ -217,9 +217,10 @@ fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
         }
     };
     let dir = scratch_profile();
-    // `# expect: a failed load` in the script: the flow means to fail one, so keep it.
-    let failed_ok = text.lines().any(|l| l.trim() == "# expect: a failed load");
-    let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0), failed_ok);
+    // `# expect: a failed load of <url>` in the script: the flow means that load to fail, so
+    // keep Chromium's answer to it. Any other failed load is still a problem.
+    let failing = text.lines().find_map(|l| l.trim().strip_prefix("# expect: a failed load of ").map(str::trim));
+    let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0), failing);
     let _ = std::fs::remove_dir_all(&dir);
     let (rec, intruded) = match result {
         Ok(r) => r,

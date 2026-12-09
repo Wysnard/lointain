@@ -679,19 +679,19 @@ pub struct Recording {
 /// records a flow with no window and no focus taken; the replay test then proves the app sends
 /// these commands.
 pub fn record(commands: &[Command], engine: &mut dyn Engine, turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration) -> Recording {
-    record_expecting(commands, engine, turn, quiet, max, false)
+    record_expecting(commands, engine, turn, quiet, max, None)
 }
 
-/// [`record`], for a flow that means to fail a load (an address nothing answers): with
-/// `failed_load_expected` a `LoadFailed` is kept as Chromium's answer, not a problem; a load
-/// that never ends still is one.
-pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration, failed_load_expected: bool) -> Recording {
+/// [`record`], for a flow that means to fail one load (an address nothing answers): a
+/// `LoadFailed` of `failing_url` is kept as Chromium's answer, not a problem. Any other failed
+/// load, and a load that never ends, still is one.
+pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn: impl FnMut(), quiet: std::time::Duration, max: std::time::Duration, failing_url: Option<&str>) -> Recording {
     struct Wait {
         ready: bool,
         load: Option<TabKey>,
     }
     #[allow(clippy::too_many_arguments)]
-    fn settle(rec: &mut Recording, engine: &mut dyn Engine, turn: &mut impl FnMut(), mut wait: Wait, after: &str, quiet: std::time::Duration, max: std::time::Duration, failed_ok: bool) {
+    fn settle(rec: &mut Recording, engine: &mut dyn Engine, turn: &mut impl FnMut(), mut wait: Wait, after: &str, quiet: std::time::Duration, max: std::time::Duration, failing_url: Option<&str>) {
         let start = std::time::Instant::now();
         let mut last = start;
         while start.elapsed() < max && (!wait.ready || wait.load.is_some() || last.elapsed() < quiet) {
@@ -701,7 +701,7 @@ pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn:
                     Event::FaviconRgba(..) => continue,
                     Event::Ready => wait.ready = true,
                     Event::Loading { tab, loading: false, .. } if wait.load == Some(*tab) => wait.load = None,
-                    Event::LoadFailed(tab, url) if !failed_ok => rec.problems.push(format!("after {after}: tab {tab} failed to load {url}")),
+                    Event::LoadFailed(tab, url) if failing_url != Some(url.as_str()) => rec.problems.push(format!("after {after}: tab {tab} failed to load {url}")),
                     _ => {}
                 }
                 last = std::time::Instant::now();
@@ -716,12 +716,12 @@ pub fn record_expecting(commands: &[Command], engine: &mut dyn Engine, mut turn:
         }
     }
     let mut rec = Recording::default();
-    settle(&mut rec, engine, &mut turn, Wait { ready: false, load: None }, "start", quiet, max, failed_load_expected);
+    settle(&mut rec, engine, &mut turn, Wait { ready: false, load: None }, "start", quiet, max, failing_url);
     for c in commands {
         rec.steps.push(Step::Sent(c.clone()));
         engine.send(c.clone());
         let after = serde_json::to_string(c).unwrap_or_default();
-        settle(&mut rec, engine, &mut turn, Wait { ready: true, load: starts_load(c) }, &after, quiet, max, failed_load_expected);
+        settle(&mut rec, engine, &mut turn, Wait { ready: true, load: starts_load(c) }, &after, quiet, max, failing_url);
     }
     rec
 }
@@ -975,8 +975,11 @@ mod tests {
     fn an_expected_failed_load_is_recorded() {
         let failing = "{\"got\":\"Ready\"}\n{\"sent\":{\"CreateTab\":{\"tab\":1,\"url\":\"http://127.0.0.1:1/\"}}}\n{\"got\":{\"LoadFailed\":[1,\"http://127.0.0.1:1/\"]}}\n{\"got\":{\"Loading\":{\"tab\":1,\"loading\":false,\"back\":false,\"forward\":false}}}\n";
         let commands = vec![Command::CreateTab { tab: 1, url: "http://127.0.0.1:1/".into() }];
-        let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), true);
+        let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), Some("http://127.0.0.1:1/"));
         assert!(rec.problems.is_empty(), "{:?}", rec.problems);
         assert!(rec.steps.contains(&Step::Got(Event::LoadFailed(1, "http://127.0.0.1:1/".into()))));
+        // Only that address may fail: another failed load is still a problem.
+        let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), Some("http://127.0.0.1:2/"));
+        assert_eq!(rec.problems.len(), 1, "{:?}", rec.problems);
     }
 }

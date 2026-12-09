@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Turns on the repo's git hooks (scripts/hooks): the pre-commit runs the replay tests when a
-# commit touches crates/. Undo with `git config --unset core.hooksPath`.
+# Turns on the repo's git hooks (scripts/hooks) for THIS worktree only: the pre-commit runs the
+# replay tests when a commit touches crates/. Other worktrees and the main checkout are not
+# touched (run this there too if you want it). Undo: `git config --worktree --unset core.hooksPath`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-git config core.hooksPath scripts/hooks
-echo "hooks on: scripts/hooks (pre-commit runs the replay tests on commits that touch crates/)"
+git config extensions.worktreeConfig true   # lets a worktree have settings of its own
+git config --worktree core.hooksPath scripts/hooks
+echo "hooks on for $(pwd): scripts/hooks (pre-commit runs the replay tests on commits that touch crates/)"

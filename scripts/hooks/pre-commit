@@ -8,10 +8,15 @@ if ! git diff --cached --name-only | grep -qE '^(crates/|Cargo\.(toml|lock)$)'; 
   exit 0
 fi
 echo "pre-commit: replay tests (crates/app/tests/engine_replay.rs) and the seam's unit tests"
+mkdir -p target  # a fresh clone has none yet
 if ! cargo test -q -p lointain --test engine_replay >target/pre-commit.log 2>&1 \
   || ! cargo test -q -p lointain-engine --lib seam:: >>target/pre-commit.log 2>&1; then
   grep -E 'panicked at|FAILED|error(\[|:)' target/pre-commit.log | head -20 >&2 || true
-  echo "pre-commit: a replay test failed (full output: target/pre-commit.log). Fix it, or commit with --no-verify to skip." >&2
+  if grep -q 'test result: FAILED' target/pre-commit.log; then
+    echo "pre-commit: a replay test failed (full output: target/pre-commit.log). Fix it, or commit with --no-verify to skip." >&2
+  else
+    echo "pre-commit: the tests did not build or run (full output: target/pre-commit.log)." >&2
+  fi
   exit 1
 fi
 echo "pre-commit: ok"
