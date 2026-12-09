@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Blocks a push that makes pages less smooth: when the pushed commits touch crates/, bundles the
-# app and runs the live perf audit (scripts/perf-audit.sh: real Chromium scrolling a heavy page
+# Opt-in (LOINTAIN_PUSH_AUDIT=1): the owner does not want a browser started by git on its own.
+# Without it, a push that touches crates/ only prints a reminder to run scripts/perf-audit.sh.
+# With it, blocks a push that makes pages less smooth: bundles the app and runs the live perf audit (scripts/perf-audit.sh: real Chromium scrolling a heavy page
 # with trackpad-like events, its window behind every other window, no focus taken) and refuses
 # the push when it goes over verify/perf-budget.tsv, or when it could not measure (a locked
 # screen, say). About a minute. Skip once with
@@ -20,6 +21,10 @@ while read -r _local sha _remote remote_sha; do
   if git diff --name-only $range 2>/dev/null | grep -qE '^(crates/|Cargo\.(toml|lock)$)'; then touched=1; fi
 done
 [ -n "$touched" ] || exit 0
+if [ "${LOINTAIN_PUSH_AUDIT:-}" != 1 ]; then
+  echo "pre-push: crates/ changed. Run the perf audit before merging: scripts/bundle.sh --release && scripts/perf-audit.sh --runs 3"
+  exit 0
+fi
 echo "pre-push: live perf audit (scripts/perf-audit.sh)"
 mkdir -p target
 if ! scripts/bundle.sh >target/pre-push.log 2>&1; then
