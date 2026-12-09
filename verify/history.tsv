@@ -378,3 +378,4 @@ ts	id	event	commit	hash	note	result
 2026-12-09T02:23:58Z	seam-flows	sync	375d41c	24c8d513a2c42424	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
 2026-12-09T02:23:58Z	seam-app-side	sync	375d41c	fe915125427eb829	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
 2026-12-09T02:23:59Z	seam-events	sync	375d41c	548f333df39a4b53	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
+2026-12-09T02:24:08Z	seam-sweep	sync	222f928	b4ec71f3ad06db09	round 7: labels and allow markers only; full sweep 128 of 128 ran at this code	holds
