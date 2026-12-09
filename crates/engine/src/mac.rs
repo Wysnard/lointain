@@ -84,6 +84,9 @@ define_class!(
                     MOVES_DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     return;
                 }
+                if quit_key(event) {
+                    return;
+                }
             }
             let was = self.ivars().handling_send_event.get();
             if !was.as_bool() {
@@ -321,6 +324,23 @@ impl LointainApplication {
 
 /// Creates the shared application as a [`LointainApplication`]. Call before anything else
 /// touches `NSApp` (before Rune starts).
+/// A ⌘Q key-down, handed to [`crate::quit_key`] before any window (Chromium's page or the menu)
+/// sees it. True when it was taken.
+fn quit_key(event: &NSEvent) -> bool {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    if event.r#type() != T::KeyDown {
+        return false;
+    }
+    // The key's letter as typed without modifiers (the layout's Q, as the menu matches it).
+    let Some(chars) = event.charactersIgnoringModifiers() else { return false };
+    if !chars.to_string().eq_ignore_ascii_case("q") {
+        return false;
+    }
+    let f = event.modifierFlags();
+    let mods = [(M::Shift, 2), (M::Control, 4), (M::Option, 8), (M::Command, 128)].iter().filter(|(m, _)| f.contains(*m)).map(|(_, b)| b).sum();
+    crate::quit_key('Q' as i32, mods)
+}
+
 pub fn install_application() {
     let _ = LointainApplication::shared_application();
     let mtm = MainThreadMarker::new().expect("main thread");
@@ -881,6 +901,10 @@ pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
             ty, NSPoint::new(0.0, 0.0), m, 0.0, w.windowNumber(), None, &s, &s, false, code,
         );
         let Some(e) = e else { continue };
+        // What the app class takes before any window, as with a real key (⌘Q).
+        if quit_key(&e) {
+            continue;
+        }
         // A key equivalent (⌘ chords) goes to the window's views first, as AppKit does with a
         // real one; anything they leave goes to the window, which hands it to Chromium's view.
         if ty == T::KeyDown && m.contains(M::Command) && w.performKeyEquivalent(&e) {
