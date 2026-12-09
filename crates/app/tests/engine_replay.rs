@@ -570,3 +570,377 @@ fn find_closed_from_outside_clears_the_highlights() {
     assert_eq!(rt.state.find.found, None);
     played_to_the_end(&replay, "find-outside");
 }
+
+// ---- every way in: clicks, the toolbar, spaces, settings (from the sweep, verify/sweep.py) ---
+
+fn click_rect(rt: &mut Runtime<State>, r: [f32; 4]) {
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+/// Click the element drawing this text (its row takes the press).
+fn click_text(rt: &mut Runtime<State>, t: &str) {
+    let r = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(t) && !e.exiting).unwrap_or_else(|| panic!("no text {t:?} on screen")).rect;
+    click_rect(rt, r);
+}
+
+fn click_key(rt: &mut Runtime<State>, k: &str) {
+    let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(k) && !e.exiting).unwrap_or_else(|| panic!("no element keyed {k:?}")).rect;
+    click_rect(rt, r);
+}
+
+fn shortcut(rt: &mut Runtime<State>, replay: &RefCell<Replay>, id: &str) {
+    deliver(rt, replay, Event::Shortcut(id.into()));
+}
+
+/// A restored session in the first space: these addresses as tabs 3, 4, ... (no page made
+/// yet), the last one active.
+fn session(urls: &[&str]) -> impl FnOnce(&mut State) {
+    let urls: Vec<String> = urls.iter().map(|u| format!("http://{u}")).collect();
+    move |s: &mut State| {
+        let space = s.b.active_space;
+        for u in &urls {
+            s.b.new_tab(space, u).unwrap();
+        }
+    }
+}
+
+fn started(first_page: u64, url: &str) -> Vec<Step> {
+    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false))), Step::Sent(Command::CreateTab { tab: first_page, url: format!("http://{url}") })]
+}
+
+fn with(mut steps: Vec<Step>, more: &[Command]) -> Vec<Step> {
+    steps.extend(more.iter().cloned().map(Step::Sent));
+    steps
+}
+
+/// Clicking a tab's row picks it (its page is made then); its close button closes it and makes
+/// the page of the tab that takes its place.
+#[test]
+fn clicking_a_tab_row_and_its_close_button() {
+    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
+    settle(&mut rt);
+    click_key(&mut rt, "tab-3");
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    played_to_the_end(&replay, "click-row");
+
+    let steps = with(started(4, NEXT), &[Command::CloseTab(4), Command::CreateTab { tab: 3, url: format!("http://{HOME}") }]);
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
+    settle(&mut rt);
+    click_label(&mut rt, "Close tab");
+    settle(&mut rt);
+    assert!(rt.state.b.tab(TabId(4)).is_none());
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    played_to_the_end(&replay, "click-close");
+}
+
+/// Next and previous tab, close, and reopen the closed tab, as keys.toml runs them.
+#[test]
+fn next_previous_close_and_reopen() {
+    let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
+    let steps = with(started(4, NEXT), &[
+        Command::CreateTab { tab: 3, url: home.clone() },
+        Command::FocusPage(3),
+        Command::FocusPage(4),
+        Command::CloseTab(4),
+        Command::CreateTab { tab: 5, url: next.clone() },
+        Command::FocusPage(5),
+    ]);
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
+    settle(&mut rt);
+    shortcut(&mut rt, &replay, "tab.next");
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)), "next wraps to the first tab");
+    shortcut(&mut rt, &replay, "tab.prev");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    shortcut(&mut rt, &replay, "tab.close");
+    shortcut(&mut rt, &replay, "tab.reopen");
+    assert_eq!(rt.state.b.tab(TabId(5)).map(|t| t.url.as_str()), Some(next.as_str()), "the closed tab comes back");
+    played_to_the_end(&replay, "next-prev-reopen");
+}
+
+/// The other space's tab gets its page when you go there: by its dot, from the bar, with the
+/// next-space key, or when the space you are in is deleted.
+#[test]
+fn going_to_another_space_makes_its_page() {
+    let work_tab = |s: &mut State| {
+        let personal = s.b.active_space;
+        let work = s.b.spaces.iter().find(|sp| sp.name == "Work").unwrap().id;
+        s.b.new_tab(work, &format!("http://{NEXT}")).unwrap(); // tab 3, in Work
+        s.b.new_tab(personal, &format!("http://{HOME}")).unwrap(); // tab 4, in Personal: active
+    };
+    let make_work = Command::CreateTab { tab: 3, url: format!("http://{NEXT}") };
+    for how in ["dot", "bar", "key", "delete"] {
+        let more: Vec<Command> = match how {
+            "dot" | "key" => vec![make_work.clone()],
+            "bar" => vec![Command::ClosePopover, Command::FocusPage(4), make_work.clone()],
+            _ => vec![Command::ClosePopover, Command::FocusPage(4), Command::CloseTab(4), make_work.clone()],
+        };
+        let (mut rt, replay) = app_with(with(started(4, HOME), &more), World::default(), work_tab);
+        settle(&mut rt);
+        match how {
+            "dot" => click_label(&mut rt, "Space Work"),
+            "bar" => run_from_bar(&mut rt, "work"),
+            "key" => shortcut(&mut rt, &replay, "space.next"),
+            _ => run_from_bar(&mut rt, "delete this space"),
+        }
+        settle(&mut rt);
+        assert_eq!(rt.state.b.current().name, "Work", "{how}");
+        played_to_the_end(&replay, how);
+    }
+}
+
+/// The New space button adds a space.
+#[test]
+fn the_new_space_button() {
+    let (mut rt, replay) = app(trace("open-page.jsonl"));
+    open_from_bar(&mut rt, "www.gnu.org");
+    click_label(&mut rt, "New space");
+    assert_eq!(rt.state.b.spaces.len(), 3);
+    played_to_the_end(&replay, "new-space");
+}
+
+/// Back, Forward and Reload from the toolbar, with the sidebar shown and hidden, against
+/// Chromium's recorded answers (navigate.jsonl, as ⌘[ ⌘] ⌘R play it).
+#[test]
+fn the_toolbar_buttons_in_both_layouts() {
+    for hidden in [false, true] {
+        let (mut rt, replay) = app(trace("navigate.jsonl"));
+        open_from_bar(&mut rt, HOME);
+        key(&mut rt, Key::Command('l'), true);
+        for c in NEXT.chars() {
+            key(&mut rt, Key::Text(c.to_string()), false);
+        }
+        key(&mut rt, Key::Enter, false);
+        settle(&mut rt);
+        if hidden {
+            click_label(&mut rt, "Hide sidebar");
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            assert!(!rt.state.sidebar);
+        }
+        click_label(&mut rt, "Back");
+        assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.url.clone()), Some(format!("http://{HOME}")), "back, hidden={hidden}");
+        click_label(&mut rt, "Forward");
+        assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.url.clone()), Some(format!("http://{NEXT}")), "forward, hidden={hidden}");
+        if hidden {
+            click_label(&mut rt, "Show sidebar");
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            assert!(rt.state.sidebar);
+        }
+        click_label(&mut rt, "Reload");
+        key(&mut rt, Key::Command('w'), true);
+        settle(&mut rt);
+        played_to_the_end(&replay, if hidden { "toolbar-hidden" } else { "toolbar" });
+    }
+}
+
+/// A notice while the sidebar is hidden shows a pill that brings the sidebar back.
+#[test]
+fn a_notice_with_the_sidebar_hidden_brings_it_back() {
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    key(&mut rt, Key::Command('s'), true);
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    click_label(&mut rt, "Show the message in the sidebar");
+    assert!(rt.state.sidebar);
+    played_to_the_end(&replay, "notice-pill");
+}
+
+/// The bar by every way in and out: the address pill (edit), the New tab row, the empty page's
+/// Go anywhere field, a click on a result, Escape and the bar's own key.
+#[test]
+fn the_bar_opens_and_closes_every_way() {
+    // The empty page: "Go anywhere", then a click on the first result.
+    let (mut rt, replay) = app(trace("open-page.jsonl"));
+    settle(&mut rt);
+    click_text(&mut rt, "Go anywhere");
+    assert!(rt.state.bar.open);
+    for c in "www.gnu.org".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    click_key(&mut rt, "result-0");
+    played_to_the_end(&replay, "bar-click");
+    assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
+
+    // Then: the address pill opens the bar on the address; Escape closes it.
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover, Command::FocusPage(TAB)], |_| {});
+    click_text(&mut rt, "gnu.org");
+    assert!(rt.state.bar.open && rt.state.bar.mode == lointain::state::BarMode::Edit, "the pill edits the address");
+    key(&mut rt, Key::Escape, false);
+    assert!(!rt.state.bar.open, "Escape closes it");
+    click_text(&mut rt, "New tab");
+    assert!(rt.state.bar.open && rt.state.bar.mode == lointain::state::BarMode::NewTab);
+    key(&mut rt, Key::Command('t'), true);
+    assert!(!rt.state.bar.open, "the bar's own key closes it");
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Escape, false);
+    played_to_the_end(&replay, "bar-ways");
+}
+
+/// The empty page offers recent pages; a click opens one.
+#[test]
+fn a_recent_page_on_the_empty_page_opens() {
+    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false))), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }), Step::Sent(Command::FocusPage(3))];
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
+        s.history = vec![lointain_core::commands::HistoryEntry { url: format!("http://{HOME}"), title: "Lointain test home".into(), visits: 3, last: 1 }];
+    });
+    settle(&mut rt);
+    click_text(&mut rt, "Lointain test home");
+    assert!(rt.state.b.tab(TabId(3)).is_some());
+    played_to_the_end(&replay, "recent");
+}
+
+/// A pinned tab's tile picks it.
+#[test]
+fn a_pinned_tile_picks_its_tab() {
+    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
+        session(&[HOME, NEXT])(s);
+        s.b.pin(TabId(3)).unwrap();
+        let _ = s.b.select_tab(TabId(4));
+    });
+    settle(&mut rt);
+    click_key(&mut rt, "pin-3");
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    played_to_the_end(&replay, "pinned");
+}
+
+/// Settings reach the engine: at start (download folder, popup side, corners, popup look), on
+/// Ready (take back the link handler), and a config change applies the page scheme.
+#[test]
+fn settings_reach_the_engine() {
+    let steps = then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(true))]);
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
+        s.apply_config();
+        s.apply_theme();
+    });
+    open_from_bar(&mut rt, "www.gnu.org");
+    {
+        let r = replay.borrow();
+        let has = |f: &dyn Fn(&Host) -> bool| r.host.iter().any(f);
+        assert!(has(&|h| matches!(h, Host::DownloadDir(_))), "download folder");
+        assert!(has(&|h| matches!(h, Host::PopoverLeft(false))), "popup side");
+        assert!(has(&|h| matches!(h, Host::CornerRadius(_))), "page corners");
+        assert!(has(&|h| matches!(h, Host::PopoverLook(_))), "popup look");
+        assert!(has(&|h| matches!(h, Host::ListenForUrls)), "the link handler, taken back on Ready");
+        let parent = r.host.iter().position(|h| matches!(h, Host::ParentFromKeyWindowOnce));
+        let show = r.host.iter().position(|h| matches!(h, Host::Show(..)));
+        assert!(parent.is_some() && parent < show, "page windows learn their parent before the first is shown");
+    }
+    rt.update(|s, _| {
+        s.config.pages.scheme = "dark".into();
+        s.apply_config();
+    });
+    played_to_the_end(&replay, "settings");
+}
+
+/// The theme button switches theme; the page corners follow, and pages follow a theme-led
+/// scheme (`[pages] scheme = "theme"`).
+#[test]
+fn the_theme_button_switches_theme_and_pages_follow() {
+    let dark_now = Theme::default_dark().dark();
+    let (mut rt, replay) = app_with(
+        vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(dark_now))), Step::Sent(Command::SetColorScheme(Some(false)))],
+        World::default(),
+        |s| s.config.pages.scheme = "theme".into(),
+    );
+    settle(&mut rt);
+    let before = rt.state.theme.name.clone();
+    let corners = replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count();
+    click_label(&mut rt, "Switch theme");
+    assert_ne!(rt.state.theme.name, before, "the theme changed");
+    assert!(replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count() > corners, "the page corners were sent again");
+    played_to_the_end(&replay, "theme");
+}
+
+/// A failed download offers Try again; more downloads than fit offer Show all.
+#[test]
+fn download_try_again_and_show_all() {
+    use lointain_engine::{Download, DownloadState};
+    let url = "https://www.gnu.org/report.zip".to_string();
+    let (mut rt, replay) = after_open_page(&[Command::Navigate { tab: TAB, url: url.clone() }, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://downloads".into() }, Command::FocusPage(4)], |_| {});
+    let d = |id: u32, state| Download { id, name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone() };
+    deliver(&mut rt, &replay, Event::Download(d(1, DownloadState::Failed)));
+    click_text(&mut rt, "Try again");
+    for i in 2..12 {
+        replay.borrow_mut().deliver(Event::Download(d(i, DownloadState::Done)));
+    }
+    settle(&mut rt);
+    let more = texts(&rt).into_iter().find(|t| t.starts_with("Show all downloads (")).expect("a Show all row");
+    click_text(&mut rt, &more);
+    played_to_the_end(&replay, "downloads");
+}
+
+/// An extension's options page opens as a tab (from the bar and from its toolbar button); a
+/// popup Chromium refuses opens as a tab instead; keys.toml's extension.popup opens the popup.
+#[test]
+fn extension_buttons_options_and_a_refused_popup() {
+    use lointain::extensions::Extension;
+    let opts = Extension { id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(), name: "Opts".into(), page: Some("options.html".into()), popup: false, icon: None };
+    let pop = Extension { id: "abcdefghijklmnopabcdefghijklmnop".into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
+    let opts_url = format!("chrome-extension://{}/options.html", opts.id);
+    let pop_url = format!("chrome-extension://{}/popup.html", pop.id);
+
+    // Options page, from its toolbar button, then from the bar.
+    let o = opts.clone();
+    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: opts_url.clone() }, Command::FocusPage(4), Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 5, url: opts_url.clone() }, Command::FocusPage(5)], move |s| s.extensions = vec![o]);
+    click_label(&mut rt, "Opts options");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    run_from_bar(&mut rt, "opts");
+    played_to_the_end(&replay, "ext-options");
+
+    // A popup Chromium refuses opens as a tab; the keys.toml command tries the popup.
+    let p = pop.clone();
+    let (mut rt, replay) = app_with(
+        then_sent("open-page.jsonl", &[Command::OpenPopover { tab: TAB, url: pop_url.clone() }, Command::CreateTab { tab: 4, url: pop_url.clone() }, Command::FocusPage(4)]),
+        World { popover_opens: false, ..World::default() },
+        move |s| s.extensions = vec![p],
+    );
+    open_from_bar(&mut rt, "www.gnu.org");
+    shortcut(&mut rt, &replay, "extension.popup");
+    assert_eq!(rt.state.popover, None, "refused: not marked open");
+    assert!(rt.state.b.tab(TabId(4)).is_some(), "opened as a tab instead");
+    played_to_the_end(&replay, "ext-refused");
+}
+
+/// Chromium's own pages from the bar each open in a tab.
+#[test]
+fn chromium_pages_from_the_bar() {
+    let pages = [("manage extensions", "chrome://extensions"), ("load unpacked extension", "chrome://extensions"), ("history", "chrome://history"), ("downloads", "chrome://downloads"), ("passwords and privacy", "chrome://settings")];
+    let mut more = vec![];
+    let mut focused = TAB;
+    for (i, (_, url)) in pages.iter().enumerate() {
+        let tab = 4 + i as u64;
+        more.extend([Command::ClosePopover, Command::FocusPage(focused), Command::CreateTab { tab, url: url.to_string() }, Command::FocusPage(tab)]);
+        focused = tab;
+    }
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    for (words, _) in pages {
+        run_from_bar(&mut rt, words);
+    }
+    played_to_the_end(&replay, "chrome-pages");
+}
+
+/// ⌘L with no tab open: the typed address opens a tab (the same commands as ⌘T).
+#[test]
+fn edit_with_no_tab_opens_one() {
+    let (mut rt, replay) = app(trace("open-page.jsonl"));
+    settle(&mut rt);
+    key(&mut rt, Key::Command('l'), true);
+    for c in "www.gnu.org".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "edit-no-tab");
+    assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
+}
