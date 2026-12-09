@@ -1,0 +1,10 @@
+# rust-analyzer for agents (the LSP tool in Claude Code, plugin rust-analyzer-lsp): go to
+# definition, find references and call hierarchy, here and in Rune, instead of grep chains.
+#
+# Its own build folder (target/rust-analyzer), so its build scripts and proc macros never hold the
+# lock on target/ while an agent runs `cargo test` (CEF_PATH comes from .cargo/config.toml, so the
+# shared CEF cache is reused). No check on save: agents run cargo themselves and read its output.
+[cargo]
+targetDir = true
+
+checkOnSave = false
