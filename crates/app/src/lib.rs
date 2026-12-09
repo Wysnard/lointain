@@ -309,6 +309,8 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
     if std::env::var_os("LOINTAIN_PERF").is_some() {
         eprintln!("{}", ui_perf_line());
+        // Here, not in `engine::shutdown`: the process ends after this hook, before main's tail.
+        eprintln!("{}", lointain_engine::perf_line());
     }
     let frame = s.engine.window_frame().or(*LAST_FRAME.lock().unwrap());
     if let (Some(f), true) = (frame, s.saver.is_some())

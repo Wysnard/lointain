@@ -25,6 +25,14 @@ pub fn step(was_over: bool, at: (f64, f64), page: [f64; 4], aimed_at_browser: bo
     Step { over, crossed: (over != was_over).then_some(over), drop: over && aimed_at_browser }
 }
 
+/// An enter, exit or cursor-update event (a tracking area's) at `at`: dropped when it is aimed
+/// at the browser window while the pointer is over the page. AppKit answers each exit from one of
+/// the browser window's tracking areas by setting the arrow, over the page's own cursor: the
+/// hand over a link flickered back to an arrow on every one.
+pub fn drop_crossing(at: (f64, f64), page: [f64; 4], aimed_at_browser: bool) -> bool {
+    aimed_at_browser && inside(at, page)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -45,6 +53,13 @@ mod tests {
     fn leaving_the_page_gives_the_browser_its_pointer_back() {
         assert_eq!(step(true, (50.0, 300.0), PAGE, true), Step { over: false, crossed: Some(false), drop: false });
         assert_eq!(step(false, (50.0, 300.0), PAGE, true), Step { over: false, crossed: None, drop: false });
+    }
+
+    #[test]
+    fn the_browser_windows_crossings_over_the_page_are_dropped() {
+        assert!(drop_crossing((500.0, 300.0), PAGE, true), "would set the arrow over the page's hand");
+        assert!(!drop_crossing((500.0, 300.0), PAGE, false), "the page's own crossings stay");
+        assert!(!drop_crossing((50.0, 300.0), PAGE, true), "off the page the browser window keeps them");
     }
 
     #[test]

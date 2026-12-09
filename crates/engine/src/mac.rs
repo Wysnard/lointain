@@ -77,6 +77,13 @@ define_class!(
                 if event.r#type() == T::MouseMoved && !LEGACY_POINTER.with(|l| *l) && pointer_moved(event) {
                     return;
                 }
+                if matches!(event.r#type(), T::MouseEntered | T::MouseExited | T::CursorUpdate)
+                    && !LEGACY_POINTER.with(|l| *l)
+                    && crossing_over_page(event)
+                {
+                    MOVES_DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return;
+                }
             }
             let was = self.ivars().handling_send_event.get();
             if !was.as_bool() {
@@ -158,8 +165,138 @@ fn pointer_moved(event: &NSEvent) -> bool {
     }
     if step.drop {
         MOVES_DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // AppKit aims moves at the key window: while the browser UI is key the page would get
+        // none, and show no hover. Hand it the move, in its own window's coordinates.
+        if !page.isKeyWindow() {
+            forward_move(event, &page, at);
+        }
     }
     step.drop
+}
+
+thread_local! {
+    /// The cursor the shown page last asked for (an `NSCursor`, retained).
+    static PAGE_CURSOR: std::cell::RefCell<Option<Retained<AnyObject>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The page asked for `cursor` (an `NSCursor*`, from CEF's `on_cursor_change`). Chromium sets it
+/// only while the page's window is key; while the browser UI is key (the person clicked the
+/// sidebar) and the pointer is over the page, the app sets it, so a link still shows the hand.
+pub fn page_cursor(cursor: *mut AnyObject) {
+    let Some(cursor) = (unsafe { Retained::retain(cursor) }) else { return };
+    PAGE_CURSOR.with(|c| *c.borrow_mut() = Some(cursor));
+    apply_page_cursor();
+}
+
+fn apply_page_cursor() {
+    if LEGACY_POINTER.with(|l| *l) || !OVER_PAGE.with(|o| o.get()) {
+        return;
+    }
+    if crate::page_on_screen().is_some_and(|p| p.isKeyWindow()) {
+        return;
+    }
+    PAGE_CURSOR.with(|c| {
+        if let Some(cursor) = &*c.borrow() {
+            let _: () = unsafe { msg_send![&**cursor, set] };
+        }
+    });
+}
+
+/// The same pointer move, rebuilt for `page` (at `at`, screen points) and sent to it.
+fn forward_move(event: &NSEvent, page: &NSWindow, at: NSPoint) {
+    let local = page.convertPointFromScreen(at);
+    let moved: Option<Retained<NSEvent>> = unsafe {
+        msg_send![NSEvent::class(), mouseEventWithType: objc2_app_kit::NSEventType::MouseMoved,
+            location: local,
+            modifierFlags: event.modifierFlags(),
+            timestamp: event.timestamp(),
+            windowNumber: page.windowNumber(),
+            context: std::ptr::null_mut::<AnyObject>(),
+            eventNumber: 0isize,
+            clickCount: 0isize,
+            pressure: 0.0f32]
+    };
+    if let Some(m) = moved {
+        page.sendEvent(&m);
+    }
+    apply_page_cursor();
+}
+
+/// An enter, exit or cursor update aimed at the browser window while the pointer is over the
+/// page: true when it is dropped (see [`crate::pointer::drop_crossing`]).
+fn crossing_over_page(event: &NSEvent) -> bool {
+    let Some(page) = crate::page_on_screen() else { return false };
+    let Some(parent) = page.parentWindow() else { return false };
+    let at = NSEvent::mouseLocation();
+    let f = page.frame();
+    crate::pointer::drop_crossing((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], event.windowNumber() == parent.windowNumber())
+}
+
+/// Chromium ignores pointer moves over a page whose window is neither key nor main
+/// (`-[RenderWidgetHostViewCocoa shouldIgnoreMouseEvent:]`), and a child window never becomes
+/// main: once the person clicked the browser UI (the sidebar is key), the page stopped showing
+/// hover until it was clicked. The page window reports itself main while its parent is, so hover
+/// works whenever the browser window is the active one. Key is left alone: Chromium takes key
+/// equivalents (⌘ shortcuts) only in the key window, and those must stay with the browser UI.
+fn page_follows_main(child: &NSWindow) {
+    use objc2::runtime::{AnyClass, Imp, Sel};
+    use objc2::sel;
+    thread_local! {
+        /// The class `isMainWindow` was replaced on, and its own implementation.
+        static DONE: Cell<Option<(&'static AnyClass, Imp)>> = const { Cell::new(None) };
+    }
+    if std::env::var("LOINTAIN_POINTER").is_ok_and(|v| v == "legacy") || DONE.with(|d| d.get()).is_some() {
+        return;
+    }
+    // The page window's own class, under the subclass key-value observing may have put on it.
+    let mut cls: &'static AnyClass = child.class();
+    while cls.name().to_bytes().starts_with(b"NSKVONotifying_") {
+        let Some(up) = cls.superclass() else { return };
+        cls = up;
+    }
+    if cls.name().to_bytes() != b"CefNSWindow" {
+        eprintln!("lointain: page window is a {:?}, not CefNSWindow; hover stays key-only", cls.name());
+        return;
+    }
+    unsafe extern "C-unwind" fn is_main(this: *mut AnyObject, cmd: Sel) -> Bool {
+        let own = DONE.with(|d| d.get()).is_some_and(|(_, imp)| {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(imp) };
+            unsafe { f(this, cmd) }.as_bool()
+        });
+        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+        Bool::new(own || w.parentWindow().is_some_and(|p| p.isMainWindow()))
+    }
+    /// A page (a child window) never becomes main itself: the browser window stays main, so its
+    /// close, minimise and zoom buttons keep their colour while the page has the keys.
+    unsafe extern "C-unwind" fn can_become_main(this: *mut AnyObject, cmd: Sel) -> Bool {
+        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+        if w.parentWindow().is_some() {
+            return Bool::NO;
+        }
+        CAN_MAIN.with(|c| c.get()).is_some_and(|imp| {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(imp) };
+            unsafe { f(this, cmd) }.as_bool()
+        }).into()
+    }
+    thread_local! {
+        static CAN_MAIN: Cell<Option<Imp>> = const { Cell::new(None) };
+    }
+    let Some(original) = replace(cls, sel!(isMainWindow), is_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool) else { return };
+    DONE.with(|d| d.set(Some((cls, original))));
+    CAN_MAIN.with(|c| c.set(replace(cls, sel!(canBecomeMainWindow), can_become_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool)));
+}
+
+/// Puts `ours` as `cls`'s `sel` (a `BOOL` getter): added on `cls` when it only inherits it (the
+/// superclass keeps its own), replaced when `cls` defines it. Returns the implementation it had.
+fn replace(cls: &objc2::runtime::AnyClass, sel: objc2::runtime::Sel, ours: unsafe extern "C-unwind" fn(*mut AnyObject, objc2::runtime::Sel) -> Bool) -> Option<objc2::runtime::Imp> {
+    let m = cls.instance_method(sel)?;
+    let original = m.implementation();
+    let ours: objc2::runtime::Imp = unsafe { std::mem::transmute(ours) };
+    let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, sel, ours, c"c@:".as_ptr()) };
+    if !added.as_bool() {
+        unsafe { m.set_implementation(ours) };
+    }
+    Some(original)
 }
 
 /// No page is on screen any more (the last tab closed, an empty space): if the pointer was
@@ -268,6 +405,7 @@ pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
         let _: () = msg_send![child, setExcludedFromWindowsMenu: true];
         parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
     }
+    page_follows_main(child);
 }
 
 /// Gives a child window the system's drop shadow (popups float; pages sit flat in their card).
@@ -791,4 +929,110 @@ pub fn hide_download_bubbles() -> bool {
         }
     }
     hid
+}
+
+/// `LOINTAIN_CURSOR_TRACE=1`: logs every `[NSCursor set]` (which cursor, whether the pointer is
+/// over the page, and who called it) to stderr, to find what fights the page's cursor. A run of
+/// identical calls prints once, with its count when the next different one comes.
+pub mod cursor_trace {
+    use std::cell::RefCell;
+    use std::time::Instant;
+
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::sel;
+    use objc2_foundation::{NSArray, NSString};
+
+    thread_local! {
+        static ORIGINAL: std::cell::Cell<Option<Imp>> = const { std::cell::Cell::new(None) };
+        static LAST: RefCell<(String, u32, Option<Instant>)> = const { RefCell::new((String::new(), 0, None)) };
+        static START: Instant = Instant::now();
+    }
+
+    fn name(cursor: *const AnyObject) -> &'static str {
+        let Some(cls) = AnyClass::get(c"NSCursor") else { return "?" };
+        let is = |s: Sel| -> bool {
+            let c: *const AnyObject = unsafe { msg_send![cls, performSelector: s] };
+            c == cursor
+        };
+        if is(sel!(arrowCursor)) {
+            "arrow"
+        } else if is(sel!(pointingHandCursor)) {
+            "hand"
+        } else if is(sel!(IBeamCursor)) {
+            "ibeam"
+        } else {
+            "other"
+        }
+    }
+
+    unsafe extern "C-unwind" fn traced_set(this: *mut AnyObject, cmd: Sel) {
+        let cursor = name(this);
+        let over = super::OVER_PAGE.with(|o| o.get());
+        let stack: Retained<NSArray<NSString>> = unsafe { msg_send![AnyClass::get(c"NSThread").unwrap(), callStackSymbols] };
+        let frames: Vec<String> = stack
+            .iter()
+            .skip(1)
+            .take(9)
+            .map(|s| {
+                // "3   AppKit   0x00000001 -[NSWindow foo] + 12": keep the module and the symbol.
+                let s = s.to_string();
+                let parts: Vec<&str> = s.split_whitespace().collect();
+                let module = parts.get(1).copied().unwrap_or("");
+                let sym = parts.iter().skip(3).copied().collect::<Vec<_>>().join(" ");
+                let sym = sym.split(" + ").next().unwrap_or("").to_string();
+                format!("{module}:{sym}")
+            })
+            .collect();
+        // The event AppKit is handling: which window it was aimed at, and where in it.
+        let ev = {
+            let app: *const AnyObject = unsafe { msg_send![AnyClass::get(c"NSApplication").unwrap(), sharedApplication] };
+            let e: *const AnyObject = unsafe { msg_send![app, currentEvent] };
+            if e.is_null() {
+                "no event".to_string()
+            } else {
+                let kind: usize = unsafe { msg_send![e, type] };
+                let win: isize = unsafe { msg_send![e, windowNumber] };
+                let at: objc2_foundation::NSPoint = unsafe { msg_send![e, locationInWindow] };
+                let page = crate::page_on_screen().map(|p| p.windowNumber()).unwrap_or(-1);
+                let who = if win == page { "page" } else { "other" };
+                format!("ev={kind} win={who} at=({:.0},{:.0})", at.x, at.y)
+            }
+        };
+        let key = format!("{cursor} over_page={over} {ev} <- {}", frames.join(" < "));
+        let now = Instant::now();
+        LAST.with(|l| {
+            let mut l = l.borrow_mut();
+            if l.0 == key {
+                l.1 += 1;
+            } else {
+                if l.1 > 1 {
+                    eprintln!("cursor:   (x{} until {:.3}s)", l.1, l.2.map_or(0.0, |t| START.with(|s| (t - *s).as_secs_f64())));
+                }
+                let t = START.with(|s| (now - *s).as_secs_f64());
+                eprintln!("cursor: {t:.3}s {key}");
+                *l = (key, 1, None);
+            }
+            l.2 = Some(now);
+        });
+        if let Some(imp) = ORIGINAL.with(|o| o.get()) {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) = unsafe { std::mem::transmute(imp) };
+            unsafe { f(this, cmd) };
+        }
+    }
+
+    /// Installs the trace when `LOINTAIN_CURSOR_TRACE` is set. Main thread, once.
+    pub fn install() {
+        if std::env::var_os("LOINTAIN_CURSOR_TRACE").is_none() || ORIGINAL.with(|o| o.get()).is_some() {
+            return;
+        }
+        let Some(cls) = AnyClass::get(c"NSCursor") else { return };
+        let Some(m) = cls.instance_method(sel!(set)) else { return };
+        START.with(|_| ());
+        let imp: Imp = unsafe { std::mem::transmute(traced_set as unsafe extern "C-unwind" fn(*mut AnyObject, Sel)) };
+        let old = unsafe { m.set_implementation(imp) };
+        ORIGINAL.with(|o| o.set(Some(old)));
+        eprintln!("cursor: trace on");
+    }
 }

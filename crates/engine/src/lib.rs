@@ -201,6 +201,7 @@ pub fn boot() -> library_loader::LibraryLoader {
     assert!(loader.load(), "could not load the Chromium Embedded Framework; run the bundled app (scripts/run.sh)");
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     mac::install_application();
+    mac::cursor_trace::install();
     loader
 }
 
@@ -368,9 +369,6 @@ pub fn perf_line() -> String {
 }
 
 pub fn shutdown() {
-    if std::env::var_os("LOINTAIN_PERF").is_some() {
-        eprintln!("{}", perf_line());
-    }
     TABS.with(|t| {
         for (_, tab) in t.borrow_mut().drain() {
             if let Some(b) = tab.view.browser()
@@ -585,7 +583,8 @@ pub fn flush_pending() -> bool {
 /// The page window on screen (the shown tab), if any.
 #[cfg(target_os = "macos")]
 pub(crate) fn page_on_screen() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
-    TABS.with(|t| t.borrow().values().find(|w| w.visible).and_then(|w| w.ns.clone()))
+    // `try_borrow`: AppKit can call back in (a cursor set, a crossing) while a tab is being made.
+    TABS.with(|t| t.try_borrow().ok()?.values().find(|w| w.visible).and_then(|w| w.ns.clone()))
 }
 
 /// The pointer went onto (`true`) or off the page. Times both, for the perf log.
@@ -1317,6 +1316,14 @@ wrap_display_handler! {
             if main {
                 emit(Event::Url(self.key, url.map(|u| u.to_string()).unwrap_or_default()));
             }
+        }
+        fn on_cursor_change(&self, _browser: Option<&mut Browser>, cursor: *mut u8, _type: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
+            #[cfg(target_os = "macos")]
+            if self.key != POPOVER && self.key != POPUP && self.key != STRAY {
+                mac::page_cursor(cursor.cast());
+            }
+            // Chromium still sets it itself whenever the page's window is key.
+            0
         }
         fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
             let title = title.map(|t| t.to_string()).unwrap_or_default();
