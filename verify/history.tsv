@@ -379,3 +379,34 @@ ts	id	event	commit	hash	note	result
 2026-12-09T02:23:58Z	seam-app-side	sync	375d41c	fe915125427eb829	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
 2026-12-09T02:23:59Z	seam-events	sync	375d41c	548f333df39a4b53	round 7: lock icons labelled for a11y, sweep allow markers on logging lines, 16 more replay tests; behaviour unchanged, check passes	holds
 2026-12-09T02:24:08Z	seam-sweep	sync	222f928	b4ec71f3ad06db09	round 7: labels and allow markers only; full sweep 128 of 128 ran at this code	holds
+2026-12-09T03:29:36Z	pump-liveness	add	641bc66	c72e65ab7dda410a	Whatever the order of Chromium's asks, each is served by a pump no later than its deadline (capped at 1000/30 ms), assuming the main queue runs dispatches on time	unchecked
+2026-12-09T03:29:36Z	pump-transitions	add	641bc66	c72e65ab7dda410a	A sooner ask replaces a pending later timer, a later ask rides on an earlier one, now asks coalesce until their pump runs, and delays are clamped to 0..=33 ms	unchecked
+2026-12-09T03:29:36Z	ui-idle-no-work	add	641bc66	39899da2c81afedc	With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once	unchecked
+2026-12-09T03:30:07Z	pump-liveness	run	641bc66	c72e65ab7dda410a	exit 0, 2 s	holds
+2026-12-09T03:30:09Z	pump-transitions	run	641bc66	c72e65ab7dda410a	exit 0, 0.2 s	holds
+2026-12-09T03:30:09Z	ui-idle-no-work	run	641bc66	39899da2c81afedc	exit 0, 3.1 s	holds
+2026-12-09T03:33:24Z	pump-liveness	mutate	641bc66	c72e65ab7dda410a	killed 2, survived 4, invalid 0. 6 planted. Report in verify/mutation/pump-liveness.txt	killed 2 of 6
+2026-12-09T03:36:46Z	pump-transitions	mutate	641bc66	c72e65ab7dda410a	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/pump-transitions.txt	killed 6 of 6
+2026-12-09T03:40:12Z	pump-liveness	mutate	641bc66	2df8794cc0abe7da	killed 4, survived 2, invalid 0. 6 planted. Report in verify/mutation/pump-liveness.txt	killed 4 of 6
+2026-12-09T03:45:22Z	ui-idle-no-work	mutate	641bc66	39899da2c81afedc	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 4
+2026-12-09T03:48:05Z	pump-liveness	run	641bc66	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:48:05Z	pump-transitions	run	641bc66	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:48:11Z	pump-liveness	sync	641bc66	2df8794cc0abe7da	pump.rs: liveness test now also checks nothing stays unserved past its deadline and drains the queue at the end; Lateness gained work-time counters (not under this property)	holds
+2026-12-09T03:48:11Z	pump-transitions	sync	641bc66	2df8794cc0abe7da	pump.rs: only the liveness test and Lateness counters changed; transitions unchanged	holds
+2026-12-09T03:48:12Z	seam-open-page	run	641bc66	6d3d16f5e1f93abb	exit 0, 0.4 s	holds
+2026-12-09T03:48:12Z	seam-open-page	sync	641bc66	6d3d16f5e1f93abb	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:12Z	seam-flows	run	641bc66	e2645cba5726c420	exit 0, 0.3 s	holds
+2026-12-09T03:48:12Z	seam-flows	sync	641bc66	e2645cba5726c420	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:13Z	seam-app-side	run	641bc66	00459f1118409bc1	exit 0, 0.3 s	holds
+2026-12-09T03:48:13Z	seam-app-side	sync	641bc66	00459f1118409bc1	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:13Z	seam-host	run	641bc66	c9608cc7322b4d47	exit 0, 0.3 s	holds
+2026-12-09T03:48:13Z	seam-host	sync	641bc66	c9608cc7322b4d47	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:13Z	seam-events	run	641bc66	0770fec450ae22bf	exit 0, 0.3 s	holds
+2026-12-09T03:48:14Z	seam-events	sync	641bc66	0770fec450ae22bf	state.rs on_engine: same Title / same Loading state return false (no redraw, no save); lib.rs poll wrapped to count UI work; poke.rs scroll and focus? steps; engine: pump scheduler, focus on show, pointer moves over the page, bench. Replay tests pass (82)	holds
+2026-12-09T03:48:16Z	pump-liveness	run	641bc66	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:48:16Z	pump-transitions	run	641bc66	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-09T03:48:17Z	seam-open-page	run	641bc66	6d3d16f5e1f93abb	exit 0, 0.4 s	holds
+2026-12-09T03:48:17Z	seam-flows	run	641bc66	e2645cba5726c420	exit 0, 0.3 s	holds
+2026-12-09T03:48:18Z	seam-app-side	run	641bc66	00459f1118409bc1	exit 0, 0.3 s	holds
+2026-12-09T03:48:18Z	seam-host	run	641bc66	c9608cc7322b4d47	exit 0, 0.3 s	holds
+2026-12-09T03:48:18Z	seam-events	run	641bc66	0770fec450ae22bf	exit 0, 0.3 s	holds

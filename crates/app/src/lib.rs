@@ -162,8 +162,83 @@ pub fn spec() -> AppSpec<State> {
     AppSpec { min_size: Some((720.0, 480.0)), scenes: SCENES, poll: Some(poll), on_key: Some(on_key), ..AppSpec::new("Lointain", WINDOW, init, root) }
 }
 
+/// What the frame loop did this session (`LOINTAIN_PERF=1` prints it at quit): how often the
+/// browser UI woke and redrew, and for which of Chromium's news. The perf check reads it.
+#[derive(Default)]
+pub struct UiPerf {
+    pub polls: u64,
+    pub redraws: u64,
+    pub poll_us: u64,
+    pub poll_max_us: u64,
+    pub events: std::collections::BTreeMap<String, u64>,
+}
+
+thread_local! {
+    /// The UI thread's counts (one per thread, so parallel tests keep their own).
+    pub static UI_PERF: RefCell<Option<UiPerf>> = const { RefCell::new(None) };
+}
+
+/// One line on the frame loop's work, for the perf log.
+pub fn ui_perf_line() -> String {
+    UI_PERF.with(|g| {
+    let g = g.borrow();
+    let Some(p) = g.as_ref() else { return "perf: ui no polls".into() };
+    let events: Vec<String> = p.events.iter().map(|(k, n)| format!("{k}:{n}")).collect();
+    format!(
+        "perf: ui polls={} redraws={} poll_ms={:.1} poll_max_ms={:.2} events={}",
+        p.polls,
+        p.redraws,
+        p.poll_us as f64 / 1000.0,
+        p.poll_max_us as f64 / 1000.0,
+        events.join(",")
+    )
+    })
+}
+
 /// Every frame: Chromium's news, file reloads, the page window's place, saving.
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    let start = std::time::Instant::now();
+    let mut kinds: Vec<&'static str> = vec![];
+    let changed = poll_inner(s, clock, tx, &mut kinds);
+    let us = start.elapsed().as_micros() as u64;
+    UI_PERF.with(|g| {
+        let mut g = g.borrow_mut();
+        let p = g.get_or_insert_with(UiPerf::default);
+        p.polls += 1;
+        p.redraws += changed as u64;
+        p.poll_us += us;
+        p.poll_max_us = p.poll_max_us.max(us);
+        for k in kinds {
+            *p.events.entry(k.to_string()).or_default() += 1;
+        }
+    });
+    changed
+}
+
+fn event_kind(e: &lointain_engine::Event) -> &'static str {
+    use lointain_engine::Event as E;
+    match e {
+        E::Url(..) => "Url",
+        E::Title(..) => "Title",
+        E::Loading { .. } => "Loading",
+        E::Favicon(..) => "Favicon",
+        E::FaviconRgba(..) => "FaviconRgba",
+        E::OpenTab { .. } => "OpenTab",
+        E::Shortcut(..) => "Shortcut",
+        E::Found { .. } => "Found",
+        E::PageFocused(..) => "PageFocused",
+        E::LoadFailed(..) => "LoadFailed",
+        E::Crashed(..) => "Crashed",
+        E::Loaded(..) => "Loaded",
+        E::OpenUrl(..) => "OpenUrl",
+        E::Closed(..) => "Closed",
+        E::PopoverClosed => "PopoverClosed",
+        E::Download(..) => "Download",
+        E::Ready => "Ready",
+    }
+}
+
+fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static str>) -> bool {
     let mut changed = false;
     if s.bar_window.is_none() {
         s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
@@ -172,6 +247,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     for e in s.engine.take_events() {
+        kinds.push(event_kind(&e));
         changed |= s.on_engine(e, tx);
     }
     if s.engine.flush_pending() {
@@ -231,6 +307,9 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 /// script): Rune's quit hook runs before the process ends, so a window moved in its last half
 /// second keeps its place too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
+    if std::env::var_os("LOINTAIN_PERF").is_some() {
+        eprintln!("{}", ui_perf_line());
+    }
     let frame = s.engine.window_frame().or(*LAST_FRAME.lock().unwrap());
     if let (Some(f), true) = (frame, s.saver.is_some())
         && let Ok(json) = serde_json::to_vec(&lointain_core::window::Saved::from_rect(f))

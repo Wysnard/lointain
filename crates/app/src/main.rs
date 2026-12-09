@@ -20,6 +20,33 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--check-trace") {
         std::process::exit(check_trace(args.get(i + 1).map(String::as_str)));
     }
+    // `--bench URL [SECS] [UI_LOAD_MS]`: the perf bench (scripts/perf-audit.sh). No focus taken.
+    if let Some(i) = args.iter().position(|a| a == "--bench") {
+        let Some(url) = args.get(i + 1) else {
+            eprintln!("usage: lointain --bench URL [SECS] [UI_LOAD_MS]");
+            std::process::exit(2);
+        };
+        let secs = args.get(i + 2).and_then(|v| v.parse().ok()).unwrap_or(6.0);
+        let load = args.get(i + 3).and_then(|v| v.parse().ok()).unwrap_or(4.0);
+        let dir = scratch_profile();
+        let r = engine::bench(url, dir.clone(), secs, load);
+        let _ = std::fs::remove_dir_all(&dir);
+        match r {
+            Ok(r) => {
+                println!("page {}", r.page);
+                println!("{}", r.pump);
+                if r.intruded {
+                    println!("FAIL the bench became the active app or took the keys");
+                    std::process::exit(1);
+                }
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("bench: {e}");
+                std::process::exit(2);
+            }
+        }
+    }
     if let Some(i) = args.iter().position(|a| a == "--record-trace") {
         std::process::exit(record_trace(args.get(i + 1).map(String::as_str), args.get(i + 2).map(String::as_str)));
     }
@@ -49,7 +76,7 @@ fn main() {
     let mock_keychain = std::env::var("LOINTAIN_MOCK_KEYCHAIN").is_ok_and(|v| v != "0");
     let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");
     let extension_list = lointain::extensions::read(&extensions);
-    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false }) {
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }

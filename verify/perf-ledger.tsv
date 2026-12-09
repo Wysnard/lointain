@@ -1,0 +1,3 @@
+# when	commit	pump	ui_load_ms	frames	p50_ms	p95_ms	p99_ms	max_ms	janky_pct	uneven_pct	main_late16	late_p50_ms	late_p99_ms	late_max_ms	scrolled_px	verdict
+2026-12-09 04:29	641bc66+	legacy	4	719	8.3	9.1	9.3	9.4	0.0	3.07	0	0.01	4.05	12.8	8592	ok
+2026-12-09 04:29	641bc66+	new	4	719	8.3	9.1	9.3	9.4	0.0	4.76	2	0.01	4.14	15.9	8592	ok

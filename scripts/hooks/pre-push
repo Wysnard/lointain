@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Blocks a push that makes pages less smooth: when the pushed commits touch crates/, bundles the
+# app and runs the live perf audit (scripts/perf-audit.sh: real Chromium scrolling a heavy page
+# with trackpad-like events, its window behind every other window, no focus taken) and refuses
+# the push when it goes over verify/perf-budget.tsv. About a minute. Skip once with
+# `git push --no-verify` (say why in the PR). Installed by scripts/install-hooks.sh.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+zero=0000000000000000000000000000000000000000
+touched=""
+while read -r _local sha _remote remote_sha; do
+  [ "$sha" = "$zero" ] && continue
+  if [ "$remote_sha" = "$zero" ]; then
+    range=$(git merge-base "$sha" origin/main 2>/dev/null || echo "")
+    [ -n "$range" ] && range="$range..$sha" || range="$sha"
+  else
+    range="$remote_sha..$sha"
+  fi
+  if git diff --name-only $range 2>/dev/null | grep -qE '^(crates/|Cargo\.(toml|lock)$)'; then touched=1; fi
+done
+[ -n "$touched" ] || exit 0
+echo "pre-push: live perf audit (scripts/perf-audit.sh)"
+mkdir -p target
+if ! scripts/bundle.sh >target/pre-push.log 2>&1; then
+  echo "pre-push: the bundle did not build (target/pre-push.log)" >&2
+  exit 1
+fi
+scripts/perf-audit.sh --runs 3
+code=$?
+if [ $code -eq 1 ]; then
+  echo "pre-push: over the perf budget. Find what made pages slower, or push with --no-verify and say why." >&2
+  exit 1
+elif [ $code -ne 0 ]; then
+  echo "pre-push: the perf audit could not run (exit $code, target/perf-audit.log); not blocking" >&2
+fi
+exit 0

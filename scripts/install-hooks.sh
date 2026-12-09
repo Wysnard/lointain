@@ -6,4 +6,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 git config extensions.worktreeConfig true   # lets a worktree have settings of its own
 git config --worktree core.hooksPath scripts/hooks
-echo "hooks on for $(pwd): scripts/hooks (pre-commit runs the replay tests on commits that touch crates/)"
+echo "hooks on for $(pwd): scripts/hooks (pre-commit: replay tests and the headless perf gate; pre-push: the live perf audit, when crates/ changed)"

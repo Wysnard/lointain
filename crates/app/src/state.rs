@@ -743,6 +743,11 @@ impl State {
             }
             E::Title(k, title) => {
                 let id = TabId(k);
+                // Pages repeat their title (players, feeds, chat counters): the same one again
+                // changes nothing, so it costs no redraw and no session save.
+                if self.b.tab(id).is_some_and(|t| t.title == title) {
+                    return false;
+                }
                 if let Some(t) = self.b.tab_mut(id) {
                     t.title = title.clone();
                     let u = t.url.clone();
@@ -752,6 +757,16 @@ impl State {
             }
             E::Loading { tab, loading, back, forward, secure } => {
                 let id = TabId(tab);
+                // The same state again (pages report it on every frame load and history push)
+                // changes nothing on screen.
+                if self.b.tab(id).is_some_and(|t| t.loading == loading)
+                    && self.nav.get(&id).is_some_and(|n| n.back == back && n.forward == forward)
+                    && self.secure.get(&id) == Some(&secure)
+                    && (loading || self.pending.get(&id).is_none())
+                    && !(loading && self.nothing_loaded && self.first_load.is_none())
+                {
+                    return false;
+                }
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
                 }
