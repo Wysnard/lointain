@@ -80,7 +80,9 @@ pub fn set_colour(s: &mut State, c: SpaceColor) {
 /// Sets how see-through the frame is, now and in config.toml.
 pub fn set_transparency(s: &mut State, level: &str) {
     s.config.transparency = level.to_string();
-    s.notify(format!("Transparency: {}", title(level)));
+    if !s.appearance_open {
+        s.notify(format!("Transparency: {}", title(level)));
+    }
     if let Err(e) = remember(&s.dir.join("config.toml"), "transparency", level) {
         s.warn(format!("Transparency applied, not saved: {e}"));
     }
@@ -114,11 +116,13 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
         for (i, name) in SWATCHES.iter().enumerate() {
             let c = color(s.theme.space_color(i));
             let on = sp.color.is_none() && sp.hue % SWATCHES.len() == i;
-            swatches = swatches.child(swatch(l, format!("swatch-{i}"), name, c, on, None, move |s, _tx| set_colour(s, SpaceColor::Palette(i))));
+            swatches = swatches.child(swatch(l, format!("swatch-{i}"), name, c, (1.0, l.line), on, None, move |s, _tx| set_colour(s, SpaceColor::Palette(i))));
         }
         let own = sp.color.as_deref().map(color);
         let mark_color = own.map(|c| if c.luminance() > 0.45 { color("#121016") } else { rune::Color::WHITE }).unwrap_or(l.muted);
-        swatches = swatches.child(swatch(l, "swatch-own".into(), "Your own colour", own.unwrap_or(l.surface), own.is_some(), Some(("#", mark_color)), |s, tx| {
+        let own_fill = own.unwrap_or_else(|| l.wash(0.055));
+        let own_edge = if own.is_some() { (1.0, l.line) } else { (1.0, l.ink.alpha(0.18)) };
+        swatches = swatches.child(swatch(l, "swatch-own".into(), "Your own colour", own_fill, own_edge, own.is_some(), Some(("#", mark_color)), |s, tx| {
             s.open_bar(BarMode::NewTab, tx);
             s.bar.query = TextEdit::new("colour #");
         }));
@@ -154,8 +158,8 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
 }
 
 /// One round swatch: filled with its colour, ringed in ink when it is the space's.
-fn swatch(l: &Look, key: String, label: &str, c: rune::Color, on: bool, mark: Option<(&str, rune::Color)>, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    let mut dot = row().size(20.0, 20.0).radius(10.0).center().fill(c).edge((1.0, l.line));
+fn swatch(l: &Look, key: String, label: &str, c: rune::Color, dot_edge: (f32, rune::Color), on: bool, mark: Option<(&str, rune::Color)>, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    let mut dot = row().size(20.0, 20.0).radius(10.0).center().fill(c).edge(dot_edge);
     if let Some((m, mc)) = mark {
         dot = dot.child(text(m.to_string()).font(l.font(11.5, 650.0)).color(mc));
     }

@@ -450,12 +450,17 @@ fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
         .map(|c| c.to_ascii_uppercase().to_string())
         .unwrap_or_else(|| "·".into());
     let c = s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp));
+    let (bg, glyph) = if l.dark {
+        (c.alpha(0.22), c)
+    } else {
+        (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
+    };
     row()
         .size(size, size)
         .center()
         .radius(size * 0.28)
-        .fill(c.alpha(0.22))
-        .child(text(letter).font(l.font(size * 0.62, 700.0)).color(c))
+        .fill(bg)
+        .child(text(letter).font(l.font(size * 0.62, 700.0)).color(glyph))
 }
 
 /// What the address pill says: the site's host, Chromium's own pages in full
@@ -994,7 +999,8 @@ fn spaces_bar(s: &State, l: &Look) -> El {
             } else if current {
                 el().size(12.0, 12.0).radius(6.0).fill(c).shadow(0.0, 8.0, c.alpha(0.7))
             } else {
-                el().size(10.0, 10.0).radius(5.0).border(1.6, c.alpha(0.8))
+                let ring = if l.dark { c.alpha(0.8) } else { crate::look::mix_oklab(c, l.ink, 0.28) };
+                el().size(10.0, 10.0).radius(5.0).fill(c.alpha(if l.dark { 0.0 } else { 0.35 })).border(1.5, ring)
             });
         r = r.child(dot);
     }
