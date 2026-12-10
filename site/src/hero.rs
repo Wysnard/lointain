@@ -277,7 +277,9 @@ fn tab_row(key: String, title: &str, letter: &str, active: bool, tint: rune::Col
             .color(if active { look.ink } else { look.ink.alpha(0.68) })
             .truncate().grow(1.0).min_w(0.0));
     if active {
-        r.fill(look.surface).shadow(look.t.shadows.active_tab.y, look.t.shadows.active_tab.blur, look.tab_shadow)
+        r.fill(look.surface)
+            .border(1.0, look.wash(0.05))
+            .shadow(look.t.shadows.active_tab.y, look.t.shadows.active_tab.blur, look.tab_shadow)
     } else {
         r
     }
@@ -373,7 +375,25 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(spacer())
         .child(spaces);
 
-    // Pure white page card inside the pastel Air frame. The header sits cleanly above the bar.
+    // Pure white page card inside the pastel Air frame: calm editorial page structure behind the bar.
+    let card_grid = row().key("card-media").w_full().grow(1.0).mt(10.0).gap(10.0)
+        .child(col().w(0.0).grow(1.25).h_full().padding(14.0).gap(8.0)
+            .radius(look.t.radius.control + 2.0).fill(look.card)
+            .child(el().w(64.0).h(6.0).radius(3.0).fill(space_tint.alpha(0.55)))
+            .child(el().w_full().max_w(180.0).h(8.0).radius(4.0).fill(look.wash(0.11)))
+            .child(el().w_full().max_w(140.0).h(6.0).radius(3.0).fill(look.wash(0.06)))
+            .child(spacer())
+            .child(el().w_full().h(52.0).radius(6.0).fill(look.surface)))
+        .child(col().w(0.0).grow(1.0).h_full().gap(10.0)
+            .child(col().w_full().grow(1.0).padding(12.0).gap(6.0)
+                .radius(look.t.radius.control + 2.0).fill(look.card)
+                .child(el().w(48.0).h(6.0).radius(3.0).fill(look.wash(0.10)))
+                .child(el().w_full().h(6.0).radius(3.0).fill(look.wash(0.055))))
+            .child(col().w_full().grow(1.0).padding(12.0).gap(6.0)
+                .radius(look.t.radius.control + 2.0).fill(look.card)
+                .child(el().w(56.0).h(6.0).radius(3.0).fill(look.wash(0.10)))
+                .child(el().w_full().h(6.0).radius(3.0).fill(look.wash(0.055)))));
+
     let card = col().key("card").grow(1.0).min_w(0.0).h_full()
         .fill(look.page).radius(look.t.radius.page)
         .shadow(look.t.shadows.page.y, look.t.shadows.page.blur, look.page_shadow)
@@ -383,9 +403,8 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
             .child(text("gnu.org").font(TextStyle::new(12.0, 400.0)).color(look.muted)))
         .child(text(chosen).key("card-title").font(TextStyle::new(if bp.phone() { 17.0 } else { 21.0 }, 500.0).lh(if bp.phone() { 22.0 } else { 26.0 }).tracking(-0.3)).color(look.ink).wrap())
         .child(el().w_full().max_w(260.0).h(7.0).radius(3.5).fill(look.wash(0.065)))
-        .child(el().w_full().max_w(400.0).h(7.0).radius(3.5).fill(look.wash(0.05)).mt(8.0))
-        .child(el().w_full().max_w(330.0).h(7.0).radius(3.5).fill(look.wash(0.05)))
-        .child(el().key("card-media").w_full().grow(1.0).mt(10.0).radius(look.t.radius.control + 2.0).fill(look.card));
+        .child(el().w_full().max_w(380.0).h(7.0).radius(3.5).fill(look.wash(0.05)).mt(4.0))
+        .child(card_grid);
 
     // On desktop, center the command bar over the white page card so the entire Air sidebar stays
     // unobstructed; on phone, place it cleanly in the gap right below the active white-pill tab.
@@ -420,7 +439,9 @@ pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let title_col = col().key("hero-title").items_start().min_w(0.0)
         .child(tag("eyebrow", "Preview · macOS", look))
         .child(text("Type where you want to go.").key("hero-h").role("heading").level(1)
-            .font(bp.h1()).color(look.ink).wrap().selectable(true).mt(if bp.phone() { 8.0 } else { 12.0 }));
+            .font(bp.h1()).color(look.ink).wrap().selectable(true)
+            .max_w(if bp.phone() { 360.0 } else { 340.0 })
+            .mt(if bp.phone() { 8.0 } else { 12.0 }));
     let copy_col = col().key("hero-copy").items_start().min_w(0.0)
         .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page, so sites and extensions work as they do anywhere. Next: an AI agent, a ⌘T away in the same bar.")
             .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE))
