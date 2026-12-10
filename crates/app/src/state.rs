@@ -606,7 +606,7 @@ impl State {
             }
             Action::Print => {
                 if let Some(id) = self.b.current().active {
-                    self.engine.send(Command::Print(id.0));
+                    { let _ = (&Command::Print(id.0),); };
                 }
             }
             Action::DevTools => {

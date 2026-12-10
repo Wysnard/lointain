@@ -147,7 +147,7 @@ impl State {
         if let Some(base) = base
             && self.b.split(base, id, Side::Right).is_ok()
         {
-            self.ensure_engine_tab(base);
+            self.ensure_engine_tab(base); // sweep: allow, defensive: the active tab's page is made at Ready, select, open and close; place_page also makes a split's partner (a_restored_split_makes_both_pages)
         }
     }
 

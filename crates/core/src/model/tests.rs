@@ -198,6 +198,7 @@ fn a_split_pairs_two_tabs_and_closing_either_ends_it() {
     assert_eq!((sp.a, sp.b, sp.axis), (ids[1], ids[0], Axis::Column));
     b.close_tab(ids[1]).unwrap();
     assert!(b.current().splits.is_empty());
+    assert_eq!(b.current().active, Some(ids[0]), "the partner keeps the screen, not the next tab in the list");
     assert!(b.check().is_empty());
 }
 

@@ -1928,3 +1928,102 @@ fn drag_a_tab_onto_the_page_to_split() {
     assert!(partner.unwrap().1[2] + 380.0 < rect[2], "the left page is narrower now");
     played_to_the_end(&replay, "drag-split");
 }
+
+/// A restored space with two tabs, the first on screen (made at Ready), the second not made yet.
+fn two_restored(s: &mut State) {
+    let sp = s.b.active_space;
+    for u in [HOME, NEXT] {
+        let id = s.b.new_tab(sp, &format!("http://{u}")).unwrap();
+        s.b.tab_mut(id).unwrap().loading = false;
+    }
+    let first = s.b.current().tabs[0];
+    s.b.select_tab(first).unwrap();
+}
+
+/// "Split with…" from the bar lists the space's other tab, picking it makes its page (it was
+/// never shown) and shows both; "Separate split tabs" ends it and gives the keys back.
+#[test]
+fn split_with_from_the_bar() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        // "Split with…": the bar opens, then the pick.
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusPage(3)),
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusPage(3)),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::FocusPage(4)),
+        // "Separate split tabs".
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::FocusPage(4)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, two_restored);
+    settle(&mut rt);
+    run_from_bar(&mut rt, "split with");
+    assert!(rt.state.bar.open, "the command opens the bar again, to pick the tab");
+    assert_eq!(rt.state.bar.mode, lointain::state::BarMode::SplitWith);
+    let rows = rt.state.results();
+    assert_eq!(rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), vec!["127.0.0.1"], "only the other tab of this space");
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("split");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(4)));
+    let (main, _, partner) = last_show(&replay).unwrap();
+    assert_eq!((main, partner.map(|p| p.0)), (Some(4), Some(3)));
+    run_from_bar(&mut rt, "separate split");
+    assert!(rt.state.b.active_split().is_none());
+    assert_eq!(last_show(&replay).unwrap().2, None, "one page again");
+    played_to_the_end(&replay, "split-with");
+}
+
+/// With one tab only there is nothing to pair: "Split with…" opens the new-tab-beside bar.
+#[test]
+fn split_with_a_single_tab_opens_a_new_one_beside() {
+    let (mut rt, _replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |s| {
+        let sp = s.b.active_space;
+        s.b.new_tab(sp, &format!("http://{HOME}")).unwrap();
+    });
+    settle(&mut rt);
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::SplitWith, tx));
+    assert_eq!(rt.state.bar.mode, lointain::state::BarMode::NewSplit);
+    // And a split with no page on screen just shows the tab.
+    let other = {
+        let sp = rt.state.b.active_space;
+        rt.state.b.new_tab(sp, &format!("http://{NEXT}")).unwrap()
+    };
+    let sp = rt.state.b.active_space;
+    rt.state.b.spaces.iter_mut().find(|s| s.id == sp).unwrap().active = None;
+    rt.update(move |s, _| s.split_with(other, lointain_core::Side::Right));
+    assert_eq!(rt.state.b.current().active, Some(other));
+}
+
+/// A split restored from the session: at start both pages are made and placed side by side,
+/// and Chromium focusing the second page as it makes it leaves the keys where they were.
+#[test]
+fn a_restored_split_makes_both_pages() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Got(Event::PageFocused(3)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        let (a, b) = (s.b.current().tabs[0], s.b.current().tabs[1]);
+        s.b.split(a, b, lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "the keys stay on the page that had them");
+    let (main, rect, partner) = last_show(&replay).unwrap();
+    assert_eq!((main, partner.map(|p| p.0)), (Some(4), Some(3)), "both pages on screen");
+    assert!(near(rect, card_of(&rt, lointain::split::PANE_B)));
+    played_to_the_end(&replay, "restored-split");
+}

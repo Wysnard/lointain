@@ -267,6 +267,10 @@ mod split_tests {
         let saved: Saved = serde_json::from_str(old).unwrap();
         let (r, _) = restore(&saved).unwrap();
         assert!(r.current().splits.is_empty());
+        // A split saved before the divider existed has no share: it comes back even.
+        let unshared = old.replace(r#""active":0}"#, r#""active":0,"splits":[{"a":0,"b":1,"stacked":false}]}"#);
+        let (r, _) = restore(&serde_json::from_str(&unshared).unwrap()).unwrap();
+        assert_eq!(r.current().splits[0].share, Split::EVEN);
         let mut bad = saved.clone();
         bad.spaces[0].splits = vec![SavedSplit { a: 0, b: 0, stacked: false, share: 0 }, SavedSplit { a: 0, b: 9, stacked: false, share: 0 }, SavedSplit { a: 1, b: 0, stacked: false, share: 9999 }];
         let (r, _) = restore(&bad).unwrap();
