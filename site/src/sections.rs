@@ -199,7 +199,7 @@ pub fn features(s: &State, look: &Look, bp: Bp) -> El {
             budgets(look), look, bp))
         .child(feature("appearance", "03 · Colour & glass",
             "One light look, tinted by each space.",
-            "Themes are gone. Give each space its own colour from the palette or any #hex, and pick how much of the desktop shows through the window frame: none, low, medium or high. The page always stays solid.",
+            "Themes are gone. Give each space a colour from the palette or any #hex. Pick how much of the desktop shows through the frame: none, low, medium or high. The page always stays solid.",
             appearance(s, look), look, bp))
 }
 
