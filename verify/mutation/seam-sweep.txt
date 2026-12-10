@@ -1,11 +1,25 @@
 $ sh verify/cargo-test.sh -q -p lointain --test engine_replay
 mutate seam-sweep
-files crates/app/src/bar.rs, crates/app/src/downloads.rs, crates/app/src/extensions.rs, crates/app/src/find.rs, crates/app/src/lib.rs, crates/app/src/state.rs, crates/app/src/themes.rs, crates/app/src/view.rs
-planted 130 edits from the list you wrote.
-killed    130. The check failed on a planted defect.
-survived  0. The check passed with the defect in place.
+files crates/app/src/bar.rs, crates/app/src/downloads.rs, crates/app/src/extensions.rs, crates/app/src/find.rs, crates/app/src/lib.rs, crates/app/src/private.rs, crates/app/src/state.rs, crates/app/src/themes.rs, crates/app/src/view.rs
+planted 151 edits from the list you wrote.
+killed    141. The check failed on a planted defect.
+survived  10. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     130 of 130 caught of the defects that ran, 100%.
+score     141 of 151 caught of the defects that ran, 93.4%.
+
+survivors. Each is a defect the check did not notice.
+  crates/app/src/lib.rs:156  edit: crates/app/src/lib.rs:156 s.end_private() does nothing
+  crates/app/src/private.rs:130  edit: crates/app/src/private.rs:130 s.run(lointain_core::commands::Action::EndPrivate, tx) does nothing
+  crates/app/src/private.rs:166  edit: crates/app/src/private.rs:166 s.open_bar(BarMode::NewTab, tx) does nothing
+  crates/app/src/state.rs:461  edit: crates/app/src/state.rs:461 self.switch_space(back) does nothing
+  crates/app/src/state.rs:466  edit: crates/app/src/state.rs:468 self.ensure_engine_tab(t) does nothing
+  crates/app/src/state.rs:466  edit: crates/app/src/state.rs:469 self.engine.send(Command::FocusPage(t.0)) does nothing
+  crates/app/src/state.rs:497  edit: crates/app/src/state.rs:497 self.choose(item, false, tx) does nothing
+  crates/app/src/state.rs:521  edit: crates/app/src/state.rs:523 self.ensure_engine_tab(t) does nothing
+  crates/app/src/state.rs:521  edit: crates/app/src/state.rs:524 self.engine.send(Command::FocusPage(t.0)) does nothing
+  crates/app/src/state.rs:617  edit: crates/app/src/state.rs:617 self.end_private() does nothing
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,11 +27,12 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/bar.rs:165  edit: crates/app/src/bar.rs:165 s.choose(Some(it.clone()), false, tx) does nothing. exit 101
-  killed    crates/app/src/bar.rs:195  edit: crates/app/src/bar.rs:195 s.choose(pick, ev.mods.cmd, tx) does nothing. exit 101
-  killed    crates/app/src/bar.rs:198  edit: crates/app/src/bar.rs:199 s.close_bar(tx) does nothing. exit 101
-  killed    crates/app/src/bar.rs:205  edit: crates/app/src/bar.rs:205 s.close_bar(tx) does nothing. exit 101
-  killed    crates/app/src/bar.rs:261  edit: crates/app/src/bar.rs:262 s.close_bar(tx) does nothing. exit 101
+  killed    crates/app/src/bar.rs:169  edit: crates/app/src/bar.rs:169 s.choose(Some(it.clone()), false, tx) does nothing. exit 101
+  killed    crates/app/src/bar.rs:200  edit: crates/app/src/bar.rs:200 s.choose_private(pick, tx) does nothing. exit 101
+  killed    crates/app/src/bar.rs:202  edit: crates/app/src/bar.rs:202 s.choose(pick, ev.mods.cmd, tx) does nothing. exit 101
+  killed    crates/app/src/bar.rs:206  edit: crates/app/src/bar.rs:207 s.close_bar(tx) does nothing. exit 101
+  killed    crates/app/src/bar.rs:213  edit: crates/app/src/bar.rs:213 s.close_bar(tx) does nothing. exit 101
+  killed    crates/app/src/bar.rs:269  edit: crates/app/src/bar.rs:270 s.close_bar(tx) does nothing. exit 101
   killed    crates/app/src/downloads.rs:76  edit: crates/app/src/downloads.rs:76 s.engine.send(engine::Command::CancelDownload(id)) does nothing. exit 101
   killed    crates/app/src/downloads.rs:203  edit: crates/app/src/downloads.rs:203 s.open_tab("chrome://downloads") does nothing. exit 101
   killed    crates/app/src/downloads.rs:250  edit: crates/app/src/downloads.rs:250 dismiss(s, id) does nothing. exit 101
@@ -37,109 +52,129 @@ every defect
   killed    crates/app/src/find.rs:87  edit: crates/app/src/find.rs:88 close(s, tx) does nothing. exit 101
   killed    crates/app/src/find.rs:96  edit: crates/app/src/find.rs:97 s.engine.send(Command::StopFinding(t.0)) does nothing. exit 101
   killed    crates/app/src/find.rs:100  edit: crates/app/src/find.rs:100 s.close_bar(tx) does nothing. exit 101
-  killed    crates/app/src/lib.rs:275  edit: crates/app/src/lib.rs:275 s.reload() does nothing. exit 101
-  killed    crates/app/src/lib.rs:296  edit: crates/app/src/lib.rs:296 s.save_session() does nothing. exit 101
-  killed    crates/app/src/lib.rs:333  edit: crates/app/src/lib.rs:333 s.engine.host(Host::SetWindowFrame(r)) does nothing. exit 101
-  killed    crates/app/src/lib.rs:440  edit: crates/app/src/lib.rs:440 s.engine.host(Host::ParentFromKeyWindowOnce) does nothing. exit 101
-  killed    crates/app/src/lib.rs:441  edit: crates/app/src/lib.rs:441 s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64))) does nothing. exit 101
-  killed    crates/app/src/lib.rs:487  edit: crates/app/src/lib.rs:487 s.shortcut(&id, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:305  edit: crates/app/src/state.rs:305 self.engine.send(Command::ClosePopover) does nothing. exit 101
-  killed    crates/app/src/state.rs:323  edit: crates/app/src/state.rs:324 self.engine.send(Command::FocusPage(t.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:325  edit: crates/app/src/state.rs:326 self.engine.send(Command::FocusUi) does nothing. exit 101
-  killed    crates/app/src/state.rs:333  edit: crates/app/src/state.rs:333 self.close_bar(tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:336  edit: crates/app/src/state.rs:336 self.select(id) does nothing. exit 101
-  killed    crates/app/src/state.rs:339  edit: crates/app/src/state.rs:339 self.navigate_active(&u) does nothing. exit 101
-  killed    crates/app/src/state.rs:340  edit: crates/app/src/state.rs:341 self.open_tab(&u) does nothing. exit 101
-  killed    crates/app/src/state.rs:344  edit: crates/app/src/state.rs:344 self.run(a, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:348  edit: crates/app/src/state.rs:348 self.run_mod(&id, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:351  edit: crates/app/src/state.rs:351 self.switch_space(id) does nothing. exit 101
-  killed    crates/app/src/state.rs:361  edit: crates/app/src/state.rs:362 self.ensure_engine_tab(id) does nothing. exit 101
-  killed    crates/app/src/state.rs:361  edit: crates/app/src/state.rs:363 self.engine.send(Command::FocusPage(id.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:372  edit: crates/app/src/state.rs:372 self.engine.send(Command::Navigate { tab: id.0, url: url.to_string() }) does nothing. exit 101
-  killed    crates/app/src/state.rs:380  edit: crates/app/src/state.rs:380 self.engine.send(Command::FocusPage(id.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:383  edit: crates/app/src/state.rs:383 self.open_tab(url) does nothing. exit 101
-  killed    crates/app/src/state.rs:388  edit: crates/app/src/state.rs:389 self.ensure_engine_tab(id) does nothing. exit 101
-  killed    crates/app/src/state.rs:388  edit: crates/app/src/state.rs:390 self.engine.send(Command::FocusPage(id.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:400  edit: crates/app/src/state.rs:400 self.engine.send(Command::CloseTab(id.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:406  edit: crates/app/src/state.rs:406 self.ensure_engine_tab(next) does nothing. exit 101
-  killed    crates/app/src/state.rs:415  edit: crates/app/src/state.rs:415 self.open_tab(&url) does nothing. exit 101
-  killed    crates/app/src/state.rs:426  edit: crates/app/src/state.rs:426 self.engine.send(Command::CreateTab { tab: id.0, url: t.url.clone() }) does nothing. exit 101
-  killed    crates/app/src/state.rs:438  edit: crates/app/src/state.rs:438 self.select(next) does nothing. exit 101
-  killed    crates/app/src/state.rs:445  edit: crates/app/src/state.rs:445 self.select(id) does nothing. exit 101
-  killed    crates/app/src/state.rs:453  edit: crates/app/src/state.rs:454 self.ensure_engine_tab(t) does nothing. exit 101
-  killed    crates/app/src/state.rs:455  edit: crates/app/src/state.rs:455 self.engine.send(Command::FocusPage(t.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:457  edit: crates/app/src/state.rs:457 self.engine.send(Command::FocusUi) does nothing. exit 101
-  killed    crates/app/src/state.rs:466  edit: crates/app/src/state.rs:466 self.switch_space(id) does nothing. exit 101
-  killed    crates/app/src/state.rs:487  edit: crates/app/src/state.rs:487 self.engine.send(Command::CloseTab(t.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:490  edit: crates/app/src/state.rs:490 self.ensure_engine_tab(t) does nothing. exit 101
-  killed    crates/app/src/state.rs:503  edit: crates/app/src/state.rs:503 self.cycle_space(1) does nothing. exit 101
-  killed    crates/app/src/state.rs:504  edit: crates/app/src/state.rs:504 self.cycle_space(-1) does nothing. exit 101
-  killed    crates/app/src/state.rs:512  edit: crates/app/src/state.rs:512 self.next_theme() does nothing. exit 101
-  killed    crates/app/src/state.rs:515  edit: crates/app/src/state.rs:515 self.close(t) does nothing. exit 101
-  killed    crates/app/src/state.rs:533  edit: crates/app/src/state.rs:533 self.engine.send(Command::Reload(t.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:534  edit: crates/app/src/state.rs:534 self.engine.send(Command::Back(t.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:535  edit: crates/app/src/state.rs:535 self.engine.send(Command::Forward(t.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:548  edit: crates/app/src/state.rs:548 self.open_tab("chrome://extensions") does nothing. exit 101
-  killed    crates/app/src/state.rs:551  edit: crates/app/src/state.rs:551 self.open_tab("chrome://extensions") does nothing. exit 101
-  killed    crates/app/src/state.rs:552  edit: crates/app/src/state.rs:552 self.open_tab("chrome://history") does nothing. exit 101
-  killed    crates/app/src/state.rs:553  edit: crates/app/src/state.rs:553 self.open_tab("chrome://downloads") does nothing. exit 101
-  killed    crates/app/src/state.rs:554  edit: crates/app/src/state.rs:554 self.open_tab("chrome://settings") does nothing. exit 101
-  killed    crates/app/src/state.rs:557  edit: crates/app/src/state.rs:557 self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } }) does nothing. exit 101
-  killed    crates/app/src/state.rs:562  edit: crates/app/src/state.rs:562 self.engine.send(Command::Print(id.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:567  edit: crates/app/src/state.rs:567 self.engine.send(Command::DevTools(id.0)) does nothing. exit 101
-  killed    crates/app/src/state.rs:597  edit: crates/app/src/state.rs:598 self.open_tab(&u) does nothing. exit 101
-  killed    crates/app/src/state.rs:601  edit: crates/app/src/state.rs:602 self.open_tab(&u) does nothing. exit 101
-  killed    crates/app/src/state.rs:605  edit: crates/app/src/state.rs:605 self.run(a, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:620  edit: crates/app/src/state.rs:620 crate::themes::set(self, &next) does nothing. exit 101
-  killed    crates/app/src/state.rs:629  edit: crates/app/src/state.rs:629 self.apply_theme() does nothing. exit 101
-  killed    crates/app/src/state.rs:641  edit: crates/app/src/state.rs:641 self.engine.host(Host::CornerRadius(self.theme.radius.page as f64)) does nothing. exit 101
-  killed    crates/app/src/state.rs:665  edit: crates/app/src/state.rs:666 self.apply_scheme() does nothing. exit 101
-  killed    crates/app/src/state.rs:705  edit: crates/app/src/state.rs:705 self.set_keymap(k) does nothing. exit 101
-  killed    crates/app/src/state.rs:708  edit: crates/app/src/state.rs:708 self.apply_config() does nothing. exit 101
-  killed    crates/app/src/state.rs:708  edit: crates/app/src/state.rs:709 self.apply_theme() does nothing. exit 101
-  killed    crates/app/src/state.rs:728  edit: crates/app/src/state.rs:728 self.engine.host(Host::ListenForUrls) does nothing. exit 101
-  killed    crates/app/src/state.rs:730  edit: crates/app/src/state.rs:730 self.apply_scheme() does nothing. exit 101
-  killed    crates/app/src/state.rs:731  edit: crates/app/src/state.rs:732 self.ensure_engine_tab(t) does nothing. exit 101
-  killed    crates/app/src/state.rs:805  edit: crates/app/src/state.rs:805 self.engine.send(Command::FetchFavicon { tab, url: format!("{origin}/favicon.ico") }) does nothing. exit 101
-  killed    crates/app/src/state.rs:809  edit: crates/app/src/state.rs:809 self.engine.send(Command::FetchFavicon { tab: k, url: u }) does nothing. exit 101
-  killed    crates/app/src/state.rs:821  edit: crates/app/src/state.rs:821 self.ensure_engine_tab(id) does nothing. exit 101
-  killed    crates/app/src/state.rs:828  edit: crates/app/src/state.rs:828 self.shortcut(&s, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:830  edit: crates/app/src/state.rs:830 crate::downloads::on_event(self, d) does nothing. exit 101
-  killed    crates/app/src/state.rs:831  edit: crates/app/src/state.rs:831 crate::find::on_found(self, tab, count, active) does nothing. exit 101
-  killed    crates/app/src/state.rs:861  edit: crates/app/src/state.rs:861 self.open_tab(&u) does nothing. exit 101
-  killed    crates/app/src/state.rs:862  edit: crates/app/src/state.rs:862 self.engine.send(Command::Activate) does nothing. exit 101
-  killed    crates/app/src/state.rs:869  edit: crates/app/src/state.rs:869 self.close(TabId(k)) does nothing. exit 101
-  killed    crates/app/src/state.rs:881  edit: crates/app/src/state.rs:881 self.close_bar(tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:883  edit: crates/app/src/state.rs:883 self.open_bar(BarMode::NewTab, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:886  edit: crates/app/src/state.rs:886 self.open_bar(BarMode::Edit, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:887  edit: crates/app/src/state.rs:887 crate::find::open(self, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:888  edit: crates/app/src/state.rs:888 self.reopen() does nothing. exit 101
-  killed    crates/app/src/state.rs:889  edit: crates/app/src/state.rs:889 self.cycle_tab(1) does nothing. exit 101
-  killed    crates/app/src/state.rs:890  edit: crates/app/src/state.rs:890 self.cycle_tab(-1) does nothing. exit 101
-  killed    crates/app/src/state.rs:893  edit: crates/app/src/state.rs:893 crate::extensions::toggle_popup(self, &e) does nothing. exit 101
-  killed    crates/app/src/state.rs:898  edit: crates/app/src/state.rs:899 self.run(a, tx) does nothing. exit 101
-  killed    crates/app/src/state.rs:909  edit: crates/app/src/state.rs:909 self.engine.host(Host::DownloadDir(dir)) does nothing. exit 101
-  killed    crates/app/src/state.rs:910  edit: crates/app/src/state.rs:910 self.engine.host(Host::PopoverLeft(self.config.sidebar.popup.eq_ignore_ascii_case("left"))) does nothing. exit 101
-  killed    crates/app/src/state.rs:910  edit: crates/app/src/state.rs:911 self.apply_scheme() does nothing. exit 101
-  killed    crates/app/src/state.rs:925  edit: crates/app/src/state.rs:925 self.engine.send(Command::SetColorScheme(dark)) does nothing. exit 101
-  killed    crates/app/src/state.rs:930  edit: crates/app/src/state.rs:930 self.engine.host(Host::PageKeys(k.page_table())) does nothing. exit 101
+  survived  crates/app/src/lib.rs:156  edit: crates/app/src/lib.rs:156 s.end_private() does nothing
+  killed    crates/app/src/lib.rs:321  edit: crates/app/src/lib.rs:321 s.reload() does nothing. exit 101
+  killed    crates/app/src/lib.rs:342  edit: crates/app/src/lib.rs:342 s.save_session() does nothing. exit 101
+  killed    crates/app/src/lib.rs:382  edit: crates/app/src/lib.rs:382 s.engine.host(Host::SetWindowFrame(r)) does nothing. exit 101
+  killed    crates/app/src/lib.rs:489  edit: crates/app/src/lib.rs:489 s.engine.host(Host::ParentFromKeyWindowOnce) does nothing. exit 101
+  killed    crates/app/src/lib.rs:490  edit: crates/app/src/lib.rs:490 s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64))) does nothing. exit 101
+  killed    crates/app/src/lib.rs:536  edit: crates/app/src/lib.rs:536 s.shortcut(&id, tx) does nothing. exit 101
+  survived  crates/app/src/private.rs:130  edit: crates/app/src/private.rs:130 s.run(lointain_core::commands::Action::EndPrivate, tx) does nothing
+  survived  crates/app/src/private.rs:166  edit: crates/app/src/private.rs:166 s.open_bar(BarMode::NewTab, tx) does nothing
+  killed    crates/app/src/state.rs:326  edit: crates/app/src/state.rs:326 self.engine.send(Command::ClosePopover) does nothing. exit 101
+  killed    crates/app/src/state.rs:344  edit: crates/app/src/state.rs:345 self.engine.send(Command::FocusPage(t.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:345  edit: crates/app/src/state.rs:347 self.engine.send(Command::FocusUi) does nothing. exit 101
+  killed    crates/app/src/state.rs:353  edit: crates/app/src/state.rs:354 self.close_bar(tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:357  edit: crates/app/src/state.rs:357 self.select(id) does nothing. exit 101
+  killed    crates/app/src/state.rs:360  edit: crates/app/src/state.rs:360 self.navigate_active(&u) does nothing. exit 101
+  killed    crates/app/src/state.rs:361  edit: crates/app/src/state.rs:362 self.open_tab(&u) does nothing. exit 101
+  killed    crates/app/src/state.rs:365  edit: crates/app/src/state.rs:365 self.run(a, tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:369  edit: crates/app/src/state.rs:369 self.run_mod(&id, tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:372  edit: crates/app/src/state.rs:372 self.switch_space(id) does nothing. exit 101
+  killed    crates/app/src/state.rs:384  edit: crates/app/src/state.rs:385 self.ensure_engine_tab(id) does nothing. exit 101
+  killed    crates/app/src/state.rs:384  edit: crates/app/src/state.rs:386 self.engine.send(Command::FocusPage(id.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:395  edit: crates/app/src/state.rs:395 self.engine.send(Command::Navigate { tab: id.0, url: url.to_string() }) does nothing. exit 101
+  killed    crates/app/src/state.rs:403  edit: crates/app/src/state.rs:403 self.engine.send(Command::FocusPage(id.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:406  edit: crates/app/src/state.rs:406 self.open_tab(url) does nothing. exit 101
+  killed    crates/app/src/state.rs:411  edit: crates/app/src/state.rs:412 self.ensure_engine_tab(id) does nothing. exit 101
+  killed    crates/app/src/state.rs:411  edit: crates/app/src/state.rs:413 self.engine.send(Command::FocusPage(id.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:424  edit: crates/app/src/state.rs:424 self.engine.send(Command::CloseTab(id.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:432  edit: crates/app/src/state.rs:432 self.end_private() does nothing. exit 101
+  killed    crates/app/src/state.rs:436  edit: crates/app/src/state.rs:436 self.ensure_engine_tab(next) does nothing. exit 101
+  survived  crates/app/src/state.rs:461  edit: crates/app/src/state.rs:461 self.switch_space(back) does nothing
+  survived  crates/app/src/state.rs:466  edit: crates/app/src/state.rs:468 self.ensure_engine_tab(t) does nothing
+  survived  crates/app/src/state.rs:466  edit: crates/app/src/state.rs:469 self.engine.send(Command::FocusPage(t.0)) does nothing
+  killed    crates/app/src/state.rs:469  edit: crates/app/src/state.rs:471 self.engine.send(Command::FocusUi) does nothing. exit 101
+  survived  crates/app/src/state.rs:497  edit: crates/app/src/state.rs:497 self.choose(item, false, tx) does nothing
+  killed    crates/app/src/state.rs:498  edit: crates/app/src/state.rs:499 self.close_bar(tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:502  edit: crates/app/src/state.rs:503 self.open_tab(&url) does nothing. exit 101
+  killed    crates/app/src/state.rs:513  edit: crates/app/src/state.rs:513 self.engine.send(Command::CloseTab(t.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:520  edit: crates/app/src/state.rs:520 self.engine.send(Command::EndPrivate) does nothing. exit 101
+  survived  crates/app/src/state.rs:521  edit: crates/app/src/state.rs:523 self.ensure_engine_tab(t) does nothing
+  survived  crates/app/src/state.rs:521  edit: crates/app/src/state.rs:524 self.engine.send(Command::FocusPage(t.0)) does nothing
+  killed    crates/app/src/state.rs:524  edit: crates/app/src/state.rs:526 self.engine.send(Command::FocusUi) does nothing. exit 101
+  killed    crates/app/src/state.rs:540  edit: crates/app/src/state.rs:540 self.open_tab(&url) does nothing. exit 101
+  killed    crates/app/src/state.rs:553  edit: crates/app/src/state.rs:553 self.engine.send(Command::CreatePrivateTab { tab: id.0, url }) does nothing. exit 101
+  killed    crates/app/src/state.rs:555  edit: crates/app/src/state.rs:555 self.engine.send(Command::CreateTab { tab: id.0, url }) does nothing. exit 101
+  killed    crates/app/src/state.rs:568  edit: crates/app/src/state.rs:568 self.select(next) does nothing. exit 101
+  killed    crates/app/src/state.rs:575  edit: crates/app/src/state.rs:575 self.select(id) does nothing. exit 101
+  killed    crates/app/src/state.rs:583  edit: crates/app/src/state.rs:584 self.ensure_engine_tab(t) does nothing. exit 101
+  killed    crates/app/src/state.rs:585  edit: crates/app/src/state.rs:585 self.engine.send(Command::FocusPage(t.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:587  edit: crates/app/src/state.rs:587 self.engine.send(Command::FocusUi) does nothing. exit 101
+  killed    crates/app/src/state.rs:596  edit: crates/app/src/state.rs:596 self.switch_space(id) does nothing. exit 101
+  killed    crates/app/src/state.rs:609  edit: crates/app/src/state.rs:609 self.open_private() does nothing. exit 101
+  killed    crates/app/src/state.rs:612  edit: crates/app/src/state.rs:612 self.end_private() does nothing. exit 101
+  survived  crates/app/src/state.rs:617  edit: crates/app/src/state.rs:617 self.end_private() does nothing
+  killed    crates/app/src/state.rs:626  edit: crates/app/src/state.rs:626 self.engine.send(Command::CloseTab(t.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:629  edit: crates/app/src/state.rs:629 self.ensure_engine_tab(t) does nothing. exit 101
+  killed    crates/app/src/state.rs:642  edit: crates/app/src/state.rs:642 self.cycle_space(1) does nothing. exit 101
+  killed    crates/app/src/state.rs:643  edit: crates/app/src/state.rs:643 self.cycle_space(-1) does nothing. exit 101
+  killed    crates/app/src/state.rs:651  edit: crates/app/src/state.rs:651 self.next_theme() does nothing. exit 101
+  killed    crates/app/src/state.rs:654  edit: crates/app/src/state.rs:654 self.close(t) does nothing. exit 101
+  killed    crates/app/src/state.rs:672  edit: crates/app/src/state.rs:672 self.engine.send(Command::Reload(t.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:673  edit: crates/app/src/state.rs:673 self.engine.send(Command::Back(t.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:674  edit: crates/app/src/state.rs:674 self.engine.send(Command::Forward(t.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:687  edit: crates/app/src/state.rs:687 self.open_tab("chrome://extensions") does nothing. exit 101
+  killed    crates/app/src/state.rs:690  edit: crates/app/src/state.rs:690 self.open_tab("chrome://extensions") does nothing. exit 101
+  killed    crates/app/src/state.rs:691  edit: crates/app/src/state.rs:691 self.open_tab("chrome://history") does nothing. exit 101
+  killed    crates/app/src/state.rs:692  edit: crates/app/src/state.rs:692 self.open_tab("chrome://downloads") does nothing. exit 101
+  killed    crates/app/src/state.rs:693  edit: crates/app/src/state.rs:693 self.open_tab("chrome://settings") does nothing. exit 101
+  killed    crates/app/src/state.rs:696  edit: crates/app/src/state.rs:696 self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } }) does nothing. exit 101
+  killed    crates/app/src/state.rs:701  edit: crates/app/src/state.rs:701 self.engine.send(Command::Print(id.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:706  edit: crates/app/src/state.rs:706 self.engine.send(Command::DevTools(id.0)) does nothing. exit 101
+  killed    crates/app/src/state.rs:736  edit: crates/app/src/state.rs:737 self.open_tab(&u) does nothing. exit 101
+  killed    crates/app/src/state.rs:740  edit: crates/app/src/state.rs:741 self.open_tab(&u) does nothing. exit 101
+  killed    crates/app/src/state.rs:744  edit: crates/app/src/state.rs:744 self.run(a, tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:759  edit: crates/app/src/state.rs:759 crate::themes::set(self, &next) does nothing. exit 101
+  killed    crates/app/src/state.rs:768  edit: crates/app/src/state.rs:768 self.apply_theme() does nothing. exit 101
+  killed    crates/app/src/state.rs:780  edit: crates/app/src/state.rs:780 self.engine.host(Host::CornerRadius(self.theme.radius.page as f64)) does nothing. exit 101
+  killed    crates/app/src/state.rs:804  edit: crates/app/src/state.rs:805 self.apply_scheme() does nothing. exit 101
+  killed    crates/app/src/state.rs:844  edit: crates/app/src/state.rs:844 self.set_keymap(k) does nothing. exit 101
+  killed    crates/app/src/state.rs:847  edit: crates/app/src/state.rs:847 self.apply_config() does nothing. exit 101
+  killed    crates/app/src/state.rs:847  edit: crates/app/src/state.rs:848 self.apply_theme() does nothing. exit 101
+  killed    crates/app/src/state.rs:867  edit: crates/app/src/state.rs:867 self.engine.host(Host::ListenForUrls) does nothing. exit 101
+  killed    crates/app/src/state.rs:869  edit: crates/app/src/state.rs:869 self.apply_scheme() does nothing. exit 101
+  killed    crates/app/src/state.rs:870  edit: crates/app/src/state.rs:871 self.ensure_engine_tab(t) does nothing. exit 101
+  killed    crates/app/src/state.rs:949  edit: crates/app/src/state.rs:949 self.engine.send(Command::FetchFavicon { tab, url: format!("{origin}/favicon.ico") }) does nothing. exit 101
+  killed    crates/app/src/state.rs:953  edit: crates/app/src/state.rs:953 self.engine.send(Command::FetchFavicon { tab: k, url: u }) does nothing. exit 101
+  killed    crates/app/src/state.rs:966  edit: crates/app/src/state.rs:966 self.ensure_engine_tab(id) does nothing. exit 101
+  killed    crates/app/src/state.rs:973  edit: crates/app/src/state.rs:973 self.shortcut(&s, tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:975  edit: crates/app/src/state.rs:975 crate::downloads::on_event(self, d) does nothing. exit 101
+  killed    crates/app/src/state.rs:976  edit: crates/app/src/state.rs:976 crate::find::on_found(self, tab, count, active) does nothing. exit 101
+  killed    crates/app/src/state.rs:1014  edit: crates/app/src/state.rs:1014 self.open_tab(&u) does nothing. exit 101
+  killed    crates/app/src/state.rs:1015  edit: crates/app/src/state.rs:1015 self.engine.send(Command::Activate) does nothing. exit 101
+  killed    crates/app/src/state.rs:1022  edit: crates/app/src/state.rs:1022 self.close(TabId(k)) does nothing. exit 101
+  killed    crates/app/src/state.rs:1034  edit: crates/app/src/state.rs:1034 self.close_bar(tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:1036  edit: crates/app/src/state.rs:1036 self.open_bar(BarMode::NewTab, tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:1039  edit: crates/app/src/state.rs:1039 self.open_bar(BarMode::Edit, tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:1040  edit: crates/app/src/state.rs:1040 crate::find::open(self, tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:1041  edit: crates/app/src/state.rs:1041 self.reopen() does nothing. exit 101
+  killed    crates/app/src/state.rs:1042  edit: crates/app/src/state.rs:1042 self.cycle_tab(1) does nothing. exit 101
+  killed    crates/app/src/state.rs:1043  edit: crates/app/src/state.rs:1043 self.cycle_tab(-1) does nothing. exit 101
+  killed    crates/app/src/state.rs:1046  edit: crates/app/src/state.rs:1046 crate::extensions::toggle_popup(self, &e) does nothing. exit 101
+  killed    crates/app/src/state.rs:1051  edit: crates/app/src/state.rs:1052 self.run(a, tx) does nothing. exit 101
+  killed    crates/app/src/state.rs:1062  edit: crates/app/src/state.rs:1062 self.engine.host(Host::DownloadDir(dir)) does nothing. exit 101
+  killed    crates/app/src/state.rs:1063  edit: crates/app/src/state.rs:1063 self.engine.host(Host::PopoverLeft(self.config.sidebar.popup.eq_ignore_ascii_case("left"))) does nothing. exit 101
+  killed    crates/app/src/state.rs:1063  edit: crates/app/src/state.rs:1064 self.apply_scheme() does nothing. exit 101
+  killed    crates/app/src/state.rs:1078  edit: crates/app/src/state.rs:1078 self.engine.send(Command::SetColorScheme(dark)) does nothing. exit 101
+  killed    crates/app/src/state.rs:1083  edit: crates/app/src/state.rs:1083 self.engine.host(Host::PageKeys(k.page_table())) does nothing. exit 101
   killed    crates/app/src/themes.rs:32  edit: crates/app/src/themes.rs:32 set(s, name) does nothing. exit 101
-  killed    crates/app/src/view.rs:45  edit: crates/app/src/view.rs:45 s.run(lointain_core::commands::Action::ToggleSidebar, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:46  edit: crates/app/src/view.rs:46 s.run(lointain_core::commands::Action::Back, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:47  edit: crates/app/src/view.rs:47 s.run(lointain_core::commands::Action::Forward, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:86  edit: crates/app/src/view.rs:86 s.run(lointain_core::commands::Action::ToggleSidebar, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:126  edit: crates/app/src/view.rs:127 s.open_bar(BarMode::NewTab, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:148  edit: crates/app/src/view.rs:148 s.open_tab(&u) does nothing. exit 101
-  killed    crates/app/src/view.rs:204  edit: crates/app/src/view.rs:204 s.run(lointain_core::commands::Action::ToggleSidebar, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:205  edit: crates/app/src/view.rs:205 s.run(lointain_core::commands::Action::Back, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:206  edit: crates/app/src/view.rs:206 s.run(lointain_core::commands::Action::Forward, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:210  edit: crates/app/src/view.rs:210 s.engine.send(lointain_engine::Command::Stop(t.0)) does nothing. exit 101
-  killed    crates/app/src/view.rs:212  edit: crates/app/src/view.rs:212 s.run(lointain_core::commands::Action::Reload, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:242  edit: crates/app/src/view.rs:242 s.open_bar(BarMode::Edit, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:269  edit: crates/app/src/view.rs:270 s.open_bar(BarMode::NewTab, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:411  edit: crates/app/src/view.rs:411 s.select(id) does nothing. exit 101
-  killed    crates/app/src/view.rs:441  edit: crates/app/src/view.rs:441 s.close(id) does nothing. exit 101
-  killed    crates/app/src/view.rs:460  edit: crates/app/src/view.rs:461 s.select(id) does nothing. exit 101
-  killed    crates/app/src/view.rs:486  edit: crates/app/src/view.rs:486 s.switch_space(id) does nothing. exit 101
-  killed    crates/app/src/view.rs:494  edit: crates/app/src/view.rs:494 s.run(lointain_core::commands::Action::NewSpace, tx) does nothing. exit 101
-  killed    crates/app/src/view.rs:496  edit: crates/app/src/view.rs:496 s.run(lointain_core::commands::Action::NextTheme, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:51  edit: crates/app/src/view.rs:51 s.run(lointain_core::commands::Action::ToggleSidebar, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:52  edit: crates/app/src/view.rs:52 s.run(lointain_core::commands::Action::Back, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:53  edit: crates/app/src/view.rs:53 s.run(lointain_core::commands::Action::Forward, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:96  edit: crates/app/src/view.rs:96 s.run(lointain_core::commands::Action::ToggleSidebar, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:139  edit: crates/app/src/view.rs:140 s.open_bar(BarMode::NewTab, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:161  edit: crates/app/src/view.rs:161 s.open_tab(&u) does nothing. exit 101
+  killed    crates/app/src/view.rs:217  edit: crates/app/src/view.rs:217 s.run(lointain_core::commands::Action::ToggleSidebar, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:218  edit: crates/app/src/view.rs:218 s.run(lointain_core::commands::Action::Back, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:219  edit: crates/app/src/view.rs:219 s.run(lointain_core::commands::Action::Forward, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:223  edit: crates/app/src/view.rs:223 s.engine.send(lointain_engine::Command::Stop(t.0)) does nothing. exit 101
+  killed    crates/app/src/view.rs:225  edit: crates/app/src/view.rs:225 s.run(lointain_core::commands::Action::Reload, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:255  edit: crates/app/src/view.rs:255 s.open_bar(BarMode::Edit, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:282  edit: crates/app/src/view.rs:283 s.open_bar(BarMode::NewTab, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:429  edit: crates/app/src/view.rs:429 s.select(id) does nothing. exit 101
+  killed    crates/app/src/view.rs:462  edit: crates/app/src/view.rs:462 s.close(id) does nothing. exit 101
+  killed    crates/app/src/view.rs:481  edit: crates/app/src/view.rs:482 s.select(id) does nothing. exit 101
+  killed    crates/app/src/view.rs:509  edit: crates/app/src/view.rs:509 s.switch_space(id) does nothing. exit 101
+  killed    crates/app/src/view.rs:519  edit: crates/app/src/view.rs:519 s.run(lointain_core::commands::Action::NewSpace, tx) does nothing. exit 101
+  killed    crates/app/src/view.rs:521  edit: crates/app/src/view.rs:521 s.run(lointain_core::commands::Action::NextTheme, tx) does nothing. exit 101

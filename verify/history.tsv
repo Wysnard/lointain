@@ -601,3 +601,5 @@ ts	id	event	commit	hash	note	result
 2026-12-10T04:01:13Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 11.4 s	holds
 2026-12-10T04:01:25Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 3.3 s	holds
 2026-12-10T04:01:28Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 5.3 s	holds
+2026-12-10T04:08:19Z	seam-sweep	mutate	8c84930	6d2530a2cbede473	killed 141, survived 10, invalid 0. 151 planted. Report in verify/mutation/seam-sweep.txt	killed 141 of 151
+2026-12-10T04:11:16Z	seam-events-sweep	mutate	8c84930	2b6ed21b62b1c5a5	killed 35, survived 0, invalid 0. 35 planted. Report in verify/mutation/seam-events-sweep.txt	killed 35 of 35
