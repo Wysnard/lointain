@@ -37,9 +37,9 @@
  },
  {
   "file": "crates/app/src/drag.rs",
-  "find": "                self.engine.send(lointain_engine::Command::FocusPage(next.0));",
+  "find": "                self.engine.send(lointain_engine::Command::FocusPage(a.0));",
   "replace": "",
-  "why": "the neighbour's page does not take the keys"
+  "why": "after a drop the page on screen does not get the keys back"
  },
  {
   "file": "crates/app/src/drag.rs",
@@ -64,5 +64,35 @@
   "find": "        .filter(|sp| sp.id != s.b.active_space)",
   "replace": "",
   "why": "the bar offers moving to the space you are in"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "                None if h.over() => None,",
+  "replace": "                None if h.over() => d.last,",
+  "why": "the toolbar does not forget the last slot"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "        self.notice = None;\n        if u.active && u.space == self.b.active_space {",
+  "replace": "        self.notice = None;\n        if false {",
+  "why": "undo does not bring the page back on screen"
+ },
+ {
+  "file": "crates/app/src/view.rs",
+  "find": "    if sp.tabs.is_empty() && landing(s, false) == Some(0) {",
+  "replace": "    if false {",
+  "why": "no slot line in an empty list"
+ },
+ {
+  "file": "crates/app/src/view.rs",
+  "find": "        let left = (x - 27.0).clamp(10.0, w - 10.0 - 54.0);",
+  "replace": "        let left = x - 27.0;",
+  "why": "a lifted pin leaves the sidebar"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);",
+  "replace": "    let col = ((x / w).floor().max(0.0) as usize).min(k);",
+  "why": "a point past the last pin picks a gap beyond the list"
  }
 ]

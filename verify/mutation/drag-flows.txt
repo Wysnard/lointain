@@ -1,11 +1,18 @@
-$ cargo test -q -p lointain --test engine_replay -- drag drop wobble escape no_dead_zone moving_a_tab a_pin_moved new_tab_row && cargo test -q -p lointain --lib drag::
+$ cargo test -q -p lointain --test engine_replay -- drag drop wobble escape no_dead_zone moving_a_tab a_pin_moved new_tab_row full_row still_hand toolbar by_key undone empty_list lifted_card && cargo test -q -p lointain --lib drag::
 mutate drag-flows
 files crates/app/src/drag.rs, crates/app/src/view.rs, crates/app/src/moves.rs
-planted 11 edits from the list you wrote.
-killed    11. The check failed on a planted defect.
-survived  0. The check passed with the defect in place.
+planted 16 edits from the list you wrote.
+killed    13. The check failed on a planted defect.
+survived  3. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     11 of 11 caught of the defects that ran, 100%.
+score     13 of 16 caught of the defects that ran, 81.3%.
+
+survivors. Each is a defect the check did not notice.
+  crates/app/src/drag.rs:110  edit: the toolbar does not forget the last slot
+  crates/app/src/view.rs:711  edit: a lifted pin leaves the sidebar
+  crates/app/src/drag.rs:162  edit: a point past the last pin picks a gap beyond the list
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -14,13 +21,18 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/app/src/drag.rs:15  edit: a wobble starts a drag. exit 101
-  killed    crates/app/src/drag.rs:129  edit: halves swapped: the slot is on the wrong side. exit 101
-  killed    crates/app/src/drag.rs:137  edit: moving down lands one place too low. exit 101
-  killed    crates/app/src/drag.rs:136  edit: dropping just below itself moves it. exit 101
-  killed    crates/app/src/drag.rs:157  edit: a pinned tab loses its pin when it moves space. exit 101
-  killed    crates/app/src/drag.rs:156  edit: the own space's dot is not refused here. exit 101
-  killed    crates/app/src/drag.rs:174  edit: the neighbour's page does not take the keys. exit 101
-  killed    crates/app/src/drag.rs:72  edit: the drag never ends. exit 101
+  killed    crates/app/src/drag.rs:169  edit: halves swapped: the slot is on the wrong side. exit 101
+  killed    crates/app/src/drag.rs:177  edit: moving down lands one place too low. exit 101
+  killed    crates/app/src/drag.rs:176  edit: dropping just below itself moves it. exit 101
+  killed    crates/app/src/drag.rs:214  edit: a pinned tab loses its pin when it moves space. exit 101
+  killed    crates/app/src/drag.rs:213  edit: the own space's dot is not refused here. exit 101
+  killed    crates/app/src/drag.rs:237  edit: after a drop the page on screen does not get the keys back. exit 101
+  killed    crates/app/src/drag.rs:74  edit: the drag never ends. exit 101
   killed    crates/app/src/view.rs:277  edit: dead zones around New tab. exit 101
-  killed    crates/app/src/view.rs:547  edit: no pin zone when nothing is pinned. exit 101
+  killed    crates/app/src/view.rs:562  edit: no pin zone when nothing is pinned. exit 101
   killed    crates/app/src/moves.rs:22  edit: the bar offers moving to the space you are in. exit 101
+  survived  crates/app/src/drag.rs:110  edit: the toolbar does not forget the last slot
+  killed    crates/app/src/drag.rs:252  edit: undo does not bring the page back on screen. exit 101
+  killed    crates/app/src/view.rs:287  edit: no slot line in an empty list. exit 101
+  survived  crates/app/src/view.rs:711  edit: a lifted pin leaves the sidebar
+  survived  crates/app/src/drag.rs:162  edit: a point past the last pin picks a gap beyond the list

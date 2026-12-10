@@ -292,6 +292,8 @@ mod tests {
         // Below the last row and left of the first tile clamp to the grid.
         assert_eq!(pin_gap(4, 3, 240.0, 48.0, -5.0, 200.0), 3);
         assert_eq!(pin_gap(0, 3, 240.0, 48.0, 100.0, 10.0), 0);
+        // Right of the last tile clamps to the end of the list, never past it.
+        assert_eq!(pin_gap(3, 3, 240.0, 48.0, 300.0, 10.0), 3);
     }
 
     #[test]

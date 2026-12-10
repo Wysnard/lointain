@@ -2177,6 +2177,17 @@ fn letting_go_on_the_toolbar_changes_nothing() {
     let address = at(&rt, "address", 0.5, 0.5);
     drop_at(&mut rt, address);
     assert_eq!(rt.state.b, before);
+    // Over the address, then on into the sidebar's padding beside it: the slot passed earlier is
+    // forgotten, so that is "never mind" too.
+    lift(&mut rt, "tab-5");
+    rt.pointer_move(over_top.0, over_top.1);
+    rt.frame(1.0 / 60.0);
+    let address = at(&rt, "address", 0.5, 0.5);
+    rt.pointer_move(address.0, address.1);
+    rt.frame(1.0 / 60.0);
+    let padding = (4.0, rect_of(&rt, "address")[1] + rect_of(&rt, "address")[3] + 4.0);
+    drop_at(&mut rt, padding);
+    assert_eq!(rt.state.b, before);
     played_to_the_end(&replay, "drag-onto-toolbar");
 }
 
@@ -2242,7 +2253,11 @@ fn an_empty_list_still_shows_where_a_tab_lands() {
 /// The lifted card stays in the sidebar wherever the hand goes, even over the page.
 #[test]
 fn the_lifted_card_stays_in_the_sidebar() {
-    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    let pin_middle = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(4)).unwrap();
+    };
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_middle);
     settle(&mut rt);
     lift(&mut rt, "tab-3");
     let side = rect_of(&rt, "sidebar");
@@ -2251,6 +2266,16 @@ fn the_lifted_card_stays_in_the_sidebar() {
         settle_held(&mut rt);
         let card = rect_of(&rt, "lifted");
         assert!(card[0] >= side[0] && card[0] + card[2] <= side[0] + side[2], "the card at {card:?} leaves the sidebar {side:?} with the hand at ({x}, {y})");
+    }
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    // A pin's tile follows the hand both ways, but stops at the sidebar's edges too.
+    lift(&mut rt, "pin-4");
+    for (x, y) in [(2.0, 400.0), (250.0, 400.0), (700.0, 300.0)] {
+        rt.pointer_move(x, y);
+        settle_held(&mut rt);
+        let card = rect_of(&rt, "lifted");
+        assert!(card[0] >= side[0] && card[0] + card[2] <= side[0] + side[2], "the pin's card at {card:?} leaves the sidebar with the hand at ({x}, {y})");
     }
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
