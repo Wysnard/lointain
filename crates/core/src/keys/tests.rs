@@ -29,6 +29,8 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         _ if ctrl && code == 0x09 && shift => "tab.prev",
         _ if cmd && alt && code == 0x27 => "space.next",
         _ if cmd && alt && code == 0x25 => "space.prev",
+        // Added since, on purpose: ⇧⌘N (Chrome's incognito key) opens private browsing.
+        _ if cmd && shift && !alt && !ctrl && key('N') => "private.open",
         _ if cmd && (0x31..=0x39).contains(&code) => ["tab.1", "tab.2", "tab.3", "tab.4", "tab.5", "tab.6", "tab.7", "tab.8", "tab.9"][(code - 0x31) as usize],
         _ => return None,
     })

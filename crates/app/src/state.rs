@@ -432,7 +432,15 @@ impl State {
 
     /// Goes to the private session (⇧⌘N), opening one when none is open: a space whose pages
     /// have their own cookie jar and leave nothing behind.
+    /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
     pub fn open_private(&mut self) {
+        if self.b.in_private() {
+            let back = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id));
+            if let Some(back) = back {
+                self.switch_space(back);
+            }
+            return;
+        }
         let (_, new) = self.b.open_private("Private");
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t);

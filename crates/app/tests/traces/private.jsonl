@@ -1,0 +1,59 @@
+# Private browsing, end to end: ⇧⌘N, a private page that stores a cookie (cookie.html?set=private),
+# a second private page, ⌘W twice (the last private page closing ends private browsing: EndPrivate),
+# then the same site in a normal tab, whose title says its profile held no cookie ("cookie: none").
+# RECORDED from real Chromium, hidden (no window, no focus taken), against the fixed pages in
+# crates/app/tests/pages, with: scripts/check-traces.sh --record <script> <this file>
+# The script is what the app sends in this flow: engine_replay.rs private_browsing_forgets_everything
+# proves it sends exactly these. Start state: a first run with default config (spaces Personal and
+# Work; the private space is 3, so the first private tab is 4).
+{"format":1}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":false}}
+{"sent":"FocusUi"}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreatePrivateTab":{"tab":4,"url":"http://127.0.0.1:47183/cookie.html?set=private"}}}
+{"got":{"Loading":{"tab":4,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/cookie.html?set=private"]}}
+{"got":{"Title":[4,"cookie"]}}
+{"got":{"Title":[4,"cookie: none"]}}
+{"got":{"Loaded":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/cookie.html?set=private"]}}
+{"got":{"Loading":{"tab":4,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[4,"cookie: none"]}}
+{"sent":{"FocusPage":4}}
+{"sent":{"FetchFavicon":{"tab":4,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":"ClosePopover"}
+{"sent":{"FocusPage":4}}
+{"sent":{"CreatePrivateTab":{"tab":5,"url":"http://127.0.0.1:47183/home.html"}}}
+{"got":{"Loading":{"tab":5,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":5}}
+{"got":{"Url":[5,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Title":[5,"Lointain test home"]}}
+{"got":{"Loaded":5}}
+{"got":{"Url":[5,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Loading":{"tab":5,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[5,"Lointain test home"]}}
+{"sent":{"FocusPage":5}}
+{"sent":{"FetchFavicon":{"tab":5,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":{"CloseTab":5}}
+{"got":{"Closed":5}}
+{"sent":{"CloseTab":4}}
+{"got":{"Closed":4}}
+{"sent":"EndPrivate"}
+{"sent":"FocusUi"}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreateTab":{"tab":6,"url":"http://127.0.0.1:47183/cookie.html"}}}
+{"got":{"Loading":{"tab":6,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":6}}
+{"got":{"Url":[6,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Title":[6,"cookie"]}}
+{"got":{"Title":[6,"cookie: none"]}}
+{"got":{"Loaded":6}}
+{"got":{"Url":[6,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Loading":{"tab":6,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[6,"cookie: none"]}}
+{"sent":{"FocusPage":6}}
+{"sent":{"FetchFavicon":{"tab":6,"url":"http://127.0.0.1:47183/favicon.ico"}}}

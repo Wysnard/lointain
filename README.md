@@ -49,11 +49,25 @@ Other scripts:
 | ⌥⌘↓ / ⌥⌘↑ | Next / previous tab |
 | ⌥⇧⌘↓ / ⌥⇧⌘↑ | Move the tab down / up (also *Move tab* in the bar) |
 | ⌥⌘→ / ⌥⌘← | Next / previous space (*Delete this space* in the bar removes one) |
+| ⇧⌘N | Private browsing (see below) |
 | ⌘S | Show or hide the sidebar (it slides; the page follows) |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |
 
 Every key above can be changed or turned off in `keys.toml` (see below). The command bar shows each command's current key beside its name.
+
+## Private browsing
+
+Press **⇧⌘N** (or *Private browsing* in the bar). The window goes dark, the sidebar says **PRIVATE**, and every page you open there, and every tab those pages open, is private:
+
+- **Its own cookies.** Private pages share one cookie jar, kept in memory only. Your normal tabs never see it, and it never sees theirs: sign in to a second account, or to nothing at all.
+- **No history.** Private pages never enter history, the command bar's suggestions or the start screen.
+- **Nothing saved.** The private space and its tabs are never written to the saved session, and their icons are never kept on disk.
+- **Gone when you end it.** Close the last private tab, click **End** in the sidebar, or run *End private browsing* from the bar: every private page closes, ⇧⌘T cannot bring one back, and the cookie jar is thrown away. The next ⇧⌘N starts an empty one. Quitting ends it too.
+
+⇧⌘N from inside the private space takes you back to the space you came from; press it again to return to the same private session, until you end it. `[private] look = "theme"` in config.toml keeps your theme's colours instead of the dark frame.
+
+What it does not hide: downloads you save stay in your downloads folder, extensions run as they do in normal tabs, and your network, employer or the sites themselves still see you as usual.
 
 ## Make it yours
 
@@ -83,6 +97,7 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `[sidebar] extensions` | `true` | Show extension buttons at the end of the address |
 | `[sidebar] popup` | `"right"` | Where an extension's popup opens: the page's top `"right"` corner, or `"left"` |
 | `[pages] scheme` | `"light"` | Light or dark mode for pages and extension popups: `"light"`, `"system"` (the Mac's, so sites use their own dark mode on a dark Mac), `"dark"`, or `"theme"` (follow the Lointain theme) |
+| `[private] look` | `"night"` | How the private space looks: `"night"` (its own dark frame, whatever the theme) or `"theme"` (the theme's colours, with the private marks) |
 | `[downloads] folder` | `"~/Downloads"` | Where downloads go, straight away with no dialog. Relative paths are under the config folder |
 | `[downloads] sidebar` | `true` | Show downloads as cards in the sidebar |
 
