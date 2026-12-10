@@ -1,18 +1,17 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test engine_replay -- drag drop wobble escape no_dead_zone moving_a_tab a_pin_moved new_tab_row full_row still_hand toolbar by_key undone empty_list lifted_card && cargo test -q -p lointain --lib drag::
+# command: cargo test -q -p lointain --test engine_replay -- drag drop wobble escape no_dead_zone moving_a_tab a_pin_moved new_tab_row full_row still_hand toolbar by_key undone empty_list lifted_card last_tab_away && cargo test -q -p lointain --lib drag::
 # defect: crates/app/src/drag.rs:15 edit: a wobble starts a drag
 # exit: 101
-# digest: d3c6c252662c14f6
+# digest: b48efb84f3128b7f
 FAIL  drag-flows. a planted defect made the check fail at crates/app/src/drag.rs:15: edit: a wobble starts a drag (exit 101)
-running 20 tests
-..... 5/20
+running 21 tests
 a_wobble_is_still_a_click --- FAILED
-..............
+....................
 failures:
 
 ---- a_wobble_is_still_a_click stdout ----
 
-thread 'a_wobble_is_still_a_click' (2794045) panicked at crates/app/tests/engine_replay.rs:1867:5:
+thread 'a_wobble_is_still_a_click' (3106588) panicked at crates/app/tests/engine_replay.rs:1867:5:
 under 6 points is no drag
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +19,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     a_wobble_is_still_a_click
 
-test result: FAILED. 19 passed; 1 failed; 0 ignored; 0 measured; 83 filtered out; finished in 0.13s
+test result: FAILED. 20 passed; 1 failed; 0 ignored; 0 measured; 83 filtered out; finished in 0.14s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

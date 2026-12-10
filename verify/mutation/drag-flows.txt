@@ -1,4 +1,4 @@
-$ cargo test -q -p lointain --test engine_replay -- drag drop wobble escape no_dead_zone moving_a_tab a_pin_moved new_tab_row full_row still_hand toolbar by_key undone empty_list lifted_card && cargo test -q -p lointain --lib drag::
+$ cargo test -q -p lointain --test engine_replay -- drag drop wobble escape no_dead_zone moving_a_tab a_pin_moved new_tab_row full_row still_hand toolbar by_key undone empty_list lifted_card last_tab_away && cargo test -q -p lointain --lib drag::
 mutate drag-flows
 files crates/app/src/drag.rs, crates/app/src/view.rs, crates/app/src/moves.rs
 planted 16 edits from the list you wrote.
