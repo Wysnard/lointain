@@ -486,3 +486,5 @@ ts	id	event	commit	hash	note	result
 2026-12-10T02:18:54Z	site-rest-and-colours	mutate	2dd9e8c	a7bd5f9188315459	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/site-rest-and-colours.txt	killed 5 of 5
 2026-12-10T02:18:57Z	site-rest-and-colours	run	2dd9e8c	a7bd5f9188315459	exit 0, 1.5 s	holds
 2026-12-10T02:18:58Z	site-script-transitions	run	2dd9e8c	f04043f6ab4c6aea	exit 0, 0.2 s	holds
+2026-12-10T02:19:02Z	site-script-transitions	sync	b08110e	f04043f6ab4c6aea	Only the tests module changed (two stronger checks); the covered logic is unchanged	holds
+2026-12-10T02:19:02Z	site-script-transitions	run	b08110e	f04043f6ab4c6aea	exit 0, 0.2 s	holds
