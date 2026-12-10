@@ -2092,8 +2092,12 @@ fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
     rt.pointer_move(x, y);
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }));
-    // Just above and below the row, in the gaps, too.
+    // Just above and below the row, in the gaps, too: each reached straight from the last row,
+    // so no slot remembered from the row itself can stand in.
+    let below = at(&rt, "tab-4", 0.5, 0.9);
     for dy in [-14.0, 14.0] {
+        rt.pointer_move(below.0, below.1);
+        rt.frame(1.0 / 60.0);
         rt.pointer_move(x, y + dy);
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }), "at dy={dy}");
