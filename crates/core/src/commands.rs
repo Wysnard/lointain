@@ -7,6 +7,8 @@ use crate::url::{self, Typed};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     NewSpace,
+    NewPrivate,
+    EndPrivate,
     DeleteSpace,
     NextSpace,
     PrevSpace,
@@ -36,8 +38,10 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 27] = [
+    pub const ALL: [Action; 29] = [
         Action::NewSpace,
+        Action::NewPrivate,
+        Action::EndPrivate,
         Action::DeleteSpace,
         Action::NextSpace,
         Action::PrevSpace,
@@ -68,6 +72,8 @@ impl Action {
     pub fn id(self) -> &'static str {
         match self {
             Action::NewSpace => "space.new",
+            Action::NewPrivate => "private.open",
+            Action::EndPrivate => "private.end",
             Action::DeleteSpace => "space.delete",
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
@@ -102,6 +108,8 @@ impl Action {
     pub fn title(self) -> &'static str {
         match self {
             Action::NewSpace => "New space",
+            Action::NewPrivate => "Private browsing",
+            Action::EndPrivate => "End private browsing",
             Action::DeleteSpace => "Delete this space",
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
@@ -133,6 +141,8 @@ impl Action {
     pub fn keywords(self) -> &'static str {
         match self {
             Action::NewSpace => "create workspace profile",
+            Action::NewPrivate => "incognito private window space secret anonymous new",
+            Action::EndPrivate => "incognito close private session forget",
             Action::DeleteSpace => "remove close workspace",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",

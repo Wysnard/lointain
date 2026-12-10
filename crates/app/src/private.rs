@@ -1,0 +1,188 @@
+//! How private browsing looks: the night frame, the marks in the sidebar, the start screen.
+//! The rules (what is kept, what is forgotten) live in `State::open_private`/`end_private` and
+//! `Browser::open_private`/`end_private`; this file only draws.
+//!
+//! `[private] look` in config.toml picks "night" (the default: its own dark frame whatever the
+//! theme) or "theme" (the theme's colours with the private marks only). Cut: drop this file,
+//! its three calls in view.rs, and `Action::NewPrivate`/`EndPrivate`.
+
+use std::sync::OnceLock;
+
+use lointain_core::theme::Theme;
+use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
+
+use crate::icons;
+use crate::look::{Look, color};
+use crate::state::{BarMode, State};
+
+/// The night look: a frame darker than any bundled theme, with a cold violet cast and one
+/// lavender accent, so a glance says "private" before any word does.
+const NIGHT: &str = r##"
+extends = "dusk"
+name = "Private"
+appearance = "dark"
+spaces = ["#B8A6FF"]
+
+[colors]
+frame = "#0B0A10"
+tint = 0.06
+surface = "#1A1724"
+ink = "#ECE8F6"
+muted = "#8C85A3"
+line = "#B8A6FF1F"
+accent = "#B8A6FF"
+page = "#12101A"
+scrim = "#05040866"
+
+[borders]
+page = { width = 1.0, color = "#B8A6FF40" }
+bar = { width = 1.0, color = "#B8A6FF33" }
+notice = { width = 1.0, color = "#B8A6FF2E" }
+active_tab = { width = 0.0, color = "" }
+
+[shadows]
+page = { y = 0.0, blur = 28.0, color = "#7C5CFF29" }
+bar = { y = 24.0, blur = 60.0, color = "#000000A6" }
+active_tab = { y = 1.0, blur = 4.0, color = "#00000059" }
+notice = { y = 0.0, blur = 0.0, color = "#00000000" }
+"##;
+
+fn night(base: &Theme) -> Theme {
+    static T: OnceLock<Theme> = OnceLock::new();
+    let mut t = T.get_or_init(|| lointain_core::theme::parse(NIGHT).expect("the night look parses")).clone();
+    // The person's layout, type and motion stay: only the colours go dark.
+    t.layout = base.layout.clone();
+    t.font = base.font.clone();
+    t.motion = base.motion.clone();
+    t.radius = base.radius.clone();
+    t
+}
+
+/// Whether the night look is on (else the theme's own colours).
+pub fn is_night(s: &State) -> bool {
+    !s.config.private.look.eq_ignore_ascii_case("theme")
+}
+
+/// The look of the private space.
+pub fn look(s: &State) -> Look {
+    if is_night(s) { Look::new(&night(&s.theme), 0) } else { Look::new(&s.theme, s.b.current().hue) }
+}
+
+/// The private mark's colour: the night accent, or a fixed lavender over a theme's colours.
+pub fn mark(l: &Look) -> Color {
+    if l.t.name == "Private" { l.accent } else { color("#8E74F0") }
+}
+
+/// The frame behind the private space: a faint violet dawn at the top, falling to the night.
+pub fn frame(l: &Look) -> El {
+    let m = mark(l);
+    el().w_full().h_full().gradient(crate::look::mix_oklab(l.frame, m, if l.dark { 0.10 } else { 0.14 }), l.frame)
+}
+
+/// The sidebar's title in the private space: the mask, PRIVATE, and the way out.
+pub fn title(s: &State, l: &Look) -> El {
+    let sp = s.b.current();
+    let n = sp.pinned.len() + sp.tabs.len();
+    let m = mark(l);
+    row()
+        .key("private-title")
+        .w_full()
+        .h(26.0)
+        .pl(4.0)
+        .gap(7.0)
+        .center_y()
+        .child(icon(&icons::MASK, 15.0).color(m))
+        .child(text("PRIVATE").font(l.label()).color(m))
+        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.muted))
+        .child(spacer())
+        .child(end_button(s, l, "End"))
+}
+
+/// "End" / "End private browsing": closes every private page and forgets them.
+fn end_button(s: &State, l: &Look, label: &str) -> El {
+    let hint = s.keymap.hint("private.end");
+    row()
+        .key("private-end")
+        .role("button")
+        .label("End private browsing")
+        .h(24.0)
+        .px(9.0)
+        .gap(5.0)
+        .center_y()
+        .radius(12.0)
+        .border(1.0, mark(l).alpha(0.45))
+        .hover_fill(mark(l).alpha(0.16))
+        .cursor(Cursor::Pointer)
+        .on_press_tx(|s: &mut State, tx| s.run(lointain_core::commands::Action::EndPrivate, tx))
+        .child(icon(&icons::CLOSE, 11.0).color(mark(l)))
+        .child(text(label.to_string()).font(l.font(11.5, 650.0)).color(mark(l)))
+        .child(if hint.is_empty() { el() } else { text(hint).font(l.font(11.0, 600.0)).color(l.muted) })
+}
+
+/// The private space's dot in the spaces bar: the mask itself.
+pub fn dot(l: &Look, current: bool) -> El {
+    let m = mark(l);
+    let r = row().size(18.0, 18.0).center().radius(9.0);
+    if current { r.fill(m.alpha(0.22)).child(icon(&icons::MASK, 13.0).color(m)) } else { r.child(icon(&icons::MASK, 13.0).color(m.alpha(0.8))) }
+}
+
+/// The private space with no page: what it is, what it keeps (nothing), where to go.
+pub fn start(s: &State, l: &Look, card: El) -> El {
+    let m = mark(l);
+    let badge = row()
+        .size(76.0, 76.0)
+        .center()
+        .radius(38.0)
+        .fill(m.alpha(0.12))
+        .border(1.0, m.alpha(0.35))
+        .shadow(0.0, 40.0, m.alpha(0.28))
+        .child(icon(&icons::MASK, 38.0).color(m));
+    let hint = row()
+        .gap(10.0)
+        .center_y()
+        .px(16.0)
+        .h(44.0)
+        .radius(s.theme.radius.control + 4.0)
+        .fill(l.wash(0.06))
+        .border(1.0, m.alpha(0.25))
+        .hover_fill(l.wash(0.10))
+        .cursor(Cursor::Pointer)
+        .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::NewTab, tx))
+        .child(icon(&icons::SEARCH, 17.0).color(l.muted))
+        .child(text("Go anywhere, privately").font(l.body()).color(l.muted))
+        .child(el().w(40.0))
+        .child(crate::view::chord(l, &s.keymap.hint("bar.open")));
+    let fact = |label: &'static str| {
+        row()
+            .h(28.0)
+            .px(11.0)
+            .gap(6.0)
+            .center_y()
+            .radius(14.0)
+            .fill(l.wash(0.05))
+            .child(icon(&icons::CHECK, 13.0).color(m))
+            .child(text(label).font(l.small()).color(l.ink.alpha(0.82)))
+    };
+    let facts = row().gap(8.0).flex_wrap().justify_center().max_w(560.0).child(fact("No history")).child(fact("No saved tabs")).child(fact("Its own cookies")).child(fact("Gone when you end it"));
+    card.items_center()
+        .justify_center()
+        .gap(20.0)
+        .child(badge)
+        .child(
+            col()
+                .items_center()
+                .gap(8.0)
+                .child(text("Private").font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink))
+                .child(
+                    text("Pages here sign in, store and remember only until you end private browsing. Then they are closed and forgotten.")
+                        .font(l.body())
+                        .color(l.muted)
+                        .wrap()
+                        .align(rune::Align::Center)
+                        .max_w(420.0),
+                ),
+        )
+        .child(facts)
+        .child(hint)
+        .child(row().gap(8.0).center_y().child(text("Downloads you save stay on disk.").font(l.small()).color(l.muted.alpha(0.8))))
+}

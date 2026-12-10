@@ -12,6 +12,9 @@ use crate::state::{BarMode, State};
 pub const PAGE: &str = "page";
 
 pub fn look(s: &State) -> Look {
+    if s.b.in_private() {
+        return crate::private::look(s);
+    }
     Look::new(&s.theme, s.b.current().hue)
 }
 
@@ -22,6 +25,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
     let mut root = row().w_full().h_full().fill(l.frame);
+    if s.b.in_private() {
+        root = root.child(crate::private::frame(&l).absolute(0.0, 0.0));
+    }
     if v > 0.001 {
         // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
         // out to the left, so nothing in it reflows while it moves.
@@ -113,6 +119,9 @@ fn page_card(s: &State, l: &Look) -> El {
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r));
     if s.b.current().active.is_some() {
         return card;
+    }
+    if s.b.in_private() {
+        return crate::private::start(s, l, card);
     }
     // No page in this space: a quiet start screen that points at the command bar.
     let hint = row()
@@ -326,6 +335,9 @@ fn sidebar(s: &State, l: &Look) -> El {
 }
 
 fn space_title(s: &State, l: &Look) -> El {
+    if s.b.in_private() {
+        return crate::private::title(s, l);
+    }
     let sp = s.b.current();
     let n = sp.pinned.len() + sp.tabs.len();
     row()
@@ -477,14 +489,16 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         let dot = row()
             .key(format!("space-{}", id.0))
             .role("button")
-            .label(format!("Space {}", sp.name))
+            .label(if sp.private { "Private browsing".to_string() } else { format!("Space {}", sp.name) })
             .size(26.0, 26.0)
             .center()
             .radius(13.0)
             .cursor(Cursor::Pointer)
             .hover_fill(l.wash(0.08))
             .on_press(move |s: &mut State| s.switch_space(id))
-            .child(if current {
+            .child(if sp.private {
+                crate::private::dot(l, current)
+            } else if current {
                 el().size(12.0, 12.0).radius(6.0).fill(c).shadow(0.0, 8.0, c.alpha(0.7))
             } else {
                 el().size(10.0, 10.0).radius(5.0).border(1.6, c.alpha(0.8))

@@ -86,14 +86,17 @@ pub struct SavedVisit {
     pub last: u64,
 }
 
+/// The session to write to disk. The private session is never in it: not its space, not its
+/// tabs. While it is the current space, the save says the space it was opened from.
 pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
     let tab = |id| {
         let t = b.tab(id).expect("listed tab exists");
         SavedTab { url: t.url.clone(), title: t.title.clone() }
     };
+    let normal: Vec<_> = b.spaces.iter().filter(|s| !s.private).collect();
+    let current = if b.in_private() { b.private_return.unwrap_or(normal[0].id) } else { b.active_space };
     Saved {
-        spaces: b
-            .spaces
+        spaces: normal
             .iter()
             .map(|s| SavedSpace {
                 name: s.name.clone(),
@@ -103,7 +106,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
                 active: s.active.and_then(|a| s.ordered().position(|t| t == a)),
             })
             .collect(),
-        active_space: b.spaces.iter().position(|s| s.id == b.active_space).unwrap_or(0),
+        active_space: normal.iter().position(|s| s.id == current).unwrap_or(0),
         history: history.iter().map(|h| SavedVisit { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect(),
     }
 }

@@ -553,7 +553,10 @@ struct TabWin {
 
 thread_local! {
     static TABS: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
-    static PENDING: RefCell<Vec<(TabKey, String)>> = const { RefCell::new(Vec::new()) };
+    static PENDING: RefCell<Vec<(TabKey, String, bool)>> = const { RefCell::new(Vec::new()) };
+    /// The private session's request context: an in-memory profile (no cache path), made with
+    /// the first private tab and let go by [`end_private`].
+    static PRIVATE: RefCell<Option<RequestContext>> = const { RefCell::new(None) };
     static PARENT: RefCell<Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>> = const { RefCell::new(None) };
     static CREATED: RefCell<Option<(TabKey, Window)>> = const { RefCell::new(None) };
 }
@@ -609,17 +612,64 @@ pub fn exclude_from_parent(window_number: u32) {
 
 /// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
 pub fn create_tab(key: TabKey, url: &str) {
+    create_tab_in(key, url, false)
+}
+
+/// [`create_tab`] in the private session's own in-memory profile (made on first use).
+pub fn create_private_tab(key: TabKey, url: &str) {
+    create_tab_in(key, url, true)
+}
+
+/// The private session's request context, made on first use. An empty cache path asks CEF for
+/// an in-memory profile: cookies, storage and cache live only as long as the context does.
+fn private_context() -> Option<RequestContext> {
+    PRIVATE.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.is_none() {
+            let settings = RequestContextSettings { cache_path: CefString::from(""), persist_session_cookies: 0, ..Default::default() };
+            *p = request_context_create_context(Some(&settings), None);
+            if debug() {
+                eprintln!("[private] new context: {}", p.is_some());
+            }
+        }
+        p.clone()
+    })
+}
+
+/// Lets the private session's context go (its tabs are closed first), so the next private tab
+/// gets a fresh, empty one.
+pub fn end_private() {
+    let had = PRIVATE.with(|p| p.borrow_mut().take()).is_some();
+    PENDING.with(|p| p.borrow_mut().retain(|(_, _, private)| !private));
+    if debug() {
+        eprintln!("[private] ended (had a context: {had})");
+    }
+}
+
+fn create_tab_in(key: TabKey, url: &str, private: bool) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
-        eprintln!("[create_tab] key={key:?} ready={} url={url}", ready());
+        eprintln!("[create_tab] key={key:?} ready={} private={private} url={url}", ready());
     }
     if !ready() {
-        PENDING.with(|p| p.borrow_mut().push((key, url.into())));
+        PENDING.with(|p| p.borrow_mut().push((key, url.into(), private)));
         return;
     }
     let mut client = LointainClient::new(key);
     let mut delegate = LointainBrowserViewDelegate::new(key);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
-    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), None, None, Some(&mut delegate)) else {
+    let mut ctx = if private {
+        match private_context() {
+            Some(c) => Some(c),
+            // Never fall back to the normal profile: a private page there would keep its cookies.
+            None => {
+                eprintln!("lointain: could not make a private profile; the private tab was not opened");
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), None, ctx.as_mut(), Some(&mut delegate)) else {
         return;
     };
     let mut wdel = LointainWindowDelegate::new(key, RefCell::new(Some(view.clone())));
@@ -645,8 +695,8 @@ pub fn flush_pending() -> bool {
     }
     let pending = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
     let made = !pending.is_empty();
-    for (k, u) in pending {
-        create_tab(k, &u);
+    for (k, u, private) in pending {
+        create_tab_in(k, &u, private);
     }
     made
 }

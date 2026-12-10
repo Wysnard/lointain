@@ -357,8 +357,10 @@ impl State {
     pub fn open_tab(&mut self, url: &str) {
         let space = self.b.active_space;
         if let Ok(id) = self.b.new_tab(space, url) {
-            self.tick += 1;
-            session::visit(&mut self.history, url, "", self.tick, 5000);
+            if !self.b.is_private(id) {
+                self.tick += 1;
+                session::visit(&mut self.history, url, "", self.tick, 5000);
+            }
             self.ensure_engine_tab(id);
             self.engine.send(Command::FocusPage(id.0));
             self.dirty = true;
@@ -393,6 +395,7 @@ impl State {
     }
 
     pub fn close(&mut self, id: TabId) {
+        let was_private = self.b.is_private(id);
         if let Some(t) = self.b.tab(id) {
             self.closed.push((t.space, t.url.clone()));
         }
@@ -402,11 +405,76 @@ impl State {
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
             self.nav.remove(&id);
+            self.forget_tab(id);
+            // The last private page closed: the private session ends with it.
+            if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.pinned.is_empty() && p.tabs.is_empty()) {
+                self.end_private();
+                return;
+            }
             if let Some(next) = self.b.current().active {
                 self.ensure_engine_tab(next);
             }
             self.dirty = true;
         }
+    }
+
+    /// Drops what the app kept about a tab that is gone (the lock, a failed load, a typed address).
+    fn forget_tab(&mut self, id: TabId) {
+        self.secure.remove(&id);
+        self.failed.remove(&id);
+        self.pending.remove(&id);
+        if self.hovered == Some(id) {
+            self.hovered = None;
+        }
+    }
+
+    // ---- private browsing ------------------------------------------------------------------
+
+    /// Goes to the private session (⇧⌘N), opening one when none is open: a space whose pages
+    /// have their own cookie jar and leave nothing behind.
+    pub fn open_private(&mut self) {
+        let (_, new) = self.b.open_private("Private");
+        if let Some(t) = self.b.current().active {
+            self.ensure_engine_tab(t);
+            self.engine.send(Command::FocusPage(t.0));
+        } else {
+            self.engine.send(Command::FocusUi);
+        }
+        if new {
+            self.notify("Private browsing. Nothing you do here is kept");
+        }
+        self.dirty = true;
+    }
+
+    /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
+    /// its closed tabs, and goes back to the space it was opened from.
+    pub fn end_private(&mut self) {
+        let Some(pid) = self.b.private_space() else { return };
+        let Ok(closed) = self.b.end_private() else { return };
+        for t in &closed {
+            if self.created.remove(t) {
+                self.engine.send(Command::CloseTab(t.0));
+            }
+            self.favicons.remove(t);
+            self.favicon_origin.remove(t);
+            self.nav.remove(t);
+            self.forget_tab(*t);
+        }
+        self.engine.send(Command::EndPrivate);
+        self.closed.retain(|(sp, _)| *sp != pid);
+        if let Some(t) = self.b.current().active {
+            self.ensure_engine_tab(t);
+            self.engine.send(Command::FocusPage(t.0));
+        } else {
+            self.engine.send(Command::FocusUi);
+        }
+        let n = closed.len();
+        self.notify(match n {
+            0 => "Private browsing ended. Nothing kept".to_string(),
+            1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
+            _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
+        });
+        self.dirty = true;
     }
 
     pub fn reopen(&mut self) {
@@ -423,7 +491,12 @@ impl State {
             return;
         }
         if let Some(t) = self.b.tab(id) {
-            self.engine.send(Command::CreateTab { tab: id.0, url: t.url.clone() });
+            let url = t.url.clone();
+            if self.b.is_private(id) {
+                self.engine.send(Command::CreatePrivateTab { tab: id.0, url });
+            } else {
+                self.engine.send(Command::CreateTab { tab: id.0, url });
+            }
             self.created.insert(id);
         }
     }
@@ -476,6 +549,15 @@ impl State {
                 self.b.new_space(&format!("Space {n}"));
                 self.dirty = true;
             }
+            Action::NewPrivate => self.open_private(),
+            Action::EndPrivate => {
+                if self.b.private_space().is_some() {
+                    self.end_private()
+                } else {
+                    self.notify("No private browsing to end")
+                }
+            }
+            Action::DeleteSpace if self.b.in_private() => self.end_private(),
             Action::DeleteSpace => {
                 let id = self.b.active_space;
                 let name = self.b.current().name.clone();
@@ -747,8 +829,10 @@ impl State {
                         self.favicon_origin.remove(&id);
                     }
                     t.url = u.clone();
-                    self.tick += 1;
-                    session::visit(&mut self.history, &u, "", self.tick, 5000);
+                    if !self.b.is_private(id) {
+                        self.tick += 1;
+                        session::visit(&mut self.history, &u, "", self.tick, 5000);
+                    }
                     self.dirty = true;
                 }
             }
@@ -758,13 +842,16 @@ impl State {
                 // changes nothing, so it costs no redraw and no session save.
                 // A new address keeps the last page's title until this news: history must
                 // still get it for the new address.
-                if self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title)) {
+                let private = self.b.is_private(id);
+                if self.b.tab(id).is_some_and(|t| t.title == title && (private || session::titled(&self.history, &t.url, &title))) {
                     return false;
                 }
                 if let Some(t) = self.b.tab_mut(id) {
                     t.title = title.clone();
                     let u = t.url.clone();
-                    session::retitle(&mut self.history, &u, &title);
+                    if !private {
+                        session::retitle(&mut self.history, &u, &title);
+                    }
                     self.dirty = true;
                 }
             }
@@ -808,7 +895,8 @@ impl State {
             }
             E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),
             E::FaviconRgba(k, w, h, rgba) => {
-                if let Some(host) = self.b.tab(TabId(k)).and_then(|t| url::host(&t.url)) {
+                // A private page's icon is drawn, never kept: no file, no icon for its site.
+                if let Some(host) = self.b.tab(TabId(k)).filter(|_| !self.b.is_private(TabId(k))).and_then(|t| url::host(&t.url)) {
                     crate::files::save_icon(&self.dir, &host, w, h, &rgba);
                     self.host_icons.insert(host, rune::Pixels::from_rgba(w, h, rgba.clone()));
                 }
@@ -852,7 +940,9 @@ impl State {
             }
             E::LoadFailed(k, u) => {
                 // Not a page worth finding again: keep it out of history, and mark the tab.
-                session::forget(&mut self.history, &u);
+                if !self.b.is_private(TabId(k)) {
+                    session::forget(&mut self.history, &u);
+                }
                 self.failed.insert(TabId(k));
                 self.dirty = true;
             }

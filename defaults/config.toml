@@ -36,6 +36,11 @@ popup = "right"
 # "system" gives sites their own dark mode on a dark Mac, with that flaw.
 scheme = "light"
 
+[private]
+# Private browsing (⇧⌘N): "night" gives the private space its own dark frame whatever the
+# theme, so you always know where you are; "theme" keeps the theme's colours.
+look = "night"
+
 [downloads]
 # Downloads go straight here, no dialog. ~ is your home folder.
 folder = "~/Downloads"

@@ -14,10 +14,10 @@
 #   bar.open ⌘T   bar.edit ⌘L   find.open ⌘F   tab.close ⌘W   tab.reopen ⇧⌘T
 #   page.reload ⌘R   page.back ⌘[   page.forward ⌘]   page.copy_url ⇧⌘C   sidebar.toggle ⌘S
 #   tab.next ⌥⌘↓ ⌃⇥   tab.prev ⌥⌘↑ ⌃⇧⇥   tab.move_down ⌥⇧⌘↓   tab.move_up ⌥⇧⌘↑
-#   space.next ⌥⌘→   space.prev ⌥⌘←   tab.1 … tab.9 ⌘1 … ⌘9
+#   space.next ⌥⌘→   space.prev ⌥⌘←   private.open ⇧⌘N   tab.1 … tab.9 ⌘1 … ⌘9
 # With no key until you give one: extension.popup, keys.open, and every command bar
 # action: page.zoom_in, page.zoom_out, page.zoom_reset, page.print, page.dev_tools, tab.pin,
-# space.new, space.delete, theme.next, theme.reload, config.open, history.open,
+# space.new, space.delete, private.end, theme.next, theme.reload, config.open, history.open,
 # downloads.open, extensions.manage, extensions.load, chromium.settings, app.quit.
 #
 # Examples (remove the # to use one):
