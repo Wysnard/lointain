@@ -48,7 +48,14 @@
         observer.observe({ type, buffered: true });
         setTimeout(go, 3000);
       }
-      if ("gpu" in navigator) afterFirstPaint(start);
+      // Only where WebGPU has an adapter: `navigator.gpu` alone lets through browsers that then fail
+      // after downloading the whole wasm (Linux Chrome, blocklisted GPUs, many Android phones).
+      afterFirstPaint(async () => {
+        const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+        // A software adapter (SwiftShader, llvmpipe) is slower than the static page and, at this
+        // Rune rev, logs texture validation errors: keep the static page there.
+        if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) start();
+      });
     </script>
   </body>
 </html>

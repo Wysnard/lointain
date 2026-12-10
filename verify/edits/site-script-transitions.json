@@ -1,10 +1,44 @@
 [
- {"file": "site/src/script.rs", "find": "(((local - TYPE_AT) / LETTER).floor() as usize + 1).min(n)", "replace": "(((local - TYPE_AT) / LETTER).floor() as usize + 1)", "why": "typing runs past the query"},
- {"file": "site/src/script.rs", "find": "let sel = usize::from((DOWN..UP).contains(&after));", "replace": "let sel = usize::from(after >= DOWN);", "why": "the selection never comes back up"},
- {"file": "site/src/script.rs", "find": "open: local >= OPEN_AT && after < CLOSE,", "replace": "open: local >= OPEN_AT,", "why": "the bar never closes"},
- {"file": "site/src/script.rs", "find": "chosen: (CHOOSE..CLOSE).contains(&after),", "replace": "chosen: after >= CHOOSE,", "why": "chosen outlives the open bar"},
- {"file": "site/src/script.rs", "find": "    marks.push(turn(query));\n", "replace": "", "why": "no wake for the next turn"},
- {"file": "site/src/script.rs", "find": "let next = marks.into_iter().find(|&m| m > local + 1e-9)", "replace": "let next = marks.into_iter().skip(1).find(|&m| m > local + 1e-9)", "why": "the opening beat is slept through"},
- {"file": "site/src/script.rs", "find": "        local -= turn(q);", "replace": "        local -= turn(0);", "why": "turns of different length misplace the next query"},
- {"file": "site/src/script.rs", "find": "Beat { query: 0, open: true, typed: QUERIES[0].chars().count(), sel: 0, chosen: false }", "replace": "Beat { query: 0, open: true, typed: 0, sel: 0, chosen: false }", "why": "rest shows an empty bar"}
+ {
+  "file": "site/src/script.rs",
+  "find": "(((local - TYPE_AT) / LETTER).floor() as usize + 1).min(n)",
+  "replace": "(((local - TYPE_AT) / LETTER).floor() as usize + 1)",
+  "why": "typing runs past the query"
+ },
+ {
+  "file": "site/src/script.rs",
+  "find": "let sel = usize::from((DOWN..UP).contains(&after));",
+  "replace": "let sel = usize::from(after >= DOWN);",
+  "why": "the selection never comes back up"
+ },
+ {
+  "file": "site/src/script.rs",
+  "find": "open: local >= OPEN_AT && after < CLOSE,",
+  "replace": "open: local >= OPEN_AT,",
+  "why": "the bar never closes"
+ },
+ {
+  "file": "site/src/script.rs",
+  "find": "chosen: (CHOOSE..CLOSE).contains(&after),",
+  "replace": "chosen: after >= CHOOSE,",
+  "why": "chosen outlives the open bar"
+ },
+ {
+  "file": "site/src/script.rs",
+  "find": "let next = marks.into_iter().find(|&m| m > local + 1e-9)",
+  "replace": "let next = marks.into_iter().skip(1).find(|&m| m > local + 1e-9)",
+  "why": "the opening beat is slept through"
+ },
+ {
+  "file": "site/src/script.rs",
+  "find": "        local -= turn(q);",
+  "replace": "        local -= turn(0);",
+  "why": "turns of different length misplace the next query"
+ },
+ {
+  "file": "site/src/script.rs",
+  "find": "Beat { query: 0, open: true, typed: QUERIES[0].chars().count(), sel: 0, chosen: false }",
+  "replace": "Beat { query: 0, open: true, typed: 0, sel: 0, chosen: false }",
+  "why": "rest shows an empty bar"
+ }
 ]

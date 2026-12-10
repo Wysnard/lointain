@@ -12,40 +12,53 @@ cd "$(dirname "$0")/.."
 root=$PWD
 out=${OUT:-target/site}
 url=${SITE_URL:-https://lointain.app/}
+case "$url" in
+    http://*|https://*) ;;
+    *) echo "SITE_URL must be an http(s) URL: $url" >&2; exit 2 ;;
+esac
+[[ $url == *[\?\#\&\<\>\"\']* ]] && { echo "SITE_URL must be a plain origin or path, with no query, fragment or markup: $url" >&2; exit 2; }
 [[ $url == */ ]] || url="$url/"
 opt=() wasm=true
 for a in "$@"; do
     case "$a" in
-        --opt) opt=(--opt) ;;
+        --opt) opt+=(--opt) ;;
         --skip-wasm) wasm=false ;;
         --full) opt+=(--features full) ;;
         *) echo "usage: site/build.sh [--opt] [--full] [--skip-wasm]" >&2; exit 2 ;;
     esac
 done
 
-# Rune's checkout as cargo resolved it: the pinned rev, never a newer `dev`.
+# Rune's checkout as cargo resolved it for lointain-site: the workspace's pinned rev, never a newer `dev`.
+pinned=$(sed -n 's/^rune = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+for rev in $(grep -o 'rev = "[0-9a-f]*"' site/Cargo.toml | cut -d'"' -f2); do
+    [[ $rev == "$pinned" ]] || { echo "site/Cargo.toml pins Rune $rev; the workspace pins $pinned" >&2; exit 1; }
+done
 rune=$(cargo metadata --format-version 1 --filter-platform wasm32-unknown-unknown 2>/dev/null | python3 -c '
 import json, sys
 m = json.load(sys.stdin)
-p = next(p for p in m["packages"] if p["name"] == "rune" and p.get("source", "").startswith("git+"))
-print(p["manifest_path"].rsplit("/crates/rune/", 1)[0])')
-pinned=$(sed -n 's/^rune = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+pkgs = {p["id"]: p for p in m["packages"]}
+site = next(i for i, p in pkgs.items() if p["name"] == "lointain-site")
+node = next(n for n in m["resolve"]["nodes"] if n["id"] == site)
+rune = next(pkgs[d["pkg"]] for d in node["deps"] if pkgs[d["pkg"]]["name"] == "rune")
+print(rune["manifest_path"].rsplit("/crates/rune/", 1)[0])')
 [[ $rune == *"/${pinned:0:7}" ]] || { echo "Rune checkout $rune is not the pinned rev ${pinned:0:7}" >&2; exit 1; }
 echo "Rune: $rune"
 
 mkdir -p "$out"
 if $wasm; then
     # Smaller than web-build's defaults (s, thin): 3.2 MB gzip against 3.7 MB, and no slower to build.
+    # Rune's generated TypeScript declarations are not part of the site.
     export CARGO_PROFILE_RELEASE_OPT_LEVEL=${CARGO_PROFILE_RELEASE_OPT_LEVEL:-z} CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO:-fat}
     # --no-html: the page is ours (the export below), not web-build's loader.
     "$rune/scripts/web-build.sh" lointain-site --out "$out" --no-html ${opt[@]+"${opt[@]}"}
+    rm -f "$out"/app.d.ts "$out"/app_bg.wasm.d.ts
 fi
 
 # The template's tokens. Colours from the Dusk theme file, as the app reads it.
 theme=defaults/themes/dusk.toml
 get() { sed -n "s/^$1 = \"\(#[0-9A-Fa-f]*\)\"/\1/p" "$theme" | head -1; }
 title=$(sed -n 's/^pub const TITLE: &str = "\(.*\)";/\1/p' site/src/lib.rs)
-description="Lointain is an Arc-style browser for macOS: spaces, a sidebar of tabs and one command bar for everything. Rune draws the interface on the GPU; Chromium draws the page."
+description=$(sed -n 's/^pub const DESCRIPTION: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 template=$(mktemp "${TMPDIR:-/tmp}/lointain-site.XXXXXX")
 trap 'rm -f "$template"' EXIT
 TITLE=$title DESCRIPTION=$description URL=$url BG=$(get frame) INK=$(get ink) ACCENT=$(get accent) python3 -c '
@@ -56,7 +69,15 @@ for k in ["TITLE", "DESCRIPTION", "URL", "BG", "INK", "ACCENT"]:
 open(sys.argv[2], "w").write(s)' site/index.html "$template"
 
 # The static first frame: the app laid out at each width, written into the template.
-cargo run -q -p lointain-site -- --html "$out/index.html" --html-widths 360,760,1040 --html-template "$template"
+cargo run -q -p lointain-site -- --html "$out/index.html" --html-widths 320,360,760,1040 --html-template "$template"
+
+# Every in-page link must land on an element of the export.
+python3 -c '
+import re, sys
+s = open(sys.argv[1]).read()
+ids = set(re.findall(r"\bid=\"([^\"]+)\"", s))
+bad = sorted({h for h in re.findall(r"href=\"#([^\"]+)\"", s) if h not in ids})
+if bad: sys.exit("in-page links with no target: " + ", ".join("#" + b for b in bad))' "$out/index.html"
 
 cat > "$out/robots.txt" <<TXT
 User-agent: *
@@ -64,12 +85,15 @@ Allow: /
 
 Sitemap: ${url}sitemap.xml
 TXT
-cat > "$out/sitemap.xml" <<XML
-<?xml version="1.0" encoding="UTF-8"?>
+URL=$url python3 -c '
+import os, sys, datetime
+from xml.sax.saxutils import escape
+day = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+open(sys.argv[1], "w").write(f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${url}</loc><lastmod>$(date -u +%Y-%m-%d)</lastmod></url>
+  <url><loc>{escape(os.environ["URL"])}</loc><lastmod>{day}</lastmod></url>
 </urlset>
-XML
+""")' "$out/sitemap.xml"
 
 if [[ -f $out/app_bg.wasm ]]; then
     python3 -c 'import gzip,pathlib,sys

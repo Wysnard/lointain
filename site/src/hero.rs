@@ -145,12 +145,17 @@ impl Bar {
 
 /// `title` with the ranker's hit letters in ink and the rest muted.
 fn hit_text(item: &Item, look: &Look) -> El {
-    let mut spans = Vec::new();
+    // Runs of adjacent hit letters as one span each, so the export writes "Zoom", not Z-o-o-m.
+    let mut runs: Vec<(usize, usize)> = Vec::new();
     for (i, (at, ch)) in item.title.char_indices().enumerate() {
         if item.hits.contains(&i) {
-            spans.push(Span::new(at, at + ch.len_utf8()).color(look.ink));
+            match runs.last_mut() {
+                Some(run) if run.1 == at => run.1 = at + ch.len_utf8(),
+                _ => runs.push((at, at + ch.len_utf8())),
+            }
         }
     }
+    let spans = runs.into_iter().map(|(a, b)| Span::new(a, b).color(look.ink)).collect();
     rich(item.title.clone(), spans).font(look.ui()).color(look.muted).grow(1.0).min_w(0.0)
 }
 

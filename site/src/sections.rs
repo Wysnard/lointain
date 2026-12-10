@@ -78,7 +78,7 @@ fn themes(look: &Look) -> El {
 
 pub fn features(look: &Look, bp: Bp) -> El {
     let commands = Action::ALL.len();
-    col().key("features").w_full()
+    col().key("features").role("region").label("Features").w_full()
         .child(feature("two", "01 · TWO ENGINES", "Rune draws the browser. Chromium draws the page.",
             "Everything around the page is a Rune view: plain Rust, laid out and drawn on the GPU at the display's rate. The page itself is Chromium, so sites, extensions and DevTools behave as they do anywhere else.",
             layers(look), look, bp))
@@ -87,8 +87,13 @@ pub fn features(look: &Look, bp: Bp) -> El {
             &format!("Press a key and type. The bar ranks your open tabs, your history, {commands} commands and your spaces as you go, and every shortcut is a line in keys.toml."),
             keys(look), look, bp))
         .child(feature("files", "03 · PLAIN FILES", "Themes, mods and settings are files you can read.",
-            "Five themes ship with it. Your own theme is a few lines that extend Dusk, Luau mods add commands, and the window follows each file as you save it.",
+            &format!("{} themes ship with it. Your own theme is a few lines that extend Dusk, Luau mods add commands, and the window follows each file as you save it.", number(lointain_core::theme::BUNDLED.len())),
             themes(look), look, bp))
+}
+
+/// A count as a word, for the start of a sentence.
+fn number(n: usize) -> &'static str {
+    ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"].get(n).copied().unwrap_or("Many")
 }
 
 pub fn footer(look: &Look, bp: Bp) -> El {

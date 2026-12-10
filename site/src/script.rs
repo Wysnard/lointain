@@ -94,7 +94,7 @@ pub fn next_change(t: f64) -> f64 {
     let mut marks = vec![OPEN_AT];
     marks.extend((0..n).map(|i| TYPE_AT + i as f64 * LETTER));
     marks.extend([DOWN, UP, CHOOSE, CLOSE].map(|m| typed_end + m));
-    marks.push(turn(query));
+    // Past the last mark, the next change is the next turn.
     let next = marks.into_iter().find(|&m| m > local + 1e-9).unwrap_or(turn(query));
     start + next
 }
