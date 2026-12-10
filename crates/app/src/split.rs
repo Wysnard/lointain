@@ -322,6 +322,55 @@ pub fn draggable(r: El, s: &State, id: TabId) -> El {
     r.drag_payload(id).drag_preview_label(label).cursor(Cursor::Pointer)
 }
 
+/// While a split is on screen, a strip in the sidebar says so and holds its three controls:
+/// flip (with its key), swap, and separate. Each is also a bar command.
+pub const CONTROLS: &str = "split-controls";
+
+pub fn controls(s: &State, l: &Look) -> Option<El> {
+    let sp = s.b.active_split()?;
+    let (what, flip_to) = match sp.axis {
+        Axis::Row => ("Side by side", "Stack them"),
+        Axis::Column => ("Stacked", "Side by side"),
+    };
+    let button = |glyph: &'static rune::Icon, label: &str, f: fn(&mut State)| {
+        row()
+            .size(28.0, 26.0)
+            .center()
+            .radius(6.0)
+            .role("button")
+            .label(label.to_string())
+            .cursor(Cursor::Pointer)
+            .hover_fill(l.wash(0.10))
+            .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+                f(s);
+                tx.animated();
+            })
+            .child(icon(glyph, 15.0).color(l.ink.alpha(0.8)))
+    };
+    let flip_icon = match sp.axis {
+        Axis::Row => &icons::SPLIT_STACK,
+        Axis::Column => &icons::SPLIT,
+    };
+    Some(
+        row()
+            .key(CONTROLS)
+            .w_full()
+            .h(34.0)
+            .pl(10.0)
+            .pr(3.0)
+            .gap(4.0)
+            .center_y()
+            .radius(s.theme.radius.control)
+            .fill(l.space.alpha(0.10))
+            .child(icon(if sp.axis == Axis::Row { &icons::SPLIT } else { &icons::SPLIT_STACK }, 15.0).color(l.space))
+            .child(text(what).font(l.small()).color(l.ink.alpha(0.85)).grow(1.0))
+            .child(crate::view::chord(l, &s.keymap.hint("split.flip")))
+            .child(button(flip_icon, flip_to, State::flip_split))
+            .child(button(&icons::SWAP, "Swap sides", State::swap_split))
+            .child(button(&icons::CLOSE, "Separate the tabs", State::end_split)),
+    )
+}
+
 /// Whether `id`'s page is on screen: the active tab, or its split partner.
 pub fn on_screen(s: &State, id: TabId) -> bool {
     s.b.current().active == Some(id) || s.b.active_split().is_some_and(|sp| sp.has(id))

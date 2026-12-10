@@ -84,8 +84,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .center_y()
         .fill(l.ink.alpha(0.035))
         .child(hint(&l, "↑↓", "move"))
-        .child(hint(&l, "↵", "open"))
-        .child(hint(&l, "⌘↵", "new tab"))
+        .child(hint(&l, "↵", if matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit) { "open beside" } else { "open" }))
+        .child(if matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit) { el() } else { hint(&l, "⌘↵", "new tab") })
         .child(hint(&l, "esc", "close"));
 
     let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };

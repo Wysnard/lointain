@@ -284,6 +284,9 @@ fn sidebar(s: &State, l: &Look) -> El {
         .child(top)
         .child(address)
         .child(space_title(s, l));
+    if let Some(bar) = crate::split::controls(s, l) {
+        c = c.child(bar);
+    }
     if !sp.pinned.is_empty() {
         c = c.child(pins);
     }
@@ -412,7 +415,8 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
     if active {
         r = r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shade(l.shadow_tab).edge(l.border_tab);
     } else if beside {
-        r = r.fill(l.wash(0.07)).hover_fill(l.wash(0.10));
+        // On screen but without the keys: a quieter wash than the active row, no lift, no edge.
+        r = r.fill(l.wash(0.04)).hover_fill(l.wash(0.08));
     } else {
         r = r.hover_fill(l.wash(0.06));
     }
@@ -426,7 +430,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
     if t.loading {
         fav = fav.opacity(0.45);
     }
-    let ink = if failed { l.muted } else if active || beside { l.ink } else { l.ink.alpha(0.78) };
+    let ink = if failed { l.muted } else if active { l.ink } else if beside { l.ink.alpha(0.9) } else { l.ink.alpha(0.78) };
     r = r.child(fav).child(text(t.label()).font(if active { l.strong() } else { l.body() }).color(ink).truncate().grow(1.0));
     if let Some(b) = crate::split::badge(s, l, id) {
         r = r.child(b);
@@ -473,7 +477,8 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
     if active {
         tile = tile.fill(l.space.alpha(0.22)).border(1.5, l.space.alpha(0.7));
     } else if crate::split::on_screen(s, id) {
-        tile = tile.fill(l.space.alpha(0.10)).border(1.5, l.space.alpha(0.35));
+        // On screen beside the active page: neutral, as the space colour means "has the keys".
+        tile = tile.fill(l.wash(0.09)).border(1.0, l.ink.alpha(0.16));
     } else {
         tile = tile.hover_fill(l.wash(0.10));
     }
