@@ -519,3 +519,85 @@ ts	id	event	commit	hash	note	result
 2026-12-10T02:34:13Z	ui-idle-no-work	sync	d23dbcd	2134282b8968c494	Stale since PRs #7/#8 on main (row commit 4372651 is from a squashed branch). Read git diff 4372651..ff9d4ca: sweep-allow comments renamed to check-live-focus.sh, State.quitting set by Action::Quit and checked before E::Closed closes a tab (test a_page_closed_by_quitting_keeps_its_tab), LOINTAIN_BACKGROUND in main.rs, poke step open, perf lines at quit. No change to the commands or events this row promises; check passes. Perf gate passed 5 of 5 reruns at 17.0-18.2 ms for the new-tab budget of 20 ms; one run at 22.3 ms under load average 12.8	holds
 2026-12-10T02:34:13Z	seam-host	sync	d23dbcd	396bcb76259656f5	Read git diff 641bc66..ff9d4ca of crates/app/src/lib.rs: UiPerf counters and event_kind around poll_inner, perf and background lines in on_quit, one sweep-allow comment renamed. No Host call changed; check passes	holds
 2026-12-10T02:34:13Z	pointer-owner	sync	d23dbcd	68fd3237a93d4cea	Row commit ec12003 is from a squashed branch. Read crates/engine/src/pointer.rs in full: step and drop_crossing match the property, its five tests cover onto, over, leaving and crossings; check passes	holds
+2026-12-10T03:33:39Z	private-model	add	1ad6a41	565d665e148c0477	Over random tab, space and private steps: at most one private space, never only a private space, private_return names a normal space, open_private lands in the private space and end_private removes every private tab and returns where it was opened from (or stays, when ended from outside), and a session save never holds the private space	unchecked
+2026-12-10T03:33:39Z	private-no-leak	add	1ad6a41	0f4c4e807fc58cc4	Over 300 random sequences of 60 person and Chromium steps through the whole app: no private address or title reaches history, the saved session, the icon folder or the kept icons; private pages are made only with CreatePrivateTab and normal ones only with CreateTab; when private browsing ends, EndPrivate follows the last private page, every private page made was closed, and no private page is left to reopen	unchecked
+2026-12-10T03:33:39Z	private-flow	add	1ad6a41	41d10e50aaa4c878	End to end against real Chromium's recorded answers: private pages open with ⇧⌘N, stay out of history and the session, the last ⌘W ends private browsing with EndPrivate and returns to Personal, and a normal page of the same site sees no cookie	unchecked
+2026-12-10T03:33:50Z	private-jars	add	1ad6a41	d24f4be519b81300	In real hidden Chromium: a private page's cookie is not seen by a normal page and the reverse, private pages of one session share it, and after EndPrivate the next private page starts with an empty jar (private-jars.jsonl), and the app's whole private flow still gets the same answers (private.jsonl)	unchecked
+2026-12-10T03:33:50Z	private-model	run	1ad6a41	565d665e148c0477	exit 0, 0.2 s	holds
+2026-12-10T03:33:50Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 7.1 s	holds
+2026-12-10T03:33:57Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 0.3 s	holds
+2026-12-10T03:33:57Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 6.1 s	holds
+2026-12-10T03:34:40Z	private-model	mutate	1ad6a41	565d665e148c0477	killed 22, survived 3, invalid 0. 25 planted of 47 possible, seed 1. Report in verify/mutation/private-model.txt	killed 22 of 25
+2026-12-10T03:35:18Z	private-model	mutate	1ad6a41	565d665e148c0477	killed 24, survived 1, invalid 0. 25 planted of 47 possible, seed 1. Report in verify/mutation/private-model.txt	killed 24 of 25
+2026-12-10T03:45:05Z	private-no-leak	mutate	1ad6a41	0f4c4e807fc58cc4	killed 9 (3 by a timeout), survived 13, invalid 0. 22 planted. Report in verify/mutation/private-no-leak.txt	killed 9 of 22
+2026-12-10T03:45:23Z	private-no-leak	sync	1ad6a41	0f4c4e807fc58cc4	read all 13 survivors of mutate --lines 378-560: none breaks privacy (dirty flags, tick, hover, notice text, early end); listed in .100x/must-not-break/survivors.md	holds
+2026-12-10T03:55:13Z	private-flow	mutate	1ad6a41	41d10e50aaa4c878	killed 7 (3 by a timeout), survived 3, invalid 0. 10 planted of 11 possible, seed 1. Report in verify/mutation/private-flow.txt	killed 7 of 10
+2026-12-10T03:55:14Z	private-model	run	1ad6a41	565d665e148c0477	exit 0, 4.5 s	holds
+2026-12-10T03:55:18Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 11.5 s	holds
+2026-12-10T03:55:30Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 1.5 s	holds
+2026-12-10T03:55:31Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 5.6 s	holds
+2026-12-10T03:55:46Z	model-invariants	run	1ad6a41	e9c9e966b31fa213	exit 0, 1.2 s	holds
+2026-12-10T03:55:47Z	model-close-neighbour	run	1ad6a41	e9c9e966b31fa213	exit 0, 3.5 s	holds
+2026-12-10T03:55:51Z	model-liveness	run	1ad6a41	e9c9e966b31fa213	exit 0, 0.3 s	holds
+2026-12-10T03:55:51Z	rank-prefix	run	1ad6a41	5a6fcf98dec2c2c7	exit 0, 0.2 s	holds
+2026-12-10T03:55:51Z	keys-defaults	run	1ad6a41	0ffa41fe35cb0de0	exit 0, 0.3 s	holds
+2026-12-10T03:55:52Z	seam-replay	run	1ad6a41	18bf1bda6f5c7a62	exit 0, 11.9 s	holds
+2026-12-10T03:56:04Z	seam-open-page	run	1ad6a41	a7eb4dddfb8fbd46	exit 0, 1.9 s	holds
+2026-12-10T03:56:06Z	seam-check	run	1ad6a41	18bf1bda6f5c7a62	exit 0, 0.4 s	holds
+2026-12-10T03:56:06Z	seam-flows	run	1ad6a41	5292cdfcda5597ca	exit 0, 0.4 s	holds
+2026-12-10T03:56:07Z	seam-app-side	run	1ad6a41	8117ac98b2661222	exit 0, 0.6 s	holds
+2026-12-10T03:56:07Z	seam-host	run	1ad6a41	77a53d5536858fc2	exit 0, 0.4 s	holds
+2026-12-10T03:56:08Z	seam-events	run	1ad6a41	df10fadbbd6b2bf8	exit 0, 0.5 s	holds
+2026-12-10T03:56:08Z	seam-sweep	run	1ad6a41	6d2530a2cbede473	exit 0, 0.8 s	holds
+2026-12-10T03:56:09Z	seam-events-sweep	run	1ad6a41	2b6ed21b62b1c5a5	exit 0, 0.9 s	holds
+2026-12-10T03:56:10Z	ui-idle-no-work	run	1ad6a41	58f8e9d8c7900dea	exit 0, 1.1 s	holds
+2026-12-10T03:56:12Z	session-titled	run	1ad6a41	dc840fb34112ddf7	exit 0, 0.5 s	holds
+2026-12-10T03:56:18Z	model-invariants	sync	1ad6a41	e9c9e966b31fa213	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	model-close-neighbour	sync	1ad6a41	e9c9e966b31fa213	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	model-liveness	sync	1ad6a41	e9c9e966b31fa213	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	rank-prefix	sync	1ad6a41	5a6fcf98dec2c2c7	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	keys-defaults	sync	1ad6a41	0ffa41fe35cb0de0	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	seam-replay	sync	1ad6a41	18bf1bda6f5c7a62	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-open-page	sync	1ad6a41	a7eb4dddfb8fbd46	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-check	sync	1ad6a41	18bf1bda6f5c7a62	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-flows	sync	1ad6a41	5292cdfcda5597ca	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-app-side	sync	1ad6a41	8117ac98b2661222	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-host	sync	1ad6a41	77a53d5536858fc2	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-events	sync	1ad6a41	df10fadbbd6b2bf8	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-sweep	sync	1ad6a41	6d2530a2cbede473	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-events-sweep	sync	1ad6a41	2b6ed21b62b1c5a5	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	ui-idle-no-work	sync	1ad6a41	58f8e9d8c7900dea	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	session-titled	sync	1ad6a41	dc840fb34112ddf7	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	model-invariants	run	1ad6a41	e9c9e966b31fa213	exit 0, 0.3 s	holds
+2026-12-10T03:56:20Z	model-close-neighbour	run	1ad6a41	e9c9e966b31fa213	exit 0, 0.8 s	holds
+2026-12-10T03:56:21Z	model-liveness	run	1ad6a41	e9c9e966b31fa213	exit 0, 0.3 s	holds
+2026-12-10T03:56:21Z	rank-prefix	run	1ad6a41	5a6fcf98dec2c2c7	exit 0, 0.2 s	holds
+2026-12-10T03:56:21Z	keys-defaults	run	1ad6a41	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T03:56:22Z	window-fit	run	1ad6a41	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T03:56:22Z	theme-tokens	run	1ad6a41	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T03:56:22Z	downloads-text	run	1ad6a41	66c409335c87a052	exit 0, 1.4 s	holds
+2026-12-10T03:56:24Z	seam-replay	run	1ad6a41	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T03:56:24Z	seam-open-page	run	1ad6a41	a7eb4dddfb8fbd46	exit 0, 0.6 s	holds
+2026-12-10T03:56:25Z	seam-check	run	1ad6a41	18bf1bda6f5c7a62	exit 0, 0.4 s	holds
+2026-12-10T03:56:25Z	seam-find	run	1ad6a41	621b4d53e658e9c2	exit 0, 0.4 s	holds
+2026-12-10T03:56:26Z	seam-flows	run	1ad6a41	5292cdfcda5597ca	exit 0, 0.4 s	holds
+2026-12-10T03:56:26Z	seam-app-side	run	1ad6a41	8117ac98b2661222	exit 0, 0.3 s	holds
+2026-12-10T03:56:27Z	seam-host	run	1ad6a41	77a53d5536858fc2	exit 0, 0.3 s	holds
+2026-12-10T03:56:27Z	seam-events	run	1ad6a41	df10fadbbd6b2bf8	exit 0, 0.3 s	holds
+2026-12-10T03:56:27Z	pump-liveness	run	1ad6a41	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T03:56:28Z	pump-transitions	run	1ad6a41	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T03:56:28Z	ui-idle-no-work	run	1ad6a41	58f8e9d8c7900dea	exit 0, 0.7 s	holds
+2026-12-10T03:56:29Z	pointer-owner	run	1ad6a41	68fd3237a93d4cea	exit 0, 0.2 s	holds
+2026-12-10T03:56:29Z	session-titled	run	1ad6a41	dc840fb34112ddf7	exit 0, 0.2 s	holds
+2026-12-10T03:56:29Z	site-script-transitions	run	1ad6a41	1140c14f027ff255	exit 0, 136.2 s	holds
+2026-12-10T03:58:46Z	site-rest-and-colours	run	1ad6a41	cab5e1c855227dc0	exit 0, 0.5 s	holds
+2026-12-10T03:58:46Z	private-model	run	1ad6a41	565d665e148c0477	exit 0, 0.2 s	holds
+2026-12-10T03:58:46Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 7.7 s	holds
+2026-12-10T03:58:54Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 0.3 s	holds
+2026-12-10T03:58:54Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 5 s	holds
+2026-12-10T03:59:04Z	seam-sweep	run	1ad6a41	6d2530a2cbede473	exit 0, 0.9 s	holds
+2026-12-10T03:59:05Z	seam-events-sweep	run	1ad6a41	2b6ed21b62b1c5a5	exit 0, 0.9 s	holds
+2026-12-10T04:01:12Z	private-model	run	1ad6a41	565d665e148c0477	exit 0, 0.6 s	holds
+2026-12-10T04:01:13Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 11.4 s	holds
+2026-12-10T04:01:25Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 3.3 s	holds
+2026-12-10T04:01:28Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 5.3 s	holds

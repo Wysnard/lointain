@@ -1,0 +1,206 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core model::tests::invariants_hold_and_refusals_are_noops
+# defect: crates/core/src/model.rs:262 compare: > becomes >=
+# exit: 101
+# digest: f1728775ea6154a2
+FAIL  private-model. a planted defect made the check fail at crates/core/src/model.rs:262: compare: > becomes >= (exit 101)
+   |
+80 | pub struct Browser {
+   | ------------------ method `close_space` not found for this struct
+   |
+help: there is a method `close_tab` with a similar name
+   |
+38 -     assert_eq!(b.close_space(b.active_space), Err(Refused::LastSpace));
+38 +     assert_eq!(b.close_tab(b.active_space), Err(Refused::LastSpace));
+   |
+
+error[E0599]: no method named `switch_space` found for struct `model::Browser` in the current scope
+  --> crates/core/src/model/tests.rs:47:18
+   |
+47 |     assert_eq!(b.switch_space(SpaceId(999)), Err(Refused::NoSuchSpace));
+   |                  ^^^^^^^^^^^^ method not found in `model::Browser`
+   |
+  ::: crates/core/src/model.rs:80:1
+   |
+80 | pub struct Browser {
+   | ------------------ method `switch_space` not found for this struct
+
+error[E0599]: no method named `switch_space` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:112:65
+    |
+112 |                 Op::Switch(i) => { let s = pick_space(&b, i); b.switch_space(s) }
+    |                                                                 ^^^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `switch_space` not found for this struct
+
+error[E0599]: no method named `close_space` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:113:69
+    |
+113 |                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
+    |                                                                     ^^^^^^^^^^^
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `close_space` not found for this struct
+    |
+help: there is a method `close_tab` with a similar name
+    |
+113 -                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
+113 +                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_tab(s).map(|_| ()) }
+    |
+
+error[E0599]: no method named `private_space` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:116:33
+    |
+116 |                     let had = b.private_space();
+    |                                 ^^^^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `private_space` not found for this struct
+
+error[E0599]: no method named `open_private` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:117:38
+    |
+117 |                     let (p, new) = b.open_private("Private");
+    |                                      ^^^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `open_private` not found for this struct
+
+error[E0599]: no method named `in_private` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:122:31
+    |
+122 |                     assert!(b.in_private() && b.private_space() == Some(p));
+    |                               ^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `in_private` not found for this struct
+
+error[E0599]: no method named `private_space` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:122:49
+    |
+122 |                     assert!(b.in_private() && b.private_space() == Some(p));
+    |                                                 ^^^^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `private_space` not found for this struct
+
+error[E0599]: no method named `in_private` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:129:47
+    |
+129 |                     let (was_in, was_at) = (b.in_private(), b.active_space);
+    |                                               ^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `in_private` not found for this struct
+
+error[E0599]: no method named `end_private` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:130:23
+    |
+130 |                     b.end_private().map(|closed| {
+    |                       ^^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `end_private` not found for this struct
+
+error[E0599]: no method named `private_space` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:132:35
+    |
+132 |                         assert!(b.private_space().is_none() && !b.in_private());
+    |                                   ^^^^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `private_space` not found for this struct
+
+error[E0599]: no method named `in_private` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:132:67
+    |
+132 |                         assert!(b.private_space().is_none() && !b.in_private());
+    |                                                                   ^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `in_private` not found for this struct
+
+error[E0599]: no method named `is_private` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:134:58
+    |
+134 |                         assert!(b.tabs.keys().all(|t| !b.is_private(*t)));
+    |                                                          ^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `is_private` not found for this struct
+
+error[E0599]: no method named `check` found for struct `model::Browser` in the current scope
+   --> crates/core/src/model/tests.rs:149:25
+    |
+149 |             let bad = b.check();
+    |                         ^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `check` not found for this struct
+
+error[E0599]: no method named `in_private` found for reference `&model::Browser` in the current scope
+  --> crates/core/src/session.rs:97:24
+   |
+97 |     let current = if b.in_private() { b.private_return.unwrap_or(normal[0].id) } else { b.active_space };
+   |                        ^^^^^^^^^^ method not found in `&model::Browser`
+
+error[E0599]: no method named `switch_space` found for struct `model::Browser` in the current scope
+   --> crates/core/src/session.rs:140:7
+    |
+140 |     b.switch_space(active).ok()?;
+    |       ^^^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `switch_space` not found for this struct
+
+error[E0599]: no method named `switch_space` found for struct `model::Browser` in the current scope
+   --> crates/core/src/session.rs:159:11
+    |
+159 |         b.switch_space(s1).unwrap();
+    |           ^^^^^^^^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `switch_space` not found for this struct
+
+error[E0599]: no method named `check` found for struct `model::Browser` in the current scope
+   --> crates/core/src/session.rs:164:19
+    |
+164 |         assert!(r.check().is_empty());
+    |                   ^^^^^ method not found in `model::Browser`
+    |
+   ::: crates/core/src/model.rs:80:1
+    |
+ 80 | pub struct Browser {
+    | ------------------ method `check` not found for this struct
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `lointain-core` (lib test) due to 21 previous errors

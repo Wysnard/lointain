@@ -3,151 +3,169 @@
   "file": "crates/app/src/state.rs",
   "find": "            E::Ready => {\n                // Chromium's start-up may install its own link handler: take it back.\n                self.engine.host(Host::ListenForUrls);\n                self.engine_live = true;\n                self.apply_scheme();\n                if let Some(t) = self.b.current().active {\n                    self.ensure_engine_tab(t);\n                }\n            }",
   "replace": "            E::Ready => {}",
-  "why": "crates/app/src/state.rs:726 E::Ready ignored"
+  "why": "crates/app/src/state.rs:865 E::Ready ignored"
  },
  {
   "file": "crates/app/src/state.rs",
-  "find": "            E::Url(k, u) => {\n                let id = TabId(k);\n                if std::env::var_os(\"LOINTAIN_DEBUG\").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only\n                    eprintln!(\"[url] tab={k} {u}\");\n                }\n                self.pending.remove(&id);\n                if let Some(t) = self.b.tab_mut(id)\n                    && t.url != u\n                {\n                    // Another site: the last one's icon no longer belongs to this tab.\n                    if url::host(&t.url) != url::host(&u) {\n                        self.favicons.remove(&id);\n                        self.favicon_origin.remove(&id);\n                    }\n                    t.url = u.clone();\n                    self.tick += 1;\n                    session::visit(&mut self.history, &u, \"\", self.tick, 5000);\n                    self.dirty = true;\n                }\n            }",
+  "find": "            E::Url(k, u) => {\n                let id = TabId(k);\n                if std::env::var_os(\"LOINTAIN_DEBUG\").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only\n                    eprintln!(\"[url] tab={k} {u}\");\n                }\n                self.pending.remove(&id);\n                if let Some(t) = self.b.tab_mut(id)\n                    && t.url != u\n                {\n                    // Another site: the last one's icon no longer belongs to this tab.\n                    if url::host(&t.url) != url::host(&u) {\n                        self.favicons.remove(&id);\n                        self.favicon_origin.remove(&id);\n                    }\n                    t.url = u.clone();\n                    if !self.b.is_private(id) {\n                        self.tick += 1;\n                        session::visit(&mut self.history, &u, \"\", self.tick, 5000);\n                    }\n                    self.dirty = true;\n                }\n            }",
   "replace": "            E::Url(k, u) => {}",
-  "why": "crates/app/src/state.rs:735 E::Url(k, u) ignored"
+  "why": "crates/app/src/state.rs:874 E::Url(k, u) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "                    if url::host(&t.url) != url::host(&u) {",
   "replace": "                    if !(url::host(&t.url) != url::host(&u)) {",
-  "why": "crates/app/src/state.rs:745 if url::host(&t.url) != url::host(&u) turned round"
+  "why": "crates/app/src/state.rs:884 if url::host(&t.url) != url::host(&u) turned round"
  },
  {
   "file": "crates/app/src/state.rs",
-  "find": "            E::Title(k, title) => {\n                let id = TabId(k);\n                // Pages repeat their title (players, feeds, chat counters): the same one again\n                // changes nothing, so it costs no redraw and no session save.\n                // A new address keeps the last page's title until this news: history must\n                // still get it for the new address.\n                if self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title)) {\n                    return false;\n                }\n                if let Some(t) = self.b.tab_mut(id) {\n                    t.title = title.clone();\n                    let u = t.url.clone();\n                    session::retitle(&mut self.history, &u, &title);\n                    self.dirty = true;\n                }\n            }",
+  "find": "                    if !self.b.is_private(id) {",
+  "replace": "                    if !(!self.b.is_private(id)) {",
+  "why": "crates/app/src/state.rs:889 if !self.b.is_private(id) turned round"
+ },
+ {
+  "file": "crates/app/src/state.rs",
+  "find": "            E::Title(k, title) => {\n                let id = TabId(k);\n                // Pages repeat their title (players, feeds, chat counters): the same one again\n                // changes nothing, so it costs no redraw and no session save.\n                // A new address keeps the last page's title until this news: history must\n                // still get it for the new address.\n                let private = self.b.is_private(id);\n                if self.b.tab(id).is_some_and(|t| t.title == title && (private || session::titled(&self.history, &t.url, &title))) {\n                    return false;\n                }\n                if let Some(t) = self.b.tab_mut(id) {\n                    t.title = title.clone();\n                    let u = t.url.clone();\n                    if !private {\n                        session::retitle(&mut self.history, &u, &title);\n                    }\n                    self.dirty = true;\n                }\n            }",
   "replace": "            E::Title(k, title) => {}",
-  "why": "crates/app/src/state.rs:755 E::Title(k, title) ignored"
+  "why": "crates/app/src/state.rs:896 E::Title(k, title) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
-  "find": "                if self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title)) {",
-  "replace": "                if !(self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title))) {",
-  "why": "crates/app/src/state.rs:761 if self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title)) turned round"
+  "find": "                if self.b.tab(id).is_some_and(|t| t.title == title && (private || session::titled(&self.history, &t.url, &title))) {",
+  "replace": "                if !(self.b.tab(id).is_some_and(|t| t.title == title && (private || session::titled(&self.history, &t.url, &title)))) {",
+  "why": "crates/app/src/state.rs:903 if self.b.tab(id).is_some_and(|t| t.title == title && (private || session::titled(&self.history, &t.url, &title))) turned round"
+ },
+ {
+  "file": "crates/app/src/state.rs",
+  "find": "                    if !private {",
+  "replace": "                    if !(!private) {",
+  "why": "crates/app/src/state.rs:909 if !private turned round"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::Loading { tab, loading, back, forward, secure } => {\n                let id = TabId(tab);\n                // The same state again (pages report it on every frame load and history push)\n                // changes nothing on screen.\n                if self.b.tab(id).is_some_and(|t| t.loading == loading)\n                    && self.nav.get(&id).is_some_and(|n| n.back == back && n.forward == forward)\n                    && self.secure.get(&id) == Some(&secure)\n                    && (loading || self.pending.get(&id).is_none())\n                    && !(loading && self.nothing_loaded && self.first_load.is_none())\n                {\n                    return false;\n                }\n                if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }\n\n                if !loading {\n                    // The load ended without taking the typed address (a download, say).\n                    self.pending.remove(&id);\n                }\n                self.secure.insert(id, secure);\n                if loading && self.nothing_loaded && self.first_load.is_none() {\n                    self.first_load = Some(std::time::Instant::now());\n                } else if !loading {\n                    self.nothing_loaded = false;\n                    self.first_load = None;\n                }\n                self.nav.insert(id, Nav { back, forward });\n                // Chrome-style CEF does not report favicon URLs, so fetch the site's\n                // /favicon.ico once per origin after a load.\n                if !loading\n                    && let Some(origin) = self.b.tab(id).and_then(|t| origin(&t.url))\n                    && self.favicon_origin.get(&id) != Some(&origin)\n                {\n                    self.engine.send(Command::FetchFavicon { tab, url: format!(\"{origin}/favicon.ico\") });\n                    self.favicon_origin.insert(id, origin);\n                }\n            }",
   "replace": "            E::Loading { tab, loading, back, forward, secure } => {}",
-  "why": "crates/app/src/state.rs:771 E::Loading { tab, loading, back, forward, secure } ignored"
+  "why": "crates/app/src/state.rs:915 E::Loading { tab, loading, back, forward, secure } ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "                if !loading {",
   "replace": "                if !(!loading) {",
-  "why": "crates/app/src/state.rs:787 if !loading turned round"
+  "why": "crates/app/src/state.rs:931 if !loading turned round"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "                if loading && self.nothing_loaded && self.first_load.is_none() {",
   "replace": "                if !(loading && self.nothing_loaded && self.first_load.is_none()) {",
-  "why": "crates/app/src/state.rs:792 if loading && self.nothing_loaded && self.first_load.is_none() turned round"
+  "why": "crates/app/src/state.rs:936 if loading && self.nothing_loaded && self.first_load.is_none() turned round"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "                } else if !loading {",
   "replace": "                } else if !(!loading) {",
-  "why": "crates/app/src/state.rs:794 if !loading turned round"
+  "why": "crates/app/src/state.rs:938 if !loading turned round"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),",
   "replace": "            E::Favicon(k, u) => {}",
-  "why": "crates/app/src/state.rs:809 E::Favicon(k, u) ignored"
+  "why": "crates/app/src/state.rs:953 E::Favicon(k, u) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
-  "find": "            E::FaviconRgba(k, w, h, rgba) => {\n                if let Some(host) = self.b.tab(TabId(k)).and_then(|t| url::host(&t.url)) {\n                    crate::files::save_icon(&self.dir, &host, w, h, &rgba);\n                    self.host_icons.insert(host, rune::Pixels::from_rgba(w, h, rgba.clone()));\n                }\n                self.favicons.insert(TabId(k), rune::Pixels::from_rgba(w, h, rgba));\n            }",
+  "find": "            E::FaviconRgba(k, w, h, rgba) => {\n                // A private page's icon is drawn, never kept: no file, no icon for its site.\n                if let Some(host) = self.b.tab(TabId(k)).filter(|_| !self.b.is_private(TabId(k))).and_then(|t| url::host(&t.url)) {\n                    crate::files::save_icon(&self.dir, &host, w, h, &rgba);\n                    self.host_icons.insert(host, rune::Pixels::from_rgba(w, h, rgba.clone()));\n                }\n                self.favicons.insert(TabId(k), rune::Pixels::from_rgba(w, h, rgba));\n            }",
   "replace": "            E::FaviconRgba(k, w, h, rgba) => {}",
-  "why": "crates/app/src/state.rs:810 E::FaviconRgba(k, w, h, rgba) ignored"
+  "why": "crates/app/src/state.rs:954 E::FaviconRgba(k, w, h, rgba) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::OpenTab { from, url, foreground } => {\n                let space = self.b.tab(TabId(from)).map(|t| t.space).unwrap_or(self.b.active_space);\n                let before = self.b.current().active;\n                if let Ok(id) = self.b.new_tab(space, &url) {\n                    self.ensure_engine_tab(id);\n                    if !foreground && let Some(b) = before {\n                        let _ = self.b.select_tab(b);\n                    }\n                    self.dirty = true;\n                }\n            }",
   "replace": "            E::OpenTab { from, url, foreground } => {}",
-  "why": "crates/app/src/state.rs:817 E::OpenTab { from, url, foreground } ignored"
+  "why": "crates/app/src/state.rs:962 E::OpenTab { from, url, foreground } ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::Shortcut(s) => self.shortcut(&s, tx),",
   "replace": "            E::Shortcut(s) => {}",
-  "why": "crates/app/src/state.rs:828 E::Shortcut(s) ignored"
+  "why": "crates/app/src/state.rs:973 E::Shortcut(s) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::PopoverClosed => self.popover = None,",
   "replace": "            E::PopoverClosed => {}",
-  "why": "crates/app/src/state.rs:829 E::PopoverClosed ignored"
+  "why": "crates/app/src/state.rs:974 E::PopoverClosed ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::Download(d) => crate::downloads::on_event(self, d),",
   "replace": "            E::Download(d) => {}",
-  "why": "crates/app/src/state.rs:830 E::Download(d) ignored"
+  "why": "crates/app/src/state.rs:975 E::Download(d) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::Found { tab, count, active, .. } => crate::find::on_found(self, tab, count, active),",
   "replace": "            E::Found { tab, count, active, .. } => {}",
-  "why": "crates/app/src/state.rs:831 E::Found { tab, count, active, .. } ignored"
+  "why": "crates/app/src/state.rs:976 E::Found { tab, count, active, .. } ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::PageFocused(k) => {\n                // The bar covers the page, so a page taking focus while it is open is Chromium\n                // grabbing it for a load: let the bar settle it (take it back or close).\n                if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {\n                    self.bar.blurred = Some(f64::NAN);\n                    tx.wake_after(std::time::Duration::ZERO);\n                }\n            }",
   "replace": "            E::PageFocused(k) => {}",
-  "why": "crates/app/src/state.rs:832 E::PageFocused(k) ignored"
+  "why": "crates/app/src/state.rs:977 E::PageFocused(k) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "                if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {",
   "replace": "                if !(self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k)) {",
-  "why": "crates/app/src/state.rs:835 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) turned round"
+  "why": "crates/app/src/state.rs:980 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) turned round"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::Crashed(k) => {\n                let id = TabId(k);\n                if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = false;\n                    self.failed.insert(id);\n                    if self.b.current().active == Some(id) {\n                        self.warn(\"This page stopped working. ⌘R reloads it.\");\n                    }\n                }\n            }",
   "replace": "            E::Crashed(k) => {}",
-  "why": "crates/app/src/state.rs:840 E::Crashed(k) ignored"
+  "why": "crates/app/src/state.rs:985 E::Crashed(k) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "                    if self.b.current().active == Some(id) {",
   "replace": "                    if !(self.b.current().active == Some(id)) {",
-  "why": "crates/app/src/state.rs:845 if self.b.current().active == Some(id) turned round"
+  "why": "crates/app/src/state.rs:990 if self.b.current().active == Some(id) turned round"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::Loaded(k) => {\n                self.failed.remove(&TabId(k));\n            }",
   "replace": "            E::Loaded(k) => {}",
-  "why": "crates/app/src/state.rs:850 E::Loaded(k) ignored"
+  "why": "crates/app/src/state.rs:995 E::Loaded(k) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
-  "find": "            E::LoadFailed(k, u) => {\n                // Not a page worth finding again: keep it out of history, and mark the tab.\n                session::forget(&mut self.history, &u);\n                self.failed.insert(TabId(k));\n                self.dirty = true;\n            }",
+  "find": "            E::LoadFailed(k, u) => {\n                // Not a page worth finding again: keep it out of history, and mark the tab.\n                if !self.b.is_private(TabId(k)) {\n                    session::forget(&mut self.history, &u);\n                }\n                self.failed.insert(TabId(k));\n                self.dirty = true;\n            }",
   "replace": "            E::LoadFailed(k, u) => {}",
-  "why": "crates/app/src/state.rs:853 E::LoadFailed(k, u) ignored"
+  "why": "crates/app/src/state.rs:998 E::LoadFailed(k, u) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
-  "find": "            E::OpenUrl(u) => {\n                eprintln!(\"lointain: link from another app: {u}\");\n                self.open_tab(&u);\n                self.engine.send(Command::Activate);\n            }",
+  "find": "                if !self.b.is_private(TabId(k)) {",
+  "replace": "                if !(!self.b.is_private(TabId(k))) {",
+  "why": "crates/app/src/state.rs:1000 if !self.b.is_private(TabId(k)) turned round"
+ },
+ {
+  "file": "crates/app/src/state.rs",
+  "find": "            E::OpenUrl(u) => {\n                eprintln!(\"lointain: link from another app: {u}\");\n                // Another app's link is not private: it opens in the space you came from.\n                if self.b.in_private()\n                    && let Some(back) = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id))\n                {\n                    let _ = self.b.switch_space(back);\n                }\n                self.open_tab(&u);\n                self.engine.send(Command::Activate);\n            }",
   "replace": "            E::OpenUrl(u) => {}",
-  "why": "crates/app/src/state.rs:859 E::OpenUrl(u) ignored"
+  "why": "crates/app/src/state.rs:1006 E::OpenUrl(u) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "            E::Closed(k) => {\n                // A page that closed itself (window.close() after a sign-in, say) closes its tab.\n                // Not while the app quits: the page on screen closes with the browser window\n                // then, and closing its tab would save a session without it.\n                if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {\n                    self.close(TabId(k));\n                }\n            }",
   "replace": "            E::Closed(k) => {}",
-  "why": "crates/app/src/state.rs:864 E::Closed(k) ignored"
+  "why": "crates/app/src/state.rs:1017 E::Closed(k) ignored"
  },
  {
   "file": "crates/app/src/state.rs",
   "find": "                if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {",
   "replace": "                if !(!self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some()) {",
-  "why": "crates/app/src/state.rs:868 if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() turned round"
+  "why": "crates/app/src/state.rs:1021 if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() turned round"
  },
  {
   "file": "crates/app/src/downloads.rs",

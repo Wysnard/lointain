@@ -113,7 +113,11 @@ proptest! {
                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
                 Op::OpenPrivate => {
                     let from = b.active_space;
-                    let (p, _) = b.open_private("Private");
+                    let had = b.private_space();
+                    let (p, new) = b.open_private("Private");
+                    // a new session only when none was open, else the same space again
+                    assert_eq!(new, had.is_none());
+                    if let Some(h) = had { assert_eq!(p, h); }
                     // postcondition: in the one private space, coming back to a normal one
                     assert!(b.in_private() && b.private_space() == Some(p));
                     assert!(b.private_return.is_some_and(|r| b.space(r).is_some_and(|s| !s.private)));
