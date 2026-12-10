@@ -1010,3 +1010,6 @@ ts	id	event	commit	hash	note	result
 2026-12-10T06:27:49Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 101, 0.7 s	broken
 2026-12-10T06:27:49Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 0, 0.7 s	holds
 2026-12-10T06:32:24Z	keys-defaults	run	01a4977	558c00f7db29cd09	exit 0, 2 s	holds
+2026-12-10T06:32:30Z	keys-defaults	run	7cafad1	558c00f7db29cd09	exit 0, 0.2 s	holds
+2026-12-10T06:32:30Z	keys-defaults	sync	7cafad1	558c00f7db29cd09	⌘N added as space.new's default key, on purpose; the old-table test lists it beside ⇧⌘N	holds
+2026-12-10T06:32:30Z	keys-defaults	run	7cafad1	558c00f7db29cd09	exit 0, 0.2 s	holds
