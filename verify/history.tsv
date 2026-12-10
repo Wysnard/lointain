@@ -588,3 +588,6 @@ ts	id	event	commit	hash	note	result
 2026-12-10T03:27:15Z	seam-events-sweep	sync	e7b51cb	add22c03ecc64999	round-3 changes: state.rs gained the chips field and ToggleSidebar/reopen landed resets; view.rs space chips, lifted card, cursors; drag.rs keys_to_page and undo. No seam command changed shape. Replay suite 108/108; sweep regenerated and run in full: 135/135 caught	holds
 2026-12-10T03:30:20Z	ui-idle-no-work	run	e7b51cb	3820361915fe78cb	exit 0, 0.7 s	holds
 2026-12-10T03:30:26Z	ui-idle-no-work	sync	e7b51cb	3820361915fe78cb	round-3 changes (chips field, landed resets, drag scenes with a pointer place) add no idle work: the idle and repeated-news perf tests pass; green at load 7; red only at load 35-42, where the base commit ff9d4ca fails the same new-tab timing	holds
+2026-12-10T03:30:32Z	model-place-tab	run	702ffcd	e6839d6b1a5628c1	exit 0, 1.4 s	holds
+2026-12-10T03:30:34Z	model-drop-undo	run	702ffcd	e6839d6b1a5628c1	exit 0, 0.2 s	holds
+2026-12-10T03:30:34Z	drag-flows	run	702ffcd	be690b0fdc87d9d6	exit 0, 0.6 s	holds
