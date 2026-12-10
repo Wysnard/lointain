@@ -1,4 +1,4 @@
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
 use super::*;
 
@@ -24,7 +24,7 @@ fn paths(rt: &Runtime<State>) -> Vec<String> {
 fn every_breakpoint_builds_the_same_tree() {
     let narrow = paths(&page(280.0));
     assert!(narrow.len() > 60, "{} elements", narrow.len());
-    for w in [360.0, 760.0, 1040.0, 1400.0] {
+    for w in [360.0, 760.0, 1040.0, 1200.0, 1400.0] {
         let wide = paths(&page(w));
         let only: Vec<_> = wide.iter().filter(|p| !narrow.contains(p)).chain(narrow.iter().filter(|p| !wide.contains(p))).collect();
         assert!(only.is_empty(), "at {w}: {only:?}");
@@ -81,16 +81,16 @@ fn the_bar_ranks_with_the_browser() {
     assert!(zoom.iter().any(|i| i.title == "Zoom in"), "{zoom:?}");
     let gnu = s.demo.rank("gnu");
     assert!(gnu.first().is_some_and(|i| i.title.contains("GNU")), "{gnu:?}");
-    let sp = s.demo.rank("new sp");
-    assert!(sp.iter().any(|i| i.title == "New space"), "{sp:?}");
+    let work = s.demo.rank("work");
+    assert!(work.first().is_some_and(|i| i.title == "Work"), "{work:?}");
     for q in script::QUERIES {
         assert!(s.demo.rank(q).len() >= 2, "{q}: the script moves the selection to row 1");
     }
 }
 
 /// Played through the app's own poll on Rune's virtual clock, the bar types every query,
-/// opens only real pages with matching hosts, and lets "New space" switch spaces rather than
-/// showing a command name as a loaded page.
+/// opens only real pages with matching hosts, and switches cleanly to the real Work space
+/// (with Work's own tabs and pins).
 #[test]
 fn the_script_plays_and_the_page_card_follows() {
     let app = rune::App::new(spec()).web_document().init(|| {
@@ -103,7 +103,7 @@ fn the_script_plays_and_the_page_card_follows() {
     rt.state.bar.visible(true, false);
     let mut texts = Vec::new();
     let mut saw_zoom_earth = false;
-    let mut saw_space_switch = false;
+    let mut saw_work_space = false;
     let mut t = 0.0;
     while t < script::cycle() + 0.5 {
         rt.frame(1.0 / 60.0);
@@ -116,8 +116,9 @@ fn the_script_plays_and_the_page_card_follows() {
             assert_eq!(rt.state.bar.host, "zoom.earth", "address host follows the opened page");
             saw_zoom_earth = true;
         }
-        if rt.state.active_space != 0 {
-            saw_space_switch = true;
+        if rt.state.active_space == 1 {
+            assert_eq!(rt.state.bar.page, "Air Redesign", "Work space shows its own active tab");
+            saw_work_space = true;
         }
         t += 1.0 / 60.0;
     }
@@ -125,7 +126,48 @@ fn the_script_plays_and_the_page_card_follows() {
         assert!(texts.iter().any(|x| x == q), "{q} was typed: {:?}", texts.last());
     }
     assert!(saw_zoom_earth, "Zoom Earth opened with matching host");
-    assert!(saw_space_switch, "New space switched the active space");
+    assert!(saw_work_space, "Work query switched to Work space");
+}
+
+/// Typing into the hero command bar (⌘T + letters + Enter, or typing directly) live-ranks and
+/// opens the result through Rune's real `on_key` dispatch.
+#[test]
+fn typing_into_the_hero_bar_ranks_and_opens_results() {
+    let mut rt = rune::App::new(spec()).web_document().headless_runtime((1200.0, 900.0), Env::new(true, 2.0));
+    rt.frame(0.0);
+    // ⌘T enters interactive typing mode through the app's key dispatch.
+    rt.key(KeyEvent { key: Key::Command('t'), mods: Mods { cmd: true, ..Default::default() } });
+    rt.frame(0.0);
+    assert!(rt.state.bar.interactive);
+    for ch in ["z", "o", "o", "m"] {
+        rt.key(KeyEvent { key: Key::Text(ch.into()), mods: Mods::default() });
+        rt.frame(0.0);
+    }
+    assert_eq!(rt.state.bar.active_query(), "zoom");
+    // Down arrow moves selection, Up moves back.
+    rt.key(KeyEvent { key: Key::Down, mods: Mods::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.state.bar.active_sel(), 1);
+    rt.key(KeyEvent { key: Key::Up, mods: Mods::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.state.bar.active_sel(), 0);
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.state.bar.page, "Zoom Earth");
+    assert_eq!(rt.state.bar.host, "zoom.earth");
+    assert!(!rt.state.bar.interactive);
+
+    // Direct typing (without ⌘T first) also enters interactive mode and switches spaces.
+    for ch in ["w", "o", "r", "k"] {
+        rt.key(KeyEvent { key: Key::Text(ch.into()), mods: Mods::default() });
+        rt.frame(0.0);
+    }
+    assert!(rt.state.bar.interactive);
+    assert_eq!(rt.state.bar.active_query(), "work");
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.state.active_space, 1);
+    assert_eq!(rt.state.bar.page, "Air Redesign");
 }
 
 /// Between beats, with the springs at rest, a tick changes nothing and asks for no frame
@@ -157,8 +199,8 @@ fn reduced_motion_keeps_the_bar_at_rest() {
     assert!(!s.bar.playing);
     assert_eq!(s.bar.beat, script::Beat::rest());
     let look = s.look.clone();
-    let (changed, moving, wait, toggled) = s.bar.tick(1.0, &s.demo, &look);
-    assert!(!changed && !moving && wait.is_none() && !toggled, "no frames asked for");
+    let (changed, moving, wait, sw) = s.bar.tick(1.0, &s.demo, &look);
+    assert!(!changed && !moving && wait.is_none() && sw.is_none(), "no frames asked for");
 }
 
 /// Natively (the `--html` export) the hero never plays, so the static page shows the bar at
@@ -175,7 +217,7 @@ fn the_export_takes_the_bar_at_rest() {
 }
 
 /// Interactive Air swatches and transparency controls change the rendered window frame fill
-/// (both tint colour and glass alpha) and keep the element tree stable across scenes.
+/// (both tint colour and glass alpha) and keep Work's own tabs distinct from Personal's.
 #[test]
 fn space_colour_and_transparency_controls_switch_cleanly() {
     let mut solid = State::new();
@@ -183,11 +225,13 @@ fn space_colour_and_transparency_controls_switch_cleanly() {
     let mut high = State::new();
     high.select_glass(3);
     assert!((solid.frame_fill().a - 1.0).abs() < 1e-4, "none transparency is opaque");
-    assert!(high.frame_fill().a < solid.frame_fill().a - 0.25, "high transparency visibly reduces frame alpha");
+    assert!((high.frame_fill().a - 0.35).abs() < 1e-4, "high transparency is 65% glass");
 
     let mut work = State::new();
     work.select_browser_space(1);
     assert_ne!(work.frame_fill(), solid.frame_fill(), "switching space changes frame fill");
+    assert_eq!(work.bar.page, "Air Redesign", "Work has its own active tab");
+    assert_ne!(work.demo.browser.spaces[0].tabs, work.demo.browser.spaces[1].tabs);
 
     // Wrapping stays in bounds.
     work.select_space(99);

@@ -7,7 +7,7 @@
  },
  {
   "file": "site/src/hero.rs",
-  "find": "        if !self.playing {\n            return (false, false, None);\n        }",
+  "find": "        if !self.playing || self.interactive {\n            return (false, false, None, None);\n        }",
   "replace": "",
   "why": "a resting bar still asks for frames"
  },

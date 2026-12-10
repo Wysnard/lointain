@@ -94,7 +94,7 @@ s = s.replace("__WASM_LOADER__", loader)
 open(sys.argv[2], "w").write(s)' site/index.html "$template"
 
 # The static first frame: the app laid out at each width, written into the template.
-cargo run -q -p lointain-site -- --html "$out/index.html" --html-widths 280,320,360,760,1040 --html-template "$template"
+cargo run -q -p lointain-site -- --html "$out/index.html" --html-widths 280,320,360,760,1040,1200 --html-template "$template"
 
 # Every in-page link must land on an element of the export.
 python3 -c '
