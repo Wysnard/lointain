@@ -34,7 +34,7 @@ fn every_breakpoint_builds_the_same_tree() {
 #[test]
 fn the_page_has_a_hero_three_features_and_a_footer() {
     let rt = page(1200.0);
-    for key in ["hero", "hero-h", "bar", "fast", "appearance", "download", "window", "pins", "bar-rows", "tab-0", "tab-1"] {
+    for key in ["hero", "hero-h", "bar", "fast", "appearance", "download", "window", "pins", "bar-rows", "bar-input", "tab-0", "tab-1", "tab-2"] {
         assert!(rt.presented(key).is_some(), "{key} is on the page");
     }
 }
@@ -129,22 +129,29 @@ fn the_script_plays_and_the_page_card_follows() {
     assert!(saw_work_space, "Work query switched to Work space");
 }
 
-/// Typing into the hero command bar (⌘T + letters + Enter, or typing directly) live-ranks and
-/// opens the result through Rune's real `on_key` dispatch.
+/// Focusing the real `rune::text_input` command bar (`/` or click), typing letters and spaces,
+/// moving selection, and pressing Enter opens the chosen tab/space/search cleanly, holds it on
+/// screen past 3s without autoplay overwriting it, never duplicates tabs, and never leaks GNU copy.
 #[test]
 fn typing_into_the_hero_bar_ranks_and_opens_results() {
-    let mut rt = rune::App::new(spec()).web_document().headless_runtime((1200.0, 900.0), Env::new(true, 2.0));
+    let app = rune::App::new(spec()).web_document().init(|| {
+        let mut s = State::new();
+        s.autoplay = true;
+        s
+    });
+    let mut rt = app.headless_runtime((1200.0, 900.0), Env::new(true, 2.0));
     rt.frame(0.0);
-    // ⌘T enters interactive typing mode through the app's key dispatch.
-    rt.key(KeyEvent { key: Key::Command('t'), mods: Mods { cmd: true, ..Default::default() } });
+
+    // `/` focuses the real text_input and clears the scripted query.
+    rt.key(KeyEvent { key: Key::Text("/".into()), mods: Mods::default() });
     rt.frame(0.0);
     assert!(rt.state.bar.interactive);
-    for ch in ["z", "o", "o", "m"] {
+    assert!(rt.state.bar.query.focused, "text_input takes real focus");
+    for ch in ["r", "u", "s", "t"] {
         rt.key(KeyEvent { key: Key::Text(ch.into()), mods: Mods::default() });
         rt.frame(0.0);
     }
-    assert_eq!(rt.state.bar.active_query(), "zoom");
-    // Down arrow moves selection, Up moves back.
+    assert_eq!(rt.state.bar.active_query(), "rust");
     rt.key(KeyEvent { key: Key::Down, mods: Mods::default() });
     rt.frame(0.0);
     assert_eq!(rt.state.bar.active_sel(), 1);
@@ -153,21 +160,61 @@ fn typing_into_the_hero_bar_ranks_and_opens_results() {
     assert_eq!(rt.state.bar.active_sel(), 0);
     rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
     rt.frame(0.0);
-    assert_eq!(rt.state.bar.page, "Zoom Earth");
-    assert_eq!(rt.state.bar.host, "zoom.earth");
+    assert_eq!(rt.state.bar.page, "Rust");
+    assert_eq!(rt.state.bar.host, "rust-lang.org");
     assert!(!rt.state.bar.interactive);
+    assert_eq!(rt.state.active_tab, Some(rt.state.demo.browser.spaces[0].tabs[1]), "Rust tab selected in place");
 
-    // Direct typing (without ⌘T first) also enters interactive mode and switches spaces.
-    for ch in ["w", "o", "r", "k"] {
+    // Autoplay must NOT overwrite the visitor's choice 4 seconds later.
+    for _ in 0..240 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.bar.page, "Rust", "chosen page stays on screen during idle hold");
+
+    // Reopen with `/`, type a query with a space ("weather paris"), and open a search:
+    // space inserts cleanly and the fallback page holds NO GNU copy.
+    rt.key(KeyEvent { key: Key::Text("/".into()), mods: Mods::default() });
+    rt.frame(0.0);
+    for ch in ["w", "e", "a", "t", "h", "e", "r", " ", "p", "a", "r", "i", "s"] {
         rt.key(KeyEvent { key: Key::Text(ch.into()), mods: Mods::default() });
         rt.frame(0.0);
     }
-    assert!(rt.state.bar.interactive);
-    assert_eq!(rt.state.bar.active_query(), "work");
+    assert_eq!(rt.state.bar.active_query(), "weather paris");
     rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
     rt.frame(0.0);
-    assert_eq!(rt.state.active_space, 1);
-    assert_eq!(rt.state.bar.page, "Air Redesign");
+    let pc = hero::page_content(&rt.state.bar.page, &rt.state.bar.host);
+    assert!(!pc.summary.contains("GNU"), "arbitrary search must never show GNU copy: {}", pc.summary);
+
+    // Selecting a Work pinned tab ("figma") from Personal switches cleanly to Work space.
+    rt.key(KeyEvent { key: Key::Text("/".into()), mods: Mods::default() });
+    rt.frame(0.0);
+    for ch in ["f", "i", "g", "m", "a"] {
+        rt.key(KeyEvent { key: Key::Text(ch.into()), mods: Mods::default() });
+        rt.frame(0.0);
+    }
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.state.active_space, 1, "selecting Figma switches to Work space");
+    assert_eq!(rt.state.bar.page, "Figma");
+    assert_eq!(rt.state.bar.host, "figma.com");
+    let fpc = hero::page_content(&rt.state.bar.page, &rt.state.bar.host);
+    assert!(!fpc.summary.contains("GNU"), "Figma page has its own content");
+}
+
+/// Every demo tab, pinned tile and history item has dedicated content (no GNU bleed).
+#[test]
+fn every_demo_page_has_non_gnu_or_matching_content() {
+    let demo = hero::Demo::new();
+    for sp in &demo.browser.spaces {
+        for &id in sp.pinned.iter().chain(&sp.tabs) {
+            let tab = demo.browser.tab(id).unwrap();
+            let host = lointain_core::url::host(&tab.url).unwrap_or_default();
+            let pc = hero::page_content(&tab.title, &host);
+            if !tab.title.contains("GNU") {
+                assert!(!pc.summary.contains("GNU"), "{} leaked GNU copy", tab.title);
+            }
+        }
+    }
 }
 
 /// Between beats, with the springs at rest, a tick changes nothing and asks for no frame
@@ -199,8 +246,8 @@ fn reduced_motion_keeps_the_bar_at_rest() {
     assert!(!s.bar.playing);
     assert_eq!(s.bar.beat, script::Beat::rest());
     let look = s.look.clone();
-    let (changed, moving, wait, sw) = s.bar.tick(1.0, &s.demo, &look);
-    assert!(!changed && !moving && wait.is_none() && sw.is_none(), "no frames asked for");
+    let (changed, moving, wait, picked) = s.bar.tick(1.0, &s.demo, &look);
+    assert!(!changed && !moving && wait.is_none() && picked.is_none(), "no frames asked for");
 }
 
 /// Natively (the `--html` export) the hero never plays, so the static page shows the bar at

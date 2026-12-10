@@ -8,6 +8,8 @@
 
 use std::time::Duration;
 
+use lointain_core::TabId;
+use lointain_core::commands::{Item, Kind, Target};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, Tx, col};
 
 pub mod hero;
@@ -20,7 +22,7 @@ use look::{Bp, CONTENT, Look};
 
 pub const TITLE: &str = "Lointain · A keyboard-first browser for macOS";
 /// The meta description; `site/build.sh` reads it from here.
-pub const DESCRIPTION: &str = "Lointain is a minimal, opinionated browser for macOS that you drive from one command bar: tabs, history, searches and every command, a few letters away. Real Chromium draws the page.";
+pub const DESCRIPTION: &str = "Lointain is a minimal, opinionated browser for macOS that you drive from one command bar: tabs, history, searches and commands, a few letters away. Real Chromium draws the page.";
 
 pub struct State {
     pub look: Look,
@@ -32,6 +34,8 @@ pub struct State {
     pub space_idx: usize,
     /// Which transparency level from `lointain_core::config::TRANSPARENCY` is previewed (2 = medium).
     pub glass_idx: usize,
+    /// Currently selected tab id in `demo.browser` (may be a pinned tile or a regular tab).
+    pub active_tab: Option<TabId>,
     /// Play the hero's script when it comes into view. On in the browser; off natively, so the
     /// static export takes the bar at rest. Tests turn it on.
     pub autoplay: bool,
@@ -39,13 +43,16 @@ pub struct State {
 
 impl State {
     pub fn new() -> State {
+        let demo = hero::Demo::new();
+        let active_tab = demo.browser.spaces[0].active.or_else(|| demo.browser.spaces[0].tabs.first().copied());
         State {
             look: Look::air(),
-            demo: hero::Demo::new(),
+            demo,
             bar: hero::Bar::default(),
             active_space: 0,
             space_idx: 0,
             glass_idx: 2,
+            active_tab,
             autoplay: cfg!(target_arch = "wasm32"),
         }
     }
@@ -57,12 +64,33 @@ impl State {
         let idx = idx % n;
         self.active_space = idx;
         self.space_idx = idx % self.look.t.spaces.len().max(1);
+        if let Some(sp_id) = self.demo.browser.spaces.get(idx).map(|s| s.id) {
+            let _ = self.demo.browser.switch_space(sp_id);
+        }
         if let Some(sp) = self.demo.browser.spaces.get(idx) {
-            if let Some(id) = sp.active.or_else(|| sp.tabs.first().copied()) {
-                if let Some(tab) = self.demo.browser.tab(id) {
-                    self.bar.page = tab.title.clone();
-                    self.bar.host = lointain_core::url::host(&tab.url).unwrap_or_else(|| "lointain.app".into());
-                }
+            let id = sp.active.or_else(|| sp.tabs.first().copied());
+            self.active_tab = id;
+            if let Some(tab) = id.and_then(|t| self.demo.browser.tab(t)) {
+                self.bar.page = tab.title.clone();
+                self.bar.host = lointain_core::url::host(&tab.url).unwrap_or_else(|| "lointain.app".into());
+            }
+        }
+    }
+
+    /// Selects a real tab (pinned or regular) in `demo.browser`, switching to its owning space.
+    pub fn select_browser_tab(&mut self, id: TabId) {
+        if let Some((sp_idx, sp_id)) = self.demo.browser.spaces.iter().enumerate()
+            .find(|(_, sp)| sp.pinned.contains(&id) || sp.tabs.contains(&id))
+            .map(|(i, sp)| (i, sp.id))
+        {
+            self.active_space = sp_idx;
+            self.space_idx = sp_idx % self.look.t.spaces.len().max(1);
+            let _ = self.demo.browser.switch_space(sp_id);
+            let _ = self.demo.browser.select_tab(id);
+            self.active_tab = Some(id);
+            if let Some(tab) = self.demo.browser.tab(id) {
+                self.bar.page = tab.title.clone();
+                self.bar.host = lointain_core::url::host(&tab.url).unwrap_or_else(|| "lointain.app".into());
             }
         }
     }
@@ -85,9 +113,28 @@ impl State {
     }
 
     /// Runs a ranked bar choice (from Enter, a row click, or the autoplay script).
-    pub fn apply_bar_choice(&mut self, item: &lointain_core::commands::Item) {
-        if let Some(space_idx) = self.bar.apply_choice(item, &self.demo) {
-            self.select_browser_space(space_idx);
+    pub fn apply_bar_choice(&mut self, item: &Item) {
+        match (&item.kind, &item.target) {
+            (Kind::Tab, Target::Tab(id)) => {
+                self.select_browser_tab(*id);
+            }
+            (Kind::Space, Target::Space(id)) => {
+                if let Some(idx) = self.demo.browser.spaces.iter().position(|sp| sp.id == *id) {
+                    self.select_browser_space(idx);
+                }
+            }
+            (Kind::History | Kind::Open | Kind::Search, _) => {
+                let host = hero::host_of(item, &self.demo.browser);
+                self.bar.page = item.title.clone();
+                self.bar.host = host;
+                // Keep the active regular tab slot selected without duplicating any sibling tab.
+                if let Some(sp) = self.demo.browser.spaces.get(self.active_space) {
+                    if self.active_tab.is_none_or(|t| !sp.tabs.contains(&t)) {
+                        self.active_tab = sp.tabs.first().copied();
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -116,96 +163,31 @@ impl Default for State {
 }
 
 pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
-    let (changed, _moving, wait, switch_space) = s.bar.tick(t, &s.demo, &s.look);
-    if let Some(idx) = switch_space {
-        s.select_browser_space(idx);
+    let (changed, _moving, wait, picked) = s.bar.tick(t, &s.demo, &s.look);
+    if let Some(ref item) = picked {
+        s.apply_bar_choice(item);
     }
     if let Some(wait) = wait {
         tx.wake_after(Duration::from_secs_f64(wait));
     }
-    changed || switch_space.is_some()
+    changed || picked.is_some()
 }
 
-/// Keyboard driving for the interactive hero command bar in the live Rune canvas:
-/// clicking the bar, pressing ⌘T / ⌘L / ⌘K / Ctrl+K / `/`, or typing any letter enters
-/// interactive mode; letters rank live via `Demo::rank`; arrows move; Enter opens;
-/// Esc resumes the demo loop.
+/// Window-level shortcut: pressing `/` focuses the demo command bar without colliding with
+/// browser-reserved shortcuts like ⌘T. Typing, arrows, Enter, Backspace and Space are handled
+/// directly by the real `rune::text_input` inside the bar.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let is_bar_shortcut = (ev.mods.cmd || ev.mods.ctrl)
-        && match &ev.key {
-            Key::Command(c) => matches!(c.to_ascii_lowercase(), 't' | 'l' | 'k'),
-            Key::Text(t) => matches!(t.as_str(), "t" | "T" | "l" | "L" | "k" | "K"),
-            _ => false,
-        };
-    if is_bar_shortcut || (!s.bar.interactive && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && matches!(&ev.key, Key::Text(t) if t == "/")) {
-        s.bar.enter_interactive();
-        tx.instant();
-        return true;
-    }
-    if !s.bar.interactive {
-        // Typing a letter or digit directly starts typing in the demo bar without hijacking Space.
-        if !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt {
-            if let Key::Text(t) = &ev.key {
-                if !t.is_empty() && t != " " && t.chars().all(|c| !c.is_control()) {
-                    s.bar.enter_interactive();
-                    for ch in t.chars() {
-                        s.bar.push_char(ch);
-                    }
-                    tx.instant();
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-    let query = s.bar.active_query();
-    let items = s.demo.rank(&query);
-    match &ev.key {
-        Key::Escape => {
-            s.bar.leave_interactive(s.autoplay);
-            tx.instant();
-            true
-        }
-        Key::Down => {
-            if !items.is_empty() {
-                s.bar.move_sel((s.bar.active_sel() + 1) % items.len());
-            }
-            tx.instant();
-            true
-        }
-        Key::Up => {
-            if !items.is_empty() {
-                s.bar.move_sel((s.bar.active_sel() + items.len() - 1) % items.len());
-            }
-            tx.instant();
-            true
-        }
-        Key::Enter => {
-            if let Some(item) = items.get(s.bar.active_sel()).cloned() {
-                s.apply_bar_choice(&item);
-                s.bar.leave_interactive(s.autoplay);
-            }
-            tx.instant();
-            true
-        }
-        Key::Backspace => {
-            s.bar.pop_char();
-            tx.instant();
-            true
-        }
-        Key::Text(t) if !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && !t.is_empty() => {
-            let mut pushed = false;
-            for ch in t.chars().filter(|c| !c.is_control()) {
-                s.bar.push_char(ch);
-                pushed = true;
-            }
-            if pushed {
+    if !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt {
+        if let Key::Text(t) = &ev.key {
+            if t == "/" && !s.bar.interactive {
+                s.bar.enter_interactive();
+                tx.focus(hero::BAR_INPUT, true);
                 tx.instant();
+                return true;
             }
-            pushed
         }
-        _ => false,
     }
+    false
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
