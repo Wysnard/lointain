@@ -161,3 +161,27 @@ fn the_export_takes_the_bar_at_rest() {
     assert!(!rt.state.bar.playing);
     assert_eq!(rt.state.bar.beat, script::Beat::rest());
 }
+
+/// Interactive Air swatches and transparency pills update state and keep the element tree stable.
+#[test]
+fn space_colour_and_transparency_controls_switch_cleanly() {
+    let mut s = State::new();
+    assert_eq!(s.space_idx, 0);
+    assert_eq!(s.glass_idx, 2);
+    s.select_space(1);
+    s.select_glass(3);
+    assert_eq!(s.space_idx, 1);
+    assert_eq!(s.glass_idx, 3);
+    // Wrapping stays in bounds.
+    s.select_space(99);
+    s.select_glass(99);
+    assert!(s.space_idx < s.look.t.spaces.len());
+    assert!(s.glass_idx < lointain_core::config::TRANSPARENCY.len());
+    // Named scenes run cleanly and keep the same element tree.
+    let base = paths(&page(1200.0));
+    for (_, setup) in SCENES {
+        let mut st = State::new();
+        setup(&mut st);
+        assert_eq!(paths(&page_with(1200.0, st)), base);
+    }
+}

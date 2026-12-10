@@ -262,8 +262,10 @@ fn pin_tile(key: String, letter: &str, tint: rune::Color, look: &Look) -> El {
 }
 
 /// A sidebar tab row: the selected tab is a crisp white pill with a soft shadow.
-fn tab_row(key: String, title: &str, letter: &str, active: bool, tint: rune::Color, look: &Look) -> El {
-    let r = row().key(key).w_full().h(look.t.layout.row_height - 2.0).px(8.0).gap(8.0).center_y()
+fn tab_row(key: String, title: &str, letter: &str, active: bool, tint: rune::Color, look: &Look, bp: Bp) -> El {
+    let px = if bp.phone() { 6.0 } else { 8.0 };
+    let gap = if bp.phone() { 6.0 } else { 8.0 };
+    let r = row().key(key).w_full().h(look.t.layout.row_height - 2.0).px(px).gap(gap).center_y()
         .radius(look.t.radius.control)
         .child(monogram(letter, tint, look, 18.0))
         .child(text(title.to_owned())
@@ -282,7 +284,7 @@ fn tab_row(key: String, title: &str, letter: &str, active: bool, tint: rune::Col
 fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let w = cx.layout_size("window").map_or(920.0, |[w, _]| w);
     let h = if bp.phone() { 430.0 } else { 510.0 };
-    let side_w = if bp.phone() { 108.0 } else { 224.0 };
+    let side_w = if bp.phone() { 132.0 } else { 224.0 };
     let gutter = look.t.layout.gutter;
     let b = &s.demo.browser;
     let space = b.current();
@@ -325,17 +327,17 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let chosen = s.bar.page.clone();
     let chosen_letter = chosen.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_else(|| "G".into());
     let mut tabs = col().key("tabs").w_full().gap(2.0)
-        .child(tab_row("tab-page".into(), &chosen, &chosen_letter, true, space_tint, look));
+        .child(tab_row("tab-page".into(), &chosen, &chosen_letter, true, space_tint, look, bp));
     for (i, &id) in space.tabs.iter().skip(1).enumerate() {
         if let Some(tab) = b.tab(id) {
             let letter = tab.title.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_else(|| "·".into());
-            tabs = tabs.child(tab_row(format!("tab-{i}"), &tab.title, &letter, false, look.space(i + 2), look));
+            tabs = tabs.child(tab_row(format!("tab-{i}"), &tab.title, &letter, false, look.space(i + 2), look, bp));
         }
     }
 
     // Bottom spaces strip (spaces, not groups: interactive dots switch the demo's space tint).
-    let dot_cell = if bp.phone() { 14.0 } else { 20.0 };
-    let dot_gap = if bp.phone() { 2.0 } else { 5.0 };
+    let dot_cell = if bp.phone() { 16.0 } else { 20.0 };
+    let dot_gap = if bp.phone() { 3.0 } else { 5.0 };
     let mut spaces = row().key("spaces").w_full().h(26.0).px(if bp.phone() { 2.0 } else { 4.0 }).gap(dot_gap).center_y();
     for i in 0..look.t.spaces.len().min(6) {
         let active = i == s.space_idx;
@@ -348,7 +350,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         spaces = spaces.child(
             row().key(format!("space-dot-{i}")).size(dot_cell, dot_cell).radius(dot_cell / 2.0).center()
                 .cursor(Cursor::Pointer).hover(look.wash(0.06))
-                .on_press(move |s: &mut State| s.space_idx = i)
+                .on_press(move |s: &mut State| s.select_space(i))
                 .child(dot),
         );
     }
@@ -368,25 +370,28 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let card = col().key("card").grow(1.0).min_w(0.0).h_full()
         .fill(look.page).radius(look.t.radius.page)
         .shadow(look.t.shadows.page.y, look.t.shadows.page.blur, look.page_shadow)
-        .padding(if bp.phone() { 16.0 } else { 28.0 }).gap(10.0)
-        .child(text(chosen).key("card-title").font(TextStyle::new(if bp.phone() { 18.0 } else { 22.0 }, 500.0).lh(if bp.phone() { 24.0 } else { 28.0 }).tracking(-0.3)).color(look.ink).wrap())
-        .child(el().w_full().max_w(280.0).h(8.0).radius(4.0).fill(look.wash(0.07)))
-        .child(el().w_full().max_w(420.0).h(8.0).radius(4.0).fill(look.wash(0.055)).mt(14.0))
-        .child(el().w_full().max_w(350.0).h(8.0).radius(4.0).fill(look.wash(0.055)))
-        .child(el().key("card-media").w_full().grow(1.0).mt(12.0).radius(look.t.radius.control + 2.0).fill(look.card));
+        .padding(if bp.phone() { 14.0 } else { 28.0 }).gap(10.0)
+        .child(row().key("card-kicker").gap(6.0).center_y()
+            .child(el().size(6.0, 6.0).radius(3.0).fill(space_tint))
+            .child(text("gnu.org").font(TextStyle::new(12.0, 400.0)).color(look.muted)))
+        .child(text(chosen).key("card-title").font(TextStyle::new(if bp.phone() { 17.0 } else { 22.0 }, 500.0).lh(if bp.phone() { 22.0 } else { 28.0 }).tracking(-0.3)).color(look.ink).wrap())
+        .child(el().w_full().max_w(280.0).h(7.0).radius(3.5).fill(look.wash(0.065)))
+        .child(el().w_full().max_w(420.0).h(7.0).radius(3.5).fill(look.wash(0.05)).mt(10.0))
+        .child(el().w_full().max_w(350.0).h(7.0).radius(3.5).fill(look.wash(0.05)))
+        .child(el().key("card-media").w_full().grow(1.0).mt(10.0).radius(look.t.radius.control + 2.0).fill(look.card));
 
     // On desktop, center the command bar over the white page card so the entire Air sidebar stays
     // unobstructed; on phone, inset it cleanly below the header row.
     let (bar_w, bar_x, bar_y) = if bp.phone() {
         let bw = (w - 2.0 * gutter - 12.0).min(288.0).max(180.0);
         let bx = ((w - bw) / 2.0).max(gutter);
-        (bw, bx, 108.0)
+        (bw, bx, 114.0)
     } else {
         let card_x = gutter + side_w + gutter;
         let card_w = (w - card_x - gutter).max(240.0);
         let bw = (card_w - 48.0).min(460.0).max(240.0);
         let bx = card_x + ((card_w - bw) / 2.0).max(0.0);
-        (bw, bx, 106.0)
+        (bw, bx, 118.0)
     };
 
     row().key("window").w_full().h(h).padding(gutter).gap(gutter)

@@ -137,7 +137,7 @@ fn appearance(s: &State, look: &Look) -> El {
                 .cursor(Cursor::Pointer).hover(look.wash(0.06))
                 .border(1.5, if on { look.ink } else { look.ink.alpha(0.0) })
                 .label(format!("Space colour {name}"))
-                .on_press(move |s: &mut State| s.space_idx = i)
+                .on_press(move |s: &mut State| s.select_space(i))
                 .child(dot),
         );
     }
@@ -154,7 +154,7 @@ fn appearance(s: &State, look: &Look) -> El {
         let label = capitalize(name);
         let pill = row().key(format!("glass-{name}")).w(0.0).grow(1.0).h(32.0).radius(7.5).center()
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State| s.glass_idx = i)
+            .on_press(move |s: &mut State| s.select_glass(i))
             .child(text(label).font(TextStyle::new(12.5, if on { 500.0 } else { 400.0 }))
                 .color(if on { look.ink } else { look.muted }));
         levels = levels.child(if on {

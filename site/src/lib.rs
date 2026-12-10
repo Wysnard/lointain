@@ -46,7 +46,32 @@ impl State {
             autoplay: cfg!(target_arch = "wasm32"),
         }
     }
+
+    pub fn select_space(&mut self, idx: usize) {
+        self.space_idx = idx % self.look.t.spaces.len().max(1);
+    }
+
+    pub fn select_glass(&mut self, idx: usize) {
+        self.glass_idx = idx % lointain_core::config::TRANSPARENCY.len();
+    }
 }
+
+/// Named starting states for headless inspection (`--scene NAME --snap ...`).
+pub const SCENES: &[(&str, fn(&mut State))] = &[
+    ("air", |_| {}),
+    ("work", |s| {
+        s.select_space(1);
+        s.select_glass(3);
+    }),
+    ("green", |s| {
+        s.select_space(2);
+        s.select_glass(1);
+    }),
+    ("solid", |s| {
+        s.select_space(0);
+        s.select_glass(0);
+    }),
+];
 
 impl Default for State {
     fn default() -> State {
@@ -76,7 +101,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 }
 
 pub fn spec() -> AppSpec<State> {
-    AppSpec { poll: Some(poll), ..AppSpec::new(TITLE, (1200.0, 900.0), State::new, view) }
+    AppSpec { scenes: SCENES, poll: Some(poll), ..AppSpec::new(TITLE, (1200.0, 900.0), State::new, view) }
 }
 
 /// The page as an app: document mode, Rune's embedded Inter.
