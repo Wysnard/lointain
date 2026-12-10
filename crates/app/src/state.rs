@@ -103,6 +103,8 @@ pub struct State {
     pub tick: u64,
     pub saver: Option<files::Saver>,
     pub dirty: bool,
+    /// Lointain's Quit ran (⌘Q, the bar): the app is ending.
+    pub quitting: bool,
     pub reload_files: bool,
     pub engine_live: bool,
     /// Chromium, as commands out and events in: the real one live, a replayed trace in tests.
@@ -211,6 +213,7 @@ impl State {
             tick: last_visit,
             saver: None,
             dirty: false,
+            quitting: false,
             reload_files: false,
             engine_live: false,
             engine,
@@ -564,7 +567,10 @@ impl State {
                     self.engine.send(Command::DevTools(id.0));
                 }
             }
-            Action::Quit => tx.quit(),
+            Action::Quit => {
+                self.quitting = true;
+                tx.quit()
+            }
         }
         tx.animated();
     }
@@ -857,7 +863,9 @@ impl State {
             }
             E::Closed(k) => {
                 // A page that closed itself (window.close() after a sign-in, say) closes its tab.
-                if self.b.tab(TabId(k)).is_some() {
+                // Not while the app quits: the page on screen closes with the browser window
+                // then, and closing its tab would save a session without it.
+                if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {
                     self.close(TabId(k));
                 }
             }
