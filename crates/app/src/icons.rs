@@ -56,3 +56,4 @@ stroke!(KEYBOARD, "keyboard", r#"<rect x="3.5" y="6.5" width="17" height="11" rx
 stroke!(SPLIT, "split", r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M12 5v14"/>"#);
 stroke!(SPLIT_STACK, "split-stack", r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 12h17"/>"#);
 stroke!(SWAP, "swap", r#"<path d="M7 8h11.5M15 4.5L18.5 8 15 11.5"/><path d="M17 16H5.5M9 12.5L5.5 16 9 19.5"/>"#);
+stroke!(MASK, "private", r#"<path d="M3.5 11.5h17"/><path d="M6.2 11.5l1.7-5.4a1.6 1.6 0 0 1 2.1-1l1.4.6a1.6 1.6 0 0 0 1.2 0l1.4-.6a1.6 1.6 0 0 1 2.1 1l1.7 5.4"/><circle cx="8" cy="16.3" r="2.7"/><circle cx="16" cy="16.3" r="2.7"/><path d="M10.7 16.1c.8-.6 1.8-.6 2.6 0"/>"#);

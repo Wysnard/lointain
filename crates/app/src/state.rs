@@ -97,6 +97,15 @@ pub struct State {
     pub preview_start: Option<f64>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
+    /// A tab being dragged in the sidebar, and where it would land (`drag.rs`).
+    pub drag: Option<crate::drag::Drag>,
+    /// The tab the last drop landed, which alone animates in (a space switch redraws every
+    /// row, and they must not slide or fade then).
+    pub landed: Option<TabId>,
+    /// The last move to another space, while its note can still undo it.
+    pub undo: Option<crate::drag::Undo>,
+    /// The spaces' row keeps its named chips after a drop on one, until the pointer leaves it.
+    pub chips: bool,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
     /// stays until it is clicked away; the rest fade after a few seconds.
     pub notice: Option<(String, std::time::Instant, bool)>,
@@ -146,6 +155,11 @@ pub struct State {
     pub saved_window: Option<lointain_core::window::Saved>,
     /// The window's frame as last seen, when it last moved, and whether that place is saved.
     pub window_seen: Option<([f64; 4], std::time::Instant, bool)>,
+    /// Pages opened in this private session, for the ending's "N pages closed".
+    pub private_pages: usize,
+    /// When End was first clicked with several private tabs open: a second click within a few
+    /// seconds ends private browsing.
+    pub end_armed: Option<std::time::Instant>,
 }
 
 impl State {
@@ -217,6 +231,10 @@ impl State {
             preview_start: None,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
+            drag: None,
+            landed: None,
+            undo: None,
+            chips: false,
             failed: Default::default(),
             revealed: None,
             held_problem: None,
@@ -248,6 +266,8 @@ impl State {
             extension_icons: HashMap::new(),
             saved_window: None,
             window_seen: None,
+            private_pages: 0,
+            end_armed: None,
         }
     }
 
@@ -286,6 +306,7 @@ impl State {
     pub fn results(&self) -> Vec<Item> {
         let mut mods = self.mod_commands.clone();
         mods.extend(crate::themes::commands(self));
+        mods.extend(crate::moves::commands(self));
         mods.extend(crate::extensions::commands(self));
         mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
         let src = Sources {
@@ -299,6 +320,34 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // The private space is reached by its own command (Private browsing, ⇧⌘N), not as a
+        // space named "Private" beside it.
+        if let Some(p) = self.b.private_space() {
+            items.retain(|it| it.target != Target::Space(p));
+        }
+        // Ending closes every private page at once: offered only when the words ask for it,
+        // never as the top hit for "priv".
+        let q = self.bar.query.text.to_lowercase();
+        let asks_to_end = ["end", "close", "stop", "leave", "exit", "forget"].iter().any(|w| q.split_whitespace().any(|t| t.len() >= 2 && w.starts_with(t)));
+        let open = self.b.private_space().is_some();
+        // Inside, a longer query that matches the command ("private", "incognito") offers it
+        // too, below everything else.
+        let inside_match = self.b.in_private() && q.trim().chars().count() >= 5;
+        items.retain(|it| it.target != Target::Action(Action::EndPrivate) || (open && (asks_to_end || inside_match)));
+        if inside_match && !asks_to_end && let Some(i) = items.iter().position(|it| it.target == Target::Action(Action::EndPrivate)) {
+            let end = items.remove(i);
+            items.push(end);
+        }
+        if self.b.in_private() {
+            // Inside, "Private browsing" would only step back out.
+            items.retain(|it| it.target != Target::Action(Action::NewPrivate));
+        } else if let Some(p) = self.b.private_space().and_then(|p| self.b.space(p)) {
+            let n = p.pinned.len() + p.tabs.len();
+            for it in items.iter_mut().filter(|it| it.target == Target::Action(Action::NewPrivate)) {
+                it.title = "Back to private browsing".into();
+                it.subtitle = it.subtitle.replacen("Command", &format!("{n} private tab{}", if n == 1 { "" } else { "s" }), 1);
+            }
+        }
         // A command's key, as keys.toml has it now, beside its name.
         for it in &mut items {
             let id = match &it.target {
@@ -386,7 +435,7 @@ impl State {
             Target::Action(a) => self.run(a, tx),
             Target::Mod(id) if id == KEYS_COMMAND => self.open_keys(),
             Target::Mod(id) => {
-                if !crate::themes::run(self, &id) && !crate::extensions::run(self, &id) {
+                if !crate::themes::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)
                 }
             }
@@ -404,8 +453,10 @@ impl State {
     pub fn open_new_tab(&mut self, url: &str) -> Option<TabId> {
         let space = self.b.active_space;
         let id = self.b.new_tab(space, url).ok()?;
-        self.tick += 1;
-        session::visit(&mut self.history, url, "", self.tick, 5000);
+        if !self.b.is_private(id) {
+            self.tick += 1;
+            session::visit(&mut self.history, url, "", self.tick, 5000);
+        }
         self.ensure_engine_tab(id);
         self.engine.send(Command::FocusPage(id.0));
         self.dirty = true;
@@ -440,6 +491,7 @@ impl State {
     }
 
     pub fn close(&mut self, id: TabId) {
+        let was_private = self.b.is_private(id);
         if let Some(t) = self.b.tab(id) {
             self.closed.push((t.space, t.url.clone()));
         }
@@ -449,6 +501,12 @@ impl State {
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
             self.nav.remove(&id);
+            self.forget_tab(id);
+            // The last private page closed: the private session ends with it.
+            if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.pinned.is_empty() && p.tabs.is_empty()) {
+                self.end_private();
+                return;
+            }
             if let Some(next) = self.b.current().active {
                 self.ensure_engine_tab(next);
             }
@@ -456,9 +514,129 @@ impl State {
         }
     }
 
+    /// Drops what the app kept about a tab that is gone (the lock, a failed load, a typed address).
+    fn forget_tab(&mut self, id: TabId) {
+        self.secure.remove(&id);
+        self.failed.remove(&id);
+        self.pending.remove(&id);
+        if self.hovered == Some(id) {
+            self.hovered = None;
+        }
+    }
+
+    // ---- private browsing ------------------------------------------------------------------
+
+    /// Goes to the private session (⇧⌘N), opening one when none is open: a space whose pages
+    /// have their own cookie jar and leave nothing behind.
+    /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
+    pub fn open_private(&mut self) {
+        if self.b.in_private() && self.b.current().pinned.is_empty() && self.b.current().tabs.is_empty() {
+            // Nothing opened: stepping out ends it, with nothing to say.
+            self.end_private();
+            self.notice = None;
+            return;
+        }
+        if self.b.in_private() {
+            let back = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id));
+            if let Some(back) = back {
+                self.switch_space(back);
+            }
+            return;
+        }
+        // The empty private space says what it is on its own: no notice over it.
+        self.b.open_private("Private");
+        if let Some(t) = self.b.current().active {
+            self.ensure_engine_tab(t); // sweep: allow, defensive: a private tab gets its page when it opens (open_tab, OpenTab)
+            self.engine.send(Command::FocusPage(t.0));
+        } else {
+            self.engine.send(Command::FocusUi);
+        }
+        self.dirty = true;
+    }
+
+    /// Goes into the private session (made when none is open) with no focus handed over: the
+    /// caller opens or shows a page next.
+    fn enter_private(&mut self) {
+        let (_, new) = self.b.open_private("Private");
+        if new {
+            self.notify("Private browsing: Lointain keeps nothing you do here");
+        }
+    }
+
+    /// ⇧⌘↵ in the bar: the choice opens as a private page (an address, a search, an open
+    /// tab's page or a history entry), whatever space you are in.
+    pub fn choose_private(&mut self, item: Option<Item>, tx: &mut Tx) {
+        let url = match item.as_ref().map(|i| &i.target) {
+            Some(Target::Open(u) | Target::Search(u)) => Some(u.clone()),
+            Some(Target::Tab(id)) => self.b.tab(*id).map(|t| t.url.clone()),
+            _ => None,
+        };
+        let Some(url) = url else {
+            // Commands, spaces and mods have no page to open privately: run them as Enter does.
+            return self.choose(item, false, tx);
+        };
+        self.close_bar(tx);
+        if !self.b.in_private() {
+            self.enter_private();
+        }
+        self.open_tab(&url);
+    }
+
+    /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
+    /// its closed tabs, and goes back to the space it was opened from.
+    pub fn end_private(&mut self) {
+        let Some(pid) = self.b.private_space() else { return };
+        let Ok(closed) = self.b.end_private() else { return };
+        for t in &closed {
+            if self.created.remove(t) {
+                self.engine.send(Command::CloseTab(t.0));
+            }
+            self.favicons.remove(t);
+            self.favicon_origin.remove(t);
+            self.nav.remove(t);
+            self.forget_tab(*t);
+        }
+        self.engine.send(Command::EndPrivate);
+        self.closed.retain(|(sp, _)| *sp != pid);
+        // Words typed into find on a private page are not kept for the next ⌘F.
+        self.find = Default::default();
+        // The bar may show a private address (⌘L on a private page): it closes, emptied.
+        if self.bar.open {
+            self.bar.open = false;
+            if let Some(w) = &self.bar_window {
+                crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window, which a headless run has none of
+            }
+        }
+        self.bar.query = TextEdit::new("");
+
+        if let Some(t) = self.b.current().active {
+            self.ensure_engine_tab(t); // sweep: allow, defensive: the space ended into was shown before, so its active page exists
+            self.engine.send(Command::FocusPage(t.0));
+        } else {
+            self.engine.send(Command::FocusUi);
+        }
+        let n = std::mem::take(&mut self.private_pages).max(closed.len());
+        self.end_armed = None;
+        self.notify(match n {
+            0 => "Private browsing ended. Nothing kept".to_string(),
+            1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
+            _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
+        });
+        self.dirty = true;
+    }
+
     pub fn reopen(&mut self) {
         if let Some((space, url)) = self.closed.pop() {
-            let _ = self.b.switch_space(space);
+            self.landed = None;
+            // Back where it was closed. A normal page whose space is gone comes back in a
+            // normal space, never in the private one (private pages leave this list as
+            // private browsing ends, so they always find theirs).
+            let home = Some(space).filter(|s| self.b.space(*s).is_some()).or_else(|| {
+                if self.b.in_private() { self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id)) } else { None }
+            });
+            if let Some(home) = home {
+                let _ = self.b.switch_space(home);
+            }
             self.open_tab(&url);
         }
     }
@@ -470,7 +648,13 @@ impl State {
             return;
         }
         if let Some(t) = self.b.tab(id) {
-            self.engine.send(Command::CreateTab { tab: id.0, url: t.url.clone() });
+            let url = t.url.clone();
+            if self.b.is_private(id) {
+                self.private_pages += 1;
+                self.engine.send(Command::CreatePrivateTab { tab: id.0, url });
+            } else {
+                self.engine.send(Command::CreateTab { tab: id.0, url });
+            }
             self.created.insert(id);
         }
     }
@@ -495,6 +679,7 @@ impl State {
 
     pub fn switch_space(&mut self, id: SpaceId) {
         if self.b.switch_space(id).is_ok() {
+            self.landed = None;
             // The keys go with the space: to its page, or to the browser when it has none
             // (they stayed with the last space's page, so typing went nowhere you could see).
             if let Some(t) = self.b.current().active {
@@ -519,10 +704,19 @@ impl State {
         let active = self.b.current().active;
         match a {
             Action::NewSpace => {
-                let n = self.b.spaces.len() + 1;
+                let n = self.b.spaces.iter().filter(|s| !s.private).count() + 1;
                 self.b.new_space(&format!("Space {n}"));
                 self.dirty = true;
             }
+            Action::NewPrivate => self.open_private(),
+            Action::EndPrivate => {
+                if self.b.private_space().is_some() {
+                    self.end_private()
+                } else {
+                    self.notify("No private browsing to end")
+                }
+            }
+            Action::DeleteSpace if self.b.in_private() => self.end_private(),
             Action::DeleteSpace => {
                 let id = self.b.active_space;
                 let name = self.b.current().name.clone();
@@ -550,6 +744,7 @@ impl State {
             Action::NextSpace => self.cycle_space(1),
             Action::PrevSpace => self.cycle_space(-1),
             Action::ToggleSidebar => {
+                self.landed = None;
                 self.sidebar = !self.sidebar;
                 self.sidebar_anim = None;
             }
@@ -799,8 +994,10 @@ impl State {
                         self.favicon_origin.remove(&id);
                     }
                     t.url = u.clone();
-                    self.tick += 1;
-                    session::visit(&mut self.history, &u, "", self.tick, 5000);
+                    if !self.b.is_private(id) {
+                        self.tick += 1;
+                        session::visit(&mut self.history, &u, "", self.tick, 5000);
+                    }
                     self.dirty = true;
                 }
             }
@@ -810,13 +1007,16 @@ impl State {
                 // changes nothing, so it costs no redraw and no session save.
                 // A new address keeps the last page's title until this news: history must
                 // still get it for the new address.
-                if self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title)) {
+                let private = self.b.is_private(id);
+                if self.b.tab(id).is_some_and(|t| t.title == title && (private || session::titled(&self.history, &t.url, &title))) {
                     return false;
                 }
                 if let Some(t) = self.b.tab_mut(id) {
                     t.title = title.clone();
                     let u = t.url.clone();
-                    session::retitle(&mut self.history, &u, &title);
+                    if !private {
+                        session::retitle(&mut self.history, &u, &title);
+                    }
                     self.dirty = true;
                 }
             }
@@ -860,14 +1060,30 @@ impl State {
             }
             E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),
             E::FaviconRgba(k, w, h, rgba) => {
-                if let Some(host) = self.b.tab(TabId(k)).and_then(|t| url::host(&t.url)) {
+                // A private page's icon is drawn, never kept: no file, no icon for its site.
+                if let Some(host) = self.b.tab(TabId(k)).filter(|_| !self.b.is_private(TabId(k))).and_then(|t| url::host(&t.url)) {
                     crate::files::save_icon(&self.dir, &host, w, h, &rgba);
                     self.host_icons.insert(host, rune::Pixels::from_rgba(w, h, rgba.clone()));
                 }
                 self.favicons.insert(TabId(k), rune::Pixels::from_rgba(w, h, rgba));
             }
-            E::OpenTab { from, url, foreground } => {
-                let space = self.b.tab(TabId(from)).map(|t| t.space).unwrap_or(self.b.active_space);
+            E::OpenTab { from, url, foreground, private } => {
+                // Placed by the profile the asking page runs in (Chromium says), never by the
+                // space on screen: a private popup's link stays private, a normal page's stays
+                // normal. A private page asking after private browsing ended gets nothing.
+                let opener = self.b.tab(TabId(from)).map(|t| t.space).filter(|sp| self.b.space(*sp).is_some_and(|sp| sp.private == private));
+                let space = if private {
+                    opener.or(self.b.private_space())
+                } else {
+                    opener
+                        .or(Some(self.b.active_space).filter(|_| !self.b.in_private()))
+                        .or(self.b.private_return)
+                        .or_else(|| self.b.spaces.iter().find(|sp| !sp.private).map(|sp| sp.id))
+                };
+                let Some(space) = space else {
+                    eprintln!("lointain: a private page asked for a tab after private browsing ended; dropped");
+                    return false;
+                };
                 let before = self.b.current().active;
                 if let Ok(id) = self.b.new_tab(space, &url) {
                     self.ensure_engine_tab(id);
@@ -912,12 +1128,20 @@ impl State {
             }
             E::LoadFailed(k, u) => {
                 // Not a page worth finding again: keep it out of history, and mark the tab.
-                session::forget(&mut self.history, &u);
+                if !self.b.is_private(TabId(k)) {
+                    session::forget(&mut self.history, &u);
+                }
                 self.failed.insert(TabId(k));
                 self.dirty = true;
             }
             E::OpenUrl(u) => {
                 eprintln!("lointain: link from another app: {u}");
+                // Another app's link is not private: it opens in the space you came from.
+                if self.b.in_private()
+                    && let Some(back) = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id))
+                {
+                    let _ = self.b.switch_space(back);
+                }
                 self.open_tab(&u);
                 self.engine.send(Command::Activate);
             }

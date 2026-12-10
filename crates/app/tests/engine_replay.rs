@@ -466,7 +466,7 @@ fn a_link_opens_a_tab_in_front_or_behind() {
     for foreground in [true, false] {
         let url = format!("http://{NEXT}");
         let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone() }], |_| {});
-        deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground });
+        deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground, private: false });
         assert!(rt.state.b.tab(TabId(4)).is_some(), "the new tab is in the sidebar");
         assert_eq!(rt.state.b.current().active, Some(TabId(if foreground { 4 } else { TAB })), "foreground={foreground}");
         played_to_the_end(&replay, "open-tab");
@@ -1229,7 +1229,7 @@ fn a_link_opens_in_its_tabs_space() {
     rt.update(move |s, _| {
         let _ = s.b.switch_space(work);
     });
-    deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground: false });
+    deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground: false, private: false });
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.space), rt.state.b.tab(TabId(TAB)).map(|t| t.space), "in the linking tab's space");
     played_to_the_end(&replay, "link-space");
 }
@@ -1854,7 +1854,7 @@ fn a_split_from_the_keyboard() {
     assert_eq!(rt.state.b.current().active, Some(TabId(3)), "its partner stays on screen");
     let (main, rect, partner) = last_show(&replay).unwrap();
     assert_eq!((main, partner), (Some(3), None));
-    assert!(near(rect, card_of(&rt, "card")), "full size again: {rect:?}");
+    assert!(near(rect, card_of(&rt, lointain::view::PAGE)), "full size again: {rect:?}");
     played_to_the_end(&replay, "split");
 }
 
@@ -2074,4 +2074,930 @@ fn a_tab_dropped_on_a_split_replaces_the_page_under_it() {
     assert!(rt.state.b.current().split_of(TabId(4)).is_none());
     assert_eq!(rt.state.b.current().active, Some(TabId(5)));
     played_to_the_end(&replay, "replace-in-split");
+}
+
+// ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------
+
+const THIRD: &str = "127.0.0.1:47183/third.html";
+
+fn rect_of(rt: &Runtime<State>, key: &str) -> [f32; 4] {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("no element keyed {key:?}")).rect
+}
+
+/// A point inside an element, as fractions of its width and height.
+fn at(rt: &Runtime<State>, key: &str, fx: f32, fy: f32) -> (f32, f32) {
+    let r = rect_of(rt, key);
+    (r[0] + r[2] * fx, r[1] + r[3] * fy)
+}
+
+/// Presses on an element and moves far enough to lift it (a drag has begun when this returns).
+fn lift(rt: &mut Runtime<State>, key: &str) {
+    let (x, y) = at(rt, key, 0.5, 0.5);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    for i in 1..=4 {
+        rt.pointer_move(x + 3.0 * i as f32, y);
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.state.drag.is_some(), "moving 12 points from {key} lifts it");
+}
+
+/// Moves the lifted tab to a point (in a few steps, as a hand does) and lets go.
+fn drop_at(rt: &mut Runtime<State>, (x, y): (f32, f32)) {
+    let (sx, sy) = rt.pointer().unwrap();
+    for i in 1..=4 {
+        let t = i as f32 / 4.0;
+        rt.pointer_move(sx + (x - sx) * t, sy + (y - sy) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(x, y);
+    settle(rt);
+    assert!(rt.state.drag.is_none(), "letting go ends the drag");
+}
+
+/// Frames pass while the tab stays held (the pointer does not move).
+fn settle_held(rt: &mut Runtime<State>) {
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+/// The today list's tabs in the order the sidebar draws them, top to bottom.
+fn drawn_order(rt: &Runtime<State>) -> Vec<u64> {
+    let mut rows: Vec<(f32, u64)> = rt
+        .elements()
+        .into_iter()
+        .filter(|e| !e.exiting)
+        .filter_map(|e| Some((e.rect[1], e.key.as_deref()?.strip_prefix("tab-")?.parse().ok()?)))
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rows.into_iter().map(|r| r.1).collect()
+}
+
+fn three_tabs() -> impl FnOnce(&mut State) {
+    session(&[HOME, NEXT, THIRD])
+}
+
+/// Dragging the last row onto the top half of the first puts it first. Chromium hears only that
+/// the page on screen gets the keys back (the press gave them to the browser window).
+#[test]
+fn dragging_a_tab_reorders_it() {
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5), Command::FocusPage(5)]), World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "tab-3", 0.5, 0.2);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(5), TabId(3), TabId(4)]);
+    assert_eq!(drawn_order(&rt), vec![5, 3, 4]);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)), "a reorder keeps the active tab");
+    // And down again, onto the bottom half of the last row.
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "tab-4", 0.5, 0.8);
+    drop_at(&mut rt, target);
+    assert_eq!(drawn_order(&rt), vec![3, 4, 5]);
+    played_to_the_end(&replay, "drag-reorder");
+}
+
+/// A press that wobbles a few points is a click: it selects the tab and moves nothing.
+#[test]
+fn a_wobble_is_still_a_click() {
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    let (x, y) = at(&rt, "tab-3", 0.5, 0.5);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(x + 3.0, y + 2.0);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_none(), "under 6 points is no drag");
+    rt.pointer_up(x + 3.0, y + 2.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)]);
+    played_to_the_end(&replay, "drag-wobble");
+}
+
+/// With nothing pinned, a drag shows a place to pin; dropping there pins the tab.
+#[test]
+fn dragging_into_pins_pins_it() {
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), three_tabs());
+    settle(&mut rt);
+    assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("pin-zone")), "no pin zone until a drag");
+    lift(&mut rt, "tab-4");
+    assert!(texts_in(&rt, "pin-zone").iter().any(|t| t == "Drop here to pin"));
+    let target = at(&rt, "pin-zone", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(4)]);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(5)]);
+    assert!(rect_of(&rt, "pin-4")[2] > 0.0, "it shows as a tile");
+    played_to_the_end(&replay, "drag-pin");
+}
+
+/// A pinned tile dragged onto a row leaves the pins and lands at that row's place.
+#[test]
+fn dragging_a_pin_out_unpins_it() {
+    let pin_first = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(3)).unwrap();
+    };
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), pin_first);
+    settle(&mut rt);
+    lift(&mut rt, "pin-3");
+    let target = at(&rt, "tab-5", 0.5, 0.2);
+    drop_at(&mut rt, target);
+    assert!(rt.state.b.current().pinned.is_empty());
+    assert_eq!(drawn_order(&rt), vec![4, 3, 5]);
+    played_to_the_end(&replay, "drag-unpin");
+}
+
+/// Pinned tiles reorder by their halves: the leading half of a tile drops before it.
+#[test]
+fn dragging_pins_reorders_them() {
+    let pin_two = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(3)).unwrap();
+        s.b.pin(TabId(4)).unwrap();
+    };
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5), Command::FocusPage(5)]), World::default(), pin_two);
+    settle(&mut rt);
+    lift(&mut rt, "pin-4");
+    let target = at(&rt, "pin-3", 0.2, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(4), TabId(3)]);
+    // A tab from the list joins the pins between them.
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "pin-3", 0.2, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(4), TabId(5), TabId(3)]);
+    played_to_the_end(&replay, "drag-pins");
+}
+
+/// The page on screen dropped on Work's dot goes there: this space shows its neighbour (its page
+/// is made and takes the keys), the tab is Work's selected one, and you stay where you were.
+#[test]
+fn dropping_on_a_space_moves_the_tab() {
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    let home = rt.state.b.active_space;
+    lift(&mut rt, "tab-5");
+    // Over the Work chip (the dots become named chips while a tab is held), it says where the tab goes.
+    let (x, y) = at(&rt, "space-2", 0.5, 0.5);
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    settle_held(&mut rt);
+    assert!(texts_in(&rt, "space-2").iter().any(|t| t == "Move to Work"), "the Work chip says where the tab goes");
+    drop_at(&mut rt, (x, y));
+    let work = lointain_core::SpaceId(2);
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work);
+    assert_eq!(rt.state.b.space(work).unwrap().tabs, vec![TabId(5)]);
+    assert_eq!(rt.state.b.space(work).unwrap().active, Some(TabId(5)));
+    assert_eq!(rt.state.b.active_space, home, "a drop does not switch space");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    assert_eq!(drawn_order(&rt), vec![3, 4]);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work"));
+    played_to_the_end(&replay, "drag-space");
+}
+
+/// A tab dropped on its own space's dot, or on its own place, changes nothing.
+#[test]
+fn dropping_where_it_was_changes_nothing() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.clone();
+    lift(&mut rt, "tab-4");
+    let target = at(&rt, "space-1", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b, before);
+    lift(&mut rt, "tab-4");
+    let target = at(&rt, "tab-4", 0.5, 0.8);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b, before);
+    played_to_the_end(&replay, "drag-nowhere");
+}
+
+/// Escape while a tab is held puts it down where it was: nothing moves.
+#[test]
+fn escape_cancels_a_drag() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.clone();
+    lift(&mut rt, "tab-5");
+    let (x, y) = at(&rt, "tab-3", 0.5, 0.2);
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_some_and(|d| d.over.is_some()), "over a slot");
+    settle_held(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "the slot is marked on screen");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(rt.state.drag.is_none(), "Escape ends the drag");
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert_eq!(rt.state.b, before);
+    played_to_the_end(&replay, "drag-escape");
+}
+
+/// From the bar, "Move tab to Work" does what dropping the tab on Work's dot does.
+#[test]
+fn moving_a_tab_to_a_space_from_the_bar() {
+    let steps = with(started(5, THIRD), &[
+        Command::ClosePopover,
+        Command::FocusPage(5),
+        Command::CreateTab { tab: 4, url: format!("http://{NEXT}") },
+        Command::FocusPage(4),
+    ]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    run_from_bar(&mut rt, "move tab to work");
+    let work = lointain_core::SpaceId(2);
+    assert_eq!(rt.state.b.space(work).unwrap().tabs, vec![TabId(5)]);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    played_to_the_end(&replay, "bar-move");
+}
+
+/// Every point from the pins down through the list's rows says where a drop lands: no gap
+/// between the pins, New tab, the divider and the rows drops nowhere or jumps to the end.
+#[test]
+fn no_dead_zone_between_the_pins_and_the_rows() {
+    let pin_first = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(3)).unwrap();
+    };
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_first);
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    let top = rect_of(&rt, "pin-3");
+    let last = rect_of(&rt, "tab-5");
+    // Down the middle, and down the sidebar's left padding (between targets).
+    for x in [top[0] + top[2] / 2.0, 4.0] {
+        let mut y = top[1] + 2.0;
+        let mut seen = vec![];
+        while y < last[1] + last[3] - 2.0 {
+            rt.pointer_move(x, y);
+            rt.frame(1.0 / 60.0);
+            let over = rt.state.drag.and_then(|d| d.over);
+            assert!(over.is_some(), "a drop at x={x} y={y} would land nowhere");
+            seen.push(over.unwrap());
+            y += 1.0;
+        }
+        // Down the rows the slot only ever moves forward: it never falls back to the end and returns.
+        let gaps: Vec<usize> = seen.iter().filter_map(|s| match s { lointain::drag::Spot::Gap { pinned: false, gap } => Some(*gap), _ => None }).collect();
+        assert!(gaps.windows(2).all(|w| w[0] <= w[1]), "the slot jumps at x={x}: {gaps:?}");
+    }
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-no-dead-zone");
+}
+
+/// Only the tab a drop just landed animates in: a space switch forgets it, so the rows the
+/// switch brings in do not slide. (Rune's own removal fade of the old space's rows, about a
+/// quarter second, predates drag and drop and is not this.)
+#[test]
+fn switching_space_forgets_the_landed_tab() {
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4), Command::FocusPage(5)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.landed, Some(TabId(5)));
+    click_key(&mut rt, "space-2");
+    assert_eq!(rt.state.landed, None, "a space switch forgets the landed tab");
+    played_to_the_end(&replay, "switch-forgets-landed");
+}
+
+/// A pinned tab dropped on another space stays pinned there, at the end of its pins.
+#[test]
+fn a_pin_moved_to_a_space_stays_pinned() {
+    let pin_first = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(3)).unwrap();
+    };
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), pin_first);
+    settle(&mut rt);
+    lift(&mut rt, "pin-3");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    let work = rt.state.b.space(lointain_core::SpaceId(2)).unwrap().clone();
+    assert_eq!(work.pinned, vec![TabId(3)]);
+    assert!(work.tabs.is_empty());
+    played_to_the_end(&replay, "drag-pin-to-space");
+}
+
+/// Over the New tab row a drop goes to the top of today's tabs (that row's own slot), and the
+/// bar offers moving the tab only to the other spaces.
+#[test]
+fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), three_tabs());
+    settle(&mut rt);
+    let titles: Vec<String> = lointain::moves::commands(&rt.state).into_iter().map(|c| c.title).collect();
+    assert_eq!(titles, vec!["Move tab to Work".to_string()]);
+    lift(&mut rt, "tab-5");
+    let (x, y) = at(&rt, "new-tab", 0.5, 0.5);
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }));
+    // Just above and below the row, in the gaps, too: each reached straight from the last row,
+    // so no slot remembered from the row itself can stand in.
+    let below = at(&rt, "tab-4", 0.5, 0.9);
+    let half = rect_of(&rt, "new-tab")[3] / 2.0;
+    for dy in [-(half + 5.0), half + 5.0] {
+        rt.pointer_move(below.0, below.1);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_move(x, y + dy);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }), "at dy={dy}");
+    }
+    drop_at(&mut rt, (x, y));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(5), TabId(3), TabId(4)]);
+    played_to_the_end(&replay, "drag-new-tab-row");
+}
+
+/// Six tabs as tabs 3..=8, the last active, with the first `pins` of them pinned.
+fn six_tabs(pins: usize) -> impl FnOnce(&mut State) {
+    move |s: &mut State| {
+        let space = s.b.active_space;
+        for i in 0..6 {
+            s.b.new_tab(space, &format!("http://127.0.0.1:47183/p{i}.html")).unwrap();
+        }
+        for i in 0..pins {
+            s.b.pin(TabId(3 + i as u64)).unwrap();
+        }
+    }
+}
+
+/// With a full row of pins, holding a tab over them marks the slot without starting a new row:
+/// nothing below the pins moves under the pointer.
+#[test]
+fn a_full_row_of_pins_does_not_push_the_list_down() {
+    let (mut rt, replay) = app_with(started(8, "127.0.0.1:47183/p5.html"), World::default(), six_tabs(4));
+    settle(&mut rt);
+    let before = rect_of(&rt, "new-tab");
+    lift(&mut rt, "tab-8");
+    let (x, y) = at(&rt, "pin-3", 0.2, 0.5);
+    rt.pointer_move(x, y);
+    settle_held(&mut rt);
+    assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: true, gap: 0 }));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "the place is marked");
+    assert_eq!(rect_of(&rt, "new-tab"), before, "the list stays where it was");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-full-pins");
+}
+
+/// A hand held still over the pins keeps its slot while the tiles slide apart to make room.
+#[test]
+fn a_still_hand_keeps_its_pin_slot() {
+    let (mut rt, replay) = app_with(started(8, "127.0.0.1:47183/p5.html"), World::default(), six_tabs(3));
+    settle(&mut rt);
+    lift(&mut rt, "tab-8");
+    let below = at(&rt, "new-tab", 0.5, 0.5);
+    rt.pointer_move(below.0, below.1);
+    rt.frame(1.0 / 60.0);
+    let (x, y) = at(&rt, "pin-4", 0.4, 0.5);
+    let mut seen = vec![];
+    for i in 0..30 {
+        rt.pointer_move(x + 0.25 * i as f32, y);
+        rt.frame(1.0 / 60.0);
+        seen.push(rt.state.drag.and_then(|d| d.over));
+    }
+    assert!(seen.windows(2).all(|w| w[0] == w[1]), "the slot moved under a still hand: {seen:?}");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-still-hand");
+}
+
+/// Letting go over the toolbar or the address is "never mind", even after passing over a slot.
+#[test]
+fn letting_go_on_the_toolbar_changes_nothing() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.clone();
+    lift(&mut rt, "tab-5");
+    let over_top = at(&rt, "tab-3", 0.5, 0.2);
+    rt.pointer_move(over_top.0, over_top.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_some_and(|d| d.over.is_some()));
+    let address = at(&rt, "address", 0.5, 0.5);
+    drop_at(&mut rt, address);
+    assert_eq!(rt.state.b, before);
+    // Over the address, then on into the sidebar's padding beside it: the slot passed earlier is
+    // forgotten, so that is "never mind" too.
+    lift(&mut rt, "tab-5");
+    rt.pointer_move(over_top.0, over_top.1);
+    rt.frame(1.0 / 60.0);
+    let address = at(&rt, "address", 0.5, 0.5);
+    rt.pointer_move(address.0, address.1);
+    rt.frame(1.0 / 60.0);
+    let padding = (4.0, rect_of(&rt, "address")[1] + rect_of(&rt, "address")[3] + 4.0);
+    drop_at(&mut rt, padding);
+    assert_eq!(rt.state.b, before);
+    played_to_the_end(&replay, "drag-onto-toolbar");
+}
+
+/// A space switched by key while a tab is held, then a drop in that space's list: the tab lands
+/// there and its page gets the keys.
+#[test]
+fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
+    let steps = with(started(5, THIRD), &[Command::FocusUi, Command::FocusPage(5)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    shortcut(&mut rt, &replay, "space.next");
+    assert_eq!(rt.state.b.current().name, "Work");
+    let target = at(&rt, "tab-list", 0.5, 0.3);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(5)]);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+    played_to_the_end(&replay, "drag-switch-by-key");
+}
+
+/// The note after a move to another space undoes it: the tab goes back to its place and is the
+/// page on screen again.
+#[test]
+fn a_move_to_a_space_can_be_undone_from_its_note() {
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4), Command::FocusPage(5)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.current().tabs.clone();
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, lointain_core::SpaceId(2));
+    click_label(&mut rt, "Undo the move");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, before);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+    assert!(rt.state.undo.is_none());
+    played_to_the_end(&replay, "drag-undo");
+}
+
+/// Unpinning into an empty list marks the slot with a line, though there is no row to draw it on.
+#[test]
+fn an_empty_list_still_shows_where_a_tab_lands() {
+    let all_pinned = |s: &mut State| {
+        three_tabs()(s);
+        for t in [3, 4, 5] {
+            s.b.pin(TabId(t)).unwrap();
+        }
+    };
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), all_pinned);
+    settle(&mut rt);
+    lift(&mut rt, "pin-4");
+    let (x, y) = at(&rt, "tab-list", 0.5, 0.1);
+    rt.pointer_move(x, y);
+    settle_held(&mut rt);
+    assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "the slot is marked");
+    drop_at(&mut rt, (x, y));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(4)]);
+    played_to_the_end(&replay, "drag-empty-list");
+}
+
+/// The lifted card stays in the sidebar wherever the hand goes, even over the page.
+#[test]
+fn the_lifted_card_stays_in_the_sidebar() {
+    let pin_middle = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(4)).unwrap();
+    };
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_middle);
+    settle(&mut rt);
+    lift(&mut rt, "tab-3");
+    let side = rect_of(&rt, "sidebar");
+    for (x, y) in [(4.0, 300.0), (240.0, 300.0), (600.0, 400.0), (59.0, 834.0)] {
+        rt.pointer_move(x, y);
+        settle_held(&mut rt);
+        let card = rect_of(&rt, "lifted");
+        assert!(card[0] >= side[0] && card[0] + card[2] <= side[0] + side[2], "the card at {card:?} leaves the sidebar {side:?} with the hand at ({x}, {y})");
+    }
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    // A pin's tile follows the hand both ways, but stops at the sidebar's edges too.
+    lift(&mut rt, "pin-4");
+    for (x, y) in [(2.0, 400.0), (250.0, 400.0), (700.0, 300.0)] {
+        rt.pointer_move(x, y);
+        settle_held(&mut rt);
+        let card = rect_of(&rt, "lifted");
+        assert!(card[0] >= side[0] && card[0] + card[2] <= side[0] + side[2], "the pin's card at {card:?} leaves the sidebar with the hand at ({x}, {y})");
+    }
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-card-in-sidebar");
+}
+
+/// The only tab of a space moved to another: no page is left here, so the browser takes the keys.
+#[test]
+fn moving_the_last_tab_away_gives_the_browser_the_keys() {
+    let steps = with(started(3, HOME), &[Command::FocusUi]);
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
+    settle(&mut rt);
+    lift(&mut rt, "tab-3");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().active, None);
+    assert_eq!(rt.state.b.space(lointain_core::SpaceId(2)).unwrap().tabs, vec![TabId(3)]);
+    played_to_the_end(&replay, "drag-last-tab-away");
+}
+
+/// The lifted card is under the hand, held where the hand took it (the row's middle, as `lift`
+/// presses there), one frame after each move: no offset, no lag.
+#[test]
+fn the_lifted_card_keeps_up_with_the_hand() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-3");
+    for y in [600.0, 300.0, 700.0] {
+        rt.pointer_move(120.0, y);
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        let card = rect_of(&rt, "lifted");
+        let middle = card[1] + card[3] / 2.0;
+        assert!((middle - y).abs() < 1.0, "the card's middle is at {middle}, the hand at {y}");
+        assert!(card[0] <= 120.0 && 120.0 <= card[0] + card[2], "the hand at x=120 is off the card {card:?}");
+    }
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-card-keeps-up");
+}
+
+/// After a drop on a space the chips stay (the dots would put another space under the pointer),
+/// and pressing the chip follows the tab there. Undo from there puts it back, and the space
+/// it leaves, now empty, gives the browser the keys.
+#[test]
+fn follow_the_tab_then_undo_from_its_new_space() {
+    let steps = with(started(5, THIRD), &[
+        Command::CreateTab { tab: 4, url: format!("http://{NEXT}") },
+        Command::FocusPage(4),
+        Command::FocusPage(5),
+        Command::FocusUi,
+    ]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert!(texts_in(&rt, "space-2").iter().any(|t| t == "Work"), "the chips stay after the drop");
+    click_key(&mut rt, "space-2");
+    assert_eq!(rt.state.b.current().name, "Work");
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+    click_label(&mut rt, "Undo the move");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.space(lointain_core::SpaceId(1)).unwrap().tabs, vec![TabId(3), TabId(4), TabId(5)]);
+    assert_eq!(rt.state.b.current().active, None);
+    played_to_the_end(&replay, "drag-follow-undo");
+}
+
+/// Undo after the tab's old list got shorter puts it at the end there, and the note goes.
+#[test]
+fn undo_after_the_old_list_shrank_puts_it_at_the_end() {
+    let (mut rt, _replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let home = rt.state.b.active_space;
+    rt.state.drop_tab(TabId(5), lointain::drag::Spot::Space(lointain_core::SpaceId(2)));
+    rt.state.b.close_tab(TabId(4)).unwrap();
+    rt.state.undo_move();
+    assert_eq!(rt.state.b.space(home).unwrap().tabs, vec![TabId(3), TabId(5)]);
+    assert!(rt.state.notice.is_none());
+    assert!(rt.state.undo.is_none());
+}
+
+/// In a long list scrolled down, a drop lands where its line shows.
+#[test]
+fn a_drop_in_a_scrolled_list_lands_where_shown() {
+    let urls: Vec<String> = (0..40).map(|i| format!("127.0.0.1:47183/t{i}.html")).collect();
+    let refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
+    let (mut rt, replay) = app_with(with(started(42, &urls[39]), &[Command::FocusPage(42)]), World::default(), session(&refs));
+    settle(&mut rt);
+    let list = rect_of(&rt, "tab-list");
+    for _ in 0..10 {
+        rt.pointer_move(list[0] + 50.0, list[1] + 100.0);
+        rt.wheel(list[0] + 50.0, list[1] + 100.0, -120.0);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    let visible = |rt: &Runtime<State>, id: u64| {
+        let r = rect_of(rt, &format!("tab-{id}"));
+        r[1] > list[1] + 20.0 && r[1] + r[3] < list[1] + list[3] - 20.0
+    };
+    let (from, onto) = ((3..=42).rev().find(|&i| visible(&rt, i)).unwrap(), (3..=42).find(|&i| visible(&rt, i)).unwrap() + 2);
+    assert!(from > 20, "the list scrolled (lowest visible tab {from})");
+    lift(&mut rt, &format!("tab-{from}"));
+    let target = at(&rt, &format!("tab-{onto}"), 0.5, 0.2);
+    drop_at(&mut rt, target);
+    let tabs = &rt.state.b.current().tabs;
+    let i = tabs.iter().position(|t| *t == TabId(from)).unwrap();
+    assert_eq!(tabs[i + 1], TabId(onto), "dropped above tab {onto}: {tabs:?}");
+    played_to_the_end(&replay, "drag-scrolled");
+}
+
+// ---- private browsing -------------------------------------------------------------------------
+
+/// The private trace's pages (crates/app/tests/pages/cookie.html says in its title which cookie
+/// its profile held as it loaded).
+const COOKIE: &str = "127.0.0.1:47183/cookie.html";
+
+/// ⇧⌘N as the keymap reads it.
+fn private_key(rt: &mut Runtime<State>) {
+    rt.key(KeyEvent { key: Key::Command('n'), mods: Mods { cmd: true, shift: true, ..Default::default() } });
+    rt.frame(1.0 / 60.0);
+}
+
+/// Private browsing from end to end, against real Chromium's answers (private.jsonl): ⇧⌘N,
+/// a private page that stores a cookie, a second private page, ⌘W twice (the last private page
+/// closing ends the session), then a normal page of the same site, whose title says it saw no
+/// cookie. Nothing of the private pages is left: not in history, the saved session, the reopen
+/// list, the bar or the favicon folder.
+#[test]
+fn private_browsing_forgets_everything() {
+    let (mut rt, replay) = app(trace("private.jsonl"));
+    settle(&mut rt);
+    let personal = rt.state.b.active_space;
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private(), "⇧⌘N goes to a private space");
+    assert!(texts(&rt).iter().any(|t| t == "PRIVATE"), "the sidebar says it is private");
+    let set = format!("{COOKIE}?set=private");
+    open_from_bar(&mut rt, &set);
+    open_from_bar(&mut rt, HOME);
+    let private: Vec<TabId> = rt.state.b.current().ordered().collect();
+    assert_eq!(private.len(), 2, "both pages opened in the private space");
+    assert!(private.iter().all(|t| rt.state.b.is_private(*t)));
+    assert_eq!(rt.state.b.tab(private[0]).map(|t| t.title.as_str()), Some("cookie: none"), "the private jar starts empty");
+    assert!(rt.state.history.is_empty(), "private pages never reach history: {:?}", rt.state.history);
+    let saved = lointain_core::session::save(&rt.state.b, &rt.state.history);
+    assert!(saved.spaces.iter().all(|s| s.tabs.is_empty() && s.pinned.is_empty()), "the saved session holds no private tab: {saved:?}");
+
+    shortcut(&mut rt, &replay, "tab.close");
+    assert!(rt.state.b.in_private(), "one private page left: still private");
+    shortcut(&mut rt, &replay, "tab.close");
+    assert!(rt.state.b.private_space().is_none(), "the last private page closing ends private browsing");
+    assert_eq!(rt.state.b.active_space, personal, "and goes back where it was opened from");
+    assert!(rt.state.closed.is_empty(), "⇧⌘T cannot bring a private page back: {:?}", rt.state.closed);
+    assert!(texts(&rt).iter().any(|t| t.starts_with("Private browsing ended")), "it says so: {:?}", texts(&rt));
+
+    open_from_bar(&mut rt, COOKIE);
+    let normal = rt.state.b.current().active.unwrap();
+    assert!(!rt.state.b.is_private(normal));
+    assert_eq!(rt.state.b.tab(normal).map(|t| t.title.as_str()), Some("cookie: none"), "a normal page never sees the private cookie");
+    let urls: Vec<&str> = rt.state.history.iter().map(|h| h.url.as_str()).collect();
+    assert_eq!(urls, vec![format!("http://{COOKIE}").as_str()], "history holds only the normal page");
+    rt.state.bar.query = rune::TextEdit::new("home");
+    assert!(rt.state.results().iter().all(|i| !i.subtitle.contains("home.html") && !i.title.contains("Lointain test home")), "the bar does not offer the private page");
+    assert!(!rt.state.dir.join("favicons").exists() || std::fs::read_dir(rt.state.dir.join("favicons")).unwrap().next().is_none(), "no icon was kept");
+    played_to_the_end(&replay, "private");
+}
+
+/// A link a private page opens in a new tab (target=_blank) is private too, and "End private
+/// browsing" from the bar closes every private page at once.
+#[test]
+fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CloseTab(4)),
+        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusUi),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    private_key(&mut rt);
+    open_from_bar(&mut rt, HOME);
+    deliver(&mut rt, &replay, Event::OpenTab { from: 4, url: format!("http://{NEXT}"), foreground: false, private: true });
+    assert!(rt.state.b.is_private(TabId(5)), "the page's new tab joined the private space");
+    key(&mut rt, Key::Command('t'), true);
+    for c in "end private".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_none());
+    assert!(rt.state.b.tabs.is_empty(), "every private page closed");
+    played_to_the_end(&replay, "private-end-from-bar");
+}
+
+/// ⇧⌘↵ in the bar opens the choice as a private page from a normal space; a link from another
+/// app while you are in private browsing opens in the space you came from, not privately.
+#[test]
+fn open_privately_from_the_bar_and_outside_links_stay_normal() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: 5, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::Activate),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    let personal = rt.state.b.active_space;
+    key(&mut rt, Key::Command('t'), true);
+    for c in HOME.chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods { cmd: true, shift: true, ..Default::default() } });
+    settle(&mut rt);
+    assert!(rt.state.b.in_private() && rt.state.b.is_private(TabId(4)), "⇧⌘↵ opened it privately");
+    assert!(rt.state.history.is_empty(), "and kept it out of history");
+    deliver(&mut rt, &replay, Event::OpenUrl(format!("http://{NEXT}")));
+    assert_eq!(rt.state.b.active_space, personal, "an outside link goes to the normal space");
+    assert!(!rt.state.b.is_private(TabId(5)));
+    assert!(rt.state.b.private_space().is_some(), "the private session stays open meanwhile");
+    played_to_the_end(&replay, "open-privately");
+}
+
+/// What the bar offers around private browsing: no "Private" space beside the command; inside,
+/// no command that only steps back out; "End private browsing" only when the words ask to end
+/// (never the top hit for "priv"), and never with no session; outside, with a session open,
+/// "Back to private browsing" with its tab count. No ⇧⌘↵ hint inside.
+#[test]
+fn the_bar_around_private_browsing() {
+    use lointain_core::commands::{Action, Target};
+    let (mut rt, _replay) = app(vec![Step::Got(Event::Ready)]);
+    settle(&mut rt);
+    let titles = |rt: &mut Runtime<State>, q: &str| {
+        rt.state.bar.query = rune::TextEdit::new(q);
+        rt.state.results().into_iter().map(|i| (i.title, i.target)).collect::<Vec<_>>()
+    };
+    let none = titles(&mut rt, "end private");
+    assert!(none.iter().all(|(_, t)| *t != Target::Action(Action::EndPrivate)), "no session, nothing to end: {none:?}");
+    let s = &mut rt.state;
+    let (p, _) = s.b.open_private("Private");
+    s.b.new_tab(p, "https://a.example/").unwrap();
+    let inside = titles(&mut rt, "priv");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Space(p)), "no Private space row: {inside:?}");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Action(Action::NewPrivate)), "inside, no step-out command: {inside:?}");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Action(Action::EndPrivate)), "\"priv\" never offers to end: {inside:?}");
+    let end = titles(&mut rt, "end");
+    assert!(end.iter().any(|(_, t)| *t == Target::Action(Action::EndPrivate)), "\"end\" offers it: {end:?}");
+    rt.state.bar.open = true;
+    rt.state.bar.query = rune::TextEdit::new("x");
+    rt.frame(1.0 / 60.0);
+    assert!(!texts(&rt).iter().any(|t| t == "⇧⌘↵"), "inside, everything opens privately already: no ⇧⌘↵ hint");
+    rt.state.bar.open = false;
+    let personal = rt.state.b.spaces[0].id;
+    rt.state.b.switch_space(personal).unwrap();
+    let outside = titles(&mut rt, "private");
+    let back = outside.iter().find(|(_, t)| *t == Target::Action(Action::NewPrivate)).expect("the command is there");
+    assert_eq!(back.0, "Back to private browsing", "outside, it says it goes back to the open session");
+    assert!(outside.iter().all(|(_, t)| *t != Target::Space(p)));
+    // No tab moves across the private line, so the bar offers no such move, either way.
+    rt.state.b.new_tab(personal, "https://n.example/").unwrap();
+    let moves = titles(&mut rt, "move tab");
+    assert!(moves.iter().all(|(t, _)| t != "Move tab to Private"), "{moves:?}");
+    rt.state.b.switch_space(p).unwrap();
+    let moves = titles(&mut rt, "move tab");
+    assert!(moves.iter().all(|(t, _)| !t.starts_with("Move tab to")), "inside, no move out: {moves:?}");
+}
+
+/// Every way in and out of private browsing, and where the keys go each time: ⇧⌘N in (no page:
+/// the browser), the start screen's "Go anywhere, privately", ⇧⌘N out (to the page you left)
+/// and back in (to the private page), End in the sidebar (closes it, back to your page), Delete
+/// this space inside (ends it too), and ⇧⌘↵ on a command (runs it as Enter would).
+#[test]
+fn every_way_in_and_out_of_private_browsing() {
+    let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::FocusPage(3)),
+        // ⇧⌘N: an empty private space, the browser keeps the keys
+        Step::Sent(Command::FocusUi),
+        // "Go anywhere, privately", then a page
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 5, url: next.clone() }),
+        Step::Sent(Command::FocusPage(5)),
+        // ⇧⌘N out, ⇧⌘N back in
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(5)),
+        // End
+        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusPage(3)),
+        // ⇧⌘N, then Delete this space inside
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusPage(3)),
+        // ⇧⌘↵ on "Switch theme"
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(3)),
+    ];
+    let (mut rt, replay) = app(steps);
+    open_from_bar(&mut rt, HOME);
+    let personal = rt.state.b.active_space;
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private());
+    click_key(&mut rt, "private-go");
+    assert!(rt.state.bar.open, "the start screen's button opens the bar");
+    for c in NEXT.chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.is_private(TabId(5)));
+    private_key(&mut rt);
+    assert_eq!(rt.state.b.active_space, personal, "⇧⌘N inside steps back out");
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private(), "and back in, to the same session");
+    click_key(&mut rt, "private-end");
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_none(), "End ends it");
+    assert_eq!(rt.state.b.active_space, personal);
+    private_key(&mut rt);
+    shortcut(&mut rt, &replay, "space.delete");
+    assert!(rt.state.b.private_space().is_none(), "Delete this space inside ends private browsing");
+    assert!(rt.state.b.spaces.len() == 2, "and deletes no normal space");
+    let theme = rt.state.theme.name.clone();
+    key(&mut rt, Key::Command('t'), true);
+    for c in "switch theme".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods { cmd: true, shift: true, ..Default::default() } });
+    settle(&mut rt);
+    assert_ne!(rt.state.theme.name, theme, "⇧⌘↵ on a command runs it");
+    assert!(rt.state.b.private_space().is_none(), "and opens no private space");
+    played_to_the_end(&replay, "every-way-in-and-out");
+}
+
+/// With several private tabs, End asks first ("Close 2?") and a second click ends it; ⇧⌘N
+/// out of an empty private space ends it quietly, leaving no session behind; the ending counts
+/// every page the session opened, even when the last was closed by hand.
+#[test]
+fn end_asks_with_several_tabs_and_an_empty_session_does_not_linger() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        // ⇧⌘N in (empty), ⇧⌘N out: ended, back to the browser, no page
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusUi),
+        // ⇧⌘N again: a new session (space 4), two pages
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::CreatePrivateTab { tab: 6, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::FocusPage(6)),
+        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::CloseTab(6)),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusUi),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    private_key(&mut rt);
+    private_key(&mut rt);
+    assert!(rt.state.b.private_space().is_none(), "stepping out of an empty private space ends it");
+    assert!(!texts(&rt).iter().any(|t| t.starts_with("Private browsing ended")), "quietly");
+    private_key(&mut rt);
+    open_from_bar(&mut rt, HOME);
+    open_from_bar(&mut rt, NEXT);
+    click_key(&mut rt, "private-end");
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_some(), "one click with two tabs only asks");
+    assert!(texts_in(&rt, "private-end").iter().any(|t| t == "Close 2?"), "and says what it will do: {:?}", texts_in(&rt, "private-end"));
+    click_key(&mut rt, "private-end");
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_none(), "the second click ends it");
+    assert!(texts(&rt).iter().any(|t| t.contains("2 pages closed")), "{:?}", texts(&rt));
+    played_to_the_end(&replay, "end-asks");
+}
+
+/// ⌘N makes a new space and goes to it, as ⇧⌘N makes the private one; the bar shows ⌘N beside
+/// "New space".
+#[test]
+fn cmd_n_makes_a_new_space() {
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false)))]);
+    settle(&mut rt);
+    let before = rt.state.b.spaces.len();
+    key(&mut rt, Key::Command('n'), true);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.spaces.len(), before + 1, "⌘N made a space");
+    assert_eq!(rt.state.b.current().name, "Space 3");
+    assert!(!rt.state.b.in_private(), "a normal one");
+    rt.state.bar.query = rune::TextEdit::new("new space");
+    let hint = rt.state.results().into_iter().find(|i| i.title == "New space").map(|i| i.subtitle).unwrap_or_default();
+    assert!(hint.contains("⌘N"), "the bar shows the key: {hint:?}");
+    played_to_the_end(&replay, "cmd-n");
 }

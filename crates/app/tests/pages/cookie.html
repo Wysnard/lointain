@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>cookie</title>
+<!-- A fixed page for the private browsing trace (scripts/check-traces.sh serves this folder).
+     Its title says which cookie this page's profile held when it loaded ("cookie: none" for an
+     empty jar). `?set=NAME` then stores lointain=NAME, for the next page of the same profile.
+     Changing the title's wording changes private.jsonl: record it again. -->
+<h1>Cookie jar</h1>
+<p id="out"></p>
+<script>
+  const had = document.cookie.split('; ').find(c => c.startsWith('lointain=')) || 'none';
+  document.title = 'cookie: ' + had;
+  document.getElementById('out').textContent = document.title;
+  const set = new URLSearchParams(location.search).get('set');
+  if (set) document.cookie = 'lointain=' + set + '; path=/; max-age=3600';
+</script>

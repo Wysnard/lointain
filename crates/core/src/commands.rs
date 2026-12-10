@@ -7,6 +7,8 @@ use crate::url::{self, Typed};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     NewSpace,
+    NewPrivate,
+    EndPrivate,
     DeleteSpace,
     NextSpace,
     PrevSpace,
@@ -41,8 +43,10 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 32] = [
+    pub const ALL: [Action; 34] = [
         Action::NewSpace,
+        Action::NewPrivate,
+        Action::EndPrivate,
         Action::DeleteSpace,
         Action::NextSpace,
         Action::PrevSpace,
@@ -78,6 +82,8 @@ impl Action {
     pub fn id(self) -> &'static str {
         match self {
             Action::NewSpace => "space.new",
+            Action::NewPrivate => "private.open",
+            Action::EndPrivate => "private.end",
             Action::DeleteSpace => "space.delete",
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
@@ -117,6 +123,8 @@ impl Action {
     pub fn title(self) -> &'static str {
         match self {
             Action::NewSpace => "New space",
+            Action::NewPrivate => "Private browsing",
+            Action::EndPrivate => "End private browsing",
             Action::DeleteSpace => "Delete this space",
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
@@ -153,6 +161,8 @@ impl Action {
     pub fn keywords(self) -> &'static str {
         match self {
             Action::NewSpace => "create workspace profile",
+            Action::NewPrivate => "incognito private secret anonymous",
+            Action::EndPrivate => "incognito close private session forget",
             Action::DeleteSpace => "remove close workspace",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
@@ -329,7 +339,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     // Typed URL or search goes first when the input reads as a URL; as a fallback otherwise.
     let typed = url::interpret(q);
 
-    for t in b.tabs.values() {
+    for t in same_side(b) {
         let label = t.label();
         // Scattered letters across a long URL are not a match: same rule as commands.
         let best = [score(q, &label), score(q, &url::display(&t.url)).map(|(s, _)| (s - 50, vec![]))]
@@ -351,7 +361,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
     }
 
-    let open_urls: Vec<&str> = b.tabs.values().map(|t| t.url.as_str()).collect();
+    let open_urls: Vec<&str> = same_side(b).map(|t| t.url.as_str()).collect();
     for h in src.history {
         if open_urls.contains(&h.url.as_str()) {
             continue;
@@ -374,19 +384,21 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
     }
 
+    // Lowercased once per key, not once per command: this loop runs on every key typed.
+    let ql = q.trim().to_lowercase();
     for a in Action::ALL {
         // Destructive: only for the whole word, never a guess from a few letters.
-        if a == Action::DeleteSpace && !q.to_lowercase().split_whitespace().any(|w| w == "delete") {
+        if a == Action::DeleteSpace && !ql.split_whitespace().any(|w| w == "delete") {
             continue;
         }
         let words = format!("{} {}", a.title(), a.keywords());
-        if let Some((s, hits)) = command_score(q, a.title(), &words) {
+        if let Some((s, hits)) = command_score_lower(q, &ql, a.title(), &words) {
             out.push(Item { kind: Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: s, hits });
         }
     }
     for m in src.mods {
         let words = format!("{} {}", m.title, m.keywords);
-        if let Some((s, hits)) = command_score(q, &m.title, &words) {
+        if let Some((s, hits)) = command_score_lower(q, &ql, &m.title, &words) {
             let subtitle = if m.id.starts_with("theme:") {
                 "Theme"
             } else if m.id.starts_with("ext:") {
@@ -411,7 +423,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             // Typing the address of a page that is already open goes to that tab; opening it again
             // is the second row (or ⌘↵).
             let same = |t: &str| url::display(t).trim_end_matches('/') == url::display(&u).trim_end_matches('/');
-            let open_tab = b.tabs.values().filter(|t| same(&t.url)).max_by_key(|t| (t.space == b.active_space, t.last_active)).map(|t| t.id);
+            let open_tab = same_side(b).filter(|t| same(&t.url)).max_by_key(|t| (t.space == b.active_space, t.last_active)).map(|t| t.id);
             let open = Item { kind: Kind::Open, title: url::display(&u), subtitle: "Open in a new tab".into(), target: Target::Open(u), score: i64::MAX, hits: vec![] };
             match open_tab {
                 Some(id) => {
@@ -470,16 +482,17 @@ fn loose(t: &[char]) -> (Vec<char>, Vec<usize>) {
 
 /// A command matches on its title, or on a keyword that starts with the query. Scattered
 /// letters across keywords ("arc" in "toggle sidebar … recent") are noise, not a match.
-fn command_score(q: &str, title: &str, words: &str) -> Option<(i64, Vec<usize>)> {
+/// [`command_score`] with the query already trimmed and lowercased (`ql`), once per key.
+fn command_score_lower(q: &str, ql: &str, title: &str, words: &str) -> Option<(i64, Vec<usize>)> {
     // A whole keyword ("settings" for Open config folder) is as strong as a title prefix.
-    let ql = q.trim().to_lowercase();
     // The whole title typed ("history") beats a command that only lists it as a keyword.
-    if ql.len() >= 3 && title.to_lowercase() == ql {
+    let tl = if ql.len() >= 3 { title.to_lowercase() } else { String::new() };
+    if ql.len() >= 3 && tl == ql {
         return Some((WORD + 100, vec![]));
     }
     // A whole word of the title ("paper" in "Theme: Paper") beats a command that only has it
     // as a keyword.
-    if ql.len() >= 3 && title.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| w == ql) {
+    if ql.len() >= 3 && tl.split(|c: char| !c.is_alphanumeric()).any(|w| w == ql) {
         let hits = score(q, title).map(|(_, h)| h).unwrap_or_default();
         return Some((WORD + 75, hits));
     }
@@ -502,3 +515,13 @@ fn recency(last: u64, b: &Browser) -> i64 {
 
 #[cfg(test)]
 mod tests;
+
+/// The open tabs on the current space's side of the private line: from the private space only
+/// private tabs, from a normal space only normal ones. A private page never shows in a normal
+/// space's bar, and typing an address in private never jumps out to a signed-in normal tab.
+fn same_side(b: &Browser) -> impl Iterator<Item = &crate::model::Tab> {
+    // One lookup for the private space, then an id compare per tab: this runs on every key.
+    let private = b.private_space();
+    let inside = private.is_some_and(|p| p == b.active_space);
+    b.tabs.values().filter(move |t| (Some(t.space) == private) == inside)
+}

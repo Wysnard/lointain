@@ -35,6 +35,12 @@ Other scripts:
 
 `run.sh`, `live.sh` and `check-live-focus.sh` open the real app in front, which takes focus, so they refuse to start from an agent's shell unless `LOINTAIN_E2E=1` is set. Agents check UI headlessly instead: see `AGENTS.md`.
 
+## Drag tabs
+
+In the sidebar, drag a tab to move it: up or down the list, into the pinned tiles at the top (or the *Drop here to pin* place when nothing is pinned) to pin it, out of them to unpin it. While a tab is held, the other spaces show as named chips at the bottom: drop it on one to move the tab there (a pin stays pinned), and the note that follows has an *Undo*. A line or a slot shows where it will land. Esc, or letting go on the toolbar, the address or the page, puts it back. A click that moves less than 6 points is still a click.
+
+Not there yet: dragging a tab out to a window of its own, onto the page, or while the sidebar is hidden; dragging spaces. *Move tab to Work* in the command bar does the space move by keyboard.
+
 ## Keys
 
 | Key | Does |
@@ -49,6 +55,7 @@ Other scripts:
 | ⌥⌘↓ / ⌥⌘↑ | Next / previous tab |
 | ⌥⇧⌘↓ / ⌥⇧⌘↑ | Move the tab down / up (also *Move tab* in the bar) |
 | ⌥⌘→ / ⌥⌘← | Next / previous space (*Delete this space* in the bar removes one) |
+| ⌘N / ⇧⌘N | New space / private browsing (a private space, see below) |
 | ⌘S | Show or hide the sidebar (it slides; the page follows) |
 | ⌥⌘T | New tab in a split, beside the page on screen. *Split with…* in the bar pairs two open tabs; dragging a tab from the sidebar onto the page's left, right, top or bottom edge puts it there |
 | ⌥⌘\ | Split side by side or stacked (*Swap split sides* and *Separate split tabs* are in the bar). Closing either tab ends the split; splits are saved with the session |
@@ -56,6 +63,23 @@ Other scripts:
 | ⇧⌘C | Copy the page URL |
 
 Every key above can be changed or turned off in `keys.toml` (see below). The command bar shows each command's current key beside its name.
+
+## Private browsing
+
+Press **⇧⌘N** (or *Private browsing* in the bar). From any space, **⇧⌘↵** on a bar result opens it privately. The window goes dark, the sidebar says **PRIVATE**, and every page you open there, and every tab those pages open, is private:
+
+- **Its own cookies.** Private pages share one cookie jar, kept in memory only. Your normal tabs never see it, and it never sees theirs: sign in to a second account, or to nothing at all.
+- **No history.** Private pages never enter history, the command bar's suggestions or the start screen.
+- **Nothing saved.** The private space and its tabs are never written to the saved session, and their icons are never kept on disk.
+- **Gone when you end it.** Close the last private tab, click **End** in the sidebar (with several tabs it asks *Close 3?*: click again), or run *End private browsing* from the bar: every private page closes, ⇧⌘T cannot bring one back, and the cookie jar is thrown away. The next ⇧⌘N starts an empty one. Quitting ends it too.
+
+⇧⌘N from inside the private space takes you back to the space you came from; press it again to return to the same private session, until you end it. ⇧⌘N out of a private space with no tabs simply ends it. Outside it, a filled mask among the space dots (and a *Private · N tabs* pill with the sidebar hidden) shows a session is still open.
+
+Mods run on the tabs of the space you are in: a mod you run inside private browsing sees the private tabs' titles and addresses. `[private] look = "theme"` in config.toml keeps your theme's colours instead of the dark frame.
+
+Inside private browsing the bar only offers private tabs, and outside it only normal ones, so a private page never shows up in your normal search and typing an address never jumps out of private.
+
+What it does not hide: downloads you save stay in your downloads folder (Lointain forgets where they came from), and your network, employer or the sites themselves still see you as usual. Extensions are not checked in private tabs yet: Chromium normally keeps extensions out of private profiles, so yours may not run there.
 
 ## Make it yours
 
@@ -85,6 +109,7 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `[sidebar] extensions` | `true` | Show extension buttons at the end of the address |
 | `[sidebar] popup` | `"right"` | Where an extension's popup opens: the page's top `"right"` corner, or `"left"` |
 | `[pages] scheme` | `"light"` | Light or dark mode for pages and extension popups: `"light"`, `"system"` (the Mac's, so sites use their own dark mode on a dark Mac), `"dark"`, or `"theme"` (follow the Lointain theme) |
+| `[private] look` | `"night"` | How the private space looks: `"night"` (its own dark frame, whatever the theme) or `"theme"` (the theme's colours, with the private marks) |
 | `[downloads] folder` | `"~/Downloads"` | Where downloads go, straight away with no dialog. Relative paths are under the config folder |
 | `[downloads] sidebar` | `true` | Show downloads as cards in the sidebar |
 

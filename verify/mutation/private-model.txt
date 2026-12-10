@@ -1,0 +1,45 @@
+$ cargo test -q -p lointain-core model::tests::invariants_hold_and_refusals_are_noops
+mutate private-model
+files crates/core/src/model.rs (lines 262 to 353)
+planted 25 of 47 possible edits (sampled, seed 1, at most 25).
+killed    24. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     24 of 25 caught of the defects that ran, 96%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/model.rs:320  number: 0 becomes 1
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/model.rs:262  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:262  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:267  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:272  arithmetic: - becomes +. exit 101
+  killed    crates/core/src/model.rs:279  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:285  boolean: false becomes true. exit 101
+  killed    crates/core/src/model.rs:291  boolean: true becomes false. exit 101
+  killed    crates/core/src/model.rs:297  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:297  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:300  compare: < becomes <=. exit 101
+  killed    crates/core/src/model.rs:300  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:305  logic: || becomes &&. exit 101
+  killed    crates/core/src/model.rs:306  number: 0 becomes 1. exit 101
+  killed    crates/core/src/model.rs:311  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:311  compare: < becomes <=. exit 101
+  survived  crates/core/src/model.rs:320  number: 0 becomes 1
+  killed    crates/core/src/model.rs:326  arithmetic: - becomes +. exit 101
+  killed    crates/core/src/model.rs:326  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:326  compare: < becomes <=. exit 101
+  killed    crates/core/src/model.rs:326  compare: > becomes >=. exit 101
+  killed    crates/core/src/model.rs:332  number: 1 becomes 0. exit 101
+  killed    crates/core/src/model.rs:335  compare: == becomes !=. exit 101
+  killed    crates/core/src/model.rs:342  arithmetic: - becomes +. exit 101
+  killed    crates/core/src/model.rs:342  number: 1 becomes 0. exit 101
+  killed    crates/core/src/model.rs:348  compare: == becomes !=. exit 101

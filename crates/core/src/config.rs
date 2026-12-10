@@ -25,6 +25,21 @@ pub struct Config {
     pub mods: Mods,
     pub downloads: Downloads,
     pub pages: Pages,
+    pub private: Private,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct Private {
+    /// How the private space looks: "night" (its own dark frame, whatever the theme) or "theme"
+    /// (the theme's own colours, with the private marks only).
+    pub look: String,
+}
+
+impl Default for Private {
+    fn default() -> Self {
+        Private { look: "night".into() }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -96,6 +111,7 @@ impl Default for Config {
             mods: Mods { enabled: true },
             downloads: Downloads::default(),
             pages: Pages::default(),
+            private: Private::default(),
         }
     }
 }

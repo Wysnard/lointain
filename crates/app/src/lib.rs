@@ -2,14 +2,17 @@
 
 pub mod bar;
 pub mod downloads;
+pub mod drag;
 pub mod extensions;
 pub mod files;
 pub mod find;
 pub mod icons;
 pub mod look;
 pub mod mods;
+pub mod moves;
 pub mod overlay;
 pub mod poke;
+pub mod private;
 pub mod split;
 pub mod state;
 pub mod themes;
@@ -46,6 +49,36 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.open = true;
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("wik");
+    }),
+    // A tab held over a drop slot, with the pointer where the lifted card shows.
+    ("drag-reorder", |s| {
+        let t = s.b.current().tabs[2];
+        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
+    }),
+    ("drag-pin", |s| {
+        let t = s.b.current().tabs[0];
+        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }) });
+    }),
+    ("drag-pin-empty", |s| {
+        let w = s.b.spaces[1].id;
+        s.b.switch_space(w).unwrap();
+        let t = s.b.current().tabs[1];
+        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 0 }) });
+    }),
+    ("drag-space", |s| {
+        let t = s.b.current().tabs[1];
+        let w = s.b.spaces[1].id;
+        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Space(w)) });
+    }),
+    ("drag-pin-paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        let t = s.b.current().tabs[0];
+        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }) });
+    }),
+    ("drag-reorder-paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        let t = s.b.current().tabs[0];
+        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 3 }) });
     }),
     ("bar-empty", |s| {
         s.bar.open = true;
@@ -156,12 +189,57 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.45;
     }),
+    ("private", demo_private),
+    ("private-start", |s| {
+        s.b.open_private("Private");
+    }),
+    ("private-paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        demo_private(s);
+    }),
+    ("private-theme", |s| {
+        s.config.private.look = "theme".into();
+        demo_private(s);
+    }),
+    ("private-theme-paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        s.config.private.look = "theme".into();
+        s.b.open_private("Private");
+    }),
+    ("private-bar", |s| {
+        demo_private(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("priv");
+    }),
+    ("private-no-sidebar", |s| {
+        demo_private(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }),
+    ("private-ended", |s| {
+        demo_private(s);
+        s.end_private(); // sweep: allow, a headless scene's starting state, not app behaviour
+    }),
     ("no-sidebar", |s| {
         demo_extensions(s);
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     }),
 ];
+
+/// A private session with three pages, the second one active.
+fn demo_private(s: &mut State) {
+    let (p, _) = s.b.open_private("Private");
+    for (u, t) in [("https://mail.proton.me/", "Inbox — Proton Mail"), ("https://www.bankofexample.com/login", "Sign in — Bank of Example"), ("https://en.wikipedia.org/wiki/Surprise_party", "Surprise party - Wikipedia")] {
+        let id = s.b.new_tab(p, u).unwrap();
+        let tab = s.b.tab_mut(id).unwrap();
+        tab.title = t.into();
+        tab.loading = false;
+    }
+    let second = s.b.current().tabs[1];
+    s.b.select_tab(second).unwrap();
+}
 
 /// The test extension (with its real icon) and one with no icon, for headless scenes.
 fn demo_extensions(s: &mut State) {

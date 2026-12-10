@@ -1,0 +1,333 @@
+//! Dragging tabs in the sidebar: where a drop would land, and landing it.
+//!
+//! A tab row or a pin tile carries its `TabId` as Rune's in-app drag payload. The rows, the
+//! tiles, the empty room under them and the space dots are drop targets. Each target turns the
+//! pointer into a [`Spot`] while it hovers (the view draws it) and lands the tab there on
+//! release, all through one model step, `Browser::place_tab`.
+
+use lointain_core::{SpaceId, TabId};
+use rune::{DragPayload, El, PayloadHover, PointerEvent, Tx};
+
+use crate::state::State;
+
+/// A press must travel this far (points) before it becomes a drag: less is a click, so a hand
+/// that wobbles while clicking still selects the tab.
+pub const THRESHOLD: f32 = 6.0;
+
+/// Where a drop would land.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// In the current space, before the tab at `gap` of the pinned or today list as drawn
+    /// (the dragged tab still in it); `gap == len` is the end.
+    Gap { pinned: bool, gap: usize },
+    /// Another space, by its dot.
+    Space(SpaceId),
+}
+
+/// The drag in progress.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drag {
+    pub tab: TabId,
+    pub over: Option<Spot>,
+    /// The last slot the pointer was over: the sidebar's edges keep it (they lie between
+    /// targets, and a drop there lands where the line still shows).
+    pub last: Option<Spot>,
+    /// Where the pointer last was over the sidebar (window points): the lifted card follows it.
+    pub at: Option<[f32; 2]>,
+    /// Where in the row or tile the hand took hold, so the card stays under the hand at that
+    /// same point.
+    pub grab: [f32; 2],
+}
+
+impl Drag {
+    /// A drag of `tab` held over `spot` (headless scenes).
+    pub fn at(tab: TabId, spot: Spot) -> Drag {
+        Drag { tab, over: Some(spot), last: Some(spot), at: None, grab: [110.0, 17.0] }
+    }
+}
+
+/// The tab a payload carries, if it is one of ours.
+pub fn tab_of(p: &DragPayload) -> Option<TabId> {
+    p.downcast_ref::<TabId>().copied()
+}
+
+/// A tab row or tile as a drag source: past the threshold it lifts its tab.
+///
+/// Rune's own drag preview is switched off: the sidebar draws the lifted card itself (see
+/// `view::lifted`), where it can keep it inside the sidebar. Rune's preview follows the pointer
+/// anywhere, and over the page the page's own window would cover it.
+pub fn source(e: El, id: TabId) -> El {
+    e.drag_threshold(THRESHOLD)
+        // Built only when a drag starts, not on every redraw of every row.
+        .on_drag_payload(move |_: &State| Some(DragPayload::new(id)))
+        .drag_preview_opacity(0.0)
+        .on_payload_drag_start(move |s: &mut State, _p: &DragPayload, tx: &mut Tx| {
+            let info = tx.active_app_drag();
+            let at = info.as_ref().and_then(|d| d.pointer());
+            let grab = info.map(|d| d.grab_offset()).unwrap_or([0.0, 0.0]);
+            s.drag = Some(Drag { tab: id, over: None, last: None, at, grab });
+            s.undo = None;
+            s.chips = false;
+            s.hovered = None;
+            s.landed = None;
+            tx.animated();
+        })
+        .on_payload_drag_end(move |s: &mut State, _o, tx: &mut Tx| {
+            s.drag = None;
+            tx.animated();
+        })
+}
+
+/// A drop target. `takes` says whether it can take this tab at all (a space's own dot cannot,
+/// so the drag passes through it); `spot` turns the pointer (local to the target) into where
+/// the tab lands.
+///
+/// Nothing is attached while no tab is held: the targets matter only during a drag, and a redraw
+/// of a long sidebar then costs what it did before drag and drop. (A drag's first move rebuilds
+/// the view with them in place.)
+pub fn target(
+    s: &State,
+    e: El,
+    takes: impl Fn(&State, TabId) -> bool + 'static,
+    spot: impl Fn(&State, TabId, PointerEvent) -> Option<Spot> + Clone + 'static,
+) -> El {
+    if s.drag.is_none() {
+        return e;
+    }
+    let hover = spot.clone();
+    e.accepts_payload(move |s: &State, p: &DragPayload| tab_of(p).is_some_and(|t| takes(s, t)))
+    .on_payload_hover(move |s: &mut State, h: &PayloadHover, tx: &mut Tx| {
+        let Some(t) = tab_of(h.payload()) else { return };
+        let next = match h.point() {
+            Some(p) if h.over() => hover(s, t, p),
+            _ => None,
+        };
+        if let Some(d) = &mut s.drag {
+            // Only a slot in a list is kept: leaving a space's dot must not drop it there. A
+            // place that takes no drop (the toolbar, the address, the dots' row) forgets it, so
+            // letting go there is "never mind".
+            let last = match next {
+                Some(n @ Spot::Gap { .. }) => Some(n),
+                Some(Spot::Space(_)) => d.last,
+                None if h.over() => None,
+                None => d.last,
+            };
+            let at = h.point().map(|p| [p.window_x, p.window_y]).or(d.at);
+            if d.over != next || d.last != last || d.at != at {
+                d.over = next;
+                d.last = last;
+                d.at = at;
+                tx.animated();
+            }
+        }
+    })
+    .on_payload_drop(move |s: &mut State, p: &DragPayload, at: PointerEvent, tx: &mut Tx| {
+        if let Some(t) = tab_of(p)
+            && let Some(at) = spot(s, t, at)
+        {
+            s.drop_tab(t, at);
+        }
+        tx.animated();
+    })
+}
+
+/// The sidebar as a whole: between and around the other targets a drop lands at the last slot
+/// shown, so its edges and the room between targets are never dead.
+pub fn fallback(s: &State, e: El) -> El {
+    target(s, e, |_, _| true, |s, _, _| s.drag.and_then(|d| d.last))
+}
+
+/// A place in the sidebar that takes no drop: over it nothing is marked, and letting go there
+/// puts the tab back where it was.
+pub fn nowhere(s: &State, e: El) -> El {
+    target(s, e, |_, _| true, |_, _, _| None)
+}
+
+/// How many pin cells fit in one row of the pins grid `width` wide (cells are at least
+/// `PIN_CELL` wide and share the row).
+pub const PIN_CELL: f32 = 54.0;
+pub fn pins_per_row(width: f32) -> usize {
+    ((width / PIN_CELL).floor() as usize).max(1)
+}
+
+/// The gap in the pinned list a point picks, from the grid as it is at rest (`n` tiles, `per`
+/// to a row, rows `row_h` tall, `width` wide), not from the tiles as they slide to make room:
+/// a hand that holds still keeps its slot. The near half of a tile drops before it.
+pub fn pin_gap(n: usize, per: usize, width: f32, row_h: f32, x: f32, y: f32) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    let rows = n.div_ceil(per);
+    let row = ((y / row_h).floor().max(0.0) as usize).min(rows - 1);
+    let k = (n - row * per).min(per);
+    let w = width / k as f32;
+    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);
+    row * per + gap_at(col, x - col as f32 * w, w)
+}
+
+/// The gap a pointer picks over item `i` of a list laid out along one axis: the near half of
+/// the item drops before it, the far half after it.
+pub fn gap_at(i: usize, along: f32, size: f32) -> usize {
+    if along < size / 2.0 { i } else { i + 1 }
+}
+
+/// The index `Browser::place_tab` wants for a gap drawn with the dragged tab still in the list.
+/// `None` when the drop would leave the tab where it is.
+pub fn index_for(list: &[TabId], tab: TabId, gap: usize) -> Option<usize> {
+    match list.iter().position(|t| *t == tab) {
+        Some(j) if gap == j || gap == j + 1 => None,
+        Some(j) if j < gap => Some(gap - 1),
+        _ => Some(gap),
+    }
+}
+
+/// A move to another space that its note can undo: where the tab was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Undo {
+    pub tab: TabId,
+    pub space: SpaceId,
+    pub pinned: bool,
+    pub index: usize,
+    /// It was the page on screen.
+    pub active: bool,
+    /// The note that offers it: the offer goes when the note does.
+    pub note: String,
+}
+
+impl State {
+    /// Lands a dragged tab. A drop on the space's own place is nothing; one on another space
+    /// keeps the tab's pin, going to the end of the pins or the top of today's tabs there.
+    pub fn drop_tab(&mut self, tab: TabId, at: Spot) {
+        let Some(from) = self.b.tab(tab).map(|t| t.space) else { return };
+        let was_pinned = self.b.space(from).is_some_and(|s| s.pinned.contains(&tab));
+        let back = self.b.space(from).and_then(|s| {
+            let list = if was_pinned { &s.pinned } else { &s.tabs };
+            list.iter().position(|t| *t == tab).map(|i| (from, was_pinned, i, s.active == Some(tab)))
+        });
+        let (space, pinned, index) = match at {
+            Spot::Gap { pinned, gap } => {
+                let cur = self.b.current();
+                let list = if pinned { &cur.pinned } else { &cur.tabs };
+                let Some(i) = index_for(list, tab, gap) else { return };
+                (cur.id, pinned, i)
+            }
+            Spot::Space(id) => {
+                let Some(sp) = self.b.space(id).filter(|_| id != from) else { return };
+                (id, was_pinned, if was_pinned { sp.pinned.len() } else { 0 })
+            }
+        };
+        let was_active = self.b.current().active;
+        if self.b.place_tab(tab, space, pinned, index).is_err() {
+            return;
+        }
+        self.dirty = true;
+        self.landed = Some(tab);
+        if let Spot::Space(id) = at {
+            let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
+            let note = format!("Moved to {name}");
+            self.notify(note.clone());
+            // The note offers the way back while it shows (a slip of one dot is easy).
+            self.undo = back.map(|(space, pinned, index, active)| Undo { tab, space, pinned, index, active, note });
+        }
+        // The press that began the drag gave the keys to the browser window: a drop hands them
+        // back to the page on screen, as a click on a row does. When that page left (moved to
+        // another space) the one taking its place gets made first; with no page left, the
+        // browser keeps the keys.
+        self.keys_to_page(was_active.is_some());
+        if let Spot::Space(_) = at {
+            // The chips stay a moment: the dots would put another space under the pointer.
+            self.chips = true;
+        }
+    }
+
+    /// Gives the keys to the page on screen, making it first when needed; with no page here,
+    /// the browser takes them when a page had them (`had_page`).
+    fn keys_to_page(&mut self, had_page: bool) {
+        match self.b.current().active {
+            Some(a) => {
+                self.ensure_engine_tab(a);
+                self.engine.send(lointain_engine::Command::FocusPage(a.0));
+            }
+            None if had_page => self.engine.send(lointain_engine::Command::FocusUi),
+            None => {}
+        }
+    }
+
+    /// Puts back the tab the last drop moved to another space, where it was, and selects it
+    /// again when it was the page on screen.
+    pub fn undo_move(&mut self) {
+        let Some(u) = self.undo.take() else { return };
+        self.notice = None;
+        let had_page = self.b.current().active.is_some();
+        // Its old list may have changed since (a tab closed there): the end is as near as it gets.
+        let room = self.b.space(u.space).map(|s| if u.pinned { s.pinned.len() } else { s.tabs.len() }).unwrap_or(0);
+        if self.b.place_tab(u.tab, u.space, u.pinned, u.index.min(room)).is_err() {
+            return;
+        }
+        self.dirty = true;
+        self.landed = Some(u.tab);
+        if u.active && u.space == self.b.active_space {
+            self.select(u.tab);
+        } else {
+            // Undone from the space it had gone to: the page that takes its place there gets
+            // made and the keys, as after a drop.
+            self.keys_to_page(had_page);
+        }
+    }
+
+    /// The tab being dragged, if any.
+    pub fn dragging(&self) -> Option<TabId> {
+        self.drag.map(|d| d.tab)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A drop on the tab's own space (by its dot) changes nothing and costs no save.
+    #[test]
+    fn dropping_on_its_own_space_is_nothing() {
+        let mut s = State::demo();
+        let t = s.b.current().tabs[0];
+        let before = s.b.clone();
+        s.dirty = false;
+        s.drop_tab(t, Spot::Space(s.b.active_space));
+        assert_eq!(s.b, before);
+        assert!(!s.dirty);
+        assert!(s.notice.is_none());
+    }
+
+    /// The pins grid at rest: 3 to a row, rows 48 tall, 240 wide.
+    #[test]
+    fn pin_gaps_come_from_the_grid_at_rest() {
+        assert_eq!(pins_per_row(238.0), 4);
+        // One row of 3: thirds of 80, halves pick the side.
+        assert_eq!(pin_gap(3, 3, 240.0, 48.0, 10.0, 10.0), 0);
+        assert_eq!(pin_gap(3, 3, 240.0, 48.0, 50.0, 10.0), 1);
+        assert_eq!(pin_gap(3, 3, 240.0, 48.0, 239.0, 10.0), 3);
+        // Two rows (4 tiles, 3 to a row): the second row holds one tile, full width.
+        assert_eq!(pin_gap(4, 3, 240.0, 48.0, 10.0, 60.0), 3);
+        assert_eq!(pin_gap(4, 3, 240.0, 48.0, 200.0, 60.0), 4);
+        // Below the last row and left of the first tile clamp to the grid.
+        assert_eq!(pin_gap(4, 3, 240.0, 48.0, -5.0, 200.0), 3);
+        assert_eq!(pin_gap(0, 3, 240.0, 48.0, 100.0, 10.0), 0);
+        // Right of the last tile clamps to the end of the list, never past it.
+        assert_eq!(pin_gap(3, 3, 240.0, 48.0, 300.0, 10.0), 3);
+    }
+
+    #[test]
+    fn gaps_and_indexes() {
+        assert_eq!(gap_at(2, 3.0, 34.0), 2);
+        assert_eq!(gap_at(2, 20.0, 34.0), 3);
+        let l = [TabId(1), TabId(2), TabId(3)];
+        // Its own place, either side: nothing to do.
+        assert_eq!(index_for(&l, TabId(2), 1), None);
+        assert_eq!(index_for(&l, TabId(2), 2), None);
+        // Up: the index is the gap. Down: one less, as the tab leaves from above.
+        assert_eq!(index_for(&l, TabId(3), 0), Some(0));
+        assert_eq!(index_for(&l, TabId(1), 3), Some(2));
+        // From another list, the gap as it is.
+        assert_eq!(index_for(&l, TabId(9), 3), Some(3));
+    }
+}

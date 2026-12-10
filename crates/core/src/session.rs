@@ -102,14 +102,17 @@ pub struct SavedVisit {
     pub last: u64,
 }
 
+/// The session to write to disk. The private session is never in it: not its space, not its
+/// tabs. While it is the current space, the save says the space it was opened from.
 pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
     let tab = |id| {
         let t = b.tab(id).expect("listed tab exists");
         SavedTab { url: t.url.clone(), title: t.title.clone() }
     };
+    let normal: Vec<_> = b.spaces.iter().filter(|s| !s.private).collect();
+    let current = if b.in_private() { b.private_return.unwrap_or(normal[0].id) } else { b.active_space };
     Saved {
-        spaces: b
-            .spaces
+        spaces: normal
             .iter()
             .map(|s| SavedSpace {
                 name: s.name.clone(),
@@ -127,7 +130,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
                     .collect(),
             })
             .collect(),
-        active_space: b.spaces.iter().position(|s| s.id == b.active_space).unwrap_or(0),
+        active_space: normal.iter().position(|s| s.id == current).unwrap_or(0),
         history: history.iter().map(|h| SavedVisit { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect(),
     }
 }
@@ -196,6 +199,29 @@ mod tests {
         assert_eq!(save(&r, &rh), saved);
         assert_eq!(r.current().name, "Personal");
         assert_eq!(r.active_tab().unwrap().url, "https://c.example");
+    }
+
+    /// Drops made by dragging (reorder, pin at a slot, move to another space) come back after a
+    /// restart in the same places.
+    #[test]
+    fn dragged_places_survive_a_save() {
+        let mut b = Browser::new("Personal");
+        let home = b.active_space;
+        let t: Vec<_> = ["a", "b", "c", "d"].iter().map(|n| b.new_tab(home, &format!("https://{n}.example")).unwrap()).collect();
+        let work = b.new_space("Work");
+        b.switch_space(home).unwrap();
+        b.place_tab(t[3], home, false, 0).unwrap();
+        b.place_tab(t[1], home, true, 0).unwrap();
+        b.place_tab(t[0], home, true, 0).unwrap();
+        b.place_tab(t[2], work, false, 0).unwrap();
+        let urls = |b: &Browser, ids: &[crate::TabId]| ids.iter().map(|i| b.tab(*i).unwrap().url.clone()).collect::<Vec<_>>();
+        let (r, _) = restore(&save(&b, &[])).unwrap();
+        let (rh, rw) = (r.spaces[0].clone(), r.spaces[1].clone());
+        assert_eq!(urls(&r, &rh.pinned), ["https://a.example", "https://b.example"]);
+        assert_eq!(urls(&r, &rh.tabs), ["https://d.example"]);
+        assert_eq!(urls(&r, &rw.tabs), ["https://c.example"]);
+        assert_eq!(r.current().name, "Personal");
+        assert!(r.check().is_empty());
     }
 
     #[test]

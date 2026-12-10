@@ -32,6 +32,12 @@ use crate::{Event, TabKey};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     CreateTab { tab: TabKey, url: String },
+    /// A tab in the private session: its own in-memory cookie jar and cache, shared only with
+    /// the other private tabs of the same session, never with normal tabs or a later session.
+    CreatePrivateTab { tab: TabKey, url: String },
+    /// Ends the private session: its pages are closed already; its cookie jar is let go, so
+    /// the next private tab starts a fresh one.
+    EndPrivate,
     Navigate { tab: TabKey, url: String },
     CloseTab(TabKey),
     Back(TabKey),
@@ -122,6 +128,8 @@ impl Engine for Cef {
     fn send(&mut self, command: Command) {
         match command {
             Command::CreateTab { tab, url } => crate::create_tab(tab, &url),
+            Command::CreatePrivateTab { tab, url } => crate::create_private_tab(tab, &url),
+            Command::EndPrivate => crate::end_private(),
             Command::Navigate { tab, url } => crate::navigate(tab, &url),
             Command::CloseTab(tab) => crate::close_tab(tab),
             Command::Back(tab) => crate::back(tab),
@@ -577,7 +585,7 @@ impl Command {
     /// Chromium answers this command with no event (focus, zoom, the colour scheme, a favicon,
     /// whose pixels a trace leaves out, ...): a trace check can send it but not check it.
     pub fn has_no_answer(&self) -> bool {
-        !matches!(self, Command::CreateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_))
+        !matches!(self, Command::CreateTab { .. } | Command::CreatePrivateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_))
     }
 }
 
@@ -658,7 +666,7 @@ pub fn check(steps: &[Step], engine: &mut dyn Engine, mut turn: impl FnMut(), ti
 /// The tab whose page this command starts loading, if it starts a load.
 fn starts_load(c: &Command) -> Option<TabKey> {
     match c {
-        Command::CreateTab { tab, .. } | Command::Navigate { tab, .. } | Command::Back(tab) | Command::Forward(tab) | Command::Reload(tab) => Some(*tab),
+        Command::CreateTab { tab, .. } | Command::CreatePrivateTab { tab, .. } | Command::Navigate { tab, .. } | Command::Back(tab) | Command::Forward(tab) | Command::Reload(tab) => Some(*tab),
         _ => None,
     }
 }

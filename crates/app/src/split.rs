@@ -175,7 +175,7 @@ impl State {
     }
 
     /// A tab dropped on the card's `side`.
-    pub fn drop_tab(&mut self, id: TabId, side: Side) {
+    pub fn drop_beside(&mut self, id: TabId, side: Side) {
         self.drop_preview = None;
         if let Some(sp) = self.b.active_split() {
             // On a split, it takes the place of the page it lands on.
@@ -290,7 +290,8 @@ fn accepts(s: &State, id: &TabId) -> bool {
 pub fn cards(s: &State, l: &Look, single: El) -> El {
     let g = s.theme.layout.gutter;
     let base = match layout(s) {
-        Layout::Single => col().grow(1.0).w_full().child(single),
+        // No wrapper: the card itself is the drop target (one element less on every frame).
+        Layout::Single => single,
         Layout::Pair(sp) => {
             let active = s.b.current().active;
             let a = pane(s, l, PANE_A, active == Some(sp.a), sp.axis).grow(sp.share as f32);
@@ -323,14 +324,15 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
     };
     // The page windows move at once (they are native, not drawn here), so the cards do too:
     // a split, a flip or a dragged divider never shows a card easing behind its page.
+    let single = matches!(layout(s), Layout::Single);
+    let base = if single { base } else { base.instant_changes() };
     base.key(crate::view::PAGE)
-        .instant_changes()
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r))
         .accepts_payload(|s: &State, p: &rune::DragPayload| p.downcast_ref::<TabId>().is_some_and(|id| accepts(s, id)))
         .on_payload_hover(|s: &mut State, h: &PayloadHover, tx: &mut Tx| s.on_drag_hover(h, tx))
         .on_payload_drop(|s: &mut State, p: &rune::DragPayload, at: PointerEvent, tx: &mut Tx| {
             if let Some(&id) = p.downcast_ref::<TabId>() {
-                s.drop_tab(id, side_at(at.x, at.y, at.w, at.h));
+                s.drop_beside(id, side_at(at.x, at.y, at.w, at.h));
                 tx.animated();
             }
         })
@@ -419,13 +421,6 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, axis: Axis) -> El {
     half(zone, axis)
 }
 
-/// A sidebar row or pin dragged onto the page makes a split.
-pub fn draggable(r: El, s: &State, id: TabId) -> El {
-    let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
-    // No ghost offset: with one, Rune took a plain click on the row for a drag, and the click
-    // no longer picked the tab (a_pinned_tile_picks_its_tab).
-    r.drag_payload(id).drag_preview_label(label).cursor(Cursor::Pointer)
-}
 
 /// While a split is on screen, a strip in the sidebar says so and holds its three controls:
 /// flip (with its key), swap, and separate. Each is also a bar command.
@@ -476,32 +471,6 @@ pub fn controls(s: &State, l: &Look) -> Option<El> {
     )
 }
 
-/// Whether `id`'s page is on screen: the active tab, or its split partner.
-pub fn on_screen(s: &State, id: TabId) -> bool {
-    s.b.current().active == Some(id) || s.b.active_split().is_some_and(|sp| sp.has(id))
-}
-
-/// The small mark beside a sidebar row whose tab is in a split: which half it is.
-pub fn badge(s: &State, l: &Look, id: TabId) -> Option<El> {
-    let sp = s.b.current().split_of(id)?;
-    let first = sp.a == id;
-    let (w, h) = match sp.axis {
-        Axis::Row => (14.0, 10.0),
-        Axis::Column => (10.0, 14.0),
-    };
-    let bit = |on: bool| {
-        let e = el().radius(1.5).fill(if on { l.space } else { l.muted.alpha(0.35) });
-        match sp.axis {
-            Axis::Row => e.size((w - 1.5) / 2.0, h),
-            Axis::Column => e.size(w, (h - 1.5) / 2.0),
-        }
-    };
-    let inner = match sp.axis {
-        Axis::Row => row().size(w, h).gap(1.5).child(bit(first)).child(bit(!first)),
-        Axis::Column => col().size(w, h).gap(1.5).child(bit(first)).child(bit(!first)),
-    };
-    Some(inner.label(if first { "Split, first half" } else { "Split, second half" }))
-}
 
 #[cfg(test)]
 mod tests {

@@ -224,6 +224,7 @@ fn a_redraw_of_the_browser_ui_is_cheap() {
     let mean_ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
     assert_eq!(redraws() - before, n as u64, "every frame was meant to redraw");
     let budget = std::env::var("LOINTAIN_PERF_REDRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
+    eprintln!("200 tabs: full redraw {mean_ms:.3} ms");
     assert!(mean_ms < budget, "a redraw of the browser UI with 200 tabs takes {mean_ms:.2} ms on average (budget {budget} ms; about 1.2 ms today, 0.1 ms with one tab)");
 }
 

@@ -29,10 +29,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .key(INPUT)
         .label("Search or enter address")
         .placeholder(
-            match s.bar.mode {
-                BarMode::Edit => "Enter an address",
-                BarMode::SplitWith => "Which tab goes beside this one?",
-                BarMode::NewSplit => "Open beside this tab: search or type an address",
+            match (s.bar.mode, s.b.in_private()) {
+                (BarMode::Edit, _) => "Enter an address",
+                (BarMode::SplitWith, _) => "Which tab goes beside this one?",
+                (BarMode::NewSplit, true) => "Open beside this tab, privately",
+                (BarMode::NewSplit, false) => "Open beside this tab: search or type an address",
+                (_, true) => "Search or open a page, privately",
                 _ => "Search, open a tab, or run a command",
             },
             l.muted,
@@ -50,7 +52,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         })
         .on_input_key(field_key);
 
-    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(&icons::SEARCH, 20.0).color(l.accent)).child(field);
+    let glyph = if s.b.in_private() { &icons::MASK } else { &icons::SEARCH };
+    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(glyph, 20.0).color(l.accent)).child(field);
     // Only editing the address needs saying: each row already names what Enter does.
     let badge = match s.bar.mode {
         BarMode::Edit => Some("This tab"),
@@ -76,7 +79,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
-    let foot = row()
+    let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
+    let mut foot = row()
         .w_full()
         .h(32.0)
         .px(16.0)
@@ -84,9 +88,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .center_y()
         .fill(l.ink.alpha(0.035))
         .child(hint(&l, "↑↓", "move"))
-        .child(hint(&l, "↵", if matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit) { "open beside" } else { "open" }))
-        .child(if matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit) { el() } else { hint(&l, "⌘↵", "new tab") })
-        .child(hint(&l, "esc", "close"));
+        .child(hint(&l, "↵", if splitting { "open beside" } else { "open" }));
+    if !splitting {
+        foot = foot.child(hint(&l, "⌘↵", "new tab"));
+        // Inside private browsing everything opens privately already.
+        if !s.b.in_private() {
+            foot = foot.child(hint(&l, "⇧⌘↵", "private"));
+        }
+    }
+    let foot = foot.child(hint(&l, "esc", "close"));
 
     let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
     // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
@@ -147,6 +157,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     let fav = match &item.target {
         Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
         Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
+        Target::Action(lointain_core::commands::Action::NewPrivate | lointain_core::commands::Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { l.accent } else { l.muted }),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
     };
     let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
@@ -208,7 +219,11 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             let items = s.results();
             let pick = items.get(s.bar.sel.min(n.saturating_sub(1))).cloned();
-            s.choose(pick, ev.mods.cmd, tx);
+            if ev.mods.cmd && ev.mods.shift {
+                s.choose_private(pick, tx);
+            } else {
+                s.choose(pick, ev.mods.cmd, tx);
+            }
             return true;
         }
         Key::Escape => {
