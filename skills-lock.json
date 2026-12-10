@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "skills": {
+    "deep-research": {
+      "source": "google-gemini/demolab",
+      "sourceType": "github",
+      "skillPath": "skills/deep-research/SKILL.md",
+      "computedHash": "4a23a0813686c970dc93a79607481ba989e87af3413c4d1e1d30c37f62d24b76"
+    },
+    "gemini-frontend-design": {
+      "source": "google-gemini/demolab",
+      "sourceType": "github",
+      "skillPath": "skills/gemini-frontend-design/SKILL.md",
+      "computedHash": "7073b9ac413b719c48b1dd7cbc8bef688dd7de22741ba3a2022f28fd4d0d9155"
+    },
+    "nano-banana-parallax": {
+      "source": "google-gemini/demolab",
+      "sourceType": "github",
+      "skillPath": "skills/nano-banana-parallax/SKILL.md",
+      "computedHash": "ca4ab0001dd6aa63653644dcf446f7270db87257077295fa43f4c7266848d734"
+    }
+  }
+}
