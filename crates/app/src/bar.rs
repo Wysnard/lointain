@@ -202,13 +202,27 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
                 .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(l.ink).truncate())
                 .child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate()),
         );
+    let current = matches!(&item.target, Target::Mod(m) if crate::appearance::is_active(s, m));
+    if current && !selected {
+        r = r.child(
+            row()
+                .h(20.0)
+                .px(7.0)
+                .gap(4.0)
+                .center_y()
+                .radius(10.0)
+                .fill(l.wash(0.06))
+                .child(icon(&icons::CHECK, 11.0).color(l.muted))
+                .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted)),
+        );
+    }
     if selected {
         // Small text in a light theme's accent is too faint on cream; the row's fill carries it.
         let action_ink = if l.dark { l.accent } else { l.ink.alpha(0.72) };
         r = r
             .fill(l.accent.alpha(if l.dark { 0.16 } else { 0.13 }))
-            .child(text(action).font(l.font(11.5, 600.0)).color(action_ink))
-            .child(icon(&icons::RETURN, 14.0).color(action_ink));
+            .child(text(if current { "Current" } else { action }).font(l.font(11.5, 600.0)).color(action_ink))
+            .child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
     }
     r
 }

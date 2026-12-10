@@ -31,12 +31,34 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // carries the material stands in for it instead of tinting it.
     let glass = s.glass().clamp(0.0, 1.0);
     let mut root = row().w_full().h_full();
-    root = if glass > 0.0 { root.system_material(rune::SystemMaterial::Popover) } else { root.fill(l.frame) };
+    root = if glass > 0.0 {
+        if rune::tooling::headless_run().is_some() {
+            // Headless snaps have no AppKit NSVisualEffectView behind a transparent window; stand
+            // in for macOS light Popover frost so Air's translucent wash reads honestly.
+            root.fill(crate::look::color("#F5F5F3"))
+        } else {
+            root.system_material(rune::SystemMaterial::Popover)
+        }
+    } else {
+        root.fill(l.frame)
+    };
     // Always a child here, empty outside private browsing, so the window's children keep their
     // places when it starts or ends (a child coming and going would slide the sidebar out).
     // Always the window's full size too, only its colour changing: an empty child here grew from
     // the top-left corner when private browsing began.
-    root = root.child(if s.b.in_private() { crate::private::frame(&l) } else if glass > 0.0 { el().w_full().h_full().fill(l.frame.alpha(1.0 - glass)) } else { el().w_full().h_full() }.absolute(0.0, 0.0));
+    root = root.child(
+        if s.b.in_private() {
+            crate::private::frame(&l)
+        } else if glass > 0.0 {
+            // Boost chroma slightly as translucency rises so the space's colour still reads over
+            // macOS's frosted glass instead of washing out to grey.
+            let tint = crate::look::mix_oklab(l.frame, l.space, (glass * 0.30).min(0.22));
+            el().w_full().h_full().fill(tint.alpha(1.0 - glass))
+        } else {
+            el().w_full().h_full()
+        }
+        .absolute(0.0, 0.0),
+    );
     if v > 0.001 {
         // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
         // out to the left, so nothing in it reflows while it moves.
@@ -372,7 +394,7 @@ fn sidebar(s: &State, l: &Look) -> El {
             .radius(s.theme.radius.control)
             .fill(l.surface)
             .edge(if *sticky { (l.border_notice.0.max(1.0), l.accent.alpha(0.6)) } else { l.border_notice })
-            .shade(l.shadow_notice)
+            .shade(l.shadow_notice.or(l.shadow_page))
             .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
             .child(col().grow(1.0).min_w(0.0).child(text(msg.clone()).font(l.small()).color(l.ink).wrap_anywhere().w_full()));
         // The note after a move to another space undoes it while it shows.
@@ -999,8 +1021,8 @@ fn spaces_bar(s: &State, l: &Look) -> El {
             } else if current {
                 el().size(12.0, 12.0).radius(6.0).fill(c).shadow(0.0, 8.0, c.alpha(0.7))
             } else {
-                let ring = if l.dark { c.alpha(0.8) } else { crate::look::mix_oklab(c, l.ink, 0.28) };
-                el().size(10.0, 10.0).radius(5.0).fill(c.alpha(if l.dark { 0.0 } else { 0.35 })).border(1.5, ring)
+                let ring = if l.dark { c.alpha(0.8) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
+                el().size(10.0, 10.0).radius(5.0).fill(c.alpha(if l.dark { 0.0 } else { 0.45 })).border(1.5, ring)
             });
         r = r.child(dot);
     }

@@ -191,7 +191,9 @@ impl State {
         let w = b.new_space("Work");
         for (u, t) in [("https://linear.app/", "Linear — My issues"), ("https://docs.rs/", "Docs.rs")] {
             let id = b.new_tab(w, u).unwrap();
-            b.tab_mut(id).unwrap().title = t.into();
+            let tab = b.tab_mut(id).unwrap();
+            tab.title = t.into();
+            tab.loading = false;
         }
         b.new_space("Reading");
         b.switch_space(s).unwrap();
@@ -200,7 +202,9 @@ impl State {
             session::visit(&mut history, u, t, i as u64, 1000);
         }
         // Demo data for headless scenes: no Chromium, so an empty replay answers.
-        State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])))
+        let mut st = State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])));
+        st.bar_inline = true;
+        st
     }
 
     /// A browser state talking to Chromium through `engine`: the real one live (`seam::live()`),

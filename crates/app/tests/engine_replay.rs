@@ -899,9 +899,10 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     assert_eq!(rt.state.b.current().hue, 2);
     assert_eq!(rt.state.b.current().color, None);
 
-    // Clicking `#` opens the bar prefilled with "colour #"; typing a hex sets Space::color.
+    // Clicking `#` closes the panel and opens the bar prefilled with "colour #"; typing a hex sets Space::color.
     click_key(&mut rt, "swatch-own");
     settle(&mut rt);
+    assert!(!rt.state.appearance_open, "clicking # hands off cleanly to the command bar");
     assert!(rt.state.bar.open);
     assert_eq!(rt.state.bar.query.text, "colour #");
     for c in "f2a65a".chars() {
@@ -911,7 +912,9 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     settle(&mut rt);
     assert_eq!(rt.state.b.current().color.as_deref(), Some("#F2A65A"));
 
-    // Clicking a transparency segment updates state and persists to config.toml.
+    // Reopen the panel and click a transparency segment: updates state and persists to config.toml.
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
     click_key(&mut rt, "glass-high");
     settle(&mut rt);
     let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();
