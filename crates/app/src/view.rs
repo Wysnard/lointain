@@ -493,7 +493,13 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
     // The row sits in a cell with no gap to the next, so the pointer is always over a row and
     // the slot never falls through to the end of the list between two of them.
     // The first cell also holds the room above the list, where the top slot's line draws.
-    let cell = el().key(format!("tab-cell-{}", id.0)).w_full().pt(if i == 0 { 6.0 } else { 1.0 }).pb(1.0).child(r);
+    let cell = el()
+        .key(format!("tab-cell-{}", id.0))
+        .w_full()
+        .pt(if i == 0 { 6.0 } else { 1.0 })
+        .pb(1.0)
+        .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity()))
+        .child(r);
     drag::target(cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
 }
 
@@ -515,6 +521,7 @@ fn landing(s: &State, pinned: bool) -> Option<usize> {
 fn insert_line(l: &Look, y: f32) -> El {
     row()
         .key("slot")
+        .transition(Transition::opacity())
         .pin(Some(4.0), Some(y - 3.0), Some(4.0), None)
         .h(6.0)
         .center_y()
@@ -547,7 +554,14 @@ fn pin_zone(s: &State, l: &Look, h: f32) -> Option<El> {
         .fill(if over { l.accent.alpha(0.16) } else { l.wash(0.04) })
         .child(icon(&icons::PIN, 15.0).color(if over { l.accent } else { l.muted }))
         .child(text("Drop here to pin").font(l.small()).color(if over { l.ink } else { l.muted }));
-    let zone = el().key("pin-zone").pin(Some(0.0), Some(-4.0), Some(0.0), None).h(h).radius(r).fill(l.frame.alpha(1.0)).child(face);
+    let zone = el()
+        .key("pin-zone")
+        .pin(Some(0.0), Some(-4.0), Some(0.0), None)
+        .h(h)
+        .radius(r)
+        .fill(l.frame.alpha(1.0))
+        .transition(Transition::scale(0.96).combined(Transition::opacity()))
+        .child(face);
     Some(drag::target(zone, |_, _| true, |_, _, _| Some(Spot::Gap { pinned: true, gap: 0 })))
 }
 
@@ -611,7 +625,14 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
     let n = s.b.current().pinned.len();
     let g = landing(s, true);
     let bar = |left: Option<f32>, right: Option<f32>| el().key("slot").pin(left, Some(5.0), right, None).size(4.0, 38.0).radius(2.0).fill(l.accent);
-    let mut cell = el().key(format!("pin-cell-{}", id.0)).grow(1.0).min_w(54.0).padding(3.0).child(tile);
+    // A tile that lands (pinned by a drop) pops in from small: the snap of the moment.
+    let mut cell = el()
+        .key(format!("pin-cell-{}", id.0))
+        .grow(1.0)
+        .min_w(54.0)
+        .padding(3.0)
+        .transition(Transition::scale(0.6).combined(Transition::opacity()))
+        .child(tile);
     if g == Some(i) {
         cell = cell.child(bar(Some(-2.0), None));
     } else if g == Some(n) && i + 1 == n {
