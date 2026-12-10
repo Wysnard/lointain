@@ -36,10 +36,18 @@ pub fn tab_of(p: &DragPayload) -> Option<TabId> {
     p.downcast_ref::<TabId>().copied()
 }
 
-/// A tab row or tile as a drag source: past the threshold it lifts its tab.
-pub fn source(e: El, id: TabId) -> El {
+/// How far above the pointer the lifted tab floats, so the slot or the space dot under the
+/// pointer stays in sight.
+pub const LIFT: f32 = 30.0;
+
+/// A tab row or tile as a drag source: past the threshold it lifts its tab. `ghost` draws what
+/// follows the pointer (sized like the source).
+pub fn source(e: El, id: TabId, ghost: impl Fn(&State) -> El + 'static) -> El {
     e.drag_threshold(THRESHOLD)
         .drag_payload(id)
+        .drag_preview(ghost)
+        .drag_preview_opacity(1.0)
+        .drag_ghost_offset(0.0, -LIFT)
         .on_payload_drag_start(move |s: &mut State, _p: &DragPayload, tx: &mut Tx| {
             s.drag = Some(Drag { tab: id, over: None });
             s.hovered = None;

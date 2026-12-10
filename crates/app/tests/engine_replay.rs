@@ -1809,6 +1809,13 @@ fn drop_at(rt: &mut Runtime<State>, (x, y): (f32, f32)) {
     assert!(rt.state.drag.is_none(), "letting go ends the drag");
 }
 
+/// Frames pass while the tab stays held (the pointer does not move).
+fn settle_held(rt: &mut Runtime<State>) {
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
 /// The today list's tabs in the order the sidebar draws them, top to bottom.
 fn drawn_order(rt: &Runtime<State>) -> Vec<u64> {
     let mut rows: Vec<(f32, u64)> = rt
@@ -1928,10 +1935,13 @@ fn dropping_on_a_space_moves_the_tab() {
     settle(&mut rt);
     let home = rt.state.b.active_space;
     lift(&mut rt, "tab-5");
-    // Its own space's dot takes nothing: dropping there changes nothing.
-    assert!(rt.state.drag.is_some());
-    let target = at(&rt, "space-2", 0.5, 0.5);
-    drop_at(&mut rt, target);
+    // Over Work's dot, the row of dots says where the tab goes.
+    let (x, y) = at(&rt, "space-2", 0.5, 0.5);
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    settle_held(&mut rt);
+    assert!(texts_in(&rt, "move-label").iter().any(|t| t == "Move to Work"));
+    drop_at(&mut rt, (x, y));
     let work = lointain_core::SpaceId(2);
     assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work);
     assert_eq!(rt.state.b.space(work).unwrap().tabs, vec![TabId(5)]);
@@ -1996,4 +2006,36 @@ fn moving_a_tab_to_a_space_from_the_bar() {
     assert_eq!(rt.state.b.space(work).unwrap().tabs, vec![TabId(5)]);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     played_to_the_end(&replay, "bar-move");
+}
+
+/// Every point from the pins down through the list's rows says where a drop lands: no gap
+/// between the pins, New tab, the divider and the rows drops nowhere or jumps to the end.
+#[test]
+fn no_dead_zone_between_the_pins_and_the_rows() {
+    let pin_first = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(3)).unwrap();
+    };
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_first);
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    let top = rect_of(&rt, "pin-3");
+    let last = rect_of(&rt, "tab-5");
+    let x = top[0] + top[2] / 2.0;
+    let mut y = top[1] + 2.0;
+    let mut seen = vec![];
+    while y < last[1] + last[3] - 2.0 {
+        rt.pointer_move(x, y);
+        rt.frame(1.0 / 60.0);
+        let over = rt.state.drag.and_then(|d| d.over);
+        assert!(over.is_some(), "a drop at y={y} would land nowhere");
+        seen.push(over.unwrap());
+        y += 1.0;
+    }
+    // Down the rows the slot only ever moves forward: it never falls back to the end and returns.
+    let gaps: Vec<usize> = seen.iter().filter_map(|s| match s { lointain::drag::Spot::Gap { pinned: false, gap } => Some(*gap), _ => None }).collect();
+    assert!(gaps.windows(2).all(|w| w[0] <= w[1]), "the slot jumps: {gaps:?}");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-no-dead-zone");
 }

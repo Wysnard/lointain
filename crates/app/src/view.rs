@@ -270,9 +270,15 @@ fn sidebar(s: &State, l: &Look) -> El {
         .child(text("New tab").font(l.body()).color(l.muted).grow(1.0))
         .child(chord(l, &s.keymap.hint("bar.open")));
     // Dropped on the New tab row, a tab goes to the top of today's list.
-    let new_tab = drag::target(new_tab, |_, _| true, |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }));
+    // Its drop area reaches into the gaps above and below it, so no point between the pins and
+    // the list drops nowhere.
+    let new_tab = drag::target(
+        el().key("new-tab-zone").w_full().my(-10.0).py(10.0).child(new_tab),
+        |_, _| true,
+        |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }),
+    );
 
-    let mut list = col().w_full().gap(2.0).pt(3.0);
+    let mut list = col().w_full();
     for (i, &id) in sp.tabs.iter().enumerate() {
         list = list.child(tab_row(s, l, id, active == Some(id), i));
     }
@@ -302,7 +308,9 @@ fn sidebar(s: &State, l: &Look) -> El {
     }
     // The divider hides under the pin zone while it shows (it would draw over it).
     let zone_up = s.drag.is_some() && sp.pinned.is_empty();
-    c = c.child(el().key("divider").w_full().h(1.0).fill(if zone_up { l.line.alpha(0.0) } else { l.line }).mx(4.0)).child(new_tab).child(rest);
+    let divider = el().key("divider").w_full().h(1.0).fill(if zone_up { l.line.alpha(0.0) } else { l.line }).mx(4.0);
+    let divider = drag::target(divider, |_, _| true, |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }));
+    c = c.child(divider).child(new_tab).child(rest);
     if let Some(d) = crate::downloads::view(s, l) {
         c = c.child(d);
     }
@@ -464,8 +472,28 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
             r = r.child(insert_line(l, s.theme.layout.row_height - 0.5));
         }
     }
-    let r = drag::source(r, id);
-    drag::target(r, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
+    let r = drag::source(r, id, move |s: &State| {
+        let l = look(s);
+        let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
+        row()
+            .w_full()
+            .h_full()
+            .pl(10.0)
+            .pr(12.0)
+            .gap(10.0)
+            .center_y()
+            .radius(s.theme.radius.control)
+            .fill(l.surface)
+            .edge((1.0, l.accent.alpha(0.55)))
+            .shadow(0.0, 18.0, Color::BLACK.alpha(0.35))
+            .child(favicon(s, &l, id, 16.0))
+            .child(text(label).font(l.strong()).color(l.ink).truncate().grow(1.0))
+    });
+    // The row sits in a cell with no gap to the next, so the pointer is always over a row and
+    // the slot never falls through to the end of the list between two of them.
+    // The first cell also holds the room above the list, where the top slot's line draws.
+    let cell = el().key(format!("tab-cell-{}", id.0)).w_full().pt(if i == 0 { 6.0 } else { 1.0 }).pb(1.0).child(r);
+    drag::target(cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
 }
 
 /// The gap of the pinned or today list where the dragged tab would land, when a drop there
@@ -531,10 +559,12 @@ fn pins(s: &State, l: &Look) -> Option<El> {
         pins = pins.child(pin_tile(s, l, id, active == Some(id), i));
     }
     if landing(s, true).is_some() {
-        pins = pins.radius(s.theme.radius.control + 4.0).fill(l.accent.alpha(0.07));
+        pins = pins.radius(s.theme.radius.control + 4.0).fill(l.accent.alpha(0.12)).border(1.0, l.accent.alpha(0.35));
     }
     let n = sp.pinned.len();
-    Some(drag::target(pins, |_, _| true, move |_, _, _| Some(Spot::Gap { pinned: true, gap: n })))
+    // Its drop area reaches down into the gap above the divider.
+    let zone = el().key("pins-zone").w_full().mb(-10.0).pb(10.0).child(pins);
+    Some(drag::target(zone, |_, _| true, move |_, _, _| Some(Spot::Gap { pinned: true, gap: n })))
 }
 
 fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
@@ -559,23 +589,29 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
     if s.dragging() == Some(id) {
         tile = tile.opacity(0.35);
     }
-    let tile = drag::source(tile, id);
+    let tile = drag::source(tile, id, move |s: &State| {
+        let l = look(s);
+        row()
+            .w_full()
+            .h_full()
+            .center()
+            .radius(s.theme.radius.control + 1.0)
+            .fill(l.surface)
+            .edge((1.0, l.accent.alpha(0.55)))
+            .shadow(0.0, 18.0, Color::BLACK.alpha(0.35))
+            .child(favicon(s, &l, id, 20.0))
+    });
     // A slot is a bar at the tile's leading edge (or trailing, for the last tile).
     let n = s.b.current().pinned.len();
     let g = landing(s, true);
-    let bar = |left: Option<f32>, right: Option<f32>| el().pin(left, Some(6.0), right, None).size(3.0, 36.0).radius(1.5).fill(l.accent);
+    let bar = |left: Option<f32>, right: Option<f32>| el().pin(left, Some(5.0), right, None).size(4.0, 38.0).radius(2.0).fill(l.accent);
     let mut cell = el().key(format!("pin-cell-{}", id.0)).grow(1.0).min_w(54.0).padding(3.0).child(tile);
     if g == Some(i) {
-        cell = cell.child(bar(Some(-1.5), None));
+        cell = cell.child(bar(Some(-2.0), None));
     } else if g == Some(n) && i + 1 == n {
-        cell = cell.child(bar(None, Some(-1.5)));
+        cell = cell.child(bar(None, Some(-2.0)));
     }
     drag::target(cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: true, gap: drag::gap_at(i, p.x, p.w) }))
-}
-
-/// The place of a space's dot in the row of dots.
-fn r_index(s: &State, id: SpaceId) -> usize {
-    s.b.spaces.iter().position(|sp| sp.id == id).unwrap_or(0)
 }
 
 fn spaces_bar(s: &State, l: &Look) -> El {
@@ -618,16 +654,21 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         r = r.child(dot);
         if over {
             // Where the tab will go, said in words above the dots, in that space's colour.
-            label = Some((r_index(s, id), sp.name.clone(), c));
+            label = Some((sp.name.clone(), c));
         }
     }
-    if let Some((i, name, c)) = label {
-        let x = 4.0 + i as f32 * 32.0;
-        r = r.child(
+    if s.drag.is_some() {
+        // While a tab is held the buttons step aside: the room beside the dots says where a
+        // drop on one goes, out from under the lifted tab (it floats above the pointer).
+        let Some((name, c)) = label else { return r };
+        return r.child(
             row()
                 .key("move-label")
-                .pin(Some((x - 8.0).max(0.0)), Some(-30.0), None, None)
+                .ml(4.0)
+                .min_w(0.0)
+                .shrink()
                 .h(24.0)
+                .transition(Transition::offset(-6.0, 0.0).combined(Transition::opacity()))
                 .px(10.0)
                 .gap(6.0)
                 .center_y()
@@ -636,7 +677,7 @@ fn spaces_bar(s: &State, l: &Look) -> El {
                 .border(1.0, c.alpha(0.6))
                 .shade(l.shadow_notice)
                 .child(el().size(7.0, 7.0).radius(3.5).fill(c))
-                .child(text(format!("Move to {name}")).font(l.font(12.0, 600.0)).color(l.ink)),
+                .child(text(format!("Move to {name}")).font(l.font(12.0, 600.0)).color(l.ink).truncate().min_w(0.0)),
         );
     }
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
