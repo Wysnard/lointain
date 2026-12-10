@@ -91,9 +91,16 @@ pub struct Split {
     pub a: TabId,
     pub b: TabId,
     pub axis: Axis,
+    /// `a`'s share of the card, in thousandths ([`Split::EVEN`] by default), dragged with the
+    /// divider between them; kept within [`Split::MIN`] and [`Split::MAX`].
+    pub share: u16,
 }
 
 impl Split {
+    pub const EVEN: u16 = 500;
+    pub const MIN: u16 = 200;
+    pub const MAX: u16 = 800;
+
     pub fn has(&self, id: TabId) -> bool {
         self.a == id || self.b == id
     }
@@ -335,7 +342,7 @@ impl Browser {
         let s = self.space_mut(space).expect("invariant");
         s.splits.retain(|sp| !sp.has(base) && !sp.has(other));
         let (a, b) = if side.first() { (other, base) } else { (base, other) };
-        s.splits.push(Split { a, b, axis: side.axis() });
+        s.splits.push(Split { a, b, axis: side.axis(), share: Split::EVEN });
         s.active = Some(other);
         self.active_space = space;
         Ok(())
@@ -356,6 +363,18 @@ impl Browser {
         let s = self.space_mut(space).expect("invariant");
         let sp = s.splits.iter_mut().find(|sp| sp.has(id)).ok_or(Refused::NotSplit)?;
         std::mem::swap(&mut sp.a, &mut sp.b);
+        // Each page keeps its size: the other side's share is the rest.
+        sp.share = 1000 - sp.share;
+        Ok(())
+    }
+
+    /// Moves the divider of `id`'s split: `a`'s share, in thousandths, held to
+    /// [`Split::MIN`]..=[`Split::MAX`] so neither page gets too small to use.
+    pub fn resize_split(&mut self, id: TabId, share: u16) -> Result<(), Refused> {
+        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
+        let s = self.space_mut(space).expect("invariant");
+        let sp = s.splits.iter_mut().find(|sp| sp.has(id)).ok_or(Refused::NotSplit)?;
+        sp.share = share.clamp(Split::MIN, Split::MAX);
         Ok(())
     }
 
@@ -452,6 +471,9 @@ impl Browser {
             for sp in &s.splits {
                 if sp.a == sp.b {
                     bad.push(format!("split of {:?} with itself", sp.a));
+                }
+                if !(Split::MIN..=Split::MAX).contains(&sp.share) {
+                    bad.push(format!("split share {} out of range", sp.share));
                 }
                 for t in [sp.a, sp.b] {
                     if !s.contains(t) {

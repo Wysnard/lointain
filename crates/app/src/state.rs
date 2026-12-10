@@ -89,6 +89,8 @@ pub struct State {
     pub shown: Option<Shown>,
     /// A tab dragged over the page, and the edge it would land on.
     pub drop_preview: Option<(TabId, lointain_core::Side)>,
+    /// The split's divider is being dragged.
+    pub divider_held: bool,
     pub bar: Bar,
     pub hovered: Option<TabId>,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
@@ -206,6 +208,7 @@ impl State {
             slot: None,
             shown: None,
             drop_preview: None,
+            divider_held: false,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
             failed: Default::default(),

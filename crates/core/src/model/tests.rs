@@ -63,6 +63,7 @@ enum Op {
     Flip(usize),
     Swap(usize),
     Unsplit(usize),
+    Resize(usize, u16),
 }
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
@@ -82,6 +83,7 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (0..12usize).prop_map(Op::Flip),
         1 => (0..12usize).prop_map(Op::Swap),
         1 => (0..12usize).prop_map(Op::Unsplit),
+        1 => (0..12usize, 0..1200u16).prop_map(|(i, s)| Op::Resize(i, s)),
     ]
 }
 
@@ -126,6 +128,10 @@ proptest! {
                         assert_eq!((now.a, now.b, now.axis), (was.a, was.b, was.axis.flipped()));
                     }) }
                 Op::Swap(i) => { let t = pick_tab(&b, i); b.swap_split(t) }
+                Op::Resize(i, share) => { let t = pick_tab(&b, i); b.resize_split(t, share).map(|_| {
+                    let sp = *b.space(b.tab(t).unwrap().space).unwrap().split_of(t).unwrap();
+                    assert_eq!(sp.share, share.clamp(Split::MIN, Split::MAX));
+                }) }
                 Op::Unsplit(i) => { let t = pick_tab(&b, i); b.unsplit(t).map(|_| assert!(b.space(b.tab(t).unwrap().space).unwrap().split_of(t).is_none())) }
                 Op::Select(i) => { let t = pick_tab(&b, i); b.select_tab(t).map(|_| {
                     assert_eq!(b.active_tab().map(|x| x.id), Some(t));

@@ -1896,5 +1896,26 @@ fn drag_a_tab_onto_the_page_to_split() {
     assert_eq!(rt.state.b.current().active, Some(TabId(4)), "the dropped page has the keys");
     let (_, _, partner) = last_show(&replay).unwrap();
     assert_eq!(partner.map(|p| p.0), Some(3));
+
+    // The divider between them: dragged 200 pt left, the left page narrows and the right one
+    // takes the room; both page windows follow their cards.
+    let div = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(lointain::split::DIVIDER)).expect("a divider between the pages").rect;
+    let (dx0, dy0) = (div[0] + div[2] / 2.0, div[1] + div[3] / 2.0);
+    rt.pointer_move(dx0, dy0);
+    rt.pointer_down(dx0, dy0);
+    for i in 1..=10 {
+        rt.pointer_move(dx0 - 20.0 * i as f32, dy0);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(dx0 - 200.0, dy0);
+    // One frame: the cards land with the pages, no easing behind them.
+    rt.frame(1.0 / 60.0);
+    let sp = rt.state.b.active_split().unwrap();
+    let want = ((card[2] - 8.0) / 2.0 - 200.0) / (card[2] - 8.0) * 1000.0;
+    assert!((sp.share as f32 - want).abs() <= 1.5, "share {} for a 200 pt drag (want about {want})", sp.share);
+    let (_, rect, partner) = last_show(&replay).unwrap();
+    assert!(near(rect, card_of(&rt, lointain::split::PANE_B)), "the right page sits on its card the same frame: {rect:?} vs {:?}", card_of(&rt, lointain::split::PANE_B));
+    assert!(near(partner.unwrap().1, card_of(&rt, lointain::split::PANE_A)), "and the left one: {:?}", partner.unwrap().1);
+    assert!(partner.unwrap().1[2] + 380.0 < rect[2], "the left page is narrower now");
     played_to_the_end(&replay, "drag-split");
 }

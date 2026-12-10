@@ -82,6 +82,8 @@ pub struct SavedSplit {
     pub b: usize,
     /// Stacked, not side by side.
     pub stacked: bool,
+    /// The left (or top) page's share, in thousandths; 0 (older saves) is half.
+    pub share: u16,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -120,7 +122,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
                     .iter()
                     .filter_map(|sp| {
                         let at = |id| s.ordered().position(|t| t == id);
-                        Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?, stacked: sp.axis == Axis::Column })
+                        Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?, stacked: sp.axis == Axis::Column, share: sp.share })
                     })
                     .collect(),
             })
@@ -161,7 +163,8 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
             if a == b || sp.split_of(a).is_some() || sp.split_of(b).is_some() {
                 continue;
             }
-            sp.splits.push(Split { a, b, axis: if saved.stacked { Axis::Column } else { Axis::Row } });
+            let share = if saved.share == 0 { Split::EVEN } else { saved.share.clamp(Split::MIN, Split::MAX) };
+            sp.splits.push(Split { a, b, axis: if saved.stacked { Axis::Column } else { Axis::Row }, share });
         }
     }
     let active = ids.get(saved.active_space).copied().unwrap_or(ids[0]);
@@ -250,7 +253,7 @@ mod split_tests {
         b.split(x, z, Side::Bottom).unwrap();
         b.select_tab(y).unwrap();
         let saved = save(&b, &[]);
-        assert_eq!(saved.spaces[0].splits, vec![SavedSplit { a: 1, b: 0, stacked: true }]);
+        assert_eq!(saved.spaces[0].splits, vec![SavedSplit { a: 1, b: 0, stacked: true, share: 500 }]);
         let (r, _) = restore(&saved).unwrap();
         assert!(r.check().is_empty());
         let sp = r.current().splits[0];
@@ -265,9 +268,10 @@ mod split_tests {
         let (r, _) = restore(&saved).unwrap();
         assert!(r.current().splits.is_empty());
         let mut bad = saved.clone();
-        bad.spaces[0].splits = vec![SavedSplit { a: 0, b: 0, stacked: false }, SavedSplit { a: 0, b: 9, stacked: false }, SavedSplit { a: 1, b: 0, stacked: false }];
+        bad.spaces[0].splits = vec![SavedSplit { a: 0, b: 0, stacked: false, share: 0 }, SavedSplit { a: 0, b: 9, stacked: false, share: 0 }, SavedSplit { a: 1, b: 0, stacked: false, share: 9999 }];
         let (r, _) = restore(&bad).unwrap();
         assert!(r.check().is_empty());
         assert_eq!(r.current().splits.len(), 1, "only the good one stays");
+        assert_eq!(r.current().splits[0].share, Split::MAX, "a damaged share is held to the range");
     }
 }

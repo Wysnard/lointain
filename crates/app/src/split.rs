@@ -20,20 +20,30 @@ pub const PANE_B: &str = "pane-b";
 /// The empty half that takes a dragged tab.
 pub const DROP: &str = "drop-zone";
 
-/// The two halves of `r` (x, y, w, h) with `gap` between them: left then right, or top then
-/// bottom. Each is exactly what flex gives two children of equal grow with that gap.
-pub fn panes(r: [f32; 4], axis: Axis, gap: f32) -> ([f32; 4], [f32; 4]) {
+/// The two parts of `r` (x, y, w, h) with `gap` between them: left then right, or top then
+/// bottom, the first taking `share` thousandths of the room. Each is exactly what flex gives two
+/// children growing by `share` and `1000 - share` around a divider `gap` wide.
+pub fn panes(r: [f32; 4], axis: Axis, gap: f32, share: u16) -> ([f32; 4], [f32; 4]) {
     let [x, y, w, h] = r;
+    let part = |len: f32| ((len - gap).max(2.0) * share as f32 / 1000.0).max(1.0);
     match axis {
         Axis::Row => {
-            let half = ((w - gap) / 2.0).max(1.0);
-            ([x, y, half, h], [x + half + gap, y, half, h])
+            let a = part(w);
+            ([x, y, a, h], [x + a + gap, y, (w - gap - a).max(1.0), h])
         }
         Axis::Column => {
-            let half = ((h - gap) / 2.0).max(1.0);
-            ([x, y, w, half], [x, y + half + gap, w, half])
+            let a = part(h);
+            ([x, y, w, a], [x, y + a + gap, w, (h - gap - a).max(1.0)])
         }
     }
+}
+
+/// The share of the first page for a divider dragged to `at` along a card `len` long that
+/// starts at `start` (window points), held to the range a split keeps.
+pub fn share_at(at: f32, start: f32, len: f32, gap: f32) -> u16 {
+    let room = (len - gap).max(1.0);
+    let share = ((at - start - gap / 2.0) / room * 1000.0).round();
+    (share.clamp(Split::MIN as f32, Split::MAX as f32)) as u16
 }
 
 /// The edge of a `w` by `h` card nearest to (`x`, `y`): where a dropped tab goes.
@@ -75,11 +85,11 @@ pub fn place(s: &State, card: [f32; 4]) -> ([f32; 4], Option<(TabId, [f32; 4])>)
     match layout(s) {
         Layout::Single => (card, None),
         Layout::Preview { side, .. } => {
-            let (first, second) = panes(card, side.axis(), g);
+            let (first, second) = panes(card, side.axis(), g, Split::EVEN);
             (if side.first() { second } else { first }, None)
         }
         Layout::Pair(sp) => {
-            let (ra, rb) = panes(card, sp.axis, g);
+            let (ra, rb) = panes(card, sp.axis, g, sp.share);
             let Some(me) = active else { return (card, None) };
             let other = sp.partner(me).expect("active is in its split");
             let (mine, theirs) = if me == sp.a { (ra, rb) } else { (rb, ra) };
@@ -192,11 +202,11 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
         Layout::Single => col().grow(1.0).w_full().child(single),
         Layout::Pair(sp) => {
             let active = s.b.current().active;
-            let a = pane(s, l, PANE_A, active == Some(sp.a), sp.axis);
-            let b = pane(s, l, PANE_B, active == Some(sp.b), sp.axis);
+            let a = pane(s, l, PANE_A, active == Some(sp.a), sp.axis).grow(sp.share as f32);
+            let b = pane(s, l, PANE_B, active == Some(sp.b), sp.axis).grow((1000 - sp.share) as f32);
             match sp.axis {
-                Axis::Row => row().grow(1.0).w_full().gap(g).child(a).child(b),
-                Axis::Column => col().grow(1.0).w_full().gap(g).child(a).child(b),
+                Axis::Row => row().grow(1.0).w_full().child(a).child(divider(s, l, sp)).child(b),
+                Axis::Column => col().grow(1.0).w_full().child(a).child(divider(s, l, sp)).child(b),
             }
         }
         Layout::Preview { dragged, side } => {
@@ -209,7 +219,10 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             }
         }
     };
+    // The page windows move at once (they are native, not drawn here), so the cards do too:
+    // a split, a flip or a dragged divider never shows a card easing behind its page.
     base.key(crate::view::PAGE)
+        .instant_changes()
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r))
         .accepts_payload(|s: &State, p: &rune::DragPayload| p.downcast_ref::<TabId>().is_some_and(|id| accepts(s, id)))
         .on_payload_hover(|s: &mut State, h: &PayloadHover, tx: &mut Tx| s.on_drag_hover(h, tx))
@@ -234,6 +247,55 @@ fn half(e: El, axis: Axis) -> El {
 fn pane(s: &State, l: &Look, key: &'static str, focused: bool, axis: Axis) -> El {
     let edge = if focused && matches!(layout(s), Layout::Pair(_)) { (l.border_page.0.max(1.5), l.space.alpha(0.75)) } else { l.border_page };
     half(col().key(key).radius(s.theme.radius.page).fill(l.page).shade(l.shadow_page).edge(edge), axis)
+}
+
+/// The gap between a split's pages: drag it to give one page more room; a double click evens
+/// them out again.
+pub const DIVIDER: &str = "split-divider";
+
+fn divider(s: &State, l: &Look, sp: Split) -> El {
+    let g = s.theme.layout.gutter;
+    let held = s.divider_held;
+    let (bar, cursor) = match sp.axis {
+        Axis::Row => (el().w(2.0).h(36.0), Cursor::ResizeColumn),
+        Axis::Column => (el().w(36.0).h(2.0), Cursor::ResizeRow),
+    };
+    let grip = bar.radius(1.0).fill(if held { l.space } else { l.muted.alpha(0.0) }).hover_fill(l.muted.alpha(0.6));
+    let e = match sp.axis {
+        Axis::Row => row().w(g).h_full(),
+        Axis::Column => row().h(g).w_full(),
+    };
+    e.key(DIVIDER)
+        .center()
+        .role("separator")
+        .label("Resize the split")
+        .cursor(cursor)
+        .child(grip)
+        .on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
+            let Some(card) = s.slot else { return };
+            let Some(me) = s.b.current().active else { return };
+            let Some(now) = s.b.active_split() else { return };
+            let g = s.theme.layout.gutter;
+            let (len, moved) = match sp.axis {
+                Axis::Row => (card[2], d.dx),
+                Axis::Column => (card[3], d.dy),
+            };
+            if d.phase == rune::Phase::Down {
+                // Where the divider's middle was when grabbed, from the card's start.
+                d.data = (len - g).max(1.0) * now.share as f32 / 1000.0 + g / 2.0;
+            }
+            if d.clicks >= 2 {
+                // A double click: even again.
+                let _ = s.b.resize_split(me, Split::EVEN);
+            } else if d.phase != rune::Phase::Down {
+                let _ = s.b.resize_split(me, share_at(d.data + moved, 0.0, len, g));
+            }
+            s.divider_held = d.phase != rune::Phase::Up;
+            if !s.divider_held {
+                s.dirty = true;
+            }
+            tx.animated();
+        })
 }
 
 /// The empty half a dragged tab will fill: its name, on the space's colour.
@@ -288,11 +350,23 @@ mod tests {
 
     #[test]
     fn panes_split_the_card_with_the_gutter_between() {
-        let (a, b) = panes([10.0, 20.0, 810.0, 600.0], Axis::Row, 10.0);
+        let (a, b) = panes([10.0, 20.0, 810.0, 600.0], Axis::Row, 10.0, 500);
         assert_eq!(a, [10.0, 20.0, 400.0, 600.0]);
         assert_eq!(b, [420.0, 20.0, 400.0, 600.0]);
-        let (a, b) = panes([0.0, 0.0, 800.0, 610.0], Axis::Column, 10.0);
+        let (a, b) = panes([0.0, 0.0, 800.0, 610.0], Axis::Column, 10.0, 500);
         assert_eq!((a, b), ([0.0, 0.0, 800.0, 300.0], [0.0, 310.0, 800.0, 300.0]));
+        // A dragged divider: the first page takes 30%, the second the rest, the gap between.
+        let (a, b) = panes([0.0, 0.0, 1010.0, 600.0], Axis::Row, 10.0, 300);
+        assert_eq!((a, b), ([0.0, 0.0, 300.0, 600.0], [310.0, 0.0, 700.0, 600.0]));
+    }
+
+    #[test]
+    fn dragging_the_divider_sets_the_share_and_stops_at_the_limits() {
+        // A card 1010 long from x=0, gap 10: the divider's middle at 305 is a 30% share.
+        assert_eq!(share_at(305.0, 0.0, 1010.0, 10.0), 300);
+        assert_eq!(share_at(505.0, 0.0, 1010.0, 10.0), 500);
+        assert_eq!(share_at(5.0, 0.0, 1010.0, 10.0), Split::MIN, "never thinner than the limit");
+        assert_eq!(share_at(2000.0, 0.0, 1010.0, 10.0), Split::MAX);
     }
 
     #[test]
