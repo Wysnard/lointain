@@ -527,3 +527,4 @@ ts	id	event	commit	hash	note	result
 2026-12-10T02:08:15Z	model-place-tab	run	bfa19ef	e6839d6b1a5628c1	exit 0, 1 s	holds
 2026-12-10T02:08:16Z	model-drop-undo	run	bfa19ef	e6839d6b1a5628c1	exit 0, 0.7 s	holds
 2026-12-10T02:08:17Z	drag-flows	run	bfa19ef	f0963f44614791a8	exit 0, 3.2 s	holds
+2026-12-10T02:08:39Z	pointer-owner	sync	77483f8	68fd3237a93d4cea	Correction to the previous note: bfa19ef is this branch's commit, written by my own verify run, not a pre-squash commit. Fact: pointer.rs has no diff against main ff9d4ca, so the row was already stale on main; the check passes on this code.	holds
