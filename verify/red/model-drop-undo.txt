@@ -1,0 +1,141 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core model::tests::every_drop_can_be_undone_by_one_drop
+# defect: crates/core/src/model.rs:235 edit: room counts the tab itself: a drop one past the end is taken
+# exit: 101
+# digest: dbfda2017cd9220d
+FAIL  model-drop-undo. a planted defect made the check fail at crates/core/src/model.rs:235: edit: room counts the tab itself: a drop one past the end is taken (exit 101)
+running 1 test
+model::tests::every_drop_can_be_undone_by_one_drop --- FAILED
+
+failures:
+
+---- model::tests::every_drop_can_be_undone_by_one_drop stdout ----
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model.rs:252:62:
+insertion index (is 1) should be <= len (is 0)
+proptest: Saving this and future failures in <project>/crates/core/proptest-regressions/model/tests.txt
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file. (You may need to create it.)
+cc 29b25e174065e97eab37b8d8d5ab977708c629af3ff5b94f5c7b9ad741b2ecbf
+
+thread 'model::tests::every_drop_can_be_undone_by_one_drop' (1922414) panicked at crates/core/src/model/tests.rs:234:1:
+Test failed: insertion index (is 1) should be <= len (is 0).
+minimal failing input: ops = [
+    New(
+        0,
+    ),
+    Pin(
+        8,
+    ),
+    Place(
+        6,
+        0,
+        true,
+        1,
+    ),
+], t = 0, s = 0, pinned = false, at = 0
+	successes: 8
+	local rejects: 0
+	global rejects: 0
+
+
+
+failures:
+    model::tests::every_drop_can_be_undone_by_one_drop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 65 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`
