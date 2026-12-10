@@ -299,7 +299,9 @@ impl Browser {
 
     pub fn new_space(&mut self, name: &str) -> SpaceId {
         let id = SpaceId(self.fresh());
-        let hue = self.spaces.len();
+        // The private space takes no colour of the palette: a space made during it gets the
+        // next one.
+        let hue = self.spaces.iter().filter(|s| !s.private).count();
         // Before the private space, which stays last in the spaces bar.
         let at = self.spaces.iter().position(|s| s.private).unwrap_or(self.spaces.len());
         self.spaces.insert(at, Space { id, name: name.into(), hue, pinned: vec![], tabs: vec![], active: None, private: false });
@@ -358,9 +360,18 @@ impl Browser {
     }
 
     pub fn switch_space(&mut self, id: SpaceId) -> Result<(), Refused> {
-        self.space(id).ok_or(Refused::NoSuchSpace)?;
-        self.active_space = id;
+        let to = self.space(id).ok_or(Refused::NoSuchSpace)?;
+        self.enter(id, to.private);
         Ok(())
+    }
+
+    /// Makes `id` the active space. Going into the private space from a normal one remembers
+    /// that one: ending private browsing goes back there.
+    fn enter(&mut self, id: SpaceId, private: bool) {
+        if private && !self.in_private() {
+            self.private_return = Some(self.active_space);
+        }
+        self.active_space = id;
     }
 
     /// Steps to the neighbouring space, wrapping. `dir` is +1 or -1.
@@ -368,7 +379,7 @@ impl Browser {
         let n = self.spaces.len() as isize;
         let i = self.spaces.iter().position(|s| s.id == self.active_space).unwrap_or(0) as isize;
         let j = (i + dir).rem_euclid(n) as usize;
-        self.active_space = self.spaces[j].id;
+        self.enter(self.spaces[j].id, self.spaces[j].private);
     }
 
     /// Closes a space and every tab in it. The last space cannot be closed.

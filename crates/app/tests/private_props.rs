@@ -162,7 +162,8 @@ fn nothing_private_survives_or_leaks() {
                 9 => match pick(&mut rng) {
                     Some(t) => {
                         let u = address(rt.state.b.is_private(t), n);
-                        deliver(&mut rt, &replay, Event::OpenTab { from: t.0, url: u.clone(), foreground: rng.below(2) == 0 });
+                        let (fg, private) = (rng.below(2) == 0, rt.state.b.is_private(t));
+                        deliver(&mut rt, &replay, Event::OpenTab { from: t.0, url: u.clone(), foreground: fg, private });
                         format!("{t:?} opens a tab {u}")
                     }
                     None => "no popup".into(),

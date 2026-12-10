@@ -300,7 +300,14 @@ impl State {
         let q = self.bar.query.text.to_lowercase();
         let asks_to_end = ["end", "close", "stop", "leave", "exit", "forget"].iter().any(|w| q.split_whitespace().any(|t| t.len() >= 2 && w.starts_with(t)));
         let open = self.b.private_space().is_some();
-        items.retain(|it| it.target != Target::Action(Action::EndPrivate) || (open && asks_to_end));
+        // Inside, a longer query that matches the command ("private", "incognito") offers it
+        // too, below everything else.
+        let inside_match = self.b.in_private() && q.trim().chars().count() >= 5;
+        items.retain(|it| it.target != Target::Action(Action::EndPrivate) || (open && (asks_to_end || inside_match)));
+        if inside_match && !asks_to_end && let Some(i) = items.iter().position(|it| it.target == Target::Action(Action::EndPrivate)) {
+            let end = items.remove(i);
+            items.push(end);
+        }
         if self.b.in_private() {
             // Inside, "Private browsing" would only step back out.
             items.retain(|it| it.target != Target::Action(Action::NewPrivate));
@@ -477,25 +484,23 @@ impl State {
             return;
         }
         // The empty private space says what it is on its own: no notice over it.
-        let (_, new) = self.b.open_private("Private");
+        self.b.open_private("Private");
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t);
             self.engine.send(Command::FocusPage(t.0));
         } else {
             self.engine.send(Command::FocusUi);
         }
-        let _ = new;
         self.dirty = true;
     }
 
     /// Goes into the private session (made when none is open) with no focus handed over: the
     /// caller opens or shows a page next. True when it is a new one.
-    fn enter_private(&mut self) -> bool {
+    fn enter_private(&mut self) {
         let (_, new) = self.b.open_private("Private");
         if new {
             self.notify("Private browsing: Lointain keeps nothing you do here");
         }
-        new
     }
 
     /// ⇧⌘↵ in the bar: the choice opens as a private page (an address, a search, an open
@@ -533,6 +538,9 @@ impl State {
         }
         self.engine.send(Command::EndPrivate);
         self.closed.retain(|(sp, _)| *sp != pid);
+        // Words typed into find on a private page are not kept for the next ⌘F.
+        self.find = Default::default();
+
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t);
             self.engine.send(Command::FocusPage(t.0));
@@ -976,8 +984,23 @@ impl State {
                 }
                 self.favicons.insert(TabId(k), rune::Pixels::from_rgba(w, h, rgba));
             }
-            E::OpenTab { from, url, foreground } => {
-                let space = self.b.tab(TabId(from)).map(|t| t.space).unwrap_or(self.b.active_space);
+            E::OpenTab { from, url, foreground, private } => {
+                // Placed by the profile the asking page runs in (Chromium says), never by the
+                // space on screen: a private popup's link stays private, a normal page's stays
+                // normal. A private page asking after private browsing ended gets nothing.
+                let opener = self.b.tab(TabId(from)).map(|t| t.space).filter(|sp| self.b.space(*sp).is_some_and(|sp| sp.private == private));
+                let space = if private {
+                    opener.or(self.b.private_space())
+                } else {
+                    opener
+                        .or(Some(self.b.active_space).filter(|_| !self.b.in_private()))
+                        .or(self.b.private_return)
+                        .or_else(|| self.b.spaces.iter().find(|sp| !sp.private).map(|sp| sp.id))
+                };
+                let Some(space) = space else {
+                    eprintln!("lointain: a private page asked for a tab after private browsing ended; dropped");
+                    return false;
+                };
                 let before = self.b.current().active;
                 if let Ok(id) = self.b.new_tab(space, &url) {
                     self.ensure_engine_tab(id);

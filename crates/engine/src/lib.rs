@@ -52,7 +52,8 @@ fn adopt_stray(browser: &mut Browser, url: &str) {
     if !ADOPTED.with(|a| a.borrow_mut().insert(id)) {
         return;
     }
-    emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true });
+    let private = in_private(browser);
+    emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true, private });
     if let Some(h) = browser.host() {
         h.close_browser(1);
     }
@@ -82,7 +83,14 @@ pub enum Event {
     /// A page's favicon as straight RGBA pixels: width, height, bytes.
     FaviconRgba(TabKey, u32, u32, Vec<u8>),
     /// The page asked for a new tab or window (target=_blank, window.open, middle click).
-    OpenTab { from: TabKey, url: String, foreground: bool },
+    /// `private`: the page asking is in the private session's profile (older traces: false).
+    OpenTab {
+        from: TabKey,
+        url: String,
+        foreground: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        private: bool,
+    },
     /// A browser shortcut pressed while the page had focus: its keys.toml id (`tab.close`).
     Shortcut(String),
     /// Find-in-page progress: `active` of `count` matches; `last` when the count is final.
@@ -636,9 +644,30 @@ fn private_context() -> Option<RequestContext> {
     })
 }
 
+/// Whether `browser` runs in the private session's profile (its context is the private one,
+/// or shares its storage, as a popup's does).
+fn in_private(browser: &mut Browser) -> bool {
+    let Some(ctx) = browser.host().and_then(|h| h.request_context()) else { return false };
+    PRIVATE.with(|p| {
+        p.borrow_mut().as_mut().is_some_and(|private| ctx.is_same(Some(private)) != 0 || ctx.is_sharing_with(Some(private)) != 0)
+    })
+}
+
+thread_local! {
+    /// Downloads private pages started, by Chromium's id: their address never reaches the app.
+    static PRIVATE_DOWNLOADS: RefCell<std::collections::HashSet<u32>> = RefCell::new(std::collections::HashSet::new());
+    /// Popup windows (sign-ins) private pages opened, closed when private browsing ends.
+    static PRIVATE_POPUPS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Lets the private session's context go (its tabs are closed first), so the next private tab
-/// gets a fresh, empty one.
+/// gets a fresh, empty one. Its popup windows close too.
 pub fn end_private() {
+    for b in PRIVATE_POPUPS.with(|p| std::mem::take(&mut *p.borrow_mut())) {
+        if let Some(h) = b.host() {
+            h.close_browser(1);
+        }
+    }
     let had = PRIVATE.with(|p| p.borrow_mut().take()).is_some();
     PENDING.with(|p| p.borrow_mut().retain(|(_, _, private)| !private));
     if debug() {
@@ -663,6 +692,8 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
             // Never fall back to the normal profile: a private page there would keep its cookies.
             None => {
                 eprintln!("lointain: could not make a private profile; the private tab was not opened");
+                // The app marks the tab as not loaded and says so.
+                emit(Event::LoadFailed(key, url.to_string()));
                 return;
             }
         }
@@ -1364,8 +1395,11 @@ wrap_download_handler! {
         fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> i32 {
             1
         }
-        fn on_before_download(&self, _browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, suggested_name: Option<&CefString>, callback: Option<&mut BeforeDownloadCallback>) -> i32 {
+        fn on_before_download(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, suggested_name: Option<&CefString>, callback: Option<&mut BeforeDownloadCallback>) -> i32 {
             let (Some(item), Some(cb)) = (item, callback) else { return 0 };
+            if browser.is_some_and(|b| in_private(b)) {
+                PRIVATE_DOWNLOADS.with(|d| d.borrow_mut().insert(item.id()));
+            }
             let name = suggested_name.map(|n| n.to_string()).unwrap_or_default();
             let path = unique_path(&downloads_dir(), &name);
             if debug() {
@@ -1397,7 +1431,10 @@ wrap_download_handler! {
             }
             let path = CefString::from(&item.full_path()).to_string();
             let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());
-            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url: CefString::from(&item.original_url()).to_string() }));
+            // A private page's download never tells the app where it came from: the file is the
+            // person's, the address is not kept ("Try again" is not offered for it).
+            let url = if PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id)) { String::new() } else { CefString::from(&item.original_url()).to_string() };
+            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url }));
             // Chrome opens its download bubble over the page as a download starts and ends; the
             // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
             // ordered out as it appears.
@@ -1511,7 +1548,7 @@ wrap_life_span_handler! {
     impl LifeSpanHandler {
         fn on_before_popup(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             _popup_id: i32,
             target_url: Option<&CefString>,
@@ -1546,10 +1583,20 @@ wrap_life_span_handler! {
                 return 0;
             }
             let foreground = target_disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB;
-            emit(Event::OpenTab { from: self.key, url, foreground });
+            // Which side of the private line the asking page is on, from its own profile: the
+            // app places the new tab by this, never by the space on screen.
+            let private = browser.is_some_and(|b| in_private(b));
+            emit(Event::OpenTab { from: self.key, url, foreground, private });
             1
         }
         fn on_after_created(&self, browser: Option<&mut Browser>) {
+            // A private page's popup window (a sign-in) closes when private browsing ends.
+            if self.key == POPUP
+                && let Some(b) = browser.as_deref()
+                && in_private(&mut b.clone())
+            {
+                PRIVATE_POPUPS.with(|p| p.borrow_mut().push(b.clone()));
+            }
             if self.key == POPOVER
                 && let Some(h) = browser.and_then(|b| b.host())
             {

@@ -64,7 +64,7 @@ Every key above can be changed or turned off in `keys.toml` (see below). The com
 
 ## Private browsing
 
-Press **⇧⌘N** (or *Private browsing* in the bar). The window goes dark, the sidebar says **PRIVATE**, and every page you open there, and every tab those pages open, is private:
+Press **⇧⌘N** (or *Private browsing* in the bar). From any space, **⇧⌘↵** on a bar result opens it privately. The window goes dark, the sidebar says **PRIVATE**, and every page you open there, and every tab those pages open, is private:
 
 - **Its own cookies.** Private pages share one cookie jar, kept in memory only. Your normal tabs never see it, and it never sees theirs: sign in to a second account, or to nothing at all.
 - **No history.** Private pages never enter history, the command bar's suggestions or the start screen.
@@ -73,7 +73,9 @@ Press **⇧⌘N** (or *Private browsing* in the bar). The window goes dark, the 
 
 ⇧⌘N from inside the private space takes you back to the space you came from; press it again to return to the same private session, until you end it. `[private] look = "theme"` in config.toml keeps your theme's colours instead of the dark frame.
 
-What it does not hide: downloads you save stay in your downloads folder, extensions run as they do in normal tabs, and your network, employer or the sites themselves still see you as usual.
+Inside private browsing the bar only offers private tabs, and outside it only normal ones, so a private page never shows up in your normal search and typing an address never jumps out of private.
+
+What it does not hide: downloads you save stay in your downloads folder (Lointain forgets where they came from), and your network, employer or the sites themselves still see you as usual. Extensions are not checked in private tabs yet: Chromium normally keeps extensions out of private profiles, so yours may not run there.
 
 ## Make it yours
 

@@ -314,7 +314,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     // Typed URL or search goes first when the input reads as a URL; as a fallback otherwise.
     let typed = url::interpret(q);
 
-    for t in b.tabs.values() {
+    for t in same_side(b) {
         let label = t.label();
         // Scattered letters across a long URL are not a match: same rule as commands.
         let best = [score(q, &label), score(q, &url::display(&t.url)).map(|(s, _)| (s - 50, vec![]))]
@@ -336,7 +336,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
     }
 
-    let open_urls: Vec<&str> = b.tabs.values().map(|t| t.url.as_str()).collect();
+    let open_urls: Vec<&str> = same_side(b).map(|t| t.url.as_str()).collect();
     for h in src.history {
         if open_urls.contains(&h.url.as_str()) {
             continue;
@@ -396,7 +396,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             // Typing the address of a page that is already open goes to that tab; opening it again
             // is the second row (or ⌘↵).
             let same = |t: &str| url::display(t).trim_end_matches('/') == url::display(&u).trim_end_matches('/');
-            let open_tab = b.tabs.values().filter(|t| same(&t.url)).max_by_key(|t| (t.space == b.active_space, t.last_active)).map(|t| t.id);
+            let open_tab = same_side(b).filter(|t| same(&t.url)).max_by_key(|t| (t.space == b.active_space, t.last_active)).map(|t| t.id);
             let open = Item { kind: Kind::Open, title: url::display(&u), subtitle: "Open in a new tab".into(), target: Target::Open(u), score: i64::MAX, hits: vec![] };
             match open_tab {
                 Some(id) => {
@@ -487,3 +487,11 @@ fn recency(last: u64, b: &Browser) -> i64 {
 
 #[cfg(test)]
 mod tests;
+
+/// The open tabs on the current space's side of the private line: from the private space only
+/// private tabs, from a normal space only normal ones. A private page never shows in a normal
+/// space's bar, and typing an address in private never jumps out to a signed-in normal tab.
+fn same_side(b: &Browser) -> impl Iterator<Item = &crate::model::Tab> {
+    let private = b.in_private();
+    b.tabs.values().filter(move |t| b.space(t.space).is_some_and(|s| s.private == private))
+}

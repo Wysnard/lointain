@@ -466,7 +466,7 @@ fn a_link_opens_a_tab_in_front_or_behind() {
     for foreground in [true, false] {
         let url = format!("http://{NEXT}");
         let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone() }], |_| {});
-        deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground });
+        deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground, private: false });
         assert!(rt.state.b.tab(TabId(4)).is_some(), "the new tab is in the sidebar");
         assert_eq!(rt.state.b.current().active, Some(TabId(if foreground { 4 } else { TAB })), "foreground={foreground}");
         played_to_the_end(&replay, "open-tab");
@@ -1229,7 +1229,7 @@ fn a_link_opens_in_its_tabs_space() {
     rt.update(move |s, _| {
         let _ = s.b.switch_space(work);
     });
-    deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground: false });
+    deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground: false, private: false });
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.space), rt.state.b.tab(TabId(TAB)).map(|t| t.space), "in the linking tab's space");
     played_to_the_end(&replay, "link-space");
 }
@@ -2467,7 +2467,7 @@ fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
     settle(&mut rt);
     private_key(&mut rt);
     open_from_bar(&mut rt, HOME);
-    deliver(&mut rt, &replay, Event::OpenTab { from: 4, url: format!("http://{NEXT}"), foreground: false });
+    deliver(&mut rt, &replay, Event::OpenTab { from: 4, url: format!("http://{NEXT}"), foreground: false, private: true });
     assert!(rt.state.b.is_private(TabId(5)), "the page's new tab joined the private space");
     key(&mut rt, Key::Command('t'), true);
     for c in "end private".chars() {
