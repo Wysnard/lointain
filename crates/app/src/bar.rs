@@ -28,7 +28,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let field = text_input(&s.bar.query, l.font(19.0, 450.0).tracking(-0.2))
         .key(INPUT)
         .label("Search or enter address")
-        .placeholder(if s.bar.mode == BarMode::Edit { "Enter an address" } else { "Search, open a tab, or run a command" }, l.muted)
+        .placeholder(
+            match s.bar.mode {
+                BarMode::Edit => "Enter an address",
+                BarMode::SplitWith => "Which tab goes beside this one?",
+                BarMode::NewSplit => "Open beside this tab: search or type an address",
+                _ => "Search, open a tab, or run a command",
+            },
+            l.muted,
+        )
         .color(l.ink)
         .caret(l.accent, l.accent.alpha(0.3))
         .grow(1.0)
@@ -44,8 +52,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(&icons::SEARCH, 20.0).color(l.accent)).child(field);
     // Only editing the address needs saying: each row already names what Enter does.
-    if s.bar.mode == BarMode::Edit {
-        head = head.child(row().h(22.0).px(8.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(text("This tab").font(l.font(11.0, 650.0)).color(l.accent)));
+    let badge = match s.bar.mode {
+        BarMode::Edit => Some("This tab"),
+        // Splitting: what you pick opens beside the page on screen.
+        BarMode::SplitWith | BarMode::NewSplit => Some("Beside this tab"),
+        _ => None,
+    };
+    if let Some(b) = badge {
+        head = head.child(row().h(22.0).px(8.0).gap(6.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(icon(&icons::SPLIT, 12.0).color(l.accent)).child(text(b).font(l.font(11.0, 650.0)).color(l.accent)));
     }
 
     // The bar sits a little below the card's top; in a short window the rows scroll instead of
@@ -136,7 +150,9 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
     };
     let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
+    let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let action = match item.kind {
+        Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
         Kind::Tab => "Switch to tab",
         Kind::Open => "Open",
         Kind::Search => "Search",

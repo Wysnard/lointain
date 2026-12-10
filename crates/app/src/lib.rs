@@ -445,6 +445,11 @@ fn place_page(s: &mut State) {
         return;
     }
     let Some(laid) = s.slot else { return };
+    // A split's other page is made when it first comes on screen, as the active one is (a
+    // restored split, or switching back to a space with one).
+    if let Some(p) = s.b.active_split().zip(s.b.current().active).and_then(|(sp, a)| sp.partner(a)) {
+        s.ensure_engine_tab(p);
+    }
     let [x, y, w, h] = card_rect(s, laid);
     if s.sidebar_anim.is_none()
         && [x, y, w, h].iter().zip(laid).any(|(a, b)| (a - b).abs() > 0.5)

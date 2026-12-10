@@ -878,8 +878,10 @@ impl State {
                 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {
                     self.bar.blurred = Some(f64::NAN);
                     tx.wake_after(std::time::Duration::ZERO);
-                } else if !self.bar.open {
+                } else if !self.bar.open && self.engine.page_is_key(k) {
                     // A click in the other page of a split: it takes the keys and the sidebar.
+                    // Only when its window has them: Chromium also focuses a page it has just
+                    // made (a restored split's second page), which must not take them.
                     return self.page_focused(TabId(k));
                 }
             }

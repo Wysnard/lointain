@@ -1829,14 +1829,22 @@ fn a_split_from_the_keyboard() {
     let prect = partner.unwrap().1;
     assert!(prect[1] + prect[3] < rect[1] && (prect[0] - rect[0]).abs() < 0.5, "stacked: {prect:?} above {rect:?}");
 
-    // A click in the first page gives it the keys (Chromium says it took focus).
+    // Chromium focusing a page whose window does not have the keys (it does so for a page it
+    // has just made) moves nothing.
+    replay.borrow_mut().deliver(Event::PageFocused(3));
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "a page focused by Chromium alone keeps nothing");
+    // A click in the first page gives it the keys: its window is key, and Chromium says so.
+    replay.borrow_mut().world.key_page = Some(3);
     replay.borrow_mut().deliver(Event::PageFocused(3));
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     assert_eq!(last_show(&replay).unwrap().0, Some(3), "the focused page is the one placed first (the popup's)");
     assert!(last_show(&replay).unwrap().2.is_some(), "and the split stays");
+    replay.borrow_mut().world.key_page = Some(4);
     replay.borrow_mut().deliver(Event::PageFocused(4));
     settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
 
     // ⌘W closes the focused page; the other one takes the whole card.
     key(&mut rt, Key::Command('w'), true);

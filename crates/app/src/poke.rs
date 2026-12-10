@@ -161,6 +161,28 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         // A new tab at this address, as Enter on a typed address in the bar opens one (without
         // the bar, whose window a background run keeps closed).
         "open" => s.open_tab(arg),
+        // A new tab at this address beside the active one, as ⌥⌘T and Enter do (split view).
+        "split-open" => s.open_in_split(arg),
+        "split-flip" => s.shortcut("split.flip", tx),
+        // A real click in the middle of the split's other page, through AppKit.
+        "click-partner" => {
+            if let Some(p) = s.b.active_split().zip(s.b.current().active).and_then(|(sp, a)| sp.partner(a)) {
+                engine::click_page(p.0);
+            }
+        }
+        // Where each page of the split is, and which one has the keys.
+        "split?" => match s.b.active_split() {
+            Some(sp) => eprintln!(
+                "[poke] split axis={:?} a={} {:?} b={} {:?} active={:?}",
+                sp.axis,
+                sp.a.0,
+                engine::page_rect(sp.a.0).map(|r| r.map(f64::round)),
+                sp.b.0,
+                engine::page_rect(sp.b.0).map(|r| r.map(f64::round)),
+                s.b.current().active.map(|t| t.0)
+            ),
+            None => eprintln!("[poke] split none active={:?} {:?}", s.b.current().active.map(|t| t.0), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round))),
+        },
         "back" => s.run(lointain_core::commands::Action::Back, tx),
         // Runs page JS that copies some text into the title; `dump` prints it.
         "title-from" => {

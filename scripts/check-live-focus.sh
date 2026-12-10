@@ -57,5 +57,13 @@ elif [ "$(grep -c 'settle app_active=false -> close' "$log")" -ge 2 ]; then echo
 else bad "bar stays open during a page load"; fi
 quit
 
+echo "run 3: split view: a real click in the other page gives it the keys, and a real key goes there"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 12 "1:front,4:split-open=https://www.gnu.org/,8:split?,8.5:click-partner,9.5:split?,10:focus?" "$wiki"
+expect "the new page has the keys at first" 'split axis=Row a=3 Some([253.0, 9.0, 524.0, 842.0]) b=4 Some([787.0, 9.0, 524.0, 842.0]) active=Some(4)'
+expect "a click on the left page moves the keys there" 'split axis=Row a=3 Some([253.0, 9.0, 524.0, 842.0]) b=4 Some([787.0, 9.0, 524.0, 842.0]) active=Some(3)'
+expect "its window is key" 'focus tab=Some(3) page_is_key=true'
+quit
+
 echo
 if [ "$fails" -eq 0 ]; then echo "all focus checks passed"; else echo "$fails focus check(s) failed"; exit 1; fi

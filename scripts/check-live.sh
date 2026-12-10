@@ -149,5 +149,13 @@ expect "both tabs restored" 'tabs=2 active='
 expect "the active tab comes back" 'active title="Hacker News"'
 expect "the window goes back where it was" 'window placed [140.0, 120.0, 1100.0, 720.0]'
 
+echo "run 8: split view: two pages on their cards, stacked, restored after relaunch (a click between them needs focus: check-live-focus.sh)"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 13 "5:split-open=https://www.gnu.org/,9:split?,9.5:split-flip,10.5:split?,11:dump" "$wiki"
+expect "side by side, each on its half of the card" 'split axis=Row a=3 Some([253.0, 9.0, 524.0, 842.0]) b=4 Some([787.0, 9.0, 524.0, 842.0]) active=Some(4)'
+expect "stacked after ⌥⌘\\" 'split axis=Column a=3 Some([253.0, 9.0, 1058.0, 416.0]) b=4 Some([253.0, 435.0, 1058.0, 416.0])'
+LOINTAIN_EXTENSIONS="" launch 10 "8:split?"
+expect "the split comes back after a relaunch, both pages made and placed, the keys where they were" 'split axis=Column a=3 Some([253.0, 9.0, 1058.0, 416.0]) b=4 Some([253.0, 435.0, 1058.0, 416.0]) active=Some(4)'
+
 echo
 if [ "$fails" -eq 0 ]; then echo "all live checks passed ($runs runs, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi
