@@ -1936,9 +1936,45 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
     if !loaded {
         return Err(format!("{url} did not load within 15 s"));
     }
+    // `LOINTAIN_BENCH_SPLIT=1`: a split view, a second heavy page (its video and canvas running)
+    // beside the one scrolled, both drawing. The scrolled page keeps its size, so the numbers
+    // compare with a single page's.
+    const OTHER: TabKey = 2;
+    let split = std::env::var("LOINTAIN_BENCH_SPLIT").is_ok_and(|v| v == "1");
+    if split {
+        create_tab(OTHER, url);
+        if let (Some(r), Some(other)) = (mac::screen_areas().first(), TABS.with(|t| t.borrow().get(&OTHER).and_then(|w| w.ns.clone()))) {
+            let rect = Rect { x: r[0] as i32 + 40 + w as i32 + 8, y: r[1] as i32 + 40, width: w as i32, height: h as i32 };
+            TABS.with(|t| t.borrow().get(&OTHER).map(|tab| tab.window.set_bounds(Some(&rect))));
+            mac::order_back(&other);
+        }
+        with_browser(OTHER, |b| {
+            if let Some(h) = b.host() {
+                h.was_hidden(0);
+            }
+        });
+        let mut loaded = false;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !loaded && Instant::now() < deadline {
+            turn(0.01);
+            loaded = take_events().iter().any(|e| matches!(e, Event::Loading { tab: OTHER, loading: false, .. }));
+        }
+        if !loaded {
+            return Err(format!("{url} did not load beside within 15 s"));
+        }
+        eprintln!("bench: split, a second page beside the scrolled one");
+    }
     let settle = Instant::now() + Duration::from_millis(800);
     while Instant::now() < settle {
         turn(0.01);
+    }
+    if split {
+        // The page beside plays its video and animates, as the scrolled one does.
+        with_browser(OTHER, |b| {
+            if let Some(f) = b.main_frame() {
+                f.execute_java_script(Some(&CefString::from("window.__benchStart()")), Some(&CefString::from("")), 0);
+            }
+        });
     }
     let js = |code: &str| {
         with_browser(KEY, |b| {
@@ -1993,7 +2029,9 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
     while page.is_empty() && Instant::now() < deadline {
         turn(0.01);
         for e in take_events() {
-            if let Event::Title(_, t) = e
+            // The scrolled page's report only (a split's other page never stops measuring).
+            if let Event::Title(k, t) = e
+                && k == KEY
                 && let Some(r) = t.strip_prefix("BENCH:")
             {
                 page = r.to_string();

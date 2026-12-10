@@ -14,6 +14,8 @@
 # Usage: scripts/perf-audit.sh [--runs N] [--secs S] [--load MS] [--legacy]
 #   --legacy  measures the old Chromium pump scheduling (LOINTAIN_PUMP=legacy), for before/after.
 #   --no-ledger  measures without writing a ledger row.
+#   --split  split view: a second heavy page (video and canvas running) beside the scrolled one.
+#            The same budget applies: two pages on screen must scroll as smoothly as one.
 #   LOINTAIN_PERF_LEDGER=FILE  another ledger (a trial), LOINTAIN_PERF_REPORT=FILE  another page.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -27,6 +29,7 @@ while [ $# -gt 0 ]; do
     --load) load=$2; shift 2 ;;
     --legacy) legacy=1; shift ;;
     --no-ledger) ledger=""; shift ;;
+    --split) export LOINTAIN_BENCH_SPLIT=1; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -64,6 +67,8 @@ done
 
 # Median of each measure across runs, then the budget check.
 build=$(cat dist/build-profile 2>/dev/null || echo unknown)
+# A split run trends against split runs only.
+[ -n "${LOINTAIN_BENCH_SPLIT:-}" ] && build="$build+split"
 python3 -I - "$legacy" "$load" "$secs" "$ledger" "$build" "${results[@]}" <<'PY'
 import json, re, subprocess, sys, statistics, datetime, os
 legacy, load, secs, ledger, build, *outs = sys.argv[1:]
