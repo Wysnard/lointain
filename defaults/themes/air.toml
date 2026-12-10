@@ -9,10 +9,10 @@ spaces = ["#8FB3E6", "#E7A3B1", "#8CCB9B", "#E2C27F", "#B9A3E3", "#B8B3A8"]
 
 [colors]
 frame = "#F7F7F5"
-tint = 0.36
+tint = 0.48
 surface = "#FFFFFF"
 ink = "#171717"
-muted = "#6F6F6F"
+muted = "#525257"
 line = "#1717171A"
 accent = "#171717"
 page = "#FFFFFF"

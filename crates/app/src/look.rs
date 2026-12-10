@@ -17,6 +17,9 @@ pub struct Look {
     pub scrim: Color,
     /// The active space's colour.
     pub space: Color,
+    /// Normalized light pastel wash colour for the active space (clamped lightness and chroma on
+    /// Air so dark or neon custom picks keep >= 4.5:1 WCAG AA contrast across all glass levels).
+    pub wash: Color,
     pub size: f32,
     pub border_page: (f32, Color),
     pub border_bar: (f32, Color),
@@ -59,6 +62,24 @@ impl Look {
         let space = color(space);
         let base = color(&t.colors.frame);
         let line = color(&t.colors.line);
+        let wash = if !t.dark() {
+            // Normalize any typed space colour into a light pastel wash target (preserving its hue,
+            // capping saturation, and keeping OKLab lightness >= 0.85) so dark or neon picks like
+            // #000, #1B2A4A or #F00 stay airy and keep WCAG AA (>= 4.5:1) contrast with ink/muted
+            // at every transparency level.
+            let mut lab = space.to_oklab();
+            lab[0] = lab[0].max(0.85);
+            let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+            if chroma > 0.11 {
+                let s = 0.11 / chroma;
+                lab[1] *= s;
+                lab[2] *= s;
+            }
+            Color::from_oklab(lab)
+        } else {
+            space
+        };
+        let frame = mix_oklab(base, wash, t.colors.tint.clamp(0.0, 1.0));
         Look {
             border_page: edge(&t.borders.page, line),
             border_bar: edge(&t.borders.bar, line),
@@ -69,7 +90,7 @@ impl Look {
             shadow_tab: shade(&t.shadows.active_tab),
             shadow_notice: shade(&t.shadows.notice),
             dark: t.dark(),
-            frame: mix_oklab(base, space, t.colors.tint.clamp(0.0, 1.0)),
+            frame,
             surface: color(&t.colors.surface),
             ink: color(&t.colors.ink),
             muted: color(&t.colors.muted),
@@ -78,6 +99,7 @@ impl Look {
             page: color(&t.colors.page),
             scrim: color(&t.colors.scrim),
             space,
+            wash,
             size: t.font.size,
             t: t.clone(),
         }
@@ -158,6 +180,46 @@ impl Edges for rune::El {
         match s {
             Some((y, blur, c)) => self.shadow(y, blur, c),
             None => self,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wcag_contrast(a: Color, b: Color) -> f32 {
+        let la = a.luminance();
+        let lb = b.luminance();
+        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    #[test]
+    fn every_space_colour_keeps_wcag_aa_contrast_on_air() {
+        let theme = Theme::default_theme();
+        let mut samples: Vec<String> = theme.spaces.clone();
+        samples.extend(["#000000", "#FFFFFF", "#1B2A4A", "#FF0000", "#00FF00", "#0000FF", "#FFFF00", "#F2A65A", "#330000", "#112233"].into_iter().map(String::from));
+        // Sweep a 6×6×6 sRGB cube to guarantee no typed custom colour breaks sidebar readability.
+        for r in (0..=255).step_by(51) {
+            for g in (0..=255).step_by(51) {
+                for b in (0..=255).step_by(51) {
+                    samples.push(format!("#{r:02X}{g:02X}{b:02X}"));
+                }
+            }
+        }
+        for hex in &samples {
+            let l = Look::new(&theme, hex);
+            let ink_cr = wcag_contrast(l.ink, l.frame);
+            let muted_cr = wcag_contrast(l.muted, l.frame);
+            assert!(ink_cr >= 7.0, "{hex}: ink contrast {ink_cr:.2} < 7.0");
+            assert!(muted_cr >= 4.5, "{hex}: muted contrast {muted_cr:.2} < 4.5");
+            // Also verify the glass tint colour itself keeps >= 4.5:1 at every transparency level.
+            for (_, g) in lointain_core::config::TRANSPARENCY {
+                let tint = mix_oklab(l.frame, l.wash, (g * 1.15).min(0.85));
+                let cr = wcag_contrast(l.muted, tint);
+                assert!(cr >= 4.5, "{hex} @ glass={g}: muted contrast {cr:.2} < 4.5");
+            }
         }
     }
 }

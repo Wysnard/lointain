@@ -63,7 +63,12 @@ fi
 
 # The template's tokens. Colours from the Air theme file, as the app reads it.
 theme=defaults/themes/air.toml
-get() { sed -n "s/^$1 = \"\(#[0-9A-Fa-f]*\)\"/\1/p" "$theme" | head -1; }
+get() {
+    local v
+    v=$(sed -n "s/^$1 = \"\(#[0-9A-Fa-f]*\)\"/\1/p" "$theme" | head -1)
+    [[ -n $v ]] || { echo "site/build.sh: missing colour '$1' in $theme" >&2; exit 1; }
+    printf '%s' "$v"
+}
 title=$(sed -n 's/^pub const TITLE: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 description=$(sed -n 's/^pub const DESCRIPTION: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 template=$(mktemp "${TMPDIR:-/tmp}/lointain-site.XXXXXX")

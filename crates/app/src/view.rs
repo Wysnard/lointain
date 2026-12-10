@@ -16,7 +16,8 @@ pub fn look(s: &State) -> Look {
     if s.b.in_private() {
         return crate::private::look(s);
     }
-    Look::new(&s.theme, s.b.current().color(&s.theme))
+    let space = crate::appearance::preview_colour(s).unwrap_or_else(|| s.b.current().color(&s.theme).to_string());
+    Look::new(&s.theme, &space)
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -25,24 +26,51 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
+    let reduced_transparency = cx.system_reduced_transparency();
     // Glass: the frame lets the desktop show through, blurred by the system, under the theme's
     // tinted frame colour. The page card and the page stay solid.
     // The tint is its own layer over the material (as the bar's is): a fill on the element that
     // carries the material stands in for it instead of tinting it.
-    let glass = s.glass().clamp(0.0, 1.0);
+    let raw_glass = crate::appearance::preview_glass(s).unwrap_or_else(|| s.glass());
+    let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
     let mut root = row().w_full().h_full();
-    root = if glass > 0.0 { root.system_material(rune::SystemMaterial::Popover) } else { root.fill(l.frame) };
+    root = if glass > 0.0 {
+        if rune::tooling::headless_run().is_some() {
+            // Headless snaps have no AppKit glass view behind a transparent window; stand
+            // in for macOS light glass frost so Air's translucent wash reads honestly.
+            root.fill(crate::look::color("#F5F5F3"))
+        } else {
+            // Liquid Glass (NSGlassEffectView) on macOS 26+, falling back to Popover on earlier macOS.
+            root.system_material(rune::SystemMaterial::Glass)
+        }
+    } else {
+        root.fill(l.frame)
+    };
     // Always a child here, empty outside private browsing, so the window's children keep their
     // places when it starts or ends (a child coming and going would slide the sidebar out).
     // Always the window's full size too, only its colour changing: an empty child here grew from
     // the top-left corner when private browsing began.
-    root = root.child(if s.b.in_private() { crate::private::frame(&l) } else if glass > 0.0 { el().w_full().h_full().fill(l.frame.alpha(1.0 - glass)) } else { el().w_full().h_full() }.absolute(0.0, 0.0));
+    root = root.child(
+        if s.b.in_private() {
+            crate::private::frame(&l)
+        } else if glass > 0.0 {
+            // Keep a strong space-colour floor across Low (0.76), Medium (0.57), and High (0.38)
+            // so the desktop blurs through Liquid Glass while each space keeps its own colour and
+            // crisp dark-ink legibility even over vivid or dark wallpapers.
+            let tint_alpha = (1.0 - glass * 0.95).clamp(0.38, 1.0);
+            let tint = crate::look::mix_oklab(l.frame, l.wash, (glass * 0.90).min(0.60));
+            el().w_full().h_full().fill(tint.alpha(tint_alpha))
+        } else {
+            el().w_full().h_full()
+        }
+        .absolute(0.0, 0.0),
+    );
     if v > 0.001 {
         // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
         // out to the left, so nothing in it reflows while it moves.
         let w = s.theme.layout.sidebar_width;
         root = root.child(
-            el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l).absolute(-w * (1.0 - v), 0.0).opacity(v.powf(2.0))),
+            el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l, reduced_transparency).absolute(-w * (1.0 - v), 0.0).opacity(v.powf(2.0))),
         );
     }
     // Hidden, the page drops below the traffic lights and takes the gutter on its left.
@@ -178,7 +206,7 @@ fn single_card(s: &State, l: &Look) -> El {
     card.items_center()
         .justify_center()
         .gap(22.0)
-        .child(el().size(10.0, 10.0).radius(5.0).fill(l.space))
+        .child(el().size(10.0, 10.0).radius(5.0).fill(l.space).border(1.0, if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) }))
         .child(text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink))
         .child(hint)
         .child(recent)
@@ -213,7 +241,7 @@ fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool,
     }
 }
 
-fn sidebar(s: &State, l: &Look) -> El {
+fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let w = s.theme.layout.sidebar_width;
     let active = s.b.current().active;
     let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
@@ -372,7 +400,7 @@ fn sidebar(s: &State, l: &Look) -> El {
             .radius(s.theme.radius.control)
             .fill(l.surface)
             .edge(if *sticky { (l.border_notice.0.max(1.0), l.accent.alpha(0.6)) } else { l.border_notice })
-            .shade(l.shadow_notice)
+            .shade(l.shadow_notice.or(l.shadow_page))
             .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
             .child(col().grow(1.0).min_w(0.0).child(text(msg.clone()).font(l.small()).color(l.ink).wrap_anywhere().w_full()));
         // The note after a move to another space undoes it while it shows.
@@ -408,7 +436,7 @@ fn sidebar(s: &State, l: &Look) -> El {
     // its own space's dot or beside the dots goes nowhere.
     let dots = drag::target(s, spaces_bar(s, l), |_, _| true, |_, _, _| None);
     let mut c = c;
-    if let Some(panel) = crate::appearance::panel(s, l) {
+    if let Some(panel) = crate::appearance::panel(s, l, reduced_transparency) {
         c = c.child(panel);
     }
     let mut c = c.child(dots);
@@ -425,13 +453,14 @@ fn space_title(s: &State, l: &Look) -> El {
     }
     let sp = s.b.current();
     let n = sp.pinned.len() + sp.tabs.len();
+    let dot_ring = if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) };
     row()
         .w_full()
         .h(22.0)
         .px(6.0)
         .gap(8.0)
         .center_y()
-        .child(el().size(8.0, 8.0).radius(4.0).fill(l.space))
+        .child(el().size(8.0, 8.0).radius(4.0).fill(l.space).border(1.0, dot_ring))
         .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)))
         .child(spacer())
         .child(text(match n { 0 => String::new(), 1 => "1 tab".into(), _ => format!("{n} tabs") }).font(l.small()).color(l.muted))
@@ -450,12 +479,17 @@ fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
         .map(|c| c.to_ascii_uppercase().to_string())
         .unwrap_or_else(|| "·".into());
     let c = s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp));
+    let (bg, glyph) = if l.dark {
+        (c.alpha(0.22), c)
+    } else {
+        (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
+    };
     row()
         .size(size, size)
         .center()
         .radius(size * 0.28)
-        .fill(c.alpha(0.22))
-        .child(text(letter).font(l.font(size * 0.62, 700.0)).color(c))
+        .fill(bg)
+        .child(text(letter).font(l.font(size * 0.62, 700.0)).color(glyph))
 }
 
 /// What the address pill says: the site's host, Chromium's own pages in full
@@ -992,13 +1026,19 @@ fn spaces_bar(s: &State, l: &Look) -> El {
             .child(if sp.private {
                 crate::private::dot(l, current)
             } else if current {
-                el().size(12.0, 12.0).radius(6.0).fill(c).shadow(0.0, 8.0, c.alpha(0.7))
+                let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
+                el().size(12.0, 12.0).radius(6.0).fill(c).border(1.0, ring).shadow(0.0, 8.0, c.alpha(0.7))
             } else {
-                el().size(10.0, 10.0).radius(5.0).border(1.6, c.alpha(0.8))
+                let ring = if l.dark { c.alpha(0.8) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
+                el().size(10.0, 10.0).radius(5.0).fill(c.alpha(if l.dark { 0.0 } else { 0.45 })).border(1.5, ring)
             });
         r = r.child(dot);
     }
+    let mut palette = icon_button(l, &icons::PALETTE, "Colour and transparency", true, |s, tx| s.run(lointain_core::commands::Action::Appearance, tx)).key("appearance-button");
+    if s.appearance_open {
+        palette = palette.fill(if l.dark { l.ink.alpha(0.14) } else { l.surface.alpha(0.85) }).shade(l.shadow_tab);
+    }
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
         .child(spacer())
-        .child(icon_button(l, &icons::PALETTE, "Colour and transparency", true, |s, tx| s.run(lointain_core::commands::Action::Appearance, tx)).key("appearance-button"))
+        .child(palette)
 }

@@ -150,6 +150,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("appearance", |s| {
         s.appearance_open = true;
     }),
+    // The appearance panel inside private browsing: swatches hidden, only transparency shown.
+    ("appearance-private", |s| {
+        demo_private(s);
+        s.appearance_open = true;
+    }),
     // A space in a colour of its own, the panel open on it.
     ("colour-own", |s| {
         let id = s.b.active_space;
@@ -165,6 +170,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.open = true;
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("colour #f2a65a");
+    }),
+    ("bar-colour-list", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("colour");
     }),
     ("private", demo_private),
     ("private-start", |s| {
@@ -573,6 +583,11 @@ pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == rune::Key::Escape && s.bar.open {
         s.close_bar(tx); // sweep: allow, Escape reaches the window only when the bar field lost the keys; the field's own Escape is tested
+        return true;
+    }
+    if ev.key == rune::Key::Escape && s.appearance_open {
+        s.close_appearance();
+        tx.animated();
         return true;
     }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };

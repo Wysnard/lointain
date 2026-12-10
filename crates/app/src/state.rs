@@ -161,6 +161,11 @@ pub struct State {
     pub end_armed: Option<std::time::Instant>,
     /// The colour and transparency panel at the foot of the sidebar is open.
     pub appearance_open: bool,
+    /// True when opening the appearance panel temporarily revealed a hidden sidebar, so closing
+    /// the panel restores it.
+    pub appearance_revealed_sidebar: bool,
+    /// True after clicking `#` in the appearance panel, so committing a custom hex reopens it.
+    pub return_to_appearance: bool,
 }
 
 impl State {
@@ -191,7 +196,9 @@ impl State {
         let w = b.new_space("Work");
         for (u, t) in [("https://linear.app/", "Linear — My issues"), ("https://docs.rs/", "Docs.rs")] {
             let id = b.new_tab(w, u).unwrap();
-            b.tab_mut(id).unwrap().title = t.into();
+            let tab = b.tab_mut(id).unwrap();
+            tab.title = t.into();
+            tab.loading = false;
         }
         b.new_space("Reading");
         b.switch_space(s).unwrap();
@@ -200,7 +207,9 @@ impl State {
             session::visit(&mut history, u, t, i as u64, 1000);
         }
         // Demo data for headless scenes: no Chromium, so an empty replay answers.
-        State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])))
+        let mut st = State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])));
+        st.bar_inline = true;
+        st
     }
 
     /// A browser state talking to Chromium through `engine`: the real one live (`seam::live()`),
@@ -269,7 +278,23 @@ impl State {
             private_pages: 0,
             end_armed: None,
             appearance_open: false,
+            appearance_revealed_sidebar: false,
+            return_to_appearance: false,
         }
+    }
+
+    /// Closes the appearance panel and re-hides the sidebar if the panel had temporarily shown it.
+    pub fn close_appearance(&mut self) -> bool {
+        if !self.appearance_open {
+            return false;
+        }
+        self.appearance_open = false;
+        if std::mem::take(&mut self.appearance_revealed_sidebar) {
+            self.landed = None;
+            self.sidebar = false;
+            self.sidebar_anim = None;
+        }
+        true
     }
 
     /// The tab's icon: its page's, else the last one its site had.
@@ -321,6 +346,26 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // Keep equal-scoring appearance rows in panel order (Blue, Pink, Green, Sand, Lilac,
+        // Stone; None, Low, Medium, High) instead of alphabetical order.
+        let mut i = 0;
+        while i < items.len() {
+            let order_of = |it: &Item| match &it.target {
+                Target::Mod(m) => crate::appearance::order_key(m),
+                _ => None,
+            };
+            if order_of(&items[i]).is_some() {
+                let sc = items[i].score;
+                let mut j = i + 1;
+                while j < items.len() && items[j].score == sc && order_of(&items[j]).is_some() {
+                    j += 1;
+                }
+                items[i..j].sort_by_key(order_of);
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
         // The private space is reached by its own command (Private browsing, ⇧⌘N), not as a
         // space named "Private" beside it.
         if let Some(p) = self.b.private_space() {
@@ -387,6 +432,8 @@ impl State {
     }
 
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
+        self.close_appearance();
+        self.return_to_appearance = false;
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
             BarMode::NewTab | BarMode::Find | BarMode::SplitWith | BarMode::NewSplit => String::new(),
@@ -406,6 +453,13 @@ impl State {
             return;
         }
         self.bar.open = false;
+        if std::mem::take(&mut self.return_to_appearance) {
+            self.appearance_open = true;
+        } else if std::mem::take(&mut self.appearance_revealed_sidebar) {
+            self.landed = None;
+            self.sidebar = false;
+            self.sidebar_anim = None;
+        }
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
         }
@@ -419,6 +473,10 @@ impl State {
 
     pub fn choose(&mut self, item: Option<Item>, alt: bool, tx: &mut Tx) {
         let mode = self.bar.mode;
+        let reopen_panel = self.return_to_appearance && item.as_ref().is_some_and(|it| matches!(&it.target, Target::Mod(id) if id.starts_with("look:own:")));
+        if !reopen_panel {
+            self.return_to_appearance = false;
+        }
         self.close_bar(tx);
         let Some(item) = item else { return };
         let splitting = matches!(mode, BarMode::SplitWith | BarMode::NewSplit);
@@ -484,6 +542,7 @@ impl State {
     }
 
     pub fn select(&mut self, id: TabId) {
+        self.close_appearance();
         if self.b.select_tab(id).is_ok() {
             self.ensure_engine_tab(id);
             self.engine.send(Command::FocusPage(id.0));
@@ -748,8 +807,21 @@ impl State {
                 self.landed = None;
                 self.sidebar = !self.sidebar;
                 self.sidebar_anim = None;
+                self.appearance_revealed_sidebar = false;
             }
-            Action::Appearance => self.appearance_open = !self.appearance_open,
+            Action::Appearance => {
+                if !self.sidebar {
+                    self.landed = None;
+                    self.sidebar = true;
+                    self.sidebar_anim = None;
+                    self.appearance_open = true;
+                    self.appearance_revealed_sidebar = true;
+                } else if self.appearance_open {
+                    self.close_appearance();
+                } else {
+                    self.appearance_open = true;
+                }
+            }
             Action::CloseTab => {
                 if let Some(t) = active {
                     self.close(t);
@@ -871,9 +943,9 @@ impl State {
         let edge = &self.theme.borders.bar;
         let line = if edge.color.is_empty() { &self.theme.colors.line } else { &edge.color };
         let mut rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
-        // The popup page is light when pages are (see [pages] scheme): a faint light edge (Dusk's)
-        // would vanish against it and a white page under it, so a light popup gets a dark
-        // hairline unless the theme's edge is strong on its own (Ink's ink).
+        // The popup page is light when pages are (see [pages] scheme): a faint border would
+        // vanish against a white popup and a white page under it, so a light popup gets a dark
+        // hairline unless the bar's border is already strong on its own.
         let popup_light = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
             "dark" => false,
             "theme" => !self.theme.dark(),
@@ -922,7 +994,9 @@ impl State {
         }
         self.apply_config();
         self.apply_theme();
-        eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
+        if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+            eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
+        }
         if !problems.is_empty() {
             self.warn_all(&problems);
         } else if self.notice.as_ref().is_some_and(|n| n.2) {
@@ -1070,10 +1144,11 @@ impl State {
                     self.bar.blurred = Some(f64::NAN);
                     tx.wake_after(std::time::Duration::ZERO);
                 } else if !self.bar.open && self.engine.page_is_key(k) {
+                    let closed_panel = self.close_appearance();
                     // A click in the other page of a split: it takes the keys and the sidebar.
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
-                    return self.page_focused(TabId(k));
+                    return self.page_focused(TabId(k)) || closed_panel;
                 } else {
                     // Chromium's focus news alone changes nothing on screen: no redraw.
                     return false;

@@ -123,6 +123,8 @@ fn main() {
     state.real_keychain = !mock_keychain;
     if !problems.is_empty() {
         state.warn_all(&problems);
+    } else if let Some(note) = loaded.notice {
+        state.notify(note);
     } else if state.b.tabs.is_empty() {
         state.notify("Press ⌘T to go anywhere. ⌘L edits the address, ⌘S hides the sidebar.");
     }

@@ -859,24 +859,143 @@ fn settings_reach_the_engine() {
     played_to_the_end(&replay, "settings");
 }
 
-/// The theme button switches theme; the page corners follow, and pages follow a theme-led
-/// scheme (`[pages] scheme = "theme"`).
+/// The palette button opens the appearance panel; picking a swatch, typing a custom colour via
+/// `#`, and picking a transparency level apply at once, persist, and stay inside the sidebar.
 #[test]
-fn the_theme_button_switches_theme_and_pages_follow() {
-    // The default, Air, is light; Switch theme goes on to Dusk, which is dark.
-    let dark_now = Theme::default_theme().dark();
-    let (mut rt, replay) = app_with(
-        vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(dark_now))), Step::Sent(Command::SetColorScheme(Some(true)))],
-        World::default(),
-        |s| s.config.pages.scheme = "theme".into(),
+fn the_palette_button_opens_appearance_panel_and_applies_choices() {
+    let dir = config_dir("appearance-panel");
+    let (mut rt, replay) = app_in(
+        &dir,
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(Some(false))),
+            // Clicking `#` opens the bar, pressing Escape returns to the panel, then clicking `#`
+            // again and choosing `Colour: #F2A65A` applies it and returns to the panel.
+            Step::Sent(Command::ClosePopover),
+            Step::Sent(Command::FocusUi),
+            Step::Sent(Command::ClosePopover),
+            Step::Sent(Command::FocusUi),
+        ],
     );
     settle(&mut rt);
-    let before = rt.state.theme.name.clone();
-    let corners = replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count();
-    click_label(&mut rt, "Switch theme");
-    assert_ne!(rt.state.theme.name, before, "the theme changed");
-    assert!(replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count() > corners, "the page corners were sent again");
-    played_to_the_end(&replay, "theme");
+    assert!(!rt.state.appearance_open);
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open, "palette button opens the appearance panel");
+
+    // Every child inside the appearance panel stays inside the panel and the sidebar.
+    let panel = rt.elements().into_iter().find(|e| e.path.ends_with("/appearance") && !e.exiting).expect("appearance panel rendered").rect;
+    for el in rt.elements().into_iter().filter(|e| e.path.contains("/appearance/") && !e.exiting) {
+        assert!(
+            el.rect[0] >= panel[0] - 0.5 && el.rect[0] + el.rect[2] <= panel[0] + panel[2] + 0.5,
+            "element {} {:?} overflows panel {:?}",
+            el.path,
+            el.rect,
+            panel
+        );
+    }
+
+    // Clicking a palette swatch sets the active space's hue and clears any custom colour.
+    click_key(&mut rt, "swatch-2");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().hue, 2);
+    assert_eq!(rt.state.b.current().color, None);
+
+    // Clicking `#` opens the bar on "colour #"; pressing Escape returns to the appearance panel
+    // without changing the current colour.
+    click_key(&mut rt, "swatch-own");
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "clicking # hands off cleanly to the command bar");
+    assert!(rt.state.bar.open);
+    assert_eq!(rt.state.bar.query.text, "colour #");
+    let top = rt.state.results().into_iter().next().expect("hex hint row");
+    assert_eq!(top.title, "Colour: #rrggbb", "shows hex hint instead of an unrelated swatch");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.bar.open);
+    assert!(rt.state.appearance_open, "Escape from the # prompt returns to the appearance panel");
+    assert_eq!(rt.state.b.current().hue, 2);
+    assert_eq!(rt.state.b.current().color, None);
+
+    // Clicking `#` again, typing a hex code, and pressing Enter applies it and reopens the panel.
+    click_key(&mut rt, "swatch-own");
+    settle(&mut rt);
+    for c in "f2a65a".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().color.as_deref(), Some("#F2A65A"));
+    assert!(rt.state.appearance_open, "committing a custom colour from # reopens the appearance panel");
+
+    // Click a transparency segment in the reopened panel: updates state and persists to config.toml.
+    click_key(&mut rt, "glass-high");
+    settle(&mut rt);
+    let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(rt.state.config.transparency, "high");
+    assert_eq!(rt.state.glass(), 0.65);
+    assert!(saved.lines().any(|l| l.trim() == "transparency = \"high\""), "saved in config.toml: {saved}");
+
+    // Clicking the palette button again closes the panel, and Escape closes it when open.
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open);
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open);
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "Escape closes the appearance panel");
+
+    // Running "Colour and transparency" while the sidebar is hidden reveals the sidebar and opens
+    // the panel; pressing Escape closes the panel and restores the hidden sidebar.
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+    settle(&mut rt);
+    assert!(!rt.state.sidebar);
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::Appearance, tx));
+    settle(&mut rt);
+    assert!(rt.state.sidebar, "Appearance command reveals a hidden sidebar");
+    assert!(rt.state.appearance_open, "Appearance command opens the panel");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "Escape closes the panel");
+    assert!(!rt.state.sidebar, "Escape restores the hidden sidebar");
+    played_to_the_end(&replay, "appearance-panel");
+}
+
+/// Clicking a tab, opening the bar, or clicking back into the page dismisses the appearance panel.
+#[test]
+fn appearance_panel_closes_when_returning_to_browsing() {
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::FocusPage(TAB)], |_| {});
+    replay.borrow_mut().world.key_page = Some(TAB);
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open);
+
+    // Opening the command bar dismisses the panel.
+    key(&mut rt, Key::Command('t'), true);
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "opening the bar dismisses the panel");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+
+    // Selecting a tab dismisses the panel.
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open);
+    rt.update(|s, _| s.select(lointain_core::TabId(TAB)));
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "selecting a tab dismisses the panel");
+
+    // Clicking the page (PageFocused while page is key) dismisses the panel.
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open);
+    replay.borrow_mut().deliver(Event::PageFocused(TAB));
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "focusing the page dismisses the panel");
+    played_to_the_end(&replay, "appearance-dismiss");
 }
 
 /// A failed download offers Try again; more downloads than fit offer Show all.
@@ -1379,40 +1498,85 @@ fn app_in(dir: &std::path::Path, steps: Vec<Step>) -> (Runtime<State>, Rc<RefCel
     (rt, replay)
 }
 
-/// Picking a theme in the bar applies it (page corners and popup look follow) and saves it.
+/// Picking a space colour (swatch or custom `#hex`) and a transparency level from the bar
+/// applies them at once and saves transparency to config.toml without losing other lines.
 #[test]
-fn picking_a_theme_applies_and_saves_it() {
-    let dir = config_dir("theme-pick");
-    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB)]));
+fn picking_colour_and_transparency_from_the_bar_applies_and_saves() {
+    let dir = config_dir("appearance-bar");
+    let (mut rt, replay) = app_in(
+        &dir,
+        then_sent(
+            "open-page.jsonl",
+            &[
+                Command::ClosePopover,
+                Command::FocusPage(TAB),
+                Command::ClosePopover,
+                Command::FocusPage(TAB),
+                Command::ClosePopover,
+                Command::FocusPage(TAB),
+            ],
+        ),
+    );
     open_from_bar(&mut rt, "www.gnu.org");
-    let corners = replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count();
-    run_from_bar(&mut rt, "theme moss");
+    rt.state.saver = Some(lointain::files::Saver::new(&dir));
+    run_from_bar(&mut rt, "colour green");
+    assert_eq!(rt.state.b.current().hue, 2);
+    assert_eq!(rt.state.b.current().color, None);
+
+    run_from_bar(&mut rt, "colour #a1b2c3");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().color.as_deref(), Some("#A1B2C3"));
+
+    // The picked colour is saved with the session file (not kept in memory only).
+    let session_file = dir.join("session.json");
+    let mut session_json = String::new();
+    for _ in 0..100 {
+        session_json = std::fs::read_to_string(&session_file).unwrap_or_default();
+        if session_json.contains("#A1B2C3") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(session_json.contains("#A1B2C3"), "picked colour saved to session.json: {session_json}");
+
+    run_from_bar(&mut rt, "transparency low");
     let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(rt.state.theme.name, "Moss");
-    assert!(saved.lines().any(|l| l.trim() == "theme = \"moss\""), "saved in config.toml");
-    assert!(replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count() > corners, "the page corners follow");
-    played_to_the_end(&replay, "theme-pick");
+    assert_eq!(rt.state.config.transparency, "low");
+    assert_eq!(rt.state.glass(), 0.25);
+    assert!(saved.lines().any(|l| l.trim() == "transparency = \"low\""), "saved in config.toml");
+    assert!(saved.contains("[search]"), "other sections of config.toml stay intact");
+    played_to_the_end(&replay, "appearance-bar");
 }
 
-/// A theme changed in config.toml while the app runs is applied when the file is reloaded.
+/// Transparency changed in config.toml while the app runs is applied when the file is reloaded,
+/// and an invalid transparency value keeps the last good setting and warns.
 #[test]
-fn a_theme_changed_on_disk_is_applied() {
-    let dir = config_dir("theme-disk");
-    // A reload hands the page scheme to Chromium again (apply_config), whatever changed.
-    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(false))]));
+fn transparency_changed_on_disk_is_applied() {
+    let dir = config_dir("transparency-disk");
+    // Each reload hands the page scheme to Chromium again (apply_config).
+    let (mut rt, replay) = app_in(
+        &dir,
+        then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(false)), Command::SetColorScheme(Some(false))]),
+    );
     open_from_bar(&mut rt, "www.gnu.org");
     let cfg = dir.join("config.toml");
     let text = std::fs::read_to_string(&cfg).unwrap();
-    let line = text.lines().find(|l| l.starts_with("theme = ")).unwrap().to_string();
-    std::fs::write(&cfg, text.replace(&line, "theme = \"moss\"")).unwrap();
-    let corners = replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count();
+    let line = text.lines().find(|l| l.starts_with("transparency = ")).unwrap().to_string();
+    std::fs::write(&cfg, text.replace(&line, "transparency = \"high\"")).unwrap();
+    rt.update(|s, _| s.reload_files = true);
+    settle(&mut rt);
+    assert_eq!(rt.state.config.transparency, "high");
+    assert_eq!(rt.state.glass(), 0.65);
+
+    // A bad transparency keeps the last good value and shows a sticky notice.
+    std::fs::write(&cfg, text.replace(&line, "transparency = \"lots\"")).unwrap();
     rt.update(|s, _| s.reload_files = true);
     settle(&mut rt);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(rt.state.theme.name, "Moss");
-    assert!(replay.borrow().host.iter().filter(|h| matches!(h, Host::CornerRadius(_))).count() > corners, "the new theme's corners reach the engine");
-    played_to_the_end(&replay, "theme-disk");
+    assert_eq!(rt.state.config.transparency, "high", "invalid config keeps previous transparency");
+    assert!(rt.state.notice.as_ref().is_some_and(|(m, _, sticky)| *sticky && m.contains("transparency")), "sticky warning shown");
+    played_to_the_end(&replay, "transparency-disk");
 }
 
 /// What you open is saved for the next launch: the session file names the page.
@@ -2897,7 +3061,7 @@ fn every_way_in_and_out_of_private_browsing() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::EndPrivate),
         Step::Sent(Command::FocusPage(3)),
-        // ⇧⌘↵ on "Switch theme"
+        // ⇧⌘↵ on "Colour and transparency"
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(3)),
     ];
@@ -2926,14 +3090,14 @@ fn every_way_in_and_out_of_private_browsing() {
     shortcut(&mut rt, &replay, "space.delete");
     assert!(rt.state.b.private_space().is_none(), "Delete this space inside ends private browsing");
     assert!(rt.state.b.spaces.len() == 2, "and deletes no normal space");
-    let theme = rt.state.theme.name.clone();
+    assert!(!rt.state.appearance_open);
     key(&mut rt, Key::Command('t'), true);
-    for c in "switch theme".chars() {
+    for c in "colour and transparency".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     rt.key(KeyEvent { key: Key::Enter, mods: Mods { cmd: true, shift: true, ..Default::default() } });
     settle(&mut rt);
-    assert_ne!(rt.state.theme.name, theme, "⇧⌘↵ on a command runs it");
+    assert!(rt.state.appearance_open, "⇧⌘↵ on a command runs it");
     assert!(rt.state.b.private_space().is_none(), "and opens no private space");
     played_to_the_end(&replay, "every-way-in-and-out");
 }

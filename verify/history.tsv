@@ -1242,6 +1242,138 @@ ts	id	event	commit	hash	note	result
 2026-12-10T06:57:45Z	private-jars	sync	29cc893	503f29b585f0730b	merged main; the jar check passes on the merged bundle	holds
 2026-12-10T10:05:29Z	site-rest-and-colours	run	5182009	9a026f54c67cac00	exit 0, 1.8 s	holds
 2026-12-10T10:05:30Z	site-rest-and-colours	sync	5182009	9a026f54c67cac00	concept copy updates in site/src/lib.rs, hero.rs and sections.rs; claims checked against code, rest/breakpoint/no-colour-literal invariants hold	holds
+2026-12-10T10:33:47Z	waived-crates-core-src-commands-tests-rs	waive	3bf8a07		they are checks, not product code: the command ranking tests	waived
+2026-12-10T10:33:57Z	theme-tokens	amend	3bf8a07	b87b8a134d86e224	was {"property":"Every bundled theme parses (Ink through Paper to Dusk); a theme file from before [borders]/[shadows] gets Dusk's old values; a user theme overrides one token and keeps the rest; a bad colour or an out-of-range width, blur or offset is refused and named","covers":"crates/core/src/theme.rs","command":"cargo test -q -p lointain-core theme::tests","level":"bounded"} evidence: commit 2879147 replaced preset themes with Air as the sole bundled look (crates/core/src/theme.rs)	unchecked
+2026-12-10T10:33:57Z	site-rest-and-colours	amend	3bf8a07	d60ee9a4b32876d2	was {"property":"Under reduced motion or with autoplay off (the static export) the bar rests open on the first query and asks for no frames; every breakpoint builds the same tree; the site's sources hold no colour literal, so every colour is the Dusk theme's","covers":"site/src/hero.rs,site/src/lib.rs,site/src/look.rs,site/src/sections.rs","command":"cargo test -q -p lointain-site tests::","level":"bounded"} evidence: site/src/look.rs and site/src/tests.rs switched from Theme::default_dark to Theme::default_theme (Air)	unchecked
+2026-12-10T10:33:57Z	appearance-controls	add	3bf8a07	20e2f79abcef32ea	Space::set_color accepts palette hues (clearing custom colour) and valid 3/6-digit #hex while refusing bad hex; Config::parse refuses invalid transparency; remember rewrites only top-level transparency preserving comments and [table] sections; private browsing hides space colour rows and stays solid; incomplete # shows a non-destructive hex prompt; appearance::panel children never overflow the 252pt sidebar across modes and 720x480	unchecked
+2026-12-10T10:33:57Z	appearance-controls	run	3bf8a07	20e2f79abcef32ea	exit 0, 13 s	holds
+2026-12-10T10:38:51Z	appearance-controls	run	3bf8a07	03cc8f026e17601f	exit 0, 40.1 s	holds
+2026-12-10T10:39:31Z	theme-tokens	run	3bf8a07	b87b8a134d86e224	exit 0, 0.1 s	holds
+2026-12-10T10:39:31Z	site-rest-and-colours	run	3bf8a07	d60ee9a4b32876d2	exit 0, 78.5 s	holds
+2026-12-10T10:40:49Z	model-invariants	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.2 s	holds
+2026-12-10T10:40:50Z	model-close-neighbour	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.2 s	holds
+2026-12-10T10:40:50Z	model-liveness	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.1 s	holds
+2026-12-10T10:40:50Z	rank-prefix	run	3bf8a07	aa0269078ff2168b	exit 0, 0.1 s	holds
+2026-12-10T10:40:50Z	seam-open-page	run	3bf8a07	5c75b4e0e43d2def	exit 0, 0.5 s	holds
+2026-12-10T10:40:51Z	seam-flows	run	3bf8a07	dcabf078bdf76ad6	exit 0, 0.3 s	holds
+2026-12-10T10:40:51Z	seam-app-side	run	3bf8a07	71ac3451db1fcf85	exit 0, 0.3 s	holds
+2026-12-10T10:40:52Z	seam-host	run	3bf8a07	d6be9778f83fa8d5	exit 0, 0.2 s	holds
+2026-12-10T10:40:52Z	seam-events	run	3bf8a07	0dd3bd00e335f1c6	exit 0, 0.3 s	holds
+2026-12-10T10:40:52Z	seam-sweep	run	3bf8a07	d66e46383c1e48bd	exit 0, 0.5 s	holds
+2026-12-10T10:40:53Z	seam-events-sweep	run	3bf8a07	4b118b809bcc36de	exit 0, 0.5 s	holds
+2026-12-10T10:40:53Z	ui-idle-no-work	run	3bf8a07	90a9fa2238f6d1ac	exit 0, 1.9 s	holds
+2026-12-10T10:40:55Z	session-titled	run	3bf8a07	4b80492272763610	exit 0, 0.1 s	holds
+2026-12-10T10:40:56Z	split-invariants	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.1 s	holds
+2026-12-10T10:40:56Z	split-session	run	3bf8a07	4b80492272763610	exit 0, 0.1 s	holds
+2026-12-10T10:40:56Z	split-flows	run	3bf8a07	827db479ae829299	exit 0, 0.3 s	holds
+2026-12-10T10:40:56Z	model-place-tab	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.2 s	holds
+2026-12-10T10:40:57Z	model-drop-undo	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.1 s	holds
+2026-12-10T10:40:57Z	drag-flows	run	3bf8a07	3c07e31536343ae9	exit 0, 0.5 s	holds
+2026-12-10T10:40:58Z	private-model	run	3bf8a07	b129a5400294db86	exit 0, 0.2 s	holds
+2026-12-10T10:40:58Z	private-no-leak	run	3bf8a07	c7459c599cd38ff1	exit 0, 13 s	holds
+2026-12-10T10:41:11Z	private-flow	run	3bf8a07	c9729707a6210c0b	exit 0, 0.3 s	holds
+2026-12-10T10:41:11Z	theme-tokens	sync	3bf8a07	b87b8a134d86e224	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:11Z	site-rest-and-colours	sync	3bf8a07	d60ee9a4b32876d2	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:11Z	model-invariants	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:11Z	model-close-neighbour	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:11Z	model-liveness	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	rank-prefix	sync	3bf8a07	aa0269078ff2168b	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-open-page	sync	3bf8a07	5c75b4e0e43d2def	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-flows	sync	3bf8a07	dcabf078bdf76ad6	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-app-side	sync	3bf8a07	71ac3451db1fcf85	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-host	sync	3bf8a07	d6be9778f83fa8d5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-events	sync	3bf8a07	0dd3bd00e335f1c6	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-sweep	sync	3bf8a07	d66e46383c1e48bd	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-events-sweep	sync	3bf8a07	4b118b809bcc36de	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	ui-idle-no-work	sync	3bf8a07	90a9fa2238f6d1ac	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	session-titled	sync	3bf8a07	4b80492272763610	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	split-invariants	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	split-session	sync	3bf8a07	4b80492272763610	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	split-flows	sync	3bf8a07	827db479ae829299	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	model-place-tab	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	model-drop-undo	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	drag-flows	sync	3bf8a07	3c07e31536343ae9	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	private-model	sync	3bf8a07	b129a5400294db86	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	private-no-leak	sync	3bf8a07	c7459c599cd38ff1	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	private-flow	sync	3bf8a07	c9729707a6210c0b	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	appearance-controls	run	3bf8a07	03cc8f026e17601f	exit 0, 0.7 s	holds
+2026-12-10T10:41:31Z	appearance-controls	sync	3bf8a07	03cc8f026e17601f	Closed remember() [table] mutation gap; 6/6 appearance-controls and 6/6 appearance seam-sweep edits killed	holds
+2026-12-10T10:57:16Z	seam-open-page	run	bd98235	cc710794e2497fb1	exit 0, 1 s	holds
+2026-12-10T10:57:17Z	seam-open-page	sync	bd98235	cc710794e2497fb1	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:17Z	seam-flows	run	bd98235	0184c2fd6bf9f97e	exit 0, 0.3 s	holds
+2026-12-10T10:57:18Z	seam-flows	sync	bd98235	0184c2fd6bf9f97e	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:18Z	seam-app-side	run	bd98235	a59e2356adfe941f	exit 0, 0.3 s	holds
+2026-12-10T10:57:18Z	seam-app-side	sync	bd98235	a59e2356adfe941f	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:18Z	seam-events	run	bd98235	e7b8b9a56ed02b9b	exit 0, 0.3 s	holds
+2026-12-10T10:57:18Z	seam-events	sync	bd98235	e7b8b9a56ed02b9b	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:19Z	seam-sweep	run	bd98235	037fd238a9967088	exit 0, 1 s	holds
+2026-12-10T10:57:20Z	seam-sweep	sync	bd98235	037fd238a9967088	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:20Z	seam-events-sweep	run	bd98235	c2a1984b96b5dee3	exit 0, 1 s	holds
+2026-12-10T10:57:21Z	seam-events-sweep	sync	bd98235	c2a1984b96b5dee3	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:21Z	ui-idle-no-work	run	bd98235	1c8d70dec4869b95	exit 0, 0.6 s	holds
+2026-12-10T10:57:22Z	ui-idle-no-work	sync	bd98235	1c8d70dec4869b95	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:22Z	split-flows	run	bd98235	b6d89c4b151c927c	exit 0, 0.3 s	holds
+2026-12-10T10:57:22Z	split-flows	sync	bd98235	b6d89c4b151c927c	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:22Z	drag-flows	run	bd98235	e49d039c370f5d3f	exit 0, 0.6 s	holds
+2026-12-10T10:57:23Z	drag-flows	sync	bd98235	e49d039c370f5d3f	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:23Z	private-no-leak	run	bd98235	bc4d4668a39f7eb2	exit 0, 11.7 s	holds
+2026-12-10T10:57:34Z	private-no-leak	sync	bd98235	bc4d4668a39f7eb2	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:35Z	private-flow	run	bd98235	80e7b6c24e366469	exit 0, 0.3 s	holds
+2026-12-10T10:57:35Z	private-flow	sync	bd98235	80e7b6c24e366469	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T10:57:35Z	appearance-controls	run	bd98235	8204fe96d03ad9be	exit 0, 1.3 s	holds
+2026-12-10T10:57:36Z	appearance-controls	sync	bd98235	8204fe96d03ad9be	Round 1 review fixes (appearance bar gating/order, symlink+comment+CRLF remember, sidebar reveal & panel auto-dismiss, reduced transparency); re-ran tests, sweep.py (170+36 edits), and 7/7 appearance-controls mutations.	holds
+2026-12-10T11:28:40Z	seam-open-page	run	aef8750	a66bdbbfddf3297a	exit 0, 4.4 s	holds
+2026-12-10T11:28:44Z	seam-open-page	sync	aef8750	a66bdbbfddf3297a	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:44Z	seam-flows	run	aef8750	aac3bcb6525789a0	exit 0, 0.3 s	holds
+2026-12-10T11:28:45Z	seam-flows	sync	aef8750	aac3bcb6525789a0	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:45Z	seam-app-side	run	aef8750	805a0a1603d89a1a	exit 0, 0.3 s	holds
+2026-12-10T11:28:45Z	seam-app-side	sync	aef8750	805a0a1603d89a1a	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:45Z	seam-host	run	aef8750	c57345189ad0ce64	exit 0, 0.2 s	holds
+2026-12-10T11:28:45Z	seam-host	sync	aef8750	c57345189ad0ce64	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:45Z	seam-events	run	aef8750	9b192e0986dff1dc	exit 0, 0.3 s	holds
+2026-12-10T11:28:46Z	seam-events	sync	aef8750	9b192e0986dff1dc	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:46Z	seam-sweep	run	aef8750	8e5a1c4249c9f0a4	exit 0, 0.9 s	holds
+2026-12-10T11:28:47Z	seam-sweep	sync	aef8750	8e5a1c4249c9f0a4	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:47Z	seam-events-sweep	run	aef8750	4249507db64e90ff	exit 0, 1 s	holds
+2026-12-10T11:28:48Z	seam-events-sweep	sync	aef8750	4249507db64e90ff	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:48Z	ui-idle-no-work	run	aef8750	57e9b9fe766b2639	exit 0, 1.8 s	holds
+2026-12-10T11:28:50Z	ui-idle-no-work	sync	aef8750	57e9b9fe766b2639	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:50Z	split-flows	run	aef8750	a5b83652f2194ed9	exit 0, 0.3 s	holds
+2026-12-10T11:28:50Z	split-flows	sync	aef8750	a5b83652f2194ed9	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:50Z	drag-flows	run	aef8750	0e5da0d478f88d3e	exit 0, 1.9 s	holds
+2026-12-10T11:28:52Z	drag-flows	sync	aef8750	0e5da0d478f88d3e	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:28:52Z	private-no-leak	run	aef8750	b080437f9eb53a3e	exit 0, 13 s	holds
+2026-12-10T11:29:06Z	private-no-leak	sync	aef8750	b080437f9eb53a3e	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:29:06Z	private-flow	run	aef8750	081a68001a71b97f	exit 0, 0.3 s	holds
+2026-12-10T11:29:06Z	private-flow	sync	aef8750	081a68001a71b97f	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:29:06Z	appearance-controls	run	aef8750	c8fa668c62d1c979	exit 0, 2.8 s	holds
+2026-12-10T11:29:09Z	appearance-controls	sync	aef8750	c8fa668c62d1c979	Round 2 review fixes: SystemMaterial::Glass (live Liquid Glass blur verified across none/low/medium/high), normalized light pastel wash + muted=#525257 (>=4.5:1 WCAG AA across 216 sRGB cube), live bar preview + # panel reopen, scoped headings, disabled reduced-transparency/private levels, hidden-sidebar restore, radio a11y roles, bar icons/footer, humanized notices.	holds
+2026-12-10T11:47:19Z	seam-open-page	run	8705601	2cc719d28d14d0bf	exit 0, 1 s	holds
+2026-12-10T11:47:20Z	seam-open-page	sync	8705601	2cc719d28d14d0bf	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:20Z	seam-flows	run	8705601	7a8caf4fcdf59561	exit 0, 0.3 s	holds
+2026-12-10T11:47:20Z	seam-flows	sync	8705601	7a8caf4fcdf59561	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:20Z	seam-app-side	run	8705601	8952ac381ab3d5f3	exit 0, 0.3 s	holds
+2026-12-10T11:47:21Z	seam-app-side	sync	8705601	8952ac381ab3d5f3	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:21Z	seam-events	run	8705601	c9d19db319a395c7	exit 0, 0.3 s	holds
+2026-12-10T11:47:21Z	seam-events	sync	8705601	c9d19db319a395c7	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:21Z	seam-sweep	run	8705601	8274c711ac52af39	exit 0, 0.9 s	holds
+2026-12-10T11:47:22Z	seam-sweep	sync	8705601	8274c711ac52af39	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:22Z	seam-events-sweep	run	8705601	d9576c7ce87ec8a6	exit 0, 1 s	holds
+2026-12-10T11:47:23Z	seam-events-sweep	sync	8705601	d9576c7ce87ec8a6	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:23Z	ui-idle-no-work	run	8705601	6c04e8cbcd2be5f4	exit 0, 0.6 s	holds
+2026-12-10T11:47:24Z	ui-idle-no-work	sync	8705601	6c04e8cbcd2be5f4	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:24Z	site-rest-and-colours	run	8705601	6d8738ef9da5d4c2	exit 0, 3.7 s	holds
+2026-12-10T11:47:28Z	site-rest-and-colours	sync	8705601	6d8738ef9da5d4c2	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:28Z	split-flows	run	8705601	d0c4ffbb965a30e3	exit 0, 0.3 s	holds
+2026-12-10T11:47:28Z	split-flows	sync	8705601	d0c4ffbb965a30e3	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:28Z	drag-flows	run	8705601	7ce37f58299daa88	exit 0, 0.5 s	holds
+2026-12-10T11:47:29Z	drag-flows	sync	8705601	7ce37f58299daa88	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:29Z	private-no-leak	run	8705601	f0e69a55dc2a94c4	exit 0, 11.6 s	holds
+2026-12-10T11:47:41Z	private-no-leak	sync	8705601	f0e69a55dc2a94c4	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:41Z	private-flow	run	8705601	22cfaa2a5bfea668	exit 0, 0.3 s	holds
+2026-12-10T11:47:41Z	private-flow	sync	8705601	22cfaa2a5bfea668	Round 3 fixes + main merge verified	holds
+2026-12-10T11:47:41Z	appearance-controls	run	8705601	f0a0efa18401790f	exit 0, 1.3 s	holds
+2026-12-10T11:47:43Z	appearance-controls	sync	8705601	f0a0efa18401790f	Round 3 fixes + main merge verified	holds
 2026-12-10T10:31:13Z	site-rest-and-colours	amend	1b06e94	7d4b937f032d85c3	was {"property":"Under reduced motion or with autoplay off (the static export) the bar rests open on the first query and asks for no frames; every breakpoint builds the same tree; the site's sources hold no colour literal, so every colour is the Dusk theme's","covers":"site/src/hero.rs,site/src/lib.rs,site/src/look.rs,site/src/sections.rs","command":"cargo test -q -p lointain-site tests::","level":"bounded"} evidence: site/src/look.rs switched from Theme::default_dark (removed) to Theme::default_theme() (Air)	unchecked
 2026-12-10T10:32:17Z	site-rest-and-colours	run	1b06e94	7d4b937f032d85c3	exit 0, 8.8 s	holds
 2026-12-10T10:32:26Z	site-rest-and-colours	sync	1b06e94	7d4b937f032d85c3	Amended Dusk->Air; verified 5/5 mutation edits caught on throwaway copies and 14/14 site tests pass	holds
