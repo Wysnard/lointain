@@ -481,3 +481,8 @@ ts	id	event	commit	hash	note	result
 2026-12-10T01:53:16Z	site-script-transitions	run	562045a	9d162bca7ba1eb77	exit 0, 6.6 s	holds
 2026-12-10T01:53:23Z	site-rest-and-colours	run	562045a	d28bf421a5fc2289	exit 0, 0.9 s	holds
 2026-12-10T02:03:44Z	site-script-transitions	mutate	562045a	9d162bca7ba1eb77	killed 5, survived 3, invalid 0. 8 planted. Report in verify/mutation/site-script-transitions.txt	killed 5 of 8
+2026-12-10T02:12:08Z	site-script-transitions	mutate	2dd9e8c	f04043f6ab4c6aea	killed 7, survived 1, invalid 0. 8 planted. Report in verify/mutation/site-script-transitions.txt	killed 7 of 8
+2026-12-10T02:12:17Z	site-rest-and-colours	amend	2dd9e8c	a7bd5f9188315459	was {"property":"Under reduced motion or with autoplay off (the static export) the bar rests open on the first query and asks for no frames; every breakpoint builds the same tree; the site's sources hold no colour literal, so every colour is the Dusk theme's","covers":"site/src/hero.rs,site/src/lib.rs,site/src/look.rs","command":"cargo test -q -p lointain-site tests::","level":"bounded"} evidence: covers the section views too: the same-tree and colour checks read them; the export-at-rest test was added	unchecked
+2026-12-10T02:18:54Z	site-rest-and-colours	mutate	2dd9e8c	a7bd5f9188315459	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/site-rest-and-colours.txt	killed 5 of 5
+2026-12-10T02:18:57Z	site-rest-and-colours	run	2dd9e8c	a7bd5f9188315459	exit 0, 1.5 s	holds
+2026-12-10T02:18:58Z	site-script-transitions	run	2dd9e8c	f04043f6ab4c6aea	exit 0, 0.2 s	holds

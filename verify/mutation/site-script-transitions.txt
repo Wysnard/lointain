@@ -2,15 +2,13 @@ $ cargo test -q -p lointain-site script::tests
 mutate site-script-transitions
 files site/src/script.rs
 planted 8 edits from the list you wrote.
-killed    5. The check failed on a planted defect.
-survived  3. The check passed with the defect in place.
+killed    7. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     5 of 8 caught of the defects that ran, 62.5%.
+score     7 of 8 caught of the defects that ran, 87.5%.
 
 survivors. Each is a defect the check did not notice.
   site/src/script.rs:97  edit: no wake for the next turn
-  site/src/script.rs:98  edit: the opening beat is slept through
-  site/src/script.rs:66  edit: turns of different length misplace the next query
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -25,6 +23,6 @@ every defect
   killed    site/src/script.rs:81  edit: the bar never closes. exit 101
   killed    site/src/script.rs:84  edit: chosen outlives the open bar. exit 101
   survived  site/src/script.rs:97  edit: no wake for the next turn
-  survived  site/src/script.rs:98  edit: the opening beat is slept through
-  survived  site/src/script.rs:66  edit: turns of different length misplace the next query
+  killed    site/src/script.rs:98  edit: the opening beat is slept through. exit 101
+  killed    site/src/script.rs:66  edit: turns of different length misplace the next query. exit 101
   killed    site/src/script.rs:38  edit: rest shows an empty bar. exit 101
