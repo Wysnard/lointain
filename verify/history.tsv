@@ -650,3 +650,4 @@ ts	id	event	commit	hash	note	result
 2026-12-10T06:35:41Z	split-layout	run	76b2305	999a410c354c8da0	exit 0, 0.4 s	holds
 2026-12-10T06:35:42Z	split-pointer-pick	run	76b2305	01089ec6caacaeaa	exit 0, 0.2 s	holds
 2026-12-10T06:35:42Z	split-flows	run	76b2305	6d003bc575c6be1c	exit 0, 0.3 s	holds
+2026-12-10T06:36:25Z	waived-crates-core-src-model-tests-rs	waive	3b4af43		they are checks, not product code: the model's tests	waived
