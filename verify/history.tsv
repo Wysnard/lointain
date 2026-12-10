@@ -1249,3 +1249,5 @@ ts	id	event	commit	hash	note	result
 2026-12-10T11:03:23Z	site-script-transitions	sync	546053f	89c5f8b2ddd9adbd	Round 2 fix: script query switched to work, 7/7 mutations caught	holds
 2026-12-10T11:03:23Z	site-rest-and-colours	run	546053f	73c1bf264c73313b	exit 0, 0.4 s	holds
 2026-12-10T11:03:24Z	site-rest-and-colours	sync	546053f	73c1bf264c73313b	Round 2 fix: interactive bar, Work space, unified wallpaper glass, 5/5 mutations caught	holds
+2026-12-10T11:04:35Z	site-rest-and-colours	run	86fae85	4bc2d254cdab14b1	exit 0, 1.6 s	holds
+2026-12-10T11:04:36Z	site-rest-and-colours	sync	86fae85	4bc2d254cdab14b1	44px touch targets for space dots and swatches; 1440 static width	holds

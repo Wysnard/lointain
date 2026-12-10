@@ -603,8 +603,8 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     }
 
     // Bottom spaces strip: real spaces in Demo::browser (Personal and Work), keyboard focusable
-    // with generous hit areas, plus a subtle "+".
-    let mut spaces = row().key("spaces").role("group").label("Browser spaces").w_full().h(34.0).px(2.0).gap(2.0).center_y();
+    // with 44×44 touch targets, plus a subtle "+".
+    let mut spaces = row().key("spaces").role("group").label("Browser spaces").w_full().h(44.0).gap(0.0).center_y();
     for (i, sp) in b.spaces.iter().enumerate() {
         let active = i == s.active_space;
         let c = if active { space_tint } else { look.space(i) };
@@ -615,13 +615,13 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         };
         spaces = spaces.child(
             row().key(format!("space-dot-{i}")).role("button").label(format!("Space {}", sp.name))
-                .size(34.0, 34.0).radius(17.0).center()
+                .size(44.0, 44.0).radius(22.0).center()
                 .cursor(Cursor::Pointer).hover(look.wash(0.06))
                 .on_press(move |s: &mut State| s.select_browser_space(i))
                 .child(dot),
         );
     }
-    spaces = spaces.child(text("+").font(TextStyle::new(13.0, 400.0)).color(look.muted).ml(2.0).a11y_hidden());
+    spaces = spaces.child(text("+").font(TextStyle::new(13.0, 400.0)).color(look.muted).a11y_hidden());
 
     let sidebar = col().key("side").w(side_w).min_w(side_w).clip_soft(0.0).h_full()
         .pt(4.0).pb(2.0).px(if bp.phone() { 4.0 } else { 6.0 }).gap(if bp.phone() { 5.0 } else { 8.0 })

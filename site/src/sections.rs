@@ -131,10 +131,10 @@ fn budgets(look: &Look, bp: Bp) -> El {
 fn appearance(s: &State, look: &Look, bp: Bp) -> El {
     let tint = look.frame_for(s.space_idx);
 
-    // Six space colour swatches with 36px/44px touch targets; tapping one retints both the four
+    // Six space colour swatches with 44×44 touch targets; tapping one retints both the four
     // miniature frames below and the hero demo window above.
-    let swatch_hit = if bp.phone() { 40.0 } else { 32.0 };
-    let mut swatches = row().key("appear-swatches").role("group").label("Air space colours").w_full().flex_wrap().gap(2.0).center_y();
+    let swatch_hit = 44.0;
+    let mut swatches = row().key("appear-swatches").role("group").label("Air space colours").w_full().flex_wrap().gap(0.0).center_y();
     for (i, name) in SWATCHES.iter().enumerate() {
         let on = i == s.space_idx;
         let dot = el().size(20.0, 20.0).radius(10.0).fill(look.space(i)).border(1.0, look.wash(0.14));
