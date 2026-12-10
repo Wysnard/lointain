@@ -98,7 +98,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let foot = foot.child(hint(&l, "esc", "close"));
 
-    let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
+    let blur = s.theme.effects.bar_blur && !cx.system_reduced_transparency();
+    let glass = if blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
     // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
     // instead of the material's neutral grey. It is clipped to the bar's corners; the shell
     // around it carries the shadow and the edge, which a clip would cut off and the filled
@@ -109,7 +110,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .radius(r)
         .clip_rounded(r)
         .child(col().w_full().fill(glass).child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot));
-    if s.theme.effects.bar_blur {
+    if blur {
         glass_layer = glass_layer.system_material(rune::SystemMaterial::Popover);
     }
     let mut panel = col()
@@ -158,7 +159,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
         Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
         Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
-        Target::Mod(m) if crate::appearance::is_transparency(m) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
+        Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
         Target::Action(lointain_core::commands::Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
         Target::Action(lointain_core::commands::Action::NewPrivate | lointain_core::commands::Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { l.accent } else { l.muted }),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),

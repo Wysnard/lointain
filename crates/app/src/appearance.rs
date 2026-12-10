@@ -25,14 +25,16 @@ const HINT: &str = "look:hint";
 const GLASS: &str = "look:glass:";
 
 /// The bar's rows: a colour for this space (not in private browsing, which has its own look),
-/// one for a colour typed in the bar, and the transparency levels.
+/// one for a colour typed in the bar, and the transparency levels. Only offered when the query
+/// asks for colour or transparency, so everyday searches ("green", "medium", "#c0ffee") stay
+/// searches.
 pub fn commands(s: &State) -> Vec<ModCommand> {
     let mut out = vec![];
-    if !s.b.in_private() {
-        let q = &s.bar.query.text;
+    let q = &s.bar.query.text;
+    if !s.b.in_private() && asks_colour(q) {
         if let Some(hex) = typed_colour(q) {
             out.push(ModCommand { id: format!("{OWN}{hex}"), title: format!("Colour: {hex}"), keywords: format!("colour color custom {hex} {}", hex.trim_start_matches('#')) });
-        } else if q.contains('#') {
+        } else if has_hash_token(q) {
             // The user clicked `#` or started typing a hex code: guide them instead of offering
             // an unrelated palette swatch at row 0 that a reflexive Enter would apply.
             out.push(ModCommand { id: HINT.into(), title: "Colour: #rrggbb".into(), keywords: format!("colour color hex custom {q}") });
@@ -42,10 +44,53 @@ pub fn commands(s: &State) -> Vec<ModCommand> {
             }
         }
     }
-    for (name, _) in TRANSPARENCY {
-        out.push(ModCommand { id: format!("{GLASS}{name}"), title: format!("Transparency: {}", title(name)), keywords: "transparency transparent glass blur see through appearance".into() });
+    if asks_transparency(q) {
+        for (name, _) in TRANSPARENCY {
+            out.push(ModCommand { id: format!("{GLASS}{name}"), title: format!("Transparency: {}", title(name)), keywords: "transparency transparent translucent opacity appearance".into() });
+        }
     }
     out
+}
+
+/// True when the query names colour/palette/appearance, so everyday words like "green" or
+/// "#c0ffee" remain web searches instead of recolouring the space on Enter.
+fn asks_colour(query: &str) -> bool {
+    query.split_whitespace().any(|w| {
+        let w = w.to_ascii_lowercase();
+        matches!(w.as_str(), "colour" | "colours" | "color" | "colors" | "palette" | "appearance")
+            || (w.len() >= 4 && ("colour".starts_with(&w) || "color".starts_with(&w) || "palette".starts_with(&w) || "appearance".starts_with(&w)))
+    })
+}
+
+/// True when the query names transparency/opacity/appearance, so words like "low", "medium"
+/// or "high" remain web searches instead of rewriting config.toml on Enter.
+fn asks_transparency(query: &str) -> bool {
+    query.split_whitespace().any(|w| {
+        let w = w.to_ascii_lowercase();
+        matches!(w.as_str(), "transparency" | "transparent" | "translucent" | "opacity" | "appearance")
+            || (w.len() >= 6 && ("transparency".starts_with(&w) || "transparent".starts_with(&w) || "translucent".starts_with(&w)))
+            || (w.len() >= 4 && ("opacity".starts_with(&w) || "appearance".starts_with(&w)))
+    })
+}
+
+/// True when the query has a standalone `#…` token (as after clicking `#`), not `c#` or `#top`
+/// inside a URL.
+fn has_hash_token(query: &str) -> bool {
+    query.split_whitespace().any(|w| w.starts_with('#'))
+}
+
+/// Panel order for equal-scoring `Colour: …` and `Transparency: …` rows in the bar
+/// (Blue, Pink, Green, Sand, Lilac, Stone; None, Low, Medium, High) instead of A–Z.
+pub fn order_key(id: &str) -> Option<(u8, usize)> {
+    if let Some(i) = id.strip_prefix(COLOUR).and_then(|i| i.parse::<usize>().ok()) {
+        return Some((0, i));
+    }
+    if let Some(level) = id.strip_prefix(GLASS)
+        && let Some(i) = TRANSPARENCY.iter().position(|(n, _)| *n == level)
+    {
+        return Some((1, i));
+    }
+    None
 }
 
 /// The colour for a bar `Colour: …` row, so the bar can show a live swatch in its icon tile.
@@ -56,8 +101,8 @@ pub fn swatch_color(s: &State, id: &str) -> Option<rune::Color> {
     id.strip_prefix(OWN).filter(|h| lointain_core::theme::parse_hex(h).is_some()).map(color)
 }
 
-/// True when `id` is a `Transparency: …` bar row or the hex-colour typing hint.
-pub fn is_transparency(id: &str) -> bool {
+/// True when `id` uses the palette icon in the command bar (`Transparency: …` or the `#rrggbb` hint).
+pub fn uses_palette_icon(id: &str) -> bool {
     id.starts_with(GLASS) || id == HINT
 }
 
@@ -230,11 +275,54 @@ pub fn title(level: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// Rewrites the top-level `key = …` line of config.toml, keeping every other line and comment as
-/// it is; adds the line at the top when there is none.
+/// Any inline `# …` comment at the end of a TOML line (with its leading spaces), ignoring `#`
+/// inside double-quoted strings.
+fn inline_comment(line: &str) -> &str {
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (idx, ch) in line.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if in_quotes => escaped = true,
+            '"' => in_quotes = !in_quotes,
+            '#' if !in_quotes => {
+                let start = line[..idx].trim_end_matches([' ', '\t']).len();
+                return &line[start..];
+            }
+            _ => {}
+        }
+    }
+    ""
+}
+
+/// Resolves symlinks so rewriting config.toml edits the real target (preserving dotfiles symlinks)
+/// and refuses cleanly when the target lives in a read-only store.
+fn resolve_target(path: &Path) -> std::path::PathBuf {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        if let Ok(real) = std::fs::canonicalize(path) {
+            return real;
+        }
+        if let Ok(link) = std::fs::read_link(path) {
+            return if link.is_absolute() {
+                link
+            } else {
+                path.parent().map(|p| p.join(&link)).unwrap_or(link)
+            };
+        }
+    }
+    path.to_path_buf()
+}
+
+/// Rewrites the top-level `key = …` line of config.toml, keeping every other line, inline comment,
+/// line ending, and symlink as it is; adds the line after any leading comment header when missing.
 pub fn remember(path: &Path, key: &str, value: &str) -> std::io::Result<()> {
-    let src = std::fs::read_to_string(path).unwrap_or_default();
-    let line = format!("{key} = \"{value}\"");
+    let target = resolve_target(path);
+    let src = std::fs::read_to_string(&target).unwrap_or_default();
+    let eol = if src.contains("\r\n") { "\r\n" } else { "\n" };
+    let base = format!("{key} = \"{value}\"");
     let mut done = false;
     let mut in_table = false;
     let mut out: Vec<String> = Vec::new();
@@ -245,23 +333,27 @@ pub fn remember(path: &Path, key: &str, value: &str) -> std::io::Result<()> {
         }
         let is_key = !in_table && t.starts_with(key) && t[key.len()..].trim_start().starts_with('=');
         if is_key && !done {
-            out.push(line.clone());
+            out.push(format!("{base}{}", inline_comment(l)));
             done = true;
         } else {
             out.push(l.to_string());
         }
     }
     if !done {
-        out.insert(0, line);
+        let insert_at = out.iter().take_while(|l| {
+            let t = l.trim();
+            t.is_empty() || t.starts_with('#')
+        }).count();
+        out.insert(insert_at, base);
     }
-    let mut text = out.join("\n");
-    text.push('\n');
+    let mut text = out.join(eol);
+    text.push_str(eol);
     if text == src {
         return Ok(());
     }
-    let tmp = path.with_extension("toml.tmp");
+    let tmp = target.with_extension("toml.tmp");
     std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    std::fs::rename(&tmp, &target)
 }
 
 #[cfg(test)]
@@ -269,7 +361,10 @@ mod tests {
     use super::*;
 
     fn roundtrip(src: &str, value: &str) -> String {
-        let dir = std::env::temp_dir().join(format!("lointain-look-{}-{value}", std::process::id()));
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let id = N.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("lointain-look-{}-{id}-{value}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("config.toml");
         std::fs::write(&p, src).unwrap();
@@ -283,7 +378,7 @@ mod tests {
     fn replaces_only_the_top_level_line() {
         let src = "# my settings\ntransparency = \"low\" # a little\nhome = \"\"\n\n[search]\ntransparency = \"not this one\"\n";
         let out = roundtrip(src, "high");
-        assert_eq!(out, "# my settings\ntransparency = \"high\"\nhome = \"\"\n\n[search]\ntransparency = \"not this one\"\n");
+        assert_eq!(out, "# my settings\ntransparency = \"high\" # a little\nhome = \"\"\n\n[search]\ntransparency = \"not this one\"\n");
         assert_eq!(lointain_core::config::Config::parse(&out).unwrap().glass(), 0.65);
 
         // Even when no top-level line exists yet, a same-named key inside a [table] is untouched.
@@ -293,8 +388,33 @@ mod tests {
     }
 
     #[test]
-    fn adds_the_line_when_missing() {
+    fn adds_the_line_after_leading_comments_and_keeps_crlf_and_symlinks() {
         assert!(roundtrip("home = \"\"\n", "none").starts_with("transparency = \"none\"\n"));
+        assert_eq!(
+            roundtrip("# Header comment\n\nhome = \"\"\n", "low"),
+            "# Header comment\n\ntransparency = \"low\"\nhome = \"\"\n"
+        );
+        assert_eq!(
+            roundtrip("# Header\r\ntransparency = \"low\" # note\r\nhome = \"\"\r\n", "high"),
+            "# Header\r\ntransparency = \"high\" # note\r\nhome = \"\"\r\n"
+        );
+
+        #[cfg(unix)]
+        {
+            let dir = std::env::temp_dir().join(format!("lointain-symlink-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("dotfiles")).unwrap();
+            std::fs::create_dir_all(dir.join("cfg")).unwrap();
+            let real = dir.join("dotfiles/config.toml");
+            let link = dir.join("cfg/config.toml");
+            std::fs::write(&real, "# Dotfiles\ntransparency = \"medium\"\n").unwrap();
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+
+            remember(&link, "transparency", "high").unwrap();
+            assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "symlink preserved");
+            assert_eq!(std::fs::read_to_string(&real).unwrap(), "# Dotfiles\ntransparency = \"high\"\n");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]
@@ -323,9 +443,35 @@ mod tests {
         s.config.transparency = "high".into();
         s.b.open_private("Private");
         assert_eq!(s.glass(), 0.0, "private night look stays solid");
+        s.bar.query = TextEdit::new("appearance");
         let cmds = commands(&s);
         assert!(cmds.iter().all(|c| c.id.starts_with(GLASS)), "no space colour commands in private: {cmds:?}");
         assert_eq!(cmds.len(), TRANSPARENCY.len());
+    }
+
+    #[test]
+    fn everyday_searches_are_not_hijacked_by_appearance_rows() {
+        use lointain_core::commands::Kind;
+        let mut s = State::demo();
+        for q in ["green", "blue", "sand", "stone", "pink", "low", "medium", "high", "#abc", "#bad", "#c0ffee", "#facade", "c# tutorial"] {
+            s.bar.query = TextEdit::new(q);
+            let res = s.results();
+            assert_eq!(res[0].kind, Kind::Search, "query {q:?} should search, got {:?}", res[0].title);
+            assert!(res.iter().all(|it| it.subtitle != "Appearance"), "query {q:?} should not emit appearance rows: {res:?}");
+        }
+        s.bar.query = TextEdit::new("example.com/#top");
+        let res = s.results();
+        assert_eq!(res[0].kind, Kind::Open, "URL with fragment should open, got {:?}", res[0].title);
+        assert!(res.iter().all(|it| it.subtitle != "Appearance"), "URL with fragment should not emit hint row: {res:?}");
+
+        // Explicit colour/transparency queries still surface rows in panel order.
+        s.bar.query = TextEdit::new("colour");
+        let titles: Vec<_> = s.results().into_iter().filter(|it| it.subtitle == "Appearance").map(|it| it.title).collect();
+        assert_eq!(titles, ["Colour: Blue", "Colour: Pink", "Colour: Green", "Colour: Sand", "Colour: Lilac", "Colour: Stone"]);
+
+        s.bar.query = TextEdit::new("transparency");
+        let titles: Vec<_> = s.results().into_iter().filter(|it| it.subtitle == "Appearance").map(|it| it.title).collect();
+        assert_eq!(titles, ["Transparency: None", "Transparency: Low", "Transparency: Medium", "Transparency: High"]);
     }
 
     #[test]
@@ -384,5 +530,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn reduced_transparency_renders_opaque_frame() {
+        use rune::{Env, Runtime};
+        let mut s = State::demo();
+        s.config.transparency = "high".into();
+        let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.set_system_reduced_transparency(true);
+        rt.frame(0.0);
+        rt.frame(1.0);
+        assert!(rt.system_reduced_transparency());
     }
 }

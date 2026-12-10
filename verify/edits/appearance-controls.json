@@ -25,9 +25,15 @@
   },
   {
     "file": "crates/app/src/appearance.rs",
-    "find": "    let mut out = vec![];\n    if !s.b.in_private() {",
-    "replace": "    let mut out = vec![];\n    if true {",
+    "find": "    if !s.b.in_private() && asks_colour(q) {",
+    "replace": "    if asks_colour(q) {",
     "why": "appearance::commands leaks space colour rows into private browsing"
+  },
+  {
+    "file": "crates/app/src/appearance.rs",
+    "find": "    if !s.b.in_private() && asks_colour(q) {",
+    "replace": "    if !s.b.in_private() {",
+    "why": "appearance::commands emits colour rows on everyday searches like green or #c0ffee"
   },
   {
     "file": "crates/app/src/appearance.rs",

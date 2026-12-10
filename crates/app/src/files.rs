@@ -76,23 +76,55 @@ pub struct Loaded {
     pub config: Config,
     /// What went wrong reading the files, shown as a notice. The previous good values stay.
     pub problems: Vec<String>,
+    /// A one-time informational notice on startup (e.g. retired config keys).
+    pub notice: Option<String>,
     /// False when config.toml failed to parse and `config` is the defaults.
     pub config_ok: bool,
+}
+
+/// True when `src` sets a retired top-level `theme` or `theme_cycle` key.
+fn has_retired_theme_key(src: &str) -> bool {
+    let mut in_table = false;
+    for l in src.lines() {
+        let t = l.trim_start();
+        if t.starts_with('[') {
+            in_table = true;
+            continue;
+        }
+        if in_table || t.starts_with('#') {
+            continue;
+        }
+        for key in ["theme", "theme_cycle"] {
+            if t.starts_with(key) && t[key.len()..].trim_start().starts_with('=') {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Reads config.toml.
 pub fn load(dir: &Path) -> Loaded {
     let mut problems = vec![];
+    let mut notice = None;
     let mut config_ok = true;
     let config = match std::fs::read_to_string(dir.join("config.toml")) {
-        Ok(src) => Config::parse(&src).unwrap_or_else(|e| {
-            problems.push(format!("config.toml: {e}"));
-            config_ok = false;
-            Config::default()
-        }),
+        Ok(src) => match Config::parse(&src) {
+            Ok(cfg) => {
+                if has_retired_theme_key(&src) {
+                    notice = Some("Themes are gone: Lointain has one look; pick a colour per space.".into());
+                }
+                cfg
+            }
+            Err(e) => {
+                problems.push(format!("config.toml: {e}"));
+                config_ok = false;
+                Config::default()
+            }
+        },
         Err(_) => Config::default(),
     };
-    Loaded { config, problems, config_ok }
+    Loaded { config, problems, notice, config_ok }
 }
 
 /// Expands `~` and makes relative paths relative to the config folder.
@@ -206,6 +238,23 @@ pub fn read_session(dir: &Path) -> Result<Option<Saved>, String> {
 #[cfg(test)]
 mod session_file_tests {
     use super::read_session;
+
+    #[test]
+    fn a_retired_theme_key_sets_a_one_time_notice() {
+        let dir = std::env::temp_dir().join(format!("lointain-retired-theme-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.toml"), "theme = \"paper\"\n").unwrap();
+        let loaded = super::load(&dir);
+        assert!(loaded.config_ok);
+        assert!(loaded.notice.as_deref().is_some_and(|n| n.contains("Themes are gone")), "{:?}", loaded.notice);
+
+        std::fs::write(dir.join("config.toml"), "# theme = \"paper\"\n[private]\nlook = \"theme\"\n").unwrap();
+        let loaded = super::load(&dir);
+        assert!(loaded.config_ok);
+        assert!(loaded.notice.is_none(), "comments and table keys do not trigger notice: {:?}", loaded.notice);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_broken_session_is_moved_aside_not_lost() {

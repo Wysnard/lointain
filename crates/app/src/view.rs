@@ -29,7 +29,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // tinted frame colour. The page card and the page stay solid.
     // The tint is its own layer over the material (as the bar's is): a fill on the element that
     // carries the material stands in for it instead of tinting it.
-    let glass = s.glass().clamp(0.0, 1.0);
+    let glass = if cx.system_reduced_transparency() { 0.0 } else { s.glass().clamp(0.0, 1.0) };
     let mut root = row().w_full().h_full();
     root = if glass > 0.0 {
         if rune::tooling::headless_run().is_some() {
@@ -50,9 +50,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if s.b.in_private() {
             crate::private::frame(&l)
         } else if glass > 0.0 {
-            // Boost chroma slightly as translucency rises so the space's colour still reads over
-            // macOS's frosted glass instead of washing out to grey.
-            let tint = crate::look::mix_oklab(l.frame, l.space, (glass * 0.30).min(0.22));
+            // Pull the tint closer to the space's own colour as translucency rises so spaces stay
+            // unmistakable even at "high" (35% fill over macOS frosted glass).
+            let tint = crate::look::mix_oklab(l.frame, l.space, (glass * 0.72).min(0.55));
             el().w_full().h_full().fill(tint.alpha(1.0 - glass))
         } else {
             el().w_full().h_full()
@@ -200,7 +200,7 @@ fn single_card(s: &State, l: &Look) -> El {
     card.items_center()
         .justify_center()
         .gap(22.0)
-        .child(el().size(10.0, 10.0).radius(5.0).fill(l.space))
+        .child(el().size(10.0, 10.0).radius(5.0).fill(l.space).border(1.0, if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) }))
         .child(text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink))
         .child(hint)
         .child(recent)
@@ -447,13 +447,14 @@ fn space_title(s: &State, l: &Look) -> El {
     }
     let sp = s.b.current();
     let n = sp.pinned.len() + sp.tabs.len();
+    let dot_ring = if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) };
     row()
         .w_full()
         .h(22.0)
         .px(6.0)
         .gap(8.0)
         .center_y()
-        .child(el().size(8.0, 8.0).radius(4.0).fill(l.space))
+        .child(el().size(8.0, 8.0).radius(4.0).fill(l.space).border(1.0, dot_ring))
         .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)))
         .child(spacer())
         .child(text(match n { 0 => String::new(), 1 => "1 tab".into(), _ => format!("{n} tabs") }).font(l.small()).color(l.muted))
@@ -1019,7 +1020,8 @@ fn spaces_bar(s: &State, l: &Look) -> El {
             .child(if sp.private {
                 crate::private::dot(l, current)
             } else if current {
-                el().size(12.0, 12.0).radius(6.0).fill(c).shadow(0.0, 8.0, c.alpha(0.7))
+                let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
+                el().size(12.0, 12.0).radius(6.0).fill(c).border(1.0, ring).shadow(0.0, 8.0, c.alpha(0.7))
             } else {
                 let ring = if l.dark { c.alpha(0.8) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
                 el().size(10.0, 10.0).radius(5.0).fill(c.alpha(if l.dark { 0.0 } else { 0.45 })).border(1.5, ring)

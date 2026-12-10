@@ -59,6 +59,15 @@ impl Look {
         let space = color(space);
         let base = color(&t.colors.frame);
         let line = color(&t.colors.line);
+        let mut frame = mix_oklab(base, space, t.colors.tint.clamp(0.0, 1.0));
+        if !t.dark() {
+            // Keep Air's light ink readable even when a space picks a very dark custom colour (#000).
+            let mut lab = frame.to_oklab();
+            if lab[0] < 0.72 {
+                lab[0] = 0.72;
+                frame = Color::from_oklab(lab);
+            }
+        }
         Look {
             border_page: edge(&t.borders.page, line),
             border_bar: edge(&t.borders.bar, line),
@@ -69,7 +78,7 @@ impl Look {
             shadow_tab: shade(&t.shadows.active_tab),
             shadow_notice: shade(&t.shadows.notice),
             dark: t.dark(),
-            frame: mix_oklab(base, space, t.colors.tint.clamp(0.0, 1.0)),
+            frame,
             surface: color(&t.colors.surface),
             ink: color(&t.colors.ink),
             muted: color(&t.colors.muted),

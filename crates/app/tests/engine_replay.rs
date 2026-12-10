@@ -936,7 +936,51 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
     assert!(!rt.state.appearance_open, "Escape closes the appearance panel");
+
+    // Running "Colour and transparency" while the sidebar is hidden reveals the sidebar and opens
+    // the panel; opening the bar or clicking the page closes the panel again.
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+    settle(&mut rt);
+    assert!(!rt.state.sidebar);
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::Appearance, tx));
+    settle(&mut rt);
+    assert!(rt.state.sidebar, "Appearance command reveals a hidden sidebar");
+    assert!(rt.state.appearance_open, "Appearance command opens the panel");
     played_to_the_end(&replay, "appearance-panel");
+}
+
+/// Clicking a tab, opening the bar, or clicking back into the page dismisses the appearance panel.
+#[test]
+fn appearance_panel_closes_when_returning_to_browsing() {
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::FocusPage(TAB)], |_| {});
+    replay.borrow_mut().world.key_page = Some(TAB);
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open);
+
+    // Opening the command bar dismisses the panel.
+    key(&mut rt, Key::Command('t'), true);
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "opening the bar dismisses the panel");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+
+    // Selecting a tab dismisses the panel.
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open);
+    rt.update(|s, _| s.select(lointain_core::TabId(TAB)));
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "selecting a tab dismisses the panel");
+
+    // Clicking the page (PageFocused while page is key) dismisses the panel.
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open);
+    replay.borrow_mut().deliver(Event::PageFocused(TAB));
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "focusing the page dismisses the panel");
+    played_to_the_end(&replay, "appearance-dismiss");
 }
 
 /// A failed download offers Try again; more downloads than fit offer Show all.
@@ -1459,12 +1503,26 @@ fn picking_colour_and_transparency_from_the_bar_applies_and_saves() {
         ),
     );
     open_from_bar(&mut rt, "www.gnu.org");
+    rt.state.saver = Some(lointain::files::Saver::new(&dir));
     run_from_bar(&mut rt, "colour green");
     assert_eq!(rt.state.b.current().hue, 2);
     assert_eq!(rt.state.b.current().color, None);
 
     run_from_bar(&mut rt, "colour #a1b2c3");
+    settle(&mut rt);
     assert_eq!(rt.state.b.current().color.as_deref(), Some("#A1B2C3"));
+
+    // The picked colour is saved with the session file (not kept in memory only).
+    let session_file = dir.join("session.json");
+    let mut session_json = String::new();
+    for _ in 0..100 {
+        session_json = std::fs::read_to_string(&session_file).unwrap_or_default();
+        if session_json.contains("#A1B2C3") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(session_json.contains("#A1B2C3"), "picked colour saved to session.json: {session_json}");
 
     run_from_bar(&mut rt, "transparency low");
     let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();

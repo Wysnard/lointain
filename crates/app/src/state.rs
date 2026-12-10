@@ -325,6 +325,26 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // Keep equal-scoring appearance rows in panel order (Blue, Pink, Green, Sand, Lilac,
+        // Stone; None, Low, Medium, High) instead of alphabetical order.
+        let mut i = 0;
+        while i < items.len() {
+            let order_of = |it: &Item| match &it.target {
+                Target::Mod(m) => crate::appearance::order_key(m),
+                _ => None,
+            };
+            if order_of(&items[i]).is_some() {
+                let sc = items[i].score;
+                let mut j = i + 1;
+                while j < items.len() && items[j].score == sc && order_of(&items[j]).is_some() {
+                    j += 1;
+                }
+                items[i..j].sort_by_key(order_of);
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
         // The private space is reached by its own command (Private browsing, ⇧⌘N), not as a
         // space named "Private" beside it.
         if let Some(p) = self.b.private_space() {
@@ -391,6 +411,7 @@ impl State {
     }
 
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
+        self.appearance_open = false;
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
             BarMode::NewTab | BarMode::Find | BarMode::SplitWith | BarMode::NewSplit => String::new(),
@@ -488,6 +509,7 @@ impl State {
     }
 
     pub fn select(&mut self, id: TabId) {
+        self.appearance_open = false;
         if self.b.select_tab(id).is_ok() {
             self.ensure_engine_tab(id);
             self.engine.send(Command::FocusPage(id.0));
@@ -753,7 +775,16 @@ impl State {
                 self.sidebar = !self.sidebar;
                 self.sidebar_anim = None;
             }
-            Action::Appearance => self.appearance_open = !self.appearance_open,
+            Action::Appearance => {
+                if !self.sidebar {
+                    self.landed = None;
+                    self.sidebar = true;
+                    self.sidebar_anim = None;
+                    self.appearance_open = true;
+                } else {
+                    self.appearance_open = !self.appearance_open;
+                }
+            }
             Action::CloseTab => {
                 if let Some(t) = active {
                     self.close(t);
@@ -875,9 +906,9 @@ impl State {
         let edge = &self.theme.borders.bar;
         let line = if edge.color.is_empty() { &self.theme.colors.line } else { &edge.color };
         let mut rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
-        // The popup page is light when pages are (see [pages] scheme): a faint light edge (Dusk's)
-        // would vanish against it and a white page under it, so a light popup gets a dark
-        // hairline unless the theme's edge is strong on its own (Ink's ink).
+        // The popup page is light when pages are (see [pages] scheme): a faint border would
+        // vanish against a white popup and a white page under it, so a light popup gets a dark
+        // hairline unless the bar's border is already strong on its own.
         let popup_light = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
             "dark" => false,
             "theme" => !self.theme.dark(),
@@ -1074,10 +1105,11 @@ impl State {
                     self.bar.blurred = Some(f64::NAN);
                     tx.wake_after(std::time::Duration::ZERO);
                 } else if !self.bar.open && self.engine.page_is_key(k) {
+                    let closed_panel = std::mem::take(&mut self.appearance_open);
                     // A click in the other page of a split: it takes the keys and the sidebar.
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
-                    return self.page_focused(TabId(k));
+                    return self.page_focused(TabId(k)) || closed_panel;
                 } else {
                     // Chromium's focus news alone changes nothing on screen: no redraw.
                     return false;
