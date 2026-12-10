@@ -42,9 +42,78 @@ pub struct Space {
     pub pinned: Vec<TabId>,
     pub tabs: Vec<TabId>,
     pub active: Option<TabId>,
+    /// Pairs of this space's tabs shown together (see [`Split`]).
+    pub splits: Vec<Split>,
+}
+
+/// How a split's two pages sit: side by side (`Row`) or stacked (`Column`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Axis {
+    #[default]
+    Row,
+    Column,
+}
+
+impl Axis {
+    pub fn flipped(self) -> Axis {
+        match self {
+            Axis::Row => Axis::Column,
+            Axis::Column => Axis::Row,
+        }
+    }
+}
+
+/// Where a tab goes beside another: the page's edge it was dropped on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl Side {
+    pub fn axis(self) -> Axis {
+        match self {
+            Side::Left | Side::Right => Axis::Row,
+            Side::Top | Side::Bottom => Axis::Column,
+        }
+    }
+    /// The tab placed on this side comes first (left or top).
+    pub fn first(self) -> bool {
+        matches!(self, Side::Left | Side::Top)
+    }
+}
+
+/// Two tabs of one space shown at once: `a` on the left (or top), `b` on the right (or bottom).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Split {
+    pub a: TabId,
+    pub b: TabId,
+    pub axis: Axis,
+}
+
+impl Split {
+    pub fn has(&self, id: TabId) -> bool {
+        self.a == id || self.b == id
+    }
+    /// The other tab of the pair.
+    pub fn partner(&self, id: TabId) -> Option<TabId> {
+        if self.a == id {
+            Some(self.b)
+        } else if self.b == id {
+            Some(self.a)
+        } else {
+            None
+        }
+    }
 }
 
 impl Space {
+    /// The split `id` is in, if any.
+    pub fn split_of(&self, id: TabId) -> Option<&Split> {
+        self.splits.iter().find(|s| s.has(id))
+    }
     pub fn contains(&self, id: TabId) -> bool {
         self.pinned.contains(&id) || self.tabs.contains(&id)
     }
@@ -71,6 +140,11 @@ pub enum Refused {
     LastSpace,
     AlreadyPinned,
     NotPinned,
+    /// A tab split with itself.
+    SameTab,
+    /// Two tabs of different spaces.
+    OtherSpace,
+    NotSplit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,7 +166,7 @@ impl Browser {
     pub fn new(first_space: &str) -> Self {
         let id = SpaceId(1);
         Self {
-            spaces: vec![Space { id, name: first_space.into(), hue: 0, pinned: vec![], tabs: vec![], active: None }],
+            spaces: vec![Space { id, name: first_space.into(), hue: 0, pinned: vec![], tabs: vec![], active: None, splits: vec![] }],
             tabs: BTreeMap::new(),
             active_space: id,
             next_id: 2,
@@ -169,12 +243,15 @@ impl Browser {
         let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
         let s = self.space_mut(space).expect("invariant: tab's space exists");
         let was_active = s.active == Some(id);
+        // A split ends with either tab; its partner stays on screen, full size.
+        let partner = s.split_of(id).and_then(|sp| sp.partner(id));
+        s.splits.retain(|sp| !sp.has(id));
         let list = s.list_of(id).expect("invariant: tab is in its space");
         let i = list.iter().position(|t| *t == id).expect("present");
         list.remove(i);
         let neighbour = list.get(i).or_else(|| i.checked_sub(1).and_then(|j| list.get(j))).copied();
         if was_active {
-            s.active = neighbour.or_else(|| s.tabs.last().copied()).or_else(|| s.pinned.last().copied());
+            s.active = partner.or(neighbour).or_else(|| s.tabs.last().copied()).or_else(|| s.pinned.last().copied());
         }
         self.tabs.remove(&id);
         if was_active && let Some(next) = self.space(space).and_then(|s| s.active) {
@@ -242,10 +319,68 @@ impl Browser {
         Ok(())
     }
 
+    /// Shows `other` beside `base`, on `side` of it, and makes `other` active. Either tab leaves
+    /// the split it was in. Refused for one tab twice or tabs of two spaces.
+    pub fn split(&mut self, base: TabId, other: TabId, side: Side) -> Result<(), Refused> {
+        let space = self.tabs.get(&base).ok_or(Refused::NoSuchTab)?.space;
+        let other_space = self.tabs.get(&other).ok_or(Refused::NoSuchTab)?.space;
+        if base == other {
+            return Err(Refused::SameTab);
+        }
+        if space != other_space {
+            return Err(Refused::OtherSpace);
+        }
+        let now = self.tick();
+        self.tabs.get_mut(&other).expect("present").last_active = now;
+        let s = self.space_mut(space).expect("invariant");
+        s.splits.retain(|sp| !sp.has(base) && !sp.has(other));
+        let (a, b) = if side.first() { (other, base) } else { (base, other) };
+        s.splits.push(Split { a, b, axis: side.axis() });
+        s.active = Some(other);
+        self.active_space = space;
+        Ok(())
+    }
+
+    /// Turns `id`'s split from side by side to stacked, or back.
+    pub fn flip_split(&mut self, id: TabId) -> Result<(), Refused> {
+        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
+        let s = self.space_mut(space).expect("invariant");
+        let sp = s.splits.iter_mut().find(|sp| sp.has(id)).ok_or(Refused::NotSplit)?;
+        sp.axis = sp.axis.flipped();
+        Ok(())
+    }
+
+    /// Swaps the two pages of `id`'s split (left for right, top for bottom).
+    pub fn swap_split(&mut self, id: TabId) -> Result<(), Refused> {
+        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
+        let s = self.space_mut(space).expect("invariant");
+        let sp = s.splits.iter_mut().find(|sp| sp.has(id)).ok_or(Refused::NotSplit)?;
+        std::mem::swap(&mut sp.a, &mut sp.b);
+        Ok(())
+    }
+
+    /// Ends `id`'s split: both tabs stay, shown one at a time again.
+    pub fn unsplit(&mut self, id: TabId) -> Result<(), Refused> {
+        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
+        let s = self.space_mut(space).expect("invariant");
+        let before = s.splits.len();
+        s.splits.retain(|sp| !sp.has(id));
+        if s.splits.len() == before {
+            return Err(Refused::NotSplit);
+        }
+        Ok(())
+    }
+
+    /// What the current space shows: its active tab's split, if it is in one.
+    pub fn active_split(&self) -> Option<Split> {
+        let s = self.current();
+        s.active.and_then(|a| s.split_of(a)).copied()
+    }
+
     pub fn new_space(&mut self, name: &str) -> SpaceId {
         let id = SpaceId(self.fresh());
         let hue = self.spaces.len();
-        self.spaces.push(Space { id, name: name.into(), hue, pinned: vec![], tabs: vec![], active: None });
+        self.spaces.push(Space { id, name: name.into(), hue, pinned: vec![], tabs: vec![], active: None, splits: vec![] });
         self.active_space = id;
         id
     }
@@ -313,8 +448,19 @@ impl Browser {
             {
                 bad.push(format!("active tab {a:?} not in space {:?}", s.id));
             }
-            if s.active.is_none() && (s.pinned.len() + s.tabs.len()) > 0 && self.spaces.len() > 0 {
-                // Allowed: a space may have tabs and nothing selected (after switching in).
+            let mut paired = std::collections::BTreeSet::new();
+            for sp in &s.splits {
+                if sp.a == sp.b {
+                    bad.push(format!("split of {:?} with itself", sp.a));
+                }
+                for t in [sp.a, sp.b] {
+                    if !s.contains(t) {
+                        bad.push(format!("split tab {t:?} not in space {:?}", s.id));
+                    }
+                    if !paired.insert(t) {
+                        bad.push(format!("tab {t:?} in two splits"));
+                    }
+                }
             }
         }
         for id in self.tabs.keys() {

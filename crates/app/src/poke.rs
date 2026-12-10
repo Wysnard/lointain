@@ -172,7 +172,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         "place" => {
             let v: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
             if let (Some(t), [x, y, w, h]) = (s.b.current().active, v.as_slice()) {
-                engine::show(Some(t.0), [*x, *y, *w, *h]);
+                engine::show(Some(t.0), [*x, *y, *w, *h], None);
             }
         }
         "page-rect" => {

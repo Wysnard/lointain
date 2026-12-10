@@ -651,11 +651,11 @@ pub fn flush_pending() -> bool {
     made
 }
 
-/// The page window on screen (the shown tab), if any.
+/// The page windows on screen: the shown tab, and its partner in a split.
 #[cfg(target_os = "macos")]
-pub(crate) fn page_on_screen() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+pub(crate) fn pages_on_screen() -> Vec<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
     // `try_borrow`: AppKit can call back in (a cursor set, a crossing) while a tab is being made.
-    TABS.with(|t| t.try_borrow().ok()?.values().find(|w| w.visible).and_then(|w| w.ns.clone()))
+    TABS.with(|t| t.try_borrow().map(|t| t.values().filter(|w| w.visible).filter_map(|w| w.ns.clone()).collect()).unwrap_or_default())
 }
 
 /// The pointer went onto (`true`) or off the page. Times both, for the perf log.
@@ -687,8 +687,9 @@ pub fn close_tab(key: TabKey) {
 }
 
 /// Puts `key`'s window over `rect` (points, top-left origin, in the Rune window's content area)
-/// and shows it; hides every other tab window. `None` hides them all.
-pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
+/// and shows it, with a split's `partner` at its own rect beside it; hides every other tab
+/// window. `None` hides them all.
+pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 4])>) {
     #[cfg(target_os = "macos")]
     {
         let Some(p) = parent() else { return };
@@ -712,7 +713,11 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
         TABS.with(|t| {
             for (k, tab) in t.borrow_mut().iter_mut() {
                 let Some(ns) = tab.ns.clone() else { continue };
-                let want = Some(*k) == key;
+                let rect = match partner {
+                    Some((pk, pr)) if pk == *k => pr,
+                    _ => rect,
+                };
+                let want = Some(*k) == key || partner.is_some_and(|(pk, _)| pk == *k);
                 // Hidden tabs stay ordered out; the shown one is a child of the browser window.
                 if want && ns.parentWindow().is_none() {
                     mac::adopt(&p, &ns, *RADIUS.lock().unwrap());

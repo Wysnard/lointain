@@ -28,6 +28,10 @@ pub enum BarMode {
     Edit,
     /// Cmd+F: find in page (see `find.rs`).
     Find,
+    /// "Split with…": pick another tab of this space to show beside this one.
+    SplitWith,
+    /// ⌥⌘T: what you pick opens beside this tab, in a split.
+    NewSplit,
 }
 
 pub struct Bar {
@@ -51,6 +55,9 @@ pub struct Nav {
     pub back: bool,
     pub forward: bool,
 }
+
+/// Where the page windows are: the active tab's (none: no page) and a split partner's.
+pub type Shown = (Option<TabId>, [f32; 4], Option<(TabId, [f32; 4])>);
 
 pub struct State {
     pub dir: PathBuf,
@@ -78,7 +85,10 @@ pub struct State {
     /// The origin each tab's favicon was last fetched for.
     pub favicon_origin: HashMap<TabId, String>,
     pub slot: Option<[f32; 4]>,
-    pub shown: Option<(Option<TabId>, [f32; 4])>,
+    /// The page windows last placed: the active tab's and its rect, and a split partner's.
+    pub shown: Option<Shown>,
+    /// A tab dragged over the page, and the edge it would land on.
+    pub drop_preview: Option<(TabId, lointain_core::Side)>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
@@ -195,6 +205,7 @@ impl State {
             favicon_origin: HashMap::new(),
             slot: None,
             shown: None,
+            drop_preview: None,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
             failed: Default::default(),
@@ -275,6 +286,9 @@ impl State {
             search_template: &self.config.search.url,
             search_name: &self.config.search.name,
         };
+        if self.bar.mode == BarMode::SplitWith {
+            return self.split_candidates(&src);
+        }
         let mut items = commands::rank(&self.bar.query.text, &src);
         // A command's key, as keys.toml has it now, beside its name.
         for it in &mut items {
@@ -297,10 +311,26 @@ impl State {
         items
     }
 
+    /// "Split with…": this space's tabs but the one on screen, the most recent first, narrowed
+    /// by what is typed.
+    fn split_candidates(&self, src: &Sources) -> Vec<Item> {
+        let active = self.b.current().active;
+        let here = |t: TabId| Some(t) != active && self.b.current().contains(t);
+        if self.bar.query.text.trim().is_empty() {
+            let mut tabs: Vec<_> = self.b.current().ordered().filter(|t| here(*t)).filter_map(|t| self.b.tab(t)).collect();
+            tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active));
+            return tabs
+                .into_iter()
+                .map(|t| Item { kind: commands::Kind::Tab, title: t.label(), subtitle: url::display(&t.url), target: Target::Tab(t.id), score: 0, hits: vec![] })
+                .collect();
+        }
+        commands::rank(&self.bar.query.text, src).into_iter().filter(|it| matches!(it.target, Target::Tab(t) if here(t))).collect()
+    }
+
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
-            BarMode::NewTab | BarMode::Find => String::new(),
+            BarMode::NewTab | BarMode::Find | BarMode::SplitWith | BarMode::NewSplit => String::new(),
         };
         self.engine.send(Command::ClosePopover);
         let mut q = TextEdit::new(&start);
@@ -332,8 +362,11 @@ impl State {
         let mode = self.bar.mode;
         self.close_bar(tx);
         let Some(item) = item else { return };
+        let splitting = matches!(mode, BarMode::SplitWith | BarMode::NewSplit);
         match item.target {
+            Target::Tab(id) if splitting && Some(id) != self.b.current().active => self.split_with(id, lointain_core::Side::Right),
             Target::Tab(id) => self.select(id),
+            Target::Open(u) | Target::Search(u) if splitting => self.open_in_split(&u),
             Target::Open(u) | Target::Search(u) => {
                 if mode == BarMode::Edit && !alt {
                     self.navigate_active(&u)
@@ -355,14 +388,19 @@ impl State {
     // ---- tabs -------------------------------------------------------------------------------
 
     pub fn open_tab(&mut self, url: &str) {
+        self.open_new_tab(url);
+    }
+
+    /// Opens `url` in a new tab of this space and gives it the keys; its id.
+    pub fn open_new_tab(&mut self, url: &str) -> Option<TabId> {
         let space = self.b.active_space;
-        if let Ok(id) = self.b.new_tab(space, url) {
-            self.tick += 1;
-            session::visit(&mut self.history, url, "", self.tick, 5000);
-            self.ensure_engine_tab(id);
-            self.engine.send(Command::FocusPage(id.0));
-            self.dirty = true;
-        }
+        let id = self.b.new_tab(space, url).ok()?;
+        self.tick += 1;
+        session::visit(&mut self.history, url, "", self.tick, 5000);
+        self.ensure_engine_tab(id);
+        self.engine.send(Command::FocusPage(id.0));
+        self.dirty = true;
+        Some(id)
     }
 
     pub fn navigate_active(&mut self, url: &str) {
@@ -567,6 +605,11 @@ impl State {
                     self.engine.send(Command::DevTools(id.0));
                 }
             }
+            Action::SplitWith => self.open_split_bar(tx),
+            Action::NewTabInSplit => self.open_bar(BarMode::NewSplit, tx),
+            Action::FlipSplit => self.flip_split(),
+            Action::SwapSplit => self.swap_split(),
+            Action::Unsplit => self.end_split(),
             Action::Quit => {
                 self.quitting = true;
                 tx.quit()
@@ -835,6 +878,9 @@ impl State {
                 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {
                     self.bar.blurred = Some(f64::NAN);
                     tx.wake_after(std::time::Duration::ZERO);
+                } else if !self.bar.open {
+                    // A click in the other page of a split: it takes the keys and the sidebar.
+                    return self.page_focused(TabId(k));
                 }
             }
             E::Crashed(k) => {

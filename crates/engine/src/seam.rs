@@ -69,8 +69,9 @@ pub enum Command {
 /// trace: they depend on the screen and the machine, not on the flow.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Host {
-    /// Shows this tab's page window at this rect of the browser window (`None`: no page).
-    Show(Option<TabKey>, [f64; 4]),
+    /// Shows this tab's page window at this rect of the browser window (`None`: no page), and
+    /// with a split its partner's beside it. The first is the focused page (the popup's).
+    Show(Option<TabKey>, [f64; 4], Option<(TabKey, [f64; 4])>),
     /// The command bar's window over (`true`) or off the browser window.
     Overlay(u32, bool),
     /// A window of the app's own that page windows must not attach to.
@@ -153,7 +154,7 @@ impl Engine for Cef {
 
     fn host(&mut self, call: Host) {
         match call {
-            Host::Show(tab, rect) => crate::show(tab, rect),
+            Host::Show(tab, rect, partner) => crate::show(tab, rect, partner),
             Host::Overlay(n, visible) => crate::overlay(n, visible),
             Host::ExcludeFromParent(n) => crate::exclude_from_parent(n),
             Host::ParentFromKeyWindowOnce => crate::set_parent_from_key_window_once(),

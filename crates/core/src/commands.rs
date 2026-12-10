@@ -32,11 +32,16 @@ pub enum Action {
     ZoomReset,
     Print,
     DevTools,
+    SplitWith,
+    NewTabInSplit,
+    FlipSplit,
+    SwapSplit,
+    Unsplit,
     Quit,
 }
 
 impl Action {
-    pub const ALL: [Action; 27] = [
+    pub const ALL: [Action; 32] = [
         Action::NewSpace,
         Action::DeleteSpace,
         Action::NextSpace,
@@ -63,6 +68,11 @@ impl Action {
         Action::ZoomReset,
         Action::Print,
         Action::DevTools,
+        Action::SplitWith,
+        Action::NewTabInSplit,
+        Action::FlipSplit,
+        Action::SwapSplit,
+        Action::Unsplit,
         Action::Quit,
     ];
     pub fn id(self) -> &'static str {
@@ -93,6 +103,11 @@ impl Action {
             Action::ZoomReset => "page.zoom_reset",
             Action::Print => "page.print",
             Action::DevTools => "page.dev_tools",
+            Action::SplitWith => "split.with",
+            Action::NewTabInSplit => "split.new_tab",
+            Action::FlipSplit => "split.flip",
+            Action::SwapSplit => "split.swap",
+            Action::Unsplit => "split.end",
             Action::Quit => "app.quit",
         }
     }
@@ -127,6 +142,11 @@ impl Action {
             Action::ZoomReset => "Actual size",
             Action::Print => "Print",
             Action::DevTools => "Developer tools",
+            Action::SplitWith => "Split with…",
+            Action::NewTabInSplit => "New tab in split",
+            Action::FlipSplit => "Flip split: side by side or stacked",
+            Action::SwapSplit => "Swap split sides",
+            Action::Unsplit => "Separate split tabs",
             Action::Quit => "Quit Lointain",
         }
     }
@@ -155,6 +175,11 @@ impl Action {
             Action::ZoomReset => "zoom reset 100",
             Action::Print => "pdf printer",
             Action::DevTools => "dev inspect console debug devtools",
+            Action::SplitWith => "split view side by side two pages pair",
+            Action::NewTabInSplit => "split view open beside pair",
+            Action::FlipSplit => "split rotate horizontal vertical stacked side by side layout",
+            Action::SwapSplit => "split switch left right top bottom",
+            Action::Unsplit => "split unsplit close single one page",
             Action::Quit => "exit app",
         }
     }

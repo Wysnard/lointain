@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::commands::HistoryEntry;
-use crate::model::{Browser, SpaceId};
+use crate::model::{Axis, Browser, SpaceId, Split};
 
 /// Adds a visit. Same URL bumps its count; the list keeps the `cap` most recent.
 /// The same page whatever the trailing slash on a bare host: `https://a.b` and `https://a.b/`.
@@ -68,6 +68,20 @@ pub struct SavedSpace {
     pub pinned: Vec<SavedTab>,
     pub tabs: Vec<SavedTab>,
     pub active: Option<usize>,
+    /// Tabs shown together, as places in pinned-then-today order. Older saves have none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub splits: Vec<SavedSplit>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SavedSplit {
+    /// Left (or top).
+    pub a: usize,
+    /// Right (or bottom).
+    pub b: usize,
+    /// Stacked, not side by side.
+    pub stacked: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -101,6 +115,14 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
                 pinned: s.pinned.iter().map(|&i| tab(i)).collect(),
                 tabs: s.tabs.iter().map(|&i| tab(i)).collect(),
                 active: s.active.and_then(|a| s.ordered().position(|t| t == a)),
+                splits: s
+                    .splits
+                    .iter()
+                    .filter_map(|sp| {
+                        let at = |id| s.ordered().position(|t| t == id);
+                        Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?, stacked: sp.axis == Axis::Column })
+                    })
+                    .collect(),
             })
             .collect(),
         active_space: b.spaces.iter().position(|s| s.id == b.active_space).unwrap_or(0),
@@ -132,6 +154,15 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
         sp.pinned = order[..s.pinned.len()].to_vec();
         sp.tabs = order[s.pinned.len()..].to_vec();
         sp.active = s.active.and_then(|i| order.get(i).copied());
+        // A hand-edited or damaged save may name a tab twice or one that is gone: such a split
+        // is dropped, the tabs stay.
+        for saved in &s.splits {
+            let (Some(&a), Some(&b)) = (order.get(saved.a), order.get(saved.b)) else { continue };
+            if a == b || sp.split_of(a).is_some() || sp.split_of(b).is_some() {
+                continue;
+            }
+            sp.splits.push(Split { a, b, axis: if saved.stacked { Axis::Column } else { Axis::Row } });
+        }
     }
     let active = ids.get(saved.active_space).copied().unwrap_or(ids[0]);
     b.switch_space(active).ok()?;
@@ -200,5 +231,43 @@ mod tests {
         assert!(!titled(&h, "https://a.example/x", "Other"));
         assert!(titled(&h, "https://b.example/", "Anything"), "no entry: nothing to retitle");
         assert!(titled(&h, "https://a.example/x", "Page"));
+    }
+}
+
+#[cfg(test)]
+mod split_tests {
+    use super::*;
+    use crate::model::Side;
+
+    #[test]
+    fn a_split_and_its_axis_round_trip() {
+        let mut b = Browser::new("Personal");
+        let s = b.active_space;
+        let x = b.new_tab(s, "https://x.example").unwrap();
+        let y = b.new_tab(s, "https://y.example").unwrap();
+        let z = b.new_tab(s, "https://z.example").unwrap();
+        b.pin(z).unwrap();
+        b.split(x, z, Side::Bottom).unwrap();
+        b.select_tab(y).unwrap();
+        let saved = save(&b, &[]);
+        assert_eq!(saved.spaces[0].splits, vec![SavedSplit { a: 1, b: 0, stacked: true }]);
+        let (r, _) = restore(&saved).unwrap();
+        assert!(r.check().is_empty());
+        let sp = r.current().splits[0];
+        assert_eq!((r.tab(sp.a).unwrap().url.as_str(), r.tab(sp.b).unwrap().url.as_str(), sp.axis), ("https://x.example", "https://z.example", Axis::Column));
+        assert_eq!(save(&r, &[]), saved);
+    }
+
+    #[test]
+    fn an_old_save_with_no_splits_loads_and_a_broken_split_is_dropped() {
+        let old = r#"{"spaces":[{"name":"P","hue":0,"pinned":[],"tabs":[{"url":"https://a.example","title":""},{"url":"https://b.example","title":""}],"active":0}],"active_space":0,"history":[]}"#;
+        let saved: Saved = serde_json::from_str(old).unwrap();
+        let (r, _) = restore(&saved).unwrap();
+        assert!(r.current().splits.is_empty());
+        let mut bad = saved.clone();
+        bad.spaces[0].splits = vec![SavedSplit { a: 0, b: 0, stacked: false }, SavedSplit { a: 0, b: 9, stacked: false }, SavedSplit { a: 1, b: 0, stacked: false }];
+        let (r, _) = restore(&bad).unwrap();
+        assert!(r.check().is_empty());
+        assert_eq!(r.current().splits.len(), 1, "only the good one stays");
     }
 }

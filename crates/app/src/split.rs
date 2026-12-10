@@ -1,0 +1,307 @@
+//! Split view: two tabs of a space on screen at once, side by side or stacked.
+//!
+//! The pair lives in the model (`Space::splits`); this file is where the app makes, flips and
+//! ends one, where the two page windows go, and the drop zones a tab dragged from the sidebar
+//! lands on. The page windows are native and cover whatever Rune draws under them, so a drop
+//! zone is never drawn over the page: while a tab is dragged over the card, the page moves into
+//! the half it will keep, and the empty half is the zone.
+
+use lointain_core::{Axis, Side, Split, TabId};
+use lointain_engine::Command;
+use rune::{Cursor, El, PayloadHover, PointerEvent, Transition, Tx, col, el, icon, row, text};
+
+use crate::icons;
+use crate::look::{Edges, Look};
+use crate::state::{BarMode, State};
+
+/// Element keys of the two cards (left or top, right or bottom).
+pub const PANE_A: &str = "pane-a";
+pub const PANE_B: &str = "pane-b";
+/// The empty half that takes a dragged tab.
+pub const DROP: &str = "drop-zone";
+
+/// The two halves of `r` (x, y, w, h) with `gap` between them: left then right, or top then
+/// bottom. Each is exactly what flex gives two children of equal grow with that gap.
+pub fn panes(r: [f32; 4], axis: Axis, gap: f32) -> ([f32; 4], [f32; 4]) {
+    let [x, y, w, h] = r;
+    match axis {
+        Axis::Row => {
+            let half = ((w - gap) / 2.0).max(1.0);
+            ([x, y, half, h], [x + half + gap, y, half, h])
+        }
+        Axis::Column => {
+            let half = ((h - gap) / 2.0).max(1.0);
+            ([x, y, w, half], [x, y + half + gap, w, half])
+        }
+    }
+}
+
+/// The edge of a `w` by `h` card nearest to (`x`, `y`): where a dropped tab goes.
+pub fn side_at(x: f32, y: f32, w: f32, h: f32) -> Side {
+    let (w, h) = (w.max(1.0), h.max(1.0));
+    let d = [(x / w, Side::Left), (1.0 - x / w, Side::Right), (y / h, Side::Top), (1.0 - y / h, Side::Bottom)];
+    d.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, s)| s).unwrap_or(Side::Right)
+}
+
+/// What the card area shows this frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Layout {
+    /// One page (or none) in the whole card.
+    Single,
+    /// The split the active tab is in.
+    Pair(Split),
+    /// A tab dragged over the card: the active page keeps one half, the other is the zone.
+    Preview { dragged: TabId, side: Side },
+}
+
+pub fn layout(s: &State) -> Layout {
+    let active = s.b.current().active;
+    if let Some((dragged, side)) = s.drop_preview
+        && active.is_some()
+    {
+        return Layout::Preview { dragged, side };
+    }
+    match s.b.active_split() {
+        Some(sp) => Layout::Pair(sp),
+        None => Layout::Single,
+    }
+}
+
+/// Where the active page goes in `card` (the whole card area), and its split partner's page.
+/// Rects stay whole cards: the caller insets them by the border.
+pub fn place(s: &State, card: [f32; 4]) -> ([f32; 4], Option<(TabId, [f32; 4])>) {
+    let g = s.theme.layout.gutter;
+    let active = s.b.current().active;
+    match layout(s) {
+        Layout::Single => (card, None),
+        Layout::Preview { side, .. } => {
+            let (first, second) = panes(card, side.axis(), g);
+            (if side.first() { second } else { first }, None)
+        }
+        Layout::Pair(sp) => {
+            let (ra, rb) = panes(card, sp.axis, g);
+            let Some(me) = active else { return (card, None) };
+            let other = sp.partner(me).expect("active is in its split");
+            let (mine, theirs) = if me == sp.a { (ra, rb) } else { (rb, ra) };
+            // The partner's page appears once Chromium has made it; until then, its card.
+            (mine, s.created.contains(&other).then_some((other, theirs)))
+        }
+    }
+}
+
+impl State {
+    /// Shows `other` beside the active tab, on `side`, and gives it the keys. With no tab on
+    /// screen it is simply selected.
+    pub fn split_with(&mut self, other: TabId, side: Side) {
+        let Some(base) = self.b.current().active else {
+            self.select(other);
+            return;
+        };
+        if self.b.split(base, other, side).is_ok() {
+            self.ensure_engine_tab(base);
+            self.ensure_engine_tab(other);
+            self.engine.send(Command::FocusPage(other.0));
+            self.dirty = true;
+        }
+    }
+
+    /// ⌥⌘T's pick: a new tab with `url`, opened beside the active one (on the right).
+    pub fn open_in_split(&mut self, url: &str) {
+        let base = self.b.current().active;
+        let Some(id) = self.open_new_tab(url) else { return };
+        if let Some(base) = base
+            && self.b.split(base, id, Side::Right).is_ok()
+        {
+            self.ensure_engine_tab(base);
+        }
+    }
+
+    /// A tab dropped on the card's `side`.
+    pub fn drop_tab(&mut self, id: TabId, side: Side) {
+        self.drop_preview = None;
+        self.split_with(id, side);
+    }
+
+    /// A page clicked in a split takes the keys: it becomes the active tab, the pair stays.
+    pub fn page_focused(&mut self, id: TabId) -> bool {
+        let Some(sp) = self.b.active_split() else { return false };
+        if !sp.has(id) || self.b.current().active == Some(id) {
+            return false;
+        }
+        let _ = self.b.select_tab(id);
+        self.dirty = true;
+        true
+    }
+
+    pub fn flip_split(&mut self) {
+        match self.b.current().active.map(|t| self.b.flip_split(t)) {
+            Some(Ok(())) => self.dirty = true,
+            _ => self.notify("No split here. ⌥⌘T opens a tab beside this one"),
+        }
+    }
+
+    pub fn swap_split(&mut self) {
+        match self.b.current().active.map(|t| self.b.swap_split(t)) {
+            Some(Ok(())) => self.dirty = true,
+            _ => self.notify("No split here"),
+        }
+    }
+
+    pub fn end_split(&mut self) {
+        match self.b.current().active.map(|t| self.b.unsplit(t)) {
+            Some(Ok(())) => {
+                // The page with the keys stays, full size; its partner waits in the sidebar.
+                if let Some(t) = self.b.current().active {
+                    self.engine.send(Command::FocusPage(t.0));
+                }
+                self.dirty = true;
+            }
+            _ => self.notify("No split here"),
+        }
+    }
+
+    /// "Split with…": the bar, listing this space's other tabs.
+    pub fn open_split_bar(&mut self, tx: &mut Tx) {
+        if self.b.current().ordered().count() < 2 {
+            // Nothing to pair with: a new tab beside this one is the only split there is.
+            self.open_bar(BarMode::NewSplit, tx);
+        } else {
+            self.open_bar(BarMode::SplitWith, tx);
+        }
+    }
+
+    fn on_drag_hover(&mut self, h: &PayloadHover, tx: &mut Tx) {
+        let Some(&id) = h.downcast_ref::<TabId>() else { return };
+        let next = h.point().filter(|_| h.over()).map(|p| (id, side_at(p.x, p.y, p.w, p.h)));
+        if next != self.drop_preview {
+            self.drop_preview = next;
+            tx.animated();
+        }
+    }
+}
+
+/// Whether a dragged tab can land on the card: any tab of this space but the one on screen.
+fn accepts(s: &State, id: &TabId) -> bool {
+    s.b.current().active.is_some_and(|a| a != *id) && s.b.current().contains(*id)
+}
+
+/// The card area: one card, a split's two, or a drag's preview; always a drop target for tabs.
+pub fn cards(s: &State, l: &Look, single: El) -> El {
+    let g = s.theme.layout.gutter;
+    let base = match layout(s) {
+        Layout::Single => col().grow(1.0).w_full().child(single),
+        Layout::Pair(sp) => {
+            let active = s.b.current().active;
+            let a = pane(s, l, PANE_A, active == Some(sp.a), sp.axis);
+            let b = pane(s, l, PANE_B, active == Some(sp.b), sp.axis);
+            match sp.axis {
+                Axis::Row => row().grow(1.0).w_full().gap(g).child(a).child(b),
+                Axis::Column => col().grow(1.0).w_full().gap(g).child(a).child(b),
+            }
+        }
+        Layout::Preview { dragged, side } => {
+            let page = pane(s, l, PANE_A, true, side.axis());
+            let zone = drop_zone(s, l, dragged, side.axis());
+            let (first, second) = if side.first() { (zone, page) } else { (page, zone) };
+            match side.axis() {
+                Axis::Row => row().grow(1.0).w_full().gap(g).child(first).child(second),
+                Axis::Column => col().grow(1.0).w_full().gap(g).child(first).child(second),
+            }
+        }
+    };
+    base.key(crate::view::PAGE)
+        .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r))
+        .accepts_payload(|s: &State, p: &rune::DragPayload| p.downcast_ref::<TabId>().is_some_and(|id| accepts(s, id)))
+        .on_payload_hover(|s: &mut State, h: &PayloadHover, tx: &mut Tx| s.on_drag_hover(h, tx))
+        .on_payload_drop(|s: &mut State, p: &rune::DragPayload, at: PointerEvent, tx: &mut Tx| {
+            if let Some(&id) = p.downcast_ref::<TabId>() {
+                s.drop_tab(id, side_at(at.x, at.y, at.w, at.h));
+                tx.animated();
+            }
+        })
+}
+
+/// One page's card in a split. The one with the keys wears the space's colour on its edge.
+/// A half: no size of its own along the split, so both halves grow to the same size whatever
+/// they hold.
+fn half(e: El, axis: Axis) -> El {
+    match axis {
+        Axis::Row => e.w(0.0).grow(1.0).h_full(),
+        Axis::Column => e.h(0.0).grow(1.0).w_full(),
+    }
+}
+
+fn pane(s: &State, l: &Look, key: &'static str, focused: bool, axis: Axis) -> El {
+    let edge = if focused && matches!(layout(s), Layout::Pair(_)) { (l.border_page.0.max(1.5), l.space.alpha(0.75)) } else { l.border_page };
+    half(col().key(key).radius(s.theme.radius.page).fill(l.page).shade(l.shadow_page).edge(edge), axis)
+}
+
+/// The empty half a dragged tab will fill: its name, on the space's colour.
+fn drop_zone(s: &State, l: &Look, dragged: TabId, axis: Axis) -> El {
+    let name = s.b.tab(dragged).map(|t| t.label()).unwrap_or_default();
+    let zone = col()
+        .key(DROP)
+        .radius(s.theme.radius.page)
+        .fill(l.space.alpha(0.12))
+        .border(1.5, l.space.alpha(0.65))
+        .items_center()
+        .justify_center()
+        .gap(10.0)
+        .transition(Transition::opacity())
+        .child(icon(&icons::SPLIT, 26.0).color(l.space))
+        .child(text(name).font(l.strong()).color(l.ink).truncate().max_w(260.0))
+        .child(text("Drop to open it here").font(l.small()).color(l.muted));
+    half(zone, axis)
+}
+
+/// A sidebar row or pin dragged onto the page makes a split.
+pub fn draggable(r: El, s: &State, id: TabId) -> El {
+    let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
+    r.drag_payload(id).drag_preview_label(label).cursor(Cursor::Pointer)
+}
+
+/// The small mark beside a sidebar row whose tab is in a split: which half it is.
+pub fn badge(s: &State, l: &Look, id: TabId) -> Option<El> {
+    let sp = s.b.current().split_of(id)?;
+    let first = sp.a == id;
+    let (w, h) = match sp.axis {
+        Axis::Row => (14.0, 10.0),
+        Axis::Column => (10.0, 14.0),
+    };
+    let bit = |on: bool| {
+        let e = el().radius(1.5).fill(if on { l.space } else { l.muted.alpha(0.35) });
+        match sp.axis {
+            Axis::Row => e.size((w - 1.5) / 2.0, h),
+            Axis::Column => e.size(w, (h - 1.5) / 2.0),
+        }
+    };
+    let inner = match sp.axis {
+        Axis::Row => row().size(w, h).gap(1.5).child(bit(first)).child(bit(!first)),
+        Axis::Column => col().size(w, h).gap(1.5).child(bit(first)).child(bit(!first)),
+    };
+    Some(inner.label(if first { "Split, first half" } else { "Split, second half" }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panes_split_the_card_with_the_gutter_between() {
+        let (a, b) = panes([10.0, 20.0, 810.0, 600.0], Axis::Row, 10.0);
+        assert_eq!(a, [10.0, 20.0, 400.0, 600.0]);
+        assert_eq!(b, [420.0, 20.0, 400.0, 600.0]);
+        let (a, b) = panes([0.0, 0.0, 800.0, 610.0], Axis::Column, 10.0);
+        assert_eq!((a, b), ([0.0, 0.0, 800.0, 300.0], [0.0, 310.0, 800.0, 300.0]));
+    }
+
+    #[test]
+    fn a_drop_goes_to_the_nearest_edge() {
+        assert_eq!(side_at(10.0, 300.0, 800.0, 600.0), Side::Left);
+        assert_eq!(side_at(790.0, 300.0, 800.0, 600.0), Side::Right);
+        assert_eq!(side_at(400.0, 10.0, 800.0, 600.0), Side::Top);
+        assert_eq!(side_at(400.0, 590.0, 800.0, 600.0), Side::Bottom);
+        // Near a corner, the nearer edge as a share of the card's size wins.
+        assert_eq!(side_at(700.0, 590.0, 800.0, 600.0), Side::Bottom);
+    }
+}

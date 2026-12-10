@@ -134,13 +134,14 @@ pub static MOVES_DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::Atom
 /// the pointer is over the page, the browser window's cursor rects are off, it is told the
 /// pointer left, and moves aimed at it are dropped. True when this move is dropped.
 fn pointer_moved(event: &NSEvent) -> bool {
-    let Some(page) = crate::page_on_screen() else {
-        return false;
-    };
     // Where this move happened (not where the pointer is by now), in screen points.
     let at = match window_numbered(event.windowNumber()) {
         Some(w) => w.convertPointToScreen(event.locationInWindow()),
         None => NSEvent::mouseLocation(),
+    };
+    // With a split, the page under the pointer (off both, either one: the step says "not over").
+    let Some(page) = page_at(at).or_else(|| crate::pages_on_screen().into_iter().next()) else {
+        return false;
     };
     let f = page.frame();
     let Some(parent) = page.parentWindow() else { return false };
@@ -195,7 +196,7 @@ fn apply_page_cursor() {
     if LEGACY_POINTER.with(|l| *l) || !OVER_PAGE.with(|o| o.get()) {
         return;
     }
-    if crate::page_on_screen().is_some_and(|p| p.isKeyWindow()) {
+    if page_at(NSEvent::mouseLocation()).is_some_and(|p| p.isKeyWindow()) {
         return;
     }
     PAGE_CURSOR.with(|c| {
@@ -228,11 +229,18 @@ fn forward_move(event: &NSEvent, page: &NSWindow, at: NSPoint) {
 /// An enter, exit or cursor update aimed at the browser window while the pointer is over the
 /// page: true when it is dropped (see [`crate::pointer::drop_crossing`]).
 fn crossing_over_page(event: &NSEvent) -> bool {
-    let Some(page) = crate::page_on_screen() else { return false };
-    let Some(parent) = page.parentWindow() else { return false };
     let at = NSEvent::mouseLocation();
+    let Some(page) = page_at(at) else { return false };
+    let Some(parent) = page.parentWindow() else { return false };
     let f = page.frame();
     crate::pointer::drop_crossing((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], event.windowNumber() == parent.windowNumber())
+}
+
+/// The page window on screen under `at` (screen points): one of a split's two, or the only one.
+fn page_at(at: NSPoint) -> Option<Retained<NSWindow>> {
+    let pages = crate::pages_on_screen();
+    let frames: Vec<[f64; 4]> = pages.iter().map(|p| p.frame()).map(|f| [f.origin.x, f.origin.y, f.size.width, f.size.height]).collect();
+    crate::pointer::pick((at.x, at.y), &frames).map(|i| pages[i].clone())
 }
 
 /// Chromium ignores pointer moves over a page whose window is neither key nor main
@@ -1034,8 +1042,7 @@ pub mod cursor_trace {
                 let kind: usize = unsafe { msg_send![e, type] };
                 let win: isize = unsafe { msg_send![e, windowNumber] };
                 let at: objc2_foundation::NSPoint = unsafe { msg_send![e, locationInWindow] };
-                let page = crate::page_on_screen().map(|p| p.windowNumber()).unwrap_or(-1);
-                let who = if win == page { "page" } else { "other" };
+                let who = if crate::pages_on_screen().iter().any(|p| p.windowNumber() == win) { "page" } else { "other" };
                 format!("ev={kind} win={who} at=({:.0},{:.0})", at.x, at.y)
             }
         };

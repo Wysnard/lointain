@@ -1,0 +1,37 @@
+# Split view: open a page, ⌥⌘T and an address opens a second page beside it, ⌥⌘\ stacks them,
+# ⌘W closes the right one. The rest stays full size.
+# COMPOSED from two-tabs.jsonl's recorded answers: up to the second page's favicon the app sends
+# exactly what ⌘T sends there (the split is the app's own layout, which Chromium never sees),
+# then CloseTab as two-tabs.jsonl closes its tab. Re-record with scripts/check-traces.sh --record.
+# Start state: a first run with default config (spaces Personal and Work, so the first tab is 3).
+{"format":1}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":false}}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/home.html"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Title":[3,"Lointain test home"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"Lointain test home"]}}
+{"sent":{"FocusPage":3}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":"ClosePopover"}
+{"sent":{"FocusPage":3}}
+{"sent":{"CreateTab":{"tab":4,"url":"http://127.0.0.1:47183/next.html"}}}
+{"got":{"Loading":{"tab":4,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/next.html"]}}
+{"got":{"Title":[4,"Lointain test next"]}}
+{"got":{"Loaded":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/next.html"]}}
+{"got":{"Loading":{"tab":4,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[4,"Lointain test next"]}}
+{"sent":{"FocusPage":4}}
+{"sent":{"FetchFavicon":{"tab":4,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":{"CloseTab":4}}
+{"got":{"Closed":4}}

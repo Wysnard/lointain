@@ -101,16 +101,13 @@ fn strip_middle(s: &State, l: &Look, title: String) -> El {
     }
 }
 
+/// The card the page sits over, or a split's two (`split::cards` lays them out).
 fn page_card(s: &State, l: &Look) -> El {
-    let card = col()
-        .key(PAGE)
-        .grow(1.0)
-        .w_full()
-        .radius(s.theme.radius.page)
-        .fill(l.page)
-        .shade(l.shadow_page)
-        .edge(l.border_page)
-        .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r));
+    crate::split::cards(s, l, single_card(s, l))
+}
+
+fn single_card(s: &State, l: &Look) -> El {
+    let card = col().key("card").grow(1.0).w_full().radius(s.theme.radius.page).fill(l.page).shade(l.shadow_page).edge(l.border_page);
     if s.b.current().active.is_some() {
         return card;
     }
@@ -409,6 +406,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
             }
         })
         .on_press(move |s: &mut State| s.select(id));
+    r = crate::split::draggable(r, s, id);
     if active {
         r = r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shade(l.shadow_tab).edge(l.border_tab);
     } else {
@@ -426,6 +424,9 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
     }
     let ink = if failed { l.muted } else if active { l.ink } else { l.ink.alpha(0.78) };
     r = r.child(fav).child(text(t.label()).font(if active { l.strong() } else { l.body() }).color(ink).truncate().grow(1.0));
+    if let Some(b) = crate::split::badge(s, l, id) {
+        r = r.child(b);
+    }
     if failed {
         r = r.label(format!("{} (did not load)", t.label()));
     }
@@ -460,6 +461,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State| s.select(id))
         .child(favicon(s, l, id, 20.0));
+    tile = crate::split::draggable(tile, s, id);
     if active {
         tile = tile.fill(l.space.alpha(0.22)).border(1.5, l.space.alpha(0.7));
     } else {

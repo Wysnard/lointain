@@ -33,6 +33,12 @@ pub fn drop_crossing(at: (f64, f64), page: [f64; 4], aimed_at_browser: bool) -> 
     aimed_at_browser && inside(at, page)
 }
 
+/// Which of the pages on screen (a split shows two) is under `at`: the one a move, a cursor or a
+/// crossing belongs to. `None` off every page.
+pub fn pick(at: (f64, f64), pages: &[[f64; 4]]) -> Option<usize> {
+    pages.iter().position(|r| inside(at, *r))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,6 +66,17 @@ mod tests {
         assert!(drop_crossing((500.0, 300.0), PAGE, true), "would set the arrow over the page's hand");
         assert!(!drop_crossing((500.0, 300.0), PAGE, false), "the page's own crossings stay");
         assert!(!drop_crossing((50.0, 300.0), PAGE, true), "off the page the browser window keeps them");
+    }
+
+    #[test]
+    fn a_split_hands_the_pointer_to_the_page_under_it() {
+        let left = [100.0, 50.0, 395.0, 600.0];
+        let right = [505.0, 50.0, 395.0, 600.0];
+        assert_eq!(pick((300.0, 300.0), &[left, right]), Some(0));
+        assert_eq!(pick((700.0, 300.0), &[left, right]), Some(1), "the right pane, not the first one shown");
+        assert_eq!(pick((700.0, 300.0), &[right, left]), Some(0), "whatever order the windows come in");
+        assert_eq!(pick((500.0, 300.0), &[left, right]), None, "the gap between them is the browser's");
+        assert_eq!(pick((300.0, 300.0), &[]), None);
     }
 
     #[test]
