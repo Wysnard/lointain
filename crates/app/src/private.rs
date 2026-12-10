@@ -76,7 +76,7 @@ pub fn mark(l: &Look) -> Color {
 /// The frame behind the private space: a faint violet dawn at the top, falling to the night.
 pub fn frame(l: &Look) -> El {
     let m = mark(l);
-    el().w_full().h_full().gradient(crate::look::mix_oklab(l.frame, m, if l.dark { 0.10 } else { 0.14 }), l.frame)
+    el().w_full().h_full().gradient(crate::look::mix_oklab(l.frame, m, if l.dark { 0.17 } else { 0.22 }), l.frame)
 }
 
 /// The sidebar's title in the private space: the mask, PRIVATE, and the way out.

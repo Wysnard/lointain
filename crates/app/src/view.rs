@@ -483,9 +483,11 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
 
 fn spaces_bar(s: &State, l: &Look) -> El {
     let mut r = row().w_full().h(32.0).gap(6.0).px(4.0).center_y();
+    // The other spaces keep their own colours, even under the private night look.
+    let theirs = Look::new(&s.theme, 0);
     for sp in &s.b.spaces {
         let id: SpaceId = sp.id;
-        let c = l.space_color(sp.hue);
+        let c = theirs.space_color(sp.hue);
         let current = id == s.b.active_space;
         let dot = row()
             .key(format!("space-{}", id.0))

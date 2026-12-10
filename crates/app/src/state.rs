@@ -276,6 +276,17 @@ impl State {
             search_name: &self.config.search.name,
         };
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // The private space is reached by its own command (Private browsing, ⇧⌘N), not as a
+        // space named "Private" beside it.
+        if let Some(p) = self.b.private_space() {
+            items.retain(|it| it.target != Target::Space(p));
+        }
+        if self.b.in_private() {
+            // Inside, "Private browsing" would only step back out: ending it is what to offer.
+            items.retain(|it| it.target != Target::Action(Action::NewPrivate));
+        } else {
+            items.retain(|it| it.target != Target::Action(Action::EndPrivate) || self.b.private_space().is_some());
+        }
         // A command's key, as keys.toml has it now, beside its name.
         for it in &mut items {
             let id = match &it.target {

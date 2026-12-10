@@ -62,7 +62,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
-    let foot = row()
+    let mut foot = row()
         .w_full()
         .h(32.0)
         .px(16.0)
@@ -71,9 +71,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(l.ink.alpha(0.035))
         .child(hint(&l, "↑↓", "move"))
         .child(hint(&l, "↵", "open"))
-        .child(hint(&l, "⌘↵", "new tab"))
-        .child(hint(&l, "⇧⌘↵", "private"))
-        .child(hint(&l, "esc", "close"));
+        .child(hint(&l, "⌘↵", "new tab"));
+    // Inside private browsing everything opens privately already.
+    if !s.b.in_private() {
+        foot = foot.child(hint(&l, "⇧⌘↵", "private"));
+    }
+    let foot = foot.child(hint(&l, "esc", "close"));
 
     let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
     // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
