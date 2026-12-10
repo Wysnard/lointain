@@ -50,7 +50,7 @@ pub fn tab_of(p: &DragPayload) -> Option<TabId> {
 
 /// How far above the pointer the lifted tab floats, so the slot or the space dot under the
 /// pointer stays in sight.
-pub const LIFT: f32 = 12.0;
+pub const LIFT: f32 = 16.0;
 
 /// A tab row or tile as a drag source: past the threshold it lifts its tab.
 ///
@@ -66,6 +66,7 @@ pub fn source(e: El, id: TabId) -> El {
             let at = tx.active_app_drag().and_then(|d| d.pointer());
             s.drag = Some(Drag { tab: id, over: None, last: None, at });
             s.undo = None;
+            s.chips = false;
             s.hovered = None;
             s.landed = None;
             tx.animated();
@@ -231,12 +232,22 @@ impl State {
         // back to the page on screen, as a click on a row does. When that page left (moved to
         // another space) the one taking its place gets made first; with no page left, the
         // browser keeps the keys.
+        self.keys_to_page(was_active.is_some());
+        if let Spot::Space(_) = at {
+            // The chips stay a moment: the dots would put another space under the pointer.
+            self.chips = true;
+        }
+    }
+
+    /// Gives the keys to the page on screen, making it first when needed; with no page here,
+    /// the browser takes them when a page had them (`had_page`).
+    fn keys_to_page(&mut self, had_page: bool) {
         match self.b.current().active {
             Some(a) => {
                 self.ensure_engine_tab(a);
                 self.engine.send(lointain_engine::Command::FocusPage(a.0));
             }
-            None if was_active.is_some() => self.engine.send(lointain_engine::Command::FocusUi),
+            None if had_page => self.engine.send(lointain_engine::Command::FocusUi),
             None => {}
         }
     }
@@ -245,13 +256,21 @@ impl State {
     /// again when it was the page on screen.
     pub fn undo_move(&mut self) {
         let Some(u) = self.undo.take() else { return };
-        if self.b.place_tab(u.tab, u.space, u.pinned, u.index).is_err() {
+        self.notice = None;
+        let had_page = self.b.current().active.is_some();
+        // Its old list may have changed since (a tab closed there): the end is as near as it gets.
+        let room = self.b.space(u.space).map(|s| if u.pinned { s.pinned.len() } else { s.tabs.len() }).unwrap_or(0);
+        if self.b.place_tab(u.tab, u.space, u.pinned, u.index.min(room)).is_err() {
             return;
         }
         self.dirty = true;
-        self.notice = None;
+        self.landed = Some(u.tab);
         if u.active && u.space == self.b.active_space {
             self.select(u.tab);
+        } else {
+            // Undone from the space it had gone to: the page that takes its place there gets
+            // made and the keys, as after a drop.
+            self.keys_to_page(had_page);
         }
     }
 

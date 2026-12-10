@@ -88,6 +88,8 @@ pub struct State {
     pub landed: Option<TabId>,
     /// The last move to another space, while its note can still undo it.
     pub undo: Option<crate::drag::Undo>,
+    /// The spaces' row keeps its named chips after a drop on one, until the pointer leaves it.
+    pub chips: bool,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
     /// stays until it is clicked away; the rest fade after a few seconds.
     pub notice: Option<(String, std::time::Instant, bool)>,
@@ -207,6 +209,7 @@ impl State {
             drag: None,
             landed: None,
             undo: None,
+            chips: false,
             failed: Default::default(),
             revealed: None,
             held_problem: None,

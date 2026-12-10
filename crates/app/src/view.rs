@@ -520,13 +520,13 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
     drag::target(s, cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
 }
 
-/// The gap of the pinned or today list where the dragged tab would land, when a drop there
-/// would move it (its own place shows nothing).
 /// The closed hand while a tab is held, over anything in the sidebar; `normal` otherwise.
 fn hand(s: &State, normal: Cursor) -> Cursor {
     if s.drag.is_some() { Cursor::Grabbing } else { normal }
 }
 
+/// The gap of the pinned or today list where the dragged tab would land, when a drop there
+/// would move it (its own place shows nothing).
 fn landing(s: &State, pinned: bool) -> Option<usize> {
     let d = s.drag?;
     match d.over? {
@@ -663,7 +663,8 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
     // The tile a drop just pinned takes the slot's place in the same frame the slot goes: the
     // snap of the moment. (An entry animation here started near invisible and read as a fade.)
     // Rune fades new tiles in by default, so the landed one says it wants no transition.
-    if s.landed == Some(id) { cell.transition(Transition::none()) } else { cell }
+    // instant_changes: its icon too, which otherwise faded in from nothing after the tile snapped.
+    if s.landed == Some(id) { cell.transition(Transition::none()).instant_changes() } else { cell }
 }
 
 /// The room the pins open for a dragged tab at `gap`: a tile-shaped slot in the accent, holding
@@ -698,6 +699,8 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
         row()
             .key("lifted")
             .inert()
+            // Every move lands at once: on the layout spring the card trailed the hand by ~50 pt.
+            .instant_changes()
             // Gone the frame the tab lands, with no fade over the place it took.
             .transition(Transition::none())
             .h(h)
@@ -722,7 +725,17 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
                 .gap(10.0)
                 .center_y()
                 .child(favicon(s, l, d.tab, 16.0))
-                .child(text(t.label()).font(l.strong()).color(l.ink).truncate().grow(1.0)),
+                // Over a space it says where the tab goes (a chip may be too narrow to).
+                .child(
+                    text(match d.over.and_then(|o| if let Spot::Space(id) = o { s.b.space(id) } else { None }) {
+                        Some(sp) => format!("Move to {}", sp.name),
+                        None => t.label(),
+                    })
+                    .font(l.strong())
+                    .color(l.ink)
+                    .truncate()
+                    .grow(1.0),
+                ),
         )
     };
     let top = if below { y + drag::LIFT } else { y - h - drag::LIFT };
@@ -731,7 +744,17 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
 
 fn spaces_bar(s: &State, l: &Look) -> El {
     let mut r = row().key("spaces").w_full().h(32.0).gap(6.0).px(4.0).center_y();
-    if s.drag.is_some() {
+    if s.drag.is_some() || s.chips {
+        if s.drag.is_none() {
+            // Kept after a drop on a chip, so the pointer is not suddenly on another space's dot:
+            // they go back to dots when the pointer leaves the row, and a press follows the tab.
+            r = r.on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
+                if !inside && s.chips {
+                    s.chips = false;
+                    tx.animated();
+                }
+            });
+        }
         // While a tab is held, every other space becomes a named chip sharing the row (the
         // buttons step aside): a big target, and it says where a drop goes.
         for sp in &s.b.spaces {
@@ -744,7 +767,13 @@ fn spaces_bar(s: &State, l: &Look) -> El {
             let over = s.drag.is_some_and(|d| d.over == Some(Spot::Space(id)));
             let chip = row()
                 .key(format!("space-{}", id.0))
+                .role("button")
                 .label(format!("Space {}", sp.name))
+                .cursor(hand(s, Cursor::Pointer))
+                .on_press(move |s: &mut State| {
+                    s.chips = false;
+                    s.switch_space(id)
+                })
                 .h(26.0)
                 .grow(if over { 2.0 } else { 1.0 })
                 .min_w(0.0)

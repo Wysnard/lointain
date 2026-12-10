@@ -2295,3 +2295,92 @@ fn moving_the_last_tab_away_gives_the_browser_the_keys() {
     assert_eq!(rt.state.b.space(lointain_core::SpaceId(2)).unwrap().tabs, vec![TabId(3)]);
     played_to_the_end(&replay, "drag-last-tab-away");
 }
+
+/// The lifted card is where the hand is one frame after a move, not on its way there.
+#[test]
+fn the_lifted_card_keeps_up_with_the_hand() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-3");
+    for y in [600.0, 300.0, 700.0] {
+        rt.pointer_move(120.0, y);
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        let card = rect_of(&rt, "lifted");
+        let bottom = card[1] + card[3];
+        assert!((bottom - (y - lointain::drag::LIFT)).abs() < 1.0, "the card's bottom is at {bottom}, the hand at {y}");
+    }
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-card-keeps-up");
+}
+
+/// After a drop on a space the chips stay (the dots would put another space under the pointer),
+/// and pressing the chip follows the tab there. Undo from there puts it back, and the space
+/// it leaves, now empty, gives the browser the keys.
+#[test]
+fn follow_the_tab_then_undo_from_its_new_space() {
+    let steps = with(started(5, THIRD), &[
+        Command::CreateTab { tab: 4, url: format!("http://{NEXT}") },
+        Command::FocusPage(4),
+        Command::FocusPage(5),
+        Command::FocusUi,
+    ]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert!(texts_in(&rt, "space-2").iter().any(|t| t == "Work"), "the chips stay after the drop");
+    click_key(&mut rt, "space-2");
+    assert_eq!(rt.state.b.current().name, "Work");
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+    click_label(&mut rt, "Undo the move");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.space(lointain_core::SpaceId(1)).unwrap().tabs, vec![TabId(3), TabId(4), TabId(5)]);
+    assert_eq!(rt.state.b.current().active, None);
+    played_to_the_end(&replay, "drag-follow-undo");
+}
+
+/// Undo after the tab's old list got shorter puts it at the end there, and the note goes.
+#[test]
+fn undo_after_the_old_list_shrank_puts_it_at_the_end() {
+    let (mut rt, _replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let home = rt.state.b.active_space;
+    rt.state.drop_tab(TabId(5), lointain::drag::Spot::Space(lointain_core::SpaceId(2)));
+    rt.state.b.close_tab(TabId(4)).unwrap();
+    rt.state.undo_move();
+    assert_eq!(rt.state.b.space(home).unwrap().tabs, vec![TabId(3), TabId(5)]);
+    assert!(rt.state.notice.is_none());
+    assert!(rt.state.undo.is_none());
+}
+
+/// In a long list scrolled down, a drop lands where its line shows.
+#[test]
+fn a_drop_in_a_scrolled_list_lands_where_shown() {
+    let urls: Vec<String> = (0..40).map(|i| format!("127.0.0.1:47183/t{i}.html")).collect();
+    let refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
+    let (mut rt, replay) = app_with(with(started(42, &urls[39]), &[Command::FocusPage(42)]), World::default(), session(&refs));
+    settle(&mut rt);
+    let list = rect_of(&rt, "tab-list");
+    for _ in 0..10 {
+        rt.pointer_move(list[0] + 50.0, list[1] + 100.0);
+        rt.wheel(list[0] + 50.0, list[1] + 100.0, -120.0);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    let visible = |rt: &Runtime<State>, id: u64| {
+        let r = rect_of(rt, &format!("tab-{id}"));
+        r[1] > list[1] + 20.0 && r[1] + r[3] < list[1] + list[3] - 20.0
+    };
+    let (from, onto) = ((3..=42).rev().find(|&i| visible(&rt, i)).unwrap(), (3..=42).find(|&i| visible(&rt, i)).unwrap() + 2);
+    assert!(from > 20, "the list scrolled (lowest visible tab {from})");
+    lift(&mut rt, &format!("tab-{from}"));
+    let target = at(&rt, &format!("tab-{onto}"), 0.5, 0.2);
+    drop_at(&mut rt, target);
+    let tabs = &rt.state.b.current().tabs;
+    let i = tabs.iter().position(|t| *t == TabId(from)).unwrap();
+    assert_eq!(tabs[i + 1], TabId(onto), "dropped above tab {onto}: {tabs:?}");
+    played_to_the_end(&replay, "drag-scrolled");
+}
