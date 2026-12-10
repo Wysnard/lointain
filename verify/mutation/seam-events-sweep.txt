@@ -13,31 +13,31 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state.rs:720  edit: crates/app/src/state.rs:720 E::Ready ignored. exit 101
-  killed    crates/app/src/state.rs:729  edit: crates/app/src/state.rs:729 E::Url(k, u) ignored. exit 101
-  killed    crates/app/src/state.rs:739  edit: crates/app/src/state.rs:739 if url::host(&t.url) != url::host(&u) turned round. exit 101
-  killed    crates/app/src/state.rs:749  edit: crates/app/src/state.rs:749 E::Title(k, title) ignored. exit 101
-  killed    crates/app/src/state.rs:755  edit: crates/app/src/state.rs:755 if self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title)) turned round. exit 101
-  killed    crates/app/src/state.rs:765  edit: crates/app/src/state.rs:765 E::Loading { tab, loading, back, forward, secure } ignored. exit 101
-  killed    crates/app/src/state.rs:781  edit: crates/app/src/state.rs:781 if !loading turned round. exit 101
-  killed    crates/app/src/state.rs:786  edit: crates/app/src/state.rs:786 if loading && self.nothing_loaded && self.first_load.is_none() turned round. exit 101
-  killed    crates/app/src/state.rs:788  edit: crates/app/src/state.rs:788 if !loading turned round. exit 101
-  killed    crates/app/src/state.rs:803  edit: crates/app/src/state.rs:803 E::Favicon(k, u) ignored. exit 101
-  killed    crates/app/src/state.rs:804  edit: crates/app/src/state.rs:804 E::FaviconRgba(k, w, h, rgba) ignored. exit 101
-  killed    crates/app/src/state.rs:811  edit: crates/app/src/state.rs:811 E::OpenTab { from, url, foreground } ignored. exit 101
-  killed    crates/app/src/state.rs:822  edit: crates/app/src/state.rs:822 E::Shortcut(s) ignored. exit 101
-  killed    crates/app/src/state.rs:823  edit: crates/app/src/state.rs:823 E::PopoverClosed ignored. exit 101
-  killed    crates/app/src/state.rs:824  edit: crates/app/src/state.rs:824 E::Download(d) ignored. exit 101
-  killed    crates/app/src/state.rs:825  edit: crates/app/src/state.rs:825 E::Found { tab, count, active, .. } ignored. exit 101
-  killed    crates/app/src/state.rs:826  edit: crates/app/src/state.rs:826 E::PageFocused(k) ignored. exit 101
-  killed    crates/app/src/state.rs:829  edit: crates/app/src/state.rs:829 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) turned round. exit 101
-  killed    crates/app/src/state.rs:834  edit: crates/app/src/state.rs:834 E::Crashed(k) ignored. exit 101
-  killed    crates/app/src/state.rs:839  edit: crates/app/src/state.rs:839 if self.b.current().active == Some(id) turned round. exit 101
-  killed    crates/app/src/state.rs:844  edit: crates/app/src/state.rs:844 E::Loaded(k) ignored. exit 101
-  killed    crates/app/src/state.rs:847  edit: crates/app/src/state.rs:847 E::LoadFailed(k, u) ignored. exit 101
-  killed    crates/app/src/state.rs:853  edit: crates/app/src/state.rs:853 E::OpenUrl(u) ignored. exit 101
-  killed    crates/app/src/state.rs:858  edit: crates/app/src/state.rs:858 E::Closed(k) ignored. exit 101
-  killed    crates/app/src/state.rs:860  edit: crates/app/src/state.rs:860 if self.b.tab(TabId(k)).is_some() turned round. exit 101
+  killed    crates/app/src/state.rs:726  edit: crates/app/src/state.rs:726 E::Ready ignored. exit 101
+  killed    crates/app/src/state.rs:735  edit: crates/app/src/state.rs:735 E::Url(k, u) ignored. exit 101
+  killed    crates/app/src/state.rs:745  edit: crates/app/src/state.rs:745 if url::host(&t.url) != url::host(&u) turned round. exit 101
+  killed    crates/app/src/state.rs:755  edit: crates/app/src/state.rs:755 E::Title(k, title) ignored. exit 101
+  killed    crates/app/src/state.rs:761  edit: crates/app/src/state.rs:761 if self.b.tab(id).is_some_and(|t| t.title == title && session::titled(&self.history, &t.url, &title)) turned round. exit 101
+  killed    crates/app/src/state.rs:771  edit: crates/app/src/state.rs:771 E::Loading { tab, loading, back, forward, secure } ignored. exit 101
+  killed    crates/app/src/state.rs:787  edit: crates/app/src/state.rs:787 if !loading turned round. exit 101
+  killed    crates/app/src/state.rs:792  edit: crates/app/src/state.rs:792 if loading && self.nothing_loaded && self.first_load.is_none() turned round. exit 101
+  killed    crates/app/src/state.rs:794  edit: crates/app/src/state.rs:794 if !loading turned round. exit 101
+  killed    crates/app/src/state.rs:809  edit: crates/app/src/state.rs:809 E::Favicon(k, u) ignored. exit 101
+  killed    crates/app/src/state.rs:810  edit: crates/app/src/state.rs:810 E::FaviconRgba(k, w, h, rgba) ignored. exit 101
+  killed    crates/app/src/state.rs:817  edit: crates/app/src/state.rs:817 E::OpenTab { from, url, foreground } ignored. exit 101
+  killed    crates/app/src/state.rs:828  edit: crates/app/src/state.rs:828 E::Shortcut(s) ignored. exit 101
+  killed    crates/app/src/state.rs:829  edit: crates/app/src/state.rs:829 E::PopoverClosed ignored. exit 101
+  killed    crates/app/src/state.rs:830  edit: crates/app/src/state.rs:830 E::Download(d) ignored. exit 101
+  killed    crates/app/src/state.rs:831  edit: crates/app/src/state.rs:831 E::Found { tab, count, active, .. } ignored. exit 101
+  killed    crates/app/src/state.rs:832  edit: crates/app/src/state.rs:832 E::PageFocused(k) ignored. exit 101
+  killed    crates/app/src/state.rs:835  edit: crates/app/src/state.rs:835 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) turned round. exit 101
+  killed    crates/app/src/state.rs:840  edit: crates/app/src/state.rs:840 E::Crashed(k) ignored. exit 101
+  killed    crates/app/src/state.rs:845  edit: crates/app/src/state.rs:845 if self.b.current().active == Some(id) turned round. exit 101
+  killed    crates/app/src/state.rs:850  edit: crates/app/src/state.rs:850 E::Loaded(k) ignored. exit 101
+  killed    crates/app/src/state.rs:853  edit: crates/app/src/state.rs:853 E::LoadFailed(k, u) ignored. exit 101
+  killed    crates/app/src/state.rs:859  edit: crates/app/src/state.rs:859 E::OpenUrl(u) ignored. exit 101
+  killed    crates/app/src/state.rs:864  edit: crates/app/src/state.rs:864 E::Closed(k) ignored. exit 101
+  killed    crates/app/src/state.rs:868  edit: crates/app/src/state.rs:868 if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() turned round. exit 101
   killed    crates/app/src/downloads.rs:49  edit: crates/app/src/downloads.rs:49 if !d.name.is_empty() turned round. exit 101
   killed    crates/app/src/downloads.rs:52  edit: crates/app/src/downloads.rs:52 if !d.path.is_empty() turned round. exit 101
   killed    crates/app/src/downloads.rs:61  edit: crates/app/src/downloads.rs:61 if d.name.is_empty() && d.path.is_empty() turned round. exit 101

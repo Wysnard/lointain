@@ -148,6 +148,25 @@ fn emit(e: Event) {
     }
 }
 
+/// ⌘Q, wherever the keys are: Lointain's Quit (the same as the bar's), unless keys.toml gives ⌘Q
+/// another job. Chromium must never get it: in a page it runs Chrome's own Quit, which makes
+/// Chrome's `AppController` the app's delegate and starts Chrome's shutdown under Rune, and winit
+/// aborts the app ("tried to get a delegate that was not the one Winit has registered").
+/// `code` is the key's Windows code, `mods` Lointain's modifier bits. True when it quits.
+pub(crate) fn quit_key(code: i32, mods: u32) -> bool {
+    let quits = code == 'Q' as i32 && mods & (CMD | SHIFT | CTRL | ALT) == CMD && shortcut_for(code, mods).is_none_or(|id| id == QUIT);
+    if quits {
+        if debug() {
+            eprintln!("[key] ⌘Q: Lointain quits");
+        }
+        emit(Event::Shortcut(QUIT.into()));
+    }
+    quits
+}
+
+/// The app's Quit command, as keys.toml names it.
+const QUIT: &str = "app.quit";
+
 /// A link from another app, from the "open URL" Apple event.
 pub(crate) fn opened_url(url: String) {
     emit(Event::OpenUrl(url));
@@ -1698,14 +1717,44 @@ wrap_window_delegate! {
 mod tests {
     use super::*;
 
+    /// The page keys and the event queue are globals: tests that use them take turns.
+    static KEYS: Mutex<()> = Mutex::new(());
+
     #[test]
     fn page_keys_match_exactly_and_ignore_lock_bits() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         set_page_keys(vec![('T' as i32, CMD, "bar.open".into()), ('T' as i32, CMD | SHIFT, "tab.reopen".into())]);
         assert_eq!(shortcut_for('T' as i32, CMD).as_deref(), Some("bar.open"));
         assert_eq!(shortcut_for('T' as i32, CMD | 1 | 256).as_deref(), Some("bar.open"));
         assert_eq!(shortcut_for('T' as i32, CMD | SHIFT).as_deref(), Some("tab.reopen"));
         assert_eq!(shortcut_for('T' as i32, CMD | ALT), None);
         assert_eq!(shortcut_for('T' as i32, 0), None);
+    }
+
+    #[test]
+    fn command_q_quits_lointain_and_never_reaches_chromium_unless_rebound() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        let q = 'Q' as i32;
+        let quits = |code, mods| {
+            EVENTS.lock().unwrap().clear();
+            let taken = quit_key(code, mods);
+            let asked = take_events().iter().any(|e| matches!(e, Event::Shortcut(id) if id == QUIT));
+            assert_eq!(taken, asked, "it asks the app to quit exactly when it takes the key");
+            taken
+        };
+        set_page_keys(vec![]);
+        assert!(quits(q, CMD));
+        assert!(quits(q, CMD | 1 | 256), "lock bits do not matter");
+        assert!(!quits(q, CMD | SHIFT));
+        assert!(!quits(q, CMD | ALT));
+        assert!(!quits(q, CTRL));
+        assert!(!quits(q, 0), "a plain q is typing");
+        assert!(!quits('W' as i32, CMD));
+        set_page_keys(vec![(q, CMD, QUIT.into())]);
+        assert!(quits(q, CMD), "bound to app.quit itself");
+        set_page_keys(vec![(q, CMD, "bar.open".into())]);
+        assert!(!quits(q, CMD), "keys.toml gave ⌘Q another job: the keymap has it");
+        set_page_keys(vec![]);
     }
 }
 

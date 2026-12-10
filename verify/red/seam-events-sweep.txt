@@ -1,10 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay
-# defect: crates/app/src/state.rs:720 edit: crates/app/src/state.rs:720 E::Ready ignored
+# defect: crates/app/src/state.rs:726 edit: crates/app/src/state.rs:726 E::Ready ignored
 # exit: 101
-# digest: 2e19f1d0cfceded5
-FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:720: edit: crates/app/src/state.rs:720 E::Ready ignored (exit 101)
-    Mismatch {
+# digest: 73297fbe35389da9
+FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:726: edit: crates/app/src/state.rs:726 E::Ready ignored (exit 101)
         expected: Some(
             SetColorScheme(
                 Some(
@@ -143,6 +142,7 @@ failures:
     a_named_favicon_is_fetched
     a_new_site_gets_its_own_icon
     a_notice_with_the_sidebar_hidden_brings_it_back
+    a_page_closed_by_quitting_keeps_its_tab
     a_page_reached_by_a_link_goes_into_history
     a_page_that_closes_itself_closes_its_tab
     a_page_that_loads_after_failing_is_no_longer_marked
@@ -201,6 +201,6 @@ failures:
     two_tabs_against_chromium
     zoom_from_the_bar
 
-test result: FAILED. 3 passed; 79 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+test result: FAILED. 3 passed; 80 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

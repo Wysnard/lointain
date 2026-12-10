@@ -501,6 +501,16 @@ fn a_page_that_closes_itself_closes_its_tab() {
     played_to_the_end(&replay, "closed");
 }
 
+/// Quitting closes the page on screen with the browser window: its tab stays in the saved session.
+#[test]
+fn a_page_closed_by_quitting_keeps_its_tab() {
+    let (mut rt, replay) = after_open_page(&[], |_| {});
+    rt.state.quitting = true;
+    deliver(&mut rt, &replay, Event::Closed(TAB));
+    assert!(rt.state.b.tab(TabId(TAB)).is_some(), "the tab stays for the next launch");
+    played_to_the_end(&replay, "closed-at-quit");
+}
+
 /// A failed load marks the tab in the sidebar; a crash marks it and says so.
 #[test]
 fn a_failed_load_and_a_crash_are_marked() {
