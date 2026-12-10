@@ -18,9 +18,9 @@ mod ui;
 
 use look::{Bp, CONTENT, Look};
 
-pub const TITLE: &str = "Lointain · A quiet browser, drawn by Rune";
+pub const TITLE: &str = "Lointain · A keyboard-first browser for macOS";
 /// The meta description; `site/build.sh` reads it from here.
-pub const DESCRIPTION: &str = "Lointain is an Arc-style browser for macOS: spaces, a sidebar of tabs and one command bar for everything. Rune draws the interface on the GPU; Chromium draws the page.";
+pub const DESCRIPTION: &str = "Lointain is a minimal, opinionated browser for macOS that you drive from one command bar: tabs, history, searches and commands, a few letters away. Real Chromium draws the page.";
 
 pub struct State {
     pub look: Look,

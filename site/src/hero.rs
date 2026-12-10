@@ -278,9 +278,9 @@ pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let autoplay = s.autoplay;
     let words = col().key("hero-text").min_w(0.0)
         .child(text("PREVIEW · MACOS").key("eyebrow").font(look.label()).color(look.accent))
-        .child(text("A quiet browser. Rune draws the room; Chromium draws the page.").key("hero-h").role("heading").level(1)
+        .child(text("Type where you want to go.").key("hero-h").role("heading").level(1)
             .font(bp.h1()).color(look.ink).wrap().selectable(true).mt(16.0))
-        .child(text("Lointain is an Arc-style browser with spaces, a sidebar of tabs and one command bar for everything. Rune draws all of it on the GPU, and Chromium draws only the page, untouched.")
+        .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page and runs unpacked Chrome extensions. Next: an AI agent, a ⌘T away in the same bar.")
             .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(20.0))
         .child(row().key("actions").flex_wrap().gap(12.0).mt(32.0)
             .child(button("get", "Get the preview", "#download", Button::Primary, look))

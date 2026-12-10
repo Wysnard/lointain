@@ -1,4 +1,4 @@
-//! The top bar, the three features and the footer. Placeholder copy.
+//! The top bar, the three features and the footer.
 
 use lointain_core::commands::Action;
 use rune::{El, col, el, row, text};
@@ -32,16 +32,18 @@ fn feature(key: &str, n: &str, h: &str, p: &str, picture: El, look: &Look, bp: B
         .child(body.key(format!("{key}-body")).w_full().py(if bp.phone() { 48.0 } else { 72.0 }).child(words).child(picture))
 }
 
-/// Two layers: Rune's interface over Chromium's page.
-fn layers(look: &Look) -> El {
-    let layer = |key: &str, name: &str, what: &str, fill: rune::Color, edge: rune::Color| {
-        col().key(key.to_owned()).w_full().padding(18.0).gap(6.0).radius(look.t.radius.page).fill(fill).border(1.0, edge)
-            .child(text(name.to_owned()).font(look.ui_strong()).color(look.ink))
-            .child(text(what.to_owned()).font(look.small()).color(look.muted).wrap())
+/// The budgets every commit is held to (`crates/app/tests/perf_gate.rs`), as rows.
+fn budgets(look: &Look) -> El {
+    let budget = |key: &str, limit: &str, what: &str| {
+        row().key(key.to_owned()).w_full().gap(12.0).center_y()
+            .child(el().h(34.0).min_w(84.0).px(12.0).radius(look.t.radius.control).fill(look.surface).border(1.0, look.line).center()
+                .child(text(limit.to_owned()).font(look.ui_strong()).color(look.ink)))
+            .child(text(what.to_owned()).font(look.small()).color(look.muted).wrap().min_w(0.0).grow(1.0))
     };
-    col().key("layers").role("figure").gap(10.0)
-        .child(layer("layer-rune", "Rune", "Sidebar, spaces, command bar, find, downloads. Drawn on the GPU by the app.", look.surface, look.accent.alpha(0.5)))
-        .child(layer("layer-chromium", "Chromium", "The page and nothing else, in its own window under the frame.", look.page, look.line))
+    col().key("budgets").role("figure").gap(12.0)
+        .child(budget("budget-idle", "0", "Redraws and calls to Chromium while you only read"))
+        .child(budget("budget-poll", "< 0.5 ms", "The interface's share of a frame, on average"))
+        .child(budget("budget-redraw", "< 3 ms", "Redrawing the whole interface with 200 tabs open"))
 }
 
 /// The keys that open the bar, as chips.
@@ -55,7 +57,7 @@ fn keys(look: &Look) -> El {
     col().key("keys").role("figure").gap(12.0)
         .child(chip("key-t", "⌘ T", "New tab: the bar opens empty"))
         .child(chip("key-l", "⌘ L", "Edit the address: the bar opens on it"))
-        .child(chip("key-k", "⌘ K", "Commands, tabs, history, spaces"))
+        .child(chip("key-enter", "⌘ ↵", "In the bar: open the choice in a new tab"))
 }
 
 /// The bundled themes, each as its frame with its accent and space colours.
@@ -79,13 +81,14 @@ fn themes(look: &Look) -> El {
 pub fn features(look: &Look, bp: Bp) -> El {
     let commands = Action::ALL.len();
     col().key("features").role("region").label("Features").w_full()
-        .child(feature("two", "01 · TWO ENGINES", "Rune draws the browser. Chromium draws the page.",
-            "Everything around the page is a Rune view: plain Rust, laid out and drawn on the GPU at the display's rate. The page itself is Chromium, so sites, extensions and DevTools behave as they do anywhere else.",
-            layers(look), look, bp))
-        .child(feature("bar", "02 · ONE BAR",
-            "One bar for tabs, history and every command.",
-            &format!("Press a key and type. The bar ranks your open tabs, your history, {commands} commands and your spaces as you go, and every shortcut is a line in keys.toml."),
+        .child(feature("bar", "01 · ONE BAR",
+            "Everything in the browser is a ⌘T away.",
+            &format!("Press ⌘T and type a few letters. The bar ranks your open tabs, your history, a search and {commands} built-in commands as you go, and Enter takes you there. Every one can have a key, and every shortcut is a line in keys.toml."),
             keys(look), look, bp))
+        .child(feature("fast", "02 · FAST",
+            "Smooth is a test, not a hope.",
+            "Changes to the browser are tested against limits on how much of a frame the interface may take, alongside a live scroll and video audit, so pages stay smooth.",
+            budgets(look), look, bp))
         .child(feature("files", "03 · PLAIN FILES", "Themes, mods and settings are files you can read.",
             &format!("{} themes ship with it. Your own theme is a few lines that extend Dusk, Luau mods add commands, and the window follows each file as you save it.", number(lointain_core::theme::BUNDLED.len())),
             themes(look), look, bp))

@@ -1240,3 +1240,5 @@ ts	id	event	commit	hash	note	result
 2026-12-10T06:57:13Z	private-flow	run	0123815	0fcb4e8d697551a2	exit 0, 0.3 s	holds
 2026-12-10T06:57:32Z	private-jars	run	29cc893	503f29b585f0730b	exit 0, 6.3 s	holds
 2026-12-10T06:57:45Z	private-jars	sync	29cc893	503f29b585f0730b	merged main; the jar check passes on the merged bundle	holds
+2026-12-10T10:05:29Z	site-rest-and-colours	run	5182009	9a026f54c67cac00	exit 0, 1.8 s	holds
+2026-12-10T10:05:30Z	site-rest-and-colours	sync	5182009	9a026f54c67cac00	concept copy updates in site/src/lib.rs, hero.rs and sections.rs; claims checked against code, rest/breakpoint/no-colour-literal invariants hold	holds
