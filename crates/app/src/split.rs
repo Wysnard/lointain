@@ -374,8 +374,9 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, axis: Axis) -> El {
 /// A sidebar row or pin dragged onto the page makes a split.
 pub fn draggable(r: El, s: &State, id: TabId) -> El {
     let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
-    // The chip rides below and right of the pointer, off the drop card's title.
-    r.drag_payload(id).drag_preview_label(label).drag_ghost_offset(14.0, 18.0).cursor(Cursor::Pointer)
+    // No ghost offset: with one, Rune took a plain click on the row for a drag, and the click
+    // no longer picked the tab (a_pinned_tile_picks_its_tab).
+    r.drag_payload(id).drag_preview_label(label).cursor(Cursor::Pointer)
 }
 
 /// While a split is on screen, a strip in the sidebar says so and holds its three controls:
