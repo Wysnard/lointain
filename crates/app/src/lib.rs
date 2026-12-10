@@ -56,6 +56,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
     }),
+    // Two of today's tabs in a split: one row in the sidebar for the pair.
+    ("split-group", |s| {
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        s.b.split(tabs[1], tabs[0], lointain_core::Side::Left).unwrap();
+        let _ = s.b.select_tab(tabs[1]);
+    }),
     ("split-stacked", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.b.split(tabs[3], tabs[1], lointain_core::Side::Bottom).unwrap();

@@ -271,7 +271,16 @@ fn sidebar(s: &State, l: &Look) -> El {
 
     let mut list = col().w_full().gap(2.0);
     for &id in &sp.tabs {
-        list = list.child(tab_row(s, l, id, active == Some(id)));
+        // A split's two tabs share one row, where the first of them is in the list.
+        match sp.split_of(id).filter(|x| sp.tabs.contains(&x.a) && sp.tabs.contains(&x.b)) {
+            Some(x) => {
+                let first = if sp.tabs.iter().position(|t| *t == x.a) < sp.tabs.iter().position(|t| *t == x.b) { x.a } else { x.b };
+                if id == first {
+                    list = list.child(split_row(s, l, *x, active));
+                }
+            }
+            None => list = list.child(tab_row(s, l, id, active == Some(id))),
+        }
     }
 
     let mut c = col()
@@ -384,6 +393,77 @@ fn site_name(host: &str) -> String {
         1 => labels[0].to_string(),
         n => labels[n - 2].to_string(),
     }
+}
+
+/// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
+/// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
+fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>) -> El {
+    let group = row()
+        .key(format!("split-{}-{}", sp.a.0, sp.b.0))
+        .role("group")
+        .label("Split view")
+        .w_full()
+        .h(s.theme.layout.row_height)
+        .padding(2.0)
+        .gap(2.0)
+        .radius(s.theme.radius.control)
+        .fill(l.wash(0.05))
+        .edge(if active.is_some_and(|a| sp.has(a)) { (1.0, l.space.alpha(0.45)) } else { (1.0, l.line) });
+    group.child(tab_half(s, l, sp.a, active == Some(sp.a))).child(el().w(1.0).h(18.0).fill(l.line)).child(tab_half(s, l, sp.b, active == Some(sp.b)))
+}
+
+/// One tab's half of a split row.
+fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
+    let Some(t) = s.b.tab(id) else { return el() };
+    let hovered = s.hovered == Some(id);
+    let mut r = row()
+        .key(format!("tab-{}", id.0))
+        .role("tab")
+        .label(t.label())
+        .w(0.0)
+        .grow(1.0)
+        .h_full()
+        .pl(8.0)
+        .pr(2.0)
+        .gap(8.0)
+        .center_y()
+        .radius((s.theme.radius.control - 2.0).max(2.0))
+        .cursor(Cursor::Pointer)
+        .on_hover_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
+            if inside {
+                s.hovered = Some(id)
+            } else if s.hovered == Some(id) {
+                s.hovered = None
+            }
+        })
+        .on_press(move |s: &mut State| s.select(id));
+    r = crate::split::draggable(r, s, id);
+    r = if active {
+        r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shade(l.shadow_tab).edge(l.border_tab)
+    } else {
+        r.hover_fill(l.wash(0.06))
+    };
+    let failed = s.failed.contains(&id);
+    let mut fav = favicon(s, l, id, 16.0);
+    if t.loading || failed {
+        fav = fav.opacity(0.45);
+    }
+    // Both pages are on screen: both titles read in full ink, the one with the keys in bold.
+    r = r.child(fav).child(text(t.label()).font(if active { l.strong() } else { l.body() }).color(if failed { l.muted } else { l.ink.alpha(0.92) }).truncate().grow(1.0));
+    if hovered {
+        r = r.child(
+            row()
+                .size(20.0, 20.0)
+                .center()
+                .radius(5.0)
+                .role("button")
+                .label("Close tab")
+                .hover_fill(l.wash(0.10))
+                .on_press(move |s: &mut State| s.close(id))
+                .child(icon(&icons::CLOSE, 12.0).color(l.muted)),
+        );
+    }
+    r
 }
 
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {

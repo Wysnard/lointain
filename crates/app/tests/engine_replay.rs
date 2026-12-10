@@ -1820,7 +1820,8 @@ fn a_split_from_the_keyboard() {
     assert!(near(prect, card_of(&rt, lointain::split::PANE_A)), "the first page on the left card: {prect:?}");
     assert!(prect[0] + prect[2] < rect[0], "side by side, not overlapping");
     // Each tab shows which half it is in.
-    assert!(rt.elements().iter().any(|e| e.label.as_deref() == Some("Split, first half")));
+    // The two tabs share one sidebar row.
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("split-3-4")), "one row for the pair");
 
     // ⌥⌘\ stacks them: same pages, the new one below.
     chord(&mut rt, Key::Command('\\'), alt_cmd);
