@@ -67,6 +67,16 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let w = s.b.spaces[1].id;
         s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Space(w)) });
     }),
+    ("drag-pin-paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        let t = s.b.current().tabs[0];
+        s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Gap { pinned: true, gap: 1 }) });
+    }),
+    ("drag-reorder-paper", |s| {
+        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
+        let t = s.b.current().tabs[0];
+        s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Gap { pinned: false, gap: 3 }) });
+    }),
     ("bar-empty", |s| {
         s.bar.open = true;
         s.bar_inline = true;

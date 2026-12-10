@@ -485,7 +485,7 @@ fn landing(s: &State, pinned: bool) -> Option<usize> {
 /// The accent line that marks a drop slot between two rows.
 fn insert_line(l: &Look, y: f32) -> El {
     row()
-        .pin(Some(1.0), Some(y - 3.0), Some(4.0), None)
+        .pin(Some(4.0), Some(y - 3.0), Some(4.0), None)
         .h(6.0)
         .center_y()
         .child(el().size(6.0, 6.0).radius(3.0).border(1.5, l.accent))
@@ -573,8 +573,14 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
     drag::target(cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: true, gap: drag::gap_at(i, p.x, p.w) }))
 }
 
+/// The place of a space's dot in the row of dots.
+fn r_index(s: &State, id: SpaceId) -> usize {
+    s.b.spaces.iter().position(|sp| sp.id == id).unwrap_or(0)
+}
+
 fn spaces_bar(s: &State, l: &Look) -> El {
-    let mut r = row().w_full().h(32.0).gap(6.0).px(4.0).center_y();
+    let mut r = row().key("spaces").w_full().h(32.0).gap(6.0).px(4.0).center_y();
+    let mut label = None;
     for sp in &s.b.spaces {
         let id: SpaceId = sp.id;
         let c = l.space_color(sp.hue);
@@ -610,6 +616,28 @@ fn spaces_bar(s: &State, l: &Look) -> El {
             move |_, _, _| Some(Spot::Space(id)),
         );
         r = r.child(dot);
+        if over {
+            // Where the tab will go, said in words above the dots, in that space's colour.
+            label = Some((r_index(s, id), sp.name.clone(), c));
+        }
+    }
+    if let Some((i, name, c)) = label {
+        let x = 4.0 + i as f32 * 32.0;
+        r = r.child(
+            row()
+                .key("move-label")
+                .pin(Some((x - 8.0).max(0.0)), Some(-30.0), None, None)
+                .h(24.0)
+                .px(10.0)
+                .gap(6.0)
+                .center_y()
+                .radius(12.0)
+                .fill(l.surface)
+                .border(1.0, c.alpha(0.6))
+                .shade(l.shadow_notice)
+                .child(el().size(7.0, 7.0).radius(3.5).fill(c))
+                .child(text(format!("Move to {name}")).font(l.font(12.0, 600.0)).color(l.ink)),
+        );
     }
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
         .child(spacer())
