@@ -31,7 +31,7 @@ for p in ["og:type", "og:title", "og:description", "og:url", "og:site_name"]:
 
 body = page[page.find("<body"):]
 h1 = text_of("h1")
-check(len(h1) == 1 and h1[0].startswith("A quiet browser."), f"one h1 with the claim: {h1}")
+check(len(h1) == 1 and h1[0].startswith("Type where you want to go."), f"one h1 with the claim: {h1}")
 h2 = text_of("h2")
 check(len(h2) == 3, f"three h2s, one per feature: {h2}")
 paras = text_of("p")

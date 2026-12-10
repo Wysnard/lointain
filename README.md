@@ -1,10 +1,29 @@
 # Lointain
 
-A Chromium browser for macOS with an Arc-style sidebar. Rune draws the whole window (sidebar, spaces, command bar). Real Chromium renders the pages, through CEF in Chrome style, so Chrome extensions work.
+A minimal, opinionated browser for macOS that you drive from the keyboard. It is made for people who would rather type than click, and, next, for the agents they work with.
 
-Press **⌘T** anywhere and a command bar springs in over the page. Type three letters, and the tab, site, search or command you want is on top. Press Enter.
+Everything starts in the command bar. Press **⌘T** anywhere and type a few letters: the tab, page, search or command you want comes to the top. Press Enter. The sidebar is there to glance at, not to manage.
 
-Click an extension's icon at the end of the address and its own popup drops from the page's corner, pointed at the page under it (see the limits below for what it cannot see). Downloads show up in the sidebar, the window opens where you left it, and every shortcut can be changed in `keys.toml`.
+Lointain makes choices for you: one clear way to do each thing, a few settings that matter, nothing on screen that isn't helping. Rune draws the browser around the page; real Chromium renders the pages, through CEF in Chrome style, so sites and Chrome extensions work as they do anywhere else.
+
+## What it stands for
+
+- **Keyboard first.** Every action is a command in the bar, and every command can have a key in `keys.toml`.
+- **Fast.** The interface shares a thread with every page, so each commit is held to a budget: no work while you only read, and a change that makes scrolling or video less smooth is refused (see `AGENTS.md`, Performance).
+- **Minimal.** An Arc-style sidebar, with less in it.
+- **People and agents.** An agent should browse in Lointain the way you do, with you able to watch and take over. That is not built yet.
+
+## Where it's going
+
+None of this is in the app yet:
+
+- **Agent browsing.** Agents open tabs, read pages and act on them in a browser you can see and take back.
+- **Groups instead of spaces.** Folders of tabs in one sidebar list replace spaces.
+- **Pinned tabs that look like tabs.** Pinned tabs sit with the others, marked as pinned, instead of as tiles.
+
+## What it does today
+
+Press ⌘T for the bar, ⌘L to edit the address. Click an extension's icon at the end of the address and its own popup drops from the page's corner, pointed at the page under it (see the limits below for what it cannot see). Downloads show up in the sidebar, the window opens where you left it, and tabs live in spaces you switch with ⌥⌘← and ⌥⌘→.
 
 ## Run it
 
