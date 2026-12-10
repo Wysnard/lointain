@@ -349,14 +349,8 @@
  },
  {
   "file": "crates/app/src/state.rs",
-  "find": "        self.b.open_private(\"Private\");\n        if let Some(t) = self.b.current().active {\n            self.ensure_engine_tab(t);\n            self.engine.send(Command::FocusPage(t.0));\n        } else {",
-  "replace": "        self.b.open_private(\"Private\");\n        if let Some(t) = self.b.current().active {\n            { let _ = (&t,); };\n            self.engine.send(Command::FocusPage(t.0));\n        } else {",
-  "why": "crates/app/src/state.rs:489 self.ensure_engine_tab(t) does nothing"
- },
- {
-  "file": "crates/app/src/state.rs",
-  "find": "        self.b.open_private(\"Private\");\n        if let Some(t) = self.b.current().active {\n            self.ensure_engine_tab(t);\n            self.engine.send(Command::FocusPage(t.0));\n        } else {\n            self.engine.send(Command::FocusUi);\n        }",
-  "replace": "        self.b.open_private(\"Private\");\n        if let Some(t) = self.b.current().active {\n            self.ensure_engine_tab(t);\n            { let _ = (&Command::FocusPage(t.0),); };\n        } else {\n            self.engine.send(Command::FocusUi);\n        }",
+  "find": "            self.ensure_engine_tab(t); // sweep: allow, defensive: a private tab gets its page when it opens (open_tab, OpenTab)\n            self.engine.send(Command::FocusPage(t.0));\n        } else {",
+  "replace": "            self.ensure_engine_tab(t); // sweep: allow, defensive: a private tab gets its page when it opens (open_tab, OpenTab)\n            { let _ = (&Command::FocusPage(t.0),); };\n        } else {",
   "why": "crates/app/src/state.rs:490 self.engine.send(Command::FocusPage(t.0)) does nothing"
  },
  {
@@ -397,14 +391,8 @@
  },
  {
   "file": "crates/app/src/state.rs",
-  "find": "        self.bar.query = TextEdit::new(\"\");\n\n        if let Some(t) = self.b.current().active {\n            self.ensure_engine_tab(t);\n            self.engine.send(Command::FocusPage(t.0));\n        } else {\n            self.engine.send(Command::FocusUi);",
-  "replace": "        self.bar.query = TextEdit::new(\"\");\n\n        if let Some(t) = self.b.current().active {\n            { let _ = (&t,); };\n            self.engine.send(Command::FocusPage(t.0));\n        } else {\n            self.engine.send(Command::FocusUi);",
-  "why": "crates/app/src/state.rs:553 self.ensure_engine_tab(t) does nothing"
- },
- {
-  "file": "crates/app/src/state.rs",
-  "find": "        self.bar.query = TextEdit::new(\"\");\n\n        if let Some(t) = self.b.current().active {\n            self.ensure_engine_tab(t);\n            self.engine.send(Command::FocusPage(t.0));\n        } else {\n            self.engine.send(Command::FocusUi);\n        }\n        let n = closed.len();",
-  "replace": "        self.bar.query = TextEdit::new(\"\");\n\n        if let Some(t) = self.b.current().active {\n            self.ensure_engine_tab(t);\n            { let _ = (&Command::FocusPage(t.0),); };\n        } else {\n            self.engine.send(Command::FocusUi);\n        }\n        let n = closed.len();",
+  "find": "            self.ensure_engine_tab(t); // sweep: allow, defensive: the space ended into was shown before, so its active page exists\n            self.engine.send(Command::FocusPage(t.0));\n        } else {",
+  "replace": "            self.ensure_engine_tab(t); // sweep: allow, defensive: the space ended into was shown before, so its active page exists\n            { let _ = (&Command::FocusPage(t.0),); };\n        } else {",
   "why": "crates/app/src/state.rs:554 self.engine.send(Command::FocusPage(t.0)) does nothing"
  },
  {

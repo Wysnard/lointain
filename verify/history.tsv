@@ -728,3 +728,35 @@ ts	id	event	commit	hash	note	result
 2026-12-10T03:47:40Z	seam-app-side	sync	43924a0	98fe73725c56b332	view.rs/drag.rs: the lifted card keeps the grab point under the hand (no LIFT), takes the shape of where it lands (tile over pins, icon over a space); no new call sites, no seam command changed; replay suite 108/108; owner checked in the real app that the tab stays under the cursor	holds
 2026-12-10T03:47:40Z	seam-sweep	sync	43924a0	6813b3e7c68938d4	view.rs/drag.rs: the lifted card keeps the grab point under the hand (no LIFT), takes the shape of where it lands (tile over pins, icon over a space); no new call sites, no seam command changed; replay suite 108/108; owner checked in the real app that the tab stays under the cursor	holds
 2026-12-10T05:44:03Z	seam-sweep	mutate	7a54557	50eeeb21176ecd00	killed 153, survived 2, invalid 0. 155 planted. Report in verify/mutation/seam-sweep.txt	killed 153 of 155
+2026-12-10T05:46:46Z	model-invariants	run	b127eb3	bd58c309bb6b995f	exit 0, 3.1 s	holds
+2026-12-10T05:46:49Z	model-close-neighbour	run	b127eb3	bd58c309bb6b995f	exit 0, 1.4 s	holds
+2026-12-10T05:46:50Z	model-liveness	run	b127eb3	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	rank-prefix	run	b127eb3	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	keys-defaults	run	b127eb3	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	window-fit	run	b127eb3	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	theme-tokens	run	b127eb3	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	downloads-text	run	b127eb3	66c409335c87a052	exit 0, 0.9 s	holds
+2026-12-10T05:46:52Z	seam-replay	run	b127eb3	18bf1bda6f5c7a62	exit 0, 4.2 s	holds
+2026-12-10T05:46:56Z	seam-open-page	run	b127eb3	89623f92d67a07c1	exit 0, 0.6 s	holds
+2026-12-10T05:46:57Z	seam-check	run	b127eb3	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T05:46:57Z	seam-find	run	b127eb3	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T05:46:58Z	seam-flows	run	b127eb3	4e9ee080b154a1bc	exit 0, 0.4 s	holds
+2026-12-10T05:46:58Z	seam-app-side	run	b127eb3	2d5f694e6c69c5f2	exit 0, 0.4 s	holds
+2026-12-10T05:46:58Z	seam-host	run	b127eb3	83c375b13551b72d	exit 0, 0.4 s	holds
+2026-12-10T05:46:59Z	seam-events	run	b127eb3	95088fa047551eb1	exit 0, 0.4 s	holds
+2026-12-10T05:46:59Z	seam-sweep	run	b127eb3	50eeeb21176ecd00	exit 0, 0.7 s	holds
+2026-12-10T05:47:00Z	seam-events-sweep	run	b127eb3	5c133c94f3e53639	exit 0, 0.6 s	holds
+2026-12-10T05:47:00Z	pump-liveness	run	b127eb3	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T05:47:01Z	pump-transitions	run	b127eb3	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T05:47:01Z	ui-idle-no-work	run	b127eb3	cc42a04bd94ca9dd	exit 101, 0.8 s	broken
+2026-12-10T05:47:02Z	pointer-owner	run	b127eb3	68fd3237a93d4cea	exit 0, 0.2 s	holds
+2026-12-10T05:47:02Z	session-titled	run	b127eb3	682aaa9bb4e143a9	exit 0, 0.2 s	holds
+2026-12-10T05:47:02Z	model-place-tab	run	b127eb3	bd58c309bb6b995f	exit 0, 0.3 s	holds
+2026-12-10T05:47:02Z	model-drop-undo	run	b127eb3	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:47:03Z	drag-flows	run	b127eb3	8eb5ac203bcc029e	exit 0, 0.7 s	holds
+2026-12-10T05:47:03Z	site-script-transitions	run	b127eb3	1140c14f027ff255	exit 0, 4.3 s	holds
+2026-12-10T05:47:07Z	site-rest-and-colours	run	b127eb3	cab5e1c855227dc0	exit 0, 0.5 s	holds
+2026-12-10T05:47:08Z	private-model	run	b127eb3	07672698fa2d4145	exit 0, 0.2 s	holds
+2026-12-10T05:47:08Z	private-no-leak	run	b127eb3	761b63fed3b6b3d8	exit 0, 11.8 s	holds
+2026-12-10T05:47:20Z	private-flow	run	b127eb3	f37f31dfb15e103e	exit 0, 0.3 s	holds
+2026-12-10T05:47:20Z	private-jars	run	b127eb3	5c78933cefea7f52	exit 0, 5 s	holds

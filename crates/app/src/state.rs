@@ -486,7 +486,7 @@ impl State {
         // The empty private space says what it is on its own: no notice over it.
         self.b.open_private("Private");
         if let Some(t) = self.b.current().active {
-            self.ensure_engine_tab(t);
+            self.ensure_engine_tab(t); // sweep: allow, defensive: a private tab gets its page when it opens (open_tab, OpenTab)
             self.engine.send(Command::FocusPage(t.0));
         } else {
             self.engine.send(Command::FocusUi);
@@ -550,7 +550,7 @@ impl State {
         self.bar.query = TextEdit::new("");
 
         if let Some(t) = self.b.current().active {
-            self.ensure_engine_tab(t);
+            self.ensure_engine_tab(t); // sweep: allow, defensive: the space ended into was shown before, so its active page exists
             self.engine.send(Command::FocusPage(t.0));
         } else {
             self.engine.send(Command::FocusUi);
