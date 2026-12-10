@@ -474,3 +474,5 @@ ts	id	event	commit	hash	note	result
 2026-12-09T04:25:30Z	ui-idle-no-work	run	4372651	d69b2e1eb5f84ac1	exit 0, 2 s	holds
 2026-12-09T04:25:32Z	ui-idle-no-work	sync	4372651	d69b2e1eb5f84ac1	4372651: switch_space hands the keys to its page (FocusUi when empty); two replay tests updated; sweeps re-run: seam-sweep 130/130, seam-events-sweep 32/32	holds
 2026-12-09T04:25:32Z	ui-idle-no-work	run	4372651	d69b2e1eb5f84ac1	exit 0, 0.6 s	holds
+2026-12-10T00:45:25Z	seam-sweep	mutate	8553d13	6ba6f54943bec411	killed 130, survived 0, invalid 0. 130 planted. Report in verify/mutation/seam-sweep.txt	killed 130 of 130
+2026-12-10T00:46:15Z	seam-events-sweep	mutate	8553d13	5dff72ab4a44231f	killed 32, survived 0, invalid 0. 32 planted. Report in verify/mutation/seam-events-sweep.txt	killed 32 of 32
