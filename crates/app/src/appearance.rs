@@ -285,6 +285,11 @@ mod tests {
         let out = roundtrip(src, "high");
         assert_eq!(out, "# my settings\ntransparency = \"high\"\nhome = \"\"\n\n[search]\ntransparency = \"not this one\"\n");
         assert_eq!(lointain_core::config::Config::parse(&out).unwrap().glass(), 0.65);
+
+        // Even when no top-level line exists yet, a same-named key inside a [table] is untouched.
+        let nested = "home = \"\"\n\n[search]\ntransparency = \"not this one\"\n";
+        let out2 = roundtrip(nested, "high");
+        assert_eq!(out2, "transparency = \"high\"\nhome = \"\"\n\n[search]\ntransparency = \"not this one\"\n");
     }
 
     #[test]
@@ -306,5 +311,78 @@ mod tests {
         assert_eq!(typed_colour("#abc"), Some("#ABC".into()));
         assert_eq!(typed_colour("colour #a1b2"), None);
         assert_eq!(typed_colour("colour green"), None);
+    }
+
+    #[test]
+    fn private_omits_colours_and_stays_solid_while_normal_follows_config() {
+        let mut s = State::demo();
+        for (name, g) in TRANSPARENCY {
+            s.config.transparency = name.into();
+            assert_eq!(s.glass(), g);
+        }
+        s.config.transparency = "high".into();
+        s.b.open_private("Private");
+        assert_eq!(s.glass(), 0.0, "private night look stays solid");
+        let cmds = commands(&s);
+        assert!(cmds.iter().all(|c| c.id.starts_with(GLASS)), "no space colour commands in private: {cmds:?}");
+        assert_eq!(cmds.len(), TRANSPARENCY.len());
+    }
+
+    #[test]
+    fn hex_prompt_is_non_destructive_and_valid_hex_activates() {
+        let mut s = State::demo();
+        set_colour(&mut s, SpaceColor::Palette(3));
+        assert!(is_active(&s, "look:colour:3"));
+        assert!(!is_active(&s, "look:colour:0"));
+
+        s.bar.query = TextEdit::new("colour #");
+        let cmds = commands(&s);
+        assert!(cmds.iter().any(|c| c.id == HINT), "incomplete hex shows hint: {cmds:?}");
+        assert!(cmds.iter().all(|c| !c.id.starts_with(COLOUR)), "incomplete hex hides swatches: {cmds:?}");
+        assert!(run(&mut s, HINT));
+        assert_eq!(s.b.current().hue, 3, "running hint leaves hue untouched");
+        assert_eq!(s.b.current().color, None);
+
+        s.bar.query = TextEdit::new("colour #f2a65a");
+        let cmds = commands(&s);
+        assert!(cmds.iter().any(|c| c.id == "look:own:#F2A65A"));
+        assert!(run(&mut s, "look:own:#F2A65A"));
+        assert_eq!(s.b.current().color.as_deref(), Some("#F2A65A"));
+        assert!(is_active(&s, "look:own:#F2A65A"));
+        assert!(!is_active(&s, "look:colour:3"));
+    }
+
+    #[test]
+    fn panel_never_overflows_sidebar_across_modes_and_min_size() {
+        use rune::{Env, Runtime};
+        for size in [(1320.0, 860.0), (720.0, 480.0)] {
+            for mode in ["palette", "own", "private"] {
+                let mut s = State::demo();
+                s.appearance_open = true;
+                match mode {
+                    "own" => s.b.set_color(s.b.active_space, SpaceColor::Own("#1B2A4A".into())).unwrap(),
+                    "private" => {
+                        s.b.open_private("Private");
+                    }
+                    _ => {}
+                }
+                let mut rt = Runtime::new(s, crate::view::view, size, Env::new(true, 1.0));
+                rt.frame(0.0);
+                rt.frame(1.0);
+                let elems = rt.elements();
+                let sidebar = elems.iter().find(|e| e.path.ends_with("/sidebar") && !e.exiting).expect("sidebar").rect;
+                let panel = elems.iter().find(|e| e.path.ends_with("/appearance") && !e.exiting).expect("panel").rect;
+                assert!(panel[0] >= sidebar[0] - 0.5 && panel[0] + panel[2] <= sidebar[0] + sidebar[2] + 0.5, "{mode} {size:?}: panel {panel:?} overflows sidebar {sidebar:?}");
+                for el in elems.iter().filter(|e| e.path.contains("/appearance/") && !e.exiting) {
+                    assert!(
+                        el.rect[0] >= panel[0] - 0.5 && el.rect[0] + el.rect[2] <= panel[0] + panel[2] + 0.5,
+                        "{mode} {size:?}: {} {:?} overflows panel {:?}",
+                        el.path,
+                        el.rect,
+                        panel
+                    );
+                }
+            }
+        }
     }
 }

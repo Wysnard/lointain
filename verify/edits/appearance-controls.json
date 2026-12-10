@@ -1,0 +1,38 @@
+[
+  {
+    "file": "crates/core/src/model.rs",
+    "find": "            return Err(Refused::BadColor);",
+    "replace": "            let _ = Refused::BadColor;",
+    "why": "set_color accepts invalid hex instead of refusing with BadColor"
+  },
+  {
+    "file": "crates/core/src/model.rs",
+    "find": "            SpaceColor::Palette(i) => (sp.hue, sp.color) = (i, None),",
+    "replace": "            SpaceColor::Palette(i) => sp.hue = i,",
+    "why": "picking a palette swatch forgets to clear Space::color"
+  },
+  {
+    "file": "crates/app/src/appearance.rs",
+    "find": "        let is_key = !in_table && t.starts_with(key) && t[key.len()..].trim_start().starts_with('=');",
+    "replace": "        let is_key = t.starts_with(key) && t[key.len()..].trim_start().starts_with('=');",
+    "why": "remember overwrites a key inside a [table] section"
+  },
+  {
+    "file": "crates/core/src/config.rs",
+    "find": "        if glass(&c.transparency).is_none() {\n            return Err(format!(\"transparency = \\\"{}\\\" is not one of none, low, medium, high\", c.transparency));\n        }",
+    "replace": "        let _ = glass(&c.transparency);",
+    "why": "Config::parse silently accepts an invalid transparency value"
+  },
+  {
+    "file": "crates/app/src/appearance.rs",
+    "find": "    let mut out = vec![];\n    if !s.b.in_private() {",
+    "replace": "    let mut out = vec![];\n    if true {",
+    "why": "appearance::commands leaks space colour rows into private browsing"
+  },
+  {
+    "file": "crates/app/src/appearance.rs",
+    "find": "        .size(24.0, 24.0)",
+    "replace": "        .size(34.0, 34.0)",
+    "why": "oversized swatches overflow the 252pt sidebar"
+  }
+]

@@ -1240,3 +1240,59 @@ ts	id	event	commit	hash	note	result
 2026-12-10T06:57:13Z	private-flow	run	0123815	0fcb4e8d697551a2	exit 0, 0.3 s	holds
 2026-12-10T06:57:32Z	private-jars	run	29cc893	503f29b585f0730b	exit 0, 6.3 s	holds
 2026-12-10T06:57:45Z	private-jars	sync	29cc893	503f29b585f0730b	merged main; the jar check passes on the merged bundle	holds
+2026-12-10T10:33:47Z	waived-crates-core-src-commands-tests-rs	waive	3bf8a07		they are checks, not product code: the command ranking tests	waived
+2026-12-10T10:33:57Z	theme-tokens	amend	3bf8a07	b87b8a134d86e224	was {"property":"Every bundled theme parses (Ink through Paper to Dusk); a theme file from before [borders]/[shadows] gets Dusk's old values; a user theme overrides one token and keeps the rest; a bad colour or an out-of-range width, blur or offset is refused and named","covers":"crates/core/src/theme.rs","command":"cargo test -q -p lointain-core theme::tests","level":"bounded"} evidence: commit 2879147 replaced preset themes with Air as the sole bundled look (crates/core/src/theme.rs)	unchecked
+2026-12-10T10:33:57Z	site-rest-and-colours	amend	3bf8a07	d60ee9a4b32876d2	was {"property":"Under reduced motion or with autoplay off (the static export) the bar rests open on the first query and asks for no frames; every breakpoint builds the same tree; the site's sources hold no colour literal, so every colour is the Dusk theme's","covers":"site/src/hero.rs,site/src/lib.rs,site/src/look.rs,site/src/sections.rs","command":"cargo test -q -p lointain-site tests::","level":"bounded"} evidence: site/src/look.rs and site/src/tests.rs switched from Theme::default_dark to Theme::default_theme (Air)	unchecked
+2026-12-10T10:33:57Z	appearance-controls	add	3bf8a07	20e2f79abcef32ea	Space::set_color accepts palette hues (clearing custom colour) and valid 3/6-digit #hex while refusing bad hex; Config::parse refuses invalid transparency; remember rewrites only top-level transparency preserving comments and [table] sections; private browsing hides space colour rows and stays solid; incomplete # shows a non-destructive hex prompt; appearance::panel children never overflow the 252pt sidebar across modes and 720x480	unchecked
+2026-12-10T10:33:57Z	appearance-controls	run	3bf8a07	20e2f79abcef32ea	exit 0, 13 s	holds
+2026-12-10T10:38:51Z	appearance-controls	run	3bf8a07	03cc8f026e17601f	exit 0, 40.1 s	holds
+2026-12-10T10:39:31Z	theme-tokens	run	3bf8a07	b87b8a134d86e224	exit 0, 0.1 s	holds
+2026-12-10T10:39:31Z	site-rest-and-colours	run	3bf8a07	d60ee9a4b32876d2	exit 0, 78.5 s	holds
+2026-12-10T10:40:49Z	model-invariants	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.2 s	holds
+2026-12-10T10:40:50Z	model-close-neighbour	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.2 s	holds
+2026-12-10T10:40:50Z	model-liveness	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.1 s	holds
+2026-12-10T10:40:50Z	rank-prefix	run	3bf8a07	aa0269078ff2168b	exit 0, 0.1 s	holds
+2026-12-10T10:40:50Z	seam-open-page	run	3bf8a07	5c75b4e0e43d2def	exit 0, 0.5 s	holds
+2026-12-10T10:40:51Z	seam-flows	run	3bf8a07	dcabf078bdf76ad6	exit 0, 0.3 s	holds
+2026-12-10T10:40:51Z	seam-app-side	run	3bf8a07	71ac3451db1fcf85	exit 0, 0.3 s	holds
+2026-12-10T10:40:52Z	seam-host	run	3bf8a07	d6be9778f83fa8d5	exit 0, 0.2 s	holds
+2026-12-10T10:40:52Z	seam-events	run	3bf8a07	0dd3bd00e335f1c6	exit 0, 0.3 s	holds
+2026-12-10T10:40:52Z	seam-sweep	run	3bf8a07	d66e46383c1e48bd	exit 0, 0.5 s	holds
+2026-12-10T10:40:53Z	seam-events-sweep	run	3bf8a07	4b118b809bcc36de	exit 0, 0.5 s	holds
+2026-12-10T10:40:53Z	ui-idle-no-work	run	3bf8a07	90a9fa2238f6d1ac	exit 0, 1.9 s	holds
+2026-12-10T10:40:55Z	session-titled	run	3bf8a07	4b80492272763610	exit 0, 0.1 s	holds
+2026-12-10T10:40:56Z	split-invariants	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.1 s	holds
+2026-12-10T10:40:56Z	split-session	run	3bf8a07	4b80492272763610	exit 0, 0.1 s	holds
+2026-12-10T10:40:56Z	split-flows	run	3bf8a07	827db479ae829299	exit 0, 0.3 s	holds
+2026-12-10T10:40:56Z	model-place-tab	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.2 s	holds
+2026-12-10T10:40:57Z	model-drop-undo	run	3bf8a07	2b47db5c6c24edb5	exit 0, 0.1 s	holds
+2026-12-10T10:40:57Z	drag-flows	run	3bf8a07	3c07e31536343ae9	exit 0, 0.5 s	holds
+2026-12-10T10:40:58Z	private-model	run	3bf8a07	b129a5400294db86	exit 0, 0.2 s	holds
+2026-12-10T10:40:58Z	private-no-leak	run	3bf8a07	c7459c599cd38ff1	exit 0, 13 s	holds
+2026-12-10T10:41:11Z	private-flow	run	3bf8a07	c9729707a6210c0b	exit 0, 0.3 s	holds
+2026-12-10T10:41:11Z	theme-tokens	sync	3bf8a07	b87b8a134d86e224	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:11Z	site-rest-and-colours	sync	3bf8a07	d60ee9a4b32876d2	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:11Z	model-invariants	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:11Z	model-close-neighbour	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:11Z	model-liveness	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	rank-prefix	sync	3bf8a07	aa0269078ff2168b	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-open-page	sync	3bf8a07	5c75b4e0e43d2def	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-flows	sync	3bf8a07	dcabf078bdf76ad6	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-app-side	sync	3bf8a07	71ac3451db1fcf85	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-host	sync	3bf8a07	d6be9778f83fa8d5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-events	sync	3bf8a07	0dd3bd00e335f1c6	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-sweep	sync	3bf8a07	d66e46383c1e48bd	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	seam-events-sweep	sync	3bf8a07	4b118b809bcc36de	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	ui-idle-no-work	sync	3bf8a07	90a9fa2238f6d1ac	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	session-titled	sync	3bf8a07	4b80492272763610	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	split-invariants	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	split-session	sync	3bf8a07	4b80492272763610	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:12Z	split-flows	sync	3bf8a07	827db479ae829299	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	model-place-tab	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	model-drop-undo	sync	3bf8a07	2b47db5c6c24edb5	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	drag-flows	sync	3bf8a07	3c07e31536343ae9	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	private-model	sync	3bf8a07	b129a5400294db86	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	private-no-leak	sync	3bf8a07	c7459c599cd38ff1	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	private-flow	sync	3bf8a07	c9729707a6210c0b	Reviewed appearance rework changes (Air look, Space::color, transparency); property holds and tests pass	holds
+2026-12-10T10:41:13Z	appearance-controls	run	3bf8a07	03cc8f026e17601f	exit 0, 0.7 s	holds
+2026-12-10T10:41:31Z	appearance-controls	sync	3bf8a07	03cc8f026e17601f	Closed remember() [table] mutation gap; 6/6 appearance-controls and 6/6 appearance seam-sweep edits killed	holds
