@@ -2281,3 +2281,17 @@ fn the_lifted_card_stays_in_the_sidebar() {
     settle(&mut rt);
     played_to_the_end(&replay, "drag-card-in-sidebar");
 }
+
+/// The only tab of a space moved to another: no page is left here, so the browser takes the keys.
+#[test]
+fn moving_the_last_tab_away_gives_the_browser_the_keys() {
+    let steps = with(started(3, HOME), &[Command::FocusUi]);
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
+    settle(&mut rt);
+    lift(&mut rt, "tab-3");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().active, None);
+    assert_eq!(rt.state.b.space(lointain_core::SpaceId(2)).unwrap().tabs, vec![TabId(3)]);
+    played_to_the_end(&replay, "drag-last-tab-away");
+}

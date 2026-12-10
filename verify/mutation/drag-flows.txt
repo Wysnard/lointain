@@ -2,17 +2,10 @@ $ cargo test -q -p lointain --test engine_replay -- drag drop wobble escape no_d
 mutate drag-flows
 files crates/app/src/drag.rs, crates/app/src/view.rs, crates/app/src/moves.rs
 planted 16 edits from the list you wrote.
-killed    13. The check failed on a planted defect.
-survived  3. The check passed with the defect in place.
+killed    16. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     13 of 16 caught of the defects that ran, 81.3%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/drag.rs:110  edit: the toolbar does not forget the last slot
-  crates/app/src/view.rs:711  edit: a lifted pin leaves the sidebar
-  crates/app/src/drag.rs:162  edit: a point past the last pin picks a gap beyond the list
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     16 of 16 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -31,8 +24,8 @@ every defect
   killed    crates/app/src/view.rs:277  edit: dead zones around New tab. exit 101
   killed    crates/app/src/view.rs:562  edit: no pin zone when nothing is pinned. exit 101
   killed    crates/app/src/moves.rs:22  edit: the bar offers moving to the space you are in. exit 101
-  survived  crates/app/src/drag.rs:110  edit: the toolbar does not forget the last slot
+  killed    crates/app/src/drag.rs:110  edit: the toolbar does not forget the last slot. exit 101
   killed    crates/app/src/drag.rs:252  edit: undo does not bring the page back on screen. exit 101
   killed    crates/app/src/view.rs:287  edit: no slot line in an empty list. exit 101
-  survived  crates/app/src/view.rs:711  edit: a lifted pin leaves the sidebar
-  survived  crates/app/src/drag.rs:162  edit: a point past the last pin picks a gap beyond the list
+  killed    crates/app/src/view.rs:711  edit: a lifted pin leaves the sidebar. exit 101
+  killed    crates/app/src/drag.rs:162  edit: a point past the last pin picks a gap beyond the list. exit 101
