@@ -21,6 +21,7 @@ pub const SWATCHES: [&str; 6] = ["Blue", "Pink", "Green", "Sand", "Lilac", "Ston
 
 const COLOUR: &str = "look:colour:";
 const OWN: &str = "look:own:";
+const HINT: &str = "look:hint";
 const GLASS: &str = "look:glass:";
 
 /// The bar's rows: a colour for this space (not in private browsing, which has its own look),
@@ -28,11 +29,17 @@ const GLASS: &str = "look:glass:";
 pub fn commands(s: &State) -> Vec<ModCommand> {
     let mut out = vec![];
     if !s.b.in_private() {
-        for (i, name) in SWATCHES.iter().enumerate() {
-            out.push(ModCommand { id: format!("{COLOUR}{i}"), title: format!("Colour: {name}"), keywords: "colour color space palette appearance".into() });
-        }
-        if let Some(hex) = typed_colour(&s.bar.query.text) {
+        let q = &s.bar.query.text;
+        if let Some(hex) = typed_colour(q) {
             out.push(ModCommand { id: format!("{OWN}{hex}"), title: format!("Colour: {hex}"), keywords: format!("colour color custom {hex} {}", hex.trim_start_matches('#')) });
+        } else if q.contains('#') {
+            // The user clicked `#` or started typing a hex code: guide them instead of offering
+            // an unrelated palette swatch at row 0 that a reflexive Enter would apply.
+            out.push(ModCommand { id: HINT.into(), title: "Colour: #rrggbb".into(), keywords: format!("colour color hex custom {q}") });
+        } else {
+            for (i, name) in SWATCHES.iter().enumerate() {
+                out.push(ModCommand { id: format!("{COLOUR}{i}"), title: format!("Colour: {name}"), keywords: "colour color space palette appearance".into() });
+            }
         }
     }
     for (name, _) in TRANSPARENCY {
@@ -49,9 +56,14 @@ pub fn swatch_color(s: &State, id: &str) -> Option<rune::Color> {
     id.strip_prefix(OWN).filter(|h| lointain_core::theme::parse_hex(h).is_some()).map(color)
 }
 
-/// True when `id` is a `Transparency: …` bar row.
+/// True when `id` is a `Transparency: …` bar row or the hex-colour typing hint.
 pub fn is_transparency(id: &str) -> bool {
-    id.starts_with(GLASS)
+    id.starts_with(GLASS) || id == HINT
+}
+
+/// True when `id` is the non-destructive hex-colour prompt shown while typing `colour #…`.
+pub fn is_hint(id: &str) -> bool {
+    id == HINT
 }
 
 /// True when `id` names the current space's colour or the current transparency level.
@@ -75,6 +87,9 @@ pub fn run(s: &mut State, id: &str) -> bool {
         set_colour(s, SpaceColor::Palette(i));
     } else if let Some(hex) = id.strip_prefix(OWN) {
         set_colour(s, SpaceColor::Own(hex.into()));
+    } else if id == HINT {
+        // Non-destructive hint row: pressing Enter before finishing a hex code leaves the space's colour alone.
+        s.notify("Type 3 or 6 hex digits after #, e.g. colour #F2A65A");
     } else if let Some(level) = id.strip_prefix(GLASS) {
         set_transparency(s, level);
     } else {
@@ -172,11 +187,12 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
     if solid_private {
         levels = levels.opacity(0.80);
     }
-    let mut glass_head = row().w_full().center_y().child(heading("TRANSPARENCY"));
+    let glass_head = row().w_full().center_y().child(heading("TRANSPARENCY"));
+    let mut glass_group = col().w_full().gap(5.0).child(glass_head).child(levels);
     if solid_private {
-        glass_head = glass_head.child(spacer()).child(text("Normal spaces").font(l.small()).color(l.muted));
+        glass_group = glass_group.child(text("Private browsing stays solid; applies to normal spaces.").font(l.font(10.5, 450.0)).color(l.muted).wrap());
     }
-    Some(c.child(col().w_full().gap(5.0).child(glass_head).child(levels)))
+    Some(c.child(glass_group))
 }
 
 /// One round swatch: filled with its colour, ringed in a deeper shade of it when selected.

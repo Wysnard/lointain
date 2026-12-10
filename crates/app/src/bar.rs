@@ -165,12 +165,15 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     };
     let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
+    let hint_row = matches!(&item.target, Target::Mod(m) if crate::appearance::is_hint(m));
+    let subtitle = if hint_row { "Type 3 or 6 hex digits, e.g. #F2A65A".to_string() } else { item.subtitle.clone() };
     let action = match item.kind {
         Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
         Kind::Tab => "Switch to tab",
         Kind::Open => "Open",
         Kind::Search => "Search",
         Kind::History => "Open",
+        Kind::Command if hint_row => "Keep typing",
         Kind::Command => "Run",
         Kind::Space => "Go to space",
     };
@@ -200,7 +203,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
                 .min_w(0.0)
                 .gap(1.0)
                 .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(l.ink).truncate())
-                .child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate()),
+                .child(text(subtitle).font(l.font(11.5, 450.0)).color(l.muted).truncate()),
         );
     let current = matches!(&item.target, Target::Mod(m) if crate::appearance::is_active(s, m));
     if current && !selected {

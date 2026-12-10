@@ -899,12 +899,15 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     assert_eq!(rt.state.b.current().hue, 2);
     assert_eq!(rt.state.b.current().color, None);
 
-    // Clicking `#` closes the panel and opens the bar prefilled with "colour #"; typing a hex sets Space::color.
+    // Clicking `#` closes the panel and opens the bar prefilled with "colour #"; pressing Enter
+    // before typing a hex code leaves the current colour untouched (shows the hex hint row).
     click_key(&mut rt, "swatch-own");
     settle(&mut rt);
     assert!(!rt.state.appearance_open, "clicking # hands off cleanly to the command bar");
     assert!(rt.state.bar.open);
     assert_eq!(rt.state.bar.query.text, "colour #");
+    let top = rt.state.results().into_iter().next().expect("hex hint row");
+    assert_eq!(top.title, "Colour: #rrggbb", "shows hex hint instead of an unrelated swatch");
     for c in "f2a65a".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
