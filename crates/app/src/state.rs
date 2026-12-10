@@ -307,7 +307,7 @@ impl State {
         q.set_selection(0, start.len());
         self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None, blurred: None };
         if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live run 1 checks the bar over the page
+            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
         }
         tx.animated();
     }
@@ -318,7 +318,7 @@ impl State {
         }
         self.bar.open = false;
         if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live run 1 checks the bar over the page
+            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
         }
         if let Some(t) = self.b.current().active {
             self.engine.send(Command::FocusPage(t.0));

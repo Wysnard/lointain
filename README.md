@@ -24,7 +24,8 @@ Other scripts:
 |---|---|
 | `scripts/bundle.sh [--release]` | Builds and signs `dist/Lointain.app` (with your Apple Development certificate if you have one, else ad hoc) without launching it |
 | `scripts/live.sh [url]` | Launches the bundle, muted, against a scratch config in `target/live-home`. Your real config is never touched |
-| `scripts/check-live.sh` | Runs the real app through the main flow and checks each step from its log (see Checks) |
+| `scripts/check-live.sh` | Runs the real app in the background (no focus taken) through what only live Chromium and AppKit show, checking each step from its log (see Checks) |
+| `scripts/check-live-focus.sh` | The live checks that need focus: real keys into the page, the bar holding at start (takes focus about 25 s) |
 | `scripts/install-hooks.sh` | Turns on the hooks: commits that touch `crates/` must pass the replay tests and the headless perf gate; pushes must pass the perf audit |
 | `scripts/perf-audit.sh` | Scrolls a YouTube-shaped page with a real video in hidden-behind-everything Chromium and checks smoothness against `verify/perf-budget.tsv` (no focus taken; refuses a locked screen); writes `target/perf-report.html` |
 | `scripts/perf-live.sh [secs]` | The same scroll through the real app, UI included (takes focus about 15 s) |
@@ -32,7 +33,7 @@ Other scripts:
 | `scripts/snapshots.sh [dir]` | Renders every UI scene headlessly to PNG (no Chromium) |
 | `scripts/shot.sh out.png` | Screenshots only Lointain's own windows, page included |
 
-`run.sh`, `live.sh` and `check-live.sh` open the real app, which takes focus, so they refuse to start from an agent's shell unless `LOINTAIN_E2E=1` is set. Agents check UI headlessly instead: see `AGENTS.md`.
+`run.sh`, `live.sh` and `check-live-focus.sh` open the real app in front, which takes focus, so they refuse to start from an agent's shell unless `LOINTAIN_E2E=1` is set. Agents check UI headlessly instead: see `AGENTS.md`.
 
 ## Keys
 
@@ -163,22 +164,29 @@ Each extension with a popup gets a button at the end of the address. Click it (o
 
 ```sh
 cargo test                              # core model, ranking, config, themes, session, mods
-scripts/bundle.sh && scripts/check-live.sh
+cargo test -p lointain --test engine_replay   # every browser flow, headless, against Chromium's recorded answers
+scripts/bundle.sh && scripts/check-traces.sh   # those recorded answers still come from real (hidden) Chromium
+scripts/bundle.sh && scripts/check-live.sh     # the whole app, live, in the background (no focus taken)
+scripts/check-live-focus.sh                    # the few checks that need focus (takes it for about 25 s)
 ```
 
-`check-live.sh` launches the real bundled app, muted, with a scratch profile. It drives the app with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does (macOS won't let scripts type into other apps), and posts real key and click events into the app itself (`press=cmd+s`, `click-page`) where the path through AppKit and Chromium is what is being checked. Each step is checked from the log. Most runs load public sites (Wikipedia, gnu.org, badssl.com), so the checks need a network. The checks:
+The live checks launch the real bundled app, muted, with a scratch profile. They drive it with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does (macOS won't let scripts type into other apps), and post real key and click events into the app itself (`press=cmd+s`, `click-page`) where the path through AppKit and Chromium is what is being checked. Each step is checked from the log. Most runs load public sites (Wikipedia, gnu.org, badssl.com), so the checks need a network. They check only what the headless replay tests and the traces cannot: pages, titles, navigation, find, the bar's rows and themes are proven there.
 
-- a page loads
-- the bar reaches its first UI turn under 100 ms after the key (not a presented frame), finds the tab and keeps a search row
+`check-live.sh` runs the app in the background (`LOINTAIN_BACKGROUND=1`): it can't become the active app, its window stays behind every other window, and each run fails if it ever took focus. About 2 minutes:
+
 - the test extension's content script runs, and its marker is absent with no extension (the control)
-- navigate, then back
-- a typed domain opens a new tab
-- tabs come back after quit and relaunch
-- a theme typo keeps the last good theme
 - an extension's popup opens over the page, at its top-right corner, follows it, its tab query answers with the page, and a click on the page closes it
-- a real ⌘S hides the sidebar; after keys.toml frees it, the page's own listener gets it; a typo keeps the last good keys
+- the page window lands exactly on the card, with the sidebar shown and collapsed
 - a download lands whole in the folder, its card runs to Done, and no Chromium bubble shows
-- the window's place comes back after a relaunch, and a place on a missing display opens on screen (a window parked half off an edge, title bar still on screen, comes back exactly there)
+- a sign-in popup opens as its own window of the size asked, reports back to the page and closes
+- a tab you leave draws no frames, says it is hidden, and its prompts wait for it
+- the lock follows Chromium on http and on a certificate error, and a crashed page is marked
+- tabs and the window's place come back after quit and relaunch
+
+`check-live-focus.sh` needs the app to be the active app, so it takes focus:
+
+- a real ⌘S hides the sidebar; after keys.toml frees it, the page's own listener gets it; a typo keeps the last good keys
+- the bar reaches its first UI turn under 100 ms after the key (not a presented frame), and holds while the app starts and while a page loads
 
 `verify/ledger.tsv` records the model and ranking properties. Each one has been shown to catch a planted defect.
 

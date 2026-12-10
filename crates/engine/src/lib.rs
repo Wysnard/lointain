@@ -207,10 +207,17 @@ pub struct Options {
     pub hidden: bool,
     /// The perf bench: pages keep drawing while their window sits behind every other window.
     pub bench: bool,
+    /// The live checks (`LOINTAIN_BACKGROUND=1`, scripts/check-live.sh): the whole app runs, but
+    /// its window stays behind every other window, ignores the mouse, and never activates, so
+    /// it takes no focus from the people and agents using the Mac. Pages keep drawing.
+    pub background: bool,
 }
 
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
 static HIDDEN: AtomicBool = AtomicBool::new(false);
+static BACKGROUND: AtomicBool = AtomicBool::new(false);
+/// A background run became the active app (it must not: see [`Options::background`]).
+static INTRUDED: AtomicBool = AtomicBool::new(false);
 
 /// The first thing `main` calls. Loads the CEF framework, and when this process is one of
 /// Chromium's helpers (renderer, GPU, …) runs it and exits. Returns in the browser process.
@@ -232,6 +239,13 @@ thread_local! {
 pub fn start(options: Options) -> Result<(), String> {
     *OPTIONS.lock().unwrap() = Some(options.clone());
     HIDDEN.store(options.hidden, Ordering::SeqCst);
+    BACKGROUND.store(options.background, Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    if options.background {
+        // Before the UI opens its window: macOS may hand a freshly launched app the focus.
+        mac::stay_in_background();
+        mac::no_app_nap();
+    }
     LEGACY.store(std::env::var("LOINTAIN_PUMP").is_ok_and(|v| v == "legacy"), Ordering::SeqCst);
     #[cfg(target_os = "macos")]
     if std::env::var_os("LOINTAIN_PERF").is_some() {
@@ -364,10 +378,48 @@ pub fn heartbeat() {
     extern "C" fn beat(_: *mut c_void) {
         pump();
         #[cfg(target_os = "macos")]
+        if BACKGROUND.load(Ordering::Relaxed) {
+            background_tick();
+        }
+        #[cfg(target_os = "macos")]
         mac::on_main_after(pump::MAX_DELAY_MS, beat);
     }
     #[cfg(target_os = "macos")]
     mac::on_main_after(pump::MAX_DELAY_MS, beat);
+}
+
+/// A background run, every heartbeat: keeps the process unable to become the active app, notes
+/// whether it became active anyway, wakes the UI, and about every second puts the browser window (its page and bar windows go with it) back behind every other
+/// window, where Rune's first open and any later `makeKeyAndOrderFront` may have lifted it.
+#[cfg(target_os = "macos")]
+fn background_tick() {
+    use std::sync::atomic::AtomicU32;
+    static BEATS: AtomicU32 = AtomicU32::new(0);
+    // Nothing should change the policy `start` set, but if anything does, put it back.
+    mac::stay_in_background();
+    if mac::app_active() && !INTRUDED.swap(true, Ordering::SeqCst) {
+        eprintln!("background: Lointain became the active app");
+    }
+    let beat = BEATS.fetch_add(1, Ordering::Relaxed);
+    if beat.is_multiple_of(30)
+        && let Some(p) = parent()
+        && p.isVisible()
+    {
+        mac::order_back(&p);
+    }
+    // A window behind every other gets no frame callbacks, so the UI's timers (the poke steps)
+    // would wait: wake it about ten times a second.
+    if beat.is_multiple_of(3)
+        && let Some(w) = WAKER.lock().unwrap().as_ref()
+    {
+        w();
+    }
+}
+
+/// For a background run (`Options::background`), the line its check reads at quit: whether the
+/// app ever became the active app. `None` otherwise.
+pub fn background_line() -> Option<String> {
+    BACKGROUND.load(Ordering::SeqCst).then(|| format!("background: took_focus={}", INTRUDED.load(Ordering::SeqCst)))
 }
 
 /// One line on how smoothly Chromium's work ran this session (`LOINTAIN_PERF=1` prints it at
@@ -424,8 +476,8 @@ wrap_app! {
             cl.append_switch(Some(&CefString::from("disable-session-crashed-bubble")));
             cl.append_switch(Some(&CefString::from("no-default-browser-check")));
             cl.append_switch(Some(&CefString::from("no-first-run")));
-            if opts.bench {
-                // The bench's window sits behind the person's windows: keep it drawing at full rate.
+            if opts.bench || opts.background {
+                // The window sits behind the person's windows: keep it drawing at full rate.
                 cl.append_switch(Some(&CefString::from("disable-backgrounding-occluded-windows")));
                 cl.append_switch(Some(&CefString::from("disable-renderer-backgrounding")));
                 cl.append_switch(Some(&CefString::from("disable-background-timer-throttling")));
@@ -640,6 +692,10 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4]) {
     #[cfg(target_os = "macos")]
     {
         let Some(p) = parent() else { return };
+        if BACKGROUND.load(Ordering::Relaxed) {
+            // Chromium activates the app when it shows a page's widget: make sure it cannot be.
+            mac::stay_in_background();
+        }
         {
             use std::sync::atomic::{AtomicU32, Ordering};
             static N: AtomicU32 = AtomicU32::new(0);
@@ -1798,7 +1854,7 @@ pub fn record_trace(commands: &[seam::Command], data_dir: PathBuf, quiet: std::t
 #[cfg(target_os = "macos")]
 fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn FnMut()) -> R) -> Result<(R, bool), String> {
     mac::stay_in_background();
-    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: false })?;
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: false, background: false })?;
     let mut intruded = false;
     let r = {
         let mut turn = || {
@@ -1839,7 +1895,7 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
     use std::time::{Duration, Instant};
     mac::bench_policy();
     mac::stalls::start();
-    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: true })?;
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: true, background: false })?;
     heartbeat();
     let turn = |d: f64| mac::run_loop_for(d);
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -1946,8 +2002,12 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
     Ok(BenchRun { page, pump, intruded })
 }
 
-/// Brings Lointain to the front (test runs only).
+/// Brings Lointain to the front. Never in a hidden or background run, which must not take focus.
 pub fn activate() {
+    if BACKGROUND.load(Ordering::SeqCst) {
+        eprintln!("background: activate skipped");
+        return;
+    }
     #[cfg(target_os = "macos")]
     if !HIDDEN.load(Ordering::SeqCst) {
         mac::activate();

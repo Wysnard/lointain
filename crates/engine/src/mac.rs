@@ -573,9 +573,24 @@ pub fn app_active() -> bool {
 /// Makes this process unable to become the active app: no Dock icon, no menu bar, never key.
 /// For the trace check, which runs Chromium beside people and agents using the Mac.
 pub fn stay_in_background() {
-    if let Some(m) = MainThreadMarker::new() {
-        NSApp(m).setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Prohibited);
+    use objc2_app_kit::NSApplicationActivationPolicy as Policy;
+    if let Some(m) = MainThreadMarker::new()
+        && NSApp(m).activationPolicy() != Policy::Prohibited
+    {
+        NSApp(m).setActivationPolicy(Policy::Prohibited);
     }
+}
+
+/// Keeps macOS from napping this process (App Nap): an app that is not active and whose windows
+/// are all covered gets its timers and network slowed to a crawl after a few seconds, which
+/// stalls a background check's steps and its pages. For the whole process; background runs only.
+pub fn no_app_nap() {
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+    let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+        NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+        &NSString::from_str("Lointain live check running in the background"),
+    );
+    std::mem::forget(token);
 }
 
 /// The perf bench's policy: no Dock icon and never the active app, yet its windows can show

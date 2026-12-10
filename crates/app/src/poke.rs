@@ -158,6 +158,9 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
         }
         "go" => s.navigate_active(arg),
+        // A new tab at this address, as Enter on a typed address in the bar opens one (without
+        // the bar, whose window a background run keeps closed).
+        "open" => s.open_tab(arg),
         "back" => s.run(lointain_core::commands::Action::Back, tx),
         // Runs page JS that copies some text into the title; `dump` prints it.
         "title-from" => {
