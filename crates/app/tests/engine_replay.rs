@@ -1981,6 +1981,8 @@ fn escape_cancels_a_drag() {
     rt.pointer_move(x, y);
     rt.frame(1.0 / 60.0);
     assert!(rt.state.drag.is_some_and(|d| d.over.is_some()), "over a slot");
+    settle_held(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "the slot is marked on screen");
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
     assert!(rt.state.drag.is_none(), "Escape ends the drag");

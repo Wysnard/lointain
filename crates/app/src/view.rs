@@ -299,7 +299,7 @@ fn sidebar(s: &State, l: &Look) -> El {
         .gap(10.0)
         .child(top)
         .child(address)
-        .child(match pin_zone(s, l, 22.0 + 10.0 + 1.0 + 10.0 - 2.0) {
+        .child(match pin_zone(s, l, PIN_ZONE_H) {
             Some(z) => space_title(s, l).key("space-title").child(z),
             None => space_title(s, l).key("space-title"),
         });
@@ -461,7 +461,8 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
         );
     }
     if dragging == Some(id) {
-        r = r.opacity(0.35);
+        // Its place stays, faint, so the list does not jump while the tab is lifted.
+        r = r.opacity(0.4).fill(l.wash(0.04));
     }
     // Where a drop would land: a line in the gap above this row (and below it, for the last).
     let n = s.b.current().tabs.len();
@@ -513,12 +514,17 @@ fn landing(s: &State, pinned: bool) -> Option<usize> {
 /// The accent line that marks a drop slot between two rows.
 fn insert_line(l: &Look, y: f32) -> El {
     row()
+        .key("slot")
         .pin(Some(4.0), Some(y - 3.0), Some(4.0), None)
         .h(6.0)
         .center_y()
         .child(el().size(6.0, 6.0).radius(3.0).border(1.5, l.accent))
         .child(el().grow(1.0).h(2.0).radius(1.0).fill(l.accent))
 }
+
+/// The pin zone's height: the space title (22), the gap and divider under it (10 + 1 + 10),
+/// less a little so it clears the New tab row.
+const PIN_ZONE_H: f32 = 22.0 + 10.0 + 1.0 + 10.0 - 2.0;
 
 /// While a tab is dragged in a space with nothing pinned, a place to pin it. It lies over the
 /// space's title and the line under it (`h` points tall from the title's top), so nothing in
@@ -604,7 +610,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
     // A slot is a bar at the tile's leading edge (or trailing, for the last tile).
     let n = s.b.current().pinned.len();
     let g = landing(s, true);
-    let bar = |left: Option<f32>, right: Option<f32>| el().pin(left, Some(5.0), right, None).size(4.0, 38.0).radius(2.0).fill(l.accent);
+    let bar = |left: Option<f32>, right: Option<f32>| el().key("slot").pin(left, Some(5.0), right, None).size(4.0, 38.0).radius(2.0).fill(l.accent);
     let mut cell = el().key(format!("pin-cell-{}", id.0)).grow(1.0).min_w(54.0).padding(3.0).child(tile);
     if g == Some(i) {
         cell = cell.child(bar(Some(-2.0), None));
