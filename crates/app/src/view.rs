@@ -407,8 +407,12 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
         })
         .on_press(move |s: &mut State| s.select(id));
     r = crate::split::draggable(r, s, id);
+    // The other page of the split on screen: on screen too, so it reads as half-selected.
+    let beside = !active && crate::split::on_screen(s, id);
     if active {
         r = r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shade(l.shadow_tab).edge(l.border_tab);
+    } else if beside {
+        r = r.fill(l.wash(0.07)).hover_fill(l.wash(0.10));
     } else {
         r = r.hover_fill(l.wash(0.06));
     }
@@ -422,7 +426,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
     if t.loading {
         fav = fav.opacity(0.45);
     }
-    let ink = if failed { l.muted } else if active { l.ink } else { l.ink.alpha(0.78) };
+    let ink = if failed { l.muted } else if active || beside { l.ink } else { l.ink.alpha(0.78) };
     r = r.child(fav).child(text(t.label()).font(if active { l.strong() } else { l.body() }).color(ink).truncate().grow(1.0));
     if let Some(b) = crate::split::badge(s, l, id) {
         r = r.child(b);
@@ -460,10 +464,16 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
         .fill(l.wash(0.06))
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State| s.select(id))
+        .gap(6.0)
         .child(favicon(s, l, id, 20.0));
+    if let Some(b) = crate::split::badge(s, l, id) {
+        tile = tile.child(b);
+    }
     tile = crate::split::draggable(tile, s, id);
     if active {
         tile = tile.fill(l.space.alpha(0.22)).border(1.5, l.space.alpha(0.7));
+    } else if crate::split::on_screen(s, id) {
+        tile = tile.fill(l.space.alpha(0.10)).border(1.5, l.space.alpha(0.35));
     } else {
         tile = tile.hover_fill(l.wash(0.10));
     }

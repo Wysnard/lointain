@@ -260,7 +260,7 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
         Axis::Row => (el().w(2.0).h(36.0), Cursor::ResizeColumn),
         Axis::Column => (el().w(36.0).h(2.0), Cursor::ResizeRow),
     };
-    let grip = bar.radius(1.0).fill(if held { l.space } else { l.muted.alpha(0.0) }).hover_fill(l.muted.alpha(0.6));
+    let grip = bar.radius(1.0).fill(if held { l.space } else { l.muted.alpha(0.28) }).hover_fill(l.muted.alpha(0.7));
     let e = match sp.axis {
         Axis::Row => row().w(g).h_full(),
         Axis::Column => row().h(g).w_full(),
@@ -320,6 +320,11 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, axis: Axis) -> El {
 pub fn draggable(r: El, s: &State, id: TabId) -> El {
     let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
     r.drag_payload(id).drag_preview_label(label).cursor(Cursor::Pointer)
+}
+
+/// Whether `id`'s page is on screen: the active tab, or its split partner.
+pub fn on_screen(s: &State, id: TabId) -> bool {
+    s.b.current().active == Some(id) || s.b.active_split().is_some_and(|sp| sp.has(id))
 }
 
 /// The small mark beside a sidebar row whose tab is in a split: which half it is.
