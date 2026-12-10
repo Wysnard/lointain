@@ -29,6 +29,16 @@ pub enum Spot {
 pub struct Drag {
     pub tab: TabId,
     pub over: Option<Spot>,
+    /// The last slot the pointer was over: the sidebar's edges keep it (they lie between
+    /// targets, and a drop there lands where the line still shows).
+    pub last: Option<Spot>,
+}
+
+impl Drag {
+    /// A drag of `tab` held over `spot` (headless scenes).
+    pub fn at(tab: TabId, spot: Spot) -> Drag {
+        Drag { tab, over: Some(spot), last: Some(spot) }
+    }
 }
 
 /// The tab a payload carries, if it is one of ours.
@@ -43,14 +53,18 @@ pub const LIFT: f32 = 30.0;
 /// A tab row or tile as a drag source: past the threshold it lifts its tab. `ghost` draws what
 /// follows the pointer (sized like the source).
 pub fn source(e: El, id: TabId, ghost: impl Fn(&State) -> El + 'static) -> El {
+    // The ghost's own box is a sliver at the pointer: Rune keeps the grab point inside it, so
+    // the card drawn from it (wider than the box) always starts at the pointer and runs right,
+    // never off the window's left edge.
     e.drag_threshold(THRESHOLD)
         .drag_payload(id)
         .drag_preview(ghost)
         .drag_preview_opacity(1.0)
         .drag_ghost_offset(0.0, -LIFT)
         .on_payload_drag_start(move |s: &mut State, _p: &DragPayload, tx: &mut Tx| {
-            s.drag = Some(Drag { tab: id, over: None });
+            s.drag = Some(Drag { tab: id, over: None, last: None });
             s.hovered = None;
+            s.landed = None;
             tx.animated();
         })
         .on_payload_drag_end(move |s: &mut State, _o, tx: &mut Tx| {
@@ -79,6 +93,8 @@ pub fn target(
             && d.over != next
         {
             d.over = next;
+            // Only a slot in a list is kept: leaving a space's dot must not drop it there.
+            d.last = next.filter(|n| matches!(n, Spot::Gap { .. })).or(d.last);
             tx.animated();
         }
     })
@@ -90,6 +106,12 @@ pub fn target(
         }
         tx.animated();
     })
+}
+
+/// The sidebar as a whole: between and around the other targets a drop lands at the last slot
+/// shown, so its edges and the room between targets are never dead.
+pub fn fallback(e: El) -> El {
+    target(e, |_, _| true, |s, _, _| s.drag.and_then(|d| d.last))
 }
 
 /// The gap a pointer picks over item `i` of a list laid out along one axis: the near half of
@@ -131,6 +153,7 @@ impl State {
             return;
         }
         self.dirty = true;
+        self.landed = Some(tab);
         if let Spot::Space(id) = at {
             let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
             self.notify(format!("Moved to {name}"));

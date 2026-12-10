@@ -2023,21 +2023,40 @@ fn no_dead_zone_between_the_pins_and_the_rows() {
     lift(&mut rt, "tab-5");
     let top = rect_of(&rt, "pin-3");
     let last = rect_of(&rt, "tab-5");
-    let x = top[0] + top[2] / 2.0;
-    let mut y = top[1] + 2.0;
-    let mut seen = vec![];
-    while y < last[1] + last[3] - 2.0 {
-        rt.pointer_move(x, y);
-        rt.frame(1.0 / 60.0);
-        let over = rt.state.drag.and_then(|d| d.over);
-        assert!(over.is_some(), "a drop at y={y} would land nowhere");
-        seen.push(over.unwrap());
-        y += 1.0;
+    // Down the middle, and down the sidebar's left padding (between targets).
+    for x in [top[0] + top[2] / 2.0, 4.0] {
+        let mut y = top[1] + 2.0;
+        let mut seen = vec![];
+        while y < last[1] + last[3] - 2.0 {
+            rt.pointer_move(x, y);
+            rt.frame(1.0 / 60.0);
+            let over = rt.state.drag.and_then(|d| d.over);
+            assert!(over.is_some(), "a drop at x={x} y={y} would land nowhere");
+            seen.push(over.unwrap());
+            y += 1.0;
+        }
+        // Down the rows the slot only ever moves forward: it never falls back to the end and returns.
+        let gaps: Vec<usize> = seen.iter().filter_map(|s| match s { lointain::drag::Spot::Gap { pinned: false, gap } => Some(*gap), _ => None }).collect();
+        assert!(gaps.windows(2).all(|w| w[0] <= w[1]), "the slot jumps at x={x}: {gaps:?}");
     }
-    // Down the rows the slot only ever moves forward: it never falls back to the end and returns.
-    let gaps: Vec<usize> = seen.iter().filter_map(|s| match s { lointain::drag::Spot::Gap { pinned: false, gap } => Some(*gap), _ => None }).collect();
-    assert!(gaps.windows(2).all(|w| w[0] <= w[1]), "the slot jumps: {gaps:?}");
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
     played_to_the_end(&replay, "drag-no-dead-zone");
+}
+
+/// Only the tab a drop just landed animates in: a space switch forgets it, so the rows the
+/// switch brings in do not slide. (Rune's own removal fade of the old space's rows, about a
+/// quarter second, predates drag and drop and is not this.)
+#[test]
+fn switching_space_forgets_the_landed_tab() {
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4), Command::FocusPage(5)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.landed, Some(TabId(5)));
+    click_key(&mut rt, "space-2");
+    assert_eq!(rt.state.landed, None, "a space switch forgets the landed tab");
+    played_to_the_end(&replay, "switch-forgets-landed");
 }

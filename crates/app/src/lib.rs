@@ -50,32 +50,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // A tab held over a drop slot (the drag's ghost is Rune's and needs a real drag).
     ("drag-reorder", |s| {
         let t = s.b.current().tabs[2];
-        s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Gap { pinned: false, gap: 0 }) });
+        s.drag = Some(drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }));
     }),
     ("drag-pin", |s| {
         let t = s.b.current().tabs[0];
-        s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Gap { pinned: true, gap: 1 }) });
+        s.drag = Some(drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }));
     }),
     ("drag-pin-empty", |s| {
         let w = s.b.spaces[1].id;
         s.b.switch_space(w).unwrap();
         let t = s.b.current().tabs[1];
-        s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Gap { pinned: true, gap: 0 }) });
+        s.drag = Some(drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 0 }));
     }),
     ("drag-space", |s| {
         let t = s.b.current().tabs[1];
         let w = s.b.spaces[1].id;
-        s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Space(w)) });
+        s.drag = Some(drag::Drag::at(t, drag::Spot::Space(w)));
     }),
     ("drag-pin-paper", |s| {
         s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
         let t = s.b.current().tabs[0];
-        s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Gap { pinned: true, gap: 1 }) });
+        s.drag = Some(drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }));
     }),
     ("drag-reorder-paper", |s| {
         s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
         let t = s.b.current().tabs[0];
-        s.drag = Some(drag::Drag { tab: t, over: Some(drag::Spot::Gap { pinned: false, gap: 3 }) });
+        s.drag = Some(drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 3 }));
     }),
     ("bar-empty", |s| {
         s.bar.open = true;

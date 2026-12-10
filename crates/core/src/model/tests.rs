@@ -269,3 +269,32 @@ proptest! {
         }
     }
 }
+
+/// The space a tab leaves picks the same neighbour closing it would (the next, else the
+/// previous), not just any tab.
+#[test]
+fn moving_the_active_tab_away_selects_the_close_neighbour() {
+    let (mut b, ids) = three();
+    let home = b.active_space;
+    let work = b.new_space("Work");
+    b.switch_space(home).unwrap();
+    b.select_tab(ids[1]).unwrap();
+    let mut closed = b.clone();
+    closed.close_tab(ids[1]).unwrap();
+    b.place_tab(ids[1], work, false, 0).unwrap();
+    assert_eq!(b.current().active, Some(ids[2]));
+    assert_eq!(b.current().active, closed.current().active);
+}
+
+/// A reorder in a space with nothing selected (a restored session can have that) selects
+/// nothing: only a tab arriving from another space is selected there.
+#[test]
+fn a_reorder_selects_nothing() {
+    let (mut b, ids) = three();
+    let home = b.active_space;
+    b.spaces[0].active = None;
+    b.place_tab(ids[2], home, false, 0).unwrap();
+    assert_eq!(b.current().active, None);
+    b.place_tab(ids[0], home, true, 0).unwrap();
+    assert_eq!(b.current().active, None);
+}

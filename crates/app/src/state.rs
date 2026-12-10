@@ -83,6 +83,9 @@ pub struct State {
     pub hovered: Option<TabId>,
     /// A tab being dragged in the sidebar, and where it would land (`drag.rs`).
     pub drag: Option<crate::drag::Drag>,
+    /// The tab the last drop landed, which alone animates in (a space switch redraws every
+    /// row, and they must not slide or fade then).
+    pub landed: Option<TabId>,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
     /// stays until it is clicked away; the rest fade after a few seconds.
     pub notice: Option<(String, std::time::Instant, bool)>,
@@ -200,6 +203,7 @@ impl State {
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
             drag: None,
+            landed: None,
             failed: Default::default(),
             revealed: None,
             held_problem: None,
@@ -452,6 +456,7 @@ impl State {
 
     pub fn switch_space(&mut self, id: SpaceId) {
         if self.b.switch_space(id).is_ok() {
+            self.landed = None;
             // The keys go with the space: to its page, or to the browser when it has none
             // (they stayed with the last space's page, so typing went nowhere you could see).
             if let Some(t) = self.b.current().active {
