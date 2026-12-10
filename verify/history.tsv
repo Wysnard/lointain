@@ -1238,3 +1238,5 @@ ts	id	event	commit	hash	note	result
 2026-12-10T06:57:01Z	private-model	run	0123815	bb73ede9c13d96de	exit 0, 0.2 s	holds
 2026-12-10T06:57:02Z	private-no-leak	run	0123815	0825a6e895d4c4e3	exit 0, 11.7 s	holds
 2026-12-10T06:57:13Z	private-flow	run	0123815	0fcb4e8d697551a2	exit 0, 0.3 s	holds
+2026-12-10T06:57:32Z	private-jars	run	29cc893	503f29b585f0730b	exit 0, 6.3 s	holds
+2026-12-10T06:57:45Z	private-jars	sync	29cc893	503f29b585f0730b	merged main; the jar check passes on the merged bundle	holds
