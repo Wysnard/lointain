@@ -152,9 +152,9 @@ impl Bp {
     /// Modest editorial headline, Inter 500.
     pub fn h1(self) -> TextStyle {
         if self.phone() {
-            TextStyle::new(30.0, 500.0).lh(36.0).tracking(-0.7)
+            TextStyle::new(25.0, 500.0).lh(31.0).tracking(-0.6)
         } else {
-            TextStyle::new(40.0, 500.0).lh(46.0).tracking(-1.1)
+            TextStyle::new(38.0, 500.0).lh(44.0).tracking(-1.0)
         }
     }
     pub fn h2(self) -> TextStyle {

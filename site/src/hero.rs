@@ -287,7 +287,7 @@ fn tab_row(key: String, title: &str, letter: &str, active: bool, tint: rune::Col
 /// tab, spaces bar at the bottom, pure white page card and the floating command bar over it.
 fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let w = cx.layout_size("window").map_or(920.0, |[w, _]| w);
-    let h = if bp.phone() { 476.0 } else { 460.0 };
+    let h = if bp.phone() { 434.0 } else { 456.0 };
     let side_w = if bp.phone() { 132.0 } else { 224.0 };
     let gutter = look.t.layout.gutter;
     let b = &s.demo.browser;
@@ -298,7 +298,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let space_label = space_names.get(s.space_idx).copied().unwrap_or(space.name.as_str());
 
     // Top window chrome inside sidebar: traffic lights + subtle nav glyphs.
-    let lights = row().key("lights").w_full().h(if bp.phone() { 22.0 } else { 26.0 }).px(6.0).center_y().gap(6.0)
+    let lights = row().key("lights").w_full().h(if bp.phone() { 20.0 } else { 26.0 }).px(6.0).center_y().gap(6.0)
         .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
         .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
         .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
@@ -307,12 +307,12 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(text("›").font(TextStyle::new(14.0, 400.0)).color(look.ink.alpha(0.25)));
 
     // Address pill.
-    let addr = row().key("address").w_full().h(if bp.phone() { 28.0 } else { 30.0 }).px(10.0).gap(6.0).center_y()
+    let addr = row().key("address").w_full().h(if bp.phone() { 26.0 } else { 30.0 }).px(10.0).gap(6.0).center_y()
         .radius(look.t.radius.control).fill(look.wash(0.055))
         .child(text("gnu.org").font(TextStyle::new(12.0, 400.0)).color(look.ink.alpha(0.75)).truncate().grow(1.0).min_w(0.0));
 
     // Space title row.
-    let space_head = row().key("space-name").w_full().h(20.0).px(6.0).gap(6.0).center_y()
+    let space_head = row().key("space-name").w_full().h(18.0).px(6.0).gap(6.0).center_y()
         .child(el().size(7.0, 7.0).radius(3.5).fill(space_tint))
         .child(text(space_label.to_uppercase()).font(TextStyle::new(12.0, 500.0).tracking(0.4)).color(look.ink.alpha(0.68)).truncate().grow(1.0).min_w(0.0));
 
@@ -327,7 +327,8 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         pins = pins.child(pin_tile(format!("pin-{i}"), &letter, look.space(i), look, bp));
     }
 
-    // Active tab as a crisp white pill, followed by the remaining tabs.
+    // Active tab as a crisp white pill, followed by the remaining tabs (hidden under the bar on phone
+    // so no row is ever half-sliced behind the floating overlay, while keeping the exact same tree).
     let chosen = s.bar.page.clone();
     let chosen_letter = chosen.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_else(|| "G".into());
     let mut tabs = col().key("tabs").w_full().gap(2.0)
@@ -335,7 +336,9 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     for (i, &id) in space.tabs.iter().skip(1).enumerate() {
         if let Some(tab) = b.tab(id) {
             let letter = tab.title.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_else(|| "·".into());
-            tabs = tabs.child(tab_row(format!("tab-{i}"), &tab.title, &letter, false, look.space(i + 2), look, bp));
+            let row = tab_row(format!("tab-{i}"), &tab.title, &letter, false, look.space(i + 2), look, bp)
+                .opacity(if bp.phone() { 0.0 } else { 1.0 });
+            tabs = tabs.child(row);
         }
     }
 
@@ -360,7 +363,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     }
 
     let sidebar = col().key("side").w(side_w).min_w(side_w).clip_soft(0.0).h_full()
-        .pt(4.0).pb(4.0).px(if bp.phone() { 4.0 } else { 6.0 }).gap(if bp.phone() { 6.0 } else { 8.0 })
+        .pt(4.0).pb(4.0).px(if bp.phone() { 4.0 } else { 6.0 }).gap(if bp.phone() { 5.0 } else { 8.0 })
         .child(lights)
         .child(addr)
         .child(space_head)
@@ -385,11 +388,11 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(el().key("card-media").w_full().grow(1.0).mt(10.0).radius(look.t.radius.control + 2.0).fill(look.card));
 
     // On desktop, center the command bar over the white page card so the entire Air sidebar stays
-    // unobstructed; on phone, place it cleanly below the pinned tiles and white-pill active tab.
+    // unobstructed; on phone, place it cleanly in the gap right below the active white-pill tab.
     let (bar_w, bar_x, bar_y) = if bp.phone() {
         let bw = (w - 2.0 * gutter - 12.0).min(288.0).max(180.0);
         let bx = ((w - bw) / 2.0).max(gutter);
-        (bw, bx, 198.0)
+        (bw, bx, 168.0)
     } else {
         let card_x = gutter + side_w + gutter;
         let card_w = (w - card_x - gutter).max(240.0);
@@ -414,30 +417,37 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
 pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let reduced = cx.is_reduced_motion();
     let autoplay = s.autoplay;
-    let words = col().key("hero-text").items_start().w_full().max_w(620.0).min_w(0.0)
+    let title_col = col().key("hero-title").items_start().min_w(0.0)
         .child(tag("eyebrow", "Preview · macOS", look))
         .child(text("Type where you want to go.").key("hero-h").role("heading").level(1)
-            .font(bp.h1()).color(look.ink).wrap().selectable(true).mt(14.0))
+            .font(bp.h1()).color(look.ink).wrap().selectable(true).mt(if bp.phone() { 8.0 } else { 12.0 }));
+    let copy_col = col().key("hero-copy").items_start().min_w(0.0)
         .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page, so sites and extensions work as they do anywhere. Next: an AI agent, a ⌘T away in the same bar.")
-            .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(14.0))
-        .child(row().key("actions").flex_wrap().gap(10.0).mt(22.0)
+            .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE))
+        .child(row().key("actions").flex_wrap().gap(10.0).mt(if bp.phone() { 14.0 } else { 18.0 })
             .child(button("get", "Get the preview", "#download", Button::Primary, look, bp))
             .child(button("tour", "See how it works", "#features", Button::Quiet, look, bp)));
+    let (title_col, copy_col, head) = if bp.phone() {
+        (title_col.w_full(), copy_col.w_full(), col().gap(10.0))
+    } else {
+        (title_col.w(0.0).grow(0.92), copy_col.w(0.0).grow(1.08), row().gap(44.0).items_end())
+    };
+    let words = head.key("hero-text").w_full().child(title_col).child(copy_col);
 
     // Soft grey showcase stage card with a large soft shadow, framing the floating Air window.
     let stage = col().key("shown").w_full().min_w(0.0)
-        .padding(if bp.phone() { 12.0 } else { 24.0 })
-        .radius(if bp.phone() { 18.0 } else { 24.0 })
+        .padding(if bp.phone() { 10.0 } else { 22.0 })
+        .radius(if bp.phone() { 16.0 } else { 24.0 })
         .fill(look.card)
         .border(1.0, look.wash(0.05))
-        .shadow(24.0, 72.0, look.soft_shadow(0.08))
+        .shadow(20.0, 64.0, look.soft_shadow(0.08))
         .on_visible(move |s: &mut State, on: bool, _tx: &mut Tx| s.bar.visible(on && autoplay, reduced))
         .child(window(s, cx, look, bp));
 
     col().key("hero").w_full()
-        .pt(if bp.phone() { 20.0 } else { 36.0 })
-        .pb(if bp.phone() { 48.0 } else { 80.0 })
-        .gap(if bp.phone() { 24.0 } else { 32.0 })
+        .pt(if bp.phone() { 12.0 } else { 28.0 })
+        .pb(if bp.phone() { 44.0 } else { 72.0 })
+        .gap(if bp.phone() { 16.0 } else { 28.0 })
         .child(words)
         .child(stage)
 }
