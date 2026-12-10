@@ -760,3 +760,86 @@ ts	id	event	commit	hash	note	result
 2026-12-10T05:47:08Z	private-no-leak	run	b127eb3	761b63fed3b6b3d8	exit 0, 11.8 s	holds
 2026-12-10T05:47:20Z	private-flow	run	b127eb3	f37f31dfb15e103e	exit 0, 0.3 s	holds
 2026-12-10T05:47:20Z	private-jars	run	b127eb3	5c78933cefea7f52	exit 0, 5 s	holds
+2026-12-10T05:49:54Z	model-invariants	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:54Z	model-invariants	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:54Z	model-invariants	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:55Z	model-close-neighbour	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:55Z	model-close-neighbour	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:55Z	model-close-neighbour	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:55Z	model-liveness	run	be3bf66	bd58c309bb6b995f	exit 0, 0.1 s	holds
+2026-12-10T05:49:55Z	model-liveness	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:56Z	model-liveness	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:56Z	rank-prefix	run	be3bf66	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T05:49:56Z	rank-prefix	sync	be3bf66	c0d79c6d2002785c	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:56Z	rank-prefix	run	be3bf66	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T05:49:57Z	keys-defaults	run	be3bf66	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T05:49:57Z	keys-defaults	sync	be3bf66	0ffa41fe35cb0de0	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:57Z	keys-defaults	run	be3bf66	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T05:49:57Z	window-fit	run	be3bf66	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T05:49:57Z	theme-tokens	run	be3bf66	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T05:49:58Z	downloads-text	run	be3bf66	66c409335c87a052	exit 0, 0.3 s	holds
+2026-12-10T05:49:58Z	seam-replay	run	be3bf66	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T05:49:58Z	seam-replay	sync	be3bf66	18bf1bda6f5c7a62	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:58Z	seam-replay	run	be3bf66	18bf1bda6f5c7a62	exit 0, 0.5 s	holds
+2026-12-10T05:49:59Z	seam-open-page	run	be3bf66	d8b90ebf9a05a198	exit 0, 0.6 s	holds
+2026-12-10T05:50:00Z	seam-open-page	sync	be3bf66	d8b90ebf9a05a198	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:00Z	seam-open-page	run	be3bf66	d8b90ebf9a05a198	exit 0, 0.6 s	holds
+2026-12-10T05:50:01Z	seam-check	run	be3bf66	18bf1bda6f5c7a62	exit 0, 0.4 s	holds
+2026-12-10T05:50:01Z	seam-check	sync	be3bf66	18bf1bda6f5c7a62	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:01Z	seam-check	run	be3bf66	18bf1bda6f5c7a62	exit 0, 0.5 s	holds
+2026-12-10T05:50:02Z	seam-find	run	be3bf66	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T05:50:02Z	seam-flows	run	be3bf66	b3d2d49d5e251298	exit 0, 0.3 s	holds
+2026-12-10T05:50:03Z	seam-flows	sync	be3bf66	b3d2d49d5e251298	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:03Z	seam-flows	run	be3bf66	b3d2d49d5e251298	exit 0, 0.3 s	holds
+2026-12-10T05:50:03Z	seam-app-side	run	be3bf66	909390c8639e3bcd	exit 0, 0.3 s	holds
+2026-12-10T05:50:03Z	seam-app-side	sync	be3bf66	909390c8639e3bcd	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:04Z	seam-app-side	run	be3bf66	909390c8639e3bcd	exit 0, 0.4 s	holds
+2026-12-10T05:50:04Z	seam-host	run	be3bf66	83c375b13551b72d	exit 0, 0.3 s	holds
+2026-12-10T05:50:04Z	seam-host	sync	be3bf66	83c375b13551b72d	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:04Z	seam-host	run	be3bf66	83c375b13551b72d	exit 0, 0.3 s	holds
+2026-12-10T05:50:05Z	seam-events	run	be3bf66	daadc7a56761e3e8	exit 0, 0.4 s	holds
+2026-12-10T05:50:05Z	seam-events	sync	be3bf66	daadc7a56761e3e8	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:05Z	seam-events	run	be3bf66	daadc7a56761e3e8	exit 0, 0.5 s	holds
+2026-12-10T05:50:06Z	seam-sweep	run	be3bf66	b35433924a731a15	exit 0, 0.6 s	holds
+2026-12-10T05:50:07Z	seam-sweep	sync	be3bf66	b35433924a731a15	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:07Z	seam-sweep	run	be3bf66	b35433924a731a15	exit 0, 1.5 s	holds
+2026-12-10T05:50:09Z	seam-events-sweep	run	be3bf66	52518427af0623fd	exit 0, 1.2 s	holds
+2026-12-10T05:50:10Z	seam-events-sweep	sync	be3bf66	52518427af0623fd	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:10Z	seam-events-sweep	run	be3bf66	52518427af0623fd	exit 0, 1.1 s	holds
+2026-12-10T05:50:11Z	pump-liveness	run	be3bf66	2df8794cc0abe7da	exit 0, 0.4 s	holds
+2026-12-10T05:50:12Z	pump-transitions	run	be3bf66	2df8794cc0abe7da	exit 0, 0.5 s	holds
+2026-12-10T05:50:13Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 101, 1.7 s	broken
+2026-12-10T05:50:15Z	pointer-owner	run	be3bf66	68fd3237a93d4cea	exit 0, 0.3 s	holds
+2026-12-10T05:50:15Z	session-titled	run	be3bf66	682aaa9bb4e143a9	exit 0, 0.2 s	holds
+2026-12-10T05:50:16Z	session-titled	sync	be3bf66	682aaa9bb4e143a9	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:16Z	session-titled	run	be3bf66	682aaa9bb4e143a9	exit 0, 0.5 s	holds
+2026-12-10T05:50:17Z	model-place-tab	run	be3bf66	bd58c309bb6b995f	exit 0, 0.5 s	holds
+2026-12-10T05:50:18Z	model-place-tab	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:18Z	model-place-tab	run	be3bf66	bd58c309bb6b995f	exit 0, 0.3 s	holds
+2026-12-10T05:50:18Z	model-drop-undo	run	be3bf66	bd58c309bb6b995f	exit 0, 0.1 s	holds
+2026-12-10T05:50:18Z	model-drop-undo	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:18Z	model-drop-undo	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:50:19Z	drag-flows	run	be3bf66	8eb5ac203bcc029e	exit 0, 0.8 s	holds
+2026-12-10T05:50:20Z	drag-flows	sync	be3bf66	8eb5ac203bcc029e	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:20Z	drag-flows	run	be3bf66	8eb5ac203bcc029e	exit 0, 1.2 s	holds
+2026-12-10T05:50:21Z	site-script-transitions	run	be3bf66	1140c14f027ff255	exit 0, 1.5 s	holds
+2026-12-10T05:50:23Z	site-rest-and-colours	run	be3bf66	cab5e1c855227dc0	exit 0, 1.3 s	holds
+2026-12-10T05:50:24Z	private-model	run	be3bf66	07672698fa2d4145	exit 0, 0.2 s	holds
+2026-12-10T05:50:25Z	private-model	sync	be3bf66	07672698fa2d4145	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:25Z	private-model	run	be3bf66	07672698fa2d4145	exit 0, 0.2 s	holds
+2026-12-10T05:50:25Z	private-no-leak	run	be3bf66	ed4b80e5654c6840	exit 0, 20.5 s	holds
+2026-12-10T05:50:46Z	private-no-leak	sync	be3bf66	ed4b80e5654c6840	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:46Z	private-no-leak	run	be3bf66	ed4b80e5654c6840	exit 0, 22.4 s	holds
+2026-12-10T05:51:08Z	private-flow	run	be3bf66	5b822aad06cd7b8f	exit 0, 0.7 s	holds
+2026-12-10T05:51:09Z	private-flow	sync	be3bf66	5b822aad06cd7b8f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:51:09Z	private-flow	run	be3bf66	5b822aad06cd7b8f	exit 0, 0.5 s	holds
+2026-12-10T05:51:10Z	private-jars	run	be3bf66	5c78933cefea7f52	exit 0, 5.6 s	holds
+2026-12-10T05:51:16Z	private-jars	sync	be3bf66	5c78933cefea7f52	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:51:16Z	private-jars	run	be3bf66	5c78933cefea7f52	exit 0, 4.5 s	holds
+2026-12-10T05:51:28Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.7 s	holds
+2026-12-10T05:51:29Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.6 s	holds
+2026-12-10T05:51:30Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.7 s	holds
+2026-12-10T05:51:45Z	ui-idle-no-work	sync	be3bf66	8a7dde1b7e10df2f	re-read after merging main and the round-1 fixes: unchanged promise; the timing test fails only under parallel load (A/B against main: same)	holds
+2026-12-10T05:51:45Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 101, 1.1 s	broken
+2026-12-10T05:51:46Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 101, 1.1 s	broken
+2026-12-10T05:51:47Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.7 s	holds
