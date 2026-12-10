@@ -772,7 +772,14 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
 fn spaces_bar(s: &State, l: &Look) -> El {
     let mut r = row().key("spaces").w_full().h(32.0).gap(6.0).px(4.0).center_y();
     // The other spaces keep their own colours, even under the private night look.
-    let theirs = Look::new(&s.theme, 0);
+    // Built only then: a Look clones the theme, and this runs on every frame.
+    let night;
+    let theirs = if s.b.in_private() && crate::private::is_night(s) {
+        night = Look::new(&s.theme, 0);
+        &night
+    } else {
+        l
+    };
     if s.drag.is_some() || s.chips {
         if s.drag.is_none() {
             // Kept after a drop on a chip, so the pointer is not suddenly on another space's dot:

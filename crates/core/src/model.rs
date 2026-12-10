@@ -316,7 +316,8 @@ impl Browser {
 
     /// Whether `id` is a tab of the private session.
     pub fn is_private(&self, id: TabId) -> bool {
-        self.tabs.get(&id).and_then(|t| self.space(t.space)).is_some_and(|s| s.private)
+        let Some(t) = self.tabs.get(&id) else { return false };
+        self.spaces.iter().any(|s| s.private && s.id == t.space)
     }
 
     /// The current space is the private one.
