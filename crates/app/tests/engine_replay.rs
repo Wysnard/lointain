@@ -1959,3 +1959,23 @@ fn dropping_where_it_was_changes_nothing() {
     assert_eq!(rt.state.b, before);
     played_to_the_end(&replay, "drag-nowhere");
 }
+
+/// Escape while a tab is held puts it down where it was: nothing moves.
+#[test]
+fn escape_cancels_a_drag() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.clone();
+    lift(&mut rt, "tab-5");
+    let (x, y) = at(&rt, "tab-3", 0.5, 0.2);
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_some_and(|d| d.over.is_some()), "over a slot");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(rt.state.drag.is_none(), "Escape ends the drag");
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert_eq!(rt.state.b, before);
+    played_to_the_end(&replay, "drag-escape");
+}
