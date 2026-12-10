@@ -2095,7 +2095,8 @@ fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
     // Just above and below the row, in the gaps, too: each reached straight from the last row,
     // so no slot remembered from the row itself can stand in.
     let below = at(&rt, "tab-4", 0.5, 0.9);
-    for dy in [-14.0, 14.0] {
+    let half = rect_of(&rt, "new-tab")[3] / 2.0;
+    for dy in [-(half + 5.0), half + 5.0] {
         rt.pointer_move(below.0, below.1);
         rt.frame(1.0 / 60.0);
         rt.pointer_move(x, y + dy);
