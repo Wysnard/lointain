@@ -453,8 +453,9 @@ impl State {
             return;
         }
         self.bar.open = false;
-        self.return_to_appearance = false;
-        if std::mem::take(&mut self.appearance_revealed_sidebar) {
+        if std::mem::take(&mut self.return_to_appearance) {
+            self.appearance_open = true;
+        } else if std::mem::take(&mut self.appearance_revealed_sidebar) {
             self.landed = None;
             self.sidebar = false;
             self.sidebar_anim = None;
@@ -472,18 +473,12 @@ impl State {
 
     pub fn choose(&mut self, item: Option<Item>, alt: bool, tx: &mut Tx) {
         let mode = self.bar.mode;
-        let return_panel = self.return_to_appearance;
-        let revealed_sidebar = self.appearance_revealed_sidebar;
+        let reopen_panel = self.return_to_appearance && item.as_ref().is_some_and(|it| matches!(&it.target, Target::Mod(id) if id.starts_with("look:own:")));
+        if !reopen_panel {
+            self.return_to_appearance = false;
+        }
         self.close_bar(tx);
         let Some(item) = item else { return };
-        if return_panel && matches!(&item.target, Target::Mod(id) if id.starts_with("look:own:")) {
-            self.return_to_appearance = true;
-            if revealed_sidebar {
-                self.sidebar = true;
-                self.sidebar_anim = None;
-                self.appearance_revealed_sidebar = true;
-            }
-        }
         let splitting = matches!(mode, BarMode::SplitWith | BarMode::NewSplit);
         match item.target {
             Target::Tab(id) if splitting && Some(id) != self.b.current().active => self.split_with(id, lointain_core::Side::Right),
@@ -999,7 +994,9 @@ impl State {
         }
         self.apply_config();
         self.apply_theme();
-        eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
+        if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+            eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
+        }
         if !problems.is_empty() {
             self.warn_all(&problems);
         } else if self.notice.as_ref().is_some_and(|n| n.2) {

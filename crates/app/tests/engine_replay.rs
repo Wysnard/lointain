@@ -869,8 +869,10 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
         vec![
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(Some(false))),
-            // Clicking `#` opens the bar (closes any popover), then choosing `Colour: #F2A65A`
-            // closes the bar and returns focus to the UI (no page open).
+            // Clicking `#` opens the bar, pressing Escape returns to the panel, then clicking `#`
+            // again and choosing `Colour: #F2A65A` applies it and returns to the panel.
+            Step::Sent(Command::ClosePopover),
+            Step::Sent(Command::FocusUi),
             Step::Sent(Command::ClosePopover),
             Step::Sent(Command::FocusUi),
         ],
@@ -899,8 +901,8 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     assert_eq!(rt.state.b.current().hue, 2);
     assert_eq!(rt.state.b.current().color, None);
 
-    // Clicking `#` closes the panel and opens the bar prefilled with "colour #"; pressing Enter
-    // before typing a hex code leaves the current colour untouched (shows the hex hint row).
+    // Clicking `#` opens the bar on "colour #"; pressing Escape returns to the appearance panel
+    // without changing the current colour.
     click_key(&mut rt, "swatch-own");
     settle(&mut rt);
     assert!(!rt.state.appearance_open, "clicking # hands off cleanly to the command bar");
@@ -908,6 +910,16 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     assert_eq!(rt.state.bar.query.text, "colour #");
     let top = rt.state.results().into_iter().next().expect("hex hint row");
     assert_eq!(top.title, "Colour: #rrggbb", "shows hex hint instead of an unrelated swatch");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.bar.open);
+    assert!(rt.state.appearance_open, "Escape from the # prompt returns to the appearance panel");
+    assert_eq!(rt.state.b.current().hue, 2);
+    assert_eq!(rt.state.b.current().color, None);
+
+    // Clicking `#` again, typing a hex code, and pressing Enter applies it and reopens the panel.
+    click_key(&mut rt, "swatch-own");
+    settle(&mut rt);
     for c in "f2a65a".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }

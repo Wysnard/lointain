@@ -280,10 +280,11 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
     let mut levels = row().key("levels").role("radiogroup").label("Transparency for all spaces").w_full().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
     for (name, _) in TRANSPARENCY {
         let on = s.config.transparency.eq_ignore_ascii_case(name);
+        let shown_on = on && !glass_disabled;
         let mut b = row()
             .key(format!("glass-{name}"))
             .role("radio")
-            .checked(on)
+            .checked(shown_on)
             .aria_disabled(glass_disabled)
             .focusable(!glass_disabled)
             .label(format!("Transparency {}", title(name)))
@@ -291,11 +292,11 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
             .h(24.0)
             .center()
             .radius(r - 2.0)
-            .child(text(title(name)).font(l.font(11.5, if on { 650.0 } else { 500.0 })).color(if on { l.ink } else { l.muted }));
+            .child(text(title(name)).font(l.font(11.5, if shown_on { 650.0 } else { 500.0 })).color(if shown_on { l.ink } else { l.muted }));
         if !glass_disabled {
             b = b.cursor(Cursor::Pointer).on_press(move |s: &mut State| set_transparency(s, name));
         }
-        if on {
+        if shown_on {
             b = b.fill(if l.dark { l.ink.alpha(0.15) } else { l.surface }).shade(l.shadow_tab);
         } else if !glass_disabled {
             b = b.hover_fill(l.wash(0.06));
@@ -308,7 +309,7 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
     let glass_head = row().w_full().center_y().child(heading("TRANSPARENCY · ALL SPACES".into()));
     let mut glass_group = col().w_full().gap(5.0).child(glass_head).child(levels);
     if solid_private {
-        glass_group = glass_group.child(text("Private windows stay dark and solid. Change transparency from a normal space.").font(l.font(10.5, 450.0)).color(l.muted).wrap());
+        glass_group = glass_group.child(text("Private browsing stays dark and solid. Change transparency from a normal space.").font(l.font(10.5, 450.0)).color(l.muted).wrap());
     } else if reduced_transparency {
         glass_group = glass_group.child(text("Reduce Transparency is on in macOS Settings.").font(l.font(10.5, 450.0)).color(l.muted).wrap());
     }

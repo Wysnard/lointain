@@ -83,20 +83,15 @@ pub fn features(look: &Look, bp: Bp) -> El {
     col().key("features").role("region").label("Features").w_full()
         .child(feature("bar", "01 · ONE BAR",
             "Everything in the browser is a ⌘T away.",
-            &format!("Press ⌘T and type a few letters. The bar ranks your open tabs, your history, a search and {commands} commands as you go, and Enter takes you there. Every command can have a key, and every key is a line in keys.toml."),
+            &format!("Press ⌘T and type a few letters. The bar ranks your open tabs, your history, a search and {commands} built-in commands as you go, and Enter takes you there. Every one can have a key, and every shortcut is a line in keys.toml."),
             keys(look), look, bp))
         .child(feature("fast", "02 · FAST",
             "Smooth is a test, not a hope.",
-            "Every change to Lointain runs against limits on how much of a frame the interface may take, so scrolling and video stay smooth. A change that makes pages less smooth doesn't go in.",
+            "Changes to the browser are tested against limits on how much of a frame the interface may take, alongside a live scroll and video audit, so pages stay smooth.",
             budgets(look), look, bp))
-        .child(feature("files", "03 · PLAIN FILES", "Themes, mods and settings are files you can read.",
-            &format!("{} themes ship with it. Your own theme is a few lines that extend Dusk, Luau mods add commands, and the window follows each file as you save it.", number(lointain_core::theme::BUNDLED.len())),
+        .child(feature("files", "03 · PLAIN FILES", "Mods and settings are files you can read.",
+            "One light look with a colour per space. Mods and settings are plain files, and the window follows each file as you save it.",
             themes(look), look, bp))
-}
-
-/// A count as a word, for the start of a sentence.
-fn number(n: usize) -> &'static str {
-    ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"].get(n).copied().unwrap_or("Many")
 }
 
 pub fn footer(look: &Look, bp: Bp) -> El {

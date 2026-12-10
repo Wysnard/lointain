@@ -2,16 +2,16 @@
 
 A minimal, opinionated browser for macOS that you drive from the keyboard. It is made for people who would rather type than click, and, next, for the agents they work with.
 
-The command bar is the interface: everything in the browser is reached from it. Press **⌘T** anywhere and type a few letters: the tab, page, search or command you want comes to the top. Press Enter. The sidebar is there to glance at, not to manage.
+The command bar is the interface: tabs, pages, searches and commands are all reached from it. Press **⌘T** anywhere and type a few letters: the tab, page, search or command you want comes to the top. Press Enter. The sidebar is there to glance at, not to manage.
 
-Lointain makes choices for you: one clear way to do each thing, a few settings that matter, nothing on screen that isn't helping. Rune draws the browser around the page; real Chromium renders the pages, through CEF in Chrome style, so sites and Chrome extensions work as they do anywhere else.
+Lointain makes choices for you: one clear way to do each thing, a few settings that matter, nothing on screen that isn't helping. Rune draws the browser around the page; real Chromium renders the pages, through CEF in Chrome style, with unpacked Chrome extensions (see the limits below for what stock CEF leaves out).
 
 ## What it stands for
 
-- **Keyboard first.** Every action is a command in the bar, and every command can have a key in `keys.toml`.
-- **Fast.** The interface shares a thread with every page, so each commit is held to a budget: no work while you only read, and a change that makes scrolling or video less smooth is refused (see `AGENTS.md`, Performance).
+- **Keyboard first.** Built-in commands live in the bar, and every built-in command or shortcut can have a key in `keys.toml`.
+- **Fast.** The interface shares the main thread with Chromium's browser work and page input, so changes to `crates/` are tested against a headless budget (no work while you only read, under 0.5 ms per frame of `poll`, under 3 ms to redraw 200 tabs) and audited live for scroll and video smoothness before merging (see `AGENTS.md`, Performance).
 - **Minimal.** An Arc-style sidebar, with less in it.
-- **People and agents.** An agent should browse in Lointain the way you do, with you able to watch and take over. That is not built yet.
+- **People and agents (Next).** An agent should browse in Lointain the way you do, with you able to watch and take over. Not built yet.
 
 ## Where it's going
 
@@ -44,7 +44,7 @@ Other scripts:
 | `scripts/live.sh [url]` | Launches the bundle, muted, against a scratch config in `target/live-home`. Your real config is never touched |
 | `scripts/check-live.sh` | Runs the real app in the background (no focus taken) through what only live Chromium and AppKit show, checking each step from its log (see Checks) |
 | `scripts/check-live-focus.sh` | The live checks that need focus: real keys into the page, the bar holding at start (takes focus about 25 s) |
-| `scripts/install-hooks.sh` | Turns on the hooks: commits that touch `crates/` must pass the replay tests and the headless perf gate; pushes must pass the perf audit |
+| `scripts/install-hooks.sh` | Turns on the hooks: commits that touch `crates/` must pass the replay tests and the headless perf gate; pushes remind you to run the perf audit (`LOINTAIN_PUSH_AUDIT=1` makes them block on it) |
 | `scripts/perf-audit.sh` | Scrolls a YouTube-shaped page with a real video in hidden-behind-everything Chromium and checks smoothness against `verify/perf-budget.tsv` (no focus taken; refuses a locked screen); writes `target/perf-report.html` |
 | `scripts/perf-live.sh [secs]` | The same scroll through the real app, UI included (takes focus about 15 s) |
 | `scripts/check-traces.sh [trace ...]` | Plays recorded Chromium traces into real, hidden Chromium and checks its events still match (no window, no focus taken) |
@@ -55,9 +55,9 @@ Other scripts:
 
 ## Drag tabs
 
-In the sidebar, drag a tab to move it: up or down the list, into the pinned tiles at the top (or the *Drop here to pin* place when nothing is pinned) to pin it, out of them to unpin it. While a tab is held, the other spaces show as named chips at the bottom: drop it on one to move the tab there (a pin stays pinned), and the note that follows has an *Undo*. A line or a slot shows where it will land. Esc, or letting go on the toolbar, the address or the page, puts it back. A click that moves less than 6 points is still a click.
+In the sidebar, drag a tab to move it: up or down the list, into the pinned tiles at the top (or the *Drop here to pin* place when nothing is pinned) to pin it, out of them to unpin it. While a tab is held, the other spaces show as named chips at the bottom: drop it on one to move the tab there (a pin stays pinned), and the note that follows has an *Undo*. A line or a slot shows where it will land. Dropping another tab onto the page's left, right, top or bottom edge opens it in a split. Esc, or letting go on the toolbar or the address, puts it back. A click that moves less than 6 points is still a click.
 
-Not there yet: dragging a tab out to a window of its own, onto the page, or while the sidebar is hidden; dragging spaces. *Move tab to Work* in the command bar does the space move by keyboard.
+Not there yet: dragging a tab out to a window of its own, or while the sidebar is hidden; dragging spaces. *Move tab to Work* in the command bar does the space move by keyboard.
 
 ## Keys
 
@@ -216,6 +216,7 @@ The live checks launch the real bundled app, muted, with a scratch profile. They
 ## What does not work (honest limits)
 
 - **macOS only.** Windows and Linux would need their own window glue in `crates/engine` (`mac.rs`).
+- **Frame transparency needs macOS 26.** Transparency uses macOS 26's Liquid Glass (`NSGlassEffectView`). On earlier macOS it falls back to the popover material, which has not been verified live there and may look solid.
 - **No DRM.** Netflix, Disney+ and other Widevine sites won't play. CEF ships without Widevine.
 - **H.264 and AAC video do not play.** Stock CEF builds leave out proprietary codecs (`MediaSource.isTypeSupported` is false for both; VP9 and AV1 play), so sites that only serve MP4 fail.
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
