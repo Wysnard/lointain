@@ -1,0 +1,25 @@
+[package]
+name = "lointain-site"
+description = "Lointain's web page, drawn by Rune in web document mode (spike)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Native only: `--html` writes the static first frame (and `--snap`/`--tree` for headless checks).
+[[bin]]
+name = "lointain-site"
+path = "src/main.rs"
+
+[dependencies]
+lointain-core = { workspace = true }
+rune = { workspace = true }
+# The hero's bar runs on rune-motion's springs directly (Animated<f32>), at Rune's pinned rev.
+rune-motion = { git = "https://github.com/anomalyco/rune", rev = "554c6fd612efe7aaf74118b2cc256e5b63cd0b98" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"

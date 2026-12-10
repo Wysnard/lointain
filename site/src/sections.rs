@@ -1,0 +1,106 @@
+//! The top bar, the three features and the footer. Placeholder copy.
+
+use lointain_core::commands::Action;
+use rune::{El, col, el, row, text};
+
+use crate::look::{Bp, Look, MEASURE};
+use crate::ui::{hairline, link};
+
+pub const SOURCE: &str = "https://github.com/Wysnard/lointain";
+
+pub fn topbar(look: &Look) -> El {
+    row().key("top").role("banner").w_full().h(64.0).center_y().justify_between()
+        .child(row().key("brand").href("/").gap(10.0).center_y()
+            .child(el().key("brand-mark").size(14.0, 14.0).radius(4.0).fill(look.accent).a11y_hidden())
+            .child(text("Lointain").font(rune::TextStyle::new(17.0, 650.0).tracking(-0.2)).color(look.ink)))
+        .child(row().key("nav").role("navigation").label("Site").gap(24.0).center_y()
+            .child(link("nav-features", "Features", "#features", look))
+            .child(link("nav-source", "Source", SOURCE, look)))
+}
+
+/// One feature: a number, a heading that states the point, a paragraph and a picture.
+fn feature(key: &str, n: &str, h: &str, p: &str, picture: El, look: &Look, bp: Bp) -> El {
+    let words = col().key(format!("{key}-text")).min_w(0.0)
+        .child(text(n.to_owned()).key(format!("{key}-n")).font(look.label()).color(look.accent))
+        .child(text(h.to_owned()).key(format!("{key}-h")).role("heading").level(2).font(bp.h2()).color(look.ink).wrap().selectable(true).mt(12.0))
+        .child(text(p.to_owned()).key(format!("{key}-p")).font(look.body()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(14.0));
+    let words = if bp.stack() { words.w_full() } else { words.w(0.0).grow(1.0) };
+    let picture = if bp.stack() { picture.w_full() } else { picture.w(0.0).grow(1.0) };
+    let body = if bp.stack() { col().gap(28.0) } else { row().gap(56.0).center_y() };
+    col().key(key).role("region").label(h.to_owned()).w_full()
+        .child(hairline(&format!("{key}-rule"), look))
+        .child(body.key(format!("{key}-body")).w_full().py(if bp.phone() { 48.0 } else { 72.0 }).child(words).child(picture))
+}
+
+/// Two layers: Rune's interface over Chromium's page.
+fn layers(look: &Look) -> El {
+    let layer = |key: &str, name: &str, what: &str, fill: rune::Color, edge: rune::Color| {
+        col().key(key.to_owned()).w_full().padding(18.0).gap(6.0).radius(look.t.radius.page).fill(fill).border(1.0, edge)
+            .child(text(name.to_owned()).font(look.ui_strong()).color(look.ink))
+            .child(text(what.to_owned()).font(look.small()).color(look.muted).wrap())
+    };
+    col().key("layers").role("figure").gap(10.0)
+        .child(layer("layer-rune", "Rune", "Sidebar, spaces, command bar, find, downloads. Drawn on the GPU by the app.", look.surface, look.accent.alpha(0.5)))
+        .child(layer("layer-chromium", "Chromium", "The page and nothing else, in its own window under the frame.", look.page, look.line))
+}
+
+/// The keys that open the bar, as chips.
+fn keys(look: &Look) -> El {
+    let chip = |key: &str, k: &str, what: &str| {
+        row().key(key.to_owned()).gap(12.0).center_y()
+            .child(el().h(34.0).px(12.0).radius(look.t.radius.control).fill(look.surface).border(1.0, look.line).center()
+                .child(text(k.to_owned()).font(look.ui_strong()).color(look.ink)))
+            .child(text(what.to_owned()).font(look.small()).color(look.muted))
+    };
+    col().key("keys").role("figure").gap(12.0)
+        .child(chip("key-t", "⌘ T", "New tab: the bar opens empty"))
+        .child(chip("key-l", "⌘ L", "Edit the address: the bar opens on it"))
+        .child(chip("key-k", "⌘ K", "Commands, tabs, history, spaces"))
+}
+
+/// The bundled themes, each as its frame with its accent and space colours.
+fn themes(look: &Look) -> El {
+    let mut grid = row().key("themes").role("figure").flex_wrap().gap(10.0);
+    for (i, (name, t)) in Look::bundled().into_iter().enumerate() {
+        let mut dots = row().gap(5.0);
+        for j in 0..4 {
+            dots = dots.child(el().size(8.0, 8.0).radius(4.0).fill(t.space(j)));
+        }
+        grid = grid.child(col().key(format!("theme-{i}")).w(112.0).padding(12.0).gap(10.0).radius(look.t.radius.control + 3.0)
+            .fill(t.frame).border(1.0, t.line)
+            .child(row().gap(8.0).center_y()
+                .child(el().size(12.0, 12.0).radius(3.0).fill(t.accent))
+                .child(text(name).font(look.ui_strong()).color(t.ink)))
+            .child(dots));
+    }
+    grid
+}
+
+pub fn features(look: &Look, bp: Bp) -> El {
+    let commands = Action::ALL.len();
+    col().key("features").w_full()
+        .child(feature("two", "01 · TWO ENGINES", "Rune draws the browser. Chromium draws the page.",
+            "Everything around the page is a Rune view: plain Rust, laid out and drawn on the GPU at the display's rate. The page itself is Chromium, so sites, extensions and DevTools behave as they do anywhere else.",
+            layers(look), look, bp))
+        .child(feature("bar", "02 · ONE BAR",
+            "One bar for tabs, history and every command.",
+            &format!("Press a key and type. The bar ranks your open tabs, your history, {commands} commands and your spaces as you go, and every shortcut is a line in keys.toml."),
+            keys(look), look, bp))
+        .child(feature("files", "03 · PLAIN FILES", "Themes, mods and settings are files you can read.",
+            "Five themes ship with it. Your own theme is a few lines that extend Dusk, Luau mods add commands, and the window follows each file as you save it.",
+            themes(look), look, bp))
+}
+
+pub fn footer(look: &Look, bp: Bp) -> El {
+    let body = if bp.phone() { col().gap(16.0) } else { row().justify_between().items_start() };
+    col().key("download").role("contentinfo").w_full()
+        .child(hairline("foot-rule", look))
+        .child(body.key("foot").w_full().py(40.0)
+            .child(col().key("foot-text").gap(6.0).min_w(0.0)
+                .child(text("Lointain is a preview for macOS and isn't out yet.").key("foot-h").font(look.ui_strong()).color(look.ink).wrap())
+                .child(text("This page is a Rune app too. What you read before it loads is the same app, written out as HTML.")
+                    .key("foot-p").font(look.small()).color(look.muted).wrap().max_w(MEASURE)))
+            .child(row().key("foot-links").gap(20.0)
+                .child(link("foot-source", "Source", SOURCE, look))
+                .child(link("foot-rune", "Rune", "https://github.com/anomalyco/rune", look))))
+}
