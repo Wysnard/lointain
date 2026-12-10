@@ -35,6 +35,12 @@ Other scripts:
 
 `run.sh`, `live.sh` and `check-live-focus.sh` open the real app in front, which takes focus, so they refuse to start from an agent's shell unless `LOINTAIN_E2E=1` is set. Agents check UI headlessly instead: see `AGENTS.md`.
 
+## Drag tabs
+
+In the sidebar, drag a tab to move it: up or down the list, into the pinned tiles at the top (or the *Drop here to pin* place when nothing is pinned) to pin it, out of them to unpin it. While a tab is held, the other spaces show as named chips at the bottom: drop it on one to move the tab there (a pin stays pinned), and the note that follows has an *Undo*. A line or a slot shows where it will land. Esc, or letting go on the toolbar, the address or the page, puts it back. A click that moves less than 6 points is still a click.
+
+Not there yet: dragging a tab out to a window of its own, onto the page, or while the sidebar is hidden; dragging spaces. *Move tab to Work* in the command bar does the space move by keyboard.
+
 ## Keys
 
 | Key | Does |

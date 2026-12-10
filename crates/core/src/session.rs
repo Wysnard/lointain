@@ -167,6 +167,29 @@ mod tests {
         assert_eq!(r.active_tab().unwrap().url, "https://c.example");
     }
 
+    /// Drops made by dragging (reorder, pin at a slot, move to another space) come back after a
+    /// restart in the same places.
+    #[test]
+    fn dragged_places_survive_a_save() {
+        let mut b = Browser::new("Personal");
+        let home = b.active_space;
+        let t: Vec<_> = ["a", "b", "c", "d"].iter().map(|n| b.new_tab(home, &format!("https://{n}.example")).unwrap()).collect();
+        let work = b.new_space("Work");
+        b.switch_space(home).unwrap();
+        b.place_tab(t[3], home, false, 0).unwrap();
+        b.place_tab(t[1], home, true, 0).unwrap();
+        b.place_tab(t[0], home, true, 0).unwrap();
+        b.place_tab(t[2], work, false, 0).unwrap();
+        let urls = |b: &Browser, ids: &[crate::TabId]| ids.iter().map(|i| b.tab(*i).unwrap().url.clone()).collect::<Vec<_>>();
+        let (r, _) = restore(&save(&b, &[])).unwrap();
+        let (rh, rw) = (r.spaces[0].clone(), r.spaces[1].clone());
+        assert_eq!(urls(&r, &rh.pinned), ["https://a.example", "https://b.example"]);
+        assert_eq!(urls(&r, &rh.tabs), ["https://d.example"]);
+        assert_eq!(urls(&r, &rw.tabs), ["https://c.example"]);
+        assert_eq!(r.current().name, "Personal");
+        assert!(r.check().is_empty());
+    }
+
     #[test]
     fn visits_count_and_cap() {
         let mut h = vec![];
