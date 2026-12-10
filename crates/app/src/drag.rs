@@ -57,7 +57,8 @@ pub fn source(e: El, id: TabId, ghost: impl Fn(&State) -> El + 'static) -> El {
     // the card drawn from it (wider than the box) always starts at the pointer and runs right,
     // never off the window's left edge.
     e.drag_threshold(THRESHOLD)
-        .drag_payload(id)
+        // Built only when a drag starts, not on every redraw of every row.
+        .on_drag_payload(move |_: &State| Some(DragPayload::new(id)))
         .drag_preview(ghost)
         .drag_preview_opacity(1.0)
         .drag_ghost_offset(0.0, -LIFT)
@@ -76,11 +77,19 @@ pub fn source(e: El, id: TabId, ghost: impl Fn(&State) -> El + 'static) -> El {
 /// A drop target. `takes` says whether it can take this tab at all (a space's own dot cannot,
 /// so the drag passes through it); `spot` turns the pointer (local to the target) into where
 /// the tab lands.
+///
+/// Nothing is attached while no tab is held: the targets matter only during a drag, and a redraw
+/// of a long sidebar then costs what it did before drag and drop. (A drag's first move rebuilds
+/// the view with them in place.)
 pub fn target(
+    s: &State,
     e: El,
     takes: impl Fn(&State, TabId) -> bool + 'static,
     spot: impl Fn(&State, TabId, PointerEvent) -> Option<Spot> + Clone + 'static,
 ) -> El {
+    if s.drag.is_none() {
+        return e;
+    }
     let hover = spot.clone();
     e.accepts_payload(move |s: &State, p: &DragPayload| tab_of(p).is_some_and(|t| takes(s, t)))
     .on_payload_hover(move |s: &mut State, h: &PayloadHover, tx: &mut Tx| {
@@ -110,8 +119,8 @@ pub fn target(
 
 /// The sidebar as a whole: between and around the other targets a drop lands at the last slot
 /// shown, so its edges and the room between targets are never dead.
-pub fn fallback(e: El) -> El {
-    target(e, |_, _| true, |s, _, _| s.drag.and_then(|d| d.last))
+pub fn fallback(s: &State, e: El) -> El {
+    target(s, e, |_, _| true, |s, _, _| s.drag.and_then(|d| d.last))
 }
 
 /// The gap a pointer picks over item `i` of a list laid out along one axis: the near half of
