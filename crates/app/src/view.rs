@@ -25,9 +25,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
     let mut root = row().w_full().h_full().fill(l.frame);
-    if s.b.in_private() {
-        root = root.child(crate::private::frame(&l).absolute(0.0, 0.0));
-    }
+    // Always a child here, empty outside private browsing, so the window's children keep their
+    // places when it starts or ends (a child coming and going would slide the sidebar out).
+    root = root.child(if s.b.in_private() { crate::private::frame(&l).absolute(0.0, 0.0) } else { el().absolute(0.0, 0.0) });
     if v > 0.001 {
         // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
         // out to the left, so nothing in it reflows while it moves.
@@ -307,7 +307,9 @@ fn sidebar(s: &State, l: &Look) -> El {
     if let Some(d) = crate::downloads::view(s, l) {
         c = c.child(d);
     }
-    if let Some((msg, _, sticky)) = &s.notice {
+    if let Some(n) = s.notice.as_ref().and_then(|(msg, _, _)| crate::private::ended_notice(s, l, msg)) {
+        c = c.child(n);
+    } else if let Some((msg, _, sticky)) = &s.notice {
         // The text gets the row's width so a long message wraps instead of being cut off.
         let mut n = row()
             .key("notice")

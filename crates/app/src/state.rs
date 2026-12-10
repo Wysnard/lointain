@@ -462,7 +462,8 @@ impl State {
             }
             return;
         }
-        let new = self.enter_private();
+        // The empty private space says what it is on its own: no notice over it.
+        let (_, new) = self.b.open_private("Private");
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t);
             self.engine.send(Command::FocusPage(t.0));
@@ -478,7 +479,7 @@ impl State {
     fn enter_private(&mut self) -> bool {
         let (_, new) = self.b.open_private("Private");
         if new {
-            self.notify("Private browsing. Nothing you do here is kept");
+            self.notify("Private browsing: Lointain keeps nothing you do here");
         }
         new
     }

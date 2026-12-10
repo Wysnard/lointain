@@ -9,7 +9,7 @@
 use std::sync::OnceLock;
 
 use lointain_core::theme::Theme;
-use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, Transition, col, el, icon, row, spacer, text};
 
 use crate::icons;
 use crate::look::{Look, color};
@@ -144,6 +144,8 @@ pub fn dot(l: &Look, current: bool) -> El {
 pub fn start(s: &State, l: &Look, card: El) -> El {
     let m = mark(l);
     let badge = row()
+        .key("private-badge")
+        .transition(Transition::scale(0.82).combined(Transition::opacity()))
         .size(76.0, 76.0)
         .center()
         .radius(38.0)
@@ -222,4 +224,42 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
         .child(text("PRIVATE").font(l.label()).color(m))
         .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.muted))
         .child(end_button(s, l, "End"))
+}
+
+/// The ending's own notice, in place of the plain one: the mask, "Private browsing ended",
+/// and what went ("3 pages closed, nothing kept"). `None` for any other message.
+pub fn ended_notice(s: &State, l: &Look, msg: &str) -> Option<El> {
+    let rest = msg.strip_prefix("Private browsing ended")?;
+    let detail = rest.trim_start_matches([':', '.', ' ']);
+    let detail = if detail.is_empty() { "Nothing kept".to_string() } else { upper_first(detail) };
+    let m = mark(l);
+    Some(
+        row()
+            .key("notice")
+            .role("status")
+            .label(msg.to_string())
+            .w_full()
+            .padding(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(s.theme.radius.control + 2.0)
+            .fill(l.surface)
+            .border(1.0, m.alpha(0.45))
+            .shadow(0.0, 24.0, m.alpha(0.22))
+            .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+            .child(row().size(30.0, 30.0).center().radius(15.0).fill(m.alpha(0.16)).child(icon(&icons::MASK, 16.0).color(m)))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(1.0)
+                    .child(text("Private browsing ended").font(l.font(l.size - 0.5, 650.0)).color(l.ink))
+                    .child(text(detail).font(l.small()).color(l.muted).wrap_anywhere().w_full()),
+            ),
+    )
+}
+
+fn upper_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
