@@ -1257,3 +1257,5 @@ ts	id	event	commit	hash	note	result
 2026-12-10T11:27:26Z	site-script-transitions	sync	f2610cc	89c5f8b2ddd9adbd	Round 3 ship-test fixes synced; 7/7 mutations caught	holds
 2026-12-10T11:27:26Z	site-rest-and-colours	run	f2610cc	3758ebdc0d4f5a22	exit 0, 0.5 s	holds
 2026-12-10T11:27:27Z	site-rest-and-colours	sync	f2610cc	3758ebdc0d4f5a22	Round 3 ship-test fixes (real text_input bar, page content, frosted backdrop, 2x2 glass tiles); 5/5 mutations caught	holds
+2026-12-10T11:29:20Z	site-rest-and-colours	run	1e52601	523e9d1392f41914	exit 0, 1.7 s	holds
+2026-12-10T11:29:22Z	site-rest-and-colours	sync	1e52601	523e9d1392f41914	Static HTML renders resting query zoom with caret while live canvas mounts real text_input	holds

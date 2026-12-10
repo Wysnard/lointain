@@ -394,39 +394,48 @@ fn bar(s: &State, look: &Look, bp: Bp, width: f32) -> El {
     let sub_max = if bp.narrow() { 74.0 } else { 180.0 };
     let open = b.open_now();
 
-    let field = text_input(&b.query, look.ui_medium())
-        .key(BAR_INPUT)
-        .label("Try the command bar")
-        .placeholder("Search tabs, history, commands", look.muted)
-        .color(look.ink)
-        .caret(look.accent, look.accent.alpha(0.25))
-        .grow(1.0)
-        .min_w(0.0)
-        .h(input_h - 6.0)
-        .align_y(rune::Align::Center)
-        .on_edit(|s: &mut State| &mut s.bar.query)
-        .on_focus_change(|s: &mut State, focused: bool, tx: &mut Tx| {
-            if focused {
-                if !s.bar.interactive {
-                    s.bar.enter_interactive();
+    // Live WebGPU canvas mounts the real focusable `rune::text_input`; the native static `--html`
+    // export (where `autoplay == false` and no JS runs yet) renders the resting query + caret as
+    // plain text so non-WebGPU browsers and first paint show "zoom|" cleanly.
+    let field = if s.autoplay || b.interactive {
+        text_input(&b.query, look.ui_medium())
+            .key(BAR_INPUT)
+            .label("Try the command bar")
+            .placeholder("Search tabs, history, commands", look.muted)
+            .color(look.ink)
+            .caret(look.accent, look.accent.alpha(0.25))
+            .grow(1.0)
+            .min_w(0.0)
+            .h(input_h - 6.0)
+            .align_y(rune::Align::Center)
+            .on_edit(|s: &mut State| &mut s.bar.query)
+            .on_focus_change(|s: &mut State, focused: bool, tx: &mut Tx| {
+                if focused {
+                    if !s.bar.interactive {
+                        s.bar.enter_interactive();
+                    }
+                    tx.instant();
+                } else if s.bar.interactive {
+                    s.bar.leave_to_idle(s.autoplay, IDLE_RESUME_SECS);
                 }
+            })
+            .on_input_change(|s: &mut State, tx: &mut Tx| {
+                if !s.bar.interactive {
+                    s.bar.interactive = true;
+                    s.bar.playing = false;
+                    s.bar.resume_at = None;
+                    s.bar.open.set(1.0);
+                }
+                s.bar.manual_sel = 0;
+                s.bar.sel.set(0.0);
                 tx.instant();
-            } else if s.bar.interactive {
-                s.bar.leave_to_idle(s.autoplay, IDLE_RESUME_SECS);
-            }
-        })
-        .on_input_change(|s: &mut State, tx: &mut Tx| {
-            if !s.bar.interactive {
-                s.bar.interactive = true;
-                s.bar.playing = false;
-                s.bar.resume_at = None;
-                s.bar.open.set(1.0);
-            }
-            s.bar.manual_sel = 0;
-            s.bar.sel.set(0.0);
-            tx.instant();
-        })
-        .on_input_key(bar_field_key);
+            })
+            .on_input_key(bar_field_key)
+    } else {
+        row().key(BAR_INPUT).grow(1.0).min_w(0.0).h(input_h - 6.0).center_y()
+            .child(text(query.clone()).font(look.ui_medium()).color(look.ink))
+            .child(el().size(1.5, 16.0).fill(look.accent).ml(1.0))
+    };
 
     let input = row().key("bar-input-row").w_full().h(input_h).px(14.0).gap(10.0).center_y()
         .cursor(Cursor::Text)
