@@ -269,6 +269,7 @@ impl State {
     pub fn results(&self) -> Vec<Item> {
         let mut mods = self.mod_commands.clone();
         mods.extend(crate::themes::commands(self));
+        mods.extend(crate::moves::commands(self));
         mods.extend(crate::extensions::commands(self));
         mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
         let src = Sources {
@@ -347,7 +348,7 @@ impl State {
             Target::Action(a) => self.run(a, tx),
             Target::Mod(id) if id == KEYS_COMMAND => self.open_keys(),
             Target::Mod(id) => {
-                if !crate::themes::run(self, &id) && !crate::extensions::run(self, &id) {
+                if !crate::themes::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)
                 }
             }

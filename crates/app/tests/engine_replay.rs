@@ -1979,3 +1979,21 @@ fn escape_cancels_a_drag() {
     assert_eq!(rt.state.b, before);
     played_to_the_end(&replay, "drag-escape");
 }
+
+/// From the bar, "Move tab to Work" does what dropping the tab on Work's dot does.
+#[test]
+fn moving_a_tab_to_a_space_from_the_bar() {
+    let steps = with(started(5, THIRD), &[
+        Command::ClosePopover,
+        Command::FocusPage(5),
+        Command::CreateTab { tab: 4, url: format!("http://{NEXT}") },
+        Command::FocusPage(4),
+    ]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    run_from_bar(&mut rt, "move tab to work");
+    let work = lointain_core::SpaceId(2);
+    assert_eq!(rt.state.b.space(work).unwrap().tabs, vec![TabId(5)]);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    played_to_the_end(&replay, "bar-move");
+}

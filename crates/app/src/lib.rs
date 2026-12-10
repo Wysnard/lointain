@@ -9,6 +9,7 @@ pub mod find;
 pub mod icons;
 pub mod look;
 pub mod mods;
+pub mod moves;
 pub mod overlay;
 pub mod poke;
 pub mod state;
