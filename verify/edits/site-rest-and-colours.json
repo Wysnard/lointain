@@ -1,0 +1,8 @@
+[
+ {"file": "site/src/hero.rs", "find": "        if on && !reduced {", "replace": "        if on {", "why": "reduced motion plays the script"},
+ {"file": "site/src/hero.rs", "find": "        if !self.playing {\n            return (false, false, None);\n        }", "replace": "", "why": "a resting bar still asks for frames"},
+ {"file": "site/src/hero.rs", "find": "    let side_w = if bp.phone() { 116.0 } else { 196.0 };", "replace": "    let side_w = if bp.phone() { 116.0 } else { 196.0 };\n    let _ = 0;", "why": "neutral (expected to survive)"},
+ {"file": "site/src/sections.rs", "find": "    let body = if bp.phone() { col().gap(16.0) } else { row().justify_between().items_start() };", "replace": "    let body = if bp.phone() { col().gap(16.0).child(rune::el().key(\"phone-only\")) } else { row().justify_between().items_start() };", "why": "the phone tree differs from the desktop tree"},
+ {"file": "site/src/look.rs", "find": "            accent: color(&t.colors.accent),", "replace": "            accent: rune::color::hex(\"#ff00aa\").unwrap_or_default(),", "why": "a hardcoded accent"},
+ {"file": "site/src/lib.rs", "find": "autoplay: cfg!(target_arch = \"wasm32\")", "replace": "autoplay: true", "why": "the export would play"}
+]

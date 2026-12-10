@@ -476,3 +476,8 @@ ts	id	event	commit	hash	note	result
 2026-12-09T04:25:32Z	ui-idle-no-work	run	4372651	d69b2e1eb5f84ac1	exit 0, 0.6 s	holds
 2026-12-10T00:45:25Z	seam-sweep	mutate	8553d13	6ba6f54943bec411	killed 130, survived 0, invalid 0. 130 planted. Report in verify/mutation/seam-sweep.txt	killed 130 of 130
 2026-12-10T00:46:15Z	seam-events-sweep	mutate	8553d13	5dff72ab4a44231f	killed 32, survived 0, invalid 0. 32 planted. Report in verify/mutation/seam-events-sweep.txt	killed 32 of 32
+2026-12-10T01:53:12Z	site-script-transitions	add	562045a	9d162bca7ba1eb77	The hero script opens, types one letter per step, moves the selection down and up, chooses, closes and moves to the next query in order; typed never passes the query, sel stays on a row, and nothing changes between next_change marks	unchecked
+2026-12-10T01:53:16Z	site-rest-and-colours	add	562045a	d28bf421a5fc2289	Under reduced motion or with autoplay off (the static export) the bar rests open on the first query and asks for no frames; every breakpoint builds the same tree; the site's sources hold no colour literal, so every colour is the Dusk theme's	unchecked
+2026-12-10T01:53:16Z	site-script-transitions	run	562045a	9d162bca7ba1eb77	exit 0, 6.6 s	holds
+2026-12-10T01:53:23Z	site-rest-and-colours	run	562045a	d28bf421a5fc2289	exit 0, 0.9 s	holds
+2026-12-10T02:03:44Z	site-script-transitions	mutate	562045a	9d162bca7ba1eb77	killed 5, survived 3, invalid 0. 8 planted. Report in verify/mutation/site-script-transitions.txt	killed 5 of 8

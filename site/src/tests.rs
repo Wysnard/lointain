@@ -143,3 +143,16 @@ fn reduced_motion_keeps_the_bar_at_rest() {
     let (changed, moving, wait) = s.bar.tick(1.0, &s.demo, &look);
     assert!(!changed && !moving && wait.is_none(), "no frames asked for");
 }
+
+/// Natively (the `--html` export) the hero never plays, so the static page shows the bar at
+/// rest whatever the export's settle loop does.
+#[test]
+fn the_export_takes_the_bar_at_rest() {
+    let mut rt = rune::App::new(spec()).web_document().headless_runtime((1200.0, 900.0), Env::new(true, 2.0));
+    for _ in 0..240 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(!rt.state.autoplay, "native builds don't autoplay");
+    assert!(!rt.state.bar.playing);
+    assert_eq!(rt.state.bar.beat, script::Beat::rest());
+}

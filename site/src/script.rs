@@ -115,6 +115,8 @@ mod tests {
         assert!(at(typed_end + 2.0).chosen);
         assert!(!at(typed_end + 2.4).open, "closes after Enter");
         assert_eq!(at(turn(0) + 0.01).query, 1, "then the next query");
+        assert_eq!(at(turn(0) + turn(1) + 0.01).query, 2, "turns of different lengths add up");
+        assert_eq!(at(turn(0) + turn(1) - 0.01).query, 1);
         assert_eq!(at(cycle() + 0.01).query, 0, "and round again");
     }
 
@@ -140,6 +142,8 @@ mod tests {
             let b = beat(t);
             // Halfway to the next mark nothing has changed.
             assert_eq!(beat(t + (next - t) * 0.5), b, "{t} -> {next}");
+            // And the mark is not late: just before it, nothing has changed yet either.
+            assert_eq!(beat(next - 1e-6), b, "{t}: slept through a change before {next}");
             t = next + 1e-6;
         }
     }
