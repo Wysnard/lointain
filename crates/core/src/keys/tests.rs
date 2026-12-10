@@ -11,6 +11,9 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
     let alt = mods & 8 != 0;
     let key = |c: char| code == c as i32;
     Some(match () {
+        // Added with split view, on chords the old table gave ⌘T or nothing.
+        _ if cmd && alt && !shift && key('T') => "split.new_tab",
+        _ if cmd && alt && !shift && code == 0xDC => "split.flip",
         _ if cmd && !shift && key('T') => "bar.open",
         _ if cmd && !shift && key('F') => "find.open",
         _ if cmd && shift && key('T') => "tab.reopen",

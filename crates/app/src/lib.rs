@@ -13,6 +13,7 @@ pub mod moves;
 pub mod overlay;
 pub mod poke;
 pub mod private;
+pub mod split;
 pub mod state;
 pub mod themes;
 pub mod view;
@@ -24,6 +25,7 @@ use std::time::Duration;
 use lointain_engine::seam::Host;
 use rune::{AppSpec, Cx, El, KeyEvent, Tx};
 use state::State;
+
 
 pub const WINDOW: (f32, f32) = (1320.0, 860.0);
 
@@ -81,6 +83,38 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("bar-empty", |s| {
         s.bar.open = true;
         s.bar_inline = true;
+    }),
+    // Split view: Hacker News (active, right) beside the Wikipedia page.
+    ("split", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+    }),
+    // Two of today's tabs in a split: one row in the sidebar for the pair.
+    ("split-group", |s| {
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        s.b.split(tabs[1], tabs[0], lointain_core::Side::Left).unwrap();
+        let _ = s.b.select_tab(tabs[1]);
+    }),
+    ("split-stacked", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Bottom).unwrap();
+    }),
+    // A tab dragged over the page's right edge: the page keeps the left half.
+    ("split-drop", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
+        s.preview_t = 1.0;
+    }),
+    // Half way through the page's move aside.
+    ("split-drop-moving", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
+        s.preview_t = 0.55;
+    }),
+    ("split-bar", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.mode = state::BarMode::SplitWith;
     }),
     ("start", |s| {
         // A space with no tabs: the start screen.
@@ -345,7 +379,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         }
     }
     // After everything that can toggle the sidebar this poll, so a toggle starts moving now.
-    if s.step_sidebar(clock) {
+    if s.step_sidebar(clock) | s.step_drop_preview(clock) {
         changed = true;
         tx.wake_after(Duration::ZERO);
     }
@@ -502,6 +536,11 @@ fn place_page(s: &mut State) {
         return;
     }
     let Some(laid) = s.slot else { return };
+    // A split's other page is made when it first comes on screen, as the active one is (a
+    // restored split, or switching back to a space with one).
+    if let Some(p) = s.b.active_split().zip(s.b.current().active).and_then(|(sp, a)| sp.partner(a)) {
+        s.ensure_engine_tab(p);
+    }
     let [x, y, w, h] = card_rect(s, laid);
     if s.sidebar_anim.is_none()
         && [x, y, w, h].iter().zip(laid).any(|(a, b)| (a - b).abs() > 0.5)
@@ -512,14 +551,18 @@ fn place_page(s: &mut State) {
     // Inside the card's border (1 pt for the usual hairline, more for a thicker theme edge),
     // so the edge stays visible around the page.
     let i = s.theme.borders.page.width.max(1.0);
-    let rect = [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
-    let target = (s.b.current().active.filter(|t| s.created.contains(t)), rect);
+    let inset = |[x, y, w, h]: [f32; 4]| [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
+    // A split shares the card between two pages; a dragged tab's preview leaves one half empty.
+    let (main, mine, partner) = split::place(s, [x, y, w, h]);
+    let rect = inset(mine);
+    let partner = partner.map(|(t, r)| (t, inset(r)));
+    let target = (main.filter(|t| s.created.contains(t)), rect, partner);
     if s.shown != Some(target) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
-            eprintln!("[place] sidebar={:.3} rect={:?}", s.sidebar_shown, rect.map(|v| v.round()));
+            eprintln!("[place] sidebar={:.3} rect={:?} partner={partner:?}", s.sidebar_shown, rect.map(|v| v.round()));
         }
         s.engine.host(Host::ParentFromKeyWindowOnce);
-        s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64)));
+        s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64), partner.map(|(t, r)| (t.0, r.map(|v| v as f64)))));
         s.shown = Some(target);
     }
 }

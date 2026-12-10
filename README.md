@@ -57,6 +57,8 @@ Not there yet: dragging a tab out to a window of its own, onto the page, or whil
 | ⌥⌘→ / ⌥⌘← | Next / previous space (*Delete this space* in the bar removes one) |
 | ⌘N / ⇧⌘N | New space / private browsing (a private space, see below) |
 | ⌘S | Show or hide the sidebar (it slides; the page follows) |
+| ⌥⌘T | New tab in a split, beside the page on screen. *Split with…* in the bar pairs two open tabs; dragging a tab from the sidebar onto the page's left, right, top or bottom edge puts it there |
+| ⌥⌘\ | Split side by side or stacked (*Swap split sides* and *Separate split tabs* are in the bar). Closing either tab ends the split; splits are saved with the session |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |
 
@@ -124,7 +126,7 @@ Each line names a command (quotes optional) and gives it a chord, a list of chor
 "extension.popup" = "cmd+shift+e"      # the first extension's popup
 ```
 
-Modifiers are `cmd`, `ctrl`, `alt` (or `opt`) and `shift`. Keys are letters, digits, `[` `]` `=` `-` `,` `.` `/` `;` `'` `\` and the backquote, `up down left right tab enter esc space backspace delete home end pageup pagedown` and `f1` to `f20`. A chord needs cmd, ctrl or alt (F keys can stand alone), so plain typing is never taken. Giving a chord to a command takes it from the command that had it by default; giving one chord to two commands in the file is a mistake. A chord matches only the modifiers it names: ⇧⌘1 is not ⌘1, so chords with an extra modifier (⇧⌘1 to ⇧⌘9, ⌥⌘T) now reach the page, where before keys.toml they ran the command. Write a shifted symbol as itself or with shift: `cmd++` and `cmd+shift+=` are the same chord.
+Modifiers are `cmd`, `ctrl`, `alt` (or `opt`) and `shift`. Keys are letters, digits, `[` `]` `=` `-` `,` `.` `/` `;` `'` `\` and the backquote, `up down left right tab enter esc space backspace delete home end pageup pagedown` and `f1` to `f20`. A chord needs cmd, ctrl or alt (F keys can stand alone), so plain typing is never taken. Giving a chord to a command takes it from the command that had it by default; giving one chord to two commands in the file is a mistake. A chord matches only the modifiers it names: ⇧⌘1 is not ⌘1, so chords with an extra modifier (⇧⌘1 to ⇧⌘9) now reach the page, where before keys.toml they ran the command. ⌥⌘T opens a new tab in a split. Write a shifted symbol as itself or with shift: `cmd++` and `cmd+shift+=` are the same chord.
 
 Commands: `bar.open`, `bar.edit`, `find.open`, `tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1` … `tab.9`, `space.next`, `space.prev`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `sidebar.toggle`, `extension.popup`, `keys.open`, and every command bar action (`page.zoom_in`, `page.print`, `page.dev_tools`, `tab.pin`, `theme.next`, `app.quit` and the rest listed under Mods). *Keyboard shortcuts* in the bar opens the file.
 

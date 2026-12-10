@@ -1,0 +1,14 @@
+[
+ {
+  "file": "crates/engine/src/pointer.rs",
+  "find": "    pages.iter().position(|r| inside(at, *r))",
+  "replace": "    pages.iter().position(|r| inside(at, *r)).map(|_| 0)",
+  "why": "the first page shown gets the pointer"
+ },
+ {
+  "file": "crates/engine/src/pointer.rs",
+  "find": "    pages.iter().position(|r| inside(at, *r))",
+  "replace": "    (!pages.is_empty()).then_some(0)",
+  "why": "the gap between pages goes to a page"
+ }
+]

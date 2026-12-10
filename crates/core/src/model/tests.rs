@@ -60,9 +60,17 @@ enum Op {
     NewSpace,
     Switch(usize),
     CloseSpace(usize),
+    Split(usize, usize, usize),
+    Flip(usize),
+    Swap(usize),
+    Unsplit(usize),
+    Resize(usize, u16),
+    Replace(usize, usize),
     OpenPrivate,
     EndPrivate,
 }
+
+const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
 
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
@@ -76,6 +84,12 @@ fn op() -> impl Strategy<Value = Op> {
         1 => Just(Op::NewSpace),
         1 => (0..4usize).prop_map(Op::Switch),
         1 => (0..4usize).prop_map(Op::CloseSpace),
+        3 => (0..12usize, 0..12usize, 0..4usize).prop_map(|(a, b, s)| Op::Split(a, b, s)),
+        1 => (0..12usize).prop_map(Op::Flip),
+        1 => (0..12usize).prop_map(Op::Swap),
+        1 => (0..12usize).prop_map(Op::Unsplit),
+        1 => (0..12usize, 0..1200u16).prop_map(|(i, s)| Op::Resize(i, s)),
+        2 => (0..12usize, 0..12usize).prop_map(|(i, j)| Op::Replace(i, j)),
         1 => Just(Op::OpenPrivate),
         1 => Just(Op::EndPrivate),
     ]
@@ -191,7 +205,36 @@ proptest! {
                     // postcondition: the new tab is active in its space and that space is current
                     assert_eq!(b.current().active, Some(id));
                 }) }
-                Op::Close(i) => { let t = pick_tab(&b, i); b.close_tab(t).map(|_| assert!(b.tab(t).is_none())) }
+                Op::Close(i) => { let t = pick_tab(&b, i); b.close_tab(t).map(|_| {
+                    assert!(b.tab(t).is_none());
+                    // postcondition: no split still holds a closed tab
+                    assert!(b.spaces.iter().all(|s| s.split_of(t).is_none()));
+                }) }
+                Op::Split(i, j, side) => { let (x, y) = (pick_tab(&b, i), pick_tab(&b, j)); let side = SIDES[side]; b.split(x, y, side).map(|_| {
+                    // postcondition: the dropped tab is active and the pair is what shows
+                    let sp = b.active_split().expect("split shows");
+                    assert_eq!(b.current().active, Some(y));
+                    assert_eq!(sp.axis, side.axis());
+                    assert_eq!(if side.first() { (sp.a, sp.b) } else { (sp.b, sp.a) }, (y, x));
+                }) }
+                Op::Flip(i) => { let t = pick_tab(&b, i); let was = b.tab(t).and_then(|x| b.space(x.space)).and_then(|s| s.split_of(t)).copied();
+                    b.flip_split(t).map(|_| {
+                        let now = *b.space(b.tab(t).unwrap().space).unwrap().split_of(t).unwrap();
+                        let was = was.unwrap();
+                        assert_eq!((now.a, now.b, now.axis), (was.a, was.b, was.axis.flipped()));
+                    }) }
+                Op::Swap(i) => { let t = pick_tab(&b, i); b.swap_split(t) }
+                Op::Replace(i, j) => { let (k, n) = (pick_tab(&b, i), pick_tab(&b, j)); b.replace_in_split(k, n).map(|_| {
+                    // postcondition: the kept tab and the dropped one are the pair, the dropped one has the keys
+                    let sp = b.active_split().expect("still split");
+                    assert!(sp.has(k) && sp.has(n));
+                    assert_eq!(b.current().active, Some(n));
+                }) }
+                Op::Resize(i, share) => { let t = pick_tab(&b, i); b.resize_split(t, share).map(|_| {
+                    let sp = *b.space(b.tab(t).unwrap().space).unwrap().split_of(t).unwrap();
+                    assert_eq!(sp.share, share.clamp(Split::MIN, Split::MAX));
+                }) }
+                Op::Unsplit(i) => { let t = pick_tab(&b, i); b.unsplit(t).map(|_| assert!(b.space(b.tab(t).unwrap().space).unwrap().split_of(t).is_none())) }
                 Op::Select(i) => { let t = pick_tab(&b, i); b.select_tab(t).map(|_| {
                     assert_eq!(b.active_tab().map(|x| x.id), Some(t));
                 }) }
@@ -270,6 +313,61 @@ fn nudging_a_tab_moves_it_one_place_and_stops_at_the_ends() {
     assert_eq!(b, before);
 }
 
+#[test]
+fn a_split_pairs_two_tabs_and_closing_either_ends_it() {
+    let (mut b, ids) = three();
+    b.split(ids[0], ids[2], Side::Right).unwrap();
+    let sp = b.active_split().unwrap();
+    assert_eq!((sp.a, sp.b, sp.axis), (ids[0], ids[2], Axis::Row));
+    assert_eq!(b.current().active, Some(ids[2]), "the dropped tab takes the keys");
+    // Selecting the partner shows the same pair; a third tab shows alone.
+    b.select_tab(ids[0]).unwrap();
+    assert_eq!(b.active_split(), Some(sp));
+    b.select_tab(ids[1]).unwrap();
+    assert_eq!(b.active_split(), None);
+    // A third tab dropped on a split's tab replaces its partner (two panes, never three).
+    b.split(ids[0], ids[1], Side::Top).unwrap();
+    assert_eq!(b.current().splits.len(), 1);
+    let sp = b.active_split().unwrap();
+    assert_eq!((sp.a, sp.b, sp.axis), (ids[1], ids[0], Axis::Column));
+    b.close_tab(ids[1]).unwrap();
+    assert!(b.current().splits.is_empty());
+    assert_eq!(b.current().active, Some(ids[0]), "the partner keeps the screen, not the next tab in the list");
+    assert!(b.check().is_empty());
+}
+
+#[test]
+fn refused_split_steps_change_nothing() {
+    let (mut b, ids) = three();
+    let w = b.new_space("Work");
+    let other = b.new_tab(w, "https://w.example").unwrap();
+    let before = b.clone();
+    assert_eq!(b.split(ids[0], ids[0], Side::Left), Err(Refused::SameTab));
+    assert_eq!(b.split(ids[0], other, Side::Left), Err(Refused::OtherSpace));
+    assert_eq!(b.flip_split(ids[0]), Err(Refused::NotSplit));
+    assert_eq!(b.unsplit(ids[0]), Err(Refused::NotSplit));
+    assert_eq!(b.swap_split(TabId(999)), Err(Refused::NoSuchTab));
+    assert_eq!(b, before);
+}
+
+#[test]
+fn a_tab_dropped_on_a_split_replaces_the_page_it_lands_on() {
+    let (mut b, ids) = three();
+    b.split(ids[0], ids[1], Side::Right).unwrap();
+    b.resize_split(ids[0], 300).unwrap();
+    // ids[2] dropped on ids[1]'s half: ids[0] keeps the left and its share.
+    b.replace_in_split(ids[0], ids[2]).unwrap();
+    let sp = b.active_split().unwrap();
+    assert_eq!((sp.a, sp.b, sp.share), (ids[0], ids[2], 300));
+    assert_eq!(b.current().active, Some(ids[2]));
+    assert!(b.current().split_of(ids[1]).is_none(), "the replaced tab is on its own again");
+    // The partner dropped on the other half: they swap.
+    b.replace_in_split(ids[2], ids[0]).unwrap();
+    let sp = b.active_split().unwrap();
+    assert_eq!((sp.a, sp.b, sp.share), (ids[2], ids[0], 700));
+    assert!(b.check().is_empty());
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(300))]
     /// Liveness of a drop: from any state, any drop the model takes can be put back by one more
@@ -291,6 +389,12 @@ proptest! {
                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
                 Op::OpenPrivate => { b.open_private("Private"); Ok(()) }
                 Op::EndPrivate => b.end_private().map(|_| ()),
+                Op::Split(i, j, side) => { let (x, y) = (pick_tab(&b, i), pick_tab(&b, j)); b.split(x, y, SIDES[side]) }
+                Op::Flip(i) => { let t = pick_tab(&b, i); b.flip_split(t) }
+                Op::Swap(i) => { let t = pick_tab(&b, i); b.swap_split(t) }
+                Op::Unsplit(i) => { let t = pick_tab(&b, i); b.unsplit(t) }
+                Op::Resize(i, share) => { let t = pick_tab(&b, i); b.resize_split(t, share) }
+                Op::Replace(i, j) => { let (k, n) = (pick_tab(&b, i), pick_tab(&b, j)); b.replace_in_split(k, n) }
             };
         }
         let tab = pick_tab(&b, t);

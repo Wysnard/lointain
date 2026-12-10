@@ -1,0 +1,32 @@
+[
+ {
+  "file": "crates/core/src/session.rs",
+  "find": "stacked: sp.axis == Axis::Column, share: sp.share })",
+  "replace": "stacked: false, share: sp.share })",
+  "why": "the axis is not saved"
+ },
+ {
+  "file": "crates/core/src/session.rs",
+  "find": "            if a == b || sp.split_of(a).is_some() || sp.split_of(b).is_some() {",
+  "replace": "            if sp.split_of(a).is_some() || sp.split_of(b).is_some() {",
+  "why": "a damaged split with one tab twice is restored"
+ },
+ {
+  "file": "crates/core/src/session.rs",
+  "find": "saved.share.clamp(Split::MIN, Split::MAX)",
+  "replace": "saved.share",
+  "why": "a damaged share is restored out of range"
+ },
+ {
+  "file": "crates/core/src/session.rs",
+  "find": "let share = if saved.share == 0 { Split::EVEN }",
+  "replace": "let share = if saved.share == 1 { Split::EVEN }",
+  "why": "an older save without a share gets 0"
+ },
+ {
+  "file": "crates/core/src/session.rs",
+  "find": "Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?",
+  "replace": "Some(SavedSplit { a: at(sp.b)?, b: at(sp.a)?",
+  "why": "sides swap on restore"
+ }
+]

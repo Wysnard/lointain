@@ -1,14 +1,38 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay
-# defect: crates/app/src/state.rs:865 edit: crates/app/src/state.rs:865 E::Ready ignored
+# defect: crates/app/src/state.rs:778 edit: crates/app/src/state.rs:778 E::Ready ignored
 # exit: 101
-# digest: de28c763b009dbe6
-FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:865: edit: crates/app/src/state.rs:865 E::Ready ignored (exit 101)
+# digest: 995b68a37a6d2253
+FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:778: edit: crates/app/src/state.rs:778 E::Ready ignored (exit 101)
+                ),
+            ),
+        ),
+        got: ClosePopover,
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
             ),
         ),
         got: FocusPage(
             3,
         ),
+    },
+    Mismatch {
+        expected: Some(
+            SetColorScheme(
+                Some(
+                    false,
+                ),
+            ),
+        ),
+        got: Zoom {
+            tab: 3,
+            dir: -1,
+        },
     },
     Mismatch {
         expected: Some(
@@ -40,34 +64,9 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
                 ),
             ),
         ),
-        got: Navigate {
+        got: Zoom {
             tab: 3,
-            url: "http://127.0.0.1:47183/next.html",
-        },
-    },
-    Mismatch {
-        expected: Some(
-            SetColorScheme(
-                Some(
-                    false,
-                ),
-            ),
-        ),
-        got: FocusPage(
-            3,
-        ),
-    },
-    Mismatch {
-        expected: Some(
-            SetColorScheme(
-                Some(
-                    false,
-                ),
-            ),
-        ),
-        got: FetchFavicon {
-            tab: 3,
-            url: "https://www.gnu.org/favicon.ico",
+            dir: 0,
         },
     },
 ]
@@ -81,39 +80,41 @@ sent: [
     FocusPage(
         3,
     ),
-    Navigate {
+    Zoom {
         tab: 3,
-        url: "http://127.0.0.1:47183/next.html",
+        dir: 1,
     },
+    ClosePopover,
     FocusPage(
         3,
     ),
-    FetchFavicon {
+    Zoom {
         tab: 3,
-        url: "https://www.gnu.org/favicon.ico",
+        dir: -1,
+    },
+    ClosePopover,
+    FocusPage(
+        3,
+    ),
+    Zoom {
+        tab: 3,
+        dir: 0,
     },
 ]
 
 ---- two_tabs_against_chromium stdout ----
 
-thread 'two_tabs_against_chromium' (4332467) panicked at crates/app/tests/engine_replay.rs:1759:5:
+thread 'two_tabs_against_chromium' (5535224) panicked at crates/app/tests/engine_replay.rs:1759:5:
 assertion `left == right` failed: the second tab's title from Chromium
   left: Some("")
  right: Some("Lointain test next")
 
 ---- the_toolbar_buttons_in_both_layouts stdout ----
 
-thread 'the_toolbar_buttons_in_both_layouts' (4332455) panicked at crates/app/tests/engine_replay.rs:745:9:
+thread 'the_toolbar_buttons_in_both_layouts' (5535220) panicked at crates/app/tests/engine_replay.rs:745:9:
 assertion `left == right` failed: forward, hidden=false
   left: Some("http://127.0.0.1:47183/home.html")
  right: Some("http://127.0.0.1:47183/next.html")
-
----- private_browsing_forgets_everything stdout ----
-
-thread 'private_browsing_forgets_everything' (4332408) panicked at crates/app/tests/engine_replay.rs:1803:5:
-assertion `left == right` failed: the private jar starts empty
-  left: Some("")
- right: Some("cookie: none")
 
 
 failures:
@@ -144,10 +145,10 @@ failures:
     a_page_that_closes_itself_closes_its_tab
     a_page_that_loads_after_failing_is_no_longer_marked
     a_pinned_tile_picks_its_tab
-    a_private_pages_new_tab_is_private_and_ending_closes_all
     a_recent_page_on_the_empty_page_opens
     a_saved_config_file_reaches_chromium
     a_shortcut_from_the_page_runs
+    a_split_from_the_keyboard
     a_tab_opened_before_chromium_is_ready_waits
     a_tab_picked_from_the_bar
     a_theme_changed_on_disk_is_applied
@@ -161,6 +162,7 @@ failures:
     dismissing_a_finished_download_cancels_nothing
     download_try_again_and_show_all
     downloads_can_stay_out_of_the_sidebar
+    drag_a_tab_onto_the_page_to_split
     edit_with_no_tab_opens_one
     extension_buttons_options_and_a_refused_popup
     find_closed_from_outside_clears_the_highlights
@@ -176,10 +178,8 @@ failures:
     nothing_is_said_before_chromium_reports
     open_a_page_against_a_trace_from_the_real_app
     open_a_page_and_get_its_title
-    open_privately_from_the_bar_and_outside_links_stay_normal
     picking_a_theme_applies_and_saves_it
     print_and_dev_tools_reach_the_page
-    private_browsing_forgets_everything
     reopen_brings_back_the_last_closed_first
     reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen
     settings_reach_the_engine
@@ -201,6 +201,6 @@ failures:
     two_tabs_against_chromium
     zoom_from_the_bar
 
-test result: FAILED. 4 passed; 83 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+test result: FAILED. 3 passed; 82 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

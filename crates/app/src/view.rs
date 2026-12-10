@@ -114,16 +114,20 @@ fn strip_middle(s: &State, l: &Look, title: String) -> El {
     }
 }
 
+/// The card the page sits over, or a split's two (`split::cards` lays them out).
 fn page_card(s: &State, l: &Look) -> El {
+    crate::split::cards(s, l, single_card(s, l))
+}
+
+fn single_card(s: &State, l: &Look) -> El {
     let card = col()
-        .key(PAGE)
+        .key("card")
         .grow(1.0)
         .w_full()
         .radius(s.theme.radius.page)
         .fill(l.page)
         .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
-        .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
-        .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r));
+        .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page });
     if s.b.current().active.is_some() {
         return card;
     }
@@ -296,7 +300,18 @@ fn sidebar(s: &State, l: &Look) -> El {
 
     let mut list = col().w_full();
     for (i, &id) in sp.tabs.iter().enumerate() {
-        list = list.child(tab_row(s, l, id, active == Some(id), i));
+        // A split's two tabs share one row, in the cell of the first of them; a split with a
+        // pinned tab is a tile among the pins instead.
+        match sp.split_of(id) {
+            Some(x) if sp.pinned.contains(&x.a) || sp.pinned.contains(&x.b) => {}
+            Some(x) => {
+                let place = |t: TabId| sp.tabs.iter().position(|p| *p == t);
+                if id == if place(x.a) < place(x.b) { x.a } else { x.b } {
+                    list = list.child(split_row(s, l, *x, active, i));
+                }
+            }
+            None => list = list.child(tab_row(s, l, id, active == Some(id), i)),
+        }
     }
     // With no rows to draw it on, the slot of an empty list is a line at its top.
     if sp.tabs.is_empty() && landing(s, false) == Some(0) {
@@ -327,6 +342,9 @@ fn sidebar(s: &State, l: &Look) -> El {
         });
     // Always a child, empty for a space with no pins, so switching spaces keeps every row after
     // it in its place (a child coming and going made the old rows ghost over the new ones).
+    if let Some(bar) = crate::split::controls(s, l) {
+        c = c.child(bar);
+    }
     c = c.child(pins.unwrap_or_else(el));
     // The divider hides under the pin zone while it shows (it would draw over it).
     let zone_up = s.drag.is_some() && sp.pinned.is_empty();
@@ -453,6 +471,82 @@ fn site_name(host: &str) -> String {
         1 => labels[0].to_string(),
         n => labels[n - 2].to_string(),
     }
+}
+
+/// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
+/// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
+fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, i: usize) -> El {
+    let group = row()
+        .key(format!("split-{}-{}", sp.a.0, sp.b.0))
+        .role("group")
+        .label("Split view")
+        .w_full()
+        .h(s.theme.layout.row_height)
+        .padding(2.0)
+        .gap(2.0)
+        .radius(s.theme.radius.control)
+        .fill(l.wash(0.05))
+        .edge(if active.is_some_and(|a| sp.has(a)) { (1.0, l.space.alpha(0.45)) } else { (1.0, l.line) });
+    let group = group.child(tab_half(s, l, sp.a, active == Some(sp.a))).child(el().w(1.0).h(18.0).fill(l.line)).child(tab_half(s, l, sp.b, active == Some(sp.b)));
+    // In a cell like a tab row's, a drop target for the list as they are.
+    let cell = el().key(format!("tab-cell-{}", sp.a.0)).w_full().pt(if i == 0 { 6.0 } else { 1.0 }).pb(1.0).child(group);
+    drag::target(s, cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
+}
+
+/// One tab's half of a split row.
+fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
+    let Some(t) = s.b.tab(id) else { return el() };
+    let hovered = s.hovered == Some(id) && s.dragging().is_none();
+    let mut r = row()
+        .key(format!("tab-{}", id.0))
+        .role("tab")
+        .label(t.label())
+        .w(0.0)
+        .grow(1.0)
+        .h_full()
+        .pl(8.0)
+        .pr(2.0)
+        .gap(8.0)
+        .center_y()
+        .radius((s.theme.radius.control - 2.0).max(2.0))
+        .cursor(hand(s, Cursor::Pointer))
+        .on_hover_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
+            if inside {
+                s.hovered = Some(id)
+            } else if s.hovered == Some(id) {
+                s.hovered = None
+            }
+        })
+        .on_press(move |s: &mut State| s.select(id));
+    r = if active {
+        r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shade(l.shadow_tab).edge(l.border_tab)
+    } else {
+        r.hover_fill(l.wash(0.06))
+    };
+    let failed = s.failed.contains(&id);
+    let mut fav = favicon(s, l, id, 16.0);
+    if t.loading || failed {
+        fav = fav.opacity(0.45);
+    }
+    // Both pages are on screen: both titles read in full ink, the one with the keys in bold.
+    r = r.child(fav).child(text(t.label()).font(if active { l.strong() } else { l.body() }).color(if failed { l.muted } else { l.ink.alpha(0.92) }).truncate().grow(1.0));
+    if hovered {
+        r = r.child(
+            row()
+                .size(20.0, 20.0)
+                .center()
+                .radius(5.0)
+                .role("button")
+                .label("Close tab")
+                .hover_fill(l.wash(0.10))
+                .on_press(move |s: &mut State| s.close(id))
+                .child(icon(&icons::CLOSE, 12.0).color(l.muted)),
+        );
+    }
+    if s.dragging() == Some(id) {
+        r = r.opacity(0.4);
+    }
+    drag::source(r, id)
 }
 
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
@@ -621,7 +715,17 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     // The grid, as wide as the sidebar's content plus the cells' own padding on both sides.
     let width = s.theme.layout.sidebar_width - 20.0 + 6.0;
     let per = drag::pins_per_row(width);
-    let mut cells: Vec<El> = sp.pinned.iter().map(|&id| pin_tile(s, l, id, active == Some(id))).collect();
+    // A pinned tab in a split holds its partner in its own cell; with both pinned, the first
+    // one's cell holds the pair and the second has none.
+    let mut cells: Vec<El> = sp
+        .pinned
+        .iter()
+        .filter_map(|&id| match sp.split_of(id) {
+            Some(x) if x.partner(id).is_some_and(|o| sp.pinned.iter().position(|p| *p == o) < sp.pinned.iter().position(|p| *p == id)) => None,
+            Some(x) => Some(pin_pair(s, l, *x, active)),
+            None => Some(pin_tile(s, l, id, active == Some(id), false)),
+        })
+        .collect();
     // Where the dragged tab would land, the tiles part for it: a slot shaped like the tile it
     // will become. When the rows are full a slot would start a new row and push the list down
     // under the pointer, so a bar marks the place instead.
@@ -657,20 +761,22 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     Some(drag::target(s, zone, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: true, gap: drag::pin_gap(n, per, width, 48.0, p.x + 3.0, p.y + 3.0) })))
 }
 
-fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
+/// A pinned tab's tile in its grid cell, or (`half`) its half of a split's tile.
+fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
     let mut tile = row()
         .key(format!("pin-{}", id.0))
         .role("tab")
         .label(label)
-        .h(42.0)
-        .w_full()
         .center()
-        .radius(s.theme.radius.control + 1.0)
-        .fill(l.wash(0.06))
         .cursor(hand(s, Cursor::Pointer))
         .on_press(move |s: &mut State| s.select(id))
         .child(favicon(s, l, id, 20.0));
+    tile = if half {
+        tile.w(0.0).grow(1.0).h_full().radius(s.theme.radius.control - 1.0)
+    } else {
+        tile.h(42.0).w_full().radius(s.theme.radius.control + 1.0).fill(l.wash(0.06))
+    };
     if active {
         tile = tile.fill(l.space.alpha(0.22)).border(1.5, l.space.alpha(0.7));
     } else {
@@ -682,6 +788,9 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
     // Rune fades new tiles in by default: the one a drop just pinned appears at full strength.
     let tile = if s.landed == Some(id) { tile.transition(Transition::none()) } else { tile };
     let tile = drag::source(tile, id);
+    if half {
+        return tile;
+    }
     let cell = el().key(format!("pin-cell-{}", id.0)).grow(1.0).min_w(drag::PIN_CELL).padding(3.0).child(tile);
     // The tile a drop just pinned takes the slot's place in the same frame the slot goes: the
     // snap of the moment. (An entry animation here started near invisible and read as a fade.)
@@ -767,6 +876,28 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
     let gy = if pinned == from_tile { d.grab[1].clamp(0.0, h) } else { h / 2.0 };
     let top = y - gy;
     Some(el.pin(Some(left), Some(top.max(0.0)), None, None))
+}
+
+/// A split with a pinned tab: one wide tile, its two tabs side by side as on screen.
+fn pin_pair(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>) -> El {
+    let on = active.is_some_and(|a| sp.has(a));
+    let pair = row()
+        .key(format!("split-{}-{}", sp.a.0, sp.b.0))
+        .role("group")
+        .label("Split view")
+        .h(42.0)
+        .w_full()
+        .padding(2.0)
+        .gap(2.0)
+        .center_y()
+        .radius(s.theme.radius.control + 1.0)
+        .fill(l.wash(0.06))
+        .edge(if on { (1.0, l.space.alpha(0.45)) } else { (1.0, l.line) })
+        .child(pin_tile(s, l, sp.a, active == Some(sp.a), true))
+        .child(el().w(1.0).h(20.0).fill(l.line))
+        .child(pin_tile(s, l, sp.b, active == Some(sp.b), true));
+    // One grid cell, as wide as a pinned tab's, so the pins' drop places stay where they are.
+    el().key(format!("pin-cell-{}", sp.a.0)).grow(1.0).min_w(drag::PIN_CELL).padding(3.0).child(pair)
 }
 
 fn spaces_bar(s: &State, l: &Look) -> El {

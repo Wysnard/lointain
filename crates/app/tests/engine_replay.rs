@@ -299,7 +299,7 @@ fn the_page_window_sits_on_the_card() {
     let steps = then_sent("open-page.jsonl", &[]);
     let (mut rt, replay) = app_with(steps, world, |_| {});
     open_from_bar(&mut rt, "www.gnu.org");
-    let shown = |r: &RefCell<Replay>| r.borrow().host.iter().rev().find_map(|h| if let Host::Show(t, rect) = h { Some((*t, *rect)) } else { None });
+    let shown = |r: &RefCell<Replay>| r.borrow().host.iter().rev().find_map(|h| if let Host::Show(t, rect, _) = h { Some((*t, *rect)) } else { None });
     let slot = rt.state.slot.expect("the view laid out a page card");
     let inset = |s: [f32; 4]| [s[0] + 1.0, s[1] + 1.0, s[2] - 2.0, s[3] - 2.0].map(|v| v as f64);
     assert_eq!(shown(&replay), Some((Some(TAB), inset(slot))), "the page is shown inside the card's 1 pt edge");
@@ -1767,6 +1767,313 @@ fn two_tabs_against_chromium() {
     assert_eq!(rt.state.b.current().active, Some(TabId(4)), "the second tab is in front");
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.title.as_str()), Some("Lointain test next"));
     played_to_the_end(&replay, "two-tabs");
+}
+
+// ---- split view ---------------------------------------------------------------------------
+
+fn chord(rt: &mut Runtime<State>, key: Key, mods: Mods) {
+    rt.key(KeyEvent { key, mods });
+    rt.frame(1.0 / 60.0);
+}
+
+/// The last page placement: (focused page, its rect, the split partner and its rect).
+fn last_show(r: &RefCell<Replay>) -> Option<(Option<u64>, [f64; 4], Option<(u64, [f64; 4])>)> {
+    r.borrow().host.iter().rev().find_map(|h| if let Host::Show(t, rect, p) = h { Some((*t, *rect, *p)) } else { None })
+}
+
+/// The rect of the element with this key, inside its 1 pt edge (where a page window sits).
+fn card_of(rt: &Runtime<State>, key: &str) -> [f64; 4] {
+    let e = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("no {key} on screen"));
+    let r = e.rect;
+    [r[0] + 1.0, r[1] + 1.0, r[2] - 2.0, r[3] - 2.0].map(|v| v as f64)
+}
+
+fn near(a: [f64; 4], b: [f64; 4]) -> bool {
+    a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.6)
+}
+
+/// ⌥⌘T opens a page beside the one on screen, both page windows sit on their cards, ⌥⌘\ stacks
+/// them, a click in the other page moves the keys there, and closing one leaves the other
+/// full size. Against Chromium's recorded answers (split.jsonl).
+#[test]
+fn a_split_from_the_keyboard() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(trace("split.jsonl"), world, |_| {});
+    open_from_bar(&mut rt, HOME);
+    let alt_cmd = Mods { cmd: true, alt: true, ..Default::default() };
+    chord(&mut rt, Key::Command('t'), alt_cmd);
+    assert!(rt.state.bar.open, "⌥⌘T opens the bar");
+    assert_eq!(rt.state.bar.mode, lointain::state::BarMode::NewSplit);
+    for c in NEXT.chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("the new tab opened in a split");
+    assert_eq!((sp.a, sp.b, sp.axis), (TabId(3), TabId(4), lointain_core::Axis::Row), "beside it, on the right");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "the new page has the keys");
+    let (main, rect, partner) = last_show(&replay).expect("pages placed");
+    assert_eq!(main, Some(4));
+    assert!(near(rect, card_of(&rt, lointain::split::PANE_B)), "the new page sits on the right card: {rect:?}");
+    let (p, prect) = partner.expect("both pages on screen");
+    assert_eq!(p, 3);
+    assert!(near(prect, card_of(&rt, lointain::split::PANE_A)), "the first page on the left card: {prect:?}");
+    assert!(prect[0] + prect[2] < rect[0], "side by side, not overlapping");
+    // Each tab shows which half it is in.
+    // The two tabs share one sidebar row.
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("split-3-4")), "one row for the pair");
+
+    // ⌥⌘\ stacks them: same pages, the new one below.
+    chord(&mut rt, Key::Command('\\'), alt_cmd);
+    assert_eq!(rt.state.b.active_split().map(|s| s.axis), Some(lointain_core::Axis::Column));
+    let (_, rect, partner) = last_show(&replay).unwrap();
+    let prect = partner.unwrap().1;
+    assert!(prect[1] + prect[3] < rect[1] && (prect[0] - rect[0]).abs() < 0.5, "stacked: {prect:?} above {rect:?}");
+
+    // Chromium focusing a page whose window does not have the keys (it does so for a page it
+    // has just made) moves nothing.
+    replay.borrow_mut().deliver(Event::PageFocused(3));
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "a page focused by Chromium alone keeps nothing");
+    // A click in the first page gives it the keys: its window is key, and Chromium says so.
+    replay.borrow_mut().world.key_page = Some(3);
+    replay.borrow_mut().deliver(Event::PageFocused(3));
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    assert_eq!(last_show(&replay).unwrap().0, Some(3), "the focused page is the one placed first (the popup's)");
+    assert!(last_show(&replay).unwrap().2.is_some(), "and the split stays");
+    replay.borrow_mut().world.key_page = Some(4);
+    replay.borrow_mut().deliver(Event::PageFocused(4));
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+
+    // ⌘W closes the focused page; the other one takes the whole card.
+    key(&mut rt, Key::Command('w'), true);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none());
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)), "its partner stays on screen");
+    let (main, rect, partner) = last_show(&replay).unwrap();
+    assert_eq!((main, partner), (Some(3), None));
+    assert!(near(rect, card_of(&rt, lointain::view::PAGE)), "full size again: {rect:?}");
+    played_to_the_end(&replay, "split");
+}
+
+/// Dragging a tab from the sidebar onto the page: the page moves aside while the tab is over
+/// the card's right half, and dropping it there makes the split.
+#[test]
+fn drag_a_tab_onto_the_page_to_split() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    // two-tabs.jsonl up to ⌘1 (the commands are the same), then the drop gives the second page
+    // the keys.
+    let mut steps: Vec<Step> = trace("two-tabs.jsonl").into_iter().take_while(|s| !matches!(s, Step::Sent(Command::Reload(_)))).collect();
+    steps.push(Step::Sent(Command::FocusPage(4)));
+    let (mut rt, replay) = app_with(steps, world, |_| {});
+    open_from_bar(&mut rt, HOME);
+    run_from_bar(&mut rt, NEXT);
+    // Back to the first page; the second is dragged in from the sidebar.
+    key(&mut rt, Key::Command('1'), true);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    let row = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("tab-4")).expect("the second tab's row").rect;
+    let card = rt.state.slot.unwrap();
+    let (x0, y0) = (row[0] + 40.0, row[1] + row[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    let (x1, y1) = (card[0] + card[2] - 40.0, card[1] + card[3] / 2.0);
+    let mut widths = vec![];
+    for i in 1..=12 {
+        let t = i as f32 / 12.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+        if rt.state.drop_preview.is_some() {
+            let (_, rect, _) = last_show(&replay).unwrap();
+            widths.push(rect[2]);
+            // Each frame of the move, the page window and its card agree.
+            assert!(near(rect, card_of(&rt, lointain::split::PANE_A)), "frame {i}: page {rect:?} vs card {:?}", card_of(&rt, lointain::split::PANE_A));
+        }
+    }
+    let between = widths.iter().filter(|w| **w < card[2] as f64 - 12.0 && **w > card[2] as f64 / 2.0 + 2.0).count();
+    assert!(between >= 2, "the page slides aside over several frames, not in one jump: {widths:?}");
+    assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)), "over the right edge");
+    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t == "Lointain test next"), "the empty half names the tab");
+    let (main, rect, partner) = last_show(&replay).unwrap();
+    assert_eq!((main, partner), (Some(3), None));
+    assert!(rect[2] < card[2] as f64 / 2.0 + 1.0, "the page moved into the left half: {rect:?}");
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    assert_eq!(rt.state.drop_preview, None);
+    let sp = rt.state.b.active_split().expect("dropped: a split");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(4)));
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "the dropped page has the keys");
+    let (_, _, partner) = last_show(&replay).unwrap();
+    assert_eq!(partner.map(|p| p.0), Some(3));
+
+    // The divider between them: dragged 200 pt left, the left page narrows and the right one
+    // takes the room; both page windows follow their cards.
+    let div = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(lointain::split::DIVIDER)).expect("a divider between the pages").rect;
+    let (dx0, dy0) = (div[0] + div[2] / 2.0, div[1] + div[3] / 2.0);
+    rt.pointer_move(dx0, dy0);
+    rt.pointer_down(dx0, dy0);
+    for i in 1..=10 {
+        rt.pointer_move(dx0 - 20.0 * i as f32, dy0);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(dx0 - 200.0, dy0);
+    // One frame: the cards land with the pages, no easing behind them.
+    rt.frame(1.0 / 60.0);
+    let sp = rt.state.b.active_split().unwrap();
+    let want = ((card[2] - 8.0) / 2.0 - 200.0) / (card[2] - 8.0) * 1000.0;
+    assert!((sp.share as f32 - want).abs() <= 1.5, "share {} for a 200 pt drag (want about {want})", sp.share);
+    let (_, rect, partner) = last_show(&replay).unwrap();
+    assert!(near(rect, card_of(&rt, lointain::split::PANE_B)), "the right page sits on its card the same frame: {rect:?} vs {:?}", card_of(&rt, lointain::split::PANE_B));
+    assert!(near(partner.unwrap().1, card_of(&rt, lointain::split::PANE_A)), "and the left one: {:?}", partner.unwrap().1);
+    assert!(partner.unwrap().1[2] + 380.0 < rect[2], "the left page is narrower now");
+    played_to_the_end(&replay, "drag-split");
+}
+
+/// A restored space with two tabs, the first on screen (made at Ready), the second not made yet.
+fn two_restored(s: &mut State) {
+    let sp = s.b.active_space;
+    for u in [HOME, NEXT] {
+        let id = s.b.new_tab(sp, &format!("http://{u}")).unwrap();
+        s.b.tab_mut(id).unwrap().loading = false;
+    }
+    let first = s.b.current().tabs[0];
+    s.b.select_tab(first).unwrap();
+}
+
+/// "Split with…" from the bar lists the space's other tab, picking it makes its page (it was
+/// never shown) and shows both; "Separate split tabs" ends it and gives the keys back.
+#[test]
+fn split_with_from_the_bar() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        // "Split with…": the bar opens, then the pick.
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusPage(3)),
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusPage(3)),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::FocusPage(4)),
+        // "Separate split tabs".
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusPage(4)),
+        Step::Sent(C::FocusPage(4)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, two_restored);
+    settle(&mut rt);
+    run_from_bar(&mut rt, "split with");
+    assert!(rt.state.bar.open, "the command opens the bar again, to pick the tab");
+    assert_eq!(rt.state.bar.mode, lointain::state::BarMode::SplitWith);
+    let rows = rt.state.results();
+    assert_eq!(rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), vec!["127.0.0.1"], "only the other tab of this space");
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("split");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(4)));
+    let (main, _, partner) = last_show(&replay).unwrap();
+    assert_eq!((main, partner.map(|p| p.0)), (Some(4), Some(3)));
+    run_from_bar(&mut rt, "separate split");
+    assert!(rt.state.b.active_split().is_none());
+    assert_eq!(last_show(&replay).unwrap().2, None, "one page again");
+    played_to_the_end(&replay, "split-with");
+}
+
+/// With one tab only there is nothing to pair: "Split with…" opens the new-tab-beside bar.
+#[test]
+fn split_with_a_single_tab_opens_a_new_one_beside() {
+    let (mut rt, _replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |s| {
+        let sp = s.b.active_space;
+        s.b.new_tab(sp, &format!("http://{HOME}")).unwrap();
+    });
+    settle(&mut rt);
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::SplitWith, tx));
+    assert_eq!(rt.state.bar.mode, lointain::state::BarMode::NewSplit);
+    // And a split with no page on screen just shows the tab.
+    let other = {
+        let sp = rt.state.b.active_space;
+        rt.state.b.new_tab(sp, &format!("http://{NEXT}")).unwrap()
+    };
+    let sp = rt.state.b.active_space;
+    rt.state.b.spaces.iter_mut().find(|s| s.id == sp).unwrap().active = None;
+    rt.update(move |s, _| s.split_with(other, lointain_core::Side::Right));
+    assert_eq!(rt.state.b.current().active, Some(other));
+}
+
+/// A split restored from the session: at start both pages are made and placed side by side,
+/// and Chromium focusing the second page as it makes it leaves the keys where they were.
+#[test]
+fn a_restored_split_makes_both_pages() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Got(Event::PageFocused(3)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        let (a, b) = (s.b.current().tabs[0], s.b.current().tabs[1]);
+        s.b.split(a, b, lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "the keys stay on the page that had them");
+    let (main, rect, partner) = last_show(&replay).unwrap();
+    assert_eq!((main, partner.map(|p| p.0)), (Some(4), Some(3)), "both pages on screen");
+    assert!(near(rect, card_of(&rt, lointain::split::PANE_B)));
+    played_to_the_end(&replay, "restored-split");
+}
+
+/// A third tab dragged onto a split: while it hovers the right page, the left page stays on
+/// screen in its place; dropped there, it takes the right page's place and the left one stays.
+#[test]
+fn a_tab_dropped_on_a_split_replaces_the_page_under_it() {
+    use Command as C;
+    const THIRD: &str = "127.0.0.1:47183/third.html";
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}") }),
+        Step::Sent(C::FocusPage(5)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        let sp = s.b.active_space;
+        let third = s.b.new_tab(sp, &format!("http://{THIRD}")).unwrap();
+        s.b.tab_mut(third).unwrap().loading = false;
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    let row = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("tab-5")).expect("the third tab's row").rect;
+    let card = rt.state.slot.unwrap();
+    let (x0, y0) = (row[0] + 40.0, row[1] + row[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    let (x1, y1) = (card[0] + card[2] * 0.8, card[1] + card[3] / 2.0);
+    for i in 1..=12 {
+        let t = i as f32 / 12.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.drop_preview.map(|p| p.1), Some(lointain_core::Side::Right));
+    let (main, rect, partner) = last_show(&replay).unwrap();
+    assert_eq!((main, partner), (Some(3), None), "the left page stays on screen while the right one's place is the zone");
+    assert!(rect[0] < card[0] as f64 + 5.0 && rect[2] < card[2] as f64 / 2.0, "in its own place: {rect:?}");
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("still a split");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(5)), "the third tab took the right page's place");
+    assert!(rt.state.b.current().split_of(TabId(4)).is_none());
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+    played_to_the_end(&replay, "replace-in-split");
 }
 
 // ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------

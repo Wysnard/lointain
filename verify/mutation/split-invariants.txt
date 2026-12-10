@@ -1,0 +1,25 @@
+$ cargo test -q -p lointain-core model::tests
+mutate split-invariants
+files crates/core/src/model.rs
+planted 10 edits from the list you wrote.
+killed    10. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     10 of 10 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/model.rs:343  edit: a tab can be in two splits. exit 101
+  killed    crates/core/src/model.rs:334  edit: a tab split with itself. exit 101
+  killed    crates/core/src/model.rs:337  edit: a split across two spaces. exit 101
+  killed    crates/core/src/model.rs:344  edit: left and top drops land on the right. exit 101
+  killed    crates/core/src/model.rs:346  edit: the dropped tab does not get the keys. exit 101
+  killed    crates/core/src/model.rs:356  edit: flip does nothing. exit 101
+  killed    crates/core/src/model.rs:377  edit: divider past the limits. exit 101
+  killed    crates/core/src/model.rs:255  edit: closing a tab leaves its split. exit 101
+  killed    crates/core/src/model.rs:261  edit: closing the focused page does not hand the keys to its partner. exit 101
+  killed    crates/core/src/model.rs:355  edit: flip on no split reports success. exit 101

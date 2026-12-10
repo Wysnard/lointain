@@ -1,0 +1,26 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --test engine_replay split
+# defect: crates/app/src/state.rs:890 edit: Chromium focusing a new page steals the keys
+# exit: 101
+# digest: e80953cbc85ed145
+FAIL  split-flows. a planted defect made the check fail at crates/app/src/state.rs:890: edit: Chromium focusing a new page steals the keys (exit 101)
+running 2 tests
+a_split_from_the_keyboard --- FAILED
+.
+failures:
+
+---- a_split_from_the_keyboard stdout ----
+
+thread 'a_split_from_the_keyboard' (5227343) panicked at crates/app/tests/engine_replay.rs:1836:5:
+assertion `left == right` failed: a page focused by Chromium alone keeps nothing
+  left: Some(TabId(3))
+ right: Some(TabId(4))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_split_from_the_keyboard
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 83 filtered out; finished in 0.20s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

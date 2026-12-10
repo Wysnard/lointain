@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --lib split::tests
+# defect: crates/app/src/split.rs:34 edit: the second page overlaps the gutter
+# exit: 101
+# digest: 591c9a07655ab6fa
+FAIL  split-layout. a planted defect made the check fail at crates/app/src/split.rs:34: edit: the second page overlaps the gutter (exit 101)
+running 3 tests
+.. 2/3
+split::tests::panes_split_the_card_with_the_gutter_between --- FAILED
+
+failures:
+
+---- split::tests::panes_split_the_card_with_the_gutter_between stdout ----
+
+thread 'split::tests::panes_split_the_card_with_the_gutter_between' (5126402) panicked at crates/app/src/split.rs:465:9:
+assertion `left == right` failed
+  left: [410.0, 20.0, 400.0, 600.0]
+ right: [420.0, 20.0, 400.0, 600.0]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    split::tests::panes_split_the_card_with_the_gutter_between
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain --lib`
