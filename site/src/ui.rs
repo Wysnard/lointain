@@ -1,35 +1,47 @@
-//! Small parts: buttons and links that are real `<a href>` in the mirror and the export.
+//! Small parts: pill buttons, links, tags and hairlines that export as semantic HTML.
 
-use rune::{El, row, text};
+use rune::{El, TextStyle, row, text};
 
 use crate::look::Look;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Button {
-    /// The theme's accent: the main action.
+    /// Near-black pill: the primary action.
     Primary,
-    /// A raised surface with a hairline.
+    /// Soft grey pill: the quiet secondary action.
     Quiet,
 }
 
-/// A pill button that is a link.
+/// A pill button that is a real `<a href>` link.
 pub fn button(key: &str, label: &str, href: &str, kind: Button, look: &Look) -> El {
-    let (fill, ink) = match kind {
-        Button::Primary => (look.accent, look.bg),
-        Button::Quiet => (look.surface, look.ink),
+    let (fill, hover, ink) = match kind {
+        Button::Primary => (look.ink, look.ink.alpha(0.84), look.surface),
+        Button::Quiet => (look.card, look.wash(0.08), look.ink),
     };
-    let b = row().key(key).href(href).h(42.0).px(18.0).center_y().radius(21.0).fill(fill)
-        .hover(fill.alpha(0.85)).press_scale(0.98);
-    let b = if kind == Button::Quiet { b.border(1.0, look.line) } else { b };
-    b.child(text(label.to_owned()).font(rune::TextStyle::new(14.0, 600.0)).color(ink))
+    row().key(key).href(href).h(40.0).px(18.0).center_y().radius(20.0).fill(fill)
+        .hover(hover).press_scale(0.98)
+        .child(text(label.to_owned()).font(TextStyle::new(13.5, 500.0)).color(ink))
 }
 
-/// A quiet text link.
+/// A compact pill button for the top navigation bar.
+pub fn button_sm(key: &str, label: &str, href: &str, look: &Look) -> El {
+    row().key(key).href(href).h(34.0).px(14.0).center_y().radius(17.0).fill(look.ink)
+        .hover(look.ink.alpha(0.84)).press_scale(0.98)
+        .child(text(label.to_owned()).font(TextStyle::new(13.0, 500.0)).color(look.surface))
+}
+
+/// A quiet text link with a comfortable hit target.
 pub fn link(key: &str, label: &str, href: &str, look: &Look) -> El {
-    row().key(key).href(href).hover_group()
-        .child(text(label.to_owned()).font(look.small()).color(look.muted).group_color(look.ink))
+    row().key(key).href(href).h(36.0).px(10.0).center_y().radius(8.0).hover(look.wash(0.045)).hover_group()
+        .child(text(label.to_owned()).font(look.small_medium()).color(look.muted).group_color(look.ink))
+}
+
+/// A soft grey pill tag for section eyebrows.
+pub fn tag(key: &str, label: &str, look: &Look) -> El {
+    row().key(key).h(26.0).px(10.0).center_y().radius(13.0).fill(look.card)
+        .child(text(label.to_owned()).font(look.label()).color(look.muted))
 }
 
 pub fn hairline(key: &str, look: &Look) -> El {
-    rune::el().key(key).w_full().h(1.0).fill(look.line).a11y_hidden()
+    rune::el().key(key).w_full().h(1.0).fill(look.wash(0.08)).a11y_hidden()
 }

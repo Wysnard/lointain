@@ -54,14 +54,14 @@ if $wasm; then
     rm -f "$out"/app.d.ts "$out"/app_bg.wasm.d.ts
 fi
 
-# The template's tokens. Colours from the Dusk theme file, as the app reads it.
-theme=defaults/themes/dusk.toml
+# The template's tokens. Colours from the Air theme file, as the app reads it.
+theme=defaults/themes/air.toml
 get() { sed -n "s/^$1 = \"\(#[0-9A-Fa-f]*\)\"/\1/p" "$theme" | head -1; }
 title=$(sed -n 's/^pub const TITLE: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 description=$(sed -n 's/^pub const DESCRIPTION: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 template=$(mktemp "${TMPDIR:-/tmp}/lointain-site.XXXXXX")
 trap 'rm -f "$template"' EXIT
-TITLE=$title DESCRIPTION=$description URL=$url BG=$(get frame) INK=$(get ink) ACCENT=$(get accent) python3 -c '
+TITLE=$title DESCRIPTION=$description URL=$url BG=$(get page) INK=$(get ink) ACCENT=$(get accent) python3 -c '
 import os, sys, html
 s = open(sys.argv[1]).read()
 for k in ["TITLE", "DESCRIPTION", "URL", "BG", "INK", "ACCENT"]:

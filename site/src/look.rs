@@ -1,29 +1,33 @@
-//! The page's tokens, all from Lointain's bundled default theme (Dusk) through
-//! `lointain_core::theme`: the site wears the browser's own colours, radii and motion. Nothing
-//! here names a colour of its own; `tests::no_colour_literals` keeps it that way.
+//! The page's tokens, all from Lointain's one bundled look (Air) through `lointain_core::theme`:
+//! the site wears the browser's own colours, radii and motion. Nothing here names a colour of its
+//! own; `tests::no_colour_literals` keeps it that way.
 
-use lointain_core::theme::{self, Theme};
+use lointain_core::theme::Theme;
 use rune::{Color, TextStyle};
 
-/// The theme as Rune colours. Built once per view (a parse of a small TOML string).
+/// Air's design tokens as Rune colours.
 #[derive(Clone)]
 pub struct Look {
     pub t: Theme,
-    /// The window frame, tinted by the first space's colour as the app tints it.
+    /// The demo window frame, tinted by the first space's colour as the app tints it.
     pub frame: Color,
-    /// The page's background: the theme's untinted frame.
+    /// The marketing page's background: pure white (`t.colors.page`).
     pub bg: Color,
+    /// Soft warm-grey card fill (`t.colors.frame`, `#F7F7F5`).
+    pub card: Color,
+    /// Elevated white surface (`t.colors.surface`, `#FFFFFF`).
     pub surface: Color,
     pub ink: Color,
     pub muted: Color,
     pub line: Color,
     pub accent: Color,
-    /// The page card's fill before a page paints.
+    /// The demo window's page card fill (`t.colors.page`).
     pub page: Color,
     pub scrim: Color,
     pub bar_edge: Color,
     pub bar_shadow: Color,
     pub page_shadow: Color,
+    pub tab_shadow: Color,
 }
 
 /// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` (as the theme checked it) to a Rune colour. Rune's
@@ -39,7 +43,7 @@ pub fn color(hex: &str) -> Color {
         _ => hex,
     };
     // A theme that failed its own check never gets here; the frame colour stands in.
-    rune::color::hex(hex).or_else(|| rune::color::hex(&Theme::default_dark().colors.frame)).unwrap_or_default()
+    rune::color::hex(hex).or_else(|| rune::color::hex(&Theme::default_theme().colors.frame)).unwrap_or_default()
 }
 
 /// Mixes in Oklab, as the app tints its frame.
@@ -49,61 +53,77 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
 }
 
 impl Look {
-    /// Dusk, Lointain's default.
-    pub fn dusk() -> Look {
-        Look::new(Theme::default_dark())
+    /// Air, Lointain's one bundled look.
+    pub fn air() -> Look {
+        Look::new(Theme::default_theme())
     }
 
     pub fn new(t: Theme) -> Look {
-        let bg = color(&t.colors.frame);
+        let card = color(&t.colors.frame);
+        let bg = color(&t.colors.page);
         let line = color(&t.colors.line);
         Look {
-            frame: mix(bg, color(t.space_color(0)), t.colors.tint),
+            frame: mix(card, color(t.space_color(0)), t.colors.tint),
             bg,
+            card,
             surface: color(&t.colors.surface),
             ink: color(&t.colors.ink),
             muted: color(&t.colors.muted),
             line,
             accent: color(&t.colors.accent),
-            page: color(&t.colors.page),
+            page: bg,
             scrim: color(&t.colors.scrim),
             bar_edge: if t.borders.bar.color.is_empty() { line } else { color(&t.borders.bar.color) },
             bar_shadow: color(&t.shadows.bar.color),
             page_shadow: color(&t.shadows.page.color),
+            tab_shadow: color(&t.shadows.active_tab.color),
             t,
         }
     }
 
+    /// The `i`th space palette colour.
     pub fn space(&self, i: usize) -> Color {
         color(self.t.space_color(i))
     }
 
-    /// The other bundled themes' accents and frames, for the themes feature.
-    pub fn bundled() -> Vec<(String, Look)> {
-        theme::BUNDLED
-            .iter()
-            .filter_map(|(_, src)| theme::parse(src).ok())
-            .map(|t| (t.name.clone(), Look::new(t)))
-            .collect()
+    /// Air's window frame tinted by space `i`'s pastel colour, as the app blends it.
+    pub fn frame_for(&self, i: usize) -> Color {
+        mix(self.card, self.space(i), self.t.colors.tint)
     }
 
-    /// The app's own text size (13 in Dusk) scaled up for a page meant to be read.
+    /// Soft ink wash for subtle interactive surfaces and borders.
+    pub fn wash(&self, alpha: f32) -> Color {
+        self.ink.alpha(alpha)
+    }
+
+    /// Large, quiet shadow colour for showcase cards and the floating demo window.
+    pub fn soft_shadow(&self, alpha: f32) -> Color {
+        self.ink.alpha(alpha)
+    }
+
+    /// Body copy: Inter 400, comfortable measure.
     pub fn body(&self) -> TextStyle {
-        TextStyle::new(16.0, 400.0).lh(26.0)
+        TextStyle::new(15.5, 400.0).lh(25.0)
     }
     pub fn small(&self) -> TextStyle {
         TextStyle::new(13.0, 400.0).lh(20.0)
     }
-    /// The app's UI text: its theme size.
+    pub fn small_medium(&self) -> TextStyle {
+        TextStyle::new(13.0, 500.0).lh(20.0)
+    }
+    /// The app's UI text: its theme size at weight 400.
     pub fn ui(&self) -> TextStyle {
-        TextStyle::new(self.t.font.size, 450.0)
+        TextStyle::new(self.t.font.size, 400.0)
+    }
+    pub fn ui_medium(&self) -> TextStyle {
+        TextStyle::new(self.t.font.size, 500.0)
     }
     pub fn ui_strong(&self) -> TextStyle {
         TextStyle::new(self.t.font.size, 600.0)
     }
+    /// Eyebrow and section tag text (weight 500, within Inter 400..=600).
     pub fn label(&self) -> TextStyle {
-        let s = self.t.font.size - 2.0;
-        TextStyle::new(s, 650.0).tracking(0.06 * s)
+        TextStyle::new(12.0, 500.0).tracking(0.3)
     }
 }
 
@@ -122,25 +142,38 @@ impl Bp {
     pub fn phone(self) -> bool {
         self.at < 760
     }
-    /// The hero's mock window goes under the text below this.
+    /// Feature text and cards stack below this width.
     pub fn stack(self) -> bool {
         self.at < 1040
     }
     pub fn gutter(self) -> f32 {
         if self.phone() { 16.0 } else { 32.0 }
     }
+    /// Modest editorial headline, Inter 500.
     pub fn h1(self) -> TextStyle {
-        if self.phone() { TextStyle::new(36.0, 600.0).lh(42.0).tracking(-0.9) } else { TextStyle::new(52.0, 600.0).lh(58.0).tracking(-1.6) }
+        if self.phone() {
+            TextStyle::new(30.0, 500.0).lh(36.0).tracking(-0.7)
+        } else {
+            TextStyle::new(40.0, 500.0).lh(46.0).tracking(-1.1)
+        }
     }
     pub fn h2(self) -> TextStyle {
-        if self.phone() { TextStyle::new(24.0, 600.0).lh(32.0).tracking(-0.4) } else { TextStyle::new(30.0, 600.0).lh(38.0).tracking(-0.6) }
+        if self.phone() {
+            TextStyle::new(22.0, 500.0).lh(29.0).tracking(-0.35)
+        } else {
+            TextStyle::new(26.0, 500.0).lh(33.0).tracking(-0.5)
+        }
     }
     pub fn lede(self) -> TextStyle {
-        if self.phone() { TextStyle::new(17.0, 400.0).lh(26.0) } else { TextStyle::new(19.0, 400.0).lh(30.0) }
+        if self.phone() {
+            TextStyle::new(15.5, 400.0).lh(24.0)
+        } else {
+            TextStyle::new(17.0, 400.0).lh(27.0)
+        }
     }
 }
 
 /// The content column's width, before gutters.
-pub const CONTENT: f32 = 1120.0;
+pub const CONTENT: f32 = 1080.0;
 /// Paragraphs stop here.
-pub const MEASURE: f32 = 560.0;
+pub const MEASURE: f32 = 540.0;

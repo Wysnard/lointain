@@ -2,7 +2,7 @@
 //! semantic mirror of it (headings, paragraphs, real links, landmarks), and the canvas draws the
 //! band in view. Run natively with `--html` it writes the same tree as static HTML, the page's
 //! first paint and what crawlers and readers without WebGPU get. Every colour comes from
-//! Lointain's bundled default theme (`lointain_core::theme`).
+//! Lointain's bundled look, Air (`lointain_core::theme::Theme::default_theme`).
 
 #![forbid(unsafe_code)]
 
@@ -26,6 +26,10 @@ pub struct State {
     pub look: Look,
     pub demo: hero::Demo,
     pub bar: hero::Bar,
+    /// Which space colour from Air's palette is previewed (0 = Blue / Personal).
+    pub space_idx: usize,
+    /// Which transparency level from `lointain_core::config::TRANSPARENCY` is previewed (2 = medium).
+    pub glass_idx: usize,
     /// Play the hero's script when it comes into view. On in the browser; off natively, so the
     /// static export takes the bar at rest. Tests turn it on.
     pub autoplay: bool,
@@ -33,7 +37,14 @@ pub struct State {
 
 impl State {
     pub fn new() -> State {
-        State { look: Look::dusk(), demo: hero::Demo::new(), bar: hero::Bar::default(), autoplay: cfg!(target_arch = "wasm32") }
+        State {
+            look: Look::air(),
+            demo: hero::Demo::new(),
+            bar: hero::Bar::default(),
+            space_idx: 0,
+            glass_idx: 2,
+            autoplay: cfg!(target_arch = "wasm32"),
+        }
     }
 }
 
@@ -57,10 +68,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let gutter = bp.gutter();
     let framed = |e: El| e.w_full().max_w(CONTENT + 2.0 * gutter).px(gutter);
     col().key("page").w_full().fill(look.bg).items_center()
-        .child(framed(sections::topbar(look)))
+        .child(framed(sections::topbar(look, bp)))
         .child(framed(col().key("main").role("main").w_full()
             .child(hero::hero(s, cx, look, bp))
-            .child(sections::features(look, bp))))
+            .child(sections::features(s, look, bp))))
         .child(framed(sections::footer(look, bp)))
 }
 

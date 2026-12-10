@@ -1,22 +1,23 @@
-//! The hero: the claim and a mock Lointain window whose command bar opens, types and picks a
-//! result on rune-motion springs. The results come from the browser's own ranker
-//! (`lointain_core::commands::rank`) over a demo session, so the bar shows what the app would.
-//! Under reduced motion, and in the static export, it rests open on its first query.
+//! The hero: the claim and a wide Air-styled mock Lointain window whose command bar opens, types
+//! and picks a result on rune-motion springs. The results come from the browser's own ranker
+//! (`lointain_core::commands::rank`) over a demo session with spaces, Arc-style pinned tiles and
+//! regular tabs, so the bar shows what the app would. Under reduced motion, and in the static
+//! export, it rests open on its first query.
 
 use lointain_core::Browser;
 use lointain_core::commands::{HistoryEntry, Item, Kind, Sources, rank};
-use rune::{Cx, El, Span, Tx, col, el, rich, row, text};
+use rune::{Cursor, Cx, El, Span, TextStyle, Tx, col, el, rich, row, spacer, text};
 use rune_motion::{Animated, Spring};
 
 use crate::State;
 use crate::look::{Bp, Look, MEASURE};
 use crate::script::{self, Beat};
-use crate::ui::{Button, button};
+use crate::ui::{Button, button, tag};
 
 /// Result rows the bar shows.
 const ROWS: usize = 5;
 
-/// A demo session: Lointain's first run with a few tabs and some history.
+/// A demo session: Lointain's first run with spaces, pinned tiles, open tabs and history.
 pub struct Demo {
     pub browser: Browser,
     pub history: Vec<HistoryEntry>,
@@ -26,14 +27,29 @@ impl Demo {
     pub fn new() -> Demo {
         let mut browser = Browser::first_run(&["Personal".into(), "Work".into()]);
         let space = browser.current().id;
-        for url in ["https://www.gnu.org/", "https://github.com/anomalyco/rune", "https://news.ycombinator.com/"] {
-            let _ = browser.new_tab(space, url);
+        let pinned = [
+            ("https://github.com/anomalyco/rune", "anomalyco/rune"),
+            ("https://news.ycombinator.com/", "Hacker News"),
+            ("https://docs.rs/", "Docs.rs"),
+        ];
+        for (url, title) in pinned {
+            if let Ok(id) = browser.new_tab(space, url) {
+                if let Some(tab) = browser.tab_mut(id) {
+                    tab.title = title.into();
+                }
+                let _ = browser.pin(id);
+            }
         }
-        let titles = ["GNU Operating System", "anomalyco/rune: a Rust UI framework", "Hacker News"];
-        let ids: Vec<_> = browser.current().ordered().collect();
-        for (id, title) in ids.into_iter().zip(titles) {
-            if let Some(tab) = browser.tab_mut(id) {
-                tab.title = title.into();
+        let regular = [
+            ("https://www.gnu.org/", "GNU Operating System"),
+            ("https://www.rust-lang.org/", "Rust Programming Language"),
+            ("https://lointain.app/", "Lointain"),
+        ];
+        for (url, title) in regular {
+            if let Ok(id) = browser.new_tab(space, url) {
+                if let Some(tab) = browser.tab_mut(id) {
+                    tab.title = title.into();
+                }
             }
         }
         let history = vec![
@@ -74,7 +90,15 @@ pub struct Bar {
 
 impl Default for Bar {
     fn default() -> Bar {
-        Bar { beat: Beat::rest(), open: Animated::new(1.0), sel: Animated::new(0.0), start: None, playing: false, page: "New tab".into(), now: 0.0 }
+        Bar {
+            beat: Beat::rest(),
+            open: Animated::new(1.0),
+            sel: Animated::new(0.0),
+            start: None,
+            playing: false,
+            page: "GNU Operating System".into(),
+            now: 0.0,
+        }
     }
 }
 
@@ -156,42 +180,44 @@ fn hit_text(item: &Item, look: &Look) -> El {
         }
     }
     let spans = runs.into_iter().map(|(a, b)| Span::new(a, b).color(look.ink)).collect();
-    rich(item.title.clone(), spans).font(look.ui()).color(look.muted).grow(1.0).min_w(0.0)
+    rich(item.title.clone(), spans).font(look.ui_medium()).color(look.muted).grow(1.0).min_w(0.0)
 }
 
 fn kind_mark(item: &Item, look: &Look, i: usize) -> El {
-    let (glyph, tint) = match item.kind {
-        Kind::Tab => ("◐", look.space(0)),
-        Kind::Open => ("↗", look.space(4)),
-        Kind::Search => ("↗", look.space(4)),
-        Kind::History => ("↺", look.space(2)),
-        Kind::Command => ("⌘", look.accent),
-        Kind::Space => ("●", look.space(1)),
+    let glyph = match item.kind {
+        Kind::Tab => "◐",
+        Kind::Open | Kind::Search => "↗",
+        Kind::History => "↺",
+        Kind::Command => "⌘",
+        Kind::Space => "●",
     };
-    el().key(format!("mark-{i}")).size(20.0, 20.0).radius(6.0).fill(tint.alpha(0.16)).center()
-        .child(text(glyph).font(look.small()).color(tint))
+    el().key(format!("mark-{i}")).size(22.0, 22.0).radius(6.0).fill(look.wash(0.05)).center()
+        .child(text(glyph).font(TextStyle::new(11.5, 500.0)).color(look.ink.alpha(0.75)))
 }
 
-/// The command bar over the window: input, then ranked rows with a springing highlight.
+/// The Air command bar floating over the page: white surface, hairline edge, deep soft shadow.
 fn bar(s: &State, look: &Look, width: f32) -> El {
     let b = &s.bar;
     let query = b.beat.text();
     let items = s.demo.rank(&query);
     let row_h = look.t.layout.row_height;
     let open = b.open_now();
-    let input = row().key("bar-input").w_full().h(48.0).px(16.0).gap(10.0).center_y()
-        .child(text("›").font(look.ui_strong()).color(look.accent))
+    let input = row().key("bar-input").w_full().h(46.0).px(14.0).gap(10.0).center_y()
+        .child(text("›").font(TextStyle::new(16.0, 500.0)).color(look.ink))
         .child(if query.is_empty() {
-            text("Search, open a tab or run a command").key("bar-text").font(look.ui()).color(look.muted)
+            text("Search, open a tab or run a command").key("bar-text").font(look.ui()).color(look.muted).grow(1.0).min_w(0.0)
         } else {
-            text(query.clone()).key("bar-text").font(look.ui_strong()).color(look.ink)
+            text(query.clone()).key("bar-text").font(look.ui_medium()).color(look.ink)
         })
-        .child(el().key("caret").size(1.5, 18.0).fill(look.accent).ml(-8.0));
+        .child(el().key("caret").size(1.5, 17.0).fill(look.accent).ml(-8.0))
+        .child(spacer())
+        .child(row().key("bar-hint").h(20.0).px(6.0).center_y().radius(5.0).border(1.0, look.line)
+            .child(text("⌘T").font(TextStyle::new(11.0, 500.0)).color(look.muted)));
     let mut rows = col().key("bar-rows").w_full().py(6.0);
     let sel_y = 6.0 + b.sel_now() * row_h;
     rows = rows.child(
-        el().key("bar-sel").w(width - 12.0).h(row_h).radius(look.t.radius.control)
-            .fill(if b.beat.chosen { look.accent.alpha(0.28) } else { look.ink.alpha(0.07) })
+        el().key("bar-sel").w((width - 12.0).max(0.0)).h(row_h).radius(look.t.radius.control)
+            .fill(if b.beat.chosen { look.wash(0.11) } else { look.wash(0.055) })
             .absolute(6.0, sel_y)
             .opacity(if items.is_empty() { 0.0 } else { 1.0 }),
     );
@@ -201,96 +227,195 @@ fn bar(s: &State, look: &Look, width: f32) -> El {
             Some(item) => r
                 .child(kind_mark(item, look, i))
                 .child(hit_text(item, look))
-                .child(text(item.subtitle.clone()).font(look.small()).color(look.muted.alpha(0.8))),
+                .child(text(item.subtitle.clone()).font(TextStyle::new(11.5, 400.0)).color(look.muted)),
             None => r,
         });
     }
+    let foot = row().key("bar-foot").w_full().h(28.0).px(14.0).gap(14.0).center_y().fill(look.wash(0.025))
+        .child(text("↑↓ move").font(TextStyle::new(11.0, 400.0)).color(look.muted))
+        .child(text("↵ open").font(TextStyle::new(11.0, 400.0)).color(look.muted))
+        .child(text("esc close").font(TextStyle::new(11.0, 400.0)).color(look.muted));
     col().key("bar").w(width).fill(look.surface).radius(look.t.radius.bar).clip_rounded(look.t.radius.bar)
         .border(look.t.borders.bar.width, look.bar_edge)
         .shadow(look.t.shadows.bar.y * open.min(1.0), look.t.shadows.bar.blur, look.bar_shadow)
         .opacity(open.min(1.0))
-        .scale(0.96 + 0.04 * open)
-        .offset(0.0, -12.0 * (1.0 - open))
+        .scale(0.97 + 0.03 * open)
+        .offset(0.0, -10.0 * (1.0 - open))
         .instant_changes()
         .child(input)
         .child(el().key("bar-line").w_full().h(1.0).fill(look.line))
         .child(rows)
+        .child(foot)
 }
 
-/// A sidebar row: a tab, the active one raised.
-fn tab_row(key: String, title: &str, active: bool, dot: rune::Color, look: &Look) -> El {
-    let r = row().key(key).w_full().h(look.t.layout.row_height - 4.0).px(10.0).gap(8.0).center_y().radius(look.t.radius.control)
-        .child(el().size(12.0, 12.0).radius(3.0).fill(dot.alpha(0.7)))
-        .child(text(title.to_owned()).font(look.ui()).color(if active { look.ink } else { look.muted }).grow(1.0).min_w(0.0));
-    if active { r.fill(look.ink.alpha(0.08)) } else { r }
+/// A small monogram favicon badge, matching Air's fallback icons.
+fn monogram(letter: &str, tint: rune::Color, look: &Look, size: f32) -> El {
+    row().size(size, size).radius((size * 0.3).round()).fill(tint.alpha(0.24)).center()
+        .child(text(letter.to_owned()).font(TextStyle::new(size * 0.58, 600.0)).color(look.ink.alpha(0.78)))
 }
 
-/// The mock window: frame, sidebar with spaces and tabs, the page card and the bar over it.
+/// An Arc-style pinned tile in the sidebar grid.
+fn pin_tile(key: String, letter: &str, tint: rune::Color, look: &Look) -> El {
+    row().key(key).w(0.0).grow(1.0).h(38.0).radius(look.t.radius.control + 1.0)
+        .fill(look.wash(0.06)).center()
+        .child(monogram(letter, tint, look, 20.0))
+}
+
+/// A sidebar tab row: the selected tab is a crisp white pill with a soft shadow.
+fn tab_row(key: String, title: &str, letter: &str, active: bool, tint: rune::Color, look: &Look) -> El {
+    let r = row().key(key).w_full().h(look.t.layout.row_height - 2.0).px(9.0).gap(8.0).center_y()
+        .radius(look.t.radius.control)
+        .child(monogram(letter, tint, look, 16.0))
+        .child(text(title.to_owned())
+            .font(if active { look.ui_medium() } else { look.ui() })
+            .color(if active { look.ink } else { look.ink.alpha(0.68) })
+            .truncate().grow(1.0).min_w(0.0));
+    if active {
+        r.fill(look.surface).shadow(look.t.shadows.active_tab.y, look.t.shadows.active_tab.blur, look.tab_shadow)
+    } else {
+        r
+    }
+}
+
+/// The mock Lointain window in Air: pastel space frame, Arc-style pinned tiles, white-pill active
+/// tab, spaces bar at the bottom, pure white page card and the floating command bar over it.
 fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
-    let w = cx.layout_size("window").map_or(640.0, |[w, _]| w);
-    let h = if bp.phone() { 340.0 } else { 420.0 };
-    let side_w = if bp.phone() { 116.0 } else { 196.0 };
+    let w = cx.layout_size("window").map_or(920.0, |[w, _]| w);
+    let h = if bp.phone() { 380.0 } else { 490.0 };
+    let side_w = if bp.phone() { 112.0 } else { 220.0 };
     let gutter = look.t.layout.gutter;
     let b = &s.demo.browser;
     let space = b.current();
-    let mut sidebar = col().key("side").w(side_w).min_w(side_w).clip_soft(0.0).h_full().pt(14.0).px(6.0).gap(2.0)
-        .child(row().key("lights").gap(6.0).px(8.0).pb(14.0)
-            .child(el().size(10.0, 10.0).radius(5.0).fill(look.muted.alpha(0.35)))
-            .child(el().size(10.0, 10.0).radius(5.0).fill(look.muted.alpha(0.35)))
-            .child(el().size(10.0, 10.0).radius(5.0).fill(look.muted.alpha(0.35))))
-        .child(text(space.name.to_uppercase()).key("space-name").font(look.label()).color(look.muted).px(10.0).pb(6.0));
+    let space_tint = look.space(s.space_idx);
+    let frame_bg = look.frame_for(s.space_idx);
+    let space_names = ["Personal", "Work", "Research", "Reading", "Notes", "Archive"];
+    let space_label = space_names.get(s.space_idx).copied().unwrap_or(space.name.as_str());
+
+    // Top window chrome inside sidebar: traffic lights + subtle nav glyphs.
+    let lights = row().key("lights").w_full().h(26.0).px(6.0).center_y().gap(6.0)
+        .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
+        .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
+        .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
+        .child(spacer())
+        .child(text("‹").font(TextStyle::new(14.0, 400.0)).color(look.ink.alpha(0.45)))
+        .child(text("›").font(TextStyle::new(14.0, 400.0)).color(look.ink.alpha(0.25)));
+
+    // Address pill.
+    let addr = row().key("address").w_full().h(30.0).px(10.0).gap(6.0).center_y()
+        .radius(look.t.radius.control).fill(look.wash(0.055))
+        .child(text("gnu.org").font(TextStyle::new(12.0, 400.0)).color(look.ink.alpha(0.75)).truncate().grow(1.0).min_w(0.0));
+
+    // Space title row.
+    let space_head = row().key("space-name").w_full().h(22.0).px(6.0).gap(6.0).center_y()
+        .child(el().size(7.0, 7.0).radius(3.5).fill(space_tint))
+        .child(text(space_label.to_uppercase()).font(TextStyle::new(11.0, 500.0).tracking(0.5)).color(look.ink.alpha(0.68)).truncate().grow(1.0).min_w(0.0));
+
+    // Arc-style pinned tiles (backed by the Demo browser's pinned tabs).
+    let pin_letters = ["R", "Y", "D"];
+    let mut pins = row().key("pins").w_full().gap(6.0);
+    for (i, &id) in space.pinned.iter().take(3).enumerate() {
+        let letter = b.tab(id)
+            .and_then(|t| t.title.chars().next())
+            .map(|c| c.to_ascii_uppercase().to_string())
+            .unwrap_or_else(|| pin_letters.get(i).copied().unwrap_or("·").into());
+        pins = pins.child(pin_tile(format!("pin-{i}"), &letter, look.space(i), look));
+    }
+
+    // Active tab as a crisp white pill, followed by the remaining tabs.
     let chosen = s.bar.page.clone();
-    sidebar = sidebar.child(tab_row("tab-page".into(), &chosen, true, look.accent, look));
-    for (i, id) in space.ordered().enumerate() {
+    let chosen_letter = chosen.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_else(|| "G".into());
+    let mut tabs = col().key("tabs").w_full().gap(2.0)
+        .child(tab_row("tab-page".into(), &chosen, &chosen_letter, true, space_tint, look));
+    for (i, &id) in space.tabs.iter().skip(1).enumerate() {
         if let Some(tab) = b.tab(id) {
-            sidebar = sidebar.child(tab_row(format!("tab-{i}"), &tab.title, false, look.space(i + 1), look));
+            let letter = tab.title.chars().next().map(|c| c.to_ascii_uppercase().to_string()).unwrap_or_else(|| "·".into());
+            tabs = tabs.child(tab_row(format!("tab-{i}"), &tab.title, &letter, false, look.space(i + 2), look));
         }
     }
-    let mut spaces = row().key("spaces").gap(8.0).px(10.0).mt(12.0);
-    for i in 0..look.t.spaces.len().min(5) {
-        spaces = spaces.child(el().size(8.0, 8.0).radius(4.0).fill(if i == 0 { look.space(i) } else { look.space(i).alpha(0.35) }));
+
+    // Bottom spaces strip (spaces, not groups: interactive dots switch the demo's space tint).
+    let mut spaces = row().key("spaces").w_full().h(26.0).px(4.0).gap(6.0).center_y();
+    for i in 0..look.t.spaces.len().min(6) {
+        let active = i == s.space_idx;
+        let c = look.space(i);
+        let dot = if active {
+            el().size(10.0, 10.0).radius(5.0).fill(c).border(1.0, look.ink.alpha(0.28))
+        } else {
+            el().size(8.5, 8.5).radius(4.25).fill(c.alpha(0.55))
+        };
+        spaces = spaces.child(
+            row().key(format!("space-dot-{i}")).size(18.0, 18.0).radius(9.0).center()
+                .cursor(Cursor::Pointer).hover(look.wash(0.06))
+                .on_press(move |s: &mut State| s.space_idx = i)
+                .child(dot),
+        );
     }
-    sidebar = sidebar.child(el().grow(1.0)).child(spaces.pb(14.0));
-    let card = col().key("card").grow(1.0).min_w(0.0).h_full().fill(look.page).radius(look.t.radius.page)
-        .border(look.t.borders.page.width, look.line)
+
+    let sidebar = col().key("side").w(side_w).min_w(side_w).clip_soft(0.0).h_full()
+        .pt(6.0).pb(4.0).px(6.0).gap(8.0)
+        .child(lights)
+        .child(addr)
+        .child(space_head)
+        .child(pins)
+        .child(el().key("side-line").w_full().h(1.0).fill(look.wash(0.08)))
+        .child(tabs)
+        .child(spacer())
+        .child(spaces);
+
+    // Pure white page card inside the pastel Air frame.
+    let card = col().key("card").grow(1.0).min_w(0.0).h_full()
+        .fill(look.page).radius(look.t.radius.page)
         .shadow(look.t.shadows.page.y, look.t.shadows.page.blur, look.page_shadow)
-        .padding(if bp.phone() { 18.0 } else { 28.0 }).gap(12.0)
+        .padding(if bp.phone() { 18.0 } else { 32.0 }).gap(14.0)
         .child(text(chosen).key("card-title").font(bp.h2()).color(look.ink).wrap())
-        .child(el().w_full().max_w(360.0).h(10.0).radius(5.0).fill(look.line))
-        .child(el().w_full().max_w(300.0).h(10.0).radius(5.0).fill(look.line))
-        .child(el().w_full().max_w(330.0).h(10.0).radius(5.0).fill(look.line))
-        .child(el().key("card-media").w_full().grow(1.0).mt(8.0).radius(look.t.radius.control).fill(look.ink.alpha(0.04)));
-    let bar_w = (w - 2.0 * gutter - 24.0).min(look.t.layout.bar_width * 0.7);
+        .child(el().w_full().max_w(420.0).h(9.0).radius(4.5).fill(look.wash(0.07)))
+        .child(el().w_full().max_w(340.0).h(9.0).radius(4.5).fill(look.wash(0.07)))
+        .child(el().w_full().max_w(380.0).h(9.0).radius(4.5).fill(look.wash(0.055)))
+        .child(el().key("card-media").w_full().grow(1.0).mt(8.0).radius(look.t.radius.control + 2.0).fill(look.card));
+
+    let bar_w = (w - 2.0 * gutter - 24.0).min(if bp.phone() { 260.0 } else { 460.0 }).max(180.0);
     let bar_x = ((w - bar_w) / 2.0).max(0.0);
-    row().key("window").w_full().h(h).padding(gutter).fill(look.frame).radius(look.t.radius.page + gutter)
+
+    row().key("window").w_full().h(h).padding(gutter).gap(gutter)
+        .fill(frame_bg).radius(look.t.radius.page + gutter)
         .clip_rounded(look.t.radius.page + gutter)
-        .border(1.0, look.line).shadow(30.0, 80.0, look.scrim)
+        .border(1.0, look.wash(0.08))
+        .shadow(22.0, 60.0, look.soft_shadow(0.14))
         .role("image")
-        .label("A Lointain window: a sidebar of tabs in the Personal space, a page, and the command bar ranking what is typed.")
+        .label("A Lointain window in Air: a pastel space-tinted frame, Arc-style pinned tiles, a white-pill active tab, spaces at the bottom, a white page, and the command bar ranking what is typed.")
         // The picture's words are the label; what it draws is not page text.
         .child(sidebar.a11y_hidden())
         .child(card.a11y_hidden())
-        .child(bar(s, look, bar_w).absolute(bar_x, if bp.phone() { 40.0 } else { 56.0 }).a11y_hidden())
+        .child(bar(s, look, bar_w).absolute(bar_x, if bp.phone() { 42.0 } else { 64.0 }).a11y_hidden())
 }
 
 pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let reduced = cx.is_reduced_motion();
     let autoplay = s.autoplay;
-    let words = col().key("hero-text").min_w(0.0)
-        .child(text("PREVIEW · MACOS").key("eyebrow").font(look.label()).color(look.accent))
+    let words = col().key("hero-text").w_full().max_w(620.0).min_w(0.0)
+        .child(tag("eyebrow", "Preview · macOS", look))
         .child(text("Type where you want to go.").key("hero-h").role("heading").level(1)
             .font(bp.h1()).color(look.ink).wrap().selectable(true).mt(16.0))
         .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page, so sites and extensions work as they do anywhere. Next: an AI agent, a ⌘T away in the same bar.")
-            .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(20.0))
-        .child(row().key("actions").flex_wrap().gap(12.0).mt(32.0)
+            .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(16.0))
+        .child(row().key("actions").flex_wrap().gap(10.0).mt(26.0)
             .child(button("get", "Get the preview", "#download", Button::Primary, look))
             .child(button("tour", "See how it works", "#features", Button::Quiet, look)));
-    let words = if bp.stack() { words.w_full() } else { words.w(440.0) };
-    let shown = col().key("shown").grow(1.0).min_w(0.0).w_full()
+
+    // Soft grey showcase stage card with a large soft shadow, framing the floating Air window.
+    let stage = col().key("shown").w_full().min_w(0.0)
+        .padding(if bp.phone() { 12.0 } else { 32.0 })
+        .radius(if bp.phone() { 18.0 } else { 26.0 })
+        .fill(look.card)
+        .border(1.0, look.wash(0.05))
+        .shadow(24.0, 72.0, look.soft_shadow(0.08))
         .on_visible(move |s: &mut State, on: bool, _tx: &mut Tx| s.bar.visible(on && autoplay, reduced))
         .child(window(s, cx, look, bp));
-    let body = if bp.stack() { col().gap(48.0) } else { row().gap(56.0).center_y() };
-    body.key("hero").w_full().pt(if bp.phone() { 32.0 } else { 72.0 }).pb(if bp.phone() { 72.0 } else { 120.0 })
+
+    col().key("hero").w_full()
+        .pt(if bp.phone() { 28.0 } else { 56.0 })
+        .pb(if bp.phone() { 56.0 } else { 96.0 })
+        .gap(if bp.phone() { 32.0 } else { 44.0 })
         .child(words)
-        .child(shown)
+        .child(stage)
 }

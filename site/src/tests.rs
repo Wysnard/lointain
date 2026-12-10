@@ -34,12 +34,12 @@ fn every_breakpoint_builds_the_same_tree() {
 #[test]
 fn the_page_has_a_hero_three_features_and_a_footer() {
     let rt = page(1200.0);
-    for key in ["hero", "hero-h", "bar", "fast", "files", "download", "window", "bar-rows"] {
+    for key in ["hero", "hero-h", "bar", "fast", "appearance", "download", "window", "pins", "bar-rows"] {
         assert!(rt.presented(key).is_some(), "{key} is on the page");
     }
 }
 
-/// Every colour on the page is the theme's: the site's sources name no colour of their own.
+/// Every colour on the page is Air's: the site's sources name no colour of their own.
 #[test]
 fn no_colour_literals() {
     for (name, src) in [
@@ -62,10 +62,15 @@ fn no_colour_literals() {
 }
 
 #[test]
-fn the_look_is_dusk() {
-    let look = Look::dusk();
-    assert_eq!(look.t.name, "Dusk");
-    assert_eq!(look.accent, look::color(&lointain_core::theme::Theme::default_dark().colors.accent));
+fn the_look_is_air() {
+    let look = Look::air();
+    let air = lointain_core::theme::Theme::default_theme();
+    assert_eq!(look.t.name, "Air");
+    assert!(!look.t.dark());
+    assert_eq!(look.bg, look::color(&air.colors.page));
+    assert_eq!(look.card, look::color(&air.colors.frame));
+    assert_eq!(look.ink, look::color(&air.colors.ink));
+    assert_eq!(look.accent, look::color(&air.colors.accent));
 }
 
 /// The bar's results are the browser's own ranking.
@@ -108,7 +113,7 @@ fn the_script_plays_and_the_page_card_follows() {
     for q in script::QUERIES {
         assert!(texts.iter().any(|x| x == q), "{q} was typed: {:?}", texts.last());
     }
-    assert_ne!(rt.state.bar.page, "New tab", "a result was opened");
+    assert_ne!(rt.state.bar.page, "GNU Operating System", "a result was opened");
 }
 
 /// Between beats, with the springs at rest, a tick changes nothing and asks for no frame
