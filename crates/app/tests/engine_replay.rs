@@ -2548,6 +2548,13 @@ fn the_bar_around_private_browsing() {
     let back = outside.iter().find(|(_, t)| *t == Target::Action(Action::NewPrivate)).expect("the command is there");
     assert_eq!(back.0, "Back to private browsing", "outside, it says it goes back to the open session");
     assert!(outside.iter().all(|(_, t)| *t != Target::Space(p)));
+    // No tab moves across the private line, so the bar offers no such move, either way.
+    rt.state.b.new_tab(personal, "https://n.example/").unwrap();
+    let moves = titles(&mut rt, "move tab");
+    assert!(moves.iter().all(|(t, _)| t != "Move tab to Private"), "{moves:?}");
+    rt.state.b.switch_space(p).unwrap();
+    let moves = titles(&mut rt, "move tab");
+    assert!(moves.iter().all(|(t, _)| !t.starts_with("Move tab to")), "inside, no move out: {moves:?}");
 }
 
 /// Every way in and out of private browsing, and where the keys go each time: ⇧⌘N in (no page:
@@ -2666,6 +2673,6 @@ fn end_asks_with_several_tabs_and_an_empty_session_does_not_linger() {
     click_key(&mut rt, "private-end");
     settle(&mut rt);
     assert!(rt.state.b.private_space().is_none(), "the second click ends it");
-    assert!(texts(&rt).iter().any(|t| t.contains("2 pages forgotten")), "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| t.contains("2 pages closed")), "{:?}", texts(&rt));
     played_to_the_end(&replay, "end-asks");
 }

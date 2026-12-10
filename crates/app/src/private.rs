@@ -128,7 +128,8 @@ fn end_button(s: &State, l: &Look) -> El {
     let sp = s.b.current();
     let n = sp.pinned.len() + sp.tabs.len();
     let armed = s.end_armed.is_some_and(|t| t.elapsed() < ARMED);
-    let label = if armed { format!("Close {n}?") } else { "End".to_string() };
+    // Short either way, so it fits the PRIVATE pill at any tab count.
+    let label = if armed { format!("Close {}?", if n > 9 { "all".to_string() } else { n.to_string() }) } else { "End".to_string() };
     let ink = mark_ink(l);
     row()
         .key("private-end")
@@ -163,7 +164,7 @@ pub fn dot(l: &Look, current: bool) -> El {
     let m = mark(l);
     let r = row().size(18.0, 18.0).center().radius(9.0);
     // Away from it, the session is still open: a filled disc and a ring say so.
-    if current { r.fill(m.alpha(0.22)).child(icon(&icons::MASK, 13.0).color(m)) } else { r.fill(m.alpha(0.16)).border(1.2, m.alpha(0.7)).child(icon(&icons::MASK, 12.0).color(m)) }
+    if current { r.fill(m.alpha(0.22)).child(icon(&icons::MASK, 13.0).color(m)) } else { r.fill(m.alpha(if l.dark { 0.16 } else { 0.30 })).border(1.4, mark_ink(l).alpha(0.8)).child(icon(&icons::MASK, 12.0).color(mark_ink(l))) }
 }
 
 /// The private space with no page: what it is, what it keeps (nothing), where to go.
@@ -207,7 +208,7 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
             .child(text(label).font(l.small()).color(l.ink.alpha(0.82)))
     };
     // Wraps to two rows in a small window rather than running off the card.
-    let facts = row().gap(8.0).flex_wrap().justify_center().max_w(400.0).child(fact("No history")).child(fact("No saved tabs")).child(fact("Separate sign-ins")).child(fact("Gone when you end it"));
+    let facts = row().gap(8.0).flex_wrap().justify_center().max_w(330.0).child(fact("No history")).child(fact("No saved tabs")).child(fact("Separate sign-ins")).child(fact("Gone when you end it"));
     card.items_center()
         .justify_center()
         .gap(20.0)

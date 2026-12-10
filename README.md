@@ -69,9 +69,11 @@ Press **⇧⌘N** (or *Private browsing* in the bar). From any space, **⇧⌘�
 - **Its own cookies.** Private pages share one cookie jar, kept in memory only. Your normal tabs never see it, and it never sees theirs: sign in to a second account, or to nothing at all.
 - **No history.** Private pages never enter history, the command bar's suggestions or the start screen.
 - **Nothing saved.** The private space and its tabs are never written to the saved session, and their icons are never kept on disk.
-- **Gone when you end it.** Close the last private tab, click **End** in the sidebar, or run *End private browsing* from the bar: every private page closes, ⇧⌘T cannot bring one back, and the cookie jar is thrown away. The next ⇧⌘N starts an empty one. Quitting ends it too.
+- **Gone when you end it.** Close the last private tab, click **End** in the sidebar (with several tabs it asks *Close 3?*: click again), or run *End private browsing* from the bar: every private page closes, ⇧⌘T cannot bring one back, and the cookie jar is thrown away. The next ⇧⌘N starts an empty one. Quitting ends it too.
 
-⇧⌘N from inside the private space takes you back to the space you came from; press it again to return to the same private session, until you end it. `[private] look = "theme"` in config.toml keeps your theme's colours instead of the dark frame.
+⇧⌘N from inside the private space takes you back to the space you came from; press it again to return to the same private session, until you end it. ⇧⌘N out of a private space with no tabs simply ends it. Outside it, a filled mask among the space dots (and a *Private · N tabs* pill with the sidebar hidden) shows a session is still open.
+
+Mods run on the tabs of the space you are in: a mod you run inside private browsing sees the private tabs' titles and addresses. `[private] look = "theme"` in config.toml keeps your theme's colours instead of the dark frame.
 
 Inside private browsing the bar only offers private tabs, and outside it only normal ones, so a private page never shows up in your normal search and typing an address never jumps out of private.
 

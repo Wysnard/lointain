@@ -572,8 +572,8 @@ impl State {
         self.end_armed = None;
         self.notify(match n {
             0 => "Private browsing ended. Nothing kept".to_string(),
-            1 => "Private browsing ended: 1 page forgotten, nothing kept".to_string(),
-            _ => format!("Private browsing ended: {n} pages forgotten, nothing kept"),
+            1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
+            _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
         });
         self.dirty = true;
     }
@@ -657,7 +657,7 @@ impl State {
         let active = self.b.current().active;
         match a {
             Action::NewSpace => {
-                let n = self.b.spaces.len() + 1;
+                let n = self.b.spaces.iter().filter(|s| !s.private).count() + 1;
                 self.b.new_space(&format!("Space {n}"));
                 self.dirty = true;
             }
