@@ -376,26 +376,27 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(spaces);
 
     // Pure white page card inside the pastel Air frame: calm editorial page structure behind the bar.
-    let card_grid = row().key("card-media").w_full().grow(1.0).mt(10.0).gap(10.0)
-        .child(col().w(0.0).grow(1.25).h_full().padding(14.0).gap(8.0)
-            .radius(look.t.radius.control + 2.0).fill(look.card)
-            .child(el().w(64.0).h(6.0).radius(3.0).fill(space_tint.alpha(0.55)))
+    // Every inner bar uses w_full().max_w(...) inside clipped min_w(0) columns so narrow phones never overflow.
+    let card_grid = row().key("card-media").w_full().min_w(0.0).grow(1.0).mt(10.0).gap(if bp.phone() { 8.0 } else { 10.0 })
+        .child(col().w(0.0).min_w(0.0).grow(1.25).h_full().padding(if bp.phone() { 10.0 } else { 14.0 }).gap(8.0)
+            .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.card)
+            .child(el().w_full().max_w(64.0).h(6.0).radius(3.0).fill(space_tint.alpha(0.55)))
             .child(el().w_full().max_w(180.0).h(8.0).radius(4.0).fill(look.wash(0.11)))
             .child(el().w_full().max_w(140.0).h(6.0).radius(3.0).fill(look.wash(0.06)))
             .child(spacer())
             .child(el().w_full().h(52.0).radius(6.0).fill(look.surface)))
-        .child(col().w(0.0).grow(1.0).h_full().gap(10.0)
-            .child(col().w_full().grow(1.0).padding(12.0).gap(6.0)
-                .radius(look.t.radius.control + 2.0).fill(look.card)
-                .child(el().w(48.0).h(6.0).radius(3.0).fill(look.wash(0.10)))
+        .child(col().w(0.0).min_w(0.0).grow(1.0).h_full().gap(if bp.phone() { 8.0 } else { 10.0 })
+            .child(col().w_full().min_w(0.0).grow(1.0).padding(if bp.phone() { 8.0 } else { 12.0 }).gap(6.0)
+                .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.card)
+                .child(el().w_full().max_w(48.0).h(6.0).radius(3.0).fill(look.wash(0.10)))
                 .child(el().w_full().h(6.0).radius(3.0).fill(look.wash(0.055))))
-            .child(col().w_full().grow(1.0).padding(12.0).gap(6.0)
-                .radius(look.t.radius.control + 2.0).fill(look.card)
-                .child(el().w(56.0).h(6.0).radius(3.0).fill(look.wash(0.10)))
+            .child(col().w_full().min_w(0.0).grow(1.0).padding(if bp.phone() { 8.0 } else { 12.0 }).gap(6.0)
+                .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.card)
+                .child(el().w_full().max_w(56.0).h(6.0).radius(3.0).fill(look.wash(0.10)))
                 .child(el().w_full().h(6.0).radius(3.0).fill(look.wash(0.055)))));
 
     let card = col().key("card").grow(1.0).min_w(0.0).h_full()
-        .fill(look.page).radius(look.t.radius.page)
+        .fill(look.page).radius(look.t.radius.page).clip_rounded(look.t.radius.page)
         .shadow(look.t.shadows.page.y, look.t.shadows.page.blur, look.page_shadow)
         .padding(if bp.phone() { 14.0 } else { 24.0 }).gap(8.0)
         .child(row().key("card-kicker").gap(6.0).center_y()
@@ -466,9 +467,9 @@ pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(window(s, cx, look, bp));
 
     col().key("hero").w_full()
-        .pt(if bp.phone() { 12.0 } else { 28.0 })
+        .pt(if bp.phone() { 12.0 } else { 18.0 })
         .pb(if bp.phone() { 44.0 } else { 72.0 })
-        .gap(if bp.phone() { 16.0 } else { 28.0 })
+        .gap(if bp.phone() { 16.0 } else { 22.0 })
         .child(words)
         .child(stage)
 }

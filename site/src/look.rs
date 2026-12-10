@@ -159,7 +159,7 @@ impl Bp {
     }
     pub fn h2(self) -> TextStyle {
         if self.phone() {
-            TextStyle::new(22.0, 500.0).lh(29.0).tracking(-0.35)
+            TextStyle::new(21.0, 500.0).lh(27.0).tracking(-0.3)
         } else {
             TextStyle::new(26.0, 500.0).lh(33.0).tracking(-0.5)
         }
@@ -176,4 +176,4 @@ impl Bp {
 /// The content column's width, before gutters.
 pub const CONTENT: f32 = 1080.0;
 /// Paragraphs stop here.
-pub const MEASURE: f32 = 540.0;
+pub const MEASURE: f32 = 496.0;

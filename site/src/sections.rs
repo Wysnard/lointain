@@ -2,7 +2,7 @@
 
 use lointain_core::commands::Action;
 use lointain_core::config::TRANSPARENCY;
-use rune::{El, TextStyle, col, el, row, spacer, text};
+use rune::{El, TextStyle, col, el, row, text};
 
 use crate::State;
 use crate::look::{Bp, Look, MEASURE};
@@ -22,7 +22,7 @@ fn brand_mark(look: &Look) -> El {
 
 pub fn topbar(look: &Look, bp: Bp) -> El {
     let nav_gap = if bp.phone() { 2.0 } else { 8.0 };
-    let bar_h = if bp.phone() { 56.0 } else { 64.0 };
+    let bar_h = 56.0;
     let brand_h = if bp.stack() { 44.0 } else { 36.0 };
     row().key("top").role("banner").w_full().h(bar_h).center_y().justify_between().gap(8.0)
         .child(row().key("brand").href("/").h(brand_h).gap(9.0).center_y()
@@ -51,7 +51,7 @@ fn feature(key: &str, n: &str, h: &str, p: &str, picture: El, look: &Look, bp: B
         .child(tag(&format!("{key}-n"), n, look))
         .child(text(h.to_owned()).key(format!("{key}-h")).role("heading").level(2)
             .font(bp.h2()).color(look.ink).wrap().selectable(true)
-            .max_w(if bp.stack() { MEASURE } else { 340.0 }).mt(14.0))
+            .max_w(if bp.phone() { 270.0 } else if bp.stack() { MEASURE } else { 340.0 }).mt(14.0))
         .child(text(p.to_owned()).key(format!("{key}-p"))
             .font(look.body()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(12.0));
     let card = showcase_card(&format!("{key}-card"), picture, look, bp);
@@ -83,86 +83,79 @@ fn keys(look: &Look) -> El {
         .child(chip("key-enter", "⌘ ↵", "In the bar: open the choice in a new tab"))
 }
 
-/// The budgets every commit is held to (`crates/app/tests/perf_gate.rs`), with a visual slice of
-/// a 16.6 ms (60 fps) frame beside each number.
+/// The budgets every commit is held to (`crates/app/tests/perf_gate.rs`), against a 16.6 ms
+/// 60 fps frame budget.
 fn budgets(look: &Look) -> El {
-    let budget = |key: &str, limit: &str, what: &str, fill_px: f32| {
-        let track = row().w(56.0).h(4.0).radius(2.0).fill(look.wash(0.09))
-            .child(el().w(fill_px).h_full().radius(2.0).fill(look.ink));
+    let budget = |key: &str, limit: &str, what: &str| {
         row().key(key.to_owned()).w_full().px(14.0).py(12.0).gap(14.0).center_y()
             .radius(12.0).fill(look.surface)
             .border(1.0, look.wash(0.05))
             .shadow(1.0, 4.0, look.tab_shadow)
-            .child(col().min_w(80.0).px(10.0).py(6.0).gap(5.0).radius(8.0).fill(look.card).items_center()
-                .child(text(limit.to_owned()).font(TextStyle::new(13.5, 600.0)).color(look.ink))
-                .child(track))
+            .child(el().h(30.0).min_w(82.0).px(10.0).radius(8.0).fill(look.card).center()
+                .child(text(limit.to_owned()).font(TextStyle::new(13.5, 600.0)).color(look.ink)))
             .child(text(what.to_owned()).font(look.small()).color(look.muted).wrap().min_w(0.0).grow(1.0))
     };
     col().key("budgets").role("figure").label("Frame budgets").w_full().gap(10.0)
-        .child(budget("budget-idle", "0", "Redraws and calls to Chromium while you only read", 0.0))
-        .child(budget("budget-poll", "< 0.5 ms", "The interface's share of a frame, on average", 4.0))
-        .child(budget("budget-redraw", "< 3 ms", "Redrawing the whole interface with 200 tabs open", 12.0))
+        .child(text("Per-commit limits · 16.6 ms frame at 60 fps").font(TextStyle::new(12.0, 500.0)).color(look.muted).px(2.0))
+        .child(budget("budget-idle", "0", "Redraws and calls to Chromium while you only read"))
+        .child(budget("budget-poll", "< 0.5 ms", "The interface's share of a frame, on average"))
+        .child(budget("budget-redraw", "< 3 ms", "Redrawing the whole interface with 200 tabs open"))
 }
 
 /// Air's appearance showcase: all six space colours plus a four-step transparency spectrum
-/// showing none, low, medium and high frame glass over a patterned backdrop while the white page
-/// sheet stays 100% solid.
+/// showing none (0%), low (25%), medium (45%) and high (65%) frame glass over a high-contrast
+/// tonal backdrop while the white page sheet stays 100% solid.
 fn appearance(s: &State, look: &Look) -> El {
     let tint = look.frame_for(s.space_idx);
 
-    // Six space colour swatches + custom #hex pill.
+    // Six equal Air space colour dots plus plain "+ any #hex" note (reads cleanly as a palette
+    // showcase statically without looking like an unresponsive radio group, while still clickable
+    // when the live Rune canvas runs).
     let mut swatches = row().key("appear-swatches").w_full().flex_wrap().gap(8.0).center_y();
     for (i, name) in SWATCHES.iter().enumerate() {
-        let on = i == s.space_idx;
-        let dot = el().size(20.0, 20.0).radius(10.0).fill(look.space(i)).border(1.0, look.wash(0.10));
+        let dot = el().size(20.0, 20.0).radius(10.0).fill(look.space(i)).border(1.0, look.wash(0.14));
         swatches = swatches.child(
-            row().key(format!("swatch-{i}")).size(26.0, 26.0).radius(13.0).center()
-                .border(1.5, if on { look.ink.alpha(0.75) } else { look.ink.alpha(0.0) })
+            row().key(format!("swatch-{i}")).size(22.0, 22.0).radius(11.0).center()
                 .label(format!("Space colour {name}"))
                 .on_press(move |s: &mut State| s.select_space(i))
                 .child(dot),
         );
     }
     swatches = swatches.child(
-        row().key("swatch-hex").h(26.0).px(10.0).radius(13.0).fill(look.card).border(1.0, look.line).center()
-            .child(text("#hex").font(TextStyle::new(12.0, 500.0)).color(look.muted)),
+        text("+ any #hex").key("swatch-hex").font(TextStyle::new(12.0, 400.0)).color(look.muted).ml(4.0),
     );
 
     let palette_card = col().key("appear-palette").w_full().padding(14.0).gap(10.0)
         .radius(14.0).fill(look.surface)
         .border(1.0, look.wash(0.05))
         .shadow(1.0, 4.0, look.tab_shadow)
-        .child(row().w_full().center_y()
-            .child(text("Six space colours, or any #hex").font(TextStyle::new(12.5, 500.0)).color(look.ink))
-            .child(spacer())
-            .child(text(SWATCHES[s.space_idx % SWATCHES.len()]).font(TextStyle::new(12.0, 400.0)).color(look.muted)))
+        .child(text("Six space colours").font(TextStyle::new(12.5, 500.0)).color(look.ink))
         .child(swatches);
 
-    // Four transparency levels shown side-by-side over crisp backdrop shapes so each step
-    // (0%, 25%, 45%, 65% glass) reads immediately while the white page stays 100% solid.
-    let desk_a = look.space(2);
-    let desk_b = look.space(4);
-    let desk_c = look.space(3);
+    // Four transparency levels shown side-by-side over a high-contrast dark-slate backdrop strip
+    // so 0% (solid blue) -> 25% -> 45% -> 65% glass progression reads unmistakably at desktop and
+    // mobile widths while the white page card on the right stays 100% solid white.
     let mut levels = row().key("appear-levels").w_full().gap(8.0);
     for (i, (name, alpha)) in TRANSPARENCY.iter().enumerate() {
         let label = capitalize(name);
         let pct = format!("{}%", (alpha * 100.0).round() as u32);
-        let preview_box = el().w_full().h(52.0).radius(8.0).clip_rounded(8.0)
-            .fill(desk_a.alpha(0.75))
-            // Distinct tonal desktop bands behind the translucent Air frame.
-            .child(el().size(44.0, 44.0).radius(22.0).fill(desk_b.alpha(0.95)).absolute(-8.0, -10.0))
-            .child(el().size(38.0, 38.0).radius(19.0).fill(desk_c.alpha(0.9)).absolute(18.0, 20.0))
+        let preview_box = el().w_full().h(64.0).radius(8.0).clip_rounded(8.0)
+            .fill(look.ink.alpha(0.78))
+            // High-contrast desktop wallpaper bands behind the translucent Air frame.
+            .child(el().w_full().h(26.0).fill(look.space(0).alpha(0.45)).absolute(0.0, 0.0))
+            .child(el().size(46.0, 46.0).radius(23.0).fill(look.surface.alpha(0.32)).absolute(-10.0, 26.0))
             // Translucent Air frame layer + 100% opaque white page sheet.
             .child(
-                row().w_full().h_full().padding(5.0).gap(4.0)
+                row().w_full().h_full().padding(6.0).gap(5.0)
                     .fill(tint.alpha(1.0 - alpha))
-                    .child(col().w(14.0).h_full().gap(3.0).pt(2.0)
-                        .child(el().w(10.0).h(4.0).radius(2.0).fill(look.wash(0.24)))
-                        .child(el().w_full().h(10.0).radius(3.0).fill(look.surface)))
-                    .child(el().grow(1.0).h_full().radius(4.0).fill(look.page)
+                    .child(col().w(20.0).h_full().gap(4.0).pt(2.0)
+                        .child(el().w(14.0).h(4.0).radius(2.0).fill(look.wash(0.28)))
+                        .child(el().w_full().h(12.0).radius(3.5).fill(look.surface))
+                        .child(el().w(14.0).h(4.0).radius(2.0).fill(look.wash(0.18))))
+                    .child(el().grow(1.0).min_w(0.0).h_full().radius(4.5).fill(look.page)
                         .shadow(1.0, 3.0, look.page_shadow)),
             );
-        let tile = col().key(format!("glass-{name}")).w(0.0).grow(1.0).padding(6.0).gap(6.0)
+        let tile = col().key(format!("glass-{name}")).w(0.0).min_w(0.0).grow(1.0).padding(6.0).gap(6.0)
             .radius(12.0).fill(look.surface)
             .border(1.0, look.wash(0.06))
             .shadow(1.0, 4.0, look.tab_shadow)

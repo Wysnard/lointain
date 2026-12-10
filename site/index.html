@@ -36,26 +36,6 @@
   </head>
   <body>
     <!-- rune:body -->
-    <script type="module">
-      // The page is already here as static HTML. Rune loads only where WebGPU exists, after the
-      // static page has painted, draws the same page and hides the static copy on its first frame.
-      const start = () => import("./app.js").then(rune => rune.default()).catch(error => console.error(error));
-      function afterFirstPaint(then) {
-        const type = PerformanceObserver.supportedEntryTypes?.includes("largest-contentful-paint") ? "largest-contentful-paint" : "paint";
-        let done = false;
-        const go = () => { if (done) return; done = true; observer.disconnect(); setTimeout(then, 0); };
-        const observer = new PerformanceObserver(go);
-        observer.observe({ type, buffered: true });
-        setTimeout(go, 3000);
-      }
-      // Only where WebGPU has an adapter: `navigator.gpu` alone lets through browsers that then fail
-      // after downloading the whole wasm (Linux Chrome, blocklisted GPUs, many Android phones).
-      afterFirstPaint(async () => {
-        const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-        // A software adapter (SwiftShader, llvmpipe) is slower than the static page and, at this
-        // Rune rev, logs texture validation errors: keep the static page there.
-        if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) start();
-      });
-    </script>
+    __WASM_LOADER__
   </body>
 </html>
