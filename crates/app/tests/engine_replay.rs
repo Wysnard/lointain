@@ -1894,3 +1894,40 @@ fn open_privately_from_the_bar_and_outside_links_stay_normal() {
     assert!(rt.state.b.private_space().is_some(), "the private session stays open meanwhile");
     played_to_the_end(&replay, "open-privately");
 }
+
+/// What the bar offers around private browsing: no "Private" space beside the command; inside,
+/// no command that only steps back out; "End private browsing" only when the words ask to end
+/// (never the top hit for "priv"), and never with no session; outside, with a session open,
+/// "Back to private browsing" with its tab count. No ⇧⌘↵ hint inside.
+#[test]
+fn the_bar_around_private_browsing() {
+    use lointain_core::commands::{Action, Target};
+    let (mut rt, _replay) = app(vec![Step::Got(Event::Ready)]);
+    settle(&mut rt);
+    let titles = |rt: &mut Runtime<State>, q: &str| {
+        rt.state.bar.query = rune::TextEdit::new(q);
+        rt.state.results().into_iter().map(|i| (i.title, i.target)).collect::<Vec<_>>()
+    };
+    let none = titles(&mut rt, "end private");
+    assert!(none.iter().all(|(_, t)| *t != Target::Action(Action::EndPrivate)), "no session, nothing to end: {none:?}");
+    let s = &mut rt.state;
+    let (p, _) = s.b.open_private("Private");
+    s.b.new_tab(p, "https://a.example/").unwrap();
+    let inside = titles(&mut rt, "priv");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Space(p)), "no Private space row: {inside:?}");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Action(Action::NewPrivate)), "inside, no step-out command: {inside:?}");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Action(Action::EndPrivate)), "\"priv\" never offers to end: {inside:?}");
+    let end = titles(&mut rt, "end");
+    assert!(end.iter().any(|(_, t)| *t == Target::Action(Action::EndPrivate)), "\"end\" offers it: {end:?}");
+    rt.state.bar.open = true;
+    rt.state.bar.query = rune::TextEdit::new("x");
+    rt.frame(1.0 / 60.0);
+    assert!(!texts(&rt).iter().any(|t| t == "⇧⌘↵"), "inside, everything opens privately already: no ⇧⌘↵ hint");
+    rt.state.bar.open = false;
+    let personal = rt.state.b.spaces[0].id;
+    rt.state.b.switch_space(personal).unwrap();
+    let outside = titles(&mut rt, "private");
+    let back = outside.iter().find(|(_, t)| *t == Target::Action(Action::NewPrivate)).expect("the command is there");
+    assert_eq!(back.0, "Back to private browsing", "outside, it says it goes back to the open session");
+    assert!(outside.iter().all(|(_, t)| *t != Target::Space(p)));
+}

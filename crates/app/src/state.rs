@@ -281,11 +281,21 @@ impl State {
         if let Some(p) = self.b.private_space() {
             items.retain(|it| it.target != Target::Space(p));
         }
+        // Ending closes every private page at once: offered only when the words ask for it,
+        // never as the top hit for "priv".
+        let q = self.bar.query.text.to_lowercase();
+        let asks_to_end = ["end", "close", "stop", "leave", "exit", "forget"].iter().any(|w| q.split_whitespace().any(|t| t.len() >= 2 && w.starts_with(t)));
+        let open = self.b.private_space().is_some();
+        items.retain(|it| it.target != Target::Action(Action::EndPrivate) || (open && asks_to_end));
         if self.b.in_private() {
-            // Inside, "Private browsing" would only step back out: ending it is what to offer.
+            // Inside, "Private browsing" would only step back out.
             items.retain(|it| it.target != Target::Action(Action::NewPrivate));
-        } else {
-            items.retain(|it| it.target != Target::Action(Action::EndPrivate) || self.b.private_space().is_some());
+        } else if let Some(p) = self.b.private_space().and_then(|p| self.b.space(p)) {
+            let n = p.pinned.len() + p.tabs.len();
+            for it in items.iter_mut().filter(|it| it.target == Target::Action(Action::NewPrivate)) {
+                it.title = "Back to private browsing".into();
+                it.subtitle = it.subtitle.replacen("Command", &format!("{n} private tab{}", if n == 1 { "" } else { "s" }), 1);
+            }
         }
         // A command's key, as keys.toml has it now, beside its name.
         for it in &mut items {

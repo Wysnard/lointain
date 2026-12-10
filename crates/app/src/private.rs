@@ -76,7 +76,17 @@ pub fn mark(l: &Look) -> Color {
 /// The frame behind the private space: a faint violet dawn at the top, falling to the night.
 pub fn frame(l: &Look) -> El {
     let m = mark(l);
-    el().w_full().h_full().gradient(crate::look::mix_oklab(l.frame, m, if l.dark { 0.17 } else { 0.22 }), l.frame)
+    el().w_full().h_full().gradient(crate::look::mix_oklab(l.frame, m, if l.dark { 0.30 } else { 0.34 }), crate::look::mix_oklab(l.frame, m, 0.04))
+}
+
+/// The page card's edge in private browsing: a violet hairline you see from across the room.
+pub fn page_edge(l: &Look) -> (f32, Color) {
+    (1.5, mark(l).alpha(0.6))
+}
+
+/// And its glow, the same violet, soft.
+pub fn page_glow(l: &Look) -> (f32, f32, Color) {
+    (0.0, 30.0, mark(l).alpha(if l.dark { 0.30 } else { 0.22 }))
 }
 
 /// The sidebar's title in the private space: the mask, PRIVATE, and the way out.
@@ -87,10 +97,14 @@ pub fn title(s: &State, l: &Look) -> El {
     row()
         .key("private-title")
         .w_full()
-        .h(26.0)
-        .pl(4.0)
+        .h(34.0)
+        .pl(10.0)
+        .pr(5.0)
         .gap(7.0)
         .center_y()
+        .radius(s.theme.radius.control + 2.0)
+        .fill(m.alpha(0.13))
+        .border(1.0, m.alpha(0.22))
         .child(icon(&icons::MASK, 15.0).color(m))
         .child(text("PRIVATE").font(l.label()).color(m))
         .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.muted))
@@ -187,18 +201,25 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
         .child(row().gap(8.0).center_y().child(text("Downloads you save stay on disk.").font(l.small()).color(l.muted.alpha(0.8))))
 }
 
-/// With the sidebar hidden, the top strip still says where you are: the mask and PRIVATE.
-pub fn strip_badge(l: &Look) -> El {
+/// With the sidebar hidden, the top strip still says where you are and how to leave: the
+/// mask, PRIVATE, the tab count and End.
+pub fn strip_badge(s: &State, l: &Look) -> El {
     let m = mark(l);
+    let sp = s.b.current();
+    let n = sp.pinned.len() + sp.tabs.len();
     row()
         .key("private-strip")
         .ml(8.0)
-        .h(22.0)
-        .px(8.0)
-        .gap(6.0)
+        .h(28.0)
+        .pl(9.0)
+        .pr(3.0)
+        .gap(7.0)
         .center_y()
-        .radius(11.0)
+        .radius(14.0)
         .fill(m.alpha(0.14))
-        .child(icon(&icons::MASK, 13.0).color(m))
+        .border(1.0, m.alpha(0.25))
+        .child(icon(&icons::MASK, 14.0).color(m))
         .child(text("PRIVATE").font(l.label()).color(m))
+        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.muted))
+        .child(end_button(s, l, "End"))
 }

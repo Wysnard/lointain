@@ -61,7 +61,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .opacity((1.0 - v).powf(2.0))
                 .child(el().w(78.0))
                 .child(controls)
-                .child(if s.b.in_private() { crate::private::strip_badge(&l) } else { el() })
+                .child(if s.b.in_private() { crate::private::strip_badge(s, &l) } else { el() })
                 .child(spacer())
                 .child(strip_middle(s, &l, title))
                 .child(spacer())
@@ -115,8 +115,8 @@ fn page_card(s: &State, l: &Look) -> El {
         .w_full()
         .radius(s.theme.radius.page)
         .fill(l.page)
-        .shade(l.shadow_page)
-        .edge(l.border_page)
+        .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
+        .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r));
     if s.b.current().active.is_some() {
         return card;
@@ -422,7 +422,10 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
             }
         })
         .on_press(move |s: &mut State| s.select(id));
-    if active {
+    if active && s.b.in_private() {
+        let m = crate::private::mark(l);
+        r = r.fill(m.alpha(0.16)).border(1.0, m.alpha(0.35));
+    } else if active {
         r = r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shade(l.shadow_tab).edge(l.border_tab);
     } else {
         r = r.hover_fill(l.wash(0.06));
