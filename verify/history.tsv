@@ -591,3 +591,4 @@ ts	id	event	commit	hash	note	result
 2026-12-10T03:30:32Z	model-place-tab	run	702ffcd	e6839d6b1a5628c1	exit 0, 1.4 s	holds
 2026-12-10T03:30:34Z	model-drop-undo	run	702ffcd	e6839d6b1a5628c1	exit 0, 0.2 s	holds
 2026-12-10T03:30:34Z	drag-flows	run	702ffcd	be690b0fdc87d9d6	exit 0, 0.6 s	holds
+2026-12-10T03:31:00Z	waived-crates-core-src-model-tests-rs	waive	54ab1a4		test file: it holds the checks of the model-invariants, model-close-neighbour, model-liveness, model-place-tab and model-drop-undo rows, which cover model.rs	waived
