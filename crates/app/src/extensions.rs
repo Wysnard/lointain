@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn the_id_follows_chromiums_rule_for_unpacked_extensions() {
         // From `printf %s <path> | shasum -a 256 | cut -c1-32 | tr 0-9a-f a-p`. That the rule matches
-        // Chromium's own is checked live: check-live.sh run 1e opens the popup at this id.
+        // Chromium's own is checked live: check-live.sh run 1 opens the popup at this id.
         let p = Path::new("/Users/someone/Library/Application Support/Lointain/extensions/lointain-hello");
         assert_eq!(unpacked_id(p), "gmdjjkkegdichdefldcloolnhbnmhini");
     }

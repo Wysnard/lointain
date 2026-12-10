@@ -256,7 +256,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     if active {
         if let Some(w) = &s.bar_window {
-            crate::overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live run 1 checks the bar over the page
+            crate::overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
         }
     } else {
         s.close_bar(tx);

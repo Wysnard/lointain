@@ -243,7 +243,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     if s.bar_window.is_none() {
         s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
         if let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number()) {
-            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar's own window, which a headless run has none of; check-live runs 1 and 1e
+            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar's own window, which a headless run has none of; check-live-focus.sh run 2 and check-live.sh run 1
         }
     }
     for e in s.engine.take_events() {
@@ -311,6 +311,9 @@ pub fn on_quit(s: &mut State, _tx: &mut Tx) {
         eprintln!("{}", ui_perf_line());
         // Here, not in `engine::shutdown`: the process ends after this hook, before main's tail.
         eprintln!("{}", lointain_engine::perf_line());
+    }
+    if let Some(line) = lointain_engine::background_line() {
+        eprintln!("{line}");
     }
     let frame = s.engine.window_frame().or(*LAST_FRAME.lock().unwrap());
     if let (Some(f), true) = (frame, s.saver.is_some())

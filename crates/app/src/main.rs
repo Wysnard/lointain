@@ -75,8 +75,11 @@ fn main() {
     }
     let mock_keychain = std::env::var("LOINTAIN_MOCK_KEYCHAIN").is_ok_and(|v| v != "0");
     let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");
+    // The live checks (scripts/check-live.sh): the whole app, but behind every window and never
+    // the active app, so it takes no focus. See `engine::Options::background`.
+    let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
     let extension_list = lointain::extensions::read(&extensions);
-    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false }) {
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }
@@ -134,6 +137,12 @@ fn main() {
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(state));
 
     let mut app = App::new(lointain::spec()).on_quit(lointain::on_quit).chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true });
+    if background {
+        // Its first open neither activates the app nor takes the keys. Not `accessory()`: that
+        // sets winit's own policy at launch, over the one `engine::start` set, which can never
+        // become active.
+        app = app.open_inactive();
+    }
     let bar = app.shared_window(lointain::bar_window());
     lointain::BAR_WINDOW.with(|b| *b.borrow_mut() = Some(bar));
     let h = app.handle();
