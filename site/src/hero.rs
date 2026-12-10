@@ -28,7 +28,7 @@ impl Demo {
         let mut browser = Browser::first_run(&["Personal".into(), "Work".into()]);
         let space = browser.current().id;
         let pinned = [
-            ("https://github.com/anomalyco/rune", "anomalyco/rune"),
+            ("https://github.com/anomalyco/rune", "Rune"),
             ("https://news.ycombinator.com/", "Hacker News"),
             ("https://docs.rs/", "Docs.rs"),
         ];
@@ -41,8 +41,8 @@ impl Demo {
             }
         }
         let regular = [
-            ("https://www.gnu.org/", "GNU Operating System"),
-            ("https://www.rust-lang.org/", "Rust Programming Language"),
+            ("https://www.gnu.org/", "GNU Project"),
+            ("https://www.rust-lang.org/", "Rust"),
             ("https://lointain.app/", "Lointain"),
         ];
         for (url, title) in regular {
@@ -96,7 +96,7 @@ impl Default for Bar {
             sel: Animated::new(0.0),
             start: None,
             playing: false,
-            page: "GNU Operating System".into(),
+            page: "GNU Project".into(),
             now: 0.0,
         }
     }
@@ -192,7 +192,7 @@ fn kind_mark(item: &Item, look: &Look, i: usize) -> El {
         Kind::Space => "●",
     };
     el().key(format!("mark-{i}")).size(22.0, 22.0).radius(6.0).fill(look.wash(0.05)).center()
-        .child(text(glyph).font(TextStyle::new(11.5, 500.0)).color(look.ink.alpha(0.75)))
+        .child(text(glyph).font(TextStyle::new(12.0, 500.0)).color(look.ink.alpha(0.75)))
 }
 
 /// The Air command bar floating over the page: white surface, hairline edge, deep soft shadow.
@@ -211,8 +211,8 @@ fn bar(s: &State, look: &Look, width: f32) -> El {
         })
         .child(el().key("caret").size(1.5, 17.0).fill(look.accent).ml(-8.0))
         .child(spacer())
-        .child(row().key("bar-hint").h(20.0).px(6.0).center_y().radius(5.0).border(1.0, look.line)
-            .child(text("⌘T").font(TextStyle::new(11.0, 500.0)).color(look.muted)));
+        .child(row().key("bar-hint").h(22.0).px(6.0).center_y().radius(5.0).border(1.0, look.line)
+            .child(text("⌘T").font(TextStyle::new(12.0, 500.0)).color(look.muted)));
     let mut rows = col().key("bar-rows").w_full().py(6.0);
     let sel_y = 6.0 + b.sel_now() * row_h;
     rows = rows.child(
@@ -227,14 +227,14 @@ fn bar(s: &State, look: &Look, width: f32) -> El {
             Some(item) => r
                 .child(kind_mark(item, look, i))
                 .child(hit_text(item, look))
-                .child(text(item.subtitle.clone()).font(TextStyle::new(11.5, 400.0)).color(look.muted)),
+                .child(text(item.subtitle.clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted)),
             None => r,
         });
     }
-    let foot = row().key("bar-foot").w_full().h(28.0).px(14.0).gap(14.0).center_y().fill(look.wash(0.025))
-        .child(text("↑↓ move").font(TextStyle::new(11.0, 400.0)).color(look.muted))
-        .child(text("↵ open").font(TextStyle::new(11.0, 400.0)).color(look.muted))
-        .child(text("esc close").font(TextStyle::new(11.0, 400.0)).color(look.muted));
+    let foot = row().key("bar-foot").w_full().h(30.0).px(14.0).gap(14.0).center_y().fill(look.wash(0.025))
+        .child(text("↑↓ move").font(TextStyle::new(12.0, 400.0)).color(look.muted))
+        .child(text("↵ open").font(TextStyle::new(12.0, 400.0)).color(look.muted))
+        .child(text("esc close").font(TextStyle::new(12.0, 400.0)).color(look.muted));
     col().key("bar").w(width).fill(look.surface).radius(look.t.radius.bar).clip_rounded(look.t.radius.bar)
         .border(look.t.borders.bar.width, look.bar_edge)
         .shadow(look.t.shadows.bar.y * open.min(1.0), look.t.shadows.bar.blur, look.bar_shadow)
@@ -248,24 +248,24 @@ fn bar(s: &State, look: &Look, width: f32) -> El {
         .child(foot)
 }
 
-/// A small monogram favicon badge, matching Air's fallback icons.
-fn monogram(letter: &str, tint: rune::Color, look: &Look, size: f32) -> El {
-    row().size(size, size).radius((size * 0.3).round()).fill(tint.alpha(0.24)).center()
-        .child(text(letter.to_owned()).font(TextStyle::new(size * 0.58, 600.0)).color(look.ink.alpha(0.78)))
+/// A small monogram favicon badge, matching Air's fallback icons (minimum 12px text).
+fn monogram(letter: &str, tint: rune::Color, look: &Look, box_size: f32) -> El {
+    row().size(box_size, box_size).radius((box_size * 0.28).round()).fill(tint.alpha(0.24)).center()
+        .child(text(letter.to_owned()).font(TextStyle::new(12.0, 600.0)).color(look.ink.alpha(0.78)))
 }
 
 /// An Arc-style pinned tile in the sidebar grid.
 fn pin_tile(key: String, letter: &str, tint: rune::Color, look: &Look) -> El {
     row().key(key).w(0.0).grow(1.0).h(38.0).radius(look.t.radius.control + 1.0)
         .fill(look.wash(0.06)).center()
-        .child(monogram(letter, tint, look, 20.0))
+        .child(monogram(letter, tint, look, 22.0))
 }
 
 /// A sidebar tab row: the selected tab is a crisp white pill with a soft shadow.
 fn tab_row(key: String, title: &str, letter: &str, active: bool, tint: rune::Color, look: &Look) -> El {
-    let r = row().key(key).w_full().h(look.t.layout.row_height - 2.0).px(9.0).gap(8.0).center_y()
+    let r = row().key(key).w_full().h(look.t.layout.row_height - 2.0).px(8.0).gap(8.0).center_y()
         .radius(look.t.radius.control)
-        .child(monogram(letter, tint, look, 16.0))
+        .child(monogram(letter, tint, look, 18.0))
         .child(text(title.to_owned())
             .font(if active { look.ui_medium() } else { look.ui() })
             .color(if active { look.ink } else { look.ink.alpha(0.68) })
@@ -281,8 +281,8 @@ fn tab_row(key: String, title: &str, letter: &str, active: bool, tint: rune::Col
 /// tab, spaces bar at the bottom, pure white page card and the floating command bar over it.
 fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let w = cx.layout_size("window").map_or(920.0, |[w, _]| w);
-    let h = if bp.phone() { 380.0 } else { 490.0 };
-    let side_w = if bp.phone() { 112.0 } else { 220.0 };
+    let h = if bp.phone() { 430.0 } else { 510.0 };
+    let side_w = if bp.phone() { 108.0 } else { 224.0 };
     let gutter = look.t.layout.gutter;
     let b = &s.demo.browser;
     let space = b.current();
@@ -308,11 +308,11 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     // Space title row.
     let space_head = row().key("space-name").w_full().h(22.0).px(6.0).gap(6.0).center_y()
         .child(el().size(7.0, 7.0).radius(3.5).fill(space_tint))
-        .child(text(space_label.to_uppercase()).font(TextStyle::new(11.0, 500.0).tracking(0.5)).color(look.ink.alpha(0.68)).truncate().grow(1.0).min_w(0.0));
+        .child(text(space_label.to_uppercase()).font(TextStyle::new(12.0, 500.0).tracking(0.4)).color(look.ink.alpha(0.68)).truncate().grow(1.0).min_w(0.0));
 
     // Arc-style pinned tiles (backed by the Demo browser's pinned tabs).
-    let pin_letters = ["R", "Y", "D"];
-    let mut pins = row().key("pins").w_full().gap(6.0);
+    let pin_letters = ["R", "H", "D"];
+    let mut pins = row().key("pins").w_full().gap(5.0);
     for (i, &id) in space.pinned.iter().take(3).enumerate() {
         let letter = b.tab(id)
             .and_then(|t| t.title.chars().next())
@@ -334,17 +334,19 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     }
 
     // Bottom spaces strip (spaces, not groups: interactive dots switch the demo's space tint).
-    let mut spaces = row().key("spaces").w_full().h(26.0).px(4.0).gap(6.0).center_y();
+    let dot_cell = if bp.phone() { 14.0 } else { 20.0 };
+    let dot_gap = if bp.phone() { 2.0 } else { 5.0 };
+    let mut spaces = row().key("spaces").w_full().h(26.0).px(if bp.phone() { 2.0 } else { 4.0 }).gap(dot_gap).center_y();
     for i in 0..look.t.spaces.len().min(6) {
         let active = i == s.space_idx;
         let c = look.space(i);
         let dot = if active {
-            el().size(10.0, 10.0).radius(5.0).fill(c).border(1.0, look.ink.alpha(0.28))
+            el().size(9.5, 9.5).radius(4.75).fill(c).border(1.0, look.ink.alpha(0.32))
         } else {
-            el().size(8.5, 8.5).radius(4.25).fill(c.alpha(0.55))
+            el().size(8.0, 8.0).radius(4.0).fill(c.alpha(0.6))
         };
         spaces = spaces.child(
-            row().key(format!("space-dot-{i}")).size(18.0, 18.0).radius(9.0).center()
+            row().key(format!("space-dot-{i}")).size(dot_cell, dot_cell).radius(dot_cell / 2.0).center()
                 .cursor(Cursor::Pointer).hover(look.wash(0.06))
                 .on_press(move |s: &mut State| s.space_idx = i)
                 .child(dot),
@@ -352,7 +354,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     }
 
     let sidebar = col().key("side").w(side_w).min_w(side_w).clip_soft(0.0).h_full()
-        .pt(6.0).pb(4.0).px(6.0).gap(8.0)
+        .pt(6.0).pb(4.0).px(if bp.phone() { 4.0 } else { 6.0 }).gap(8.0)
         .child(lights)
         .child(addr)
         .child(space_head)
@@ -362,19 +364,30 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(spacer())
         .child(spaces);
 
-    // Pure white page card inside the pastel Air frame.
+    // Pure white page card inside the pastel Air frame. The header sits cleanly above the bar.
     let card = col().key("card").grow(1.0).min_w(0.0).h_full()
         .fill(look.page).radius(look.t.radius.page)
         .shadow(look.t.shadows.page.y, look.t.shadows.page.blur, look.page_shadow)
-        .padding(if bp.phone() { 18.0 } else { 32.0 }).gap(14.0)
-        .child(text(chosen).key("card-title").font(bp.h2()).color(look.ink).wrap())
-        .child(el().w_full().max_w(420.0).h(9.0).radius(4.5).fill(look.wash(0.07)))
-        .child(el().w_full().max_w(340.0).h(9.0).radius(4.5).fill(look.wash(0.07)))
-        .child(el().w_full().max_w(380.0).h(9.0).radius(4.5).fill(look.wash(0.055)))
-        .child(el().key("card-media").w_full().grow(1.0).mt(8.0).radius(look.t.radius.control + 2.0).fill(look.card));
+        .padding(if bp.phone() { 16.0 } else { 28.0 }).gap(10.0)
+        .child(text(chosen).key("card-title").font(TextStyle::new(if bp.phone() { 18.0 } else { 22.0 }, 500.0).lh(if bp.phone() { 24.0 } else { 28.0 }).tracking(-0.3)).color(look.ink).wrap())
+        .child(el().w_full().max_w(280.0).h(8.0).radius(4.0).fill(look.wash(0.07)))
+        .child(el().w_full().max_w(420.0).h(8.0).radius(4.0).fill(look.wash(0.055)).mt(14.0))
+        .child(el().w_full().max_w(350.0).h(8.0).radius(4.0).fill(look.wash(0.055)))
+        .child(el().key("card-media").w_full().grow(1.0).mt(12.0).radius(look.t.radius.control + 2.0).fill(look.card));
 
-    let bar_w = (w - 2.0 * gutter - 24.0).min(if bp.phone() { 260.0 } else { 460.0 }).max(180.0);
-    let bar_x = ((w - bar_w) / 2.0).max(0.0);
+    // On desktop, center the command bar over the white page card so the entire Air sidebar stays
+    // unobstructed; on phone, inset it cleanly below the header row.
+    let (bar_w, bar_x, bar_y) = if bp.phone() {
+        let bw = (w - 2.0 * gutter - 12.0).min(288.0).max(180.0);
+        let bx = ((w - bw) / 2.0).max(gutter);
+        (bw, bx, 108.0)
+    } else {
+        let card_x = gutter + side_w + gutter;
+        let card_w = (w - card_x - gutter).max(240.0);
+        let bw = (card_w - 48.0).min(460.0).max(240.0);
+        let bx = card_x + ((card_w - bw) / 2.0).max(0.0);
+        (bw, bx, 106.0)
+    };
 
     row().key("window").w_full().h(h).padding(gutter).gap(gutter)
         .fill(frame_bg).radius(look.t.radius.page + gutter)
@@ -386,21 +399,21 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         // The picture's words are the label; what it draws is not page text.
         .child(sidebar.a11y_hidden())
         .child(card.a11y_hidden())
-        .child(bar(s, look, bar_w).absolute(bar_x, if bp.phone() { 42.0 } else { 64.0 }).a11y_hidden())
+        .child(bar(s, look, bar_w).absolute(bar_x, bar_y).a11y_hidden())
 }
 
 pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let reduced = cx.is_reduced_motion();
     let autoplay = s.autoplay;
-    let words = col().key("hero-text").w_full().max_w(620.0).min_w(0.0)
+    let words = col().key("hero-text").items_start().w_full().max_w(620.0).min_w(0.0)
         .child(tag("eyebrow", "Preview · macOS", look))
         .child(text("Type where you want to go.").key("hero-h").role("heading").level(1)
             .font(bp.h1()).color(look.ink).wrap().selectable(true).mt(16.0))
         .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page, so sites and extensions work as they do anywhere. Next: an AI agent, a ⌘T away in the same bar.")
             .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(16.0))
         .child(row().key("actions").flex_wrap().gap(10.0).mt(26.0)
-            .child(button("get", "Get the preview", "#download", Button::Primary, look))
-            .child(button("tour", "See how it works", "#features", Button::Quiet, look)));
+            .child(button("get", "Get the preview", "#download", Button::Primary, look, bp))
+            .child(button("tour", "See how it works", "#features", Button::Quiet, look, bp)));
 
     // Soft grey showcase stage card with a large soft shadow, framing the floating Air window.
     let stage = col().key("shown").w_full().min_w(0.0)
@@ -413,9 +426,9 @@ pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(window(s, cx, look, bp));
 
     col().key("hero").w_full()
-        .pt(if bp.phone() { 28.0 } else { 56.0 })
-        .pb(if bp.phone() { 56.0 } else { 96.0 })
-        .gap(if bp.phone() { 32.0 } else { 44.0 })
+        .pt(if bp.phone() { 24.0 } else { 52.0 })
+        .pb(if bp.phone() { 52.0 } else { 96.0 })
+        .gap(if bp.phone() { 28.0 } else { 44.0 })
         .child(words)
         .child(stage)
 }

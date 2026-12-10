@@ -21,15 +21,16 @@ fn brand_mark(look: &Look) -> El {
 }
 
 pub fn topbar(look: &Look, bp: Bp) -> El {
-    let nav_gap = if bp.phone() { 4.0 } else { 8.0 };
-    row().key("top").role("banner").w_full().h(68.0).center_y().justify_between().gap(12.0)
-        .child(row().key("brand").href("/").gap(9.0).center_y()
+    let nav_gap = if bp.phone() { 2.0 } else { 8.0 };
+    let brand_h = if bp.stack() { 44.0 } else { 36.0 };
+    row().key("top").role("banner").w_full().h(68.0).center_y().justify_between().gap(8.0)
+        .child(row().key("brand").href("/").h(brand_h).gap(9.0).center_y()
             .child(brand_mark(look))
             .child(text("Lointain").font(TextStyle::new(15.0, 600.0).tracking(-0.2)).color(look.ink)))
         .child(row().key("nav").role("navigation").label("Site").gap(nav_gap).center_y()
-            .child(link("nav-features", "Features", "#features", look))
-            .child(link("nav-source", "Source", SOURCE, look))
-            .child(button_sm("nav-get", "Preview", "#download", look)))
+            .child(link("nav-features", "Features", "#features", look, bp))
+            .child(link("nav-source", "Source", SOURCE, look, bp))
+            .child(button_sm("nav-get", "Preview", "#download", look, bp)))
 }
 
 /// Soft grey showcase card with a large soft shadow, shared by all three features.
@@ -45,7 +46,7 @@ fn showcase_card(key: &str, inner: El, look: &Look, bp: Bp) -> El {
 
 /// One feature: a soft tag, a heading that states the point, a paragraph and a soft grey card.
 fn feature(key: &str, n: &str, h: &str, p: &str, picture: El, look: &Look, bp: Bp) -> El {
-    let words = col().key(format!("{key}-text")).min_w(0.0)
+    let words = col().key(format!("{key}-text")).items_start().min_w(0.0)
         .child(tag(&format!("{key}-n"), n, look))
         .child(text(h.to_owned()).key(format!("{key}-h")).role("heading").level(2)
             .font(bp.h2()).color(look.ink).wrap().selectable(true).mt(14.0))
@@ -101,13 +102,13 @@ fn appearance(s: &State, look: &Look) -> El {
     let tint = look.frame_for(s.space_idx);
 
     // Mini window swatch showing pastel frame translucency vs solid white page.
-    let preview = row().key("appear-preview").w_full().h(88.0).radius(12.0).clip_rounded(12.0)
+    let preview = row().key("appear-preview").w_full().h(92.0).radius(12.0).clip_rounded(12.0)
         .fill(look.space((s.space_idx + 2) % look.t.spaces.len()).alpha(0.32))
         .border(1.0, look.wash(0.06))
         .child(
             row().key("appear-frame").w_full().h_full().padding(8.0).gap(8.0)
                 .fill(tint.alpha(1.0 - glass_alpha * 0.55))
-                .child(col().key("appear-side").w(86.0).h_full().gap(6.0).pt(4.0)
+                .child(col().key("appear-side").w(82.0).h_full().gap(6.0).pt(4.0)
                     .child(row().gap(4.0)
                         .child(el().size(6.0, 6.0).radius(3.0).fill(look.wash(0.2)))
                         .child(el().size(6.0, 6.0).radius(3.0).fill(look.wash(0.2)))
@@ -118,12 +119,12 @@ fn appearance(s: &State, look: &Look) -> El {
                         .child(el().ml(5.0).grow(1.0).h(5.0).radius(2.5).fill(look.wash(0.16))))
                     .child(row().w_full().h(16.0).px(6.0).center_y()
                         .child(el().grow(1.0).h(4.5).radius(2.25).fill(look.wash(0.10)))))
-                .child(col().key("appear-page").grow(1.0).min_w(0.0).h_full().padding(12.0).gap(6.0)
+                .child(col().key("appear-page").grow(1.0).min_w(0.0).h_full().padding(12.0).gap(5.0)
                     .radius(8.0).fill(look.page)
                     .shadow(1.0, 5.0, look.page_shadow)
-                    .child(text("Page stays solid").font(TextStyle::new(12.0, 500.0)).color(look.ink))
-                    .child(text(format!("{} · {} transparency", SWATCHES[s.space_idx % SWATCHES.len()], glass_name))
-                        .font(TextStyle::new(11.5, 400.0)).color(look.muted).truncate())),
+                    .child(text("Page stays solid").font(TextStyle::new(12.5, 500.0)).color(look.ink))
+                    .child(text(format!("{} · {} glass", SWATCHES[s.space_idx % SWATCHES.len()], glass_name))
+                        .font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate())),
         );
 
     // Six space colour swatches + custom #hex indicator.
@@ -141,8 +142,8 @@ fn appearance(s: &State, look: &Look) -> El {
         );
     }
     swatches = swatches.child(
-        row().key("swatch-hex").h(26.0).px(9.0).radius(13.0).fill(look.card).border(1.0, look.line).center()
-            .child(text("#hex").font(TextStyle::new(11.5, 500.0)).color(look.muted)),
+        row().key("swatch-hex").h(26.0).px(10.0).radius(13.0).fill(look.card).border(1.0, look.line).center()
+            .child(text("#hex").font(TextStyle::new(12.0, 500.0)).color(look.muted)),
     );
 
     // Four transparency levels: none, low, medium, high.
@@ -151,7 +152,7 @@ fn appearance(s: &State, look: &Look) -> El {
     for (i, (name, _)) in TRANSPARENCY.iter().enumerate() {
         let on = i == s.glass_idx;
         let label = capitalize(name);
-        let pill = row().key(format!("glass-{name}")).w(0.0).grow(1.0).h(30.0).radius(7.5).center()
+        let pill = row().key(format!("glass-{name}")).w(0.0).grow(1.0).h(32.0).radius(7.5).center()
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State| s.glass_idx = i)
             .child(text(label).font(TextStyle::new(12.5, if on { 500.0 } else { 400.0 }))
@@ -167,12 +168,12 @@ fn appearance(s: &State, look: &Look) -> El {
         .radius(14.0).fill(look.surface)
         .shadow(1.0, 4.0, look.tab_shadow)
         .child(row().w_full().center_y()
-            .child(text("Space colour").font(TextStyle::new(12.0, 500.0)).color(look.muted))
+            .child(text("Space colour").font(TextStyle::new(12.5, 500.0)).color(look.muted))
             .child(spacer())
-            .child(text(SWATCHES[s.space_idx % SWATCHES.len()]).font(TextStyle::new(12.0, 500.0)).color(look.ink)))
+            .child(text(SWATCHES[s.space_idx % SWATCHES.len()]).font(TextStyle::new(12.5, 500.0)).color(look.ink)))
         .child(swatches)
         .child(el().w_full().h(1.0).fill(look.wash(0.07)))
-        .child(text("Transparency").font(TextStyle::new(12.0, 500.0)).color(look.muted))
+        .child(text("Transparency").font(TextStyle::new(12.5, 500.0)).color(look.muted))
         .child(levels);
 
     col().key("appearance-fig").role("figure").label("Space colour and transparency").w_full().gap(12.0)
@@ -211,7 +212,7 @@ pub fn footer(look: &Look, bp: Bp) -> El {
                 .child(text("Lointain is a preview for macOS and isn't out yet.").key("foot-h").font(look.ui_strong()).color(look.ink).wrap())
                 .child(text("This page is a Rune app too. What you read before it loads is the same app, written out as HTML.")
                     .key("foot-p").font(look.small()).color(look.muted).wrap().max_w(MEASURE)))
-            .child(row().key("foot-links").gap(8.0)
-                .child(link("foot-source", "Source", SOURCE, look))
-                .child(link("foot-rune", "Rune", "https://github.com/anomalyco/rune", look))))
+            .child(row().key("foot-links").gap(6.0)
+                .child(link("foot-source", "Source", SOURCE, look, bp))
+                .child(link("foot-rune", "Rune", "https://github.com/anomalyco/rune", look, bp))))
 }

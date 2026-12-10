@@ -52,6 +52,11 @@ if $wasm; then
     # --no-html: the page is ours (the export below), not web-build's loader.
     "$rune/scripts/web-build.sh" lointain-site --out "$out" --no-html ${opt[@]+"${opt[@]}"}
     rm -f "$out"/app.d.ts "$out"/app_bg.wasm.d.ts
+else
+    # Static HTML preloads Inter faces beside index.html, so copy Rune's web faces even when skipping wasm.
+    for face in Inter-Regular.ttf Inter-Medium.ttf Inter-SemiBold.ttf; do
+        cp "$rune/crates/rune/assets/web/$face" "$out/$face"
+    done
 fi
 
 # The template's tokens. Colours from the Air theme file, as the app reads it.

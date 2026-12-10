@@ -113,7 +113,7 @@ fn the_script_plays_and_the_page_card_follows() {
     for q in script::QUERIES {
         assert!(texts.iter().any(|x| x == q), "{q} was typed: {:?}", texts.last());
     }
-    assert_ne!(rt.state.bar.page, "GNU Operating System", "a result was opened");
+    assert_ne!(rt.state.bar.page, "GNU Project", "a result was opened");
 }
 
 /// Between beats, with the springs at rest, a tick changes nothing and asks for no frame
