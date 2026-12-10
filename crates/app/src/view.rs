@@ -299,8 +299,9 @@ fn sidebar(s: &State, l: &Look) -> El {
         .px(10.0)
         .pb(10.0)
         .gap(10.0)
-        .child(top)
-        .child(address)
+        // The toolbar and the address take no drop: letting go there puts the tab back.
+        .child(drag::nowhere(s, top))
+        .child(drag::nowhere(s, address))
         .child(match pin_zone(s, l, PIN_ZONE_H) {
             Some(z) => space_title(s, l).key("space-title").child(z),
             None => space_title(s, l).key("space-title"),
@@ -482,7 +483,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
         let l = look(s);
         let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
         let card = row()
-            .w(190.0)
+            .w(180.0)
             .h(s.theme.layout.row_height)
             .pl(10.0)
             .pr(12.0)
@@ -494,7 +495,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
             .shadow(0.0, 18.0, Color::BLACK.alpha(0.35))
             .child(favicon(s, &l, id, 16.0))
             .child(text(label).font(l.strong()).color(l.ink).truncate().grow(1.0));
-        ghost(card)
+        ghost(card, false)
     });
     // The row sits in a cell with no gap to the next, so the pointer is always over a row and
     // the slot never falls through to the end of the list between two of them.
@@ -579,28 +580,39 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     if sp.pinned.is_empty() {
         return None;
     }
-    // Each tile sits in a padded cell with no gap between cells, so the pointer is always over
-    // one cell and the slot never flickers between tiles.
-    let mut cells: Vec<El> = sp.pinned.iter().enumerate().map(|(i, &id)| pin_tile(s, l, id, active == Some(id), i)).collect();
+    let n = sp.pinned.len();
+    // The grid, as wide as the sidebar's content plus the cells' own padding on both sides.
+    let width = s.theme.layout.sidebar_width - 20.0 + 6.0;
+    let per = drag::pins_per_row(width);
+    let mut cells: Vec<El> = sp.pinned.iter().map(|&id| pin_tile(s, l, id, active == Some(id))).collect();
     // Where the dragged tab would land, the tiles part for it: a slot shaped like the tile it
-    // will become. Over the slot the drop stays there, so the tiles do not shuffle under the
-    // pointer as they make room.
+    // will become. When the rows are full a slot would start a new row and push the list down
+    // under the pointer, so a bar marks the place instead.
     if let Some(g) = landing(s, true)
         && let Some(t) = s.dragging()
     {
-        cells.insert(g.min(cells.len()), pin_slot(s, l, t, g));
+        if n % per != 0 {
+            cells.insert(g.min(n), pin_slot(s, l, t));
+        } else {
+            let bar = |left: Option<f32>, right: Option<f32>| el().key("slot").transition(Transition::none()).pin(left, Some(5.0), right, None).size(4.0, 38.0).radius(2.0).fill(l.accent);
+            if g < n {
+                cells[g] = std::mem::replace(&mut cells[g], el()).child(bar(Some(-2.0), None));
+            } else {
+                cells[n - 1] = std::mem::replace(&mut cells[n - 1], el()).child(bar(None, Some(-2.0)));
+            }
+        }
     }
     let mut pins = row().key("pins").w_full().flex_wrap().mx(-3.0).my(-3.0).children(cells);
     if landing(s, true).is_some() {
         pins = pins.radius(s.theme.radius.control + 4.0).fill(l.accent.alpha(0.12)).border(1.0, l.accent.alpha(0.35));
     }
-    let n = sp.pinned.len();
-    // Its drop area reaches down into the gap above the divider.
+    // Its drop area reaches down into the gap above the divider. The slot comes from the grid at
+    // rest (the cells' padding is 3 outside the zone), not from tiles sliding to make room.
     let zone = el().key("pins-zone").w_full().mb(-10.0).pb(10.0).child(pins);
-    Some(drag::target(s, zone, |_, _| true, move |_, _, _| Some(Spot::Gap { pinned: true, gap: n })))
+    Some(drag::target(s, zone, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: true, gap: drag::pin_gap(n, per, width, 48.0, p.x + 3.0, p.y + 3.0) })))
 }
 
-fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
+fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
     let mut tile = row()
         .key(format!("pin-{}", id.0))
@@ -624,26 +636,28 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
     }
     let tile = drag::source(tile, id, move |s: &State| {
         let l = look(s);
-        ghost(row()
+        ghost(
+            row()
             .size(54.0, 42.0)
             .center()
             .radius(s.theme.radius.control + 1.0)
             .fill(l.surface)
             .edge((1.0, l.accent.alpha(0.55)))
             .shadow(0.0, 18.0, Color::BLACK.alpha(0.35))
-            .child(favicon(s, &l, id, 20.0)))
+            .child(favicon(s, &l, id, 20.0)),
+            true,
+        )
     });
-    let cell = el().key(format!("pin-cell-{}", id.0)).grow(1.0).min_w(54.0).padding(3.0).child(tile);
+    let cell = el().key(format!("pin-cell-{}", id.0)).grow(1.0).min_w(drag::PIN_CELL).padding(3.0).child(tile);
     // The tile a drop just pinned takes the slot's place in the same frame the slot goes: the
     // snap of the moment. (An entry animation here started near invisible and read as a fade.)
     // Rune fades new tiles in by default, so the landed one says it wants no transition.
-    let cell = if s.landed == Some(id) { cell.transition(Transition::none()) } else { cell };
-    drag::target(s, cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: true, gap: drag::gap_at(i, p.x, p.w) }))
+    if s.landed == Some(id) { cell.transition(Transition::none()) } else { cell }
 }
 
 /// The room the pins open for a dragged tab at `gap`: a tile-shaped slot in the accent, holding
 /// a faint copy of the tab's icon.
-fn pin_slot(s: &State, l: &Look, tab: TabId, gap: usize) -> El {
+fn pin_slot(s: &State, l: &Look, tab: TabId) -> El {
     let slot = row()
         .key("slot")
         .w_full()
@@ -654,14 +668,14 @@ fn pin_slot(s: &State, l: &Look, tab: TabId, gap: usize) -> El {
         .border(1.5, l.accent)
         .child(favicon(s, l, tab, 20.0).opacity(0.55));
     // It goes at once when the tab lands (no fade): the tile takes its place in the same frame.
-    let cell = el().key("pin-slot").grow(1.0).min_w(54.0).padding(3.0).transition(Transition::none()).child(slot);
-    drag::target(s, cell, |_, _| true, move |_, _, _| Some(Spot::Gap { pinned: true, gap }))
+    el().key("pin-slot").grow(1.0).min_w(drag::PIN_CELL).padding(3.0).transition(Transition::none()).child(slot)
 }
 
-/// What follows the pointer while a tab is dragged: `card`, drawn from a sliver of a box at the
-/// grab point (see `drag::source`), so it starts at the pointer and runs right.
-fn ghost(card: El) -> El {
-    el().w(16.0).h_full().child(card.pin(Some(-10.0), Some(0.0), None, None))
+/// What follows the pointer while a tab is dragged: `card` in a box the source's size (see
+/// `drag::source`), at its left edge, or in its middle for a pin tile.
+fn ghost(card: El, centred: bool) -> El {
+    let b = el().w_full().h_full();
+    if centred { b.center() } else { b }.child(card)
 }
 
 fn spaces_bar(s: &State, l: &Look) -> El {

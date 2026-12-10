@@ -1832,10 +1832,11 @@ fn three_tabs() -> impl FnOnce(&mut State) {
     session(&[HOME, NEXT, THIRD])
 }
 
-/// Dragging the last row onto the top half of the first puts it first. Nothing goes to Chromium.
+/// Dragging the last row onto the top half of the first puts it first. Chromium hears only that
+/// the page on screen gets the keys back (the press gave them to the browser window).
 #[test]
 fn dragging_a_tab_reorders_it() {
-    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5), Command::FocusPage(5)]), World::default(), three_tabs());
     settle(&mut rt);
     lift(&mut rt, "tab-5");
     let target = at(&rt, "tab-3", 0.5, 0.2);
@@ -1874,7 +1875,7 @@ fn a_wobble_is_still_a_click() {
 /// With nothing pinned, a drag shows a place to pin; dropping there pins the tab.
 #[test]
 fn dragging_into_pins_pins_it() {
-    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), three_tabs());
     settle(&mut rt);
     assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("pin-zone")), "no pin zone until a drag");
     lift(&mut rt, "tab-4");
@@ -1894,7 +1895,7 @@ fn dragging_a_pin_out_unpins_it() {
         three_tabs()(s);
         s.b.pin(TabId(3)).unwrap();
     };
-    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_first);
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), pin_first);
     settle(&mut rt);
     lift(&mut rt, "pin-3");
     let target = at(&rt, "tab-5", 0.5, 0.2);
@@ -1912,7 +1913,7 @@ fn dragging_pins_reorders_them() {
         s.b.pin(TabId(3)).unwrap();
         s.b.pin(TabId(4)).unwrap();
     };
-    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_two);
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5), Command::FocusPage(5)]), World::default(), pin_two);
     settle(&mut rt);
     lift(&mut rt, "pin-4");
     let target = at(&rt, "pin-3", 0.2, 0.5);
@@ -2068,7 +2069,7 @@ fn a_pin_moved_to_a_space_stays_pinned() {
         three_tabs()(s);
         s.b.pin(TabId(3)).unwrap();
     };
-    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_first);
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), pin_first);
     settle(&mut rt);
     lift(&mut rt, "pin-3");
     let target = at(&rt, "space-2", 0.5, 0.5);
@@ -2083,7 +2084,7 @@ fn a_pin_moved_to_a_space_stays_pinned() {
 /// bar offers moving the tab only to the other spaces.
 #[test]
 fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
-    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), three_tabs());
     settle(&mut rt);
     let titles: Vec<String> = lointain::moves::commands(&rt.state).into_iter().map(|c| c.title).collect();
     assert_eq!(titles, vec!["Move tab to Work".to_string()]);
@@ -2106,4 +2107,92 @@ fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
     drop_at(&mut rt, (x, y));
     assert_eq!(rt.state.b.current().tabs, vec![TabId(5), TabId(3), TabId(4)]);
     played_to_the_end(&replay, "drag-new-tab-row");
+}
+
+/// Six tabs as tabs 3..=8, the last active, with the first `pins` of them pinned.
+fn six_tabs(pins: usize) -> impl FnOnce(&mut State) {
+    move |s: &mut State| {
+        let space = s.b.active_space;
+        for i in 0..6 {
+            s.b.new_tab(space, &format!("http://127.0.0.1:47183/p{i}.html")).unwrap();
+        }
+        for i in 0..pins {
+            s.b.pin(TabId(3 + i as u64)).unwrap();
+        }
+    }
+}
+
+/// With a full row of pins, holding a tab over them marks the slot without starting a new row:
+/// nothing below the pins moves under the pointer.
+#[test]
+fn a_full_row_of_pins_does_not_push_the_list_down() {
+    let (mut rt, replay) = app_with(started(8, "127.0.0.1:47183/p5.html"), World::default(), six_tabs(4));
+    settle(&mut rt);
+    let before = rect_of(&rt, "new-tab");
+    lift(&mut rt, "tab-8");
+    let (x, y) = at(&rt, "pin-3", 0.2, 0.5);
+    rt.pointer_move(x, y);
+    settle_held(&mut rt);
+    assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: true, gap: 0 }));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "the place is marked");
+    assert_eq!(rect_of(&rt, "new-tab"), before, "the list stays where it was");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-full-pins");
+}
+
+/// A hand held still over the pins keeps its slot while the tiles slide apart to make room.
+#[test]
+fn a_still_hand_keeps_its_pin_slot() {
+    let (mut rt, replay) = app_with(started(8, "127.0.0.1:47183/p5.html"), World::default(), six_tabs(3));
+    settle(&mut rt);
+    lift(&mut rt, "tab-8");
+    let below = at(&rt, "new-tab", 0.5, 0.5);
+    rt.pointer_move(below.0, below.1);
+    rt.frame(1.0 / 60.0);
+    let (x, y) = at(&rt, "pin-4", 0.4, 0.5);
+    let mut seen = vec![];
+    for i in 0..30 {
+        rt.pointer_move(x + 0.25 * i as f32, y);
+        rt.frame(1.0 / 60.0);
+        seen.push(rt.state.drag.and_then(|d| d.over));
+    }
+    assert!(seen.windows(2).all(|w| w[0] == w[1]), "the slot moved under a still hand: {seen:?}");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-still-hand");
+}
+
+/// Letting go over the toolbar or the address is "never mind", even after passing over a slot.
+#[test]
+fn letting_go_on_the_toolbar_changes_nothing() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.clone();
+    lift(&mut rt, "tab-5");
+    let over_top = at(&rt, "tab-3", 0.5, 0.2);
+    rt.pointer_move(over_top.0, over_top.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_some_and(|d| d.over.is_some()));
+    let address = at(&rt, "address", 0.5, 0.5);
+    drop_at(&mut rt, address);
+    assert_eq!(rt.state.b, before);
+    played_to_the_end(&replay, "drag-onto-toolbar");
+}
+
+/// A space switched by key while a tab is held, then a drop in that space's list: the tab lands
+/// there and its page gets the keys.
+#[test]
+fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
+    let steps = with(started(5, THIRD), &[Command::FocusUi, Command::FocusPage(5)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    shortcut(&mut rt, &replay, "space.next");
+    assert_eq!(rt.state.b.current().name, "Work");
+    let target = at(&rt, "tab-list", 0.5, 0.3);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(5)]);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+    played_to_the_end(&replay, "drag-switch-by-key");
 }

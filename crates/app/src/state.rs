@@ -419,6 +419,7 @@ impl State {
 
     pub fn reopen(&mut self) {
         if let Some((space, url)) = self.closed.pop() {
+            self.landed = None;
             let _ = self.b.switch_space(space);
             self.open_tab(&url);
         }
@@ -512,6 +513,7 @@ impl State {
             Action::NextSpace => self.cycle_space(1),
             Action::PrevSpace => self.cycle_space(-1),
             Action::ToggleSidebar => {
+                self.landed = None;
                 self.sidebar = !self.sidebar;
                 self.sidebar_anim = None;
             }

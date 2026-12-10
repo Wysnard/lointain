@@ -53,9 +53,9 @@ pub const LIFT: f32 = 30.0;
 /// A tab row or tile as a drag source: past the threshold it lifts its tab. `ghost` draws what
 /// follows the pointer (sized like the source).
 pub fn source(e: El, id: TabId, ghost: impl Fn(&State) -> El + 'static) -> El {
-    // The ghost's own box is a sliver at the pointer: Rune keeps the grab point inside it, so
-    // the card drawn from it (wider than the box) always starts at the pointer and runs right,
-    // never off the window's left edge.
+    // The ghost's box is the source's own size and Rune keeps the grab point in it, so the card
+    // starts where the row was and only moves as far sideways as the hand does: it stays in the
+    // sidebar (the page window covers anything drawn over the page).
     e.drag_threshold(THRESHOLD)
         // Built only when a drag starts, not on every redraw of every row.
         .on_drag_payload(move |_: &State| Some(DragPayload::new(id)))
@@ -98,13 +98,21 @@ pub fn target(
             Some(p) if h.over() => hover(s, t, p),
             _ => None,
         };
-        if let Some(d) = &mut s.drag
-            && d.over != next
-        {
-            d.over = next;
-            // Only a slot in a list is kept: leaving a space's dot must not drop it there.
-            d.last = next.filter(|n| matches!(n, Spot::Gap { .. })).or(d.last);
-            tx.animated();
+        if let Some(d) = &mut s.drag {
+            // Only a slot in a list is kept: leaving a space's dot must not drop it there. A
+            // place that takes no drop (the toolbar, the address, the dots' row) forgets it, so
+            // letting go there is "never mind".
+            let last = match next {
+                Some(n @ Spot::Gap { .. }) => Some(n),
+                Some(Spot::Space(_)) => d.last,
+                None if h.over() => None,
+                None => d.last,
+            };
+            if d.over != next || d.last != last {
+                d.over = next;
+                d.last = last;
+                tx.animated();
+            }
         }
     })
     .on_payload_drop(move |s: &mut State, p: &DragPayload, at: PointerEvent, tx: &mut Tx| {
@@ -121,6 +129,34 @@ pub fn target(
 /// shown, so its edges and the room between targets are never dead.
 pub fn fallback(s: &State, e: El) -> El {
     target(s, e, |_, _| true, |s, _, _| s.drag.and_then(|d| d.last))
+}
+
+/// A place in the sidebar that takes no drop: over it nothing is marked, and letting go there
+/// puts the tab back where it was.
+pub fn nowhere(s: &State, e: El) -> El {
+    target(s, e, |_, _| true, |_, _, _| None)
+}
+
+/// How many pin cells fit in one row of the pins grid `width` wide (cells are at least
+/// `PIN_CELL` wide and share the row).
+pub const PIN_CELL: f32 = 54.0;
+pub fn pins_per_row(width: f32) -> usize {
+    ((width / PIN_CELL).floor() as usize).max(1)
+}
+
+/// The gap in the pinned list a point picks, from the grid as it is at rest (`n` tiles, `per`
+/// to a row, rows `row_h` tall, `width` wide), not from the tiles as they slide to make room:
+/// a hand that holds still keeps its slot. The near half of a tile drops before it.
+pub fn pin_gap(n: usize, per: usize, width: f32, row_h: f32, x: f32, y: f32) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    let rows = n.div_ceil(per);
+    let row = ((y / row_h).floor().max(0.0) as usize).min(rows - 1);
+    let k = (n - row * per).min(per);
+    let w = width / k as f32;
+    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);
+    row * per + gap_at(col, x - col as f32 * w, w)
 }
 
 /// The gap a pointer picks over item `i` of a list laid out along one axis: the near half of
@@ -166,15 +202,18 @@ impl State {
         if let Spot::Space(id) = at {
             let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
             self.notify(format!("Moved to {name}"));
-            // The page on screen left with the tab: the one that takes its place needs its own.
-            if was_active == Some(tab)
-                && let Some(next) = self.b.current().active
-            {
-                self.ensure_engine_tab(next);
-                self.engine.send(lointain_engine::Command::FocusPage(next.0));
-            } else if was_active == Some(tab) {
-                self.engine.send(lointain_engine::Command::FocusUi);
+        }
+        // The press that began the drag gave the keys to the browser window: a drop hands them
+        // back to the page on screen, as a click on a row does. When that page left (moved to
+        // another space) the one taking its place gets made first; with no page left, the
+        // browser keeps the keys.
+        match self.b.current().active {
+            Some(a) => {
+                self.ensure_engine_tab(a);
+                self.engine.send(lointain_engine::Command::FocusPage(a.0));
             }
+            None if was_active.is_some() => self.engine.send(lointain_engine::Command::FocusUi),
+            None => {}
         }
     }
 
@@ -199,6 +238,22 @@ mod tests {
         assert_eq!(s.b, before);
         assert!(!s.dirty);
         assert!(s.notice.is_none());
+    }
+
+    /// The pins grid at rest: 3 to a row, rows 48 tall, 240 wide.
+    #[test]
+    fn pin_gaps_come_from_the_grid_at_rest() {
+        assert_eq!(pins_per_row(238.0), 4);
+        // One row of 3: thirds of 80, halves pick the side.
+        assert_eq!(pin_gap(3, 3, 240.0, 48.0, 10.0, 10.0), 0);
+        assert_eq!(pin_gap(3, 3, 240.0, 48.0, 50.0, 10.0), 1);
+        assert_eq!(pin_gap(3, 3, 240.0, 48.0, 239.0, 10.0), 3);
+        // Two rows (4 tiles, 3 to a row): the second row holds one tile, full width.
+        assert_eq!(pin_gap(4, 3, 240.0, 48.0, 10.0, 60.0), 3);
+        assert_eq!(pin_gap(4, 3, 240.0, 48.0, 200.0, 60.0), 4);
+        // Below the last row and left of the first tile clamp to the grid.
+        assert_eq!(pin_gap(4, 3, 240.0, 48.0, -5.0, 200.0), 3);
+        assert_eq!(pin_gap(0, 3, 240.0, 48.0, 100.0, 10.0), 0);
     }
 
     #[test]
