@@ -685,16 +685,20 @@ fn pin_slot(s: &State, l: &Look, tab: TabId) -> El {
 
 /// The lifted tab, drawn by the sidebar while it is dragged: a row's card keeps the rows' left
 /// edge and follows the pointer up and down; a pin's tile follows it both ways. Both stay inside
-/// the sidebar (the page's window would cover anything over the page). It floats above the
-/// pointer, or below it over the pins and the pin zone, so it never hides the slot or its words.
-/// Inert: drops go to what is under it.
+/// the sidebar (the page's window would cover anything over the page). It stays under the hand
+/// at the point the hand took hold of the row or tile. Inert: drops go to what is under it.
 fn lifted(s: &State, l: &Look) -> Option<El> {
     let d = s.drag?;
     let [x, y] = d.at?;
     let t = s.b.tab(d.tab)?;
     let w = s.theme.layout.sidebar_width;
-    let pinned = s.b.current().pinned.contains(&d.tab);
-    let below = matches!(d.over, Some(Spot::Gap { pinned: true, .. }));
+    // The card takes the shape of where it would land: a pin tile over the pins (or the pin
+    // zone), a row over the list, and its own shape elsewhere, so the slot it fills reads at once.
+    let pinned = match d.over {
+        Some(Spot::Gap { pinned, .. }) => pinned,
+        _ => s.b.current().pinned.contains(&d.tab),
+    };
+    let from_tile = s.b.current().pinned.contains(&d.tab);
     let card = |h: f32| {
         row()
             .key("lifted")
@@ -711,7 +715,9 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
     };
     let (h, left, el) = if pinned {
         let h = 42.0;
-        let left = (x - 27.0).clamp(10.0, w - 10.0 - 54.0);
+        // Held where the hand took the tile; a row that turns into a tile is held by its middle.
+        let gx = if from_tile { d.grab[0].clamp(0.0, 54.0) } else { 27.0 };
+        let left = (x - gx).clamp(10.0, w - 10.0 - 54.0);
         (h, left, card(h).w(54.0).center().child(favicon(s, l, d.tab, 20.0)))
     } else {
         let h = s.theme.layout.row_height;
@@ -719,26 +725,24 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
             h,
             10.0,
             card(h)
-                .w(w - 20.0 - 28.0)
+                .w(w - 20.0)
                 .pl(10.0)
                 .pr(12.0)
                 .gap(10.0)
                 .center_y()
                 .child(favicon(s, l, d.tab, 16.0))
-                // Over a space it says where the tab goes (a chip may be too narrow to).
-                .child(
-                    text(match d.over.and_then(|o| if let Spot::Space(id) = o { s.b.space(id) } else { None }) {
-                        Some(sp) => format!("Move to {}", sp.name),
-                        None => t.label(),
-                    })
-                    .font(l.strong())
-                    .color(l.ink)
-                    .truncate()
-                    .grow(1.0),
-                ),
+                .child(text(t.label()).font(l.strong()).color(l.ink).truncate().grow(1.0)),
         )
     };
-    let top = if below { y + drag::LIFT } else { y - h - drag::LIFT };
+    // Over a space it shrinks to its icon, held by the middle, so the chip under it can say
+    // where it goes.
+    if matches!(d.over, Some(Spot::Space(_))) {
+        let sq = 30.0;
+        let chip = card(sq).w(sq).center().child(favicon(s, l, d.tab, 16.0));
+        return Some(chip.pin(Some((x - sq / 2.0).clamp(10.0, w - 10.0 - sq)), Some(y - sq / 2.0), None, None));
+    }
+    let gy = if pinned == from_tile { d.grab[1].clamp(0.0, h) } else { h / 2.0 };
+    let top = y - gy;
     Some(el.pin(Some(left), Some(top.max(0.0)), None, None))
 }
 

@@ -34,12 +34,15 @@ pub struct Drag {
     pub last: Option<Spot>,
     /// Where the pointer last was over the sidebar (window points): the lifted card follows it.
     pub at: Option<[f32; 2]>,
+    /// Where in the row or tile the hand took hold, so the card stays under the hand at that
+    /// same point.
+    pub grab: [f32; 2],
 }
 
 impl Drag {
     /// A drag of `tab` held over `spot` (headless scenes).
     pub fn at(tab: TabId, spot: Spot) -> Drag {
-        Drag { tab, over: Some(spot), last: Some(spot), at: None }
+        Drag { tab, over: Some(spot), last: Some(spot), at: None, grab: [110.0, 17.0] }
     }
 }
 
@@ -47,10 +50,6 @@ impl Drag {
 pub fn tab_of(p: &DragPayload) -> Option<TabId> {
     p.downcast_ref::<TabId>().copied()
 }
-
-/// How far above the pointer the lifted tab floats, so the slot or the space dot under the
-/// pointer stays in sight.
-pub const LIFT: f32 = 16.0;
 
 /// A tab row or tile as a drag source: past the threshold it lifts its tab.
 ///
@@ -63,8 +62,10 @@ pub fn source(e: El, id: TabId) -> El {
         .on_drag_payload(move |_: &State| Some(DragPayload::new(id)))
         .drag_preview_opacity(0.0)
         .on_payload_drag_start(move |s: &mut State, _p: &DragPayload, tx: &mut Tx| {
-            let at = tx.active_app_drag().and_then(|d| d.pointer());
-            s.drag = Some(Drag { tab: id, over: None, last: None, at });
+            let info = tx.active_app_drag();
+            let at = info.as_ref().and_then(|d| d.pointer());
+            let grab = info.map(|d| d.grab_offset()).unwrap_or([0.0, 0.0]);
+            s.drag = Some(Drag { tab: id, over: None, last: None, at, grab });
             s.undo = None;
             s.chips = false;
             s.hovered = None;

@@ -2296,7 +2296,8 @@ fn moving_the_last_tab_away_gives_the_browser_the_keys() {
     played_to_the_end(&replay, "drag-last-tab-away");
 }
 
-/// The lifted card is where the hand is one frame after a move, not on its way there.
+/// The lifted card is under the hand, held where the hand took it (the row's middle, as `lift`
+/// presses there), one frame after each move: no offset, no lag.
 #[test]
 fn the_lifted_card_keeps_up_with_the_hand() {
     let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
@@ -2307,8 +2308,9 @@ fn the_lifted_card_keeps_up_with_the_hand() {
         rt.frame(1.0 / 60.0);
         rt.frame(1.0 / 60.0);
         let card = rect_of(&rt, "lifted");
-        let bottom = card[1] + card[3];
-        assert!((bottom - (y - lointain::drag::LIFT)).abs() < 1.0, "the card's bottom is at {bottom}, the hand at {y}");
+        let middle = card[1] + card[3] / 2.0;
+        assert!((middle - y).abs() < 1.0, "the card's middle is at {middle}, the hand at {y}");
+        assert!(card[0] <= 120.0 && 120.0 <= card[0] + card[2], "the hand at x=120 is off the card {card:?}");
     }
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
