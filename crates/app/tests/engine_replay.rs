@@ -920,10 +920,16 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     assert_eq!(rt.state.glass(), 0.65);
     assert!(saved.lines().any(|l| l.trim() == "transparency = \"high\""), "saved in config.toml: {saved}");
 
-    // Clicking the palette button again closes the panel.
+    // Clicking the palette button again closes the panel, and Escape closes it when open.
     click_key(&mut rt, "appearance-button");
     settle(&mut rt);
     assert!(!rt.state.appearance_open);
+    click_key(&mut rt, "appearance-button");
+    settle(&mut rt);
+    assert!(rt.state.appearance_open);
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "Escape closes the appearance panel");
     played_to_the_end(&replay, "appearance-panel");
 }
 

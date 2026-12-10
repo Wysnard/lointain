@@ -998,7 +998,11 @@ fn spaces_bar(s: &State, l: &Look) -> El {
             });
         r = r.child(dot);
     }
+    let mut palette = icon_button(l, &icons::PALETTE, "Colour and transparency", true, |s, tx| s.run(lointain_core::commands::Action::Appearance, tx)).key("appearance-button");
+    if s.appearance_open {
+        palette = palette.fill(if l.dark { l.ink.alpha(0.14) } else { l.surface.alpha(0.85) }).shade(l.shadow_tab);
+    }
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
         .child(spacer())
-        .child(icon_button(l, &icons::PALETTE, "Colour and transparency", true, |s, tx| s.run(lointain_core::commands::Action::Appearance, tx)).key("appearance-button"))
+        .child(palette)
 }

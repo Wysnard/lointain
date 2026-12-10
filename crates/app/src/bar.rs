@@ -157,6 +157,9 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     let fav = match &item.target {
         Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
         Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
+        Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
+        Target::Mod(m) if crate::appearance::is_transparency(m) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
+        Target::Action(lointain_core::commands::Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
         Target::Action(lointain_core::commands::Action::NewPrivate | lointain_core::commands::Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { l.accent } else { l.muted }),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
     };

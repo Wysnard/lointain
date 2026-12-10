@@ -11,7 +11,7 @@ use std::path::Path;
 use lointain_core::SpaceColor;
 use lointain_core::commands::ModCommand;
 use lointain_core::config::TRANSPARENCY;
-use rune::{Cursor, El, TextEdit, Transition, Tx, col, row, text};
+use rune::{Cursor, El, TextEdit, Transition, Tx, col, row, spacer, text};
 
 use crate::look::{Edges, Look, color};
 use crate::state::{BarMode, State};
@@ -39,6 +39,19 @@ pub fn commands(s: &State) -> Vec<ModCommand> {
         out.push(ModCommand { id: format!("{GLASS}{name}"), title: format!("Transparency: {}", title(name)), keywords: "transparency transparent glass blur see through appearance".into() });
     }
     out
+}
+
+/// The colour for a bar `Colour: …` row, so the bar can show a live swatch in its icon tile.
+pub fn swatch_color(s: &State, id: &str) -> Option<rune::Color> {
+    if let Some(i) = id.strip_prefix(COLOUR).and_then(|i| i.parse::<usize>().ok()) {
+        return Some(color(s.theme.space_color(i)));
+    }
+    id.strip_prefix(OWN).filter(|h| lointain_core::theme::parse_hex(h).is_some()).map(color)
+}
+
+/// True when `id` is a `Transparency: …` bar row.
+pub fn is_transparency(id: &str) -> bool {
+    id.starts_with(GLASS)
 }
 
 /// Runs `id` when it is an appearance row. False for anything else.
@@ -88,7 +101,7 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
         .w_full()
         .px(10.0)
         .py(11.0)
-        .gap(10.0)
+        .gap(12.0)
         .radius(r + 4.0)
         .fill(l.surface)
         .edge(l.border_notice)
@@ -96,6 +109,7 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
         .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()));
     if !s.b.in_private() {
         let sp = s.b.current();
+        let active_name = sp.color.clone().unwrap_or_else(|| SWATCHES[sp.hue % SWATCHES.len()].to_string());
         let mut swatches = row().key("swatches").w_full().gap(5.0).center_y();
         for (i, name) in SWATCHES.iter().enumerate() {
             let c = color(s.theme.space_color(i));
@@ -108,7 +122,8 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
             s.open_bar(BarMode::NewTab, tx);
             s.bar.query = TextEdit::new("colour #");
         }));
-        c = c.child(heading("COLOUR")).child(swatches);
+        let colour_head = row().w_full().center_y().child(heading("COLOUR")).child(spacer()).child(text(active_name).font(l.small()).color(l.muted));
+        c = c.child(col().w_full().gap(7.0).child(colour_head).child(swatches));
     }
     let mut levels = row().key("levels").w_full().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
     for (name, _) in TRANSPARENCY {
@@ -131,7 +146,11 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
         }
         levels = levels.child(b);
     }
-    Some(c.child(heading("TRANSPARENCY")).child(levels))
+    let mut glass_head = row().w_full().center_y().child(heading("TRANSPARENCY"));
+    if s.b.in_private() && crate::private::is_night(s) {
+        glass_head = glass_head.child(spacer()).child(text("Solid in private").font(l.small()).color(l.muted));
+    }
+    Some(c.child(col().w_full().gap(7.0).child(glass_head).child(levels)))
 }
 
 /// One round swatch: filled with its colour, ringed in ink when it is the space's.
