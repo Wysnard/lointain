@@ -139,7 +139,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 eprintln!("[poke] download {:?} {} {}/{} {:?}", d.name, d.path, d.received, d.total, d.state);
             }
         }
-        "theme" => s.next_theme(),
+        "glass" => crate::appearance::set_transparency(s, if s.config.glass() > 0.0 { "none" } else { "medium" }),
         "front" => engine::activate(),
         // Writes into the page title whether the test extension's marker is in the page; `dump`
         // then prints the title. Proves a content script ran, with no screenshot needed.
@@ -226,7 +226,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 eprintln!("[poke]   {}{} {:?} — {}", if i == s.bar.sel { ">" } else { " " }, i, it.kind, it.title);
             }
             eprintln!("[poke] tabs={} active={:?} first_frame_ms={:?}", s.b.tabs.len(), s.b.current().active, s.bar.first_frame_ms);
-            eprintln!("[poke] theme={:?} config.theme={:?}", s.theme.name, s.config.theme);
+            eprintln!("[poke] transparency={:?} space colour={:?}", s.config.transparency, s.b.current().color(&s.theme));
             eprintln!("[poke] sidebar={} keys: bar={:?} sidebar={:?} binds={}", s.sidebar, s.keymap.hint("bar.open"), s.keymap.hint("sidebar.toggle"), s.keymap.binds.len());
             eprintln!("[poke] find mode={} searched={:?} found={:?}", s.bar.mode == crate::state::BarMode::Find, s.find.searched, s.find.found);
             if let Some(t) = s.b.active_tab() {

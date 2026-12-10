@@ -1,16 +1,11 @@
-//! Design tokens. A theme is a TOML file; a user theme names a bundled base with
-//! `extends = "dusk"` and overrides only what it changes.
+//! Design tokens: Lointain's one look, Air (`defaults/themes/air.toml`). The person picks each
+//! space's colour and the window's transparency (config.toml); the rest is fixed. A look written
+//! here may still say `extends = "air"` and change a few keys, as private browsing's night does.
 
 use serde::Deserialize;
 
-/// The bundled themes, as shipped in `defaults/themes`.
-pub const BUNDLED: [(&str, &str); 5] = [
-    ("dusk", include_str!("../../../defaults/themes/dusk.toml")),
-    ("paper", include_str!("../../../defaults/themes/paper.toml")),
-    ("moss", include_str!("../../../defaults/themes/moss.toml")),
-    ("ember", include_str!("../../../defaults/themes/ember.toml")),
-    ("ink", include_str!("../../../defaults/themes/ink.toml")),
-];
+/// The bundled look, as shipped in `defaults/themes`.
+pub const BUNDLED: [(&str, &str); 1] = [("air", include_str!("../../../defaults/themes/air.toml"))];
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Theme {
@@ -300,8 +295,9 @@ impl Theme {
     pub fn space_color(&self, hue: usize) -> &str {
         &self.spaces[hue % self.spaces.len().max(1)]
     }
-    pub fn default_dark() -> Theme {
-        parse(bundled("dusk").unwrap()).expect("bundled dusk parses")
+    /// Lointain's look: Air.
+    pub fn default_theme() -> Theme {
+        parse(bundled("air").unwrap()).expect("bundled air parses")
     }
 }
 
@@ -324,66 +320,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_bundled_theme_parses() {
-        for (name, src) in BUNDLED {
-            let t = parse(src).unwrap_or_else(|e| panic!("{name}: {e}"));
-            assert_eq!(t.name.to_lowercase(), name);
-            assert!(t.spaces.len() >= 4);
-        }
+    fn the_look_parses() {
+        let t = Theme::default_theme();
+        assert_eq!(t.name, "Air");
+        assert!(!t.dark());
+        assert_eq!(t.spaces.len(), 6, "six colours to pick from");
     }
 
     #[test]
-    fn a_user_theme_overrides_one_key() {
-        let t = parse("extends = \"dusk\"\n[colors]\naccent = \"#ff00aa\"\n").unwrap();
-        let base = Theme::default_dark();
+    fn a_look_overrides_one_key() {
+        let t = parse("extends = \"air\"\n[colors]\naccent = \"#ff00aa\"\n").unwrap();
+        let base = Theme::default_theme();
         assert_eq!(t.colors.accent, "#ff00aa");
         assert_eq!(t.colors.frame, base.colors.frame);
         assert_eq!(t.radius, base.radius);
+        assert_eq!(t.shadows, base.shadows);
     }
 
     #[test]
     fn errors_name_the_problem() {
-        assert_eq!(parse("extends = \"nope\"").unwrap_err(), ThemeError::UnknownBase("nope".into()));
-        assert!(matches!(parse("extends = \"dusk\"\n[colors]\nink = \"red\"").unwrap_err(), ThemeError::BadColor(k, _) if k == "ink"));
-        assert!(matches!(parse("extends = \"dusk\"\n[colors\n").unwrap_err(), ThemeError::Toml(_)));
-    }
-
-    #[test]
-    fn border_and_shadow_tokens_layer_and_check() {
-        let base = Theme::default_dark();
-        assert_eq!(base.borders, Borders::default());
-        assert_eq!(base.shadows, Shadows::default());
-        let t = parse("extends = \"dusk\"\n[borders]\npage = { width = 2.0, color = \"#ff00aa\" }\n[shadows]\npage = { y = 0, blur = 0, color = \"#0000\" }\n").unwrap();
-        assert_eq!(t.borders.page, line(2.0, "#ff00aa"));
-        assert_eq!(t.borders.bar, base.borders.bar);
-        assert_eq!(t.shadows.page.blur, 0.0);
-        assert_eq!(t.shadows.bar, base.shadows.bar);
-        // A table with only width keeps the line colour.
-        assert_eq!(parse("extends = \"dusk\"\n[borders]\nnotice = { width = 0.5 }\n").unwrap().borders.notice, line(0.5, ""));
-        let e = parse("extends = \"dusk\"\n[shadows]\nbar = { y = 1, blur = 500, color = \"#000\" }\n").unwrap_err();
-        assert_eq!(e.to_string(), "[shadows] bar blur = 500 is outside 0 to 120");
-        assert!(matches!(parse("extends = \"dusk\"\n[borders]\npage = { width = 1, color = \"blue\" }\n").unwrap_err(), ThemeError::BadColor(k, _) if k == "[borders] page"));
-        assert_eq!(parse("extends = \"dusk\"\n[borders]\nbar = { width = 20 }\n").unwrap_err().to_string(), "[borders] bar width = 20 is outside 0 to 8");
-        assert!(matches!(parse("extends = \"dusk\"\n[shadows]\nnotice = { y = 1, blur = 2, color = \"soft\" }\n").unwrap_err(), ThemeError::BadColor(k, _) if k == "[shadows] notice"));
-        // An old standalone light theme keeps light shadows, as Paper has them.
-        let paper = parse(bundled("paper").unwrap()).unwrap();
-        let old_light: String = bundled("dusk").unwrap().split("[borders]").next().unwrap().replace("appearance = \"dark\"", "appearance = \"light\"");
-        let t = parse(&old_light).unwrap();
-        assert_eq!(t.shadows, paper.shadows);
-        assert_eq!(t.borders.bar, paper.borders.bar);
-        // A theme file from before these keys (no extends, no tables) still loads.
-        let old: String = bundled("dusk").unwrap().split("[borders]").next().unwrap().to_string();
-        assert_eq!(parse(&old).unwrap().borders, Borders::default());
-    }
-
-    #[test]
-    fn a_theme_can_extend_one_that_extends_another() {
-        let ink = parse(bundled("ink").unwrap()).unwrap();
-        assert_eq!(ink.borders.page.width, 1.5);
-        assert_eq!(ink.layout, Theme::default_dark().layout, "layout comes from dusk, two levels down");
-        let mine = parse("extends = \"ink\"\n[colors]\naccent = \"#00f\"\n").unwrap();
-        assert_eq!(mine.colors.accent, "#00f");
-        assert_eq!(mine.shadows, ink.shadows);
+        assert_eq!(parse("extends = \"dusk\"").unwrap_err(), ThemeError::UnknownBase("dusk".into()));
+        assert!(matches!(parse("extends = \"air\"\n[colors]\nink = \"red\"").unwrap_err(), ThemeError::BadColor(k, _) if k == "ink"));
+        assert!(matches!(parse("extends = \"air\"\n[colors\n").unwrap_err(), ThemeError::Toml(_)));
+        assert_eq!(parse("extends = \"air\"\n[shadows]\nbar = { y = 1, blur = 500, color = \"#000\" }\n").unwrap_err().to_string(), "[shadows] bar blur = 500 is outside 0 to 120");
+        assert_eq!(parse("extends = \"air\"\n[borders]\nbar = { width = 20 }\n").unwrap_err().to_string(), "[borders] bar width = 20 is outside 0 to 8");
+        assert_eq!(parse("extends = \"air\"\n[layout]\nsidebar_width = -50\n").unwrap_err().to_string(), "[layout] sidebar_width = -50 is outside 160 to 480");
     }
 
     #[test]
@@ -391,15 +352,5 @@ mod tests {
         assert_eq!(parse_hex("#fff"), Some([1.0, 1.0, 1.0, 1.0]));
         assert_eq!(parse_hex("#00000080").map(|c| (c[3] * 255.0).round()), Some(128.0));
         assert_eq!(parse_hex("fff"), None);
-    }
-
-    #[test]
-    fn a_number_out_of_range_is_a_mistake_named_by_its_key() {
-        let e = parse("extends = \"dusk\"\n[layout]\nsidebar_width = -50\n").unwrap_err();
-        assert_eq!(e.to_string(), "[layout] sidebar_width = -50 is outside 160 to 480");
-        assert!(parse("extends = \"dusk\"\n[font]\nsize = 0\n").is_err());
-        for (name, _) in BUNDLED {
-            assert!(parse(bundled(name).unwrap()).is_ok(), "{name}");
-        }
     }
 }

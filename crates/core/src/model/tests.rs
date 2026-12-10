@@ -443,3 +443,21 @@ fn a_reorder_selects_nothing() {
     b.place_tab(ids[0], home, true, 0).unwrap();
     assert_eq!(b.current().active, None);
 }
+
+#[test]
+fn a_space_takes_a_palette_colour_or_its_own_and_refuses_a_bad_one() {
+    let mut b = Browser::default();
+    let s = b.active_space;
+    let theme = crate::theme::Theme::default_theme();
+    b.set_color(s, SpaceColor::Own("#A1B2C3".into())).unwrap();
+    assert_eq!(b.current().color(&theme), "#A1B2C3");
+    b.set_color(s, SpaceColor::Palette(2)).unwrap();
+    assert_eq!((b.current().hue, b.current().color.clone()), (2, None), "a palette pick clears its own colour");
+    assert_eq!(b.current().color(&theme), theme.space_color(2));
+    let before = b.clone();
+    for bad in ["red", "#12", "#GGGGGG", "A1B2C3", "#A1B2C3FF"] {
+        assert_eq!(b.set_color(s, SpaceColor::Own(bad.into())), Err(Refused::BadColor), "{bad}");
+    }
+    assert_eq!(b.set_color(SpaceId(999), SpaceColor::Palette(0)), Err(Refused::NoSuchSpace));
+    assert_eq!(b, before, "a refused colour leaves the state alone");
+}

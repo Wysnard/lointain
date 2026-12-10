@@ -19,7 +19,6 @@ None of this is in the app yet:
 
 - **An agent in the bar.** ⌘T reaches an AI agent as directly as a tab or a command: ask it from the bar, and it opens tabs, reads pages and acts on them in a browser you can see and take back.
 - **Groups instead of spaces.** Folders of tabs in one sidebar list replace spaces.
-- **Pinned tabs that look like tabs.** Pinned tabs sit with the others, marked as pinned, instead of as tiles.
 
 ## What it does today
 
@@ -117,8 +116,8 @@ Profile/             Chromium's profile: cookies, extensions, cache
 
 | Key | Default | Meaning |
 |---|---|---|
-| `theme` | `"dusk"` | A bundled theme (`dusk`, `paper`, `moss`, `ember`, `ink`) or a file name in `themes/` |
-| `theme_cycle` | all five | What *Switch theme* steps through |
+| `theme` | `"air"` | A bundled theme (`air`, `dusk`, `paper`, `moss`, `ember`, `ink`) or a file name in `themes/`. Air, the default, is light: each space washes the frame in a pale pastel around a white page |
+| `theme_cycle` | all six | What *Switch theme* steps through |
 | `extensions` | `[]` | Unpacked extension folders to load (`~` and relative paths work). These apply at the next launch |
 | `spaces` | `["Personal", "Work"]` | The spaces made on first run |
 | `restore_session` | `true` | Bring back tabs and spaces at start |
@@ -174,7 +173,7 @@ page = { y = 0, blur = 0, color = "#0000" }
 | `[shadows]` | `page`, `bar`, `active_tab`, `notice`: each `{ y = 2.0, blur = 14.0, color = "#00000059" }`. `y` is how far it falls, `blur` how soft (0 = a hard edge, as Ink uses); a clear colour or zero `y` and `blur` draws none |
 | `[layout]` | `sidebar_width`, `gutter`, `row_height`, `bar_width` |
 | `[motion]` | `bar`, `sidebar` (seconds) |
-| `[effects]` | `bar_blur` (system blur behind the bar) |
+| `[effects]` | `bar_blur` (system blur behind the bar), `glass` (0–1: how much of the desktop shows through the window frame, blurred; 0 is solid. Air has 0.45, the others 0. The page always stays solid) |
 | `[font]` | `family` (empty means the system font), `size` |
 
 ### Mods (Luau)

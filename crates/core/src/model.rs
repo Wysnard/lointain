@@ -37,8 +37,10 @@ impl Tab {
 pub struct Space {
     pub id: SpaceId,
     pub name: String,
-    /// Index into the theme's space palette.
+    /// Index into the palette: the space's colour unless it picked its own (`color`).
     pub hue: usize,
+    /// A colour picked for this space (`#rrggbb`), over its palette colour.
+    pub color: Option<String>,
     pub pinned: Vec<TabId>,
     pub tabs: Vec<TabId>,
     pub active: Option<TabId>,
@@ -120,6 +122,10 @@ impl Split {
 }
 
 impl Space {
+    /// The space's colour: the one it picked, else its palette colour in `theme`.
+    pub fn color<'a>(&'a self, theme: &'a crate::theme::Theme) -> &'a str {
+        self.color.as_deref().unwrap_or_else(|| theme.space_color(self.hue))
+    }
     /// The split `id` is in, if any.
     pub fn split_of(&self, id: TabId) -> Option<&Split> {
         self.splits.iter().find(|s| s.has(id))
@@ -158,6 +164,15 @@ pub enum Refused {
     /// A tab cannot move between the private session and a normal space: its page lives in
     /// one cookie jar or the other.
     AcrossPrivate,
+    /// A space colour that is not `#rgb` or `#rrggbb`.
+    BadColor,
+}
+
+/// A space's colour: one of the palette's, or one of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpaceColor {
+    Palette(usize),
+    Own(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,7 +196,7 @@ impl Browser {
     pub fn new(first_space: &str) -> Self {
         let id = SpaceId(1);
         Self {
-            spaces: vec![Space { id, name: first_space.into(), hue: 0, pinned: vec![], tabs: vec![], active: None, private: false, splits: vec![] }],
+            spaces: vec![Space { id, name: first_space.into(), hue: 0, color: None, pinned: vec![], tabs: vec![], active: None, private: false, splits: vec![] }],
             tabs: BTreeMap::new(),
             active_space: id,
             private_return: None,
@@ -488,6 +503,23 @@ impl Browser {
         s.active.and_then(|a| s.split_of(a)).copied()
     }
 
+    /// Gives space `id` a colour: a palette index, or a colour of its own (`#rgb` or
+    /// `#rrggbb`, kept as written). Refused (`NoSuchSpace`, `BadColor`) and nothing changes
+    /// when the space is gone or the colour is not one.
+    pub fn set_color(&mut self, id: SpaceId, color: SpaceColor) -> Result<(), Refused> {
+        if let SpaceColor::Own(hex) = &color
+            && !(hex.starts_with('#') && matches!(hex.len(), 4 | 7) && crate::theme::parse_hex(hex).is_some())
+        {
+            return Err(Refused::BadColor);
+        }
+        let sp = self.spaces.iter_mut().find(|s| s.id == id).ok_or(Refused::NoSuchSpace)?;
+        match color {
+            SpaceColor::Palette(i) => (sp.hue, sp.color) = (i, None),
+            SpaceColor::Own(hex) => sp.color = Some(hex),
+        }
+        Ok(())
+    }
+
     pub fn new_space(&mut self, name: &str) -> SpaceId {
         let id = SpaceId(self.fresh());
         // The private space takes no colour of the palette: a space made during it gets the
@@ -495,7 +527,7 @@ impl Browser {
         let hue = self.spaces.iter().filter(|s| !s.private).count();
         // Before the private space, which stays last in the spaces bar.
         let at = self.spaces.iter().position(|s| s.private).unwrap_or(self.spaces.len());
-        self.spaces.insert(at, Space { id, name: name.into(), hue, pinned: vec![], tabs: vec![], active: None, private: false, splits: vec![] });
+        self.spaces.insert(at, Space { id, name: name.into(), hue, color: None, pinned: vec![], tabs: vec![], active: None, private: false, splits: vec![] });
         self.active_space = id;
         id
     }
@@ -529,7 +561,7 @@ impl Browser {
         }
         let id = SpaceId(self.fresh());
         let hue = self.spaces.len();
-        self.spaces.push(Space { id, name: name.into(), hue, pinned: vec![], tabs: vec![], active: None, private: true, splits: vec![] });
+        self.spaces.push(Space { id, name: name.into(), hue, color: None, pinned: vec![], tabs: vec![], active: None, private: true, splits: vec![] });
         self.active_space = id;
         (id, true)
     }

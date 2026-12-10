@@ -16,7 +16,7 @@ pub fn look(s: &State) -> Look {
     if s.b.in_private() {
         return crate::private::look(s);
     }
-    Look::new(&s.theme, s.b.current().hue)
+    Look::new(&s.theme, s.b.current().color(&s.theme))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -25,12 +25,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
-    let mut root = row().w_full().h_full().fill(l.frame);
+    // Glass: the frame lets the desktop show through, blurred by the system, under the theme's
+    // tinted frame colour. The page card and the page stay solid.
+    // The tint is its own layer over the material (as the bar's is): a fill on the element that
+    // carries the material stands in for it instead of tinting it.
+    let glass = s.glass().clamp(0.0, 1.0);
+    let mut root = row().w_full().h_full();
+    root = if glass > 0.0 { root.system_material(rune::SystemMaterial::Popover) } else { root.fill(l.frame) };
     // Always a child here, empty outside private browsing, so the window's children keep their
     // places when it starts or ends (a child coming and going would slide the sidebar out).
     // Always the window's full size too, only its colour changing: an empty child here grew from
     // the top-left corner when private browsing began.
-    root = root.child(if s.b.in_private() { crate::private::frame(&l) } else { el().w_full().h_full() }.absolute(0.0, 0.0));
+    root = root.child(if s.b.in_private() { crate::private::frame(&l) } else if glass > 0.0 { el().w_full().h_full().fill(l.frame.alpha(1.0 - glass)) } else { el().w_full().h_full() }.absolute(0.0, 0.0));
     if v > 0.001 {
         // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
         // out to the left, so nothing in it reflows while it moves.
@@ -401,6 +407,10 @@ fn sidebar(s: &State, l: &Look) -> El {
     // The row of dots takes no drop itself (only another space's dot does), so a tab let go on
     // its own space's dot or beside the dots goes nowhere.
     let dots = drag::target(s, spaces_bar(s, l), |_, _| true, |_, _, _| None);
+    let mut c = c;
+    if let Some(panel) = crate::appearance::panel(s, l) {
+        c = c.child(panel);
+    }
     let mut c = c.child(dots);
     if let Some(card) = lifted(s, l) {
         c = c.child(card);
@@ -439,8 +449,7 @@ fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
         .and_then(|h| site_name(&h).chars().next())
         .map(|c| c.to_ascii_uppercase().to_string())
         .unwrap_or_else(|| "·".into());
-    let hue = s.b.tab(id).and_then(|t| s.b.space(t.space)).map(|sp| sp.hue).unwrap_or(0);
-    let c = l.space_color(hue);
+    let c = s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp));
     row()
         .size(size, size)
         .center()
@@ -906,7 +915,7 @@ fn spaces_bar(s: &State, l: &Look) -> El {
     // Built only then: a Look clones the theme, and this runs on every frame.
     let night;
     let theirs = if s.b.in_private() && crate::private::is_night(s) {
-        night = Look::new(&s.theme, 0);
+        night = Look::new(&s.theme, s.theme.space_color(0));
         &night
     } else {
         l
@@ -926,7 +935,7 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         // buttons step aside): a big target, and it says where a drop goes.
         for sp in &s.b.spaces {
             let id: SpaceId = sp.id;
-            let c = theirs.space_color(sp.hue);
+            let c = theirs.space_of(sp);
             if sp.private && id != s.b.active_space {
                 // No tab crosses the private line: the private space takes no drop.
                 continue;
@@ -968,7 +977,7 @@ fn spaces_bar(s: &State, l: &Look) -> El {
     }
     for sp in &s.b.spaces {
         let id: SpaceId = sp.id;
-        let c = theirs.space_color(sp.hue);
+        let c = theirs.space_of(sp);
         let current = id == s.b.active_space;
         let dot = row()
             .key(format!("space-{}", id.0))
@@ -991,5 +1000,5 @@ fn spaces_bar(s: &State, l: &Look) -> El {
     }
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
         .child(spacer())
-        .child(icon_button(l, &icons::PALETTE, "Switch theme", true, |s, tx| s.run(lointain_core::commands::Action::NextTheme, tx)))
+        .child(icon_button(l, &icons::PALETTE, "Colour and transparency", true, |s, tx| s.run(lointain_core::commands::Action::Appearance, tx)).key("appearance-button"))
 }

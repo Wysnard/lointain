@@ -1,0 +1,246 @@
+//! Lointain's only appearance choices: each space's colour and how much of the desktop shows
+//! through the window frame. They are reached from the palette button's panel at the foot of the
+//! sidebar (`view::appearance_panel`) and from the command bar ("Colour: Green",
+//! "Colour: #A1B2C3" when a colour is typed, "Transparency: High").
+//!
+//! A space's colour is kept with the session (`Space::color`, `Space::hue`); the transparency in
+//! config.toml (`transparency = "…"`), rewritten in place so every other line stays.
+
+use std::path::Path;
+
+use lointain_core::SpaceColor;
+use lointain_core::commands::ModCommand;
+use lointain_core::config::TRANSPARENCY;
+use rune::{Cursor, El, TextEdit, Transition, Tx, col, row, text};
+
+use crate::look::{Edges, Look, color};
+use crate::state::{BarMode, State};
+
+/// The palette's names, in the order of Air's `spaces`.
+pub const SWATCHES: [&str; 6] = ["Blue", "Pink", "Green", "Sand", "Lilac", "Stone"];
+
+const COLOUR: &str = "look:colour:";
+const OWN: &str = "look:own:";
+const GLASS: &str = "look:glass:";
+
+/// The bar's rows: a colour for this space (not in private browsing, which has its own look),
+/// one for a colour typed in the bar, and the transparency levels.
+pub fn commands(s: &State) -> Vec<ModCommand> {
+    let mut out = vec![];
+    if !s.b.in_private() {
+        for (i, name) in SWATCHES.iter().enumerate() {
+            out.push(ModCommand { id: format!("{COLOUR}{i}"), title: format!("Colour: {name}"), keywords: "colour color space palette appearance".into() });
+        }
+        if let Some(hex) = typed_colour(&s.bar.query.text) {
+            out.push(ModCommand { id: format!("{OWN}{hex}"), title: format!("Colour: {hex}"), keywords: format!("colour color custom {hex} {}", hex.trim_start_matches('#')) });
+        }
+    }
+    for (name, _) in TRANSPARENCY {
+        out.push(ModCommand { id: format!("{GLASS}{name}"), title: format!("Transparency: {}", title(name)), keywords: "transparency transparent glass blur see through appearance".into() });
+    }
+    out
+}
+
+/// Runs `id` when it is an appearance row. False for anything else.
+pub fn run(s: &mut State, id: &str) -> bool {
+    if let Some(i) = id.strip_prefix(COLOUR).and_then(|i| i.parse().ok()) {
+        set_colour(s, SpaceColor::Palette(i));
+    } else if let Some(hex) = id.strip_prefix(OWN) {
+        set_colour(s, SpaceColor::Own(hex.into()));
+    } else if let Some(level) = id.strip_prefix(GLASS) {
+        set_transparency(s, level);
+    } else {
+        return false;
+    }
+    true
+}
+
+/// Gives the space on screen `c` and keeps it with the session.
+pub fn set_colour(s: &mut State, c: SpaceColor) {
+    let space = s.b.active_space;
+    match s.b.set_color(space, c) {
+        Ok(()) => s.dirty = true,
+        Err(_) => s.warn("That is not a colour: write it as #rgb or #rrggbb"),
+    }
+}
+
+/// Sets how see-through the frame is, now and in config.toml.
+pub fn set_transparency(s: &mut State, level: &str) {
+    s.config.transparency = level.to_string();
+    s.notify(format!("Transparency: {}", title(level)));
+    if let Err(e) = remember(&s.dir.join("config.toml"), "transparency", level) {
+        s.warn(format!("Transparency applied, not saved: {e}"));
+    }
+}
+
+/// The panel over the spaces row while the palette button is on: the space's colour (the
+/// palette, and "#" to type one in the bar) and the four transparency levels.
+pub fn panel(s: &State, l: &Look) -> Option<El> {
+    if !s.appearance_open {
+        return None;
+    }
+    let r = s.theme.radius.control;
+    let heading = |t: &str| text(t.to_string()).font(l.label()).color(l.muted);
+    let mut c = col()
+        .key("appearance")
+        .role("dialog")
+        .label("Colour and transparency")
+        .w_full()
+        .padding(12.0)
+        .gap(10.0)
+        .radius(r + 4.0)
+        .fill(l.surface)
+        .edge(l.border_notice)
+        .shade(l.shadow_notice)
+        .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()));
+    if !s.b.in_private() {
+        let sp = s.b.current();
+        let mut swatches = row().key("swatches").w_full().gap(6.0).center_y();
+        for (i, name) in SWATCHES.iter().enumerate() {
+            let c = color(s.theme.space_color(i));
+            let on = sp.color.is_none() && sp.hue % SWATCHES.len() == i;
+            swatches = swatches.child(swatch(l, format!("swatch-{i}"), name, c, on, None, move |s, _tx| set_colour(s, SpaceColor::Palette(i))));
+        }
+        let own = sp.color.as_deref().map(color);
+        swatches = swatches.child(swatch(l, "swatch-own".into(), "Your own colour", own.unwrap_or(l.surface), own.is_some(), Some("#"), |s, tx| {
+            s.open_bar(BarMode::NewTab, tx);
+            s.bar.query = TextEdit::new("colour #");
+        }));
+        c = c.child(heading("COLOUR")).child(swatches);
+    }
+    let mut levels = row().key("levels").w_full().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
+    for (name, _) in TRANSPARENCY {
+        let on = s.config.transparency.eq_ignore_ascii_case(name);
+        let mut b = row()
+            .key(format!("glass-{name}"))
+            .role("button")
+            .label(format!("Transparency {}", title(name)))
+            .grow(1.0)
+            .h(26.0)
+            .center()
+            .radius(r - 2.0)
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut State| set_transparency(s, name))
+            .child(text(title(name)).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(if on { l.ink } else { l.muted }));
+        if on {
+            b = b.fill(l.surface).shade(l.shadow_tab);
+        } else {
+            b = b.hover_fill(l.wash(0.06));
+        }
+        levels = levels.child(b);
+    }
+    Some(c.child(heading("TRANSPARENCY")).child(levels))
+}
+
+/// One round swatch: filled with its colour, ringed in ink when it is the space's.
+fn swatch(l: &Look, key: String, label: &str, c: rune::Color, on: bool, mark: Option<&str>, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    let mut dot = row().size(22.0, 22.0).radius(11.0).center().fill(c).edge((1.0, l.line));
+    if let Some(m) = mark {
+        dot = dot.child(text(m.to_string()).font(l.font(12.0, 650.0)).color(l.muted));
+    }
+    row()
+        .key(key)
+        .role("button")
+        .label(label.to_string())
+        .size(28.0, 28.0)
+        .center()
+        .radius(14.0)
+        .cursor(Cursor::Pointer)
+        .edge(if on { (2.0, l.ink) } else { (2.0, l.ink.alpha(0.0)) })
+        .hover_fill(l.wash(0.06))
+        .on_press_tx(f)
+        .child(dot)
+}
+
+/// "#a1b2c3" or "#abc" anywhere in what was typed, as "#A1B2C3".
+fn typed_colour(query: &str) -> Option<String> {
+    query
+        .split_whitespace()
+        .find(|w| w.starts_with('#') && matches!(w.len(), 4 | 7) && lointain_core::theme::parse_hex(w).is_some())
+        .map(|w| w.to_ascii_uppercase())
+}
+
+/// "medium" → "Medium".
+pub fn title(level: &str) -> String {
+    let mut c = level.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// Rewrites the top-level `key = …` line of config.toml, keeping every other line and comment as
+/// it is; adds the line at the top when there is none.
+pub fn remember(path: &Path, key: &str, value: &str) -> std::io::Result<()> {
+    let src = std::fs::read_to_string(path).unwrap_or_default();
+    let line = format!("{key} = \"{value}\"");
+    let mut done = false;
+    let mut in_table = false;
+    let mut out: Vec<String> = Vec::new();
+    for l in src.lines() {
+        let t = l.trim_start();
+        if t.starts_with('[') {
+            in_table = true;
+        }
+        let is_key = !in_table && t.starts_with(key) && t[key.len()..].trim_start().starts_with('=');
+        if is_key && !done {
+            out.push(line.clone());
+            done = true;
+        } else {
+            out.push(l.to_string());
+        }
+    }
+    if !done {
+        out.insert(0, line);
+    }
+    let mut text = out.join("\n");
+    text.push('\n');
+    if text == src {
+        return Ok(());
+    }
+    let tmp = path.with_extension("toml.tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn roundtrip(src: &str, value: &str) -> String {
+        let dir = std::env::temp_dir().join(format!("lointain-look-{}-{value}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.toml");
+        std::fs::write(&p, src).unwrap();
+        remember(&p, "transparency", value).unwrap();
+        let out = std::fs::read_to_string(&p).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        out
+    }
+
+    #[test]
+    fn replaces_only_the_top_level_line() {
+        let src = "# my settings\ntransparency = \"low\" # a little\nhome = \"\"\n\n[search]\ntransparency = \"not this one\"\n";
+        let out = roundtrip(src, "high");
+        assert_eq!(out, "# my settings\ntransparency = \"high\"\nhome = \"\"\n\n[search]\ntransparency = \"not this one\"\n");
+        assert_eq!(lointain_core::config::Config::parse(&out).unwrap().glass(), 0.65);
+    }
+
+    #[test]
+    fn adds_the_line_when_missing() {
+        assert!(roundtrip("home = \"\"\n", "none").starts_with("transparency = \"none\"\n"));
+    }
+
+    #[test]
+    fn the_shipped_config_keeps_its_comments() {
+        let out = roundtrip(lointain_core::config::DEFAULT_FILE, "low");
+        assert_eq!(lointain_core::config::Config::parse(&out).unwrap().transparency, "low");
+        assert_eq!(out.lines().count(), lointain_core::config::DEFAULT_FILE.lines().count());
+    }
+
+    #[test]
+    fn every_swatch_has_a_name_and_a_colour_is_read_from_what_was_typed() {
+        assert_eq!(SWATCHES.len(), lointain_core::theme::Theme::default_theme().spaces.len());
+        assert_eq!(typed_colour("colour #a1b2c3"), Some("#A1B2C3".into()));
+        assert_eq!(typed_colour("#abc"), Some("#ABC".into()));
+        assert_eq!(typed_colour("colour #a1b2"), None);
+        assert_eq!(typed_colour("colour green"), None);
+    }
+}

@@ -8,7 +8,6 @@ use std::time::{Duration, SystemTime};
 
 use lointain_core::config::{self, Config};
 use lointain_core::session::Saved;
-use lointain_core::theme::{self, Theme};
 
 pub fn config_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("LOINTAIN_HOME") {
@@ -23,12 +22,10 @@ fn home() -> PathBuf {
 
 /// Writes the default files the first time, so there is something to open and edit.
 pub fn ensure_defaults(dir: &Path) {
-    let _ = std::fs::create_dir_all(dir.join("themes"));
     let _ = std::fs::create_dir_all(dir.join("mods"));
     let _ = std::fs::create_dir_all(dir.join("extensions"));
     write_if_missing(&dir.join("config.toml"), config::DEFAULT_FILE);
     ensure_keys_file(dir);
-    write_if_missing(&dir.join("themes/my-theme.toml"), MY_THEME);
     write_if_missing(&dir.join("README.md"), README);
     for (name, src) in crate::mods::EXAMPLES {
         write_if_missing(&dir.join("mods").join(name), src);
@@ -73,33 +70,17 @@ fn write_if_missing(path: &Path, contents: &str) {
     }
 }
 
-const MY_THEME: &str = r##"# A theme of your own. Set `theme = "my-theme"` in config.toml (or pick it in the command
-# bar) and save this file: the browser changes as you type.
-extends = "dusk"
-name = "My theme"
-
-[colors]
-accent = "#7FD1B9"
-tint = 0.22
-
-[radius]
-page = 14.0
-"##;
-
-const README: &str = "# Lointain config\n\n- `config.toml`: settings (theme, search engine, extensions, spaces).\n- `themes/*.toml`: design tokens. `extends = \"dusk\"` and override any key.\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference, every theme key included, is in the project's README.md.\n";
+const README: &str = "# Lointain config\n\n- `config.toml`: settings (transparency, search engine, extensions, spaces).\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference is in the project's README.md. Each space's colour is picked in the app (the palette button, or \"colour\" in the command bar) and kept with your tabs.\n";
 
 pub struct Loaded {
     pub config: Config,
-    pub theme: Theme,
     /// What went wrong reading the files, shown as a notice. The previous good values stay.
     pub problems: Vec<String>,
     /// False when config.toml failed to parse and `config` is the defaults.
     pub config_ok: bool,
-    /// False when the theme failed to load and `theme` is the default dark one.
-    pub theme_ok: bool,
 }
 
-/// Reads config.toml and the theme it names.
+/// Reads config.toml.
 pub fn load(dir: &Path) -> Loaded {
     let mut problems = vec![];
     let mut config_ok = true;
@@ -111,39 +92,7 @@ pub fn load(dir: &Path) -> Loaded {
         }),
         Err(_) => Config::default(),
     };
-    let mut theme_ok = true;
-    let theme = load_theme(dir, &config.theme).unwrap_or_else(|e| {
-        problems.push(e);
-        theme_ok = false;
-        Theme::default_dark()
-    });
-    Loaded { config, theme, problems, config_ok, theme_ok }
-}
-
-pub fn load_theme(dir: &Path, name: &str) -> Result<Theme, String> {
-    let file = dir.join("themes").join(format!("{name}.toml"));
-    if let Ok(src) = std::fs::read_to_string(&file) {
-        return theme::parse(&src).map_err(|e| format!("themes/{name}.toml: {e}"));
-    }
-    match theme::bundled(name) {
-        Some(src) => theme::parse(src).map_err(|e| e.to_string()),
-        None => Err(format!("no theme named \"{name}\" (bundled: dusk, paper, moss, ember, ink)")),
-    }
-}
-
-/// Every theme name available: bundled ones, then files in themes/.
-pub fn theme_names(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = theme::BUNDLED.iter().map(|(n, _)| n.to_string()).collect();
-    if let Ok(rd) = std::fs::read_dir(dir.join("themes")) {
-        let mut extra: Vec<String> = rd
-            .flatten()
-            .filter_map(|e| e.path().file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|_| e.path().extension().is_some_and(|x| x == "toml")))
-            .filter(|n| !names.contains(n))
-            .collect();
-        extra.sort();
-        names.extend(extra);
-    }
-    names
+    Loaded { config, problems, config_ok }
 }
 
 /// Expands `~` and makes relative paths relative to the config folder.
@@ -176,7 +125,7 @@ pub fn watch(dir: PathBuf, changed: impl Fn() + Send + 'static) {
 
 fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
     let mut out = vec![];
-    for sub in ["", "themes", "mods"] {
+    for sub in ["", "mods"] {
         if let Ok(rd) = std::fs::read_dir(dir.join(sub)) {
             for e in rd.flatten() {
                 let p = e.path();

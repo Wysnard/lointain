@@ -54,8 +54,9 @@ fn shade(s: &lointain_core::theme::Shade) -> Option<(f32, f32, Color)> {
 }
 
 impl Look {
-    pub fn new(t: &Theme, space_hue: usize) -> Look {
-        let space = color(t.space_color(space_hue));
+    /// The look with `space` (a checked `#…` colour) as the active space's colour.
+    pub fn new(t: &Theme, space: &str) -> Look {
+        let space = color(space);
         let base = color(&t.colors.frame);
         let line = color(&t.colors.line);
         Look {
@@ -82,8 +83,9 @@ impl Look {
         }
     }
 
-    pub fn space_color(&self, hue: usize) -> Color {
-        color(self.t.space_color(hue))
+    /// A space's colour: the one it picked, else its palette colour.
+    pub fn space_of(&self, sp: &lointain_core::Space) -> Color {
+        color(sp.color(&self.t))
     }
 
     /// Text at `size` and `weight` in the theme's `[font] family` (the system font when empty).

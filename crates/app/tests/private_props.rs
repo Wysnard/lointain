@@ -36,7 +36,7 @@ fn app(name: &str) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
     let dir = std::env::temp_dir().join(format!("lointain-private-props-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
-    let s = State::with(dir, Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
     let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
     for _ in 0..3 {

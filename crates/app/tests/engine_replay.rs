@@ -34,7 +34,7 @@ fn app_with(steps: Vec<Step>, world: World, tweak: impl FnOnce(&mut State)) -> (
     let name = std::thread::current().name().unwrap_or("replay").replace("::", "-");
     let dir = std::env::temp_dir().join(format!("lointain-engine-replay-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut s = State::with(dir, Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
     s.set_keymap(Default::default());
     s.bar_inline = true; // the bar draws in the main window, as in headless snapshots
     tweak(&mut s);
@@ -863,9 +863,10 @@ fn settings_reach_the_engine() {
 /// scheme (`[pages] scheme = "theme"`).
 #[test]
 fn the_theme_button_switches_theme_and_pages_follow() {
-    let dark_now = Theme::default_dark().dark();
+    // The default, Air, is light; Switch theme goes on to Dusk, which is dark.
+    let dark_now = Theme::default_theme().dark();
     let (mut rt, replay) = app_with(
-        vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(dark_now))), Step::Sent(Command::SetColorScheme(Some(false)))],
+        vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(dark_now))), Step::Sent(Command::SetColorScheme(Some(true)))],
         World::default(),
         |s| s.config.pages.scheme = "theme".into(),
     );
@@ -1329,7 +1330,7 @@ fn a_saved_config_file_reaches_chromium() {
     std::fs::write(&cfg, std::fs::read_to_string(&cfg).unwrap().replace("scheme = \"light\"", "scheme = \"dark\"")).unwrap();
     let steps = then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(true))]);
     let (engine, replay) = Replay::shared(steps);
-    let mut s = State::with(dir.clone(), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
@@ -1369,7 +1370,7 @@ fn config_dir(tag: &str) -> std::path::PathBuf {
 /// The app on a real config folder (for flows that read or write its files).
 fn app_in(dir: &std::path::Path, steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
-    let mut s = State::with(dir.to_path_buf(), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir.to_path_buf(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
@@ -1419,7 +1420,7 @@ fn a_theme_changed_on_disk_is_applied() {
 fn an_opened_page_is_saved_for_next_time() {
     let dir = config_dir("session");
     let (engine, replay) = Replay::shared(trace("open-page.jsonl"));
-    let mut st = State::with(dir.clone(), Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut st = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
     st.set_keymap(Default::default());
     st.bar_inline = true;
     st.saver = Some(lointain::files::Saver::new(&dir));

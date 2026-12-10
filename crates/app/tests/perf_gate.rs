@@ -25,7 +25,7 @@ fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let name = std::thread::current().name().unwrap_or("perf").replace("::", "-");
     let dir = std::env::temp_dir().join(format!("lointain-perf-gate-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut s = State::with(dir, Config::default(), Theme::default_dark(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
     s.set_keymap(Default::default());
     s.bar_inline = true;
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));

@@ -15,7 +15,7 @@ pub mod poke;
 pub mod private;
 pub mod split;
 pub mod state;
-pub mod themes;
+pub mod appearance;
 pub mod view;
 
 use std::cell::RefCell;
@@ -70,16 +70,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let w = s.b.spaces[1].id;
         s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Space(w)) });
     }),
-    ("drag-pin-paper", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
-        let t = s.b.current().tabs[0];
-        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }) });
-    }),
-    ("drag-reorder-paper", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
-        let t = s.b.current().tabs[0];
-        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 3 }) });
-    }),
     ("bar-empty", |s| {
         s.bar.open = true;
         s.bar_inline = true;
@@ -122,23 +112,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             let _ = s.b.switch_space(id);
         }
     }),
-    ("paper", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
-    }),
-    ("paper-bar", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
-        s.bar.open = true;
-        s.bar_inline = true;
-        s.bar.query = rune::TextEdit::new("dark");
-    }),
-    ("moss", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("moss").unwrap()).unwrap();
-        let w = s.b.spaces[1].id;
-        s.b.switch_space(w).unwrap();
-    }),
-    ("ember", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ember").unwrap()).unwrap();
-    }),
     ("find", |s| {
         s.bar.open = true;
         s.bar.mode = state::BarMode::Find;
@@ -155,22 +128,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_extensions(s);
         demo_downloads(s);
     }),
-    ("downloads-paper", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
-        demo_extensions(s);
-        demo_downloads(s);
-    }),
-    ("ink", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ink").unwrap()).unwrap();
-        demo_extensions(s);
-        demo_downloads(s);
-    }),
-    ("ink-bar", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("ink").unwrap()).unwrap();
-        s.bar.open = true;
-        s.bar_inline = true;
-        s.bar.query = rune::TextEdit::new("wik");
-    }),
     ("bar-keys", |s| {
         s.bar.open = true;
         s.bar_inline = true;
@@ -179,7 +136,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("small-downloads", |s| {
         demo_extensions(s);
         demo_downloads(s);
-        s.notify("Theme: Dusk");
+        s.notify("Transparency: Medium");
     }),
     ("keys-typo", |s| {
         let e = lointain_core::keys::Keymap::parse("sidebar.toggle = \"cmd+s+\"\n", &[]).unwrap_err();
@@ -189,22 +146,33 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.45;
     }),
+    // The palette button's panel: the space's colour and the transparency.
+    ("appearance", |s| {
+        s.appearance_open = true;
+    }),
+    // A space in a colour of its own, the panel open on it.
+    ("colour-own", |s| {
+        let id = s.b.active_space;
+        s.b.set_color(id, lointain_core::SpaceColor::Own("#F2A65A".into())).unwrap();
+        s.appearance_open = true;
+    }),
+    // The second space: its palette colour washes the frame.
+    ("work", |s| {
+        let w = s.b.spaces[1].id;
+        s.b.switch_space(w).unwrap();
+    }),
+    ("bar-colour", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("colour #f2a65a");
+    }),
     ("private", demo_private),
     ("private-start", |s| {
         s.b.open_private("Private");
     }),
-    ("private-paper", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
-        demo_private(s);
-    }),
     ("private-theme", |s| {
         s.config.private.look = "theme".into();
         demo_private(s);
-    }),
-    ("private-theme-paper", |s| {
-        s.theme = lointain_core::theme::parse(lointain_core::theme::bundled("paper").unwrap()).unwrap();
-        s.config.private.look = "theme".into();
-        s.b.open_private("Private");
     }),
     ("private-bar", |s| {
         demo_private(s);

@@ -63,7 +63,6 @@ pub struct State {
     pub dir: PathBuf,
     pub config: Config,
     pub theme: Theme,
-    pub theme_names: Vec<String>,
     pub b: Browser,
     pub history: Vec<HistoryEntry>,
     pub created: HashSet<TabId>,
@@ -160,12 +159,14 @@ pub struct State {
     /// When End was first clicked with several private tabs open: a second click within a few
     /// seconds ends private browsing.
     pub end_armed: Option<std::time::Instant>,
+    /// The colour and transparency panel at the foot of the sidebar is open.
+    pub appearance_open: bool,
 }
 
 impl State {
     /// A state with no files and no engine: headless snapshots and tests.
     pub fn demo() -> State {
-        let theme = Theme::default_dark();
+        let theme = Theme::default_theme();
         let mut b = Browser::new("Personal");
         let s = b.active_space;
         let demo = [
@@ -211,7 +212,6 @@ impl State {
             sidebar: config.sidebar.visible,
             sidebar_shown: if config.sidebar.visible { 1.0 } else { 0.0 },
             sidebar_anim: None,
-            theme_names: lointain_core::theme::BUNDLED.iter().map(|(n, _)| n.to_string()).collect(),
             dir,
             config,
             theme,
@@ -268,6 +268,7 @@ impl State {
             window_seen: None,
             private_pages: 0,
             end_armed: None,
+            appearance_open: false,
         }
     }
 
@@ -305,7 +306,7 @@ impl State {
 
     pub fn results(&self) -> Vec<Item> {
         let mut mods = self.mod_commands.clone();
-        mods.extend(crate::themes::commands(self));
+        mods.extend(crate::appearance::commands(self));
         mods.extend(crate::moves::commands(self));
         mods.extend(crate::extensions::commands(self));
         mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
@@ -361,7 +362,7 @@ impl State {
         }
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: the tabs you were just on, then a few things to do.
-            for a in [Action::NextTheme, Action::NewSpace, Action::OpenConfig] {
+            for a in [Action::Appearance, Action::NewSpace, Action::OpenConfig] {
                 items.push(Item { kind: commands::Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: 0, hits: vec![] });
             }
             items.truncate(9);
@@ -435,7 +436,7 @@ impl State {
             Target::Action(a) => self.run(a, tx),
             Target::Mod(id) if id == KEYS_COMMAND => self.open_keys(),
             Target::Mod(id) => {
-                if !crate::themes::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
+                if !crate::appearance::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)
                 }
             }
@@ -748,10 +749,7 @@ impl State {
                 self.sidebar = !self.sidebar;
                 self.sidebar_anim = None;
             }
-            Action::ReloadTheme => {
-                self.reload_files = true;
-            }
-            Action::NextTheme => self.next_theme(),
+            Action::Appearance => self.appearance_open = !self.appearance_open,
             Action::CloseTab => {
                 if let Some(t) = active {
                     self.close(t);
@@ -860,28 +858,10 @@ impl State {
         }
     }
 
-    pub fn next_theme(&mut self) {
-        let cycle = if self.config.theme_cycle.is_empty() { self.theme_names.clone() } else { self.config.theme_cycle.clone() };
-        let cur = cycle.iter().position(|n| n.eq_ignore_ascii_case(&self.config.theme) || n.eq_ignore_ascii_case(&self.theme.name)).unwrap_or(0);
-        let next = cycle[(cur + 1) % cycle.len()].clone();
-        crate::themes::set(self, &next);
-    }
-
-    /// Applies the theme `name` for this session (not saved). True when it loaded.
-    pub fn use_theme(&mut self, name: &str) -> bool {
-        match files::load_theme(&self.dir, name) {
-            Ok(t) => {
-                self.theme = t;
-                self.config.theme = name.to_string();
-                self.apply_theme();
-                self.notify(format!("Theme: {}", self.theme.name));
-                true
-            }
-            Err(e) => {
-                self.warn(e);
-                false
-            }
-        }
+    /// How much of the desktop shows through the window frame now: the config's transparency,
+    /// except in private browsing's night look, which stays solid.
+    pub fn glass(&self) -> f32 {
+        if self.b.in_private() && crate::private::is_night(self) { 0.0 } else { self.config.glass() }
     }
 
     pub fn apply_theme(&mut self) {
@@ -915,32 +895,20 @@ impl State {
         self.shown = None;
     }
 
-    /// Re-reads config, theme and mods after a file changed.
+    /// Re-reads config, keys and mods after a file changed.
     pub fn reload(&mut self) {
-        let mut loaded = files::load(&self.dir);
+        let loaded = files::load(&self.dir);
+        let mut problems = loaded.problems;
         // A file that fails to parse keeps the last good values: a typo while editing never
         // drops the browser back to the defaults.
-        if !loaded.config_ok {
-            // The theme name came from the default config, not the person's: load theirs.
-            match files::load_theme(&self.dir, &self.config.theme) {
-                Ok(t) => (loaded.theme, loaded.theme_ok) = (t, true),
-                Err(e) => (loaded.theme_ok, loaded.problems) = (false, [loaded.problems, vec![e]].concat()),
-            }
-        }
-        let theme_changed = loaded.theme_ok && loaded.theme != self.theme;
-        let mut problems = loaded.problems;
-        if loaded.theme_ok {
-            self.theme = loaded.theme;
-        }
         if loaded.config_ok {
-            // The sidebar follows config.toml only when that setting itself changes, so a theme
+            // The sidebar follows config.toml only when that setting itself changes, so another
             // edit never brings back a sidebar hidden with ⌘S.
             if loaded.config.sidebar.visible != self.config.sidebar.visible {
                 self.sidebar = loaded.config.sidebar.visible;
             }
             self.config = loaded.config;
         }
-        self.theme_names = files::theme_names(&self.dir);
         if self.config.mods.enabled {
             self.mods = Mods::load(&self.dir.join("mods"));
             problems.extend(self.mods.problems.clone());
@@ -954,11 +922,9 @@ impl State {
         }
         self.apply_config();
         self.apply_theme();
-        eprintln!("lointain: files reloaded: theme {:?} accent {} frame {}", self.theme.name, self.theme.colors.accent, self.theme.colors.frame);
+        eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
         if !problems.is_empty() {
             self.warn_all(&problems);
-        } else if theme_changed {
-            self.notify(format!("Theme reloaded: {}", self.theme.name));
         } else if self.notice.as_ref().is_some_and(|n| n.2) {
             // The file that was wrong is fine now.
             self.notice = None;

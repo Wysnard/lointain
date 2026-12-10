@@ -10,4 +10,4 @@ pub mod theme;
 pub mod url;
 pub mod window;
 
-pub use model::{Axis, Browser, Refused, Side, Space, SpaceId, Split, Tab, TabId};
+pub use model::{Axis, Browser, Refused, Side, Space, SpaceColor, SpaceId, Split, Tab, TabId};

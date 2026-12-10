@@ -65,6 +65,9 @@ pub struct Saved {
 pub struct SavedSpace {
     pub name: String,
     pub hue: usize,
+    /// A colour the space picked (`#rrggbb`), over its palette colour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     pub pinned: Vec<SavedTab>,
     pub tabs: Vec<SavedTab>,
     pub active: Option<usize>,
@@ -117,6 +120,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
             .map(|s| SavedSpace {
                 name: s.name.clone(),
                 hue: s.hue,
+                color: s.color.clone(),
                 pinned: s.pinned.iter().map(|&i| tab(i)).collect(),
                 tabs: s.tabs.iter().map(|&i| tab(i)).collect(),
                 active: s.active.and_then(|a| s.ordered().position(|t| t == a)),
@@ -156,6 +160,7 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
         // new_tab inserts after the active tab; put them back in saved order.
         let sp = b.spaces.iter_mut().find(|x| x.id == sid)?;
         sp.hue = s.hue;
+        sp.color = s.color.clone().filter(|c| crate::theme::parse_hex(c).is_some());
         sp.pinned = order[..s.pinned.len()].to_vec();
         sp.tabs = order[s.pinned.len()..].to_vec();
         sp.active = s.active.and_then(|i| order.get(i).copied());
@@ -190,6 +195,8 @@ mod tests {
         b.select_tab(c).unwrap();
         let w = b.new_space("Work");
         b.new_tab(w, "https://w.example").unwrap();
+        b.set_color(w, crate::model::SpaceColor::Own("#A1B2C3".into())).unwrap();
+        b.set_color(s1, crate::model::SpaceColor::Palette(3)).unwrap();
         b.switch_space(s1).unwrap();
         let mut h = vec![];
         visit(&mut h, "https://a.example", "A", 1, 100);
@@ -197,6 +204,8 @@ mod tests {
         let (r, rh) = restore(&saved).unwrap();
         assert!(r.check().is_empty());
         assert_eq!(save(&r, &rh), saved);
+        assert_eq!(r.spaces[1].color.as_deref(), Some("#A1B2C3"), "a picked colour comes back");
+        assert_eq!((r.spaces[0].hue, r.spaces[0].color.as_deref()), (3, None), "and a palette pick");
         assert_eq!(r.current().name, "Personal");
         assert_eq!(r.active_tab().unwrap().url, "https://c.example");
     }
