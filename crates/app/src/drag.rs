@@ -1,0 +1,165 @@
+//! Dragging tabs in the sidebar: where a drop would land, and landing it.
+//!
+//! A tab row or a pin tile carries its `TabId` as Rune's in-app drag payload. The rows, the
+//! tiles, the empty room under them and the space dots are drop targets. Each target turns the
+//! pointer into a [`Spot`] while it hovers (the view draws it) and lands the tab there on
+//! release, all through one model step, `Browser::place_tab`.
+
+use lointain_core::{SpaceId, TabId};
+use rune::{DragPayload, El, PayloadHover, PointerEvent, Tx};
+
+use crate::state::State;
+
+/// A press must travel this far (points) before it becomes a drag: less is a click, so a hand
+/// that wobbles while clicking still selects the tab.
+pub const THRESHOLD: f32 = 6.0;
+
+/// Where a drop would land.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// In the current space, before the tab at `gap` of the pinned or today list as drawn
+    /// (the dragged tab still in it); `gap == len` is the end.
+    Gap { pinned: bool, gap: usize },
+    /// Another space, by its dot.
+    Space(SpaceId),
+}
+
+/// The drag in progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Drag {
+    pub tab: TabId,
+    pub over: Option<Spot>,
+}
+
+/// The tab a payload carries, if it is one of ours.
+pub fn tab_of(p: &DragPayload) -> Option<TabId> {
+    p.downcast_ref::<TabId>().copied()
+}
+
+/// A tab row or tile as a drag source: past the threshold it lifts its tab.
+pub fn source(e: El, id: TabId) -> El {
+    e.drag_threshold(THRESHOLD)
+        .drag_payload(id)
+        .on_payload_drag_start(move |s: &mut State, _p: &DragPayload, tx: &mut Tx| {
+            s.drag = Some(Drag { tab: id, over: None });
+            s.hovered = None;
+            tx.animated();
+        })
+        .on_payload_drag_end(move |s: &mut State, _o, tx: &mut Tx| {
+            s.drag = None;
+            tx.animated();
+        })
+}
+
+/// A drop target. `takes` says whether it can take this tab at all (a space's own dot cannot,
+/// so the drag passes through it); `spot` turns the pointer (local to the target) into where
+/// the tab lands.
+pub fn target(
+    e: El,
+    takes: impl Fn(&State, TabId) -> bool + 'static,
+    spot: impl Fn(&State, TabId, PointerEvent) -> Option<Spot> + Clone + 'static,
+) -> El {
+    let hover = spot.clone();
+    e.accepts_payload(move |s: &State, p: &DragPayload| tab_of(p).is_some_and(|t| takes(s, t)))
+    .on_payload_hover(move |s: &mut State, h: &PayloadHover, tx: &mut Tx| {
+        let Some(t) = tab_of(h.payload()) else { return };
+        let next = match h.point() {
+            Some(p) if h.over() => hover(s, t, p),
+            _ => None,
+        };
+        if let Some(d) = &mut s.drag
+            && d.over != next
+        {
+            d.over = next;
+            tx.animated();
+        }
+    })
+    .on_payload_drop(move |s: &mut State, p: &DragPayload, at: PointerEvent, tx: &mut Tx| {
+        if let Some(t) = tab_of(p)
+            && let Some(at) = spot(s, t, at)
+        {
+            s.drop_tab(t, at);
+        }
+        tx.animated();
+    })
+}
+
+/// The gap a pointer picks over item `i` of a list laid out along one axis: the near half of
+/// the item drops before it, the far half after it.
+pub fn gap_at(i: usize, along: f32, size: f32) -> usize {
+    if along < size / 2.0 { i } else { i + 1 }
+}
+
+/// The index `Browser::place_tab` wants for a gap drawn with the dragged tab still in the list.
+/// `None` when the drop would leave the tab where it is.
+pub fn index_for(list: &[TabId], tab: TabId, gap: usize) -> Option<usize> {
+    match list.iter().position(|t| *t == tab) {
+        Some(j) if gap == j || gap == j + 1 => None,
+        Some(j) if j < gap => Some(gap - 1),
+        _ => Some(gap),
+    }
+}
+
+impl State {
+    /// Lands a dragged tab. A drop on the space's own place is nothing; one on another space
+    /// keeps the tab's pin, going to the end of the pins or the top of today's tabs there.
+    pub fn drop_tab(&mut self, tab: TabId, at: Spot) {
+        let Some(from) = self.b.tab(tab).map(|t| t.space) else { return };
+        let was_pinned = self.b.space(from).is_some_and(|s| s.pinned.contains(&tab));
+        let (space, pinned, index) = match at {
+            Spot::Gap { pinned, gap } => {
+                let cur = self.b.current();
+                let list = if pinned { &cur.pinned } else { &cur.tabs };
+                let Some(i) = index_for(list, tab, gap) else { return };
+                (cur.id, pinned, i)
+            }
+            Spot::Space(id) => {
+                let Some(sp) = self.b.space(id).filter(|_| id != from) else { return };
+                (id, was_pinned, if was_pinned { sp.pinned.len() } else { 0 })
+            }
+        };
+        let was_active = self.b.current().active;
+        if self.b.place_tab(tab, space, pinned, index).is_err() {
+            return;
+        }
+        self.dirty = true;
+        if let Spot::Space(id) = at {
+            let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
+            self.notify(format!("Moved to {name}"));
+            // The page on screen left with the tab: the one that takes its place needs its own.
+            if was_active == Some(tab)
+                && let Some(next) = self.b.current().active
+            {
+                self.ensure_engine_tab(next);
+                self.engine.send(lointain_engine::Command::FocusPage(next.0));
+            } else if was_active == Some(tab) {
+                self.engine.send(lointain_engine::Command::FocusUi);
+            }
+        }
+    }
+
+    /// The tab being dragged, if any.
+    pub fn dragging(&self) -> Option<TabId> {
+        self.drag.map(|d| d.tab)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gaps_and_indexes() {
+        assert_eq!(gap_at(2, 3.0, 34.0), 2);
+        assert_eq!(gap_at(2, 20.0, 34.0), 3);
+        let l = [TabId(1), TabId(2), TabId(3)];
+        // Its own place, either side: nothing to do.
+        assert_eq!(index_for(&l, TabId(2), 1), None);
+        assert_eq!(index_for(&l, TabId(2), 2), None);
+        // Up: the index is the gap. Down: one less, as the tab leaves from above.
+        assert_eq!(index_for(&l, TabId(3), 0), Some(0));
+        assert_eq!(index_for(&l, TabId(1), 3), Some(2));
+        // From another list, the gap as it is.
+        assert_eq!(index_for(&l, TabId(9), 3), Some(3));
+    }
+}

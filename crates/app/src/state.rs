@@ -81,6 +81,8 @@ pub struct State {
     pub shown: Option<(Option<TabId>, [f32; 4])>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
+    /// A tab being dragged in the sidebar, and where it would land (`drag.rs`).
+    pub drag: Option<crate::drag::Drag>,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
     /// stays until it is clicked away; the rest fade after a few seconds.
     pub notice: Option<(String, std::time::Instant, bool)>,
@@ -197,6 +199,7 @@ impl State {
             shown: None,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
+            drag: None,
             failed: Default::default(),
             revealed: None,
             held_problem: None,

@@ -1768,3 +1768,194 @@ fn two_tabs_against_chromium() {
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.title.as_str()), Some("Lointain test next"));
     played_to_the_end(&replay, "two-tabs");
 }
+
+// ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------
+
+const THIRD: &str = "127.0.0.1:47183/third.html";
+
+fn rect_of(rt: &Runtime<State>, key: &str) -> [f32; 4] {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("no element keyed {key:?}")).rect
+}
+
+/// A point inside an element, as fractions of its width and height.
+fn at(rt: &Runtime<State>, key: &str, fx: f32, fy: f32) -> (f32, f32) {
+    let r = rect_of(rt, key);
+    (r[0] + r[2] * fx, r[1] + r[3] * fy)
+}
+
+/// Presses on an element and moves far enough to lift it (a drag has begun when this returns).
+fn lift(rt: &mut Runtime<State>, key: &str) {
+    let (x, y) = at(rt, key, 0.5, 0.5);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    for i in 1..=4 {
+        rt.pointer_move(x + 3.0 * i as f32, y);
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.state.drag.is_some(), "moving 12 points from {key} lifts it");
+}
+
+/// Moves the lifted tab to a point (in a few steps, as a hand does) and lets go.
+fn drop_at(rt: &mut Runtime<State>, (x, y): (f32, f32)) {
+    let (sx, sy) = rt.pointer().unwrap();
+    for i in 1..=4 {
+        let t = i as f32 / 4.0;
+        rt.pointer_move(sx + (x - sx) * t, sy + (y - sy) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(x, y);
+    settle(rt);
+    assert!(rt.state.drag.is_none(), "letting go ends the drag");
+}
+
+/// The today list's tabs in the order the sidebar draws them, top to bottom.
+fn drawn_order(rt: &Runtime<State>) -> Vec<u64> {
+    let mut rows: Vec<(f32, u64)> = rt
+        .elements()
+        .into_iter()
+        .filter(|e| !e.exiting)
+        .filter_map(|e| Some((e.rect[1], e.key.as_deref()?.strip_prefix("tab-")?.parse().ok()?)))
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rows.into_iter().map(|r| r.1).collect()
+}
+
+fn three_tabs() -> impl FnOnce(&mut State) {
+    session(&[HOME, NEXT, THIRD])
+}
+
+/// Dragging the last row onto the top half of the first puts it first. Nothing goes to Chromium.
+#[test]
+fn dragging_a_tab_reorders_it() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "tab-3", 0.5, 0.2);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(5), TabId(3), TabId(4)]);
+    assert_eq!(drawn_order(&rt), vec![5, 3, 4]);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)), "a reorder keeps the active tab");
+    // And down again, onto the bottom half of the last row.
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "tab-4", 0.5, 0.8);
+    drop_at(&mut rt, target);
+    assert_eq!(drawn_order(&rt), vec![3, 4, 5]);
+    played_to_the_end(&replay, "drag-reorder");
+}
+
+/// A press that wobbles a few points is a click: it selects the tab and moves nothing.
+#[test]
+fn a_wobble_is_still_a_click() {
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    let (x, y) = at(&rt, "tab-3", 0.5, 0.5);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(x + 3.0, y + 2.0);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_none(), "under 6 points is no drag");
+    rt.pointer_up(x + 3.0, y + 2.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)]);
+    played_to_the_end(&replay, "drag-wobble");
+}
+
+/// With nothing pinned, a drag shows a place to pin; dropping there pins the tab.
+#[test]
+fn dragging_into_pins_pins_it() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("pin-zone")), "no pin zone until a drag");
+    lift(&mut rt, "tab-4");
+    assert!(texts_in(&rt, "pin-zone").iter().any(|t| t == "Drop here to pin"));
+    let target = at(&rt, "pin-zone", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(4)]);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(5)]);
+    assert!(rect_of(&rt, "pin-4")[2] > 0.0, "it shows as a tile");
+    played_to_the_end(&replay, "drag-pin");
+}
+
+/// A pinned tile dragged onto a row leaves the pins and lands at that row's place.
+#[test]
+fn dragging_a_pin_out_unpins_it() {
+    let pin_first = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(3)).unwrap();
+    };
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_first);
+    settle(&mut rt);
+    lift(&mut rt, "pin-3");
+    let target = at(&rt, "tab-5", 0.5, 0.2);
+    drop_at(&mut rt, target);
+    assert!(rt.state.b.current().pinned.is_empty());
+    assert_eq!(drawn_order(&rt), vec![4, 3, 5]);
+    played_to_the_end(&replay, "drag-unpin");
+}
+
+/// Pinned tiles reorder by their halves: the leading half of a tile drops before it.
+#[test]
+fn dragging_pins_reorders_them() {
+    let pin_two = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(3)).unwrap();
+        s.b.pin(TabId(4)).unwrap();
+    };
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_two);
+    settle(&mut rt);
+    lift(&mut rt, "pin-4");
+    let target = at(&rt, "pin-3", 0.2, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(4), TabId(3)]);
+    // A tab from the list joins the pins between them.
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "pin-3", 0.2, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(4), TabId(5), TabId(3)]);
+    played_to_the_end(&replay, "drag-pins");
+}
+
+/// The page on screen dropped on Work's dot goes there: this space shows its neighbour (its page
+/// is made and takes the keys), the tab is Work's selected one, and you stay where you were.
+#[test]
+fn dropping_on_a_space_moves_the_tab() {
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    let home = rt.state.b.active_space;
+    lift(&mut rt, "tab-5");
+    // Its own space's dot takes nothing: dropping there changes nothing.
+    assert!(rt.state.drag.is_some());
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    let work = lointain_core::SpaceId(2);
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work);
+    assert_eq!(rt.state.b.space(work).unwrap().tabs, vec![TabId(5)]);
+    assert_eq!(rt.state.b.space(work).unwrap().active, Some(TabId(5)));
+    assert_eq!(rt.state.b.active_space, home, "a drop does not switch space");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    assert_eq!(drawn_order(&rt), vec![3, 4]);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work"));
+    played_to_the_end(&replay, "drag-space");
+}
+
+/// A tab dropped on its own space's dot, or on its own place, changes nothing.
+#[test]
+fn dropping_where_it_was_changes_nothing() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.clone();
+    lift(&mut rt, "tab-4");
+    let target = at(&rt, "space-1", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b, before);
+    lift(&mut rt, "tab-4");
+    let target = at(&rt, "tab-4", 0.5, 0.8);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b, before);
+    played_to_the_end(&replay, "drag-nowhere");
+}
