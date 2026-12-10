@@ -49,10 +49,22 @@ pub fn share_at(at: f32, start: f32, len: f32, gap: f32) -> u16 {
 }
 
 /// The edge of a `w` by `h` card nearest to (`x`, `y`): where a dropped tab goes.
+/// Side by side is the usual split, so a tab dragged across the card picks left or right by
+/// which half it is over; top or bottom only in the card's outer quarter, and only where that
+/// edge is nearer than the side edges (a corner goes to the nearer one).
 pub fn side_at(x: f32, y: f32, w: f32, h: f32) -> Side {
     let (w, h) = (w.max(1.0), h.max(1.0));
-    let d = [(x / w, Side::Left), (1.0 - x / w, Side::Right), (y / h, Side::Top), (1.0 - y / h, Side::Bottom)];
-    d.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, s)| s).unwrap_or(Side::Right)
+    let (fx, fy) = (x / w, y / h);
+    let side = fx.min(1.0 - fx);
+    if fy < 0.25 && fy < side {
+        Side::Top
+    } else if 1.0 - fy < 0.25 && 1.0 - fy < side {
+        Side::Bottom
+    } else if fx < 0.5 {
+        Side::Left
+    } else {
+        Side::Right
+    }
 }
 
 /// How long the page takes to move aside for a dragged tab.
@@ -475,5 +487,10 @@ mod tests {
         assert_eq!(side_at(400.0, 590.0, 800.0, 600.0), Side::Bottom);
         // Near a corner, the nearer edge as a share of the card's size wins.
         assert_eq!(side_at(700.0, 590.0, 800.0, 600.0), Side::Bottom);
+        // Across the middle of the card's upper third: still a side-by-side split, not top
+        // (a drag straight from a sidebar row flipped to top half way across).
+        assert_eq!(side_at(390.0, 200.0, 800.0, 600.0), Side::Left);
+        assert_eq!(side_at(410.0, 200.0, 800.0, 600.0), Side::Right);
+        assert_eq!(side_at(400.0, 100.0, 800.0, 600.0), Side::Top, "the outer quarter is top");
     }
 }
