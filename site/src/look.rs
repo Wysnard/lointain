@@ -39,7 +39,7 @@ pub fn color(hex: &str) -> Color {
         _ => hex,
     };
     // A theme that failed its own check never gets here; the frame colour stands in.
-    rune::color::hex(hex).or_else(|| rune::color::hex(&Theme::default_dark().colors.frame)).unwrap_or_default()
+    rune::color::hex(hex).or_else(|| rune::color::hex(&Theme::default_theme().colors.frame)).unwrap_or_default()
 }
 
 /// Mixes in Oklab, as the app tints its frame.
@@ -49,9 +49,9 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
 }
 
 impl Look {
-    /// Dusk, Lointain's default.
+    /// Lointain's default look (kept as `dusk()` until the site redesign replaces it).
     pub fn dusk() -> Look {
-        Look::new(Theme::default_dark())
+        Look::new(Theme::default_theme())
     }
 
     pub fn new(t: Theme) -> Look {

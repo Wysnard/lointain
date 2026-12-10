@@ -63,7 +63,6 @@ pub struct State {
     pub dir: PathBuf,
     pub config: Config,
     pub theme: Theme,
-    pub theme_names: Vec<String>,
     pub b: Browser,
     pub history: Vec<HistoryEntry>,
     pub created: HashSet<TabId>,
@@ -160,12 +159,19 @@ pub struct State {
     /// When End was first clicked with several private tabs open: a second click within a few
     /// seconds ends private browsing.
     pub end_armed: Option<std::time::Instant>,
+    /// The colour and transparency panel at the foot of the sidebar is open.
+    pub appearance_open: bool,
+    /// True when opening the appearance panel temporarily revealed a hidden sidebar, so closing
+    /// the panel restores it.
+    pub appearance_revealed_sidebar: bool,
+    /// True after clicking `#` in the appearance panel, so committing a custom hex reopens it.
+    pub return_to_appearance: bool,
 }
 
 impl State {
     /// A state with no files and no engine: headless snapshots and tests.
     pub fn demo() -> State {
-        let theme = Theme::default_dark();
+        let theme = Theme::default_theme();
         let mut b = Browser::new("Personal");
         let s = b.active_space;
         let demo = [
@@ -190,7 +196,9 @@ impl State {
         let w = b.new_space("Work");
         for (u, t) in [("https://linear.app/", "Linear — My issues"), ("https://docs.rs/", "Docs.rs")] {
             let id = b.new_tab(w, u).unwrap();
-            b.tab_mut(id).unwrap().title = t.into();
+            let tab = b.tab_mut(id).unwrap();
+            tab.title = t.into();
+            tab.loading = false;
         }
         b.new_space("Reading");
         b.switch_space(s).unwrap();
@@ -199,7 +207,9 @@ impl State {
             session::visit(&mut history, u, t, i as u64, 1000);
         }
         // Demo data for headless scenes: no Chromium, so an empty replay answers.
-        State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])))
+        let mut st = State::with(PathBuf::from("/nonexistent"), Config::default(), theme, b, history, Mods::default(), Box::new(engine::seam::Replay::new(vec![])));
+        st.bar_inline = true;
+        st
     }
 
     /// A browser state talking to Chromium through `engine`: the real one live (`seam::live()`),
@@ -211,7 +221,6 @@ impl State {
             sidebar: config.sidebar.visible,
             sidebar_shown: if config.sidebar.visible { 1.0 } else { 0.0 },
             sidebar_anim: None,
-            theme_names: lointain_core::theme::BUNDLED.iter().map(|(n, _)| n.to_string()).collect(),
             dir,
             config,
             theme,
@@ -268,7 +277,24 @@ impl State {
             window_seen: None,
             private_pages: 0,
             end_armed: None,
+            appearance_open: false,
+            appearance_revealed_sidebar: false,
+            return_to_appearance: false,
         }
+    }
+
+    /// Closes the appearance panel and re-hides the sidebar if the panel had temporarily shown it.
+    pub fn close_appearance(&mut self) -> bool {
+        if !self.appearance_open {
+            return false;
+        }
+        self.appearance_open = false;
+        if std::mem::take(&mut self.appearance_revealed_sidebar) {
+            self.landed = None;
+            self.sidebar = false;
+            self.sidebar_anim = None;
+        }
+        true
     }
 
     /// The tab's icon: its page's, else the last one its site had.
@@ -305,7 +331,7 @@ impl State {
 
     pub fn results(&self) -> Vec<Item> {
         let mut mods = self.mod_commands.clone();
-        mods.extend(crate::themes::commands(self));
+        mods.extend(crate::appearance::commands(self));
         mods.extend(crate::moves::commands(self));
         mods.extend(crate::extensions::commands(self));
         mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
@@ -320,6 +346,26 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // Keep equal-scoring appearance rows in panel order (Blue, Pink, Green, Sand, Lilac,
+        // Stone; None, Low, Medium, High) instead of alphabetical order.
+        let mut i = 0;
+        while i < items.len() {
+            let order_of = |it: &Item| match &it.target {
+                Target::Mod(m) => crate::appearance::order_key(m),
+                _ => None,
+            };
+            if order_of(&items[i]).is_some() {
+                let sc = items[i].score;
+                let mut j = i + 1;
+                while j < items.len() && items[j].score == sc && order_of(&items[j]).is_some() {
+                    j += 1;
+                }
+                items[i..j].sort_by_key(order_of);
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
         // The private space is reached by its own command (Private browsing, ⇧⌘N), not as a
         // space named "Private" beside it.
         if let Some(p) = self.b.private_space() {
@@ -361,7 +407,7 @@ impl State {
         }
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: the tabs you were just on, then a few things to do.
-            for a in [Action::NextTheme, Action::NewSpace, Action::OpenConfig] {
+            for a in [Action::Appearance, Action::NewSpace, Action::OpenConfig] {
                 items.push(Item { kind: commands::Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: 0, hits: vec![] });
             }
             items.truncate(9);
@@ -386,6 +432,8 @@ impl State {
     }
 
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
+        self.close_appearance();
+        self.return_to_appearance = false;
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
             BarMode::NewTab | BarMode::Find | BarMode::SplitWith | BarMode::NewSplit => String::new(),
@@ -405,6 +453,13 @@ impl State {
             return;
         }
         self.bar.open = false;
+        if std::mem::take(&mut self.return_to_appearance) {
+            self.appearance_open = true;
+        } else if std::mem::take(&mut self.appearance_revealed_sidebar) {
+            self.landed = None;
+            self.sidebar = false;
+            self.sidebar_anim = None;
+        }
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
         }
@@ -418,6 +473,10 @@ impl State {
 
     pub fn choose(&mut self, item: Option<Item>, alt: bool, tx: &mut Tx) {
         let mode = self.bar.mode;
+        let reopen_panel = self.return_to_appearance && item.as_ref().is_some_and(|it| matches!(&it.target, Target::Mod(id) if id.starts_with("look:own:")));
+        if !reopen_panel {
+            self.return_to_appearance = false;
+        }
         self.close_bar(tx);
         let Some(item) = item else { return };
         let splitting = matches!(mode, BarMode::SplitWith | BarMode::NewSplit);
@@ -435,7 +494,7 @@ impl State {
             Target::Action(a) => self.run(a, tx),
             Target::Mod(id) if id == KEYS_COMMAND => self.open_keys(),
             Target::Mod(id) => {
-                if !crate::themes::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
+                if !crate::appearance::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)
                 }
             }
@@ -483,6 +542,7 @@ impl State {
     }
 
     pub fn select(&mut self, id: TabId) {
+        self.close_appearance();
         if self.b.select_tab(id).is_ok() {
             self.ensure_engine_tab(id);
             self.engine.send(Command::FocusPage(id.0));
@@ -747,11 +807,21 @@ impl State {
                 self.landed = None;
                 self.sidebar = !self.sidebar;
                 self.sidebar_anim = None;
+                self.appearance_revealed_sidebar = false;
             }
-            Action::ReloadTheme => {
-                self.reload_files = true;
+            Action::Appearance => {
+                if !self.sidebar {
+                    self.landed = None;
+                    self.sidebar = true;
+                    self.sidebar_anim = None;
+                    self.appearance_open = true;
+                    self.appearance_revealed_sidebar = true;
+                } else if self.appearance_open {
+                    self.close_appearance();
+                } else {
+                    self.appearance_open = true;
+                }
             }
-            Action::NextTheme => self.next_theme(),
             Action::CloseTab => {
                 if let Some(t) = active {
                     self.close(t);
@@ -860,28 +930,10 @@ impl State {
         }
     }
 
-    pub fn next_theme(&mut self) {
-        let cycle = if self.config.theme_cycle.is_empty() { self.theme_names.clone() } else { self.config.theme_cycle.clone() };
-        let cur = cycle.iter().position(|n| n.eq_ignore_ascii_case(&self.config.theme) || n.eq_ignore_ascii_case(&self.theme.name)).unwrap_or(0);
-        let next = cycle[(cur + 1) % cycle.len()].clone();
-        crate::themes::set(self, &next);
-    }
-
-    /// Applies the theme `name` for this session (not saved). True when it loaded.
-    pub fn use_theme(&mut self, name: &str) -> bool {
-        match files::load_theme(&self.dir, name) {
-            Ok(t) => {
-                self.theme = t;
-                self.config.theme = name.to_string();
-                self.apply_theme();
-                self.notify(format!("Theme: {}", self.theme.name));
-                true
-            }
-            Err(e) => {
-                self.warn(e);
-                false
-            }
-        }
+    /// How much of the desktop shows through the window frame now: the config's transparency,
+    /// except in private browsing's night look, which stays solid.
+    pub fn glass(&self) -> f32 {
+        if self.b.in_private() && crate::private::is_night(self) { 0.0 } else { self.config.glass() }
     }
 
     pub fn apply_theme(&mut self) {
@@ -891,9 +943,9 @@ impl State {
         let edge = &self.theme.borders.bar;
         let line = if edge.color.is_empty() { &self.theme.colors.line } else { &edge.color };
         let mut rgba = lointain_core::theme::parse_hex(line).unwrap_or([0.0; 4]).map(|c| c as f64);
-        // The popup page is light when pages are (see [pages] scheme): a faint light edge (Dusk's)
-        // would vanish against it and a white page under it, so a light popup gets a dark
-        // hairline unless the theme's edge is strong on its own (Ink's ink).
+        // The popup page is light when pages are (see [pages] scheme): a faint border would
+        // vanish against a white popup and a white page under it, so a light popup gets a dark
+        // hairline unless the bar's border is already strong on its own.
         let popup_light = match self.config.pages.scheme.to_ascii_lowercase().as_str() {
             "dark" => false,
             "theme" => !self.theme.dark(),
@@ -915,32 +967,20 @@ impl State {
         self.shown = None;
     }
 
-    /// Re-reads config, theme and mods after a file changed.
+    /// Re-reads config, keys and mods after a file changed.
     pub fn reload(&mut self) {
-        let mut loaded = files::load(&self.dir);
+        let loaded = files::load(&self.dir);
+        let mut problems = loaded.problems;
         // A file that fails to parse keeps the last good values: a typo while editing never
         // drops the browser back to the defaults.
-        if !loaded.config_ok {
-            // The theme name came from the default config, not the person's: load theirs.
-            match files::load_theme(&self.dir, &self.config.theme) {
-                Ok(t) => (loaded.theme, loaded.theme_ok) = (t, true),
-                Err(e) => (loaded.theme_ok, loaded.problems) = (false, [loaded.problems, vec![e]].concat()),
-            }
-        }
-        let theme_changed = loaded.theme_ok && loaded.theme != self.theme;
-        let mut problems = loaded.problems;
-        if loaded.theme_ok {
-            self.theme = loaded.theme;
-        }
         if loaded.config_ok {
-            // The sidebar follows config.toml only when that setting itself changes, so a theme
+            // The sidebar follows config.toml only when that setting itself changes, so another
             // edit never brings back a sidebar hidden with ⌘S.
             if loaded.config.sidebar.visible != self.config.sidebar.visible {
                 self.sidebar = loaded.config.sidebar.visible;
             }
             self.config = loaded.config;
         }
-        self.theme_names = files::theme_names(&self.dir);
         if self.config.mods.enabled {
             self.mods = Mods::load(&self.dir.join("mods"));
             problems.extend(self.mods.problems.clone());
@@ -954,11 +994,11 @@ impl State {
         }
         self.apply_config();
         self.apply_theme();
-        eprintln!("lointain: files reloaded: theme {:?} accent {} frame {}", self.theme.name, self.theme.colors.accent, self.theme.colors.frame);
+        if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
+            eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
+        }
         if !problems.is_empty() {
             self.warn_all(&problems);
-        } else if theme_changed {
-            self.notify(format!("Theme reloaded: {}", self.theme.name));
         } else if self.notice.as_ref().is_some_and(|n| n.2) {
             // The file that was wrong is fine now.
             self.notice = None;
@@ -1104,10 +1144,11 @@ impl State {
                     self.bar.blurred = Some(f64::NAN);
                     tx.wake_after(std::time::Duration::ZERO);
                 } else if !self.bar.open && self.engine.page_is_key(k) {
+                    let closed_panel = self.close_appearance();
                     // A click in the other page of a split: it takes the keys and the sidebar.
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
-                    return self.page_focused(TabId(k));
+                    return self.page_focused(TabId(k)) || closed_panel;
                 } else {
                     // Chromium's focus news alone changes nothing on screen: no redraw.
                     return false;

@@ -89,14 +89,9 @@ pub fn features(look: &Look, bp: Bp) -> El {
             "Smooth is a test, not a hope.",
             "Changes to the browser are tested against limits on how much of a frame the interface may take, alongside a live scroll and video audit, so pages stay smooth.",
             budgets(look), look, bp))
-        .child(feature("files", "03 · PLAIN FILES", "Themes, mods and settings are files you can read.",
-            &format!("{} themes ship with it. Your own theme is a few lines that extend Dusk, Luau mods add commands, and the window follows each file as you save it.", number(lointain_core::theme::BUNDLED.len())),
+        .child(feature("files", "03 · PLAIN FILES", "Mods and settings are files you can read.",
+            "One light look with a colour per space. Mods and settings are plain files, and the window follows each file as you save it.",
             themes(look), look, bp))
-}
-
-/// A count as a word, for the start of a sentence.
-fn number(n: usize) -> &'static str {
-    ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"].get(n).copied().unwrap_or("Many")
 }
 
 pub fn footer(look: &Look, bp: Bp) -> El {

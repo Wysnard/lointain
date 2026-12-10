@@ -18,7 +18,7 @@ use crate::state::{BarMode, State};
 /// The night look: a frame darker than any bundled theme, with a cold violet cast and one
 /// lavender accent, so a glance says "private" before any word does.
 const NIGHT: &str = r##"
-extends = "dusk"
+extends = "air"
 name = "Private"
 appearance = "dark"
 spaces = ["#B8A6FF"]
@@ -65,7 +65,13 @@ pub fn is_night(s: &State) -> bool {
 
 /// The look of the private space.
 pub fn look(s: &State) -> Look {
-    if is_night(s) { Look::new(&night(&s.theme), 0) } else { Look::new(&s.theme, s.b.current().hue) }
+    if is_night(s) {
+        let t = night(&s.theme);
+        let space = t.space_color(0).to_string();
+        Look::new(&t, &space)
+    } else {
+        Look::new(&s.theme, s.b.current().color(&s.theme))
+    }
 }
 
 /// The private mark's colour: the night accent, or a fixed lavender over a theme's colours.

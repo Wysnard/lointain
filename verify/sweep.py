@@ -6,7 +6,7 @@ seam-sweep --edits verify/edits/seam-sweep.json`.
 Each edit turns one call `recv.method(args)` into `{ let _ = &(args); }`: the code still compiles
 and the call does nothing. Call sites, read from the code so a new one joins by itself: every
 `engine.send/host/open_popover`, every `&mut self` method of `State` (state.rs) called on `self`
-or `s`, and every function of the modules the views call (find, downloads, extensions, themes,
+or `s`, and every function of the modules the views call (find, downloads, extensions, appearance,
 overlay). It plants whole calls only: a wrong argument, a turned condition or an event handled
 wrongly is not planted here (the replay tests themselves cover those cases).
 A site left unchecked on purpose carries `// sweep: allow, <reason>` at the end of its line, so
@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "crates/app/src"
 SKIP_FILES = {"poke.rs", "main.rs"}  # the live test hook and process start: outside the seam
-MODULES = ["find", "downloads", "extensions", "themes", "overlay"]
+MODULES = ["find", "downloads", "extensions", "appearance", "overlay"]
 # Not the seam: notices on screen, and the Mac opening a file (Finder, an editor).
 NOT_SEAM = {"notify", "warn", "warn_all", "open_keys", ("downloads", "reveal"), ("downloads", "open")}
 

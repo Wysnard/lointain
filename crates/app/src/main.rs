@@ -105,8 +105,7 @@ fn main() {
     problems.extend(session_problem);
     problems.extend(missing);
     // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
-    let mut state = State::with(dir.clone(), loaded.config, loaded.theme, browser, history, mods, engine::seam::live());
-    state.theme_names = files::theme_names(&dir);
+    let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, history, mods, engine::seam::live());
     state.saver = Some(files::Saver::new(&dir));
     state.extension_icons = lointain::extensions::load_icons(&extension_list);
     state.extensions = extension_list;
@@ -124,6 +123,8 @@ fn main() {
     state.real_keychain = !mock_keychain;
     if !problems.is_empty() {
         state.warn_all(&problems);
+    } else if let Some(note) = loaded.notice {
+        state.notify(note);
     } else if state.b.tabs.is_empty() {
         state.notify("Press ⌘T to go anywhere. ⌘L edits the address, ⌘S hides the sidebar.");
     }
@@ -136,7 +137,12 @@ fn main() {
     engine::set_corner_radius(state.theme.radius.page as f64);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(state));
 
-    let mut app = App::new(lointain::spec()).on_quit(lointain::on_quit).chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true });
+    let mut app = App::new(lointain::spec())
+        .on_quit(lointain::on_quit)
+        .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true })
+        // Transparent, so `transparency` in config.toml can let the desktop show through the
+        // frame. At "none" the frame fills the whole window, so it draws as an opaque one.
+        .window_options(rune::WindowOptions { transparent: true, ..Default::default() });
     if background {
         // Its first open neither activates the app nor takes the keys. Not `accessory()`: that
         // sets winit's own policy at launch, over the one `engine::start` set, which can never

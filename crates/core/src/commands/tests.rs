@@ -47,8 +47,8 @@ fn unmatched_words_search() {
 #[test]
 fn commands_are_found_by_keyword() {
     let b = browser();
-    let r = rank("dark", &src(&b, &[]));
-    assert!(r.iter().any(|i| i.target == Target::Action(Action::NextTheme)), "{r:#?}");
+    let r = rank("glass", &src(&b, &[]));
+    assert!(r.iter().any(|i| i.target == Target::Action(Action::Appearance)), "{r:#?}");
 }
 
 #[test]
@@ -103,10 +103,10 @@ fn scattered_letters_do_not_match_commands() {
 #[test]
 fn punctuation_does_not_break_a_prefix() {
     let b = browser();
-    let mods = [ModCommand { id: "theme:moss".into(), title: "Theme: Moss".into(), keywords: "theme".into() }];
-    let r = rank("theme moss", &Sources { mods: &mods, ..src(&b, &[]) });
-    assert_eq!(r[0].target, Target::Mod("theme:moss".into()), "{r:#?}");
-    assert_eq!(r[0].subtitle, "Theme");
+    let mods = [ModCommand { id: "look:colour:2".into(), title: "Colour: Green".into(), keywords: "colour".into() }];
+    let r = rank("colour green", &Sources { mods: &mods, ..src(&b, &[]) });
+    assert_eq!(r[0].target, Target::Mod("look:colour:2".into()), "{r:#?}");
+    assert_eq!(r[0].subtitle, "Appearance");
     assert_eq!(r[1].kind, Kind::Search, "search right after the strong match");
 }
 
@@ -193,9 +193,10 @@ fn the_words_for_chromiums_own_pages_find_them() {
 }
 
 #[test]
-fn a_themes_name_finds_the_theme_not_a_keyword() {
+fn a_colours_name_finds_the_colour_not_a_keyword() {
     let b = browser();
-    let themes = [ModCommand { id: "theme:paper".into(), title: "Theme: Paper".into(), keywords: "light".into() }];
-    let r = rank("paper", &Sources { mods: &themes, ..src(&b, &[]) });
-    assert_eq!(r[0].title, "Theme: Paper", "{r:#?}");
+    let colours = [ModCommand { id: "look:colour:3".into(), title: "Colour: Sand".into(), keywords: "light".into() }];
+    let r = rank("sand", &Sources { mods: &colours, ..src(&b, &[]) });
+    assert_eq!(r[0].title, "Colour: Sand", "{r:#?}");
+    assert_eq!(r[0].subtitle, "Appearance");
 }

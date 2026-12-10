@@ -7,7 +7,7 @@
 //! lointain.command({ id = "x", title = "Shown in the bar", keywords = "words to match" }, function()
 //!   lointain.open("https://example.com")   -- new tab
 //!   lointain.search("words")               -- search in a new tab
-//!   lointain.run("theme.next")             -- any built-in command id
+//!   lointain.run("appearance.open")        -- any built-in command id
 //!   lointain.notify("Done")                -- a short notice
 //!   local tabs = lointain.tabs()           -- { {title=, url=, active=}, ... } in this space
 //!   local space = lointain.space()         -- the current space's name

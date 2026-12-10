@@ -93,7 +93,7 @@ Press **⇧⌘N** (or *Private browsing* in the bar). From any space, **⇧⌘�
 
 ⇧⌘N from inside the private space takes you back to the space you came from; press it again to return to the same private session, until you end it. ⇧⌘N out of a private space with no tabs simply ends it. Outside it, a filled mask among the space dots (and a *Private · N tabs* pill with the sidebar hidden) shows a session is still open.
 
-Mods run on the tabs of the space you are in: a mod you run inside private browsing sees the private tabs' titles and addresses. `[private] look = "theme"` in config.toml keeps your theme's colours instead of the dark frame.
+Mods run on the tabs of the space you are in: a mod you run inside private browsing sees the private tabs' titles and addresses. `[private] look = "theme"` in config.toml keeps Lointain's light look instead of the dark frame.
 
 Inside private browsing the bar only offers private tabs, and outside it only normal ones, so a private page never shows up in your normal search and typing an address never jumps out of private.
 
@@ -106,7 +106,6 @@ Everything lives in `~/Library/Application Support/Lointain/`. Save a file and t
 ```
 config.toml          settings (every key optional, commented)
 keys.toml            keyboard shortcuts: rebind or free any of them
-themes/my-theme.toml a theme of your own, starting from `extends = "dusk"`
 mods/*.luau          commands for the command bar
 README.md            a short guide to these files (the full reference is this README)
 Profile/             Chromium's profile: cookies, extensions, cache
@@ -116,8 +115,7 @@ Profile/             Chromium's profile: cookies, extensions, cache
 
 | Key | Default | Meaning |
 |---|---|---|
-| `theme` | `"dusk"` | A bundled theme (`dusk`, `paper`, `moss`, `ember`, `ink`) or a file name in `themes/` |
-| `theme_cycle` | all five | What *Switch theme* steps through |
+| `transparency` | `"medium"` | How much of the desktop shows through the window frame, blurred: `"none"`, `"low"`, `"medium"` or `"high"`. The page always stays solid |
 | `extensions` | `[]` | Unpacked extension folders to load (`~` and relative paths work). These apply at the next launch |
 | `spaces` | `["Personal", "Work"]` | The spaces made on first run |
 | `restore_session` | `true` | Bring back tabs and spaces at start |
@@ -126,8 +124,8 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `[mods] enabled` | `true` | Load `mods/*.luau` |
 | `[sidebar] extensions` | `true` | Show extension buttons at the end of the address |
 | `[sidebar] popup` | `"right"` | Where an extension's popup opens: the page's top `"right"` corner, or `"left"` |
-| `[pages] scheme` | `"light"` | Light or dark mode for pages and extension popups: `"light"`, `"system"` (the Mac's, so sites use their own dark mode on a dark Mac), `"dark"`, or `"theme"` (follow the Lointain theme) |
-| `[private] look` | `"night"` | How the private space looks: `"night"` (its own dark frame, whatever the theme) or `"theme"` (the theme's colours, with the private marks) |
+| `[pages] scheme` | `"light"` | Light or dark mode for pages and extension popups: `"light"`, `"system"` (the Mac's, so sites use their own dark mode on a dark Mac), or `"dark"` |
+| `[private] look` | `"night"` | How the private space looks: `"night"` (its own solid dark frame) or `"theme"` (Lointain's light look, with the private marks) |
 | `[downloads] folder` | `"~/Downloads"` | Where downloads go, straight away with no dialog. Relative paths are under the config folder |
 | `[downloads] sidebar` | `true` | Show downloads as cards in the sidebar |
 
@@ -146,35 +144,15 @@ Each line names a command (quotes optional) and gives it a chord, a list of chor
 
 Modifiers are `cmd`, `ctrl`, `alt` (or `opt`) and `shift`. Keys are letters, digits, `[` `]` `=` `-` `,` `.` `/` `;` `'` `\` and the backquote, `up down left right tab enter esc space backspace delete home end pageup pagedown` and `f1` to `f20`. A chord needs cmd, ctrl or alt (F keys can stand alone), so plain typing is never taken. Giving a chord to a command takes it from the command that had it by default; giving one chord to two commands in the file is a mistake. A chord matches only the modifiers it names: ⇧⌘1 is not ⌘1, so chords with an extra modifier (⇧⌘1 to ⇧⌘9) now reach the page, where before keys.toml they ran the command. ⌥⌘T opens a new tab in a split. Write a shifted symbol as itself or with shift: `cmd++` and `cmd+shift+=` are the same chord.
 
-Commands: `bar.open`, `bar.edit`, `find.open`, `tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1` … `tab.9`, `space.next`, `space.prev`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `sidebar.toggle`, `extension.popup`, `keys.open`, and every command bar action (`page.zoom_in`, `page.print`, `page.dev_tools`, `tab.pin`, `theme.next`, `app.quit` and the rest listed under Mods). *Keyboard shortcuts* in the bar opens the file.
+Commands: `bar.open`, `bar.edit`, `find.open`, `tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1` … `tab.9`, `space.next`, `space.prev`, `space.new`, `private.open`, `split.new_tab`, `split.flip`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `sidebar.toggle`, `extension.popup`, `keys.open`, and every command bar action (`page.zoom_in`, `page.print`, `page.dev_tools`, `tab.pin`, `appearance.open`, `app.quit` and the rest listed under Mods). *Keyboard shortcuts* in the bar opens the file.
 
-### Themes
+### Colour and transparency
 
-Type a theme's name in the command bar ("moss", "theme paper") to switch to it. Your choice is saved to `theme = …` in config.toml, and nothing else in the file changes. *Switch theme* steps through `theme_cycle`.
+Lointain has one light look, Air. Each space washes the translucent window frame in its own colour around a solid white page.
 
-A theme is a TOML file of design tokens. For example, a theme with a thicker accent-coloured page edge and no page shadow:
+Click the palette button at the foot of the sidebar (or run *Colour and transparency* in ⌘T) to open the panel. Pick one of six colours (Blue, Pink, Green, Sand, Lilac, Stone), or click `#` to type a hex colour. You can also set frame transparency (`None`, `Low`, `Medium`, `High`). The same choices appear as rows in ⌘T: type `colour green`, `colour #A1B2C3`, or `transparency high`.
 
-```toml
-extends = "dusk"
-[borders]
-page = { width = 2.0, color = "#F2A65A" }
-[shadows]
-page = { y = 0, blur = 0, color = "#0000" }
-```
-
- `extends = "<theme>"` starts from another theme (any bundled one, even one that itself extends another), and you only write the keys you change. **Ink** shows what `[borders]` and `[shadows]` can do: every edge inked, shadows that fall straight down and stay hard. The command bar now draws the shadow its theme sets (before these tokens it was clipped away), so the bar sits a little above the page in every theme; that is the only change to the bundled themes' look.
-
-| Table | Keys |
-|---|---|
-| top level | `name`, `appearance` (`dark` or `light`), `spaces` (the colour for each space, in order) |
-| `[colors]` | `frame` (window background), `tint` (0–1: how much of the space colour the frame takes on), `surface`, `ink` (text), `muted`, `line`, `accent` (the command bar's icon, selected row, caret and focus rings), `page` (behind a loading page), `scrim` (behind the bar). Hex: `#RGB`, `#RGBA`, `#RRGGBB` or `#RRGGBBAA` |
-| `[radius]` | `page`, `control`, `bar` (points) |
-| `[borders]` | `page`, `bar`, `notice`, `active_tab`: each `{ width = 1.0, color = "#RRGGBBAA" }`. `width` 0 draws none; `color` `""` uses `[colors] line`. `bar` is the command bar, the find bar and the extension popup's edge; `notice` is notices and download cards |
-| `[shadows]` | `page`, `bar`, `active_tab`, `notice`: each `{ y = 2.0, blur = 14.0, color = "#00000059" }`. `y` is how far it falls, `blur` how soft (0 = a hard edge, as Ink uses); a clear colour or zero `y` and `blur` draws none |
-| `[layout]` | `sidebar_width`, `gutter`, `row_height`, `bar_width` |
-| `[motion]` | `bar`, `sidebar` (seconds) |
-| `[effects]` | `bar_blur` (system blur behind the bar) |
-| `[font]` | `family` (empty means the system font), `size` |
+Lointain saves each space's colour with the session. It saves transparency to `transparency = …` in `config.toml` and leaves every other line and comment intact. Private browsing keeps its own solid dark frame unless `[private] look = "theme"` is set.
 
 ### Mods (Luau)
 
@@ -191,7 +169,7 @@ end)
 | `lointain.command({id, title, keywords?}, fn)` | Adds a command to the bar |
 | `lointain.open(url)` | Opens a new tab |
 | `lointain.search(words)` | Searches with the configured engine |
-| `lointain.run(action)` | Runs a built-in command: `tab.close`, `tab.pin`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `space.new`, `space.next`, `space.prev`, `sidebar.toggle`, `theme.next`, `theme.reload`, `config.open`, `extensions.load`, `extensions.manage`, `history.open`, `downloads.open`, `chromium.settings` |
+| `lointain.run(action)` | Runs a built-in command: `tab.close`, `tab.pin`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `space.new`, `space.next`, `space.prev`, `sidebar.toggle`, `appearance.open`, `config.open`, `extensions.load`, `extensions.manage`, `history.open`, `downloads.open`, `chromium.settings` |
 | `lointain.notify(text)` | Shows a note in the sidebar |
 | `lointain.tabs()` | The tabs of the current space: `{title, url, active}` |
 | `lointain.space()` | The current space's name |
@@ -203,19 +181,19 @@ end)
 
 Unpacked extensions load from `extensions` in config.toml, or for one run from `LOINTAIN_EXTENSIONS=/path/a:/path/b`. `chrome://extensions` also works in a tab. `defaults/extensions/lointain-hello` is a tiny test extension: it puts a "✓ extension running" pill on every page, and its popup names the site and turns the pill off there.
 
-Each extension with a popup gets a button at the end of the address. Click it (or *Open <name>* in the bar) and its popup opens in a panel pinned to the page's top-right corner, sized to the popup as Chrome sizes it, in the theme's corners and edge. Click it again, press Escape, click elsewhere or switch tabs to close it. The popup's "current tab" is the page under it: `chrome.tabs.query({active: true, currentWindow: true})` and `chrome.windows.getCurrent()` answer with that page, so per-site switches and "fill this page" have their page. An extension with only an options page opens it as a tab.
+Each extension with a popup gets a button at the end of the address. Click it (or *Open <name>* in the bar) and its popup opens in a panel pinned to the page's top-right corner, sized to the popup as Chrome sizes it, in Lointain's corners and edge. Click it again, press Escape, click elsewhere or switch tabs to close it. The popup's "current tab" is the page under it: `chrome.tabs.query({active: true, currentWindow: true})` and `chrome.windows.getCurrent()` answer with that page, so per-site switches and "fill this page" have their page. An extension with only an options page opens it as a tab.
 
 ## Checks
 
 ```sh
-cargo test                              # core model, ranking, config, themes, session, mods
+cargo test                              # core model, ranking, config, appearance, session, mods
 cargo test -p lointain --test engine_replay   # every browser flow, headless, against Chromium's recorded answers
 scripts/bundle.sh && scripts/check-traces.sh   # those recorded answers still come from real (hidden) Chromium
 scripts/bundle.sh && scripts/check-live.sh     # the whole app, live, in the background (no focus taken)
 scripts/check-live-focus.sh                    # the few checks that need focus (takes it for about 25 s)
 ```
 
-The live checks launch the real bundled app, muted, with a scratch profile. They drive it with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does (macOS won't let scripts type into other apps), and post real key and click events into the app itself (`press=cmd+s`, `click-page`) where the path through AppKit and Chromium is what is being checked. Each step is checked from the log. Most runs load public sites (Wikipedia, gnu.org, badssl.com), so the checks need a network. They check only what the headless replay tests and the traces cannot: pages, titles, navigation, find, the bar's rows and themes are proven there.
+The live checks launch the real bundled app, muted, with a scratch profile. They drive it with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does (macOS won't let scripts type into other apps), and post real key and click events into the app itself (`press=cmd+s`, `click-page`) where the path through AppKit and Chromium is what is being checked. Each step is checked from the log. Most runs load public sites (Wikipedia, gnu.org, badssl.com), so the checks need a network. They check only what the headless replay tests and the traces cannot: pages, titles, navigation, find, the bar's rows and appearance are proven there.
 
 `check-live.sh` runs the app in the background (`LOINTAIN_BACKGROUND=1`): it can't become the active app, its window stays behind every other window, and each run fails if it ever took focus. About 2 minutes:
 
@@ -238,12 +216,13 @@ The live checks launch the real bundled app, muted, with a scratch profile. They
 ## What does not work (honest limits)
 
 - **macOS only.** Windows and Linux would need their own window glue in `crates/engine` (`mac.rs`).
+- **Frame transparency needs macOS 26.** Transparency uses macOS 26's Liquid Glass (`NSGlassEffectView`). On earlier macOS it falls back to the popover material, which has not been verified live there and may look solid.
 - **No DRM.** Netflix, Disney+ and other Widevine sites won't play. CEF ships without Widevine.
 - **H.264 and AAC video do not play.** Stock CEF builds leave out proprietary codecs (`MediaSource.isTypeSupported` is false for both; VP9 and AV1 play), so sites that only serve MP4 fail.
 - **Chrome Web Store installs are unverified.** Unpacked extensions are tested. Installing from the store page may or may not work.
 - **Keychain and signing.** `scripts/bundle.sh` signs with your Apple Development certificate when you have one, so macOS sees the same app after every rebuild: answer "Always Allow" to the "Chromium Safe Storage" prompt once and cookies stay under your login keychain. Without a certificate the build is ad-hoc signed, which changes every rebuild, so that build keeps cookies with Chromium's mock keychain instead (a fixed key), however it is opened (`run.sh`, Finder or the `install.sh` copy), rather than leaving pages waiting on a prompt. `LOINTAIN_SIGN=<identity or ->` and `LOINTAIN_MOCK_KEYCHAIN=0|1` override either choice.
 - **Favicons** come from the site's `/favicon.ico`, because Chrome-style CEF doesn't report the page's own icon links. Sites without one show a letter.
-- **The extension popup is Lointain's panel, not Chrome's.** Chrome opens an action popup only in a window with its own toolbar, and CEF gives every embedded browser a toolbar-less window (`chrome.action.openPopup()` answers "Browser window has no toolbar"). So Lointain loads the popup page itself and points its tab questions at the page. Inside the popup, a query for "the active tab" with no window named also answers with the page under it (each Lointain tab is its own Chromium window), and the popup never lists itself as a tab. What that does not give: Chrome's `activeTab` grant, and the extension's background worker is not told: a worker asking for the last focused window gets the popup's. An extension that sees a site only through `activeTab` (no host permission for it) gets the page's tab but not its address. `chrome.action.openPopup()` from an extension does nothing, and the popup's badge text is not shown. uBlock Origin Lite and a password manager have not been tried in the panel yet. The popup page follows the Mac's light or dark mode, not Lointain's theme (Chromium takes its colour scheme from the system), so with `[pages] scheme = "system"` a dark Mac shows a dark popup over Paper or Ink.
+- **The extension popup is Lointain's panel, not Chrome's.** Chrome opens an action popup only in a window with its own toolbar, and CEF gives every embedded browser a toolbar-less window (`chrome.action.openPopup()` answers "Browser window has no toolbar"). So Lointain loads the popup page itself and points its tab questions at the page. Inside the popup, a query for "the active tab" with no window named also answers with the page under it (each Lointain tab is its own Chromium window), and the popup never lists itself as a tab. What that does not give: Chrome's `activeTab` grant, and the extension's background worker is not told: a worker asking for the last focused window gets the popup's. An extension that sees a site only through `activeTab` (no host permission for it) gets the page's tab but not its address. `chrome.action.openPopup()` from an extension does nothing, and the popup's badge text is not shown. uBlock Origin Lite and a password manager have not been tried in the panel yet. The popup page follows the Mac's light or dark mode (Chromium takes its colour scheme from the system), so with `[pages] scheme = "system"` a dark Mac shows a dark popup over Air.
 - **Sites' own dark mode is off by default.** In dark mode, Chromium as embedded here paints a page with no background of its own (plain HTML, folder listings) dark grey under black text, so `[pages] scheme` defaults to `"light"`. Set it to `"system"` to get sites' dark mode on a dark Mac, with that flaw.
 - **Only extensions listed in config.toml get a button.** One loaded through `chrome://extensions` runs but has no button and no *Open …* row, and neither has one whose button acts on a click with no popup or sets its popup at run time. With more than two, the rest wait behind a "+N" button that lists them in the bar.
 - **Downloads go straight to the folder.** No save dialog; a name already taken becomes `name (1).ext`. Chromium's own download bubble is closed as it appears (no setting turns it off in this CEF; it is found by its English title, so on a Mac in another language it may still show); the cards are only in this session, and `chrome://downloads` keeps the full list.
@@ -261,11 +240,11 @@ The live checks launch the real bundled app, muted, with a scratch profile. They
 ## Layout
 
 ```
-crates/core    the browser model, command ranking, themes, config, keys.toml, window place, session (no UI, no Chromium)
+crates/core    the browser model, command ranking, Air tokens, config, keys.toml, window place, session (no UI, no Chromium)
 crates/engine  CEF: start-up, the message pump, one Chromium window per tab placed over the page card,
                the extension popup panel, downloads; bin/helper.rs points a popup's tab queries at its page
-crates/app     the Rune app: sidebar, command bar window, themes, mods, files, session saving
-defaults/      bundled themes, config, example mods, the test extension
+crates/app     the Rune app: sidebar, command bar window, appearance, mods, files, session saving
+defaults/      bundled Air tokens, config, keys, example mods, the test extension
 ```
 
 ## License

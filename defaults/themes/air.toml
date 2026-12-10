@@ -1,0 +1,53 @@
+# Air: Lointain's one look. Light and quiet: each space washes the frame in its colour, the page
+# is a plain white sheet on it, and the text and accent are near-black, so colour comes only from
+# the space. The person picks each space's colour and how much of the desktop shows through the
+# frame (config.toml `transparency`); everything else here is fixed.
+name = "Air"
+appearance = "light"
+# The palette a space's colour starts from, in order: blue, pink, green, sand, lilac, stone.
+spaces = ["#8FB3E6", "#E7A3B1", "#8CCB9B", "#E2C27F", "#B9A3E3", "#B8B3A8"]
+
+[colors]
+frame = "#F7F7F5"
+tint = 0.48
+surface = "#FFFFFF"
+ink = "#171717"
+muted = "#525257"
+line = "#1717171A"
+accent = "#171717"
+page = "#FFFFFF"
+scrim = "#17171724"
+
+[radius]
+page = 10.0
+control = 8.0
+bar = 14.0
+
+[layout]
+sidebar_width = 252.0
+gutter = 8.0
+row_height = 34.0
+bar_width = 680.0
+
+[motion]
+bar = 0.26
+sidebar = 0.32
+
+[effects]
+bar_blur = true
+
+[font]
+family = ""
+size = 13.0
+
+[borders]
+page = { width = 0.0, color = "" }
+bar = { width = 1.0, color = "#0000000F" }
+notice = { width = 1.0, color = "" }
+active_tab = { width = 0.0, color = "" }
+
+[shadows]
+page = { y = 1.0, blur = 6.0, color = "#00000012" }
+bar = { y = 24.0, blur = 60.0, color = "#0000002E" }
+active_tab = { y = 1.0, blur = 3.0, color = "#00000014" }
+notice = { y = 0.0, blur = 0.0, color = "#00000000" }

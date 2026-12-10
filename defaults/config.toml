@@ -1,11 +1,10 @@
 # Lointain settings. Save this file and the browser picks it up at once, no restart.
 # Every key is optional: delete one to get its default back.
 
-# A bundled theme (dusk, paper, moss, ember, ink) or the name of a file in themes/.
-theme = "dusk"
-
-# The themes "Switch theme" (in the command bar) steps through.
-theme_cycle = ["dusk", "paper", "moss", "ember", "ink"]
+# How much of the desktop shows through the window frame, blurred: "none", "low", "medium" or
+# "high". The page always stays solid. Each space's colour is picked in the app: the palette
+# button at the foot of the sidebar, or "colour" in the command bar.
+transparency = "medium"
 
 # Unpacked Chrome extensions to load at startup (folders with a manifest.json).
 # ~ is your home folder; relative paths are under this config folder.
@@ -30,15 +29,15 @@ extensions = true
 popup = "right"
 
 [pages]
-# Light or dark mode for pages and extension popups: "light", "system" (the Mac's), "dark",
-# or "theme" (follow the Lointain theme). Light is the default because in dark mode Chromium
+# Light or dark mode for pages and extension popups: "light", "system" (the Mac's) or "dark".
+# Light is the default because in dark mode Chromium
 # (as embedded here) shows a page that sets no colours of its own as black text on dark grey;
 # "system" gives sites their own dark mode on a dark Mac, with that flaw.
 scheme = "light"
 
 [private]
-# Private browsing (⇧⌘N): "night" gives the private space its own dark frame whatever the
-# theme, so you always know where you are; "theme" keeps the theme's colours.
+# Private browsing (⇧⌘N): "night" gives the private space its own dark frame, so you always
+# know where you are; "theme" keeps Lointain's light look, with the private marks only.
 look = "night"
 
 [downloads]

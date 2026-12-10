@@ -7,10 +7,9 @@ pub const DEFAULT_FILE: &str = include_str!("../../../defaults/config.toml");
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Config {
-    /// A bundled theme name or a file name in `themes/` (without `.toml`).
-    pub theme: String,
-    /// The theme the "Switch theme" command cycles through, in order.
-    pub theme_cycle: Vec<String>,
+    /// How much of the desktop shows through the window frame, blurred: "none", "low", "medium"
+    /// or "high". The page itself always stays solid.
+    pub transparency: String,
     pub search: Search,
     /// What a new tab opens before you type ("" = the command bar only).
     pub home: String,
@@ -100,8 +99,7 @@ pub struct Mods {
 impl Default for Config {
     fn default() -> Self {
         Config {
-            theme: "dusk".into(),
-            theme_cycle: vec!["dusk".into(), "paper".into(), "moss".into(), "ember".into(), "ink".into()],
+            transparency: "medium".into(),
             search: Search::default(),
             home: String::new(),
             extensions: vec![],
@@ -131,10 +129,26 @@ impl Default for Mods {
     }
 }
 
+/// The transparency levels, in order, and how much of the frame each lets through (0 = solid).
+pub const TRANSPARENCY: [(&str, f32); 4] = [("none", 0.0), ("low", 0.25), ("medium", 0.45), ("high", 0.65)];
+
 impl Config {
     pub fn parse(src: &str) -> Result<Config, String> {
-        toml::from_str(src).map_err(|e: toml::de::Error| e.message().to_string())
+        let c: Config = toml::from_str(src).map_err(|e: toml::de::Error| e.message().to_string())?;
+        if glass(&c.transparency).is_none() {
+            return Err(format!("transparency = \"{}\" is not one of none, low, medium, high", c.transparency));
+        }
+        Ok(c)
     }
+
+    /// How much of the desktop shows through the window frame: 0 (solid) to 1.
+    pub fn glass(&self) -> f32 {
+        glass(&self.transparency).unwrap_or(0.45)
+    }
+}
+
+fn glass(level: &str) -> Option<f32> {
+    TRANSPARENCY.iter().find(|(n, _)| n.eq_ignore_ascii_case(level.trim())).map(|(_, g)| *g)
 }
 
 #[cfg(test)]
@@ -148,8 +162,8 @@ mod tests {
 
     #[test]
     fn partial_files_keep_defaults() {
-        let c = Config::parse("theme = \"paper\"\n[search]\nname = \"Kagi\"\n").unwrap();
-        assert_eq!(c.theme, "paper");
+        let c = Config::parse("transparency = \"high\"\n[search]\nname = \"Kagi\"\n").unwrap();
+        assert_eq!(c.glass(), 0.65);
         assert_eq!(c.search.name, "Kagi");
         assert_eq!(c.search.url, Search::default().url);
         assert!(c.restore_session);
@@ -157,6 +171,13 @@ mod tests {
 
     #[test]
     fn errors_are_reported() {
-        assert!(Config::parse("theme = 3").is_err());
+        assert!(Config::parse("home = 3").is_err());
+        assert_eq!(Config::parse("transparency = \"lots\"").unwrap_err(), "transparency = \"lots\" is not one of none, low, medium, high");
+    }
+
+    #[test]
+    fn a_file_from_before_the_colour_picker_still_loads() {
+        let c = Config::parse("theme = \"paper\"\ntheme_cycle = [\"dusk\"]\n").unwrap();
+        assert_eq!(c, Config::default());
     }
 }

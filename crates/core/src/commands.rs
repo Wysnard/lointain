@@ -13,8 +13,8 @@ pub enum Action {
     NextSpace,
     PrevSpace,
     ToggleSidebar,
-    ReloadTheme,
-    NextTheme,
+    /// The colour and transparency panel at the foot of the sidebar.
+    Appearance,
     CloseTab,
     PinTab,
     MoveTabUp,
@@ -43,7 +43,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 34] = [
+    pub const ALL: [Action; 33] = [
         Action::NewSpace,
         Action::NewPrivate,
         Action::EndPrivate,
@@ -51,8 +51,7 @@ impl Action {
         Action::NextSpace,
         Action::PrevSpace,
         Action::ToggleSidebar,
-        Action::ReloadTheme,
-        Action::NextTheme,
+        Action::Appearance,
         Action::CloseTab,
         Action::PinTab,
         Action::MoveTabUp,
@@ -88,8 +87,7 @@ impl Action {
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
-            Action::ReloadTheme => "theme.reload",
-            Action::NextTheme => "theme.next",
+            Action::Appearance => "appearance.open",
             Action::CloseTab => "tab.close",
             Action::PinTab => "tab.pin",
             Action::MoveTabUp => "tab.move_up",
@@ -129,8 +127,7 @@ impl Action {
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
-            Action::ReloadTheme => "Reload theme",
-            Action::NextTheme => "Switch theme",
+            Action::Appearance => "Colour and transparency",
             Action::CloseTab => "Close tab",
             Action::PinTab => "Pin or unpin tab",
             Action::MoveTabUp => "Move tab up",
@@ -166,8 +163,7 @@ impl Action {
             Action::DeleteSpace => "remove close workspace",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
-            Action::ReloadTheme => "refresh colors style",
-            Action::NextTheme => "dark light colors appearance style",
+            Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
             Action::CloseTab => "remove",
             Action::PinTab => "favorite keep",
             Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",
@@ -399,8 +395,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     for m in src.mods {
         let words = format!("{} {}", m.title, m.keywords);
         if let Some((s, hits)) = command_score_lower(q, &ql, &m.title, &words) {
-            let subtitle = if m.id.starts_with("theme:") {
-                "Theme"
+            let subtitle = if m.id.starts_with("look:") {
+                "Appearance"
             } else if m.id.starts_with("ext:") {
                 "Extension"
             } else {
