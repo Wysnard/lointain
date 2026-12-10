@@ -146,6 +146,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("priv");
     }),
+    ("private-no-sidebar", |s| {
+        demo_private(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }),
     ("private-ended", |s| {
         demo_private(s);
         s.end_private();

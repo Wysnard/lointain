@@ -61,6 +61,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .opacity((1.0 - v).powf(2.0))
                 .child(el().w(78.0))
                 .child(controls)
+                .child(if s.b.in_private() { crate::private::strip_badge(&l) } else { el() })
                 .child(spacer())
                 .child(strip_middle(s, &l, title))
                 .child(spacer())

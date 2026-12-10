@@ -1861,3 +1861,36 @@ fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
     assert!(rt.state.b.tabs.is_empty(), "every private page closed");
     played_to_the_end(&replay, "private-end-from-bar");
 }
+
+/// ⇧⌘↵ in the bar opens the choice as a private page from a normal space; a link from another
+/// app while you are in private browsing opens in the space you came from, not privately.
+#[test]
+fn open_privately_from_the_bar_and_outside_links_stay_normal() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: 5, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::Activate),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    let personal = rt.state.b.active_space;
+    key(&mut rt, Key::Command('t'), true);
+    for c in HOME.chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods { cmd: true, shift: true, ..Default::default() } });
+    settle(&mut rt);
+    assert!(rt.state.b.in_private() && rt.state.b.is_private(TabId(4)), "⇧⌘↵ opened it privately");
+    assert!(rt.state.history.is_empty(), "and kept it out of history");
+    deliver(&mut rt, &replay, Event::OpenUrl(format!("http://{NEXT}")));
+    assert_eq!(rt.state.b.active_space, personal, "an outside link goes to the normal space");
+    assert!(!rt.state.b.is_private(TabId(5)));
+    assert!(rt.state.b.private_space().is_some(), "the private session stays open meanwhile");
+    played_to_the_end(&replay, "open-privately");
+}

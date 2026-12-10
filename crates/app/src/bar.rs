@@ -72,6 +72,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(hint(&l, "↑↓", "move"))
         .child(hint(&l, "↵", "open"))
         .child(hint(&l, "⌘↵", "new tab"))
+        .child(hint(&l, "⇧⌘↵", "private"))
         .child(hint(&l, "esc", "close"));
 
     let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
@@ -192,7 +193,11 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             let items = s.results();
             let pick = items.get(s.bar.sel.min(n.saturating_sub(1))).cloned();
-            s.choose(pick, ev.mods.cmd, tx);
+            if ev.mods.cmd && ev.mods.shift {
+                s.choose_private(pick, tx);
+            } else {
+                s.choose(pick, ev.mods.cmd, tx);
+            }
             return true;
         }
         Key::Escape => {

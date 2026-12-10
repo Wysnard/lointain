@@ -186,3 +186,19 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
         .child(hint)
         .child(row().gap(8.0).center_y().child(text("Downloads you save stay on disk.").font(l.small()).color(l.muted.alpha(0.8))))
 }
+
+/// With the sidebar hidden, the top strip still says where you are: the mask and PRIVATE.
+pub fn strip_badge(l: &Look) -> El {
+    let m = mark(l);
+    row()
+        .key("private-strip")
+        .ml(8.0)
+        .h(22.0)
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .radius(11.0)
+        .fill(m.alpha(0.14))
+        .child(icon(&icons::MASK, 13.0).color(m))
+        .child(text("PRIVATE").font(l.label()).color(m))
+}

@@ -441,17 +441,44 @@ impl State {
             }
             return;
         }
-        let (_, new) = self.b.open_private("Private");
+        let new = self.enter_private();
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t);
             self.engine.send(Command::FocusPage(t.0));
         } else {
             self.engine.send(Command::FocusUi);
         }
+        let _ = new;
+        self.dirty = true;
+    }
+
+    /// Goes into the private session (made when none is open) with no focus handed over: the
+    /// caller opens or shows a page next. True when it is a new one.
+    fn enter_private(&mut self) -> bool {
+        let (_, new) = self.b.open_private("Private");
         if new {
             self.notify("Private browsing. Nothing you do here is kept");
         }
-        self.dirty = true;
+        new
+    }
+
+    /// ⇧⌘↵ in the bar: the choice opens as a private page (an address, a search, an open
+    /// tab's page or a history entry), whatever space you are in.
+    pub fn choose_private(&mut self, item: Option<Item>, tx: &mut Tx) {
+        let url = match item.as_ref().map(|i| &i.target) {
+            Some(Target::Open(u) | Target::Search(u)) => Some(u.clone()),
+            Some(Target::Tab(id)) => self.b.tab(*id).map(|t| t.url.clone()),
+            _ => None,
+        };
+        let Some(url) = url else {
+            // Commands, spaces and mods have no page to open privately: run them as Enter does.
+            return self.choose(item, false, tx);
+        };
+        self.close_bar(tx);
+        if !self.b.in_private() {
+            self.enter_private();
+        }
+        self.open_tab(&url);
     }
 
     /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
@@ -956,6 +983,12 @@ impl State {
             }
             E::OpenUrl(u) => {
                 eprintln!("lointain: link from another app: {u}");
+                // Another app's link is not private: it opens in the space you came from.
+                if self.b.in_private()
+                    && let Some(back) = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id))
+                {
+                    let _ = self.b.switch_space(back);
+                }
                 self.open_tab(&u);
                 self.engine.send(Command::Activate);
             }
