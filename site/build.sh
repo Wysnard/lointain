@@ -53,7 +53,9 @@ if $wasm; then
     "$rune/scripts/web-build.sh" lointain-site --out "$out" --no-html ${opt[@]+"${opt[@]}"}
     rm -f "$out"/app.d.ts "$out"/app_bg.wasm.d.ts
 else
-    # Static HTML preloads Inter faces beside index.html, so copy Rune's web faces even when skipping wasm.
+    # Drop any stale wasm bundle so an older canvas never paints over a fresh static HTML export,
+    # and copy Rune's web Inter faces beside index.html.
+    rm -rf "$out/app.js" "$out/app_bg.wasm" "$out/snippets"
     for face in Inter-Regular.ttf Inter-Medium.ttf Inter-SemiBold.ttf; do
         cp "$rune/crates/rune/assets/web/$face" "$out/$face"
     done

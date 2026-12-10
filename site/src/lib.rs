@@ -26,7 +26,9 @@ pub struct State {
     pub look: Look,
     pub demo: hero::Demo,
     pub bar: hero::Bar,
-    /// Which space colour from Air's palette is previewed (0 = Blue / Personal).
+    /// Which space of `demo.browser` is active in the sidebar (0 = Personal, 1 = Work).
+    pub active_space: usize,
+    /// Which colour from Air's 6-swatch palette tints the active space (0 = Blue).
     pub space_idx: usize,
     /// Which transparency level from `lointain_core::config::TRANSPARENCY` is previewed (2 = medium).
     pub glass_idx: usize,
@@ -41,10 +43,17 @@ impl State {
             look: Look::air(),
             demo: hero::Demo::new(),
             bar: hero::Bar::default(),
+            active_space: 0,
             space_idx: 0,
             glass_idx: 2,
             autoplay: cfg!(target_arch = "wasm32"),
         }
+    }
+
+    pub fn select_browser_space(&mut self, idx: usize) {
+        let n = self.demo.browser.spaces.len().max(1);
+        self.active_space = idx % n;
+        self.space_idx = self.active_space % self.look.t.spaces.len().max(1);
     }
 
     pub fn select_space(&mut self, idx: usize) {
@@ -54,13 +63,22 @@ impl State {
     pub fn select_glass(&mut self, idx: usize) {
         self.glass_idx = idx % lointain_core::config::TRANSPARENCY.len();
     }
+
+    /// The demo window's tinted frame colour with the active transparency level applied.
+    pub fn frame_fill(&self) -> rune::Color {
+        let alpha = lointain_core::config::TRANSPARENCY
+            .get(self.glass_idx)
+            .map(|(_, g)| *g)
+            .unwrap_or(0.45);
+        self.look.frame_for(self.space_idx).alpha(1.0 - alpha * 0.55)
+    }
 }
 
 /// Named starting states for headless inspection (`--scene NAME --snap ...`).
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("air", |_| {}),
     ("work", |s| {
-        s.select_space(1);
+        s.select_browser_space(1);
         s.select_glass(3);
     }),
     ("green", |s| {
@@ -68,7 +86,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.select_glass(1);
     }),
     ("solid", |s| {
-        s.select_space(0);
+        s.select_browser_space(0);
         s.select_glass(0);
     }),
 ];
@@ -80,11 +98,15 @@ impl Default for State {
 }
 
 pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
-    let (changed, _moving, wait) = s.bar.tick(t, &s.demo, &s.look);
+    let (changed, _moving, wait, toggled_space) = s.bar.tick(t, &s.demo, &s.look);
+    if toggled_space {
+        let next = (s.active_space + 1) % s.demo.browser.spaces.len().max(1);
+        s.select_browser_space(next);
+    }
     if let Some(wait) = wait {
         tx.wake_after(Duration::from_secs_f64(wait));
     }
-    changed
+    changed || toggled_space
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {

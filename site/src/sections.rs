@@ -2,7 +2,7 @@
 
 use lointain_core::commands::Action;
 use lointain_core::config::TRANSPARENCY;
-use rune::{El, TextStyle, col, el, row, text};
+use rune::{Cursor, El, TextStyle, col, el, row, spacer, text};
 
 use crate::State;
 use crate::look::{Bp, Look, MEASURE};
@@ -27,9 +27,9 @@ pub fn topbar(look: &Look, bp: Bp) -> El {
             .child(brand_mark(look))
             .child(text("Lointain").font(TextStyle::new(15.0, 600.0).tracking(-0.2)).color(look.ink)))
         .child(row().key("nav").role("navigation").label("Site").gap(nav_gap).center_y()
-            .child(link("nav-features", "Features", "#features", look, bp))
-            .child(link("nav-build", "Build", "#download", look, bp))
-            .child(button_sm("nav-source", "GitHub", SOURCE, look, bp)))
+            .child(link("nav-features", "Features", "#features", look))
+            .child(link("nav-build", "Build", "#download", look))
+            .child(button_sm("nav-source", "GitHub", SOURCE, look)))
 }
 
 /// Soft grey showcase card with a large soft shadow, shared by all three features.
@@ -39,7 +39,7 @@ fn showcase_card(key: &str, inner: El, look: &Look, bp: Bp) -> El {
         .radius(if bp.phone() { 16.0 } else { 22.0 })
         .fill(look.card)
         .border(1.0, look.wash(0.05))
-        .shadow(20.0, 60.0, look.soft_shadow(0.07))
+        .shadow(20.0, 60.0, look.wash(0.07))
         .child(inner)
 }
 
@@ -101,20 +101,22 @@ fn budgets(look: &Look) -> El {
 }
 
 /// Air's appearance showcase: all six space colours plus a four-step transparency spectrum
-/// showing none (0%), low (25%), medium (45%) and high (65%) frame glass over a high-contrast
+/// showing none (0%), low (25%), medium (45%) and high (65%) frame glass over a darkened
 /// tonal backdrop while the white page sheet stays 100% solid.
 fn appearance(s: &State, look: &Look, bp: Bp) -> El {
     let tint = look.frame_for(s.space_idx);
 
-    // Six equal Air space colour dots plus plain "+ any #hex" note (reads cleanly as a palette
-    // showcase statically without looking like an unresponsive radio group, while still clickable
-    // when the live Rune canvas runs).
-    let mut swatches = row().key("appear-swatches").w_full().flex_wrap().gap(8.0).center_y();
+    // Six space colour swatches: tapping one in the live canvas immediately retints both the four
+    // miniature window previews right below and the hero demo window above.
+    let mut swatches = row().key("appear-swatches").role("group").label("Air space colours").w_full().flex_wrap().gap(8.0).center_y();
     for (i, name) in SWATCHES.iter().enumerate() {
+        let on = i == s.space_idx;
         let dot = el().size(20.0, 20.0).radius(10.0).fill(look.space(i)).border(1.0, look.wash(0.14));
         swatches = swatches.child(
-            row().key(format!("swatch-{i}")).size(22.0, 22.0).radius(11.0).center()
-                .label(format!("Space colour {name}"))
+            row().key(format!("swatch-{i}")).role("button").label(format!("Space colour {name}"))
+                .size(26.0, 26.0).radius(13.0).center()
+                .cursor(Cursor::Pointer).hover(look.wash(0.06))
+                .border(1.5, if on { look.ink.alpha(0.7) } else { look.ink.alpha(0.0) })
                 .on_press(move |s: &mut State| s.select_space(i))
                 .child(dot),
         );
@@ -127,20 +129,23 @@ fn appearance(s: &State, look: &Look, bp: Bp) -> El {
         .radius(14.0).fill(look.surface)
         .border(1.0, look.wash(0.05))
         .shadow(1.0, 4.0, look.tab_shadow)
-        .child(text("Six space colours").font(TextStyle::new(12.5, 500.0)).color(look.ink))
+        .child(row().w_full().center_y()
+            .child(text("Six space colours").font(TextStyle::new(12.5, 500.0)).color(look.ink))
+            .child(spacer())
+            .child(text(SWATCHES[s.space_idx % SWATCHES.len()]).font(TextStyle::new(12.0, 400.0)).color(look.muted)))
         .child(swatches);
 
-    // Four transparency levels shown side-by-side over a high-contrast dark-slate backdrop strip
-    // so 0% (solid blue) -> 25% -> 45% -> 65% glass progression reads unmistakably at desktop and
-    // mobile widths while the white page card on the right stays 100% solid white.
-    let mut levels = row().key("appear-levels").w_full().flex_wrap().gap(8.0);
+    // Four transparency levels shown side-by-side over an ink-shaded backdrop strip so the
+    // 0% -> 25% -> 45% -> 65% glass progression reads clearly while the white page stays solid.
+    let mut levels = row().key("appear-levels").role("group").label("Transparency levels").w_full().flex_wrap().gap(8.0);
     let tile_min_w = if bp.phone() { 96.0 } else { 0.0 };
     for (i, (name, alpha)) in TRANSPARENCY.iter().enumerate() {
+        let on = i == s.glass_idx;
         let label = capitalize(name);
         let pct = format!("{}%", (alpha * 100.0).round() as u32);
         let preview_box = el().w_full().h(64.0).radius(8.0).clip_rounded(8.0)
             .fill(look.ink.alpha(0.78))
-            // High-contrast desktop wallpaper bands behind the translucent Air frame.
+            // High-contrast desktop bands behind the translucent Air frame.
             .child(el().w_full().h(26.0).fill(look.space(0).alpha(0.45)).absolute(0.0, 0.0))
             .child(el().size(46.0, 46.0).radius(23.0).fill(look.surface.alpha(0.32)).absolute(-10.0, 26.0))
             // Translucent Air frame layer + 100% opaque white page sheet.
@@ -154,14 +159,16 @@ fn appearance(s: &State, look: &Look, bp: Bp) -> El {
                     .child(el().grow(1.0).min_w(0.0).h_full().radius(4.5).fill(look.page)
                         .shadow(1.0, 3.0, look.page_shadow)),
             );
-        let tile = col().key(format!("glass-{name}")).w(0.0).min_w(tile_min_w).grow(1.0).padding(6.0).gap(6.0)
+        let tile = col().key(format!("glass-{name}")).role("button").label(format!("Transparency {label}"))
+            .w(0.0).min_w(tile_min_w).grow(1.0).padding(6.0).gap(6.0)
             .radius(12.0).fill(look.surface)
-            .border(1.0, look.wash(0.06))
+            .cursor(Cursor::Pointer)
+            .border(if on { 1.5 } else { 1.0 }, if on { look.ink.alpha(0.55) } else { look.wash(0.06) })
             .shadow(1.0, 4.0, look.tab_shadow)
             .on_press(move |s: &mut State| s.select_glass(i))
             .child(preview_box)
             .child(col().w_full().gap(1.0)
-                .child(text(label).font(TextStyle::new(12.0, 500.0)).color(look.ink))
+                .child(text(label).font(TextStyle::new(12.0, if on { 600.0 } else { 500.0 })).color(look.ink))
                 .child(text(pct).font(TextStyle::new(12.0, 400.0)).color(look.muted)));
         levels = levels.child(tile);
     }
@@ -189,7 +196,7 @@ pub fn features(s: &State, look: &Look, bp: Bp) -> El {
             budgets(look), look, bp))
         .child(feature("appearance", "03 · Colour & glass",
             "One light look, tinted by each space.",
-            "Themes are gone. Give each space a colour from the palette or any #hex. Pick how much of the desktop shows through the frame: none, low, medium or high. The page always stays solid.",
+            "Give each space a colour from the palette or any #hex. Pick how much of the desktop shows through the frame: none, low, medium or high. The page always stays solid.",
             appearance(s, look, bp), look, bp))
 }
 
@@ -199,7 +206,7 @@ pub fn footer(look: &Look, bp: Bp) -> El {
         .fill(look.card).border(1.0, look.wash(0.06))
         .child(text("scripts/run.sh").font(TextStyle::new(12.5, 500.0)).color(look.ink));
     let actions = row().key("foot-actions").flex_wrap().gap(10.0).center_y()
-        .child(button("foot-github", "Build from source", SOURCE, Button::Primary, look, bp))
+        .child(button("foot-github", "Build from source", SOURCE, Button::Primary, look))
         .child(build_step);
     let bottom = if bp.phone() { col().gap(8.0) } else { row().justify_between().center_y().gap(16.0) };
     col().key("download").role("contentinfo").w_full()
@@ -215,6 +222,6 @@ pub fn footer(look: &Look, bp: Bp) -> El {
             .child(text("This page is a Rune app too. What you read before it loads is the same app, written out as HTML.")
                 .key("foot-p").font(look.small()).color(look.muted).wrap().max_w(MEASURE))
             .child(row().key("foot-links").gap(6.0)
-                .child(link("foot-source", "Source", SOURCE, look, bp))
-                .child(link("foot-rune", "Rune", "https://github.com/anomalyco/rune", look, bp))))
+                .child(link("foot-source", "Source", SOURCE, look))
+                .child(link("foot-rune", "Rune", "https://github.com/anomalyco/rune", look))))
 }

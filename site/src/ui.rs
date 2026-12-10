@@ -2,7 +2,7 @@
 
 use rune::{El, TextStyle, row, text};
 
-use crate::look::{Bp, Look};
+use crate::look::Look;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Button {
@@ -13,7 +13,7 @@ pub enum Button {
 }
 
 /// A pill button that is a real `<a href>` link, with a 44px touch target on every viewport.
-pub fn button(key: &str, label: &str, href: &str, kind: Button, look: &Look, _bp: Bp) -> El {
+pub fn button(key: &str, label: &str, href: &str, kind: Button, look: &Look) -> El {
     let (fill, hover, ink) = match kind {
         Button::Primary => (look.ink, look.ink.alpha(0.84), look.surface),
         Button::Quiet => (look.card, look.wash(0.08), look.ink),
@@ -24,14 +24,14 @@ pub fn button(key: &str, label: &str, href: &str, kind: Button, look: &Look, _bp
 }
 
 /// A compact visual pill button (34px) inside a 44px touch target for the top navigation bar.
-pub fn button_sm(key: &str, label: &str, href: &str, look: &Look, _bp: Bp) -> El {
+pub fn button_sm(key: &str, label: &str, href: &str, look: &Look) -> El {
     row().key(key).href(href).h(44.0).center_y().press_scale(0.98)
         .child(row().h(34.0).px(14.0).center_y().radius(17.0).fill(look.ink).hover(look.ink.alpha(0.84))
             .child(text(label.to_owned()).font(TextStyle::new(13.0, 500.0)).color(look.surface)))
 }
 
 /// A quiet text link with a 44px hit target.
-pub fn link(key: &str, label: &str, href: &str, look: &Look, _bp: Bp) -> El {
+pub fn link(key: &str, label: &str, href: &str, look: &Look) -> El {
     row().key(key).href(href).h(44.0).px(10.0).center_y().radius(8.0).hover(look.wash(0.045)).hover_group()
         .child(text(label.to_owned()).font(look.small_medium()).color(look.muted).group_color(look.ink))
 }

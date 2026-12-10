@@ -22,9 +22,9 @@ fn paths(rt: &Runtime<State>) -> Vec<String> {
 /// width must build the same elements.
 #[test]
 fn every_breakpoint_builds_the_same_tree() {
-    let narrow = paths(&page(360.0));
+    let narrow = paths(&page(280.0));
     assert!(narrow.len() > 60, "{} elements", narrow.len());
-    for w in [760.0, 1040.0, 1400.0] {
+    for w in [360.0, 760.0, 1040.0, 1400.0] {
         let wide = paths(&page(w));
         let only: Vec<_> = wide.iter().filter(|p| !narrow.contains(p)).chain(narrow.iter().filter(|p| !wide.contains(p))).collect();
         assert!(only.is_empty(), "at {w}: {only:?}");
@@ -34,7 +34,7 @@ fn every_breakpoint_builds_the_same_tree() {
 #[test]
 fn the_page_has_a_hero_three_features_and_a_footer() {
     let rt = page(1200.0);
-    for key in ["hero", "hero-h", "bar", "fast", "appearance", "download", "window", "pins", "bar-rows"] {
+    for key in ["hero", "hero-h", "bar", "fast", "appearance", "download", "window", "pins", "bar-rows", "tab-0", "tab-1"] {
         assert!(rt.presented(key).is_some(), "{key} is on the page");
     }
 }
@@ -88,8 +88,9 @@ fn the_bar_ranks_with_the_browser() {
     }
 }
 
-/// Played through the app's own poll on Rune's virtual clock, the bar types every query and
-/// opens a result.
+/// Played through the app's own poll on Rune's virtual clock, the bar types every query,
+/// opens only real pages with matching hosts, and lets "New space" switch spaces rather than
+/// showing a command name as a loaded page.
 #[test]
 fn the_script_plays_and_the_page_card_follows() {
     let app = rune::App::new(spec()).web_document().init(|| {
@@ -101,6 +102,8 @@ fn the_script_plays_and_the_page_card_follows() {
     rt.frame(0.0);
     rt.state.bar.visible(true, false);
     let mut texts = Vec::new();
+    let mut saw_zoom_earth = false;
+    let mut saw_space_switch = false;
     let mut t = 0.0;
     while t < script::cycle() + 0.5 {
         rt.frame(1.0 / 60.0);
@@ -108,12 +111,21 @@ fn the_script_plays_and_the_page_card_follows() {
         if b.typed > 0 {
             texts.push(b.text());
         }
+        assert_ne!(rt.state.bar.page, "New space", "a command must never appear as an open page");
+        if rt.state.bar.page == "Zoom Earth" {
+            assert_eq!(rt.state.bar.host, "zoom.earth", "address host follows the opened page");
+            saw_zoom_earth = true;
+        }
+        if rt.state.active_space != 0 {
+            saw_space_switch = true;
+        }
         t += 1.0 / 60.0;
     }
     for q in script::QUERIES {
         assert!(texts.iter().any(|x| x == q), "{q} was typed: {:?}", texts.last());
     }
-    assert_ne!(rt.state.bar.page, "GNU Project", "a result was opened");
+    assert!(saw_zoom_earth, "Zoom Earth opened with matching host");
+    assert!(saw_space_switch, "New space switched the active space");
 }
 
 /// Between beats, with the springs at rest, a tick changes nothing and asks for no frame
@@ -126,7 +138,7 @@ fn ticks_between_beats_ask_for_nothing() {
     let (mut changed_frames, mut frames) = (0, 0);
     let mut t = 0.0;
     while t < script::cycle() {
-        let (changed, moving, wait) = s.bar.tick(t, &s.demo, &look);
+        let (changed, moving, wait, _) = s.bar.tick(t, &s.demo, &look);
         let wait = wait.expect("playing asks for a wake");
         assert!(moving || wait > 0.0 || changed, "{t}: a zero wait only while moving");
         frames += 1;
@@ -145,8 +157,8 @@ fn reduced_motion_keeps_the_bar_at_rest() {
     assert!(!s.bar.playing);
     assert_eq!(s.bar.beat, script::Beat::rest());
     let look = s.look.clone();
-    let (changed, moving, wait) = s.bar.tick(1.0, &s.demo, &look);
-    assert!(!changed && !moving && wait.is_none(), "no frames asked for");
+    let (changed, moving, wait, toggled) = s.bar.tick(1.0, &s.demo, &look);
+    assert!(!changed && !moving && wait.is_none() && !toggled, "no frames asked for");
 }
 
 /// Natively (the `--html` export) the hero never plays, so the static page shows the bar at
@@ -162,21 +174,27 @@ fn the_export_takes_the_bar_at_rest() {
     assert_eq!(rt.state.bar.beat, script::Beat::rest());
 }
 
-/// Interactive Air swatches and transparency pills update state and keep the element tree stable.
+/// Interactive Air swatches and transparency controls change the rendered window frame fill
+/// (both tint colour and glass alpha) and keep the element tree stable across scenes.
 #[test]
 fn space_colour_and_transparency_controls_switch_cleanly() {
-    let mut s = State::new();
-    assert_eq!(s.space_idx, 0);
-    assert_eq!(s.glass_idx, 2);
-    s.select_space(1);
-    s.select_glass(3);
-    assert_eq!(s.space_idx, 1);
-    assert_eq!(s.glass_idx, 3);
+    let mut solid = State::new();
+    solid.select_glass(0);
+    let mut high = State::new();
+    high.select_glass(3);
+    assert!((solid.frame_fill().a - 1.0).abs() < 1e-4, "none transparency is opaque");
+    assert!(high.frame_fill().a < solid.frame_fill().a - 0.25, "high transparency visibly reduces frame alpha");
+
+    let mut work = State::new();
+    work.select_browser_space(1);
+    assert_ne!(work.frame_fill(), solid.frame_fill(), "switching space changes frame fill");
+
     // Wrapping stays in bounds.
-    s.select_space(99);
-    s.select_glass(99);
-    assert!(s.space_idx < s.look.t.spaces.len());
-    assert!(s.glass_idx < lointain_core::config::TRANSPARENCY.len());
+    work.select_space(99);
+    work.select_glass(99);
+    assert!(work.space_idx < work.look.t.spaces.len());
+    assert!(work.glass_idx < lointain_core::config::TRANSPARENCY.len());
+
     // Named scenes run cleanly and keep the same element tree.
     let base = paths(&page(1200.0));
     for (_, setup) in SCENES {

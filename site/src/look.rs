@@ -91,13 +91,8 @@ impl Look {
         mix(self.card, self.space(i), self.t.colors.tint)
     }
 
-    /// Soft ink wash for subtle interactive surfaces and borders.
+    /// Soft ink wash for subtle surfaces, borders and shadows.
     pub fn wash(&self, alpha: f32) -> Color {
-        self.ink.alpha(alpha)
-    }
-
-    /// Large, quiet shadow colour for showcase cards and the floating demo window.
-    pub fn soft_shadow(&self, alpha: f32) -> Color {
         self.ink.alpha(alpha)
     }
 
@@ -134,10 +129,14 @@ pub struct Bp {
 }
 
 impl Bp {
-    pub const STEPS: [u16; 3] = [0, 760, 1040];
+    pub const STEPS: [u16; 4] = [0, 360, 760, 1040];
 
     pub fn of(width: f32) -> Bp {
         Bp { at: Self::STEPS.iter().rev().copied().find(|&s| width >= f32::from(s)).unwrap_or(0) }
+    }
+    /// Extra-narrow fold phones (< 360px).
+    pub fn narrow(self) -> bool {
+        self.at < 360
     }
     pub fn phone(self) -> bool {
         self.at < 760
@@ -147,26 +146,26 @@ impl Bp {
         self.at < 1040
     }
     pub fn gutter(self) -> f32 {
-        if self.phone() { 16.0 } else { 32.0 }
+        if self.narrow() { 12.0 } else if self.phone() { 16.0 } else { 32.0 }
     }
-    /// Modest editorial headline, Inter 500.
+    /// Modest editorial headline, Inter 500 (30px on phone, 38px on desktop).
     pub fn h1(self) -> TextStyle {
         if self.phone() {
-            TextStyle::new(25.0, 500.0).lh(31.0).tracking(-0.6)
+            TextStyle::new(30.0, 500.0).lh(35.0).tracking(-0.75)
         } else {
             TextStyle::new(38.0, 500.0).lh(44.0).tracking(-1.0)
         }
     }
     pub fn h2(self) -> TextStyle {
         if self.phone() {
-            TextStyle::new(21.0, 500.0).lh(27.0).tracking(-0.3)
+            TextStyle::new(20.0, 500.0).lh(26.0).tracking(-0.3)
         } else {
             TextStyle::new(26.0, 500.0).lh(33.0).tracking(-0.5)
         }
     }
     pub fn lede(self) -> TextStyle {
         if self.phone() {
-            TextStyle::new(15.5, 400.0).lh(24.0)
+            TextStyle::new(14.5, 400.0).lh(22.0)
         } else {
             TextStyle::new(17.0, 400.0).lh(27.0)
         }
