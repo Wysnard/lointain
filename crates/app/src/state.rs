@@ -892,6 +892,9 @@ impl State {
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
                     return self.page_focused(TabId(k));
+                } else {
+                    // Chromium's focus news alone changes nothing on screen: no redraw.
+                    return false;
                 }
             }
             E::Crashed(k) => {

@@ -100,6 +100,43 @@ fn an_idle_browser_does_no_work() {
     assert_eq!(r.host.len(), host, "240 idle frames made {} window or setting calls, first {:?}", r.host.len() - host, r.host.get(host));
 }
 
+/// Two pages on screen (a split) cost nothing more at rest: idle frames send nothing, place no
+/// window and redraw nothing, and Chromium focusing a page whose window is not key (it does so
+/// for a page it has just made) costs no redraw.
+#[test]
+fn an_idle_split_does_no_work() {
+    let (mut rt, replay) = page_open();
+    let first = rt.state.b.current().active.expect("a page is open");
+    let space = rt.state.b.active_space;
+    // A second page, already made (as if Chromium had it), beside the first.
+    let other = rt.state.b.new_tab(space, "http://127.0.0.1:47183/next.html").unwrap();
+    rt.state.created.insert(other);
+    rt.state.b.split(first, other, lointain_core::Side::Right).unwrap();
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    let shown = rt.state.shown.expect("pages placed");
+    assert_eq!(shown.2.map(|p| p.0), Some(first), "both pages on screen before measuring");
+    let (sent, host) = {
+        let r = replay.borrow();
+        (r.sent.len(), r.host.len())
+    };
+    let before = redraws();
+    for i in 0..240 {
+        if planted() {
+            rt.state.reload_files = true;
+        }
+        if i % 20 == 0 {
+            replay.borrow_mut().deliver(Event::PageFocused(first.0));
+        }
+        rt.frame(1.0 / 120.0);
+    }
+    let r = replay.borrow();
+    assert_eq!(redraws() - before, 0, "240 idle frames with a split asked for {} redraws", redraws() - before);
+    assert_eq!(r.sent.len(), sent, "240 idle frames with a split sent {} commands, first {:?}", r.sent.len() - sent, r.sent.get(sent));
+    assert_eq!(r.host.len(), host, "240 idle frames with a split made {} window calls, first {:?}", r.host.len() - host, r.host.get(host));
+}
+
 #[test]
 fn a_page_repeating_its_news_costs_no_redraw() {
     let (mut rt, replay) = page_open();

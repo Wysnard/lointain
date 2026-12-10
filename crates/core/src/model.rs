@@ -348,6 +348,37 @@ impl Browser {
         Ok(())
     }
 
+    /// A tab dropped on a split's page: `new` takes the place of `keep`'s partner, `keep` stays
+    /// where it is, the axis and divider stay, and `new` gets the keys. `new` leaves any other
+    /// split; dropping the partner itself on `keep`'s place swaps the two.
+    pub fn replace_in_split(&mut self, keep: TabId, new: TabId) -> Result<(), Refused> {
+        let space = self.tabs.get(&keep).ok_or(Refused::NoSuchTab)?.space;
+        let new_space = self.tabs.get(&new).ok_or(Refused::NoSuchTab)?.space;
+        if keep == new {
+            return Err(Refused::SameTab);
+        }
+        if space != new_space {
+            return Err(Refused::OtherSpace);
+        }
+        let s = self.space(space).expect("invariant");
+        let sp = *s.split_of(keep).ok_or(Refused::NotSplit)?;
+        let now = self.tick();
+        self.tabs.get_mut(&new).expect("present").last_active = now;
+        let s = self.space_mut(space).expect("invariant");
+        if sp.has(new) {
+            let x = s.splits.iter_mut().find(|x| x.has(keep)).expect("found above");
+            std::mem::swap(&mut x.a, &mut x.b);
+            x.share = 1000 - x.share;
+        } else {
+            s.splits.retain(|x| !x.has(new));
+            let x = s.splits.iter_mut().find(|x| x.has(keep)).expect("found above");
+            if x.a == keep { x.b = new } else { x.a = new }
+        }
+        s.active = Some(new);
+        self.active_space = space;
+        Ok(())
+    }
+
     /// Turns `id`'s split from side by side to stacked, or back.
     pub fn flip_split(&mut self, id: TabId) -> Result<(), Refused> {
         let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;

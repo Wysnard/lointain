@@ -2027,3 +2027,50 @@ fn a_restored_split_makes_both_pages() {
     assert!(near(rect, card_of(&rt, lointain::split::PANE_B)));
     played_to_the_end(&replay, "restored-split");
 }
+
+/// A third tab dragged onto a split: while it hovers the right page, the left page stays on
+/// screen in its place; dropped there, it takes the right page's place and the left one stays.
+#[test]
+fn a_tab_dropped_on_a_split_replaces_the_page_under_it() {
+    use Command as C;
+    const THIRD: &str = "127.0.0.1:47183/third.html";
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}") }),
+        Step::Sent(C::FocusPage(5)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        let sp = s.b.active_space;
+        let third = s.b.new_tab(sp, &format!("http://{THIRD}")).unwrap();
+        s.b.tab_mut(third).unwrap().loading = false;
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    let row = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("tab-5")).expect("the third tab's row").rect;
+    let card = rt.state.slot.unwrap();
+    let (x0, y0) = (row[0] + 40.0, row[1] + row[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    let (x1, y1) = (card[0] + card[2] * 0.8, card[1] + card[3] / 2.0);
+    for i in 1..=12 {
+        let t = i as f32 / 12.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.drop_preview.map(|p| p.1), Some(lointain_core::Side::Right));
+    let (main, rect, partner) = last_show(&replay).unwrap();
+    assert_eq!((main, partner), (Some(3), None), "the left page stays on screen while the right one's place is the zone");
+    assert!(rect[0] < card[0] as f64 + 5.0 && rect[2] < card[2] as f64 / 2.0, "in its own place: {rect:?}");
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("still a split");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(5)), "the third tab took the right page's place");
+    assert!(rt.state.b.current().split_of(TabId(4)).is_none());
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+    played_to_the_end(&replay, "replace-in-split");
+}

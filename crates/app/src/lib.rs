@@ -469,10 +469,10 @@ fn place_page(s: &mut State) {
     let i = s.theme.borders.page.width.max(1.0);
     let inset = |[x, y, w, h]: [f32; 4]| [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
     // A split shares the card between two pages; a dragged tab's preview leaves one half empty.
-    let (mine, partner) = split::place(s, [x, y, w, h]);
+    let (main, mine, partner) = split::place(s, [x, y, w, h]);
     let rect = inset(mine);
     let partner = partner.map(|(t, r)| (t, inset(r)));
-    let target = (s.b.current().active.filter(|t| s.created.contains(t)), rect, partner);
+    let target = (main.filter(|t| s.created.contains(t)), rect, partner);
     if s.shown != Some(target) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
             eprintln!("[place] sidebar={:.3} rect={:?} partner={partner:?}", s.sidebar_shown, rect.map(|v| v.round()));

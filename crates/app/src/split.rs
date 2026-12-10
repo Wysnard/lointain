@@ -67,6 +67,18 @@ pub fn side_at(x: f32, y: f32, w: f32, h: f32) -> Side {
     }
 }
 
+/// Which page of `sp` is under (`x`, `y`) on a `w` by `h` card: as a side (left or top is the
+/// first page).
+pub fn pane_at(sp: Split, x: f32, y: f32, w: f32, h: f32, gap: f32) -> Side {
+    let (ra, _) = panes([0.0, 0.0, w, h], sp.axis, gap, sp.share);
+    match sp.axis {
+        Axis::Row if x < ra[2] + gap / 2.0 => Side::Left,
+        Axis::Row => Side::Right,
+        Axis::Column if y < ra[3] + gap / 2.0 => Side::Top,
+        Axis::Column => Side::Bottom,
+    }
+}
+
 /// How long the page takes to move aside for a dragged tab.
 const PREVIEW_SECS: f64 = 0.16;
 
@@ -87,6 +99,8 @@ pub enum Layout {
     Pair(Split),
     /// A tab dragged over the card: the active page keeps one half, the other is the zone.
     Preview { dragged: TabId, side: Side },
+    /// A tab dragged over a split's page: that page's place is the zone, the other page stays.
+    Replace { sp: Split, dragged: TabId, first: bool },
 }
 
 pub fn layout(s: &State) -> Layout {
@@ -94,6 +108,9 @@ pub fn layout(s: &State) -> Layout {
     if let Some((dragged, side)) = s.drop_preview
         && active.is_some()
     {
+        if let Some(sp) = s.b.active_split() {
+            return Layout::Replace { sp, dragged, first: side.first() };
+        }
         return Layout::Preview { dragged, side };
     }
     match s.b.active_split() {
@@ -102,24 +119,30 @@ pub fn layout(s: &State) -> Layout {
     }
 }
 
-/// Where the active page goes in `card` (the whole card area), and its split partner's page.
-/// Rects stay whole cards: the caller insets them by the border.
-pub fn place(s: &State, card: [f32; 4]) -> ([f32; 4], Option<(TabId, [f32; 4])>) {
+/// Which page goes where in `card` (the whole card area): the first page (the active one,
+/// whose window the popup follows) and its rect, and a split partner's. Rects stay whole cards:
+/// the caller insets them by the border.
+pub fn place(s: &State, card: [f32; 4]) -> (Option<TabId>, [f32; 4], Option<(TabId, [f32; 4])>) {
     let g = s.theme.layout.gutter;
     let active = s.b.current().active;
     match layout(s) {
-        Layout::Single => (card, None),
+        Layout::Single => (active, card, None),
         Layout::Preview { side, .. } => {
             let (first, second) = panes(card, side.axis(), g, preview_share(s.preview_t, !side.first()));
-            (if side.first() { second } else { first }, None)
+            (active, if side.first() { second } else { first }, None)
+        }
+        Layout::Replace { sp, first, .. } => {
+            // Only the page that stays is on screen, in its own place.
+            let (ra, rb) = panes(card, sp.axis, g, sp.share);
+            if first { (Some(sp.b), rb, None) } else { (Some(sp.a), ra, None) }
         }
         Layout::Pair(sp) => {
             let (ra, rb) = panes(card, sp.axis, g, sp.share);
-            let Some(me) = active else { return (card, None) };
+            let Some(me) = active else { return (None, card, None) };
             let other = sp.partner(me).expect("active is in its split");
             let (mine, theirs) = if me == sp.a { (ra, rb) } else { (rb, ra) };
             // The partner's page appears once Chromium has made it; until then, its card.
-            (mine, s.created.contains(&other).then_some((other, theirs)))
+            (active, mine, s.created.contains(&other).then_some((other, theirs)))
         }
     }
 }
@@ -154,6 +177,16 @@ impl State {
     /// A tab dropped on the card's `side`.
     pub fn drop_tab(&mut self, id: TabId, side: Side) {
         self.drop_preview = None;
+        if let Some(sp) = self.b.active_split() {
+            // On a split, it takes the place of the page it lands on.
+            let keep = if side.first() { sp.b } else { sp.a };
+            if self.b.replace_in_split(keep, id).is_ok() {
+                self.ensure_engine_tab(id);
+                self.engine.send(Command::FocusPage(id.0));
+                self.dirty = true;
+            }
+            return;
+        }
         self.split_with(id, side);
     }
 
@@ -207,7 +240,13 @@ impl State {
 
     fn on_drag_hover(&mut self, h: &PayloadHover, tx: &mut Tx) {
         let Some(&id) = h.downcast_ref::<TabId>() else { return };
-        let next = h.point().filter(|_| h.over()).map(|p| (id, side_at(p.x, p.y, p.w, p.h)));
+        let g = self.theme.layout.gutter;
+        let split = self.b.active_split();
+        let next = h.point().filter(|_| h.over()).map(|p| match split {
+            // Over a split: the page under the pointer is the one it would replace.
+            Some(sp) => (id, pane_at(sp, p.x, p.y, p.w, p.h, g)),
+            None => (id, side_at(p.x, p.y, p.w, p.h)),
+        });
         if next != self.drop_preview {
             // The tab just came over the card: the page starts moving aside (a side change
             // keeps its place in that move).
@@ -259,6 +298,15 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             match sp.axis {
                 Axis::Row => row().grow(1.0).w_full().child(a).child(divider(s, l, sp)).child(b),
                 Axis::Column => col().grow(1.0).w_full().child(a).child(divider(s, l, sp)).child(b),
+            }
+        }
+        Layout::Replace { sp, dragged, first } => {
+            let zone = drop_zone(s, l, dragged, sp.axis).grow(if first { sp.share } else { 1000 - sp.share } as f32);
+            let page = pane(s, l, PANE_A, true, sp.axis).grow(if first { 1000 - sp.share } else { sp.share } as f32);
+            let (a, b) = if first { (zone, page) } else { (page, zone) };
+            match sp.axis {
+                Axis::Row => row().grow(1.0).w_full().gap(g).child(a).child(b),
+                Axis::Column => col().grow(1.0).w_full().gap(g).child(a).child(b),
             }
         }
         Layout::Preview { dragged, side } => {

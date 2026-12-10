@@ -64,6 +64,7 @@ enum Op {
     Swap(usize),
     Unsplit(usize),
     Resize(usize, u16),
+    Replace(usize, usize),
 }
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
@@ -84,6 +85,7 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (0..12usize).prop_map(Op::Swap),
         1 => (0..12usize).prop_map(Op::Unsplit),
         1 => (0..12usize, 0..1200u16).prop_map(|(i, s)| Op::Resize(i, s)),
+        2 => (0..12usize, 0..12usize).prop_map(|(i, j)| Op::Replace(i, j)),
     ]
 }
 
@@ -128,6 +130,12 @@ proptest! {
                         assert_eq!((now.a, now.b, now.axis), (was.a, was.b, was.axis.flipped()));
                     }) }
                 Op::Swap(i) => { let t = pick_tab(&b, i); b.swap_split(t) }
+                Op::Replace(i, j) => { let (k, n) = (pick_tab(&b, i), pick_tab(&b, j)); b.replace_in_split(k, n).map(|_| {
+                    // postcondition: the kept tab and the dropped one are the pair, the dropped one has the keys
+                    let sp = b.active_split().expect("still split");
+                    assert!(sp.has(k) && sp.has(n));
+                    assert_eq!(b.current().active, Some(n));
+                }) }
                 Op::Resize(i, share) => { let t = pick_tab(&b, i); b.resize_split(t, share).map(|_| {
                     let sp = *b.space(b.tab(t).unwrap().space).unwrap().split_of(t).unwrap();
                     assert_eq!(sp.share, share.clamp(Split::MIN, Split::MAX));
@@ -214,4 +222,22 @@ fn refused_split_steps_change_nothing() {
     assert_eq!(b.unsplit(ids[0]), Err(Refused::NotSplit));
     assert_eq!(b.swap_split(TabId(999)), Err(Refused::NoSuchTab));
     assert_eq!(b, before);
+}
+
+#[test]
+fn a_tab_dropped_on_a_split_replaces_the_page_it_lands_on() {
+    let (mut b, ids) = three();
+    b.split(ids[0], ids[1], Side::Right).unwrap();
+    b.resize_split(ids[0], 300).unwrap();
+    // ids[2] dropped on ids[1]'s half: ids[0] keeps the left and its share.
+    b.replace_in_split(ids[0], ids[2]).unwrap();
+    let sp = b.active_split().unwrap();
+    assert_eq!((sp.a, sp.b, sp.share), (ids[0], ids[2], 300));
+    assert_eq!(b.current().active, Some(ids[2]));
+    assert!(b.current().split_of(ids[1]).is_none(), "the replaced tab is on its own again");
+    // The partner dropped on the other half: they swap.
+    b.replace_in_split(ids[2], ids[0]).unwrap();
+    let sp = b.active_split().unwrap();
+    assert_eq!((sp.a, sp.b, sp.share), (ids[2], ids[0], 700));
+    assert!(b.check().is_empty());
 }
