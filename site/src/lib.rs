@@ -20,7 +20,7 @@ use look::{Bp, CONTENT, Look};
 
 pub const TITLE: &str = "Lointain · A keyboard-first browser for macOS";
 /// The meta description; `site/build.sh` reads it from here.
-pub const DESCRIPTION: &str = "Lointain is a minimal, opinionated browser for macOS that you drive from one command bar: tabs, history, searches and every command, a few letters away. Real Chromium draws the page.";
+pub const DESCRIPTION: &str = "Lointain is a minimal, opinionated browser for macOS that you drive from one command bar: tabs, history, searches and commands, a few letters away. Real Chromium draws the page.";
 
 pub struct State {
     pub look: Look,
