@@ -586,7 +586,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.key == rune::Key::Escape && s.appearance_open {
-        s.appearance_open = false;
+        s.close_appearance();
         tx.animated();
         return true;
     }

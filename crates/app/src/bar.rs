@@ -80,6 +80,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
+    let appearance_sel = items.get(sel).is_some_and(|it| matches!(&it.target, Target::Mod(m) if crate::appearance::is_row(m)));
     let mut foot = row()
         .w_full()
         .h(32.0)
@@ -88,8 +89,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .center_y()
         .fill(l.ink.alpha(0.035))
         .child(hint(&l, "↑↓", "move"))
-        .child(hint(&l, "↵", if splitting { "open beside" } else { "open" }));
-    if !splitting {
+        .child(hint(&l, "↵", if splitting { "open beside" } else if appearance_sel { "apply" } else { "open" }));
+    if !splitting && !appearance_sel {
         foot = foot.child(hint(&l, "⌘↵", "new tab"));
         // Inside private browsing everything opens privately already.
         if !s.b.in_private() {
@@ -134,7 +135,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         panel = panel.transition(Transition::asymmetric(enter, Transition::opacity())).transition_motion(Spring::new(d, 0.12), Spring::new(d * 0.5, 0.0));
     }
 
-    root.fill(l.scrim)
+    // Lighten the scrim while previewing a space colour or transparency row so the live frame
+    // wash behind the bar is easy to judge before pressing Enter.
+    let scrim = if appearance_sel { l.scrim.alpha(l.scrim.a * 0.35) } else { l.scrim };
+    root.fill(scrim)
         .on_press_tx(|s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_the_bar checks the pair
         .items_center()
         .pt(top)
@@ -159,6 +163,12 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
         Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
         Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
+        Target::Mod(m) if crate::appearance::glass_level(m).is_some() => {
+            let g = crate::appearance::glass_level(m).unwrap();
+            let stroke = if selected { l.accent } else { l.muted };
+            let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
+            el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
+        }
         Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
         Target::Action(lointain_core::commands::Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
         Target::Action(lointain_core::commands::Action::NewPrivate | lointain_core::commands::Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { l.accent } else { l.muted }),
@@ -167,7 +177,15 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let hint_row = matches!(&item.target, Target::Mod(m) if crate::appearance::is_hint(m));
-    let subtitle = if hint_row { "Type 3 or 6 hex digits, e.g. #F2A65A".to_string() } else { item.subtitle.clone() };
+    let subtitle = if hint_row {
+        "Type 3 or 6 hex digits, e.g. #F2A65A".to_string()
+    } else if let Target::Mod(m) = &item.target
+        && let Some(scope) = crate::appearance::subtitle_for(m)
+    {
+        scope.to_string()
+    } else {
+        item.subtitle.clone()
+    };
     let action = match item.kind {
         Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
         Kind::Tab => "Switch to tab",

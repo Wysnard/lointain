@@ -914,10 +914,9 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
     assert_eq!(rt.state.b.current().color.as_deref(), Some("#F2A65A"));
+    assert!(rt.state.appearance_open, "committing a custom colour from # reopens the appearance panel");
 
-    // Reopen the panel and click a transparency segment: updates state and persists to config.toml.
-    click_key(&mut rt, "appearance-button");
-    settle(&mut rt);
+    // Click a transparency segment in the reopened panel: updates state and persists to config.toml.
     click_key(&mut rt, "glass-high");
     settle(&mut rt);
     let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();
@@ -938,7 +937,7 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     assert!(!rt.state.appearance_open, "Escape closes the appearance panel");
 
     // Running "Colour and transparency" while the sidebar is hidden reveals the sidebar and opens
-    // the panel; opening the bar or clicking the page closes the panel again.
+    // the panel; pressing Escape closes the panel and restores the hidden sidebar.
     rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
     settle(&mut rt);
     assert!(!rt.state.sidebar);
@@ -946,6 +945,10 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     settle(&mut rt);
     assert!(rt.state.sidebar, "Appearance command reveals a hidden sidebar");
     assert!(rt.state.appearance_open, "Appearance command opens the panel");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.appearance_open, "Escape closes the panel");
+    assert!(!rt.state.sidebar, "Escape restores the hidden sidebar");
     played_to_the_end(&replay, "appearance-panel");
 }
 

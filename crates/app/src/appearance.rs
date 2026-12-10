@@ -11,7 +11,7 @@ use std::path::Path;
 use lointain_core::SpaceColor;
 use lointain_core::commands::ModCommand;
 use lointain_core::config::TRANSPARENCY;
-use rune::{Cursor, El, TextEdit, Transition, Tx, col, row, spacer, text};
+use rune::{Cursor, El, TextEdit, Transition, Tx, col, row, text};
 
 use crate::look::{Edges, Look, color};
 use crate::state::{BarMode, State};
@@ -52,24 +52,27 @@ pub fn commands(s: &State) -> Vec<ModCommand> {
     out
 }
 
-/// True when the query names colour/palette/appearance, so everyday words like "green" or
-/// "#c0ffee" remain web searches instead of recolouring the space on Enter.
+/// True when the query names colour/palette (not "colour and transparency"), so everyday words
+/// like "green" or "#c0ffee" remain web searches and "colour and" does not match "Colour: Sand".
 fn asks_colour(query: &str) -> bool {
+    if query.split_whitespace().any(|w| w.eq_ignore_ascii_case("and")) {
+        return false;
+    }
     query.split_whitespace().any(|w| {
         let w = w.to_ascii_lowercase();
-        matches!(w.as_str(), "colour" | "colours" | "color" | "colors" | "palette" | "appearance")
-            || (w.len() >= 4 && ("colour".starts_with(&w) || "color".starts_with(&w) || "palette".starts_with(&w) || "appearance".starts_with(&w)))
+        matches!(w.as_str(), "colour" | "colours" | "color" | "colors" | "palette")
+            || (w.len() >= 4 && ("colour".starts_with(&w) || "color".starts_with(&w) || "palette".starts_with(&w)))
     })
 }
 
-/// True when the query names transparency/opacity/appearance, so words like "low", "medium"
-/// or "high" remain web searches instead of rewriting config.toml on Enter.
+/// True when the query names transparency/opacity, so words like "low", "medium" or "high"
+/// remain web searches and typing "appearance" opens the panel cleanly without dropping levels.
 fn asks_transparency(query: &str) -> bool {
     query.split_whitespace().any(|w| {
         let w = w.to_ascii_lowercase();
-        matches!(w.as_str(), "transparency" | "transparent" | "translucent" | "opacity" | "appearance")
+        matches!(w.as_str(), "transparency" | "transparent" | "translucent" | "opacity")
             || (w.len() >= 6 && ("transparency".starts_with(&w) || "transparent".starts_with(&w) || "translucent".starts_with(&w)))
-            || (w.len() >= 4 && ("opacity".starts_with(&w) || "appearance".starts_with(&w)))
+            || (w.len() >= 4 && "opacity".starts_with(&w))
     })
 }
 
@@ -99,6 +102,54 @@ pub fn swatch_color(s: &State, id: &str) -> Option<rune::Color> {
         return Some(color(s.theme.space_color(i)));
     }
     id.strip_prefix(OWN).filter(|h| lointain_core::theme::parse_hex(h).is_some()).map(color)
+}
+
+/// True when `id` is any appearance row in the command bar.
+pub fn is_row(id: &str) -> bool {
+    id.starts_with(COLOUR) || id.starts_with(OWN) || id.starts_with(GLASS) || id == HINT
+}
+
+/// The transparency amount (`0.0..=0.65`) when `id` is a `Transparency: …` bar row.
+pub fn glass_level(id: &str) -> Option<f32> {
+    let level = id.strip_prefix(GLASS)?;
+    TRANSPARENCY.iter().find(|(n, _)| *n == level).map(|(_, g)| *g)
+}
+
+/// Plain scope subtitle for a bar appearance row ("This space" vs "All spaces").
+pub fn subtitle_for(id: &str) -> Option<&'static str> {
+    if id.starts_with(COLOUR) || id.starts_with(OWN) {
+        Some("This space")
+    } else if id.starts_with(GLASS) {
+        Some("All spaces")
+    } else {
+        None
+    }
+}
+
+/// Live preview of the space colour highlighted in the command bar (or typed as `colour #hex`),
+/// reverting automatically when the bar closes without committing.
+pub fn preview_colour(s: &State) -> Option<String> {
+    if !s.bar.open || s.b.in_private() || !asks_colour(&s.bar.query.text) {
+        return None;
+    }
+    let items = s.results();
+    let item = items.get(s.bar.sel.min(items.len().saturating_sub(1)))?;
+    let lointain_core::commands::Target::Mod(id) = &item.target else { return None };
+    if let Some(i) = id.strip_prefix(COLOUR).and_then(|i| i.parse::<usize>().ok()) {
+        return Some(s.theme.space_color(i).to_string());
+    }
+    id.strip_prefix(OWN).filter(|h| lointain_core::theme::parse_hex(h).is_some()).map(str::to_string)
+}
+
+/// Live preview of the transparency level highlighted in the command bar.
+pub fn preview_glass(s: &State) -> Option<f32> {
+    if !s.bar.open || (s.b.in_private() && crate::private::is_night(s)) || !asks_transparency(&s.bar.query.text) {
+        return None;
+    }
+    let items = s.results();
+    let item = items.get(s.bar.sel.min(items.len().saturating_sub(1)))?;
+    let lointain_core::commands::Target::Mod(id) = &item.target else { return None };
+    glass_level(id)
 }
 
 /// True when `id` uses the palette icon in the command bar (`Transparency: …` or the `#rrggbb` hint).
@@ -132,6 +183,9 @@ pub fn run(s: &mut State, id: &str) -> bool {
         set_colour(s, SpaceColor::Palette(i));
     } else if let Some(hex) = id.strip_prefix(OWN) {
         set_colour(s, SpaceColor::Own(hex.into()));
+        if std::mem::take(&mut s.return_to_appearance) {
+            s.appearance_open = true;
+        }
     } else if id == HINT {
         // Non-destructive hint row: pressing Enter before finishing a hex code leaves the space's colour alone.
         s.notify("Type 3 or 6 hex digits after #, e.g. colour #F2A65A");
@@ -159,18 +213,24 @@ pub fn set_transparency(s: &mut State, level: &str) {
         s.notify(format!("Transparency: {}", title(level)));
     }
     if let Err(e) = remember(&s.dir.join("config.toml"), "transparency", level) {
-        s.warn(format!("Transparency applied, not saved: {e}"));
+        let reason = match e.kind() {
+            std::io::ErrorKind::PermissionDenied => "permission denied",
+            std::io::ErrorKind::NotFound => "config folder not found",
+            std::io::ErrorKind::ReadOnlyFilesystem => "read-only file",
+            _ => "write failed",
+        };
+        s.warn(format!("Couldn't save transparency to config.toml ({reason}). It applies until you quit."));
     }
 }
 
 /// The panel over the spaces row while the palette button is on: the space's colour (the
 /// palette, and "#" to type one in the bar) and the four transparency levels.
-pub fn panel(s: &State, l: &Look) -> Option<El> {
+pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
     if !s.appearance_open {
         return None;
     }
     let r = s.theme.radius.control;
-    let heading = |t: &str| text(t.to_string()).font(l.label()).color(l.muted);
+    let heading = |t: String| text(t).font(l.label()).color(l.muted);
     let mut c = col()
         .key("appearance")
         .role("dialog")
@@ -187,7 +247,7 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
     if !s.b.in_private() {
         let sp = s.b.current();
         let active_name = sp.color.clone().unwrap_or_else(|| SWATCHES[sp.hue % SWATCHES.len()].to_string());
-        let mut swatches = row().key("swatches").w_full().gap(7.0).center_y();
+        let mut swatches = row().key("swatches").role("radiogroup").label(format!("Colour for {}", sp.name)).w_full().gap(7.0).center_y();
         for (i, name) in SWATCHES.iter().enumerate() {
             let c = color(s.theme.space_color(i));
             let on = sp.color.is_none() && sp.hue % SWATCHES.len() == i;
@@ -200,42 +260,57 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
         let own_edge = if own.is_some() { (1.0, l.line) } else { (1.0, l.ink.alpha(0.18)) };
         let own_ring = own.map(|c| crate::look::mix_oklab(c, l.ink, 0.48)).unwrap_or_else(|| l.ink.alpha(0.55));
         swatches = swatches.child(swatch(l, "swatch-own".into(), "Your own colour", own_fill, own_edge, own_ring, own.is_some(), Some(("#", mark_color)), |s, tx| {
+            let revealed = s.appearance_revealed_sidebar;
             s.appearance_open = false;
             s.open_bar(BarMode::NewTab, tx);
+            s.appearance_revealed_sidebar = revealed;
+            s.return_to_appearance = true;
             s.bar.query = TextEdit::new("colour #");
         }));
-        let colour_head = row().w_full().center_y().child(heading("COLOUR")).child(spacer()).child(text(active_name).font(l.small()).color(l.muted));
+        let colour_head = row()
+            .w_full()
+            .gap(6.0)
+            .center_y()
+            .child(heading(format!("COLOUR · {}", sp.name.to_uppercase())).truncate().grow(1.0).min_w(0.0))
+            .child(text(active_name).font(l.small()).color(l.muted));
         c = c.child(col().w_full().gap(5.0).child(colour_head).child(swatches));
     }
     let solid_private = s.b.in_private() && crate::private::is_night(s);
-    let mut levels = row().key("levels").w_full().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
+    let glass_disabled = solid_private || reduced_transparency;
+    let mut levels = row().key("levels").role("radiogroup").label("Transparency for all spaces").w_full().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
     for (name, _) in TRANSPARENCY {
         let on = s.config.transparency.eq_ignore_ascii_case(name);
         let mut b = row()
             .key(format!("glass-{name}"))
-            .role("button")
+            .role("radio")
+            .checked(on)
+            .aria_disabled(glass_disabled)
+            .focusable(!glass_disabled)
             .label(format!("Transparency {}", title(name)))
             .grow(1.0)
             .h(24.0)
             .center()
             .radius(r - 2.0)
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State| set_transparency(s, name))
             .child(text(title(name)).font(l.font(11.5, if on { 650.0 } else { 500.0 })).color(if on { l.ink } else { l.muted }));
+        if !glass_disabled {
+            b = b.cursor(Cursor::Pointer).on_press(move |s: &mut State| set_transparency(s, name));
+        }
         if on {
             b = b.fill(if l.dark { l.ink.alpha(0.15) } else { l.surface }).shade(l.shadow_tab);
-        } else {
+        } else if !glass_disabled {
             b = b.hover_fill(l.wash(0.06));
         }
         levels = levels.child(b);
     }
-    if solid_private {
-        levels = levels.opacity(0.80);
+    if glass_disabled {
+        levels = levels.opacity(0.55);
     }
-    let glass_head = row().w_full().center_y().child(heading("TRANSPARENCY"));
+    let glass_head = row().w_full().center_y().child(heading("TRANSPARENCY · ALL SPACES".into()));
     let mut glass_group = col().w_full().gap(5.0).child(glass_head).child(levels);
     if solid_private {
-        glass_group = glass_group.child(text("Private browsing stays solid; applies to normal spaces.").font(l.font(10.5, 450.0)).color(l.muted).wrap());
+        glass_group = glass_group.child(text("Private windows stay dark and solid. Change transparency from a normal space.").font(l.font(10.5, 450.0)).color(l.muted).wrap());
+    } else if reduced_transparency {
+        glass_group = glass_group.child(text("Reduce Transparency is on in macOS Settings.").font(l.font(10.5, 450.0)).color(l.muted).wrap());
     }
     Some(c.child(glass_group))
 }
@@ -249,7 +324,9 @@ fn swatch(l: &Look, key: String, label: &str, c: rune::Color, dot_edge: (f32, ru
     }
     row()
         .key(key)
-        .role("button")
+        .role("radio")
+        .checked(on)
+        .focusable(true)
         .label(label.to_string())
         .size(24.0, 24.0)
         .center()
@@ -443,9 +520,12 @@ mod tests {
         s.config.transparency = "high".into();
         s.b.open_private("Private");
         assert_eq!(s.glass(), 0.0, "private night look stays solid");
-        s.bar.query = TextEdit::new("appearance");
+        s.bar.query = TextEdit::new("colour");
         let cmds = commands(&s);
-        assert!(cmds.iter().all(|c| c.id.starts_with(GLASS)), "no space colour commands in private: {cmds:?}");
+        assert!(cmds.is_empty(), "no space colour commands in private: {cmds:?}");
+        s.bar.query = TextEdit::new("transparency");
+        let cmds = commands(&s);
+        assert!(cmds.iter().all(|c| c.id.starts_with(GLASS)), "transparency commands only: {cmds:?}");
         assert_eq!(cmds.len(), TRANSPARENCY.len());
     }
 
@@ -464,7 +544,19 @@ mod tests {
         assert_eq!(res[0].kind, Kind::Open, "URL with fragment should open, got {:?}", res[0].title);
         assert!(res.iter().all(|it| it.subtitle != "Appearance"), "URL with fragment should not emit hint row: {res:?}");
 
-        // Explicit colour/transparency queries still surface rows in panel order.
+        // "colour and" finds "Colour and transparency" without a stray "Colour: Sand" match.
+        s.bar.query = TextEdit::new("colour and");
+        let res = s.results();
+        assert_eq!(res[0].title, "Colour and transparency");
+        assert!(res.iter().all(|it| it.title != "Colour: Sand"), "stray Sand match: {res:?}");
+
+        // "appearance" opens the panel cleanly without a half-truncated list.
+        s.bar.query = TextEdit::new("appearance");
+        let res = s.results();
+        assert_eq!(res[0].title, "Colour and transparency");
+        assert!(res.iter().all(|it| it.subtitle != "Appearance"), "no partial truncation: {res:?}");
+
+        // Explicit colour/transparency queries still surface all rows in panel order.
         s.bar.query = TextEdit::new("colour");
         let titles: Vec<_> = s.results().into_iter().filter(|it| it.subtitle == "Appearance").map(|it| it.title).collect();
         assert_eq!(titles, ["Colour: Blue", "Colour: Pink", "Colour: Green", "Colour: Sand", "Colour: Lilac", "Colour: Stone"]);
@@ -536,11 +628,37 @@ mod tests {
     fn reduced_transparency_renders_opaque_frame() {
         use rune::{Env, Runtime};
         let mut s = State::demo();
-        s.config.transparency = "high".into();
+        s.config.transparency = "medium".into();
+        s.appearance_open = true;
         let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
         rt.set_system_reduced_transparency(true);
         rt.frame(0.0);
         rt.frame(1.0);
         assert!(rt.system_reduced_transparency());
+        let elems = rt.elements();
+        assert!(elems.iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains("Reduce Transparency"))));
+        // Clicking High while Reduce Transparency is on does nothing (control is disabled).
+        rt.click("glass-high");
+        rt.frame(1.2);
+        assert_eq!(rt.state.config.transparency, "medium");
+    }
+
+    #[test]
+    fn bar_preview_follows_highlighted_colour_and_transparency() {
+        let mut s = State::demo();
+        s.bar.open = true;
+        s.bar.query = TextEdit::new("colour");
+        // Row 0 is "Colour and transparency", row 1 is "Colour: Blue", row 2 is "Colour: Pink".
+        s.bar.sel = 2;
+        assert_eq!(preview_colour(&s).as_deref(), Some(s.theme.space_color(1)));
+        s.bar.query = TextEdit::new("colour #1b2a4a");
+        s.bar.sel = 0;
+        assert_eq!(preview_colour(&s).as_deref(), Some("#1B2A4A"));
+        s.bar.query = TextEdit::new("transparency");
+        s.bar.sel = 4; // None (1), Low (2), Medium (3), High (4)
+        assert_eq!(preview_glass(&s), Some(0.65));
+        s.bar.open = false;
+        assert_eq!(preview_colour(&s), None);
+        assert_eq!(preview_glass(&s), None);
     }
 }

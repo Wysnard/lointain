@@ -111,8 +111,10 @@ pub fn load(dir: &Path) -> Loaded {
     let config = match std::fs::read_to_string(dir.join("config.toml")) {
         Ok(src) => match Config::parse(&src) {
             Ok(cfg) => {
-                if has_retired_theme_key(&src) {
-                    notice = Some("Themes are gone: Lointain has one look; pick a colour per space.".into());
+                let marker = dir.join(".theme-notice-shown");
+                if has_retired_theme_key(&src) && !marker.exists() {
+                    notice = Some("Themes are gone. Give each space its own colour with the palette button at the foot of the sidebar.".into());
+                    let _ = std::fs::write(&marker, "");
                 }
                 cfg
             }
@@ -164,7 +166,7 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
                 // The session is ours, written every few seconds: it is not a config change.
                 let ours = p.file_name().is_some_and(|n| {
                     let n = n.to_string_lossy();
-                    n.starts_with("session.") || n.starts_with("window.")
+                    n.starts_with("session.") || n.starts_with("window.") || n == ".theme-notice-shown"
                 });
                 if p.is_file()
                     && !ours
@@ -247,8 +249,11 @@ mod session_file_tests {
         std::fs::write(dir.join("config.toml"), "theme = \"paper\"\n").unwrap();
         let loaded = super::load(&dir);
         assert!(loaded.config_ok);
-        assert!(loaded.notice.as_deref().is_some_and(|n| n.contains("Themes are gone")), "{:?}", loaded.notice);
+        assert!(loaded.notice.as_deref().is_some_and(|n| n.contains("palette button")), "{:?}", loaded.notice);
+        let second = super::load(&dir);
+        assert!(second.notice.is_none(), "shown only once per config folder: {:?}", second.notice);
 
+        let _ = std::fs::remove_file(dir.join(".theme-notice-shown"));
         std::fs::write(dir.join("config.toml"), "# theme = \"paper\"\n[private]\nlook = \"theme\"\n").unwrap();
         let loaded = super::load(&dir);
         assert!(loaded.config_ok);

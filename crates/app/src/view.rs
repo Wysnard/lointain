@@ -16,7 +16,8 @@ pub fn look(s: &State) -> Look {
     if s.b.in_private() {
         return crate::private::look(s);
     }
-    Look::new(&s.theme, s.b.current().color(&s.theme))
+    let space = crate::appearance::preview_colour(s).unwrap_or_else(|| s.b.current().color(&s.theme).to_string());
+    Look::new(&s.theme, &space)
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -25,19 +26,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
+    let reduced_transparency = cx.system_reduced_transparency();
     // Glass: the frame lets the desktop show through, blurred by the system, under the theme's
     // tinted frame colour. The page card and the page stay solid.
     // The tint is its own layer over the material (as the bar's is): a fill on the element that
     // carries the material stands in for it instead of tinting it.
-    let glass = if cx.system_reduced_transparency() { 0.0 } else { s.glass().clamp(0.0, 1.0) };
+    let raw_glass = crate::appearance::preview_glass(s).unwrap_or_else(|| s.glass());
+    let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
     let mut root = row().w_full().h_full();
     root = if glass > 0.0 {
         if rune::tooling::headless_run().is_some() {
-            // Headless snaps have no AppKit NSVisualEffectView behind a transparent window; stand
-            // in for macOS light Popover frost so Air's translucent wash reads honestly.
+            // Headless snaps have no AppKit glass view behind a transparent window; stand
+            // in for macOS light glass frost so Air's translucent wash reads honestly.
             root.fill(crate::look::color("#F5F5F3"))
         } else {
-            root.system_material(rune::SystemMaterial::Popover)
+            // Liquid Glass (NSGlassEffectView) on macOS 26+, falling back to Popover on earlier macOS.
+            root.system_material(rune::SystemMaterial::Glass)
         }
     } else {
         root.fill(l.frame)
@@ -50,10 +54,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if s.b.in_private() {
             crate::private::frame(&l)
         } else if glass > 0.0 {
-            // Pull the tint closer to the space's own colour as translucency rises so spaces stay
-            // unmistakable even at "high" (35% fill over macOS frosted glass).
-            let tint = crate::look::mix_oklab(l.frame, l.space, (glass * 0.72).min(0.55));
-            el().w_full().h_full().fill(tint.alpha(1.0 - glass))
+            // Step tint opacity wide across Low (0.67), Medium (0.41), and High (0.14) so macOS
+            // behind-window blur clearly comes through, while pulling the tint closer to the space
+            // hue so higher transparency stays unmistakably coloured instead of turning grey.
+            let tint_alpha = (1.0 - glass * 1.32).clamp(0.14, 1.0);
+            let tint = crate::look::mix_oklab(l.frame, l.wash, (glass * 1.15).min(0.85));
+            el().w_full().h_full().fill(tint.alpha(tint_alpha))
         } else {
             el().w_full().h_full()
         }
@@ -64,7 +70,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // out to the left, so nothing in it reflows while it moves.
         let w = s.theme.layout.sidebar_width;
         root = root.child(
-            el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l).absolute(-w * (1.0 - v), 0.0).opacity(v.powf(2.0))),
+            el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l, reduced_transparency).absolute(-w * (1.0 - v), 0.0).opacity(v.powf(2.0))),
         );
     }
     // Hidden, the page drops below the traffic lights and takes the gutter on its left.
@@ -235,7 +241,7 @@ fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool,
     }
 }
 
-fn sidebar(s: &State, l: &Look) -> El {
+fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let w = s.theme.layout.sidebar_width;
     let active = s.b.current().active;
     let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
@@ -430,7 +436,7 @@ fn sidebar(s: &State, l: &Look) -> El {
     // its own space's dot or beside the dots goes nowhere.
     let dots = drag::target(s, spaces_bar(s, l), |_, _| true, |_, _, _| None);
     let mut c = c;
-    if let Some(panel) = crate::appearance::panel(s, l) {
+    if let Some(panel) = crate::appearance::panel(s, l, reduced_transparency) {
         c = c.child(panel);
     }
     let mut c = c.child(dots);
