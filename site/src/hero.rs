@@ -233,7 +233,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let gutter = look.t.layout.gutter;
     let b = &s.demo.browser;
     let space = b.current();
-    let mut sidebar = col().key("side").w(side_w).h_full().pt(14.0).px(6.0).gap(2.0)
+    let mut sidebar = col().key("side").w(side_w).min_w(side_w).clip_soft(0.0).h_full().pt(14.0).px(6.0).gap(2.0)
         .child(row().key("lights").gap(6.0).px(8.0).pb(14.0)
             .child(el().size(10.0, 10.0).radius(5.0).fill(look.muted.alpha(0.35)))
             .child(el().size(10.0, 10.0).radius(5.0).fill(look.muted.alpha(0.35)))
@@ -263,6 +263,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let bar_w = (w - 2.0 * gutter - 24.0).min(look.t.layout.bar_width * 0.7);
     let bar_x = ((w - bar_w) / 2.0).max(0.0);
     row().key("window").w_full().h(h).padding(gutter).fill(look.frame).radius(look.t.radius.page + gutter)
+        .clip_rounded(look.t.radius.page + gutter)
         .border(1.0, look.line).shadow(30.0, 80.0, look.scrim)
         .role("image")
         .label("A Lointain window: a sidebar of tabs in the Personal space, a page, and the command bar ranking what is typed.")

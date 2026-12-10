@@ -22,7 +22,7 @@ real command ranker (`lointain_core::commands::rank`). A plain HTML site would h
 | wasm, slim Rune (`accessibility`, `embedded-fonts`), s, thin | 10,482,411 | 3,742,014 |
 | **wasm, slim, opt-level z, fat LTO (`site/build.sh` default, in `target/site/`)** | **9,163,279** | **3,189,499** |
 | app.js (wasm-bindgen glue) | 141,171 | 21,693 |
-| index.html (static export, widths 320/360/760/1040) | 27,581 | 5,349 |
+| index.html (static export, widths 280/320/360/760/1040) | about 28 KB | about 5.4 KB |
 | Inter faces (3 TTFs), fetched by the static page's `@font-face`; Rune's later fetch hits the cache | 888,696 | (not measured) |
 
 - The wasm's code section is 9.05 MB of 10.48 MB in the s/thin build (3.2 MB gzip). Its data section (the cut Inter
@@ -61,6 +61,11 @@ Not done: `og:image` (no image yet), JSON-LD, a 404 page (rune-www exports one w
   literal in the sources; the look is Dusk; the bar's rows are `rank`'s; the script plays through Rune's own
   headless runtime and opens a result; ticks between beats ask for no frame; reduced motion and the native
   export rest; 4 script unit tests.
+- `100x shots`, 15 viewports from 280×653 to 3440×1440, static page: 0 broken. 72 weak: small tap targets on the
+  text links, and 11 px labels. Left alone, since this is a spike.
+- `python3 -I site/check-static.py <url>`: the crawler contract (title, description, canonical, OG, one h1, three
+  h2s, the paragraphs, landmarks, no dead in-page link). It passes on the build and fails on a copy with a meta tag
+  and an h2 removed.
 - Browser runs (`target/site-report/probe/final.cjs`): with no adapter and with SwiftShader, no wasm request and no
   console error; "See how it works" scrolls to the features in all three. With a hardware adapter
   (`target/site-report/probe/`): the canvas mounts, the DOM mirror has the h1,
@@ -89,7 +94,9 @@ Not done: `og:image` (no image yet), JSON-LD, a 404 page (rune-www exports one w
    Rune's own CPU-first path doesn't cover this.
 3. **Sizes measured in layout are baked in.** The bar's width comes from `cx.layout_size`, so the static export
    holds pixels for the widths it exported. Under 360 px the mock overflowed until 320 was added to
-   `--html-widths`. Between exported widths, the static page is only as fluid as its percentage styles.
+   `--html-widths` (now 280, 320, 360, 760, 1040). Between exported widths, the static page is only as fluid as its
+   percentage styles. Text that isn't `.wrap()`ped doesn't wrap, and the export doesn't clip what the canvas
+   covers: a long caption and the mock's tab title overflowed at 280 until they wrapped and clipped.
 4. **Section ids need a role.** A key becomes an `id` in the export only on an element with a role. `#features`
    linked nowhere until the column got `role("region")`.
 5. **`Color` is linear.** `Color { r, g, b, a }` from sRGB hex values renders washed out. Go through

@@ -47,10 +47,10 @@ fn layers(look: &Look) -> El {
 /// The keys that open the bar, as chips.
 fn keys(look: &Look) -> El {
     let chip = |key: &str, k: &str, what: &str| {
-        row().key(key.to_owned()).gap(12.0).center_y()
+        row().key(key.to_owned()).w_full().gap(12.0).center_y()
             .child(el().h(34.0).px(12.0).radius(look.t.radius.control).fill(look.surface).border(1.0, look.line).center()
                 .child(text(k.to_owned()).font(look.ui_strong()).color(look.ink)))
-            .child(text(what.to_owned()).font(look.small()).color(look.muted))
+            .child(text(what.to_owned()).font(look.small()).color(look.muted).wrap().min_w(0.0).grow(1.0))
     };
     col().key("keys").role("figure").gap(12.0)
         .child(chip("key-t", "⌘ T", "New tab: the bar opens empty"))
