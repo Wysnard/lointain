@@ -150,6 +150,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("appearance", |s| {
         s.appearance_open = true;
     }),
+    // The appearance panel inside private browsing: swatches hidden, only transparency shown.
+    ("appearance-private", |s| {
+        demo_private(s);
+        s.appearance_open = true;
+    }),
     // A space in a colour of its own, the panel open on it.
     ("colour-own", |s| {
         let id = s.b.active_space;

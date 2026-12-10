@@ -64,8 +64,8 @@ fn no_colour_literals() {
 #[test]
 fn the_look_is_dusk() {
     let look = Look::dusk();
-    assert_eq!(look.t.name, "Dusk");
-    assert_eq!(look.accent, look::color(&lointain_core::theme::Theme::default_dark().colors.accent));
+    assert_eq!(look.t.name, "Air");
+    assert_eq!(look.accent, look::color(&lointain_core::theme::Theme::default_theme().colors.accent));
 }
 
 /// The bar's results are the browser's own ranking.

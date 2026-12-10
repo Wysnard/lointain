@@ -23,6 +23,6 @@ end)
 --   lointain.notify(n .. " tabs in " .. lointain.space())
 -- end)
 --
--- lointain.command({ id = "night", title = "Next theme, from a mod", keywords = "theme colors" }, function()
---   lointain.run("theme.next")
+-- lointain.command({ id = "look", title = "Open colour and transparency, from a mod", keywords = "appearance colors" }, function()
+--   lointain.run("appearance.open")
 -- end)

@@ -84,25 +84,27 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
     let mut c = col()
         .key("appearance")
         .role("dialog")
-        .label("Colour and transparency")
+        .label("Appearance")
         .w_full()
-        .padding(12.0)
+        .px(10.0)
+        .py(11.0)
         .gap(10.0)
         .radius(r + 4.0)
         .fill(l.surface)
         .edge(l.border_notice)
-        .shade(l.shadow_notice)
+        .shade(l.shadow_page)
         .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()));
     if !s.b.in_private() {
         let sp = s.b.current();
-        let mut swatches = row().key("swatches").w_full().gap(6.0).center_y();
+        let mut swatches = row().key("swatches").w_full().gap(5.0).center_y();
         for (i, name) in SWATCHES.iter().enumerate() {
             let c = color(s.theme.space_color(i));
             let on = sp.color.is_none() && sp.hue % SWATCHES.len() == i;
             swatches = swatches.child(swatch(l, format!("swatch-{i}"), name, c, on, None, move |s, _tx| set_colour(s, SpaceColor::Palette(i))));
         }
         let own = sp.color.as_deref().map(color);
-        swatches = swatches.child(swatch(l, "swatch-own".into(), "Your own colour", own.unwrap_or(l.surface), own.is_some(), Some("#"), |s, tx| {
+        let mark_color = own.map(|c| if c.luminance() > 0.45 { color("#121016") } else { rune::Color::WHITE }).unwrap_or(l.muted);
+        swatches = swatches.child(swatch(l, "swatch-own".into(), "Your own colour", own.unwrap_or(l.surface), own.is_some(), Some(("#", mark_color)), |s, tx| {
             s.open_bar(BarMode::NewTab, tx);
             s.bar.query = TextEdit::new("colour #");
         }));
@@ -121,7 +123,7 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
             .radius(r - 2.0)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State| set_transparency(s, name))
-            .child(text(title(name)).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(if on { l.ink } else { l.muted }));
+            .child(text(title(name)).font(l.font(11.5, if on { 650.0 } else { 500.0 })).color(if on { l.ink } else { l.muted }));
         if on {
             b = b.fill(l.surface).shade(l.shadow_tab);
         } else {
@@ -133,20 +135,20 @@ pub fn panel(s: &State, l: &Look) -> Option<El> {
 }
 
 /// One round swatch: filled with its colour, ringed in ink when it is the space's.
-fn swatch(l: &Look, key: String, label: &str, c: rune::Color, on: bool, mark: Option<&str>, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    let mut dot = row().size(22.0, 22.0).radius(11.0).center().fill(c).edge((1.0, l.line));
-    if let Some(m) = mark {
-        dot = dot.child(text(m.to_string()).font(l.font(12.0, 650.0)).color(l.muted));
+fn swatch(l: &Look, key: String, label: &str, c: rune::Color, on: bool, mark: Option<(&str, rune::Color)>, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    let mut dot = row().size(20.0, 20.0).radius(10.0).center().fill(c).edge((1.0, l.line));
+    if let Some((m, mc)) = mark {
+        dot = dot.child(text(m.to_string()).font(l.font(11.5, 650.0)).color(mc));
     }
     row()
         .key(key)
         .role("button")
         .label(label.to_string())
-        .size(28.0, 28.0)
+        .size(26.0, 26.0)
         .center()
-        .radius(14.0)
+        .radius(13.0)
         .cursor(Cursor::Pointer)
-        .edge(if on { (2.0, l.ink) } else { (2.0, l.ink.alpha(0.0)) })
+        .edge(if on { (1.5, l.ink) } else { (1.5, l.ink.alpha(0.0)) })
         .hover_fill(l.wash(0.06))
         .on_press_tx(f)
         .child(dot)
