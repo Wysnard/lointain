@@ -12,31 +12,27 @@ pub enum Button {
     Quiet,
 }
 
-/// A pill button that is a real `<a href>` link. Touch breakpoints get 44px height.
-pub fn button(key: &str, label: &str, href: &str, kind: Button, look: &Look, bp: Bp) -> El {
+/// A pill button that is a real `<a href>` link, with a 44px touch target on every viewport.
+pub fn button(key: &str, label: &str, href: &str, kind: Button, look: &Look, _bp: Bp) -> El {
     let (fill, hover, ink) = match kind {
         Button::Primary => (look.ink, look.ink.alpha(0.84), look.surface),
         Button::Quiet => (look.card, look.wash(0.08), look.ink),
     };
-    let h = if bp.stack() { 44.0 } else { 40.0 };
-    row().key(key).href(href).h(h).px(18.0).center_y().radius(h / 2.0).fill(fill)
+    row().key(key).href(href).h(44.0).px(18.0).center_y().radius(22.0).fill(fill)
         .hover(hover).press_scale(0.98)
         .child(text(label.to_owned()).font(TextStyle::new(13.5, 500.0)).color(ink))
 }
 
-/// A compact pill button for the top navigation bar.
-pub fn button_sm(key: &str, label: &str, href: &str, look: &Look, bp: Bp) -> El {
-    let h = if bp.stack() { 44.0 } else { 34.0 };
-    let px = if bp.stack() { 16.0 } else { 14.0 };
-    row().key(key).href(href).h(h).px(px).center_y().radius(h / 2.0).fill(look.ink)
-        .hover(look.ink.alpha(0.84)).press_scale(0.98)
-        .child(text(label.to_owned()).font(TextStyle::new(13.0, 500.0)).color(look.surface))
+/// A compact visual pill button (34px) inside a 44px touch target for the top navigation bar.
+pub fn button_sm(key: &str, label: &str, href: &str, look: &Look, _bp: Bp) -> El {
+    row().key(key).href(href).h(44.0).center_y().press_scale(0.98)
+        .child(row().h(34.0).px(14.0).center_y().radius(17.0).fill(look.ink).hover(look.ink.alpha(0.84))
+            .child(text(label.to_owned()).font(TextStyle::new(13.0, 500.0)).color(look.surface)))
 }
 
-/// A quiet text link with a comfortable hit target (44px tall on touch viewports).
-pub fn link(key: &str, label: &str, href: &str, look: &Look, bp: Bp) -> El {
-    let h = if bp.stack() { 44.0 } else { 36.0 };
-    row().key(key).href(href).h(h).px(10.0).center_y().radius(8.0).hover(look.wash(0.045)).hover_group()
+/// A quiet text link with a 44px hit target.
+pub fn link(key: &str, label: &str, href: &str, look: &Look, _bp: Bp) -> El {
+    row().key(key).href(href).h(44.0).px(10.0).center_y().radius(8.0).hover(look.wash(0.045)).hover_group()
         .child(text(label.to_owned()).font(look.small_medium()).color(look.muted).group_color(look.ink))
 }
 

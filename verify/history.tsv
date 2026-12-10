@@ -1240,3 +1240,6 @@ ts	id	event	commit	hash	note	result
 2026-12-10T06:57:13Z	private-flow	run	0123815	0fcb4e8d697551a2	exit 0, 0.3 s	holds
 2026-12-10T06:57:32Z	private-jars	run	29cc893	503f29b585f0730b	exit 0, 6.3 s	holds
 2026-12-10T06:57:45Z	private-jars	sync	29cc893	503f29b585f0730b	merged main; the jar check passes on the merged bundle	holds
+2026-12-10T10:31:13Z	site-rest-and-colours	amend	1b06e94	7d4b937f032d85c3	was {"property":"Under reduced motion or with autoplay off (the static export) the bar rests open on the first query and asks for no frames; every breakpoint builds the same tree; the site's sources hold no colour literal, so every colour is the Dusk theme's","covers":"site/src/hero.rs,site/src/lib.rs,site/src/look.rs,site/src/sections.rs","command":"cargo test -q -p lointain-site tests::","level":"bounded"} evidence: site/src/look.rs switched from Theme::default_dark (removed) to Theme::default_theme() (Air)	unchecked
+2026-12-10T10:32:17Z	site-rest-and-colours	run	1b06e94	7d4b937f032d85c3	exit 0, 8.8 s	holds
+2026-12-10T10:32:26Z	site-rest-and-colours	sync	1b06e94	7d4b937f032d85c3	Amended Dusk->Air; verified 5/5 mutation edits caught on throwaway copies and 14/14 site tests pass	holds

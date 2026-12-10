@@ -13,8 +13,8 @@
  },
  {
   "file": "site/src/sections.rs",
-  "find": "    let body = if bp.phone() { col().gap(16.0) } else { row().justify_between().items_start() };",
-  "replace": "    let body = if bp.phone() { col().gap(16.0).child(rune::el().key(\"phone-only\")) } else { row().justify_between().items_start() };",
+  "find": "    let body = if bp.phone() { col().gap(20.0) } else { row().justify_between().items_center().gap(32.0) };",
+  "replace": "    let body = if bp.phone() { col().gap(20.0).child(rune::el().key(\"phone-only\")) } else { row().justify_between().items_center().gap(32.0) };",
   "why": "the phone tree differs from the desktop tree"
  },
  {

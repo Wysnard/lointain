@@ -22,10 +22,8 @@ fn brand_mark(look: &Look) -> El {
 
 pub fn topbar(look: &Look, bp: Bp) -> El {
     let nav_gap = if bp.phone() { 2.0 } else { 8.0 };
-    let bar_h = 56.0;
-    let brand_h = if bp.stack() { 44.0 } else { 36.0 };
-    row().key("top").role("banner").w_full().h(bar_h).center_y().justify_between().gap(8.0)
-        .child(row().key("brand").href("/").h(brand_h).gap(9.0).center_y()
+    row().key("top").role("banner").w_full().min_h(56.0).py(6.0).flex_wrap().center_y().justify_between().gap(8.0)
+        .child(row().key("brand").href("/").h(44.0).gap(9.0).center_y()
             .child(brand_mark(look))
             .child(text("Lointain").font(TextStyle::new(15.0, 600.0).tracking(-0.2)).color(look.ink)))
         .child(row().key("nav").role("navigation").label("Site").gap(nav_gap).center_y()
@@ -96,7 +94,7 @@ fn budgets(look: &Look) -> El {
             .child(text(what.to_owned()).font(look.small()).color(look.muted).wrap().min_w(0.0).grow(1.0))
     };
     col().key("budgets").role("figure").label("Frame budgets").w_full().gap(10.0)
-        .child(text("Per-commit limits · 16.6 ms frame at 60 fps").font(TextStyle::new(12.0, 500.0)).color(look.muted).px(2.0))
+        .child(text("Per-commit limits · 16.6 ms frame at 60 fps").font(TextStyle::new(12.0, 500.0)).color(look.muted).wrap().px(2.0))
         .child(budget("budget-idle", "0", "Redraws and calls to Chromium while you only read"))
         .child(budget("budget-poll", "< 0.5 ms", "The interface's share of a frame, on average"))
         .child(budget("budget-redraw", "< 3 ms", "Redrawing the whole interface with 200 tabs open"))
@@ -105,7 +103,7 @@ fn budgets(look: &Look) -> El {
 /// Air's appearance showcase: all six space colours plus a four-step transparency spectrum
 /// showing none (0%), low (25%), medium (45%) and high (65%) frame glass over a high-contrast
 /// tonal backdrop while the white page sheet stays 100% solid.
-fn appearance(s: &State, look: &Look) -> El {
+fn appearance(s: &State, look: &Look, bp: Bp) -> El {
     let tint = look.frame_for(s.space_idx);
 
     // Six equal Air space colour dots plus plain "+ any #hex" note (reads cleanly as a palette
@@ -135,7 +133,8 @@ fn appearance(s: &State, look: &Look) -> El {
     // Four transparency levels shown side-by-side over a high-contrast dark-slate backdrop strip
     // so 0% (solid blue) -> 25% -> 45% -> 65% glass progression reads unmistakably at desktop and
     // mobile widths while the white page card on the right stays 100% solid white.
-    let mut levels = row().key("appear-levels").w_full().gap(8.0);
+    let mut levels = row().key("appear-levels").w_full().flex_wrap().gap(8.0);
+    let tile_min_w = if bp.phone() { 96.0 } else { 0.0 };
     for (i, (name, alpha)) in TRANSPARENCY.iter().enumerate() {
         let label = capitalize(name);
         let pct = format!("{}%", (alpha * 100.0).round() as u32);
@@ -155,7 +154,7 @@ fn appearance(s: &State, look: &Look) -> El {
                     .child(el().grow(1.0).min_w(0.0).h_full().radius(4.5).fill(look.page)
                         .shadow(1.0, 3.0, look.page_shadow)),
             );
-        let tile = col().key(format!("glass-{name}")).w(0.0).min_w(0.0).grow(1.0).padding(6.0).gap(6.0)
+        let tile = col().key(format!("glass-{name}")).w(0.0).min_w(tile_min_w).grow(1.0).padding(6.0).gap(6.0)
             .radius(12.0).fill(look.surface)
             .border(1.0, look.wash(0.06))
             .shadow(1.0, 4.0, look.tab_shadow)
@@ -191,7 +190,7 @@ pub fn features(s: &State, look: &Look, bp: Bp) -> El {
         .child(feature("appearance", "03 · Colour & glass",
             "One light look, tinted by each space.",
             "Themes are gone. Give each space a colour from the palette or any #hex. Pick how much of the desktop shows through the frame: none, low, medium or high. The page always stays solid.",
-            appearance(s, look), look, bp))
+            appearance(s, look, bp), look, bp))
 }
 
 pub fn footer(look: &Look, bp: Bp) -> El {
