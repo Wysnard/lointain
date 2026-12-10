@@ -843,3 +843,52 @@ ts	id	event	commit	hash	note	result
 2026-12-10T05:51:45Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 101, 1.1 s	broken
 2026-12-10T05:51:46Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 101, 1.1 s	broken
 2026-12-10T05:51:47Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.7 s	holds
+2026-12-10T06:06:10Z	model-invariants	run	778677f	bd58c309bb6b995f	exit 0, 0.5 s	holds
+2026-12-10T06:06:11Z	model-close-neighbour	run	778677f	bd58c309bb6b995f	exit 0, 0.4 s	holds
+2026-12-10T06:06:12Z	model-liveness	run	778677f	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T06:06:12Z	rank-prefix	run	778677f	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T06:06:12Z	keys-defaults	run	778677f	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T06:06:12Z	window-fit	run	778677f	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T06:06:13Z	theme-tokens	run	778677f	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T06:06:13Z	downloads-text	run	778677f	66c409335c87a052	exit 0, 1 s	holds
+2026-12-10T06:06:14Z	seam-replay	run	778677f	18bf1bda6f5c7a62	exit 0, 0.5 s	holds
+2026-12-10T06:06:15Z	seam-open-page	run	778677f	a770bec073af8fc6	exit 0, 0.6 s	holds
+2026-12-10T06:06:15Z	seam-open-page	sync	778677f	a770bec073af8fc6	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:15Z	seam-open-page	run	778677f	a770bec073af8fc6	exit 0, 0.6 s	holds
+2026-12-10T06:06:16Z	seam-check	run	778677f	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T06:06:16Z	seam-find	run	778677f	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T06:06:17Z	seam-flows	run	778677f	41e157e20b34b9be	exit 0, 0.5 s	holds
+2026-12-10T06:06:18Z	seam-flows	sync	778677f	41e157e20b34b9be	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:18Z	seam-flows	run	778677f	41e157e20b34b9be	exit 0, 0.5 s	holds
+2026-12-10T06:06:18Z	seam-app-side	run	778677f	c9c9970e7fb2c114	exit 0, 0.5 s	holds
+2026-12-10T06:06:19Z	seam-app-side	sync	778677f	c9c9970e7fb2c114	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:19Z	seam-app-side	run	778677f	c9c9970e7fb2c114	exit 0, 0.6 s	holds
+2026-12-10T06:06:20Z	seam-host	run	778677f	83c375b13551b72d	exit 0, 0.7 s	holds
+2026-12-10T06:06:21Z	seam-events	run	778677f	45201762cf66c4ef	exit 0, 0.8 s	holds
+2026-12-10T06:06:22Z	seam-events	sync	778677f	45201762cf66c4ef	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:22Z	seam-events	run	778677f	45201762cf66c4ef	exit 0, 0.7 s	holds
+2026-12-10T06:06:23Z	seam-sweep	run	778677f	15a2ca6c9781dfd3	exit 0, 1.2 s	holds
+2026-12-10T06:06:24Z	seam-sweep	sync	778677f	15a2ca6c9781dfd3	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:25Z	seam-sweep	run	778677f	15a2ca6c9781dfd3	exit 0, 1.3 s	holds
+2026-12-10T06:06:26Z	seam-events-sweep	run	778677f	6ccfad0fcffcadb1	exit 0, 1.6 s	holds
+2026-12-10T06:06:28Z	seam-events-sweep	sync	778677f	6ccfad0fcffcadb1	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:28Z	seam-events-sweep	run	778677f	6ccfad0fcffcadb1	exit 0, 1.5 s	holds
+2026-12-10T06:06:30Z	pump-liveness	run	778677f	2df8794cc0abe7da	exit 0, 0.5 s	holds
+2026-12-10T06:06:30Z	pump-transitions	run	778677f	2df8794cc0abe7da	exit 0, 0.4 s	holds
+2026-12-10T06:06:31Z	pointer-owner	run	778677f	68fd3237a93d4cea	exit 0, 0.5 s	holds
+2026-12-10T06:06:32Z	session-titled	run	778677f	682aaa9bb4e143a9	exit 0, 0.2 s	holds
+2026-12-10T06:06:32Z	model-place-tab	run	778677f	bd58c309bb6b995f	exit 0, 0.5 s	holds
+2026-12-10T06:06:33Z	model-drop-undo	run	778677f	bd58c309bb6b995f	exit 0, 0.3 s	holds
+2026-12-10T06:06:33Z	drag-flows	run	778677f	ba3d31dd1c396582	exit 0, 1.2 s	holds
+2026-12-10T06:06:34Z	drag-flows	sync	778677f	ba3d31dd1c396582	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:35Z	drag-flows	run	778677f	ba3d31dd1c396582	exit 0, 1.3 s	holds
+2026-12-10T06:06:36Z	site-script-transitions	run	778677f	1140c14f027ff255	exit 0, 2.8 s	holds
+2026-12-10T06:06:39Z	site-rest-and-colours	run	778677f	cab5e1c855227dc0	exit 0, 0.7 s	holds
+2026-12-10T06:06:40Z	private-model	run	778677f	07672698fa2d4145	exit 0, 0.2 s	holds
+2026-12-10T06:06:40Z	private-no-leak	run	778677f	af16a3c5ae9201ec	exit 0, 12.9 s	holds
+2026-12-10T06:06:53Z	private-no-leak	sync	778677f	af16a3c5ae9201ec	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:53Z	private-no-leak	run	778677f	af16a3c5ae9201ec	exit 0, 12.4 s	holds
+2026-12-10T06:07:06Z	private-flow	run	778677f	4d0e01c6a433beca	exit 0, 0.3 s	holds
+2026-12-10T06:07:06Z	private-flow	sync	778677f	4d0e01c6a433beca	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:07:06Z	private-flow	run	778677f	4d0e01c6a433beca	exit 0, 0.3 s	holds
+2026-12-10T06:07:06Z	private-jars	run	778677f	5c78933cefea7f52	exit 0, 5.1 s	holds
