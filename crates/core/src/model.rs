@@ -42,6 +42,9 @@ pub struct Space {
     pub pinned: Vec<TabId>,
     pub tabs: Vec<TabId>,
     pub active: Option<TabId>,
+    /// The private session: its pages get their own throwaway cookie jar, never enter history
+    /// or the saved session, and are all forgotten when it ends. At most one space is private.
+    pub private: bool,
 }
 
 impl Space {
@@ -71,6 +74,9 @@ pub enum Refused {
     LastSpace,
     AlreadyPinned,
     NotPinned,
+    /// A tab cannot move between the private session and a normal space: its page lives in
+    /// one cookie jar or the other.
+    AcrossPrivate,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,6 +84,8 @@ pub struct Browser {
     pub spaces: Vec<Space>,
     pub tabs: BTreeMap<TabId, Tab>,
     pub active_space: SpaceId,
+    /// The space the private session was opened from, where ending it goes back to.
+    pub private_return: Option<SpaceId>,
     next_id: u64,
     clock: u64,
 }
@@ -92,9 +100,10 @@ impl Browser {
     pub fn new(first_space: &str) -> Self {
         let id = SpaceId(1);
         Self {
-            spaces: vec![Space { id, name: first_space.into(), hue: 0, pinned: vec![], tabs: vec![], active: None }],
+            spaces: vec![Space { id, name: first_space.into(), hue: 0, pinned: vec![], tabs: vec![], active: None, private: false }],
             tabs: BTreeMap::new(),
             active_space: id,
+            private_return: None,
             next_id: 2,
             clock: 0,
         }
@@ -231,6 +240,9 @@ impl Browser {
         let from = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
         let room = {
             let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
+            if s.private != self.space(from).is_some_and(|f| f.private) {
+                return Err(Refused::AcrossPrivate);
+            }
             let list = if pinned { &s.pinned } else { &s.tabs };
             list.len() - usize::from(list.contains(&id))
         };
@@ -287,16 +299,80 @@ impl Browser {
 
     pub fn new_space(&mut self, name: &str) -> SpaceId {
         let id = SpaceId(self.fresh());
-        let hue = self.spaces.len();
-        self.spaces.push(Space { id, name: name.into(), hue, pinned: vec![], tabs: vec![], active: None });
+        // The private space takes no colour of the palette: a space made during it gets the
+        // next one.
+        let hue = self.spaces.iter().filter(|s| !s.private).count();
+        // Before the private space, which stays last in the spaces bar.
+        let at = self.spaces.iter().position(|s| s.private).unwrap_or(self.spaces.len());
+        self.spaces.insert(at, Space { id, name: name.into(), hue, pinned: vec![], tabs: vec![], active: None, private: false });
         self.active_space = id;
         id
     }
 
-    pub fn switch_space(&mut self, id: SpaceId) -> Result<(), Refused> {
-        self.space(id).ok_or(Refused::NoSuchSpace)?;
+    /// The private session's space, when one is open.
+    pub fn private_space(&self) -> Option<SpaceId> {
+        self.spaces.iter().find(|s| s.private).map(|s| s.id)
+    }
+
+    /// Whether `id` is a tab of the private session.
+    pub fn is_private(&self, id: TabId) -> bool {
+        let Some(t) = self.tabs.get(&id) else { return false };
+        self.spaces.iter().any(|s| s.private && s.id == t.space)
+    }
+
+    /// The current space is the private one.
+    pub fn in_private(&self) -> bool {
+        self.current().private
+    }
+
+    /// Goes to the private session, opening one (an empty private space, last in the bar) when
+    /// none is open. Remembers the normal space it came from, to go back there when it ends.
+    /// Returns the private space and whether it is new.
+    pub fn open_private(&mut self, name: &str) -> (SpaceId, bool) {
+        if !self.in_private() {
+            self.private_return = Some(self.active_space);
+        }
+        if let Some(id) = self.private_space() {
+            self.active_space = id;
+            return (id, false);
+        }
+        let id = SpaceId(self.fresh());
+        let hue = self.spaces.len();
+        self.spaces.push(Space { id, name: name.into(), hue, pinned: vec![], tabs: vec![], active: None, private: true });
         self.active_space = id;
+        (id, true)
+    }
+
+    /// Ends the private session: removes its space and every tab in it, and goes back to the
+    /// space it was opened from (else the first). Returns the tabs it closed, in sidebar order.
+    /// Refused (`NoSuchSpace`) when no private session is open.
+    pub fn end_private(&mut self) -> Result<Vec<TabId>, Refused> {
+        let i = self.spaces.iter().position(|s| s.private).ok_or(Refused::NoSuchSpace)?;
+        let s = self.spaces.remove(i);
+        let closed: Vec<TabId> = s.ordered().collect();
+        for t in &closed {
+            self.tabs.remove(t);
+        }
+        let back = self.private_return.take().filter(|r| self.space(*r).is_some());
+        if self.active_space == s.id || back.is_none() && self.space(self.active_space).is_none() {
+            self.active_space = back.unwrap_or(self.spaces[0].id);
+        }
+        Ok(closed)
+    }
+
+    pub fn switch_space(&mut self, id: SpaceId) -> Result<(), Refused> {
+        let to = self.space(id).ok_or(Refused::NoSuchSpace)?;
+        self.enter(id, to.private);
         Ok(())
+    }
+
+    /// Makes `id` the active space. Going into the private space from a normal one remembers
+    /// that one: ending private browsing goes back there.
+    fn enter(&mut self, id: SpaceId, private: bool) {
+        if private && !self.in_private() {
+            self.private_return = Some(self.active_space);
+        }
+        self.active_space = id;
     }
 
     /// Steps to the neighbouring space, wrapping. `dir` is +1 or -1.
@@ -304,13 +380,17 @@ impl Browser {
         let n = self.spaces.len() as isize;
         let i = self.spaces.iter().position(|s| s.id == self.active_space).unwrap_or(0) as isize;
         let j = (i + dir).rem_euclid(n) as usize;
-        self.active_space = self.spaces[j].id;
+        self.enter(self.spaces[j].id, self.spaces[j].private);
     }
 
     /// Closes a space and every tab in it. The last space cannot be closed.
     pub fn close_space(&mut self, id: SpaceId) -> Result<Vec<TabId>, Refused> {
-        if self.spaces.len() == 1 {
-            self.space(id).ok_or(Refused::NoSuchSpace)?;
+        let sp = self.space(id).ok_or(Refused::NoSuchSpace)?;
+        if sp.private {
+            return self.end_private();
+        }
+        // The last normal space stays (a private one beside it does not count).
+        if self.spaces.iter().filter(|s| !s.private).count() == 1 {
             return Err(Refused::LastSpace);
         }
         let i = self.spaces.iter().position(|s| s.id == id).ok_or(Refused::NoSuchSpace)?;
@@ -321,6 +401,13 @@ impl Browser {
         }
         if self.active_space == id {
             self.active_space = self.spaces[i.min(self.spaces.len() - 1)].id;
+            if self.current().private {
+                // Never land in the private session by deleting a normal space.
+                self.active_space = self.spaces.iter().rev().find(|s| !s.private).expect("a normal space stays").id;
+            }
+        }
+        if self.private_return == Some(id) {
+            self.private_return = self.spaces.iter().find(|s| !s.private).map(|s| s.id);
         }
         Ok(closed)
     }
@@ -370,6 +457,18 @@ impl Browser {
             if !ids.insert(s.id) {
                 bad.push(format!("space {:?} twice", s.id));
             }
+        }
+        let private = self.spaces.iter().filter(|s| s.private).count();
+        if private > 1 {
+            bad.push(format!("{private} private spaces"));
+        }
+        if !self.spaces.is_empty() && private == self.spaces.len() {
+            bad.push("only a private space".into());
+        }
+        if let Some(r) = self.private_return
+            && self.space(r).is_none_or(|s| s.private)
+        {
+            bad.push(format!("private session returns to {r:?}, not a normal space"));
         }
         bad
     }

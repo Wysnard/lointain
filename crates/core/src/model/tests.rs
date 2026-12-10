@@ -60,6 +60,8 @@ enum Op {
     NewSpace,
     Switch(usize),
     CloseSpace(usize),
+    OpenPrivate,
+    EndPrivate,
 }
 
 fn op() -> impl Strategy<Value = Op> {
@@ -74,6 +76,8 @@ fn op() -> impl Strategy<Value = Op> {
         1 => Just(Op::NewSpace),
         1 => (0..4usize).prop_map(Op::Switch),
         1 => (0..4usize).prop_map(Op::CloseSpace),
+        1 => Just(Op::OpenPrivate),
+        1 => Just(Op::EndPrivate),
     ]
 }
 
@@ -90,7 +94,11 @@ fn pick_space(b: &Browser, i: usize) -> SpaceId {
 /// The spec's precondition for `place_tab`: the tab and space exist and `at` is within the
 /// target list counted without the tab.
 fn place_allowed(b: &Browser, t: TabId, s: SpaceId, pinned: bool, at: usize) -> bool {
-    let (Some(_), Some(sp)) = (b.tab(t), b.space(s)) else { return false };
+    let (Some(tab), Some(sp)) = (b.tab(t), b.space(s)) else { return false };
+    // No tab crosses the private line.
+    if b.space(tab.space).unwrap().private != sp.private {
+        return false;
+    }
     let list = if pinned { &sp.pinned } else { &sp.tabs };
     at <= list.len() - usize::from(list.contains(&t))
 }
@@ -194,7 +202,38 @@ proptest! {
                 Op::NewSpace => { b.new_space("S"); Ok(()) }
                 Op::Switch(i) => { let s = pick_space(&b, i); b.switch_space(s) }
                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
+                Op::OpenPrivate => {
+                    let from = b.active_space;
+                    let had = b.private_space();
+                    let (p, new) = b.open_private("Private");
+                    // a new session only when none was open, else the same space again
+                    assert_eq!(new, had.is_none());
+                    if let Some(h) = had { assert_eq!(p, h); }
+                    // postcondition: in the one private space, coming back to a normal one
+                    assert!(b.in_private() && b.private_space() == Some(p));
+                    assert!(b.private_return.is_some_and(|r| b.space(r).is_some_and(|s| !s.private)));
+                    if !b.space(from).unwrap().private { assert_eq!(b.private_return, Some(from)); }
+                    Ok(())
+                }
+                Op::EndPrivate => {
+                    let back = b.private_return;
+                    let (was_in, was_at) = (b.in_private(), b.active_space);
+                    b.end_private().map(|closed| {
+                        // postcondition: no private space or tab is left, and it went back
+                        assert!(b.private_space().is_none() && !b.in_private());
+                        assert!(closed.iter().all(|t| b.tab(*t).is_none()));
+                        assert!(b.tabs.keys().all(|t| !b.is_private(*t)));
+                        // from inside, back where it was opened from; from outside, nowhere new
+                        if !was_in { assert_eq!(b.active_space, was_at); }
+                        else if let Some(r) = back.filter(|r| b.space(*r).is_some()) { assert_eq!(b.active_space, r); }
+                        assert!(b.private_return.is_none());
+                    })
+                }
             };
+            // invariant: what a session save holds never includes the private space
+            let saved = crate::session::save(&b, &[]);
+            prop_assert_eq!(saved.spaces.len(), b.spaces.iter().filter(|s| !s.private).count());
+            prop_assert!(saved.active_space < saved.spaces.len());
             if r.is_err() {
                 prop_assert_eq!(&b, &before, "refused step changed state");
             }
@@ -250,6 +289,8 @@ proptest! {
                 Op::NewSpace => { b.new_space("S"); Ok(()) }
                 Op::Switch(i) => { let s = pick_space(&b, i); b.switch_space(s) }
                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
+                Op::OpenPrivate => { b.open_private("Private"); Ok(()) }
+                Op::EndPrivate => b.end_private().map(|_| ()),
             };
         }
         let tab = pick_tab(&b, t);

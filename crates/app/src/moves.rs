@@ -19,7 +19,9 @@ pub fn commands(s: &State) -> Vec<ModCommand> {
     }
     s.b.spaces
         .iter()
-        .filter(|sp| sp.id != s.b.active_space)
+        // Never across the private line: the model refuses that move (its page lives in one
+        // cookie jar or the other), so the bar does not offer it.
+        .filter(|sp| sp.id != s.b.active_space && sp.private == s.b.in_private())
         .map(|sp| ModCommand { id: format!("{PREFIX}{}", sp.id.0), title: format!("Move tab to {}", sp.name), keywords: "move send tab space workspace".into() })
         .collect()
 }

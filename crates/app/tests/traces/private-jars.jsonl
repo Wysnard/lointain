@@ -1,0 +1,64 @@
+# Private browsing (engine only, no app flow): a private tab's cookies stay in the private session, and a new session starts empty.
+# RECORDED from real Chromium, hidden (no window, no focus taken), against the fixed pages in
+# crates/app/tests/pages, with: scripts/check-traces.sh --record <script> <this file>
+# Each cookie.html title says what cookie that tab's profile held as it loaded:
+#   private 3 sets "private" (jar empty), normal 4 sets "normal" (does not see "private"),
+#   private 5 sees "private" (same session), the session ends, private 6 sees none (fresh jar),
+#   normal 7 still sees "normal".
+{"format":1}
+{"got":"Ready"}
+{"sent":{"CreatePrivateTab":{"tab":3,"url":"http://127.0.0.1:47183/cookie.html?set=private"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/cookie.html?set=private"]}}
+{"got":{"Title":[3,"cookie"]}}
+{"got":{"Title":[3,"cookie: none"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/cookie.html?set=private"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"cookie: none"]}}
+{"sent":{"CreateTab":{"tab":4,"url":"http://127.0.0.1:47183/cookie.html?set=normal"}}}
+{"got":{"Loading":{"tab":4,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/cookie.html?set=normal"]}}
+{"got":{"Title":[4,"cookie"]}}
+{"got":{"Title":[4,"cookie: none"]}}
+{"got":{"Loaded":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/cookie.html?set=normal"]}}
+{"got":{"Loading":{"tab":4,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[4,"cookie: none"]}}
+{"sent":{"CreatePrivateTab":{"tab":5,"url":"http://127.0.0.1:47183/cookie.html"}}}
+{"got":{"Loading":{"tab":5,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":5}}
+{"got":{"Url":[5,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Title":[5,"cookie"]}}
+{"got":{"Title":[5,"cookie: lointain=private"]}}
+{"got":{"Loaded":5}}
+{"got":{"Url":[5,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Loading":{"tab":5,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[5,"cookie: lointain=private"]}}
+{"sent":{"CloseTab":3}}
+{"got":{"Closed":3}}
+{"sent":{"CloseTab":5}}
+{"got":{"Closed":5}}
+{"sent":"EndPrivate"}
+{"sent":{"CreatePrivateTab":{"tab":6,"url":"http://127.0.0.1:47183/cookie.html"}}}
+{"got":{"Loading":{"tab":6,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":6}}
+{"got":{"Url":[6,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Title":[6,"cookie"]}}
+{"got":{"Title":[6,"cookie: none"]}}
+{"got":{"Loaded":6}}
+{"got":{"Url":[6,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Loading":{"tab":6,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[6,"cookie: none"]}}
+{"sent":{"CreateTab":{"tab":7,"url":"http://127.0.0.1:47183/cookie.html"}}}
+{"got":{"Loading":{"tab":7,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":7}}
+{"got":{"Url":[7,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Title":[7,"cookie"]}}
+{"got":{"Title":[7,"cookie: lointain=normal"]}}
+{"got":{"Loaded":7}}
+{"got":{"Url":[7,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Loading":{"tab":7,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[7,"cookie: lointain=normal"]}}

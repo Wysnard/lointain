@@ -13,6 +13,9 @@ use crate::state::{BarMode, State};
 pub const PAGE: &str = "page";
 
 pub fn look(s: &State) -> Look {
+    if s.b.in_private() {
+        return crate::private::look(s);
+    }
     Look::new(&s.theme, s.b.current().hue)
 }
 
@@ -23,6 +26,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
     let mut root = row().w_full().h_full().fill(l.frame);
+    // Always a child here, empty outside private browsing, so the window's children keep their
+    // places when it starts or ends (a child coming and going would slide the sidebar out).
+    // Always the window's full size too, only its colour changing: an empty child here grew from
+    // the top-left corner when private browsing began.
+    root = root.child(if s.b.in_private() { crate::private::frame(&l) } else { el().w_full().h_full() }.absolute(0.0, 0.0));
     if v > 0.001 {
         // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
         // out to the left, so nothing in it reflows while it moves.
@@ -56,6 +64,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .opacity((1.0 - v).powf(2.0))
                 .child(el().w(78.0))
                 .child(controls)
+                .child(if s.b.in_private() { crate::private::strip_badge(s, &l) } else { crate::private::away_badge(s, &l) })
                 .child(spacer())
                 .child(strip_middle(s, &l, title))
                 .child(spacer())
@@ -72,6 +81,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 /// The middle of the top strip while the sidebar is hidden: the page's name, or a message the
 /// sidebar would show. A problem reads in the accent and opens the sidebar, where it is in full.
 fn strip_middle(s: &State, l: &Look, title: String) -> El {
+    if let Some(n) = s.notice.as_ref().and_then(|(msg, _, _)| crate::private::ended_strip(l, msg)) {
+        return n;
+    }
     match &s.notice {
         Some((msg, _, sticky)) => {
             let mut r = row()
@@ -109,11 +121,14 @@ fn page_card(s: &State, l: &Look) -> El {
         .w_full()
         .radius(s.theme.radius.page)
         .fill(l.page)
-        .shade(l.shadow_page)
-        .edge(l.border_page)
+        .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
+        .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r));
     if s.b.current().active.is_some() {
         return card;
+    }
+    if s.b.in_private() {
+        return crate::private::start(s, l, card);
     }
     // No page in this space: a quiet start screen that points at the command bar.
     let hint = row()
@@ -310,9 +325,9 @@ fn sidebar(s: &State, l: &Look) -> El {
             Some(z) => space_title(s, l).key("space-title").child(z),
             None => space_title(s, l).key("space-title"),
         });
-    if let Some(p) = pins {
-        c = c.child(p);
-    }
+    // Always a child, empty for a space with no pins, so switching spaces keeps every row after
+    // it in its place (a child coming and going made the old rows ghost over the new ones).
+    c = c.child(pins.unwrap_or_else(el));
     // The divider hides under the pin zone while it shows (it would draw over it).
     let zone_up = s.drag.is_some() && sp.pinned.is_empty();
     let divider = el().key("divider").w_full().h(1.0).fill(if zone_up { l.line.alpha(0.0) } else { l.line }).mx(4.0);
@@ -321,7 +336,9 @@ fn sidebar(s: &State, l: &Look) -> El {
     if let Some(d) = crate::downloads::view(s, l) {
         c = c.child(d);
     }
-    if let Some((msg, _, sticky)) = &s.notice {
+    if let Some(n) = s.notice.as_ref().and_then(|(msg, _, _)| crate::private::ended_notice(s, l, msg)) {
+        c = c.child(n);
+    } else if let Some((msg, _, sticky)) = &s.notice {
         // The text gets the row's width so a long message wraps instead of being cut off.
         let mut n = row()
             .key("notice")
@@ -375,6 +392,9 @@ fn sidebar(s: &State, l: &Look) -> El {
 }
 
 fn space_title(s: &State, l: &Look) -> El {
+    if s.b.in_private() {
+        return crate::private::title(s, l);
+    }
     let sp = s.b.current();
     let n = sp.pinned.len() + sp.tabs.len();
     row()
@@ -459,7 +479,10 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
             }
         })
         .on_press(move |s: &mut State| s.select(id));
-    if active {
+    if active && s.b.in_private() {
+        let m = crate::private::mark(l);
+        r = r.fill(m.alpha(0.16)).border(1.0, m.alpha(0.35));
+    } else if active {
         r = r.fill(if l.dark { l.ink.alpha(0.11) } else { Color::WHITE.alpha(0.85) }).shade(l.shadow_tab).edge(l.border_tab);
     } else {
         r = r.hover_fill(l.wash(0.06));
@@ -748,6 +771,15 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
 
 fn spaces_bar(s: &State, l: &Look) -> El {
     let mut r = row().key("spaces").w_full().h(32.0).gap(6.0).px(4.0).center_y();
+    // The other spaces keep their own colours, even under the private night look.
+    // Built only then: a Look clones the theme, and this runs on every frame.
+    let night;
+    let theirs = if s.b.in_private() && crate::private::is_night(s) {
+        night = Look::new(&s.theme, 0);
+        &night
+    } else {
+        l
+    };
     if s.drag.is_some() || s.chips {
         if s.drag.is_none() {
             // Kept after a drop on a chip, so the pointer is not suddenly on another space's dot:
@@ -763,7 +795,11 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         // buttons step aside): a big target, and it says where a drop goes.
         for sp in &s.b.spaces {
             let id: SpaceId = sp.id;
-            let c = l.space_color(sp.hue);
+            let c = theirs.space_color(sp.hue);
+            if sp.private && id != s.b.active_space {
+                // No tab crosses the private line: the private space takes no drop.
+                continue;
+            }
             if id == s.b.active_space {
                 r = r.child(row().key(format!("space-{}", id.0)).size(20.0, 26.0).center().child(el().size(10.0, 10.0).radius(5.0).fill(c)));
                 continue;
@@ -795,25 +831,27 @@ fn spaces_bar(s: &State, l: &Look) -> El {
                         .truncate()
                         .min_w(0.0),
                 );
-            r = r.child(drag::target(s, chip, move |s, t| s.b.tab(t).is_some_and(|t| t.space != id), move |_, _, _| Some(Spot::Space(id))));
+            r = r.child(drag::target(s, chip, move |s, t| s.b.tab(t).is_some_and(|t| t.space != id) && !s.b.is_private(t), move |_, _, _| Some(Spot::Space(id))));
         }
         return r;
     }
     for sp in &s.b.spaces {
         let id: SpaceId = sp.id;
-        let c = l.space_color(sp.hue);
+        let c = theirs.space_color(sp.hue);
         let current = id == s.b.active_space;
         let dot = row()
             .key(format!("space-{}", id.0))
             .role("button")
-            .label(format!("Space {}", sp.name))
+            .label(if sp.private { "Private browsing".to_string() } else { format!("Space {}", sp.name) })
             .size(26.0, 26.0)
             .center()
             .radius(13.0)
             .cursor(Cursor::Pointer)
             .hover_fill(l.wash(0.08))
             .on_press(move |s: &mut State| s.switch_space(id))
-            .child(if current {
+            .child(if sp.private {
+                crate::private::dot(l, current)
+            } else if current {
                 el().size(12.0, 12.0).radius(6.0).fill(c).shadow(0.0, 8.0, c.alpha(0.7))
             } else {
                 el().size(10.0, 10.0).radius(5.0).border(1.6, c.alpha(0.8))

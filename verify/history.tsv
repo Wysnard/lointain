@@ -635,6 +635,90 @@ ts	id	event	commit	hash	note	result
 2026-12-10T02:34:13Z	ui-idle-no-work	sync	d23dbcd	2134282b8968c494	Stale since PRs #7/#8 on main (row commit 4372651 is from a squashed branch). Read git diff 4372651..ff9d4ca: sweep-allow comments renamed to check-live-focus.sh, State.quitting set by Action::Quit and checked before E::Closed closes a tab (test a_page_closed_by_quitting_keeps_its_tab), LOINTAIN_BACKGROUND in main.rs, poke step open, perf lines at quit. No change to the commands or events this row promises; check passes. Perf gate passed 5 of 5 reruns at 17.0-18.2 ms for the new-tab budget of 20 ms; one run at 22.3 ms under load average 12.8	holds
 2026-12-10T02:34:13Z	seam-host	sync	d23dbcd	396bcb76259656f5	Read git diff 641bc66..ff9d4ca of crates/app/src/lib.rs: UiPerf counters and event_kind around poll_inner, perf and background lines in on_quit, one sweep-allow comment renamed. No Host call changed; check passes	holds
 2026-12-10T02:34:13Z	pointer-owner	sync	d23dbcd	68fd3237a93d4cea	Row commit ec12003 is from a squashed branch. Read crates/engine/src/pointer.rs in full: step and drop_crossing match the property, its five tests cover onto, over, leaving and crossings; check passes	holds
+2026-12-10T03:33:39Z	private-model	add	1ad6a41	565d665e148c0477	Over random tab, space and private steps: at most one private space, never only a private space, private_return names a normal space, open_private lands in the private space and end_private removes every private tab and returns where it was opened from (or stays, when ended from outside), and a session save never holds the private space	unchecked
+2026-12-10T03:33:39Z	private-no-leak	add	1ad6a41	0f4c4e807fc58cc4	Over 300 random sequences of 60 person and Chromium steps through the whole app: no private address or title reaches history, the saved session, the icon folder or the kept icons; private pages are made only with CreatePrivateTab and normal ones only with CreateTab; when private browsing ends, EndPrivate follows the last private page, every private page made was closed, and no private page is left to reopen	unchecked
+2026-12-10T03:33:39Z	private-flow	add	1ad6a41	41d10e50aaa4c878	End to end against real Chromium's recorded answers: private pages open with ⇧⌘N, stay out of history and the session, the last ⌘W ends private browsing with EndPrivate and returns to Personal, and a normal page of the same site sees no cookie	unchecked
+2026-12-10T03:33:50Z	private-jars	add	1ad6a41	d24f4be519b81300	In real hidden Chromium: a private page's cookie is not seen by a normal page and the reverse, private pages of one session share it, and after EndPrivate the next private page starts with an empty jar (private-jars.jsonl), and the app's whole private flow still gets the same answers (private.jsonl)	unchecked
+2026-12-10T03:33:50Z	private-model	run	1ad6a41	565d665e148c0477	exit 0, 0.2 s	holds
+2026-12-10T03:33:50Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 7.1 s	holds
+2026-12-10T03:33:57Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 0.3 s	holds
+2026-12-10T03:33:57Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 6.1 s	holds
+2026-12-10T03:34:40Z	private-model	mutate	1ad6a41	565d665e148c0477	killed 22, survived 3, invalid 0. 25 planted of 47 possible, seed 1. Report in verify/mutation/private-model.txt	killed 22 of 25
+2026-12-10T03:35:18Z	private-model	mutate	1ad6a41	565d665e148c0477	killed 24, survived 1, invalid 0. 25 planted of 47 possible, seed 1. Report in verify/mutation/private-model.txt	killed 24 of 25
+2026-12-10T03:45:05Z	private-no-leak	mutate	1ad6a41	0f4c4e807fc58cc4	killed 9 (3 by a timeout), survived 13, invalid 0. 22 planted. Report in verify/mutation/private-no-leak.txt	killed 9 of 22
+2026-12-10T03:45:23Z	private-no-leak	sync	1ad6a41	0f4c4e807fc58cc4	read all 13 survivors of mutate --lines 378-560: none breaks privacy (dirty flags, tick, hover, notice text, early end); listed in .100x/must-not-break/survivors.md	holds
+2026-12-10T03:55:13Z	private-flow	mutate	1ad6a41	41d10e50aaa4c878	killed 7 (3 by a timeout), survived 3, invalid 0. 10 planted of 11 possible, seed 1. Report in verify/mutation/private-flow.txt	killed 7 of 10
+2026-12-10T03:55:14Z	private-model	run	1ad6a41	565d665e148c0477	exit 0, 4.5 s	holds
+2026-12-10T03:55:18Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 11.5 s	holds
+2026-12-10T03:55:30Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 1.5 s	holds
+2026-12-10T03:55:31Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 5.6 s	holds
+2026-12-10T03:55:46Z	model-invariants	run	1ad6a41	e9c9e966b31fa213	exit 0, 1.2 s	holds
+2026-12-10T03:55:47Z	model-close-neighbour	run	1ad6a41	e9c9e966b31fa213	exit 0, 3.5 s	holds
+2026-12-10T03:55:51Z	model-liveness	run	1ad6a41	e9c9e966b31fa213	exit 0, 0.3 s	holds
+2026-12-10T03:55:51Z	rank-prefix	run	1ad6a41	5a6fcf98dec2c2c7	exit 0, 0.2 s	holds
+2026-12-10T03:55:51Z	keys-defaults	run	1ad6a41	0ffa41fe35cb0de0	exit 0, 0.3 s	holds
+2026-12-10T03:55:52Z	seam-replay	run	1ad6a41	18bf1bda6f5c7a62	exit 0, 11.9 s	holds
+2026-12-10T03:56:04Z	seam-open-page	run	1ad6a41	a7eb4dddfb8fbd46	exit 0, 1.9 s	holds
+2026-12-10T03:56:06Z	seam-check	run	1ad6a41	18bf1bda6f5c7a62	exit 0, 0.4 s	holds
+2026-12-10T03:56:06Z	seam-flows	run	1ad6a41	5292cdfcda5597ca	exit 0, 0.4 s	holds
+2026-12-10T03:56:07Z	seam-app-side	run	1ad6a41	8117ac98b2661222	exit 0, 0.6 s	holds
+2026-12-10T03:56:07Z	seam-host	run	1ad6a41	77a53d5536858fc2	exit 0, 0.4 s	holds
+2026-12-10T03:56:08Z	seam-events	run	1ad6a41	df10fadbbd6b2bf8	exit 0, 0.5 s	holds
+2026-12-10T03:56:08Z	seam-sweep	run	1ad6a41	6d2530a2cbede473	exit 0, 0.8 s	holds
+2026-12-10T03:56:09Z	seam-events-sweep	run	1ad6a41	2b6ed21b62b1c5a5	exit 0, 0.9 s	holds
+2026-12-10T03:56:10Z	ui-idle-no-work	run	1ad6a41	58f8e9d8c7900dea	exit 0, 1.1 s	holds
+2026-12-10T03:56:12Z	session-titled	run	1ad6a41	dc840fb34112ddf7	exit 0, 0.5 s	holds
+2026-12-10T03:56:18Z	model-invariants	sync	1ad6a41	e9c9e966b31fa213	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	model-close-neighbour	sync	1ad6a41	e9c9e966b31fa213	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	model-liveness	sync	1ad6a41	e9c9e966b31fa213	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	rank-prefix	sync	1ad6a41	5a6fcf98dec2c2c7	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	keys-defaults	sync	1ad6a41	0ffa41fe35cb0de0	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:18Z	seam-replay	sync	1ad6a41	18bf1bda6f5c7a62	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-open-page	sync	1ad6a41	a7eb4dddfb8fbd46	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-check	sync	1ad6a41	18bf1bda6f5c7a62	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-flows	sync	1ad6a41	5292cdfcda5597ca	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-app-side	sync	1ad6a41	8117ac98b2661222	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-host	sync	1ad6a41	77a53d5536858fc2	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-events	sync	1ad6a41	df10fadbbd6b2bf8	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-sweep	sync	1ad6a41	6d2530a2cbede473	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	seam-events-sweep	sync	1ad6a41	2b6ed21b62b1c5a5	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	ui-idle-no-work	sync	1ad6a41	58f8e9d8c7900dea	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	session-titled	sync	1ad6a41	dc840fb34112ddf7	read the change: private browsing added Space.private, open_private/end_private, private skips in history/session/favicons, CreatePrivateTab/EndPrivate on the seam, ⇧⌘N default key (keys tests updated on purpose), a stable sidebar child slot; this row's promise is unchanged; rerun below	holds
+2026-12-10T03:56:19Z	model-invariants	run	1ad6a41	e9c9e966b31fa213	exit 0, 0.3 s	holds
+2026-12-10T03:56:20Z	model-close-neighbour	run	1ad6a41	e9c9e966b31fa213	exit 0, 0.8 s	holds
+2026-12-10T03:56:21Z	model-liveness	run	1ad6a41	e9c9e966b31fa213	exit 0, 0.3 s	holds
+2026-12-10T03:56:21Z	rank-prefix	run	1ad6a41	5a6fcf98dec2c2c7	exit 0, 0.2 s	holds
+2026-12-10T03:56:21Z	keys-defaults	run	1ad6a41	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T03:56:22Z	window-fit	run	1ad6a41	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T03:56:22Z	theme-tokens	run	1ad6a41	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T03:56:22Z	downloads-text	run	1ad6a41	66c409335c87a052	exit 0, 1.4 s	holds
+2026-12-10T03:56:24Z	seam-replay	run	1ad6a41	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T03:56:24Z	seam-open-page	run	1ad6a41	a7eb4dddfb8fbd46	exit 0, 0.6 s	holds
+2026-12-10T03:56:25Z	seam-check	run	1ad6a41	18bf1bda6f5c7a62	exit 0, 0.4 s	holds
+2026-12-10T03:56:25Z	seam-find	run	1ad6a41	621b4d53e658e9c2	exit 0, 0.4 s	holds
+2026-12-10T03:56:26Z	seam-flows	run	1ad6a41	5292cdfcda5597ca	exit 0, 0.4 s	holds
+2026-12-10T03:56:26Z	seam-app-side	run	1ad6a41	8117ac98b2661222	exit 0, 0.3 s	holds
+2026-12-10T03:56:27Z	seam-host	run	1ad6a41	77a53d5536858fc2	exit 0, 0.3 s	holds
+2026-12-10T03:56:27Z	seam-events	run	1ad6a41	df10fadbbd6b2bf8	exit 0, 0.3 s	holds
+2026-12-10T03:56:27Z	pump-liveness	run	1ad6a41	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T03:56:28Z	pump-transitions	run	1ad6a41	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T03:56:28Z	ui-idle-no-work	run	1ad6a41	58f8e9d8c7900dea	exit 0, 0.7 s	holds
+2026-12-10T03:56:29Z	pointer-owner	run	1ad6a41	68fd3237a93d4cea	exit 0, 0.2 s	holds
+2026-12-10T03:56:29Z	session-titled	run	1ad6a41	dc840fb34112ddf7	exit 0, 0.2 s	holds
+2026-12-10T03:56:29Z	site-script-transitions	run	1ad6a41	1140c14f027ff255	exit 0, 136.2 s	holds
+2026-12-10T03:58:46Z	site-rest-and-colours	run	1ad6a41	cab5e1c855227dc0	exit 0, 0.5 s	holds
+2026-12-10T03:58:46Z	private-model	run	1ad6a41	565d665e148c0477	exit 0, 0.2 s	holds
+2026-12-10T03:58:46Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 7.7 s	holds
+2026-12-10T03:58:54Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 0.3 s	holds
+2026-12-10T03:58:54Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 5 s	holds
+2026-12-10T03:59:04Z	seam-sweep	run	1ad6a41	6d2530a2cbede473	exit 0, 0.9 s	holds
+2026-12-10T03:59:05Z	seam-events-sweep	run	1ad6a41	2b6ed21b62b1c5a5	exit 0, 0.9 s	holds
+2026-12-10T04:01:12Z	private-model	run	1ad6a41	565d665e148c0477	exit 0, 0.6 s	holds
+2026-12-10T04:01:13Z	private-no-leak	run	1ad6a41	0f4c4e807fc58cc4	exit 0, 11.4 s	holds
+2026-12-10T04:01:25Z	private-flow	run	1ad6a41	41d10e50aaa4c878	exit 0, 3.3 s	holds
+2026-12-10T04:01:28Z	private-jars	run	1ad6a41	d24f4be519b81300	exit 0, 5.3 s	holds
+2026-12-10T04:08:19Z	seam-sweep	mutate	8c84930	6d2530a2cbede473	killed 141, survived 10, invalid 0. 151 planted. Report in verify/mutation/seam-sweep.txt	killed 141 of 151
+2026-12-10T04:11:16Z	seam-events-sweep	mutate	8c84930	2b6ed21b62b1c5a5	killed 35, survived 0, invalid 0. 35 planted. Report in verify/mutation/seam-events-sweep.txt	killed 35 of 35
 2026-12-10T03:47:34Z	drag-flows	run	43924a0	c7050ace813dcbf9	exit 0, 0.6 s	holds
 2026-12-10T03:47:34Z	seam-flows	run	43924a0	ea804697531d4c40	exit 0, 0.3 s	holds
 2026-12-10T03:47:35Z	seam-app-side	run	43924a0	98fe73725c56b332	exit 0, 0.3 s	holds
@@ -643,3 +727,289 @@ ts	id	event	commit	hash	note	result
 2026-12-10T03:47:40Z	seam-flows	sync	43924a0	ea804697531d4c40	view.rs/drag.rs: the lifted card keeps the grab point under the hand (no LIFT), takes the shape of where it lands (tile over pins, icon over a space); no new call sites, no seam command changed; replay suite 108/108; owner checked in the real app that the tab stays under the cursor	holds
 2026-12-10T03:47:40Z	seam-app-side	sync	43924a0	98fe73725c56b332	view.rs/drag.rs: the lifted card keeps the grab point under the hand (no LIFT), takes the shape of where it lands (tile over pins, icon over a space); no new call sites, no seam command changed; replay suite 108/108; owner checked in the real app that the tab stays under the cursor	holds
 2026-12-10T03:47:40Z	seam-sweep	sync	43924a0	6813b3e7c68938d4	view.rs/drag.rs: the lifted card keeps the grab point under the hand (no LIFT), takes the shape of where it lands (tile over pins, icon over a space); no new call sites, no seam command changed; replay suite 108/108; owner checked in the real app that the tab stays under the cursor	holds
+2026-12-10T05:44:03Z	seam-sweep	mutate	7a54557	50eeeb21176ecd00	killed 153, survived 2, invalid 0. 155 planted. Report in verify/mutation/seam-sweep.txt	killed 153 of 155
+2026-12-10T05:46:46Z	model-invariants	run	b127eb3	bd58c309bb6b995f	exit 0, 3.1 s	holds
+2026-12-10T05:46:49Z	model-close-neighbour	run	b127eb3	bd58c309bb6b995f	exit 0, 1.4 s	holds
+2026-12-10T05:46:50Z	model-liveness	run	b127eb3	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	rank-prefix	run	b127eb3	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	keys-defaults	run	b127eb3	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	window-fit	run	b127eb3	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	theme-tokens	run	b127eb3	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T05:46:51Z	downloads-text	run	b127eb3	66c409335c87a052	exit 0, 0.9 s	holds
+2026-12-10T05:46:52Z	seam-replay	run	b127eb3	18bf1bda6f5c7a62	exit 0, 4.2 s	holds
+2026-12-10T05:46:56Z	seam-open-page	run	b127eb3	89623f92d67a07c1	exit 0, 0.6 s	holds
+2026-12-10T05:46:57Z	seam-check	run	b127eb3	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T05:46:57Z	seam-find	run	b127eb3	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T05:46:58Z	seam-flows	run	b127eb3	4e9ee080b154a1bc	exit 0, 0.4 s	holds
+2026-12-10T05:46:58Z	seam-app-side	run	b127eb3	2d5f694e6c69c5f2	exit 0, 0.4 s	holds
+2026-12-10T05:46:58Z	seam-host	run	b127eb3	83c375b13551b72d	exit 0, 0.4 s	holds
+2026-12-10T05:46:59Z	seam-events	run	b127eb3	95088fa047551eb1	exit 0, 0.4 s	holds
+2026-12-10T05:46:59Z	seam-sweep	run	b127eb3	50eeeb21176ecd00	exit 0, 0.7 s	holds
+2026-12-10T05:47:00Z	seam-events-sweep	run	b127eb3	5c133c94f3e53639	exit 0, 0.6 s	holds
+2026-12-10T05:47:00Z	pump-liveness	run	b127eb3	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T05:47:01Z	pump-transitions	run	b127eb3	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T05:47:01Z	ui-idle-no-work	run	b127eb3	cc42a04bd94ca9dd	exit 101, 0.8 s	broken
+2026-12-10T05:47:02Z	pointer-owner	run	b127eb3	68fd3237a93d4cea	exit 0, 0.2 s	holds
+2026-12-10T05:47:02Z	session-titled	run	b127eb3	682aaa9bb4e143a9	exit 0, 0.2 s	holds
+2026-12-10T05:47:02Z	model-place-tab	run	b127eb3	bd58c309bb6b995f	exit 0, 0.3 s	holds
+2026-12-10T05:47:02Z	model-drop-undo	run	b127eb3	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:47:03Z	drag-flows	run	b127eb3	8eb5ac203bcc029e	exit 0, 0.7 s	holds
+2026-12-10T05:47:03Z	site-script-transitions	run	b127eb3	1140c14f027ff255	exit 0, 4.3 s	holds
+2026-12-10T05:47:07Z	site-rest-and-colours	run	b127eb3	cab5e1c855227dc0	exit 0, 0.5 s	holds
+2026-12-10T05:47:08Z	private-model	run	b127eb3	07672698fa2d4145	exit 0, 0.2 s	holds
+2026-12-10T05:47:08Z	private-no-leak	run	b127eb3	761b63fed3b6b3d8	exit 0, 11.8 s	holds
+2026-12-10T05:47:20Z	private-flow	run	b127eb3	f37f31dfb15e103e	exit 0, 0.3 s	holds
+2026-12-10T05:47:20Z	private-jars	run	b127eb3	5c78933cefea7f52	exit 0, 5 s	holds
+2026-12-10T05:49:54Z	model-invariants	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:54Z	model-invariants	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:54Z	model-invariants	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:55Z	model-close-neighbour	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:55Z	model-close-neighbour	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:55Z	model-close-neighbour	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:55Z	model-liveness	run	be3bf66	bd58c309bb6b995f	exit 0, 0.1 s	holds
+2026-12-10T05:49:55Z	model-liveness	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:56Z	model-liveness	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:49:56Z	rank-prefix	run	be3bf66	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T05:49:56Z	rank-prefix	sync	be3bf66	c0d79c6d2002785c	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:56Z	rank-prefix	run	be3bf66	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T05:49:57Z	keys-defaults	run	be3bf66	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T05:49:57Z	keys-defaults	sync	be3bf66	0ffa41fe35cb0de0	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:57Z	keys-defaults	run	be3bf66	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T05:49:57Z	window-fit	run	be3bf66	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T05:49:57Z	theme-tokens	run	be3bf66	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T05:49:58Z	downloads-text	run	be3bf66	66c409335c87a052	exit 0, 0.3 s	holds
+2026-12-10T05:49:58Z	seam-replay	run	be3bf66	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T05:49:58Z	seam-replay	sync	be3bf66	18bf1bda6f5c7a62	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:49:58Z	seam-replay	run	be3bf66	18bf1bda6f5c7a62	exit 0, 0.5 s	holds
+2026-12-10T05:49:59Z	seam-open-page	run	be3bf66	d8b90ebf9a05a198	exit 0, 0.6 s	holds
+2026-12-10T05:50:00Z	seam-open-page	sync	be3bf66	d8b90ebf9a05a198	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:00Z	seam-open-page	run	be3bf66	d8b90ebf9a05a198	exit 0, 0.6 s	holds
+2026-12-10T05:50:01Z	seam-check	run	be3bf66	18bf1bda6f5c7a62	exit 0, 0.4 s	holds
+2026-12-10T05:50:01Z	seam-check	sync	be3bf66	18bf1bda6f5c7a62	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:01Z	seam-check	run	be3bf66	18bf1bda6f5c7a62	exit 0, 0.5 s	holds
+2026-12-10T05:50:02Z	seam-find	run	be3bf66	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T05:50:02Z	seam-flows	run	be3bf66	b3d2d49d5e251298	exit 0, 0.3 s	holds
+2026-12-10T05:50:03Z	seam-flows	sync	be3bf66	b3d2d49d5e251298	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:03Z	seam-flows	run	be3bf66	b3d2d49d5e251298	exit 0, 0.3 s	holds
+2026-12-10T05:50:03Z	seam-app-side	run	be3bf66	909390c8639e3bcd	exit 0, 0.3 s	holds
+2026-12-10T05:50:03Z	seam-app-side	sync	be3bf66	909390c8639e3bcd	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:04Z	seam-app-side	run	be3bf66	909390c8639e3bcd	exit 0, 0.4 s	holds
+2026-12-10T05:50:04Z	seam-host	run	be3bf66	83c375b13551b72d	exit 0, 0.3 s	holds
+2026-12-10T05:50:04Z	seam-host	sync	be3bf66	83c375b13551b72d	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:04Z	seam-host	run	be3bf66	83c375b13551b72d	exit 0, 0.3 s	holds
+2026-12-10T05:50:05Z	seam-events	run	be3bf66	daadc7a56761e3e8	exit 0, 0.4 s	holds
+2026-12-10T05:50:05Z	seam-events	sync	be3bf66	daadc7a56761e3e8	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:05Z	seam-events	run	be3bf66	daadc7a56761e3e8	exit 0, 0.5 s	holds
+2026-12-10T05:50:06Z	seam-sweep	run	be3bf66	b35433924a731a15	exit 0, 0.6 s	holds
+2026-12-10T05:50:07Z	seam-sweep	sync	be3bf66	b35433924a731a15	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:07Z	seam-sweep	run	be3bf66	b35433924a731a15	exit 0, 1.5 s	holds
+2026-12-10T05:50:09Z	seam-events-sweep	run	be3bf66	52518427af0623fd	exit 0, 1.2 s	holds
+2026-12-10T05:50:10Z	seam-events-sweep	sync	be3bf66	52518427af0623fd	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:10Z	seam-events-sweep	run	be3bf66	52518427af0623fd	exit 0, 1.1 s	holds
+2026-12-10T05:50:11Z	pump-liveness	run	be3bf66	2df8794cc0abe7da	exit 0, 0.4 s	holds
+2026-12-10T05:50:12Z	pump-transitions	run	be3bf66	2df8794cc0abe7da	exit 0, 0.5 s	holds
+2026-12-10T05:50:13Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 101, 1.7 s	broken
+2026-12-10T05:50:15Z	pointer-owner	run	be3bf66	68fd3237a93d4cea	exit 0, 0.3 s	holds
+2026-12-10T05:50:15Z	session-titled	run	be3bf66	682aaa9bb4e143a9	exit 0, 0.2 s	holds
+2026-12-10T05:50:16Z	session-titled	sync	be3bf66	682aaa9bb4e143a9	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:16Z	session-titled	run	be3bf66	682aaa9bb4e143a9	exit 0, 0.5 s	holds
+2026-12-10T05:50:17Z	model-place-tab	run	be3bf66	bd58c309bb6b995f	exit 0, 0.5 s	holds
+2026-12-10T05:50:18Z	model-place-tab	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:18Z	model-place-tab	run	be3bf66	bd58c309bb6b995f	exit 0, 0.3 s	holds
+2026-12-10T05:50:18Z	model-drop-undo	run	be3bf66	bd58c309bb6b995f	exit 0, 0.1 s	holds
+2026-12-10T05:50:18Z	model-drop-undo	sync	be3bf66	bd58c309bb6b995f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:18Z	model-drop-undo	run	be3bf66	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T05:50:19Z	drag-flows	run	be3bf66	8eb5ac203bcc029e	exit 0, 0.8 s	holds
+2026-12-10T05:50:20Z	drag-flows	sync	be3bf66	8eb5ac203bcc029e	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:20Z	drag-flows	run	be3bf66	8eb5ac203bcc029e	exit 0, 1.2 s	holds
+2026-12-10T05:50:21Z	site-script-transitions	run	be3bf66	1140c14f027ff255	exit 0, 1.5 s	holds
+2026-12-10T05:50:23Z	site-rest-and-colours	run	be3bf66	cab5e1c855227dc0	exit 0, 1.3 s	holds
+2026-12-10T05:50:24Z	private-model	run	be3bf66	07672698fa2d4145	exit 0, 0.2 s	holds
+2026-12-10T05:50:25Z	private-model	sync	be3bf66	07672698fa2d4145	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:25Z	private-model	run	be3bf66	07672698fa2d4145	exit 0, 0.2 s	holds
+2026-12-10T05:50:25Z	private-no-leak	run	be3bf66	ed4b80e5654c6840	exit 0, 20.5 s	holds
+2026-12-10T05:50:46Z	private-no-leak	sync	be3bf66	ed4b80e5654c6840	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:50:46Z	private-no-leak	run	be3bf66	ed4b80e5654c6840	exit 0, 22.4 s	holds
+2026-12-10T05:51:08Z	private-flow	run	be3bf66	5b822aad06cd7b8f	exit 0, 0.7 s	holds
+2026-12-10T05:51:09Z	private-flow	sync	be3bf66	5b822aad06cd7b8f	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:51:09Z	private-flow	run	be3bf66	5b822aad06cd7b8f	exit 0, 0.5 s	holds
+2026-12-10T05:51:10Z	private-jars	run	be3bf66	5c78933cefea7f52	exit 0, 5.6 s	holds
+2026-12-10T05:51:16Z	private-jars	sync	be3bf66	5c78933cefea7f52	re-read after merging main (drag between spaces, no crossing the private line) and the round-1 fixes: the row's promise is unchanged	holds
+2026-12-10T05:51:16Z	private-jars	run	be3bf66	5c78933cefea7f52	exit 0, 4.5 s	holds
+2026-12-10T05:51:28Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.7 s	holds
+2026-12-10T05:51:29Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.6 s	holds
+2026-12-10T05:51:30Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.7 s	holds
+2026-12-10T05:51:45Z	ui-idle-no-work	sync	be3bf66	8a7dde1b7e10df2f	re-read after merging main and the round-1 fixes: unchanged promise; the timing test fails only under parallel load (A/B against main: same)	holds
+2026-12-10T05:51:45Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 101, 1.1 s	broken
+2026-12-10T05:51:46Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 101, 1.1 s	broken
+2026-12-10T05:51:47Z	ui-idle-no-work	run	be3bf66	8a7dde1b7e10df2f	exit 0, 0.7 s	holds
+2026-12-10T06:06:10Z	model-invariants	run	778677f	bd58c309bb6b995f	exit 0, 0.5 s	holds
+2026-12-10T06:06:11Z	model-close-neighbour	run	778677f	bd58c309bb6b995f	exit 0, 0.4 s	holds
+2026-12-10T06:06:12Z	model-liveness	run	778677f	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T06:06:12Z	rank-prefix	run	778677f	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T06:06:12Z	keys-defaults	run	778677f	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T06:06:12Z	window-fit	run	778677f	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T06:06:13Z	theme-tokens	run	778677f	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T06:06:13Z	downloads-text	run	778677f	66c409335c87a052	exit 0, 1 s	holds
+2026-12-10T06:06:14Z	seam-replay	run	778677f	18bf1bda6f5c7a62	exit 0, 0.5 s	holds
+2026-12-10T06:06:15Z	seam-open-page	run	778677f	a770bec073af8fc6	exit 0, 0.6 s	holds
+2026-12-10T06:06:15Z	seam-open-page	sync	778677f	a770bec073af8fc6	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:15Z	seam-open-page	run	778677f	a770bec073af8fc6	exit 0, 0.6 s	holds
+2026-12-10T06:06:16Z	seam-check	run	778677f	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T06:06:16Z	seam-find	run	778677f	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T06:06:17Z	seam-flows	run	778677f	41e157e20b34b9be	exit 0, 0.5 s	holds
+2026-12-10T06:06:18Z	seam-flows	sync	778677f	41e157e20b34b9be	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:18Z	seam-flows	run	778677f	41e157e20b34b9be	exit 0, 0.5 s	holds
+2026-12-10T06:06:18Z	seam-app-side	run	778677f	c9c9970e7fb2c114	exit 0, 0.5 s	holds
+2026-12-10T06:06:19Z	seam-app-side	sync	778677f	c9c9970e7fb2c114	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:19Z	seam-app-side	run	778677f	c9c9970e7fb2c114	exit 0, 0.6 s	holds
+2026-12-10T06:06:20Z	seam-host	run	778677f	83c375b13551b72d	exit 0, 0.7 s	holds
+2026-12-10T06:06:21Z	seam-events	run	778677f	45201762cf66c4ef	exit 0, 0.8 s	holds
+2026-12-10T06:06:22Z	seam-events	sync	778677f	45201762cf66c4ef	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:22Z	seam-events	run	778677f	45201762cf66c4ef	exit 0, 0.7 s	holds
+2026-12-10T06:06:23Z	seam-sweep	run	778677f	15a2ca6c9781dfd3	exit 0, 1.2 s	holds
+2026-12-10T06:06:24Z	seam-sweep	sync	778677f	15a2ca6c9781dfd3	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:25Z	seam-sweep	run	778677f	15a2ca6c9781dfd3	exit 0, 1.3 s	holds
+2026-12-10T06:06:26Z	seam-events-sweep	run	778677f	6ccfad0fcffcadb1	exit 0, 1.6 s	holds
+2026-12-10T06:06:28Z	seam-events-sweep	sync	778677f	6ccfad0fcffcadb1	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:28Z	seam-events-sweep	run	778677f	6ccfad0fcffcadb1	exit 0, 1.5 s	holds
+2026-12-10T06:06:30Z	pump-liveness	run	778677f	2df8794cc0abe7da	exit 0, 0.5 s	holds
+2026-12-10T06:06:30Z	pump-transitions	run	778677f	2df8794cc0abe7da	exit 0, 0.4 s	holds
+2026-12-10T06:06:31Z	pointer-owner	run	778677f	68fd3237a93d4cea	exit 0, 0.5 s	holds
+2026-12-10T06:06:32Z	session-titled	run	778677f	682aaa9bb4e143a9	exit 0, 0.2 s	holds
+2026-12-10T06:06:32Z	model-place-tab	run	778677f	bd58c309bb6b995f	exit 0, 0.5 s	holds
+2026-12-10T06:06:33Z	model-drop-undo	run	778677f	bd58c309bb6b995f	exit 0, 0.3 s	holds
+2026-12-10T06:06:33Z	drag-flows	run	778677f	ba3d31dd1c396582	exit 0, 1.2 s	holds
+2026-12-10T06:06:34Z	drag-flows	sync	778677f	ba3d31dd1c396582	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:35Z	drag-flows	run	778677f	ba3d31dd1c396582	exit 0, 1.3 s	holds
+2026-12-10T06:06:36Z	site-script-transitions	run	778677f	1140c14f027ff255	exit 0, 2.8 s	holds
+2026-12-10T06:06:39Z	site-rest-and-colours	run	778677f	cab5e1c855227dc0	exit 0, 0.7 s	holds
+2026-12-10T06:06:40Z	private-model	run	778677f	07672698fa2d4145	exit 0, 0.2 s	holds
+2026-12-10T06:06:40Z	private-no-leak	run	778677f	af16a3c5ae9201ec	exit 0, 12.9 s	holds
+2026-12-10T06:06:53Z	private-no-leak	sync	778677f	af16a3c5ae9201ec	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:06:53Z	private-no-leak	run	778677f	af16a3c5ae9201ec	exit 0, 12.4 s	holds
+2026-12-10T06:07:06Z	private-flow	run	778677f	4d0e01c6a433beca	exit 0, 0.3 s	holds
+2026-12-10T06:07:06Z	private-flow	sync	778677f	4d0e01c6a433beca	re-read after the round-2 UI fixes (frame layer size, end two-step, away badge, private page count): promise unchanged	holds
+2026-12-10T06:07:06Z	private-flow	run	778677f	4d0e01c6a433beca	exit 0, 0.3 s	holds
+2026-12-10T06:07:06Z	private-jars	run	778677f	5c78933cefea7f52	exit 0, 5.1 s	holds
+2026-12-10T06:16:43Z	model-invariants	run	163e08f	bd58c309bb6b995f	exit 0, 0.4 s	holds
+2026-12-10T06:16:43Z	model-close-neighbour	run	163e08f	bd58c309bb6b995f	exit 0, 0.4 s	holds
+2026-12-10T06:16:44Z	model-liveness	run	163e08f	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T06:16:44Z	rank-prefix	run	163e08f	c0d79c6d2002785c	exit 0, 0.2 s	holds
+2026-12-10T06:16:44Z	keys-defaults	run	163e08f	0ffa41fe35cb0de0	exit 0, 0.2 s	holds
+2026-12-10T06:16:45Z	window-fit	run	163e08f	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-10T06:16:45Z	theme-tokens	run	163e08f	2bacbd897e529321	exit 0, 0.2 s	holds
+2026-12-10T06:16:45Z	downloads-text	run	163e08f	66c409335c87a052	exit 0, 0.3 s	holds
+2026-12-10T06:16:46Z	seam-replay	run	163e08f	18bf1bda6f5c7a62	exit 0, 0.8 s	holds
+2026-12-10T06:16:46Z	seam-open-page	run	163e08f	93997ef12e68cc90	exit 0, 0.6 s	holds
+2026-12-10T06:16:47Z	seam-open-page	sync	163e08f	93997ef12e68cc90	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:16:47Z	seam-open-page	run	163e08f	93997ef12e68cc90	exit 0, 0.6 s	holds
+2026-12-10T06:16:48Z	seam-check	run	163e08f	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T06:16:48Z	seam-find	run	163e08f	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T06:16:49Z	seam-flows	run	163e08f	f90a73d381eb5f6a	exit 0, 0.4 s	holds
+2026-12-10T06:16:49Z	seam-flows	sync	163e08f	f90a73d381eb5f6a	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:16:49Z	seam-flows	run	163e08f	f90a73d381eb5f6a	exit 0, 0.3 s	holds
+2026-12-10T06:16:49Z	seam-app-side	run	163e08f	0386de99d042c80b	exit 0, 0.4 s	holds
+2026-12-10T06:16:50Z	seam-app-side	sync	163e08f	0386de99d042c80b	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:16:50Z	seam-app-side	run	163e08f	0386de99d042c80b	exit 0, 0.3 s	holds
+2026-12-10T06:16:50Z	seam-host	run	163e08f	83c375b13551b72d	exit 0, 0.4 s	holds
+2026-12-10T06:16:51Z	seam-events	run	163e08f	15fb1b26c1309f39	exit 0, 0.3 s	holds
+2026-12-10T06:16:51Z	seam-events	sync	163e08f	15fb1b26c1309f39	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:16:51Z	seam-events	run	163e08f	15fb1b26c1309f39	exit 0, 0.4 s	holds
+2026-12-10T06:16:52Z	seam-sweep	run	163e08f	99eeb7fbb04a3816	exit 0, 0.6 s	holds
+2026-12-10T06:16:53Z	seam-sweep	sync	163e08f	99eeb7fbb04a3816	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:16:53Z	seam-sweep	run	163e08f	99eeb7fbb04a3816	exit 0, 0.6 s	holds
+2026-12-10T06:16:53Z	seam-events-sweep	run	163e08f	050a1e2eab744e90	exit 0, 0.6 s	holds
+2026-12-10T06:16:54Z	seam-events-sweep	sync	163e08f	050a1e2eab744e90	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:16:54Z	seam-events-sweep	run	163e08f	050a1e2eab744e90	exit 0, 0.6 s	holds
+2026-12-10T06:16:55Z	pump-liveness	run	163e08f	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T06:16:55Z	pump-transitions	run	163e08f	2df8794cc0abe7da	exit 0, 0.3 s	holds
+2026-12-10T06:16:55Z	ui-idle-no-work	run	163e08f	34fad98cf88c4076	exit 101, 0.7 s	broken
+2026-12-10T06:16:56Z	pointer-owner	run	163e08f	68fd3237a93d4cea	exit 0, 0.2 s	holds
+2026-12-10T06:16:57Z	session-titled	run	163e08f	682aaa9bb4e143a9	exit 0, 0.2 s	holds
+2026-12-10T06:16:57Z	model-place-tab	run	163e08f	bd58c309bb6b995f	exit 0, 0.3 s	holds
+2026-12-10T06:16:57Z	model-drop-undo	run	163e08f	bd58c309bb6b995f	exit 0, 0.2 s	holds
+2026-12-10T06:16:57Z	drag-flows	run	163e08f	bd4519f58d10b386	exit 0, 0.7 s	holds
+2026-12-10T06:16:58Z	drag-flows	sync	163e08f	bd4519f58d10b386	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:16:58Z	drag-flows	run	163e08f	bd4519f58d10b386	exit 0, 0.7 s	holds
+2026-12-10T06:16:59Z	site-script-transitions	run	163e08f	1140c14f027ff255	exit 0, 2 s	holds
+2026-12-10T06:17:01Z	site-rest-and-colours	run	163e08f	cab5e1c855227dc0	exit 0, 0.5 s	holds
+2026-12-10T06:17:02Z	private-model	run	163e08f	07672698fa2d4145	exit 0, 0.3 s	holds
+2026-12-10T06:17:02Z	private-no-leak	run	163e08f	0b5ccbd739507b9d	exit 0, 12.9 s	holds
+2026-12-10T06:17:15Z	private-no-leak	sync	163e08f	0b5ccbd739507b9d	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:17:15Z	private-no-leak	run	163e08f	0b5ccbd739507b9d	exit 0, 13.2 s	holds
+2026-12-10T06:17:28Z	private-flow	run	163e08f	a8631f81d0db37ac	exit 0, 0.4 s	holds
+2026-12-10T06:17:29Z	private-flow	sync	163e08f	a8631f81d0db37ac	re-read after round 3 (cross-line move commands removed, copy, merge of main b631611): promise unchanged	holds
+2026-12-10T06:17:29Z	private-flow	run	163e08f	a8631f81d0db37ac	exit 0, 0.4 s	holds
+2026-12-10T06:17:29Z	private-jars	run	163e08f	5c78933cefea7f52	exit 0, 4.7 s	holds
+2026-12-10T06:17:37Z	ui-idle-no-work	run	163e08f	34fad98cf88c4076	exit 101, 0.8 s	broken
+2026-12-10T06:17:38Z	ui-idle-no-work	run	163e08f	34fad98cf88c4076	exit 101, 0.7 s	broken
+2026-12-10T06:17:39Z	ui-idle-no-work	run	163e08f	34fad98cf88c4076	exit 101, 0.7 s	broken
+2026-12-10T06:17:39Z	ui-idle-no-work	run	163e08f	34fad98cf88c4076	exit 101, 0.8 s	broken
+2026-12-10T06:27:01Z	model-invariants	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.2 s	holds
+2026-12-10T06:27:02Z	model-invariants	sync	1b5e6c2	dc6bcbb9b5128d51	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:02Z	model-invariants	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.2 s	holds
+2026-12-10T06:27:02Z	model-close-neighbour	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.3 s	holds
+2026-12-10T06:27:02Z	model-close-neighbour	sync	1b5e6c2	dc6bcbb9b5128d51	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:02Z	model-close-neighbour	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.2 s	holds
+2026-12-10T06:27:03Z	model-liveness	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.2 s	holds
+2026-12-10T06:27:03Z	model-liveness	sync	1b5e6c2	dc6bcbb9b5128d51	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:03Z	model-liveness	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.1 s	holds
+2026-12-10T06:27:03Z	rank-prefix	run	1b5e6c2	7639671a365cad0d	exit 0, 0.1 s	holds
+2026-12-10T06:27:03Z	rank-prefix	sync	1b5e6c2	7639671a365cad0d	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:03Z	rank-prefix	run	1b5e6c2	7639671a365cad0d	exit 0, 0.1 s	holds
+2026-12-10T06:27:04Z	keys-defaults	run	1b5e6c2	0ffa41fe35cb0de0	exit 0, 0.1 s	holds
+2026-12-10T06:27:04Z	window-fit	run	1b5e6c2	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-10T06:27:04Z	theme-tokens	run	1b5e6c2	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-10T06:27:04Z	downloads-text	run	1b5e6c2	66c409335c87a052	exit 0, 1.3 s	holds
+2026-12-10T06:27:06Z	seam-replay	run	1b5e6c2	18bf1bda6f5c7a62	exit 0, 0.6 s	holds
+2026-12-10T06:27:06Z	seam-open-page	run	1b5e6c2	262d173e8dfda08b	exit 0, 0.6 s	holds
+2026-12-10T06:27:07Z	seam-open-page	sync	1b5e6c2	262d173e8dfda08b	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:07Z	seam-open-page	run	1b5e6c2	262d173e8dfda08b	exit 0, 0.6 s	holds
+2026-12-10T06:27:08Z	seam-check	run	1b5e6c2	18bf1bda6f5c7a62	exit 0, 0.3 s	holds
+2026-12-10T06:27:08Z	seam-find	run	1b5e6c2	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T06:27:09Z	seam-flows	run	1b5e6c2	b4b3aa21c491df75	exit 0, 0.3 s	holds
+2026-12-10T06:27:09Z	seam-flows	sync	1b5e6c2	b4b3aa21c491df75	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:09Z	seam-flows	run	1b5e6c2	b4b3aa21c491df75	exit 0, 0.3 s	holds
+2026-12-10T06:27:09Z	seam-app-side	run	1b5e6c2	f8a491f6e699ae7f	exit 0, 0.3 s	holds
+2026-12-10T06:27:10Z	seam-app-side	sync	1b5e6c2	f8a491f6e699ae7f	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:10Z	seam-app-side	run	1b5e6c2	f8a491f6e699ae7f	exit 0, 0.3 s	holds
+2026-12-10T06:27:10Z	seam-host	run	1b5e6c2	83c375b13551b72d	exit 0, 0.3 s	holds
+2026-12-10T06:27:10Z	seam-events	run	1b5e6c2	15fb1b26c1309f39	exit 0, 0.3 s	holds
+2026-12-10T06:27:11Z	seam-sweep	run	1b5e6c2	ffee2eed9f05c0fe	exit 0, 0.7 s	holds
+2026-12-10T06:27:12Z	seam-sweep	sync	1b5e6c2	ffee2eed9f05c0fe	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:12Z	seam-sweep	run	1b5e6c2	ffee2eed9f05c0fe	exit 0, 0.9 s	holds
+2026-12-10T06:27:13Z	seam-events-sweep	run	1b5e6c2	050a1e2eab744e90	exit 0, 0.8 s	holds
+2026-12-10T06:27:14Z	pump-liveness	run	1b5e6c2	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T06:27:14Z	pump-transitions	run	1b5e6c2	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T06:27:14Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 0, 0.7 s	holds
+2026-12-10T06:27:15Z	ui-idle-no-work	sync	1b5e6c2	34fad98cf88c4076	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:15Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 101, 0.7 s	broken
+2026-12-10T06:27:16Z	pointer-owner	run	1b5e6c2	68fd3237a93d4cea	exit 0, 0.3 s	holds
+2026-12-10T06:27:16Z	session-titled	run	1b5e6c2	682aaa9bb4e143a9	exit 0, 0.2 s	holds
+2026-12-10T06:27:16Z	model-place-tab	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.3 s	holds
+2026-12-10T06:27:17Z	model-place-tab	sync	1b5e6c2	dc6bcbb9b5128d51	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:17Z	model-place-tab	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.3 s	holds
+2026-12-10T06:27:17Z	model-drop-undo	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.2 s	holds
+2026-12-10T06:27:17Z	model-drop-undo	sync	1b5e6c2	dc6bcbb9b5128d51	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:18Z	model-drop-undo	run	1b5e6c2	dc6bcbb9b5128d51	exit 0, 0.1 s	holds
+2026-12-10T06:27:18Z	drag-flows	run	1b5e6c2	e0aed0db20447ad5	exit 0, 0.6 s	holds
+2026-12-10T06:27:19Z	drag-flows	sync	1b5e6c2	e0aed0db20447ad5	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:19Z	drag-flows	run	1b5e6c2	e0aed0db20447ad5	exit 0, 0.6 s	holds
+2026-12-10T06:27:19Z	site-script-transitions	run	1b5e6c2	1140c14f027ff255	exit 0, 3.5 s	holds
+2026-12-10T06:27:23Z	site-rest-and-colours	run	1b5e6c2	cab5e1c855227dc0	exit 0, 0.5 s	holds
+2026-12-10T06:27:23Z	private-model	run	1b5e6c2	32e4e4a2e0ec5727	exit 0, 0.2 s	holds
+2026-12-10T06:27:24Z	private-model	sync	1b5e6c2	32e4e4a2e0ec5727	re-read after round 3 (no tab moves across the private line in the bar, query lowercased once per key, copy): promise unchanged	holds
+2026-12-10T06:27:24Z	private-model	run	1b5e6c2	32e4e4a2e0ec5727	exit 0, 0.2 s	holds
+2026-12-10T06:27:24Z	private-no-leak	run	1b5e6c2	0b5ccbd739507b9d	exit 0, 12.4 s	holds
+2026-12-10T06:27:36Z	private-flow	run	1b5e6c2	a8631f81d0db37ac	exit 0, 0.3 s	holds
+2026-12-10T06:27:37Z	private-jars	run	1b5e6c2	5c78933cefea7f52	exit 0, 5.1 s	holds
+2026-12-10T06:27:46Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 101, 1 s	broken
+2026-12-10T06:27:47Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 101, 0.8 s	broken
+2026-12-10T06:27:48Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 101, 0.8 s	broken
+2026-12-10T06:27:49Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 101, 0.7 s	broken
+2026-12-10T06:27:49Z	ui-idle-no-work	run	1b5e6c2	34fad98cf88c4076	exit 0, 0.7 s	holds
+2026-12-10T06:32:24Z	keys-defaults	run	01a4977	558c00f7db29cd09	exit 0, 2 s	holds
+2026-12-10T06:32:30Z	keys-defaults	run	7cafad1	558c00f7db29cd09	exit 0, 0.2 s	holds
+2026-12-10T06:32:30Z	keys-defaults	sync	7cafad1	558c00f7db29cd09	⌘N added as space.new's default key, on purpose; the old-table test lists it beside ⇧⌘N	holds
+2026-12-10T06:32:30Z	keys-defaults	run	7cafad1	558c00f7db29cd09	exit 0, 0.2 s	holds

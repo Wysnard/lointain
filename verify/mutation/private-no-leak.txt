@@ -1,0 +1,54 @@
+$ cargo test -q -p lointain --test private_props
+mutate private-no-leak
+files crates/app/src/state.rs (lines 378 to 560)
+planted 22 edits, every one this command can make here.
+killed    9 (3 by a timeout). The check failed on a planted defect.
+survived  13. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     9 of 22 caught of the defects that ran, 40.9%. Without the 3 that only ran out of time: 6 of 22, 27.3%.
+
+survivors. Each is a defect the check did not notice.
+  crates/app/src/state.rs:382  number: 1 becomes 0
+  crates/app/src/state.rs:404  boolean: true becomes false
+  crates/app/src/state.rs:414  boolean: true becomes false
+  crates/app/src/state.rs:431  logic: && becomes ||
+  crates/app/src/state.rs:431  logic: && becomes ||
+  crates/app/src/state.rs:438  boolean: true becomes false
+  crates/app/src/state.rs:447  compare: == becomes !=
+  crates/app/src/state.rs:474  boolean: true becomes false
+  crates/app/src/state.rs:497  boolean: false becomes true
+  crates/app/src/state.rs:530  number: 0 becomes 1
+  crates/app/src/state.rs:531  number: 1 becomes 0
+  crates/app/src/state.rs:534  boolean: true becomes false
+  crates/app/src/state.rs:547  logic: || becomes &&
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  crates/app/src/state.rs:382  number: 1 becomes 0
+  killed    crates/app/src/state.rs:383  number: 5000 becomes 5001. timed out after 300 s
+  killed    crates/app/src/state.rs:387  boolean: true becomes false. timed out after 300 s
+  killed    crates/app/src/state.rs:401  boolean: true becomes false. timed out after 300 s
+  survived  crates/app/src/state.rs:404  boolean: true becomes false
+  survived  crates/app/src/state.rs:414  boolean: true becomes false
+  survived  crates/app/src/state.rs:431  logic: && becomes ||
+  survived  crates/app/src/state.rs:431  logic: && becomes ||
+  survived  crates/app/src/state.rs:438  boolean: true becomes false
+  survived  crates/app/src/state.rs:447  compare: == becomes !=
+  killed    crates/app/src/state.rs:459  logic: || becomes &&. exit 101
+  survived  crates/app/src/state.rs:474  boolean: true becomes false
+  killed    crates/app/src/state.rs:479  arithmetic: - becomes +. exit 101
+  killed    crates/app/src/state.rs:479  compare: > becomes >=. exit 101
+  killed    crates/app/src/state.rs:489  compare: < becomes <=. exit 101
+  killed    crates/app/src/state.rs:489  compare: > becomes >=. exit 101
+  survived  crates/app/src/state.rs:497  boolean: false becomes true
+  killed    crates/app/src/state.rs:521  compare: != becomes ==. exit 101
+  survived  crates/app/src/state.rs:530  number: 0 becomes 1
+  survived  crates/app/src/state.rs:531  number: 1 becomes 0
+  survived  crates/app/src/state.rs:534  boolean: true becomes false
+  survived  crates/app/src/state.rs:547  logic: || becomes &&

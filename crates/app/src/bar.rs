@@ -28,7 +28,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let field = text_input(&s.bar.query, l.font(19.0, 450.0).tracking(-0.2))
         .key(INPUT)
         .label("Search or enter address")
-        .placeholder(if s.bar.mode == BarMode::Edit { "Enter an address" } else { "Search, open a tab, or run a command" }, l.muted)
+        .placeholder(
+            match (s.bar.mode, s.b.in_private()) {
+                (BarMode::Edit, _) => "Enter an address",
+                (_, true) => "Search or open a page, privately",
+                _ => "Search, open a tab, or run a command",
+            },
+            l.muted,
+        )
         .color(l.ink)
         .caret(l.accent, l.accent.alpha(0.3))
         .grow(1.0)
@@ -42,7 +49,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         })
         .on_input_key(field_key);
 
-    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(&icons::SEARCH, 20.0).color(l.accent)).child(field);
+    let glyph = if s.b.in_private() { &icons::MASK } else { &icons::SEARCH };
+    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(glyph, 20.0).color(l.accent)).child(field);
     // Only editing the address needs saying: each row already names what Enter does.
     if s.bar.mode == BarMode::Edit {
         head = head.child(row().h(22.0).px(8.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(text("This tab").font(l.font(11.0, 650.0)).color(l.accent)));
@@ -62,7 +70,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
-    let foot = row()
+    let mut foot = row()
         .w_full()
         .h(32.0)
         .px(16.0)
@@ -71,8 +79,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(l.ink.alpha(0.035))
         .child(hint(&l, "↑↓", "move"))
         .child(hint(&l, "↵", "open"))
-        .child(hint(&l, "⌘↵", "new tab"))
-        .child(hint(&l, "esc", "close"));
+        .child(hint(&l, "⌘↵", "new tab"));
+    // Inside private browsing everything opens privately already.
+    if !s.b.in_private() {
+        foot = foot.child(hint(&l, "⇧⌘↵", "private"));
+    }
+    let foot = foot.child(hint(&l, "esc", "close"));
 
     let glass = if s.theme.effects.bar_blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
     // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
@@ -133,6 +145,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     let fav = match &item.target {
         Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
         Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
+        Target::Action(lointain_core::commands::Action::NewPrivate | lointain_core::commands::Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { l.accent } else { l.muted }),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
     };
     let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
@@ -192,7 +205,11 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             let items = s.results();
             let pick = items.get(s.bar.sel.min(n.saturating_sub(1))).cloned();
-            s.choose(pick, ev.mods.cmd, tx);
+            if ev.mods.cmd && ev.mods.shift {
+                s.choose_private(pick, tx);
+            } else {
+                s.choose(pick, ev.mods.cmd, tx);
+            }
             return true;
         }
         Key::Escape => {

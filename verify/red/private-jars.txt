@@ -1,0 +1,4 @@
+FAIL crates/app/tests/traces/private-jars.jsonl: Chromium did not send Title(4, "cookie: none") (after Some(CreateTab { tab: 4, url: "http://127.0.0.1:47183/cookie.html?set=normal" })) within 20s
+FAIL crates/app/tests/traces/private.jsonl: Chromium did not send Title(6, "cookie: none") (after Some(CreateTab { tab: 6, url: "http://127.0.0.1:47183/cookie.html" })) within 20s
+2 trace(s) no longer match Chromium: the FAIL lines above name the event that did not come (Chromium's log: target/check-traces.log)
+# planted: create_tab_in passes None (the normal profile) instead of the private context, in a throwaway copy
