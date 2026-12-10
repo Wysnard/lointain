@@ -94,7 +94,11 @@ fn pick_space(b: &Browser, i: usize) -> SpaceId {
 /// The spec's precondition for `place_tab`: the tab and space exist and `at` is within the
 /// target list counted without the tab.
 fn place_allowed(b: &Browser, t: TabId, s: SpaceId, pinned: bool, at: usize) -> bool {
-    let (Some(_), Some(sp)) = (b.tab(t), b.space(s)) else { return false };
+    let (Some(tab), Some(sp)) = (b.tab(t), b.space(s)) else { return false };
+    // No tab crosses the private line.
+    if b.space(tab.space).unwrap().private != sp.private {
+        return false;
+    }
     let list = if pinned { &sp.pinned } else { &sp.tabs };
     at <= list.len() - usize::from(list.contains(&t))
 }
@@ -285,6 +289,8 @@ proptest! {
                 Op::NewSpace => { b.new_space("S"); Ok(()) }
                 Op::Switch(i) => { let s = pick_space(&b, i); b.switch_space(s) }
                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
+                Op::OpenPrivate => { b.open_private("Private"); Ok(()) }
+                Op::EndPrivate => b.end_private().map(|_| ()),
             };
         }
         let tab = pick_tab(&b, t);

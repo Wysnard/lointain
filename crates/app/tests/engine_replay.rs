@@ -1769,167 +1769,6 @@ fn two_tabs_against_chromium() {
     played_to_the_end(&replay, "two-tabs");
 }
 
-// ---- private browsing -------------------------------------------------------------------------
-
-/// The private trace's pages (crates/app/tests/pages/cookie.html says in its title which cookie
-/// its profile held as it loaded).
-const COOKIE: &str = "127.0.0.1:47183/cookie.html";
-
-/// ⇧⌘N as the keymap reads it.
-fn private_key(rt: &mut Runtime<State>) {
-    rt.key(KeyEvent { key: Key::Command('n'), mods: Mods { cmd: true, shift: true, ..Default::default() } });
-    rt.frame(1.0 / 60.0);
-}
-
-/// Private browsing from end to end, against real Chromium's answers (private.jsonl): ⇧⌘N,
-/// a private page that stores a cookie, a second private page, ⌘W twice (the last private page
-/// closing ends the session), then a normal page of the same site, whose title says it saw no
-/// cookie. Nothing of the private pages is left: not in history, the saved session, the reopen
-/// list, the bar or the favicon folder.
-#[test]
-fn private_browsing_forgets_everything() {
-    let (mut rt, replay) = app(trace("private.jsonl"));
-    settle(&mut rt);
-    let personal = rt.state.b.active_space;
-    private_key(&mut rt);
-    assert!(rt.state.b.in_private(), "⇧⌘N goes to a private space");
-    assert!(texts(&rt).iter().any(|t| t == "PRIVATE"), "the sidebar says it is private");
-    let set = format!("{COOKIE}?set=private");
-    open_from_bar(&mut rt, &set);
-    open_from_bar(&mut rt, HOME);
-    let private: Vec<TabId> = rt.state.b.current().ordered().collect();
-    assert_eq!(private.len(), 2, "both pages opened in the private space");
-    assert!(private.iter().all(|t| rt.state.b.is_private(*t)));
-    assert_eq!(rt.state.b.tab(private[0]).map(|t| t.title.as_str()), Some("cookie: none"), "the private jar starts empty");
-    assert!(rt.state.history.is_empty(), "private pages never reach history: {:?}", rt.state.history);
-    let saved = lointain_core::session::save(&rt.state.b, &rt.state.history);
-    assert!(saved.spaces.iter().all(|s| s.tabs.is_empty() && s.pinned.is_empty()), "the saved session holds no private tab: {saved:?}");
-
-    shortcut(&mut rt, &replay, "tab.close");
-    assert!(rt.state.b.in_private(), "one private page left: still private");
-    shortcut(&mut rt, &replay, "tab.close");
-    assert!(rt.state.b.private_space().is_none(), "the last private page closing ends private browsing");
-    assert_eq!(rt.state.b.active_space, personal, "and goes back where it was opened from");
-    assert!(rt.state.closed.is_empty(), "⇧⌘T cannot bring a private page back: {:?}", rt.state.closed);
-    assert!(texts(&rt).iter().any(|t| t.starts_with("Private browsing ended")), "it says so: {:?}", texts(&rt));
-
-    open_from_bar(&mut rt, COOKIE);
-    let normal = rt.state.b.current().active.unwrap();
-    assert!(!rt.state.b.is_private(normal));
-    assert_eq!(rt.state.b.tab(normal).map(|t| t.title.as_str()), Some("cookie: none"), "a normal page never sees the private cookie");
-    let urls: Vec<&str> = rt.state.history.iter().map(|h| h.url.as_str()).collect();
-    assert_eq!(urls, vec![format!("http://{COOKIE}").as_str()], "history holds only the normal page");
-    rt.state.bar.query = rune::TextEdit::new("home");
-    assert!(rt.state.results().iter().all(|i| !i.subtitle.contains("home.html") && !i.title.contains("Lointain test home")), "the bar does not offer the private page");
-    assert!(!rt.state.dir.join("favicons").exists() || std::fs::read_dir(rt.state.dir.join("favicons")).unwrap().next().is_none(), "no icon was kept");
-    played_to_the_end(&replay, "private");
-}
-
-/// A link a private page opens in a new tab (target=_blank) is private too, and "End private
-/// browsing" from the bar closes every private page at once.
-#[test]
-fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
-    let steps = vec![
-        Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
-        Step::Sent(Command::FocusUi),
-        Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
-        Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{NEXT}") }),
-        Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CloseTab(4)),
-        Step::Sent(Command::CloseTab(5)),
-        Step::Sent(Command::EndPrivate),
-        Step::Sent(Command::FocusUi),
-    ];
-    let (mut rt, replay) = app(steps);
-    settle(&mut rt);
-    private_key(&mut rt);
-    open_from_bar(&mut rt, HOME);
-    deliver(&mut rt, &replay, Event::OpenTab { from: 4, url: format!("http://{NEXT}"), foreground: false });
-    assert!(rt.state.b.is_private(TabId(5)), "the page's new tab joined the private space");
-    key(&mut rt, Key::Command('t'), true);
-    for c in "end private".chars() {
-        key(&mut rt, Key::Text(c.to_string()), false);
-    }
-    key(&mut rt, Key::Enter, false);
-    settle(&mut rt);
-    assert!(rt.state.b.private_space().is_none());
-    assert!(rt.state.b.tabs.is_empty(), "every private page closed");
-    played_to_the_end(&replay, "private-end-from-bar");
-}
-
-/// ⇧⌘↵ in the bar opens the choice as a private page from a normal space; a link from another
-/// app while you are in private browsing opens in the space you came from, not privately.
-#[test]
-fn open_privately_from_the_bar_and_outside_links_stay_normal() {
-    let steps = vec![
-        Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
-        Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
-        Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CreateTab { tab: 5, url: format!("http://{NEXT}") }),
-        Step::Sent(Command::FocusPage(5)),
-        Step::Sent(Command::Activate),
-    ];
-    let (mut rt, replay) = app(steps);
-    settle(&mut rt);
-    let personal = rt.state.b.active_space;
-    key(&mut rt, Key::Command('t'), true);
-    for c in HOME.chars() {
-        key(&mut rt, Key::Text(c.to_string()), false);
-    }
-    rt.key(KeyEvent { key: Key::Enter, mods: Mods { cmd: true, shift: true, ..Default::default() } });
-    settle(&mut rt);
-    assert!(rt.state.b.in_private() && rt.state.b.is_private(TabId(4)), "⇧⌘↵ opened it privately");
-    assert!(rt.state.history.is_empty(), "and kept it out of history");
-    deliver(&mut rt, &replay, Event::OpenUrl(format!("http://{NEXT}")));
-    assert_eq!(rt.state.b.active_space, personal, "an outside link goes to the normal space");
-    assert!(!rt.state.b.is_private(TabId(5)));
-    assert!(rt.state.b.private_space().is_some(), "the private session stays open meanwhile");
-    played_to_the_end(&replay, "open-privately");
-}
-
-/// What the bar offers around private browsing: no "Private" space beside the command; inside,
-/// no command that only steps back out; "End private browsing" only when the words ask to end
-/// (never the top hit for "priv"), and never with no session; outside, with a session open,
-/// "Back to private browsing" with its tab count. No ⇧⌘↵ hint inside.
-#[test]
-fn the_bar_around_private_browsing() {
-    use lointain_core::commands::{Action, Target};
-    let (mut rt, _replay) = app(vec![Step::Got(Event::Ready)]);
-    settle(&mut rt);
-    let titles = |rt: &mut Runtime<State>, q: &str| {
-        rt.state.bar.query = rune::TextEdit::new(q);
-        rt.state.results().into_iter().map(|i| (i.title, i.target)).collect::<Vec<_>>()
-    };
-    let none = titles(&mut rt, "end private");
-    assert!(none.iter().all(|(_, t)| *t != Target::Action(Action::EndPrivate)), "no session, nothing to end: {none:?}");
-    let s = &mut rt.state;
-    let (p, _) = s.b.open_private("Private");
-    s.b.new_tab(p, "https://a.example/").unwrap();
-    let inside = titles(&mut rt, "priv");
-    assert!(inside.iter().all(|(_, t)| *t != Target::Space(p)), "no Private space row: {inside:?}");
-    assert!(inside.iter().all(|(_, t)| *t != Target::Action(Action::NewPrivate)), "inside, no step-out command: {inside:?}");
-    assert!(inside.iter().all(|(_, t)| *t != Target::Action(Action::EndPrivate)), "\"priv\" never offers to end: {inside:?}");
-    let end = titles(&mut rt, "end");
-    assert!(end.iter().any(|(_, t)| *t == Target::Action(Action::EndPrivate)), "\"end\" offers it: {end:?}");
-    rt.state.bar.open = true;
-    rt.state.bar.query = rune::TextEdit::new("x");
-    rt.frame(1.0 / 60.0);
-    assert!(!texts(&rt).iter().any(|t| t == "⇧⌘↵"), "inside, everything opens privately already: no ⇧⌘↵ hint");
-    rt.state.bar.open = false;
-    let personal = rt.state.b.spaces[0].id;
-    rt.state.b.switch_space(personal).unwrap();
-    let outside = titles(&mut rt, "private");
-    let back = outside.iter().find(|(_, t)| *t == Target::Action(Action::NewPrivate)).expect("the command is there");
-    assert_eq!(back.0, "Back to private browsing", "outside, it says it goes back to the open session");
-    assert!(outside.iter().all(|(_, t)| *t != Target::Space(p)));
 // ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------
 
 const THIRD: &str = "127.0.0.1:47183/third.html";
@@ -2546,4 +2385,167 @@ fn a_drop_in_a_scrolled_list_lands_where_shown() {
     let i = tabs.iter().position(|t| *t == TabId(from)).unwrap();
     assert_eq!(tabs[i + 1], TabId(onto), "dropped above tab {onto}: {tabs:?}");
     played_to_the_end(&replay, "drag-scrolled");
+}
+
+// ---- private browsing -------------------------------------------------------------------------
+
+/// The private trace's pages (crates/app/tests/pages/cookie.html says in its title which cookie
+/// its profile held as it loaded).
+const COOKIE: &str = "127.0.0.1:47183/cookie.html";
+
+/// ⇧⌘N as the keymap reads it.
+fn private_key(rt: &mut Runtime<State>) {
+    rt.key(KeyEvent { key: Key::Command('n'), mods: Mods { cmd: true, shift: true, ..Default::default() } });
+    rt.frame(1.0 / 60.0);
+}
+
+/// Private browsing from end to end, against real Chromium's answers (private.jsonl): ⇧⌘N,
+/// a private page that stores a cookie, a second private page, ⌘W twice (the last private page
+/// closing ends the session), then a normal page of the same site, whose title says it saw no
+/// cookie. Nothing of the private pages is left: not in history, the saved session, the reopen
+/// list, the bar or the favicon folder.
+#[test]
+fn private_browsing_forgets_everything() {
+    let (mut rt, replay) = app(trace("private.jsonl"));
+    settle(&mut rt);
+    let personal = rt.state.b.active_space;
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private(), "⇧⌘N goes to a private space");
+    assert!(texts(&rt).iter().any(|t| t == "PRIVATE"), "the sidebar says it is private");
+    let set = format!("{COOKIE}?set=private");
+    open_from_bar(&mut rt, &set);
+    open_from_bar(&mut rt, HOME);
+    let private: Vec<TabId> = rt.state.b.current().ordered().collect();
+    assert_eq!(private.len(), 2, "both pages opened in the private space");
+    assert!(private.iter().all(|t| rt.state.b.is_private(*t)));
+    assert_eq!(rt.state.b.tab(private[0]).map(|t| t.title.as_str()), Some("cookie: none"), "the private jar starts empty");
+    assert!(rt.state.history.is_empty(), "private pages never reach history: {:?}", rt.state.history);
+    let saved = lointain_core::session::save(&rt.state.b, &rt.state.history);
+    assert!(saved.spaces.iter().all(|s| s.tabs.is_empty() && s.pinned.is_empty()), "the saved session holds no private tab: {saved:?}");
+
+    shortcut(&mut rt, &replay, "tab.close");
+    assert!(rt.state.b.in_private(), "one private page left: still private");
+    shortcut(&mut rt, &replay, "tab.close");
+    assert!(rt.state.b.private_space().is_none(), "the last private page closing ends private browsing");
+    assert_eq!(rt.state.b.active_space, personal, "and goes back where it was opened from");
+    assert!(rt.state.closed.is_empty(), "⇧⌘T cannot bring a private page back: {:?}", rt.state.closed);
+    assert!(texts(&rt).iter().any(|t| t.starts_with("Private browsing ended")), "it says so: {:?}", texts(&rt));
+
+    open_from_bar(&mut rt, COOKIE);
+    let normal = rt.state.b.current().active.unwrap();
+    assert!(!rt.state.b.is_private(normal));
+    assert_eq!(rt.state.b.tab(normal).map(|t| t.title.as_str()), Some("cookie: none"), "a normal page never sees the private cookie");
+    let urls: Vec<&str> = rt.state.history.iter().map(|h| h.url.as_str()).collect();
+    assert_eq!(urls, vec![format!("http://{COOKIE}").as_str()], "history holds only the normal page");
+    rt.state.bar.query = rune::TextEdit::new("home");
+    assert!(rt.state.results().iter().all(|i| !i.subtitle.contains("home.html") && !i.title.contains("Lointain test home")), "the bar does not offer the private page");
+    assert!(!rt.state.dir.join("favicons").exists() || std::fs::read_dir(rt.state.dir.join("favicons")).unwrap().next().is_none(), "no icon was kept");
+    played_to_the_end(&replay, "private");
+}
+
+/// A link a private page opens in a new tab (target=_blank) is private too, and "End private
+/// browsing" from the bar closes every private page at once.
+#[test]
+fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CloseTab(4)),
+        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusUi),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    private_key(&mut rt);
+    open_from_bar(&mut rt, HOME);
+    deliver(&mut rt, &replay, Event::OpenTab { from: 4, url: format!("http://{NEXT}"), foreground: false });
+    assert!(rt.state.b.is_private(TabId(5)), "the page's new tab joined the private space");
+    key(&mut rt, Key::Command('t'), true);
+    for c in "end private".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_none());
+    assert!(rt.state.b.tabs.is_empty(), "every private page closed");
+    played_to_the_end(&replay, "private-end-from-bar");
+}
+
+/// ⇧⌘↵ in the bar opens the choice as a private page from a normal space; a link from another
+/// app while you are in private browsing opens in the space you came from, not privately.
+#[test]
+fn open_privately_from_the_bar_and_outside_links_stay_normal() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: 5, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::Activate),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    let personal = rt.state.b.active_space;
+    key(&mut rt, Key::Command('t'), true);
+    for c in HOME.chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods { cmd: true, shift: true, ..Default::default() } });
+    settle(&mut rt);
+    assert!(rt.state.b.in_private() && rt.state.b.is_private(TabId(4)), "⇧⌘↵ opened it privately");
+    assert!(rt.state.history.is_empty(), "and kept it out of history");
+    deliver(&mut rt, &replay, Event::OpenUrl(format!("http://{NEXT}")));
+    assert_eq!(rt.state.b.active_space, personal, "an outside link goes to the normal space");
+    assert!(!rt.state.b.is_private(TabId(5)));
+    assert!(rt.state.b.private_space().is_some(), "the private session stays open meanwhile");
+    played_to_the_end(&replay, "open-privately");
+}
+
+/// What the bar offers around private browsing: no "Private" space beside the command; inside,
+/// no command that only steps back out; "End private browsing" only when the words ask to end
+/// (never the top hit for "priv"), and never with no session; outside, with a session open,
+/// "Back to private browsing" with its tab count. No ⇧⌘↵ hint inside.
+#[test]
+fn the_bar_around_private_browsing() {
+    use lointain_core::commands::{Action, Target};
+    let (mut rt, _replay) = app(vec![Step::Got(Event::Ready)]);
+    settle(&mut rt);
+    let titles = |rt: &mut Runtime<State>, q: &str| {
+        rt.state.bar.query = rune::TextEdit::new(q);
+        rt.state.results().into_iter().map(|i| (i.title, i.target)).collect::<Vec<_>>()
+    };
+    let none = titles(&mut rt, "end private");
+    assert!(none.iter().all(|(_, t)| *t != Target::Action(Action::EndPrivate)), "no session, nothing to end: {none:?}");
+    let s = &mut rt.state;
+    let (p, _) = s.b.open_private("Private");
+    s.b.new_tab(p, "https://a.example/").unwrap();
+    let inside = titles(&mut rt, "priv");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Space(p)), "no Private space row: {inside:?}");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Action(Action::NewPrivate)), "inside, no step-out command: {inside:?}");
+    assert!(inside.iter().all(|(_, t)| *t != Target::Action(Action::EndPrivate)), "\"priv\" never offers to end: {inside:?}");
+    let end = titles(&mut rt, "end");
+    assert!(end.iter().any(|(_, t)| *t == Target::Action(Action::EndPrivate)), "\"end\" offers it: {end:?}");
+    rt.state.bar.open = true;
+    rt.state.bar.query = rune::TextEdit::new("x");
+    rt.frame(1.0 / 60.0);
+    assert!(!texts(&rt).iter().any(|t| t == "⇧⌘↵"), "inside, everything opens privately already: no ⇧⌘↵ hint");
+    rt.state.bar.open = false;
+    let personal = rt.state.b.spaces[0].id;
+    rt.state.b.switch_space(personal).unwrap();
+    let outside = titles(&mut rt, "private");
+    let back = outside.iter().find(|(_, t)| *t == Target::Action(Action::NewPrivate)).expect("the command is there");
+    assert_eq!(back.0, "Back to private browsing", "outside, it says it goes back to the open session");
+    assert!(outside.iter().all(|(_, t)| *t != Target::Space(p)));
 }
