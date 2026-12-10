@@ -251,7 +251,17 @@ fn sidebar(s: &State, l: &Look) -> El {
     let sp = s.b.current();
     let mut pins = row().w_full().gap(6.0).flex_wrap();
     for &id in &sp.pinned {
-        pins = pins.child(pin_tile(s, l, id, active == Some(id)));
+        // A pinned tab in a split shares one wide tile with its partner (pinned or not), where
+        // the first of them is pinned.
+        match sp.split_of(id) {
+            Some(x) => {
+                let place = |t: TabId| sp.pinned.iter().position(|p| *p == t).unwrap_or(usize::MAX);
+                if id == if place(x.a) <= place(x.b) { x.a } else { x.b } {
+                    pins = pins.child(pin_pair(s, l, *x, active));
+                }
+            }
+            None => pins = pins.child(pin_tile(s, l, id, active == Some(id), false)),
+        }
     }
 
     let new_tab = row()
@@ -272,7 +282,9 @@ fn sidebar(s: &State, l: &Look) -> El {
     let mut list = col().w_full().gap(2.0);
     for &id in &sp.tabs {
         // A split's two tabs share one row, where the first of them is in the list.
-        match sp.split_of(id).filter(|x| sp.tabs.contains(&x.a) && sp.tabs.contains(&x.b)) {
+        match sp.split_of(id) {
+            // Its partner is pinned: the pair is a tile in the pinned row.
+            Some(x) if sp.pinned.contains(&x.a) || sp.pinned.contains(&x.b) => {}
             Some(x) => {
                 let first = if sp.tabs.iter().position(|t| *t == x.a) < sp.tabs.iter().position(|t| *t == x.b) { x.a } else { x.b };
                 if id == first {
@@ -534,35 +546,50 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool) -> El {
     r
 }
 
-fn pin_tile(s: &State, l: &Look, id: TabId, active: bool) -> El {
+/// A pinned tab's tile, or (`half`) its half of a split's wide tile.
+fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
     let mut tile = row()
         .key(format!("pin-{}", id.0))
         .role("tab")
         .label(label)
-        .h(42.0)
-        .grow(1.0)
-        .min_w(48.0)
         .center()
-        .radius(s.theme.radius.control + 1.0)
-        .fill(l.wash(0.06))
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State| s.select(id))
-        .gap(6.0)
         .child(favicon(s, l, id, 20.0));
-    if let Some(b) = crate::split::badge(s, l, id) {
-        tile = tile.child(b);
-    }
+    tile = if half {
+        tile.w(0.0).grow(1.0).h_full().radius(s.theme.radius.control - 1.0)
+    } else {
+        tile.h(42.0).grow(1.0).min_w(48.0).radius(s.theme.radius.control + 1.0).fill(l.wash(0.06))
+    };
     tile = crate::split::draggable(tile, s, id);
     if active {
         tile = tile.fill(l.space.alpha(0.22)).border(1.5, l.space.alpha(0.7));
-    } else if crate::split::on_screen(s, id) {
-        // On screen beside the active page: neutral, as the space colour means "has the keys".
-        tile = tile.fill(l.wash(0.09)).border(1.0, l.ink.alpha(0.16));
     } else {
         tile = tile.hover_fill(l.wash(0.10));
     }
     tile
+}
+
+/// A split with a pinned tab: one wide tile, its two tabs side by side as on screen.
+fn pin_pair(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>) -> El {
+    let on = active.is_some_and(|a| sp.has(a));
+    row()
+        .key(format!("split-{}-{}", sp.a.0, sp.b.0))
+        .role("group")
+        .label("Split view")
+        .h(42.0)
+        .grow(2.0)
+        .min_w(100.0)
+        .padding(2.0)
+        .gap(2.0)
+        .center_y()
+        .radius(s.theme.radius.control + 1.0)
+        .fill(l.wash(0.06))
+        .edge(if on { (1.0, l.space.alpha(0.45)) } else { (1.0, l.line) })
+        .child(pin_tile(s, l, sp.a, active == Some(sp.a), true))
+        .child(el().w(1.0).h(20.0).fill(l.line))
+        .child(pin_tile(s, l, sp.b, active == Some(sp.b), true))
 }
 
 fn spaces_bar(s: &State, l: &Look) -> El {
