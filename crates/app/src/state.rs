@@ -91,6 +91,10 @@ pub struct State {
     pub drop_preview: Option<(TabId, lointain_core::Side)>,
     /// The split's divider is being dragged.
     pub divider_held: bool,
+    /// How far the page has moved aside for a dragged tab, 0 (whole card) to 1 (its half), and
+    /// when that started (NaN until the next poll stamps it).
+    pub preview_t: f32,
+    pub preview_start: Option<f64>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
@@ -209,6 +213,8 @@ impl State {
             shown: None,
             drop_preview: None,
             divider_held: false,
+            preview_t: 0.0,
+            preview_start: None,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
             failed: Default::default(),

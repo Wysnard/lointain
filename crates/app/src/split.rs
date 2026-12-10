@@ -25,15 +25,17 @@ pub const DROP: &str = "drop-zone";
 /// children growing by `share` and `1000 - share` around a divider `gap` wide.
 pub fn panes(r: [f32; 4], axis: Axis, gap: f32, share: u16) -> ([f32; 4], [f32; 4]) {
     let [x, y, w, h] = r;
-    let part = |len: f32| ((len - gap).max(2.0) * share as f32 / 1000.0).max(1.0);
+    // As flex does: no floor on either part (a page is never given less than 20% by a split;
+    // only a drag preview starting out passes 0).
+    let part = |len: f32| (len - gap).max(0.0) * share as f32 / 1000.0;
     match axis {
         Axis::Row => {
             let a = part(w);
-            ([x, y, a, h], [x + a + gap, y, (w - gap - a).max(1.0), h])
+            ([x, y, a, h], [x + a + gap, y, (w - gap - a).max(0.0), h])
         }
         Axis::Column => {
             let a = part(h);
-            ([x, y, w, a], [x, y + a + gap, w, (h - gap - a).max(1.0)])
+            ([x, y, w, a], [x, y + a + gap, w, (h - gap - a).max(0.0)])
         }
     }
 }
@@ -51,6 +53,17 @@ pub fn side_at(x: f32, y: f32, w: f32, h: f32) -> Side {
     let (w, h) = (w.max(1.0), h.max(1.0));
     let d = [(x / w, Side::Left), (1.0 - x / w, Side::Right), (y / h, Side::Top), (1.0 - y / h, Side::Bottom)];
     d.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, s)| s).unwrap_or(Side::Right)
+}
+
+/// How long the page takes to move aside for a dragged tab.
+const PREVIEW_SECS: f64 = 0.16;
+
+/// The page's share of the card while it moves aside: all of it, easing to half. `first` is
+/// whether the page is the first part (left or top).
+fn preview_share(t: f32, page_first: bool) -> u16 {
+    let page = 1000.0 - 500.0 * t.clamp(0.0, 1.0);
+    let page = page.round() as u16;
+    if page_first { page } else { 1000 - page }
 }
 
 /// What the card area shows this frame.
@@ -85,7 +98,7 @@ pub fn place(s: &State, card: [f32; 4]) -> ([f32; 4], Option<(TabId, [f32; 4])>)
     match layout(s) {
         Layout::Single => (card, None),
         Layout::Preview { side, .. } => {
-            let (first, second) = panes(card, side.axis(), g, Split::EVEN);
+            let (first, second) = panes(card, side.axis(), g, preview_share(s.preview_t, !side.first()));
             (if side.first() { second } else { first }, None)
         }
         Layout::Pair(sp) => {
@@ -184,9 +197,36 @@ impl State {
         let Some(&id) = h.downcast_ref::<TabId>() else { return };
         let next = h.point().filter(|_| h.over()).map(|p| (id, side_at(p.x, p.y, p.w, p.h)));
         if next != self.drop_preview {
+            // The tab just came over the card: the page starts moving aside (a side change
+            // keeps its place in that move).
+            if self.drop_preview.is_none() && next.is_some() {
+                self.preview_t = 0.0;
+                self.preview_start = Some(f64::NAN);
+                tx.wake_after(std::time::Duration::ZERO);
+            }
             self.drop_preview = next;
             tx.animated();
         }
+    }
+
+    /// Steps the page's move aside for a dragged tab from the frame clock. True while it moves.
+    pub fn step_drop_preview(&mut self, clock: f64) -> bool {
+        let Some(start) = self.preview_start.as_mut() else { return false };
+        if self.drop_preview.is_none() {
+            self.preview_start = None;
+            self.preview_t = 0.0;
+            return true;
+        }
+        if start.is_nan() {
+            *start = clock;
+        }
+        let t = ((clock - *start) / PREVIEW_SECS).clamp(0.0, 1.0) as f32;
+        self.preview_t = 1.0 - (1.0 - t).powi(3);
+        if t >= 1.0 {
+            self.preview_t = 1.0;
+            self.preview_start = None;
+        }
+        true
     }
 }
 
@@ -210,8 +250,10 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             }
         }
         Layout::Preview { dragged, side } => {
-            let page = pane(s, l, PANE_A, true, side.axis());
-            let zone = drop_zone(s, l, dragged, side.axis());
+            // The same shares as the page window's (see `place`), so the card moves with it.
+            let page_share = preview_share(s.preview_t, true) as f32;
+            let page = pane(s, l, PANE_A, true, side.axis()).grow(page_share);
+            let zone = drop_zone(s, l, dragged, side.axis()).grow((1000.0 - page_share).max(0.001));
             let (first, second) = if side.first() { (zone, page) } else { (page, zone) };
             match side.axis() {
                 Axis::Row => row().grow(1.0).w_full().gap(g).child(first).child(second),
@@ -304,6 +346,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, axis: Axis) -> El {
     let zone = col()
         .key(DROP)
         .radius(s.theme.radius.page)
+        .clip_rounded(s.theme.radius.page)
         .fill(l.space.alpha(0.12))
         .border(1.5, l.space.alpha(0.65))
         .items_center()
@@ -319,7 +362,8 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, axis: Axis) -> El {
 /// A sidebar row or pin dragged onto the page makes a split.
 pub fn draggable(r: El, s: &State, id: TabId) -> El {
     let label = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
-    r.drag_payload(id).drag_preview_label(label).cursor(Cursor::Pointer)
+    // The chip rides below and right of the pointer, off the drop card's title.
+    r.drag_payload(id).drag_preview_label(label).drag_ghost_offset(14.0, 18.0).cursor(Cursor::Pointer)
 }
 
 /// While a split is on screen, a strip in the sidebar says so and holds its three controls:

@@ -64,6 +64,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("split-drop", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
+        s.preview_t = 1.0;
+    }),
+    // Half way through the page's move aside.
+    ("split-drop-moving", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
+        s.preview_t = 0.55;
     }),
     ("split-bar", |s| {
         s.bar.open = true;
@@ -288,7 +295,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         }
     }
     // After everything that can toggle the sidebar this poll, so a toggle starts moving now.
-    if s.step_sidebar(clock) {
+    if s.step_sidebar(clock) | s.step_drop_preview(clock) {
         changed = true;
         tx.wake_after(Duration::ZERO);
     }
