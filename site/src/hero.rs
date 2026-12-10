@@ -261,9 +261,10 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .border(1.0, look.line).shadow(30.0, 80.0, look.scrim)
         .role("image")
         .label("A Lointain window: a sidebar of tabs in the Personal space, a page, and the command bar ranking what is typed.")
-        .child(sidebar)
-        .child(card)
-        .child(bar(s, look, bar_w).absolute(bar_x, if bp.phone() { 40.0 } else { 56.0 }))
+        // The picture's words are the label; what it draws is not page text.
+        .child(sidebar.a11y_hidden())
+        .child(card.a11y_hidden())
+        .child(bar(s, look, bar_w).absolute(bar_x, if bp.phone() { 40.0 } else { 56.0 }).a11y_hidden())
 }
 
 pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
