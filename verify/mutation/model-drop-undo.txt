@@ -1,0 +1,31 @@
+$ cargo test -q -p lointain-core model::tests::every_drop_can_be_undone_by_one_drop
+mutate model-drop-undo
+files crates/core/src/model.rs
+planted 8 edits from the list you wrote.
+killed    4. The check failed on a planted defect.
+survived  4. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     4 of 8 caught of the defects that ran, 50%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/model.rs:247  edit: a reorder of the active tab hands it to a neighbour
+  crates/core/src/model.rs:253  edit: a reorder in a space with nothing selected selects the tab
+  crates/core/src/model.rs:248  edit: the space it left shows nothing though it has tabs
+  crates/core/src/model.rs:245  edit: the neighbour is the first tab, not the next
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/model.rs:235  edit: room counts the tab itself: a drop one past the end is taken. exit 101
+  killed    crates/core/src/model.rs:237  edit: the end of a list is refused. exit 101
+  survived  crates/core/src/model.rs:247  edit: a reorder of the active tab hands it to a neighbour
+  survived  crates/core/src/model.rs:253  edit: a reorder in a space with nothing selected selects the tab
+  killed    crates/core/src/model.rs:256  edit: the tab forgets which space it moved to. exit 101
+  killed    crates/core/src/model.rs:252  edit: the tab lands at the end, not the slot. exit 101
+  survived  crates/core/src/model.rs:248  edit: the space it left shows nothing though it has tabs
+  survived  crates/core/src/model.rs:245  edit: the neighbour is the first tab, not the next

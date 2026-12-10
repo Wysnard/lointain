@@ -81,6 +81,15 @@ pub struct State {
     pub shown: Option<(Option<TabId>, [f32; 4])>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
+    /// A tab being dragged in the sidebar, and where it would land (`drag.rs`).
+    pub drag: Option<crate::drag::Drag>,
+    /// The tab the last drop landed, which alone animates in (a space switch redraws every
+    /// row, and they must not slide or fade then).
+    pub landed: Option<TabId>,
+    /// The last move to another space, while its note can still undo it.
+    pub undo: Option<crate::drag::Undo>,
+    /// The spaces' row keeps its named chips after a drop on one, until the pointer leaves it.
+    pub chips: bool,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
     /// stays until it is clicked away; the rest fade after a few seconds.
     pub notice: Option<(String, std::time::Instant, bool)>,
@@ -197,6 +206,10 @@ impl State {
             shown: None,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
+            drag: None,
+            landed: None,
+            undo: None,
+            chips: false,
             failed: Default::default(),
             revealed: None,
             held_problem: None,
@@ -266,6 +279,7 @@ impl State {
     pub fn results(&self) -> Vec<Item> {
         let mut mods = self.mod_commands.clone();
         mods.extend(crate::themes::commands(self));
+        mods.extend(crate::moves::commands(self));
         mods.extend(crate::extensions::commands(self));
         mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
         let src = Sources {
@@ -344,7 +358,7 @@ impl State {
             Target::Action(a) => self.run(a, tx),
             Target::Mod(id) if id == KEYS_COMMAND => self.open_keys(),
             Target::Mod(id) => {
-                if !crate::themes::run(self, &id) && !crate::extensions::run(self, &id) {
+                if !crate::themes::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)
                 }
             }
@@ -411,6 +425,7 @@ impl State {
 
     pub fn reopen(&mut self) {
         if let Some((space, url)) = self.closed.pop() {
+            self.landed = None;
             let _ = self.b.switch_space(space);
             self.open_tab(&url);
         }
@@ -448,6 +463,7 @@ impl State {
 
     pub fn switch_space(&mut self, id: SpaceId) {
         if self.b.switch_space(id).is_ok() {
+            self.landed = None;
             // The keys go with the space: to its page, or to the browser when it has none
             // (they stayed with the last space's page, so typing went nowhere you could see).
             if let Some(t) = self.b.current().active {
@@ -503,6 +519,7 @@ impl State {
             Action::NextSpace => self.cycle_space(1),
             Action::PrevSpace => self.cycle_space(-1),
             Action::ToggleSidebar => {
+                self.landed = None;
                 self.sidebar = !self.sidebar;
                 self.sidebar_anim = None;
             }

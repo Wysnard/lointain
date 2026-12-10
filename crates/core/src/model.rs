@@ -220,6 +220,49 @@ impl Browser {
         self.move_tab(id, to)
     }
 
+    /// Puts a tab at `index` of `space`'s pinned list (`pinned`) or today list: every drop in
+    /// the sidebar is this one step (reorder, pin, unpin, move to another space). `index` counts
+    /// the target list without the tab, so `0..=len` is allowed and anything past it is refused.
+    ///
+    /// When the tab leaves its space and was that space's active tab, the space picks the
+    /// neighbour as closing would. The tab becomes active where it lands only when that space
+    /// had no active tab. The current space never changes.
+    pub fn place_tab(&mut self, id: TabId, space: SpaceId, pinned: bool, index: usize) -> Result<(), Refused> {
+        let from = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
+        let room = {
+            let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
+            let list = if pinned { &s.pinned } else { &s.tabs };
+            list.len() - usize::from(list.contains(&id))
+        };
+        if index > room {
+            return Err(Refused::IndexOutOfRange);
+        }
+        let src = self.space_mut(from).expect("invariant: tab's space exists");
+        let was_active = src.active == Some(id);
+        let list = src.list_of(id).expect("invariant: tab is in its space");
+        let i = list.iter().position(|t| *t == id).expect("present");
+        list.remove(i);
+        let neighbour = list.get(i).or_else(|| i.checked_sub(1).and_then(|j| list.get(j))).copied();
+        let mut handed_to = None;
+        if from != space && was_active {
+            src.active = neighbour.or_else(|| src.tabs.last().copied()).or_else(|| src.pinned.last().copied());
+            handed_to = src.active;
+        }
+        let dst = self.space_mut(space).expect("checked");
+        if pinned { &mut dst.pinned } else { &mut dst.tabs }.insert(index, id);
+        if from != space && dst.active.is_none() {
+            dst.active = Some(id);
+        }
+        self.tabs.get_mut(&id).expect("present").space = space;
+        if let Some(next) = handed_to {
+            let now = self.tick();
+            if let Some(t) = self.tabs.get_mut(&next) {
+                t.last_active = now;
+            }
+        }
+        Ok(())
+    }
+
     pub fn pin(&mut self, id: TabId) -> Result<(), Refused> {
         let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
         let s = self.space_mut(space).expect("invariant");
