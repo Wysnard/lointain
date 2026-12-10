@@ -73,8 +73,8 @@
  },
  {
   "file": "crates/app/src/drag.rs",
-  "find": "        self.notice = None;\n        if u.active && u.space == self.b.active_space {",
-  "replace": "        self.notice = None;\n        if false {",
+  "find": "        if u.active && u.space == self.b.active_space {",
+  "replace": "        if false {",
   "why": "undo does not bring the page back on screen"
  },
  {
@@ -94,5 +94,23 @@
   "find": "    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);",
   "replace": "    let col = ((x / w).floor().max(0.0) as usize).min(k);",
   "why": "a point past the last pin picks a gap beyond the list"
+ },
+ {
+  "file": "crates/app/src/view.rs",
+  "find": "            .instant_changes()\n",
+  "replace": "",
+  "why": "the lifted card trails the hand on the layout spring"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "            self.keys_to_page(had_page);",
+  "replace": "",
+  "why": "undo from the new space leaves its page without the keys"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "            self.chips = true;",
+  "replace": "",
+  "why": "the chips turn back to dots under the pointer after a drop"
  }
 ]
