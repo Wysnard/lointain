@@ -55,7 +55,7 @@ Not there yet: dragging a tab out to a window of its own, onto the page, or whil
 | ⌥⌘↓ / ⌥⌘↑ | Next / previous tab |
 | ⌥⇧⌘↓ / ⌥⇧⌘↑ | Move the tab down / up (also *Move tab* in the bar) |
 | ⌥⌘→ / ⌥⌘← | Next / previous space (*Delete this space* in the bar removes one) |
-| ⇧⌘N | Private browsing (see below) |
+| ⌘N / ⇧⌘N | New space / private browsing (a private space, see below) |
 | ⌘S | Show or hide the sidebar (it slides; the page follows) |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |

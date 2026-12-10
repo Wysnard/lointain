@@ -2676,3 +2676,21 @@ fn end_asks_with_several_tabs_and_an_empty_session_does_not_linger() {
     assert!(texts(&rt).iter().any(|t| t.contains("2 pages closed")), "{:?}", texts(&rt));
     played_to_the_end(&replay, "end-asks");
 }
+
+/// ⌘N makes a new space and goes to it, as ⇧⌘N makes the private one; the bar shows ⌘N beside
+/// "New space".
+#[test]
+fn cmd_n_makes_a_new_space() {
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false)))]);
+    settle(&mut rt);
+    let before = rt.state.b.spaces.len();
+    key(&mut rt, Key::Command('n'), true);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.spaces.len(), before + 1, "⌘N made a space");
+    assert_eq!(rt.state.b.current().name, "Space 3");
+    assert!(!rt.state.b.in_private(), "a normal one");
+    rt.state.bar.query = rune::TextEdit::new("new space");
+    let hint = rt.state.results().into_iter().find(|i| i.title == "New space").map(|i| i.subtitle).unwrap_or_default();
+    assert!(hint.contains("⌘N"), "the bar shows the key: {hint:?}");
+    played_to_the_end(&replay, "cmd-n");
+}
