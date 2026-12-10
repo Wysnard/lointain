@@ -280,7 +280,7 @@ pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(text("PREVIEW · MACOS").key("eyebrow").font(look.label()).color(look.accent))
         .child(text("Type where you want to go.").key("hero-h").role("heading").level(1)
             .font(bp.h1()).color(look.ink).wrap().selectable(true).mt(16.0))
-        .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page, so sites and extensions work as they do anywhere. Next: agents that browse beside you.")
+        .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page, so sites and extensions work as they do anywhere. Next: an AI agent, a ⌘T away in the same bar.")
             .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(20.0))
         .child(row().key("actions").flex_wrap().gap(12.0).mt(32.0)
             .child(button("get", "Get the preview", "#download", Button::Primary, look))

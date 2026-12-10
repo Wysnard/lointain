@@ -2,7 +2,7 @@
 
 A minimal, opinionated browser for macOS that you drive from the keyboard. It is made for people who would rather type than click, and, next, for the agents they work with.
 
-Everything starts in the command bar. Press **⌘T** anywhere and type a few letters: the tab, page, search or command you want comes to the top. Press Enter. The sidebar is there to glance at, not to manage.
+The command bar is the interface: everything in the browser is reached from it. Press **⌘T** anywhere and type a few letters: the tab, page, search or command you want comes to the top. Press Enter. The sidebar is there to glance at, not to manage.
 
 Lointain makes choices for you: one clear way to do each thing, a few settings that matter, nothing on screen that isn't helping. Rune draws the browser around the page; real Chromium renders the pages, through CEF in Chrome style, so sites and Chrome extensions work as they do anywhere else.
 
@@ -17,7 +17,7 @@ Lointain makes choices for you: one clear way to do each thing, a few settings t
 
 None of this is in the app yet:
 
-- **Agent browsing.** Agents open tabs, read pages and act on them in a browser you can see and take back.
+- **An agent in the bar.** ⌘T reaches an AI agent as directly as a tab or a command: ask it from the bar, and it opens tabs, reads pages and acts on them in a browser you can see and take back.
 - **Groups instead of spaces.** Folders of tabs in one sidebar list replace spaces.
 - **Pinned tabs that look like tabs.** Pinned tabs sit with the others, marked as pinned, instead of as tiles.
 

@@ -82,7 +82,7 @@ pub fn features(look: &Look, bp: Bp) -> El {
     let commands = Action::ALL.len();
     col().key("features").role("region").label("Features").w_full()
         .child(feature("bar", "01 · ONE BAR",
-            "The command bar is how you get around.",
+            "Everything in the browser is a ⌘T away.",
             &format!("Press ⌘T and type a few letters. The bar ranks your open tabs, your history, a search and {commands} commands as you go, and Enter takes you there. Every command can have a key, and every key is a line in keys.toml."),
             keys(look), look, bp))
         .child(feature("fast", "02 · FAST",
