@@ -1,0 +1,68 @@
+[
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "pub const THRESHOLD: f32 = 6.0;",
+  "replace": "pub const THRESHOLD: f32 = 2.0;",
+  "why": "a wobble starts a drag"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "    if along < size / 2.0 { i } else { i + 1 }",
+  "replace": "    if along < size / 2.0 { i + 1 } else { i }",
+  "why": "halves swapped: the slot is on the wrong side"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "        Some(j) if j < gap => Some(gap - 1),",
+  "replace": "        Some(j) if j < gap => Some(gap),",
+  "why": "moving down lands one place too low"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "        Some(j) if gap == j || gap == j + 1 => None,",
+  "replace": "        Some(j) if gap == j => None,",
+  "why": "dropping just below itself moves it"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "                (id, was_pinned, if was_pinned { sp.pinned.len() } else { 0 })",
+  "replace": "                (id, false, 0)",
+  "why": "a pinned tab loses its pin when it moves space"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "                let Some(sp) = self.b.space(id).filter(|_| id != from) else { return };",
+  "replace": "                let Some(sp) = self.b.space(id) else { return };",
+  "why": "the own space's dot is not refused here"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "                self.engine.send(lointain_engine::Command::FocusPage(next.0));",
+  "replace": "",
+  "why": "the neighbour's page does not take the keys"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "            s.drag = None;\n            tx.animated();\n        })\n}",
+  "replace": "            tx.animated();\n        })\n}",
+  "why": "the drag never ends"
+ },
+ {
+  "file": "crates/app/src/view.rs",
+  "find": "        el().key(\"new-tab-zone\").w_full().my(-10.0).py(10.0).child(new_tab),",
+  "replace": "        el().key(\"new-tab-zone\").w_full().child(new_tab),",
+  "why": "dead zones around New tab"
+ },
+ {
+  "file": "crates/app/src/view.rs",
+  "find": "    let d = s.drag?;\n    if !s.b.current().pinned.is_empty() {",
+  "replace": "    let d = s.drag?;\n    if s.b.current().pinned.is_empty() {",
+  "why": "no pin zone when nothing is pinned"
+ },
+ {
+  "file": "crates/app/src/moves.rs",
+  "find": "        .filter(|sp| sp.id != s.b.active_space)",
+  "replace": "",
+  "why": "the bar offers moving to the space you are in"
+ }
+]

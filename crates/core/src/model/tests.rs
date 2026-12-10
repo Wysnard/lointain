@@ -230,3 +230,42 @@ fn nudging_a_tab_moves_it_one_place_and_stops_at_the_ends() {
     assert_eq!(b.nudge_tab(order[2], 1), Err(Refused::IndexOutOfRange));
     assert_eq!(b, before);
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(300))]
+    /// Liveness of a drop: from any state, any drop the model takes can be put back by one more
+    /// drop, and every list is then as it was (no drop strands a tab or scrambles the others).
+    #[test]
+    fn every_drop_can_be_undone_by_one_drop(ops in prop::collection::vec(op(), 1..40), t in 0..12usize, s in 0..4usize, pinned in any::<bool>(), at in 0..8usize) {
+        let mut b = Browser::default();
+        for op in ops {
+            let _ = match op {
+                Op::New(s) => { let s = pick_space(&b, s); b.new_tab(s, "https://x.example").map(|_| ()) }
+                Op::Close(i) => { let t = pick_tab(&b, i); b.close_tab(t) }
+                Op::Select(i) => { let t = pick_tab(&b, i); b.select_tab(t) }
+                Op::Move(i, to) => { let t = pick_tab(&b, i); b.move_tab(t, to) }
+                Op::Pin(i) => { let t = pick_tab(&b, i); b.pin(t) }
+                Op::Unpin(i) => { let t = pick_tab(&b, i); b.unpin(t) }
+                Op::Place(i, s, p, at) => { let t = pick_tab(&b, i); let s = pick_space(&b, s); b.place_tab(t, s, p, at) }
+                Op::NewSpace => { b.new_space("S"); Ok(()) }
+                Op::Switch(i) => { let s = pick_space(&b, i); b.switch_space(s) }
+                Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
+            };
+        }
+        let tab = pick_tab(&b, t);
+        let space = pick_space(&b, s);
+        let Some(home) = b.tab(tab).map(|x| x.space) else { return Ok(()) };
+        let sp = b.space(home).unwrap();
+        let (was_pinned, was_at) = match sp.pinned.iter().position(|x| *x == tab) {
+            Some(i) => (true, i),
+            None => (false, sp.tabs.iter().position(|x| *x == tab).unwrap()),
+        };
+        let lists = |b: &Browser| b.spaces.iter().map(|s| (s.id, s.pinned.clone(), s.tabs.clone())).collect::<Vec<_>>();
+        let before = lists(&b);
+        if b.place_tab(tab, space, pinned, at).is_ok() {
+            prop_assert!(b.place_tab(tab, home, was_pinned, was_at).is_ok(), "the way back was refused");
+            prop_assert_eq!(lists(&b), before);
+            prop_assert!(b.check().is_empty());
+        }
+    }
+}
