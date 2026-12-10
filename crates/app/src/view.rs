@@ -28,7 +28,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let mut root = row().w_full().h_full().fill(l.frame);
     // Always a child here, empty outside private browsing, so the window's children keep their
     // places when it starts or ends (a child coming and going would slide the sidebar out).
-    root = root.child(if s.b.in_private() { crate::private::frame(&l).absolute(0.0, 0.0) } else { el().absolute(0.0, 0.0) });
+    // Always the window's full size too, only its colour changing: an empty child here grew from
+    // the top-left corner when private browsing began.
+    root = root.child(if s.b.in_private() { crate::private::frame(&l) } else { el().w_full().h_full() }.absolute(0.0, 0.0));
     if v > 0.001 {
         // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
         // out to the left, so nothing in it reflows while it moves.
@@ -62,7 +64,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .opacity((1.0 - v).powf(2.0))
                 .child(el().w(78.0))
                 .child(controls)
-                .child(if s.b.in_private() { crate::private::strip_badge(s, &l) } else { el() })
+                .child(if s.b.in_private() { crate::private::strip_badge(s, &l) } else { crate::private::away_badge(s, &l) })
                 .child(spacer())
                 .child(strip_middle(s, &l, title))
                 .child(spacer())

@@ -139,6 +139,11 @@ pub struct State {
     pub saved_window: Option<lointain_core::window::Saved>,
     /// The window's frame as last seen, when it last moved, and whether that place is saved.
     pub window_seen: Option<([f64; 4], std::time::Instant, bool)>,
+    /// Pages opened in this private session, for the ending's "N pages closed".
+    pub private_pages: usize,
+    /// When End was first clicked with several private tabs open: a second click within a few
+    /// seconds ends private browsing.
+    pub end_armed: Option<std::time::Instant>,
 }
 
 impl State {
@@ -241,6 +246,8 @@ impl State {
             extension_icons: HashMap::new(),
             saved_window: None,
             window_seen: None,
+            private_pages: 0,
+            end_armed: None,
         }
     }
 
@@ -476,6 +483,12 @@ impl State {
     /// have their own cookie jar and leave nothing behind.
     /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
     pub fn open_private(&mut self) {
+        if self.b.in_private() && self.b.current().pinned.is_empty() && self.b.current().tabs.is_empty() {
+            // Nothing opened: stepping out ends it, with nothing to say.
+            self.end_private();
+            self.notice = None;
+            return;
+        }
         if self.b.in_private() {
             let back = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id));
             if let Some(back) = back {
@@ -495,7 +508,7 @@ impl State {
     }
 
     /// Goes into the private session (made when none is open) with no focus handed over: the
-    /// caller opens or shows a page next. True when it is a new one.
+    /// caller opens or shows a page next.
     fn enter_private(&mut self) {
         let (_, new) = self.b.open_private("Private");
         if new {
@@ -555,11 +568,12 @@ impl State {
         } else {
             self.engine.send(Command::FocusUi);
         }
-        let n = closed.len();
+        let n = std::mem::take(&mut self.private_pages).max(closed.len());
+        self.end_armed = None;
         self.notify(match n {
             0 => "Private browsing ended. Nothing kept".to_string(),
-            1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
-            _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
+            1 => "Private browsing ended: 1 page forgotten, nothing kept".to_string(),
+            _ => format!("Private browsing ended: {n} pages forgotten, nothing kept"),
         });
         self.dirty = true;
     }
@@ -589,6 +603,7 @@ impl State {
         if let Some(t) = self.b.tab(id) {
             let url = t.url.clone();
             if self.b.is_private(id) {
+                self.private_pages += 1;
                 self.engine.send(Command::CreatePrivateTab { tab: id.0, url });
             } else {
                 self.engine.send(Command::CreateTab { tab: id.0, url });

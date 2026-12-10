@@ -2622,3 +2622,50 @@ fn every_way_in_and_out_of_private_browsing() {
     assert!(rt.state.b.private_space().is_none(), "and opens no private space");
     played_to_the_end(&replay, "every-way-in-and-out");
 }
+
+/// With several private tabs, End asks first ("Close 2?") and a second click ends it; ⇧⌘N
+/// out of an empty private space ends it quietly, leaving no session behind; the ending counts
+/// every page the session opened, even when the last was closed by hand.
+#[test]
+fn end_asks_with_several_tabs_and_an_empty_session_does_not_linger() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        // ⇧⌘N in (empty), ⇧⌘N out: ended, back to the browser, no page
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusUi),
+        // ⇧⌘N again: a new session (space 4), two pages
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 5, url: format!("http://{HOME}") }),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::CreatePrivateTab { tab: 6, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::FocusPage(6)),
+        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::CloseTab(6)),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusUi),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    private_key(&mut rt);
+    private_key(&mut rt);
+    assert!(rt.state.b.private_space().is_none(), "stepping out of an empty private space ends it");
+    assert!(!texts(&rt).iter().any(|t| t.starts_with("Private browsing ended")), "quietly");
+    private_key(&mut rt);
+    open_from_bar(&mut rt, HOME);
+    open_from_bar(&mut rt, NEXT);
+    click_key(&mut rt, "private-end");
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_some(), "one click with two tabs only asks");
+    assert!(texts_in(&rt, "private-end").iter().any(|t| t == "Close 2?"), "and says what it will do: {:?}", texts_in(&rt, "private-end"));
+    click_key(&mut rt, "private-end");
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_none(), "the second click ends it");
+    assert!(texts(&rt).iter().any(|t| t.contains("2 pages forgotten")), "{:?}", texts(&rt));
+    played_to_the_end(&replay, "end-asks");
+}

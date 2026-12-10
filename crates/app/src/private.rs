@@ -73,6 +73,12 @@ pub fn mark(l: &Look) -> Color {
     if l.t.name == "Private" { l.accent } else { color("#8E74F0") }
 }
 
+/// The mark's colour for text and icons: on a light theme's own colours the lavender is too
+/// pale to read, so it goes to a deep violet (the fills and edges keep the lavender).
+pub fn mark_ink(l: &Look) -> Color {
+    if l.t.name != "Private" && !l.dark { color("#4B32B8") } else { mark(l) }
+}
+
 /// The frame behind the private space: a faint violet dawn at the top, falling to the night.
 pub fn frame(l: &Look) -> El {
     let m = mark(l);
@@ -105,16 +111,25 @@ pub fn title(s: &State, l: &Look) -> El {
         .radius(s.theme.radius.control + 2.0)
         .fill(m.alpha(0.13))
         .border(1.0, m.alpha(0.22))
-        .child(icon(&icons::MASK, 15.0).color(m))
-        .child(text("PRIVATE").font(l.label()).color(m))
-        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.muted))
+        .child(icon(&icons::MASK, 15.0).color(mark_ink(l)))
+        .child(text("PRIVATE").font(l.label()).color(mark_ink(l)))
+        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.ink.alpha(0.7)))
         .child(spacer())
-        .child(end_button(s, l, "End"))
+        .child(end_button(s, l))
 }
 
-/// "End" / "End private browsing": closes every private page and forgets them.
-fn end_button(s: &State, l: &Look, label: &str) -> El {
+/// How long End waits for its second click, with several tabs open.
+const ARMED: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// "End" / "End private browsing": closes every private page and forgets them. With more than
+/// one tab, the first click asks ("Close 3?") and a second within three seconds ends it.
+fn end_button(s: &State, l: &Look) -> El {
     let hint = s.keymap.hint("private.end");
+    let sp = s.b.current();
+    let n = sp.pinned.len() + sp.tabs.len();
+    let armed = s.end_armed.is_some_and(|t| t.elapsed() < ARMED);
+    let label = if armed { format!("Close {n}?") } else { "End".to_string() };
+    let ink = mark_ink(l);
     row()
         .key("private-end")
         .role("button")
@@ -124,12 +139,22 @@ fn end_button(s: &State, l: &Look, label: &str) -> El {
         .gap(5.0)
         .center_y()
         .radius(12.0)
-        .border(1.0, mark(l).alpha(0.45))
+        .border(1.0, mark(l).alpha(if armed { 0.9 } else { 0.45 }))
+        .fill(mark(l).alpha(if armed { 0.22 } else { 0.0 }))
         .hover_fill(mark(l).alpha(0.16))
         .cursor(Cursor::Pointer)
-        .on_press_tx(|s: &mut State, tx| s.run(lointain_core::commands::Action::EndPrivate, tx))
-        .child(icon(&icons::CLOSE, 11.0).color(mark(l)))
-        .child(text(label.to_string()).font(l.font(11.5, 650.0)).color(mark(l)))
+        .on_press_tx(move |s: &mut State, tx| {
+            let n = s.b.current().pinned.len() + s.b.current().tabs.len();
+            if n > 1 && !s.end_armed.is_some_and(|t| t.elapsed() < ARMED) {
+                s.end_armed = Some(std::time::Instant::now());
+                tx.wake_after(ARMED);
+                tx.animated();
+            } else {
+                s.run(lointain_core::commands::Action::EndPrivate, tx)
+            }
+        })
+        .child(icon(&icons::CLOSE, 11.0).color(ink))
+        .child(text(label).font(l.font(11.5, 650.0)).color(ink))
         .child(if hint.is_empty() { el() } else { text(hint).font(l.font(11.0, 600.0)).color(l.muted) })
 }
 
@@ -137,7 +162,8 @@ fn end_button(s: &State, l: &Look, label: &str) -> El {
 pub fn dot(l: &Look, current: bool) -> El {
     let m = mark(l);
     let r = row().size(18.0, 18.0).center().radius(9.0);
-    if current { r.fill(m.alpha(0.22)).child(icon(&icons::MASK, 13.0).color(m)) } else { r.child(icon(&icons::MASK, 13.0).color(m.alpha(0.8))) }
+    // Away from it, the session is still open: a filled disc and a ring say so.
+    if current { r.fill(m.alpha(0.22)).child(icon(&icons::MASK, 13.0).color(m)) } else { r.fill(m.alpha(0.16)).border(1.2, m.alpha(0.7)).child(icon(&icons::MASK, 12.0).color(m)) }
 }
 
 /// The private space with no page: what it is, what it keeps (nothing), where to go.
@@ -152,7 +178,7 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
         .fill(m.alpha(0.12))
         .border(1.0, m.alpha(0.35))
         .shadow(0.0, 40.0, m.alpha(0.28))
-        .child(icon(&icons::MASK, 38.0).color(m));
+        .child(icon(&icons::MASK, 38.0).color(mark_ink(l)));
     let hint = row()
         .key("private-go")
         .gap(10.0)
@@ -177,10 +203,11 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
             .center_y()
             .radius(14.0)
             .fill(l.wash(0.05))
-            .child(icon(&icons::CHECK, 13.0).color(m))
+            .child(icon(&icons::CHECK, 13.0).color(mark_ink(l)))
             .child(text(label).font(l.small()).color(l.ink.alpha(0.82)))
     };
-    let facts = row().gap(8.0).flex_wrap().justify_center().max_w(560.0).child(fact("No history")).child(fact("No saved tabs")).child(fact("Its own cookies")).child(fact("Gone when you end it"));
+    // Wraps to two rows in a small window rather than running off the card.
+    let facts = row().gap(8.0).flex_wrap().justify_center().max_w(400.0).child(fact("No history")).child(fact("No saved tabs")).child(fact("Separate sign-ins")).child(fact("Gone when you end it"));
     card.items_center()
         .justify_center()
         .gap(20.0)
@@ -191,17 +218,21 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
                 .gap(8.0)
                 .child(text("Private").font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink))
                 .child(
-                    text("Pages here sign in, store and remember only until you end private browsing. Then they are closed and forgotten.")
+                    text("Nothing you do here is kept. Sign-ins last until you end private browsing.")
                         .font(l.body())
                         .color(l.muted)
                         .wrap()
                         .align(rune::Align::Center)
-                        .max_w(420.0),
+                        .max_w(360.0),
                 ),
         )
         .child(facts)
         .child(hint)
-        .child(row().gap(8.0).center_y().child(text("Downloads you save stay on disk.").font(l.small()).color(l.muted.alpha(0.8))))
+        .child(
+            col().items_center().child(
+                text("Sites, your network and your employer can still see you. Downloads you save stay on disk.").font(l.small()).color(l.muted).wrap().align(rune::Align::Center).max_w(360.0),
+            ),
+        )
 }
 
 /// With the sidebar hidden, the top strip still says where you are and how to leave: the
@@ -213,6 +244,7 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
     row()
         .key("private-strip")
         .ml(8.0)
+        .mr(10.0)
         .h(28.0)
         .pl(9.0)
         .pr(3.0)
@@ -221,10 +253,36 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
         .radius(14.0)
         .fill(m.alpha(0.14))
         .border(1.0, m.alpha(0.25))
-        .child(icon(&icons::MASK, 14.0).color(m))
-        .child(text("PRIVATE").font(l.label()).color(m))
-        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.muted))
-        .child(end_button(s, l, "End"))
+        .child(icon(&icons::MASK, 14.0).color(mark_ink(l)))
+        .child(text("PRIVATE").font(l.label()).color(mark_ink(l)))
+        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.ink.alpha(0.7)))
+        .child(end_button(s, l))
+}
+
+/// Outside the private space while a session is still open (sidebar hidden): a small pill in
+/// the top strip says so and goes back to it.
+pub fn away_badge(s: &State, l: &Look) -> El {
+    let Some(p) = s.b.private_space().and_then(|p| s.b.space(p)) else { return el() };
+    let n = p.pinned.len() + p.tabs.len();
+    let m = color("#8E74F0");
+    row()
+        .key("private-away")
+        .role("button")
+        .label("Back to private browsing")
+        .ml(8.0)
+        .mr(10.0)
+        .h(26.0)
+        .px(9.0)
+        .gap(6.0)
+        .center_y()
+        .radius(13.0)
+        .fill(m.alpha(0.14))
+        .border(1.0, m.alpha(0.4))
+        .hover_fill(m.alpha(0.24))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut State| s.open_private())
+        .child(icon(&icons::MASK, 13.0).color(if l.dark { m } else { color("#4B32B8") }))
+        .child(text(match n { 0 => "Private".to_string(), 1 => "Private · 1 tab".into(), _ => format!("Private · {n} tabs") }).font(l.font(11.5, 650.0)).color(l.ink.alpha(0.8)))
 }
 
 /// The ending's own notice, in place of the plain one: the mask, "Private browsing ended",
