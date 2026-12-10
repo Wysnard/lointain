@@ -154,6 +154,7 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
         .shadow(0.0, 40.0, m.alpha(0.28))
         .child(icon(&icons::MASK, 38.0).color(m));
     let hint = row()
+        .key("private-go")
         .gap(10.0)
         .center_y()
         .px(16.0)

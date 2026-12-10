@@ -2549,3 +2549,76 @@ fn the_bar_around_private_browsing() {
     assert_eq!(back.0, "Back to private browsing", "outside, it says it goes back to the open session");
     assert!(outside.iter().all(|(_, t)| *t != Target::Space(p)));
 }
+
+/// Every way in and out of private browsing, and where the keys go each time: ⇧⌘N in (no page:
+/// the browser), the start screen's "Go anywhere, privately", ⇧⌘N out (to the page you left)
+/// and back in (to the private page), End in the sidebar (closes it, back to your page), Delete
+/// this space inside (ends it too), and ⇧⌘↵ on a command (runs it as Enter would).
+#[test]
+fn every_way_in_and_out_of_private_browsing() {
+    let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::FocusPage(3)),
+        // ⇧⌘N: an empty private space, the browser keeps the keys
+        Step::Sent(Command::FocusUi),
+        // "Go anywhere, privately", then a page
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 5, url: next.clone() }),
+        Step::Sent(Command::FocusPage(5)),
+        // ⇧⌘N out, ⇧⌘N back in
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(5)),
+        // End
+        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusPage(3)),
+        // ⇧⌘N, then Delete this space inside
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::EndPrivate),
+        Step::Sent(Command::FocusPage(3)),
+        // ⇧⌘↵ on "Switch theme"
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(3)),
+    ];
+    let (mut rt, replay) = app(steps);
+    open_from_bar(&mut rt, HOME);
+    let personal = rt.state.b.active_space;
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private());
+    click_key(&mut rt, "private-go");
+    assert!(rt.state.bar.open, "the start screen's button opens the bar");
+    for c in NEXT.chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.is_private(TabId(5)));
+    private_key(&mut rt);
+    assert_eq!(rt.state.b.active_space, personal, "⇧⌘N inside steps back out");
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private(), "and back in, to the same session");
+    click_key(&mut rt, "private-end");
+    settle(&mut rt);
+    assert!(rt.state.b.private_space().is_none(), "End ends it");
+    assert_eq!(rt.state.b.active_space, personal);
+    private_key(&mut rt);
+    shortcut(&mut rt, &replay, "space.delete");
+    assert!(rt.state.b.private_space().is_none(), "Delete this space inside ends private browsing");
+    assert!(rt.state.b.spaces.len() == 2, "and deletes no normal space");
+    let theme = rt.state.theme.name.clone();
+    key(&mut rt, Key::Command('t'), true);
+    for c in "switch theme".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods { cmd: true, shift: true, ..Default::default() } });
+    settle(&mut rt);
+    assert_ne!(rt.state.theme.name, theme, "⇧⌘↵ on a command runs it");
+    assert!(rt.state.b.private_space().is_none(), "and opens no private space");
+    played_to_the_end(&replay, "every-way-in-and-out");
+}

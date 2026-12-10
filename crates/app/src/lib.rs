@@ -185,7 +185,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("private-ended", |s| {
         demo_private(s);
-        s.end_private();
+        s.end_private(); // sweep: allow, a headless scene's starting state, not app behaviour
     }),
     ("no-sidebar", |s| {
         demo_extensions(s);

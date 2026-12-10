@@ -540,6 +540,14 @@ impl State {
         self.closed.retain(|(sp, _)| *sp != pid);
         // Words typed into find on a private page are not kept for the next ⌘F.
         self.find = Default::default();
+        // The bar may show a private address (⌘L on a private page): it closes, emptied.
+        if self.bar.open {
+            self.bar.open = false;
+            if let Some(w) = &self.bar_window {
+                crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window, which a headless run has none of
+            }
+        }
+        self.bar.query = TextEdit::new("");
 
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t);
@@ -559,7 +567,15 @@ impl State {
     pub fn reopen(&mut self) {
         if let Some((space, url)) = self.closed.pop() {
             self.landed = None;
-            let _ = self.b.switch_space(space);
+            // Back where it was closed. A normal page whose space is gone comes back in a
+            // normal space, never in the private one (private pages leave this list as
+            // private browsing ends, so they always find theirs).
+            let home = Some(space).filter(|s| self.b.space(*s).is_some()).or_else(|| {
+                if self.b.in_private() { self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id)) } else { None }
+            });
+            if let Some(home) = home {
+                let _ = self.b.switch_space(home);
+            }
             self.open_tab(&url);
         }
     }

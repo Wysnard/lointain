@@ -13,7 +13,7 @@ use lointain_core::theme::Theme;
 use lointain_core::{Browser, TabId};
 use lointain_engine::seam::{Replay, Step};
 use lointain_engine::{Command, Event};
-use rune::{App, Env, Runtime};
+use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
 const SEQUENCES: u64 = 300;
 const STEPS: usize = 60;
@@ -56,8 +56,30 @@ fn deliver(rt: &mut Runtime<State>, replay: &RefCell<Replay>, e: Event) {
     rt.frame(1.0 / 60.0);
 }
 
+fn press(rt: &mut Runtime<State>, key: Key, mods: Mods) {
+    rt.key(KeyEvent { key, mods });
+    rt.frame(1.0 / 60.0);
+}
+
+fn typed(rt: &mut Runtime<State>, text: &str) {
+    for c in text.chars() {
+        press(rt, Key::Text(c.to_string()), Mods::default());
+    }
+}
+
+const CMD: Mods = Mods { cmd: true, shift: false, alt: false, ctrl: false, logo: false };
+
 /// Every promise, after one step. `step` names it for the failure message.
-fn check(rt: &Runtime<State>, replay: &RefCell<Replay>, step: &str, created_private: &mut Vec<u64>, was_open: &mut bool) {
+fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, created_private: &mut Vec<u64>, ever_private: &mut Vec<u64>, was_open: &mut bool) {
+    // The bar, as a person outside private browsing would search it: no private page shows.
+    if !rt.state.b.in_private() && !rt.state.bar.open {
+        let q = std::mem::replace(&mut rt.state.bar.query, rune::TextEdit::new("secret"));
+        // Tabs, history and spaces only: a search or an address just repeats what was typed.
+        use lointain_core::commands::Target;
+        let found: Vec<String> = rt.state.results().iter().filter(|i| !matches!(i.target, Target::Search(_) | Target::Open(_))).map(|i| format!("{} {}", i.title, i.subtitle)).collect();
+        rt.state.bar.query = q;
+        assert!(found.iter().all(|f| !f.contains("secret")), "after {step}: a normal space's bar offers a private page: {found:?}");
+    }
     let s = &rt.state;
     let bad: Vec<String> = s.b.check();
     assert!(bad.is_empty(), "after {step}: model invariants broken: {bad:?}");
@@ -78,9 +100,15 @@ fn check(rt: &Runtime<State>, replay: &RefCell<Replay>, step: &str, created_priv
             Command::CreateTab { url, .. } => assert!(!url.contains("secret"), "after {step}: a private page was made in the normal cookie jar: {c:?}"),
             Command::CreatePrivateTab { tab, url } => {
                 assert!(url.contains("secret"), "after {step}: a normal page was made in the private jar: {c:?}");
-                if !created_private.contains(tab) {
+                if !created_private.contains(tab) && !ever_private.contains(tab) {
                     created_private.push(*tab);
                 }
+                if !ever_private.contains(tab) {
+                    ever_private.push(*tab);
+                }
+            }
+            Command::Navigate { tab, url } => {
+                assert_eq!(url.contains("secret"), ever_private.contains(tab), "after {step}: a page crossed the private line in place: {c:?}");
             }
             _ => {}
         }
@@ -97,6 +125,7 @@ fn check(rt: &Runtime<State>, replay: &RefCell<Replay>, step: &str, created_priv
         }
     }
     if !open {
+        assert!(!s.find.searched.contains("secret") && !s.bar.query.text.contains("secret"), "after {step}: words typed on a private page outlived it: find {:?}, bar {:?}", s.find.searched, s.bar.query.text);
         assert!(s.closed.iter().all(|(_, u)| !u.contains("secret")), "after {step}: ⇧⌘T could bring back a private page: {:?}", s.closed);
         assert!(s.b.tabs.values().all(|t| !t.url.contains("secret")), "after {step}: a private tab outlived private browsing");
     }
@@ -110,13 +139,73 @@ fn nothing_private_survives_or_leaks() {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut n = 0u64;
         let mut created_private = vec![];
+        let mut ever_private = vec![];
         let mut was_open = false;
         let mut log: Vec<String> = vec![];
         for _ in 0..STEPS {
             n += 1;
             let tabs: Vec<TabId> = rt.state.b.tabs.keys().copied().collect();
             let pick = |rng: &mut Rng| tabs.get(rng.below(tabs.len().max(1))).copied();
-            let step = match rng.below(12) {
+            let step = match rng.below(20) {
+                12 | 13 => {
+                    // ⌘T, an address, then Enter, ⌘↵ or ⇧⌘↵. The address is one already open on
+                    // either side, or a new one for this side, so a jump across the line shows.
+                    let open: Vec<String> = rt.state.b.tabs.values().map(|t| t.url.clone()).collect();
+                    let private_here = rt.state.b.in_private();
+                    let how = rng.below(3);
+                    let to_private = private_here || how == 2;
+                    let u = match open.get(rng.below(open.len() + 2)) {
+                        Some(u) if u.contains("secret") == to_private => u.clone(),
+                        _ => address(to_private, n),
+                    };
+                    press(&mut rt, Key::Command('t'), CMD);
+                    typed(&mut rt, u.trim_start_matches("https://"));
+                    let mods = match how { 0 => Mods::default(), 1 => CMD, _ => Mods { cmd: true, shift: true, ..Default::default() } };
+                    press(&mut rt, Key::Enter, mods);
+                    format!("bar {u} {}", ["↵", "⌘↵", "⇧⌘↵"][how])
+                }
+                14 => {
+                    // ⌘L on the active page, the same site again.
+                    let Some(t) = rt.state.b.current().active else { continue };
+                    let u = address(rt.state.b.is_private(t), n);
+                    press(&mut rt, Key::Command('l'), CMD);
+                    typed(&mut rt, u.trim_start_matches("https://"));
+                    press(&mut rt, Key::Enter, Mods::default());
+                    format!("⌘L {u}")
+                }
+                15 => {
+                    let w = if rt.state.b.in_private() { "secret words" } else { "open words" };
+                    press(&mut rt, Key::Command('f'), CMD);
+                    typed(&mut rt, w);
+                    press(&mut rt, Key::Escape, Mods::default());
+                    format!("find {w}")
+                }
+                16 => {
+                    // A popup window's link, or a page that already closed: Chromium says which
+                    // profile asked.
+                    let private = rt.state.b.private_space().is_some() && rng.below(2) == 0;
+                    let u = address(private, n);
+                    deliver(&mut rt, &replay, Event::OpenTab { from: 1_000_000 + n, url: u.clone(), foreground: true, private });
+                    format!("popup opens {u}")
+                }
+                17 => {
+                    let id = ["space.delete", "space.next", "space.prev", "tab.close", "tab.reopen", "private.end", "private.open"][rng.below(7)];
+                    deliver(&mut rt, &replay, Event::Shortcut(id.into()));
+                    format!("key {id}")
+                }
+                18 => match pick(&mut rng) {
+                    Some(t) => {
+                        // A drag to another space (refused across the private line).
+                        let sp = rt.state.b.spaces[rng.below(rt.state.b.spaces.len())].id;
+                        let _ = rt.state.b.place_tab(t, sp, false, 0);
+                        format!("drag {t:?} to {sp:?}")
+                    }
+                    None => "no drag".into(),
+                },
+                19 => {
+                    press(&mut rt, Key::Escape, Mods::default());
+                    "esc".into()
+                }
                 0 | 1 => {
                     rt.state.open_private();
                     "⇧⌘N".to_string()
@@ -186,7 +275,7 @@ fn nothing_private_survives_or_leaks() {
             rt.frame(1.0 / 60.0);
             log.push(step);
             let at = format!("seed {seed}: {}", log.join(" → "));
-            check(&rt, &replay, &at, &mut created_private, &mut was_open);
+            check(&mut rt, &replay, &at, &mut created_private, &mut ever_private, &mut was_open);
         }
     }
 }
