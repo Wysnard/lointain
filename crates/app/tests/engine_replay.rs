@@ -2060,3 +2060,45 @@ fn switching_space_forgets_the_landed_tab() {
     assert_eq!(rt.state.landed, None, "a space switch forgets the landed tab");
     played_to_the_end(&replay, "switch-forgets-landed");
 }
+
+/// A pinned tab dropped on another space stays pinned there, at the end of its pins.
+#[test]
+fn a_pin_moved_to_a_space_stays_pinned() {
+    let pin_first = |s: &mut State| {
+        three_tabs()(s);
+        s.b.pin(TabId(3)).unwrap();
+    };
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), pin_first);
+    settle(&mut rt);
+    lift(&mut rt, "pin-3");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    let work = rt.state.b.space(lointain_core::SpaceId(2)).unwrap().clone();
+    assert_eq!(work.pinned, vec![TabId(3)]);
+    assert!(work.tabs.is_empty());
+    played_to_the_end(&replay, "drag-pin-to-space");
+}
+
+/// Over the New tab row a drop goes to the top of today's tabs (that row's own slot), and the
+/// bar offers moving the tab only to the other spaces.
+#[test]
+fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    let titles: Vec<String> = lointain::moves::commands(&rt.state).into_iter().map(|c| c.title).collect();
+    assert_eq!(titles, vec!["Move tab to Work".to_string()]);
+    lift(&mut rt, "tab-5");
+    let (x, y) = at(&rt, "new-tab", 0.5, 0.5);
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }));
+    // Just above and below the row, in the gaps, too.
+    for dy in [-14.0, 14.0] {
+        rt.pointer_move(x, y + dy);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }), "at dy={dy}");
+    }
+    drop_at(&mut rt, (x, y));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(5), TabId(3), TabId(4)]);
+    played_to_the_end(&replay, "drag-new-tab-row");
+}

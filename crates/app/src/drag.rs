@@ -188,6 +188,19 @@ impl State {
 mod tests {
     use super::*;
 
+    /// A drop on the tab's own space (by its dot) changes nothing and costs no save.
+    #[test]
+    fn dropping_on_its_own_space_is_nothing() {
+        let mut s = State::demo();
+        let t = s.b.current().tabs[0];
+        let before = s.b.clone();
+        s.dirty = false;
+        s.drop_tab(t, Spot::Space(s.b.active_space));
+        assert_eq!(s.b, before);
+        assert!(!s.dirty);
+        assert!(s.notice.is_none());
+    }
+
     #[test]
     fn gaps_and_indexes() {
         assert_eq!(gap_at(2, 3.0, 34.0), 2);
