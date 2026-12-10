@@ -263,3 +263,27 @@ fn upper_first(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
+
+/// The ending's notice in the top strip, when the sidebar is hidden: the mask in its disc and
+/// the same words, on one line.
+pub fn ended_strip(l: &Look, msg: &str) -> Option<El> {
+    let rest = msg.strip_prefix("Private browsing ended")?;
+    let detail = rest.trim_start_matches([':', '.', ' ']);
+    let m = mark(l);
+    Some(
+        row()
+            .key("notice-strip")
+            .h(28.0)
+            .pl(4.0)
+            .pr(12.0)
+            .gap(8.0)
+            .center_y()
+            .radius(14.0)
+            .fill(l.surface)
+            .border(1.0, m.alpha(0.45))
+            .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity()))
+            .child(row().size(20.0, 20.0).center().radius(10.0).fill(m.alpha(0.18)).child(icon(&icons::MASK, 12.0).color(m)))
+            .child(text("Private browsing ended").font(l.font(l.size - 1.0, 650.0)).color(l.ink))
+            .child(if detail.is_empty() { el() } else { text(format!("· {detail}")).font(l.small()).color(l.muted) }),
+    )
+}

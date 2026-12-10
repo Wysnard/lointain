@@ -78,6 +78,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 /// The middle of the top strip while the sidebar is hidden: the page's name, or a message the
 /// sidebar would show. A problem reads in the accent and opens the sidebar, where it is in full.
 fn strip_middle(s: &State, l: &Look, title: String) -> El {
+    if let Some(n) = s.notice.as_ref().and_then(|(msg, _, _)| crate::private::ended_strip(l, msg)) {
+        return n;
+    }
     match &s.notice {
         Some((msg, _, sticky)) => {
             let mut r = row()
@@ -297,9 +300,9 @@ fn sidebar(s: &State, l: &Look) -> El {
         .child(top)
         .child(address)
         .child(space_title(s, l));
-    if !sp.pinned.is_empty() {
-        c = c.child(pins);
-    }
+    // Always a child, empty for a space with no pins, so switching spaces keeps every row after
+    // it in its place (a child coming and going made the old rows ghost over the new ones).
+    c = c.child(if sp.pinned.is_empty() { el() } else { pins });
     c = c
         .child(el().w_full().h(1.0).fill(l.line).mx(4.0))
         .child(new_tab)
