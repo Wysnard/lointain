@@ -4,7 +4,7 @@
 //! moves or a letter lands.
 
 /// What the bar types, in order, then again from the first.
-pub const QUERIES: [&str; 3] = ["zoom", "gnu", "new sp"];
+pub const QUERIES: [&str; 3] = ["zoom", "gnu", "work"];
 
 /// Opens this long after a query's turn starts.
 const OPEN_AT: f64 = 0.5;

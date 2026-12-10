@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="__BG__" />
     <title>__TITLE__</title>
     <meta name="description" content="__DESCRIPTION__" />
@@ -26,36 +26,16 @@
       :root {
         --rune-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
         --rune-mono: ui-monospace, "SF Mono", Menlo, monospace;
-        --rune-selection: __ACCENT__66;
+        --rune-selection: __ACCENT__22;
         --rune-focus: __ACCENT__;
       }
-      html { background: __BG__; color: __INK__; font: 400 16px/26px var(--rune-sans); -webkit-font-smoothing: antialiased; text-size-adjust: 100%; }
+      html { background: __BG__; color: __INK__; font: 400 15.5px/25px var(--rune-sans); -webkit-font-smoothing: antialiased; text-size-adjust: 100%; }
       body { margin: 0; }
     </style>
     <!-- rune:css -->
   </head>
   <body>
     <!-- rune:body -->
-    <script type="module">
-      // The page is already here as static HTML. Rune loads only where WebGPU exists, after the
-      // static page has painted, draws the same page and hides the static copy on its first frame.
-      const start = () => import("./app.js").then(rune => rune.default()).catch(error => console.error(error));
-      function afterFirstPaint(then) {
-        const type = PerformanceObserver.supportedEntryTypes?.includes("largest-contentful-paint") ? "largest-contentful-paint" : "paint";
-        let done = false;
-        const go = () => { if (done) return; done = true; observer.disconnect(); setTimeout(then, 0); };
-        const observer = new PerformanceObserver(go);
-        observer.observe({ type, buffered: true });
-        setTimeout(go, 3000);
-      }
-      // Only where WebGPU has an adapter: `navigator.gpu` alone lets through browsers that then fail
-      // after downloading the whole wasm (Linux Chrome, blocklisted GPUs, many Android phones).
-      afterFirstPaint(async () => {
-        const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-        // A software adapter (SwiftShader, llvmpipe) is slower than the static page and, at this
-        // Rune rev, logs texture validation errors: keep the static page there.
-        if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) start();
-      });
-    </script>
+    __WASM_LOADER__
   </body>
 </html>

@@ -1374,3 +1374,20 @@ ts	id	event	commit	hash	note	result
 2026-12-10T11:47:41Z	private-flow	sync	8705601	22cfaa2a5bfea668	Round 3 fixes + main merge verified	holds
 2026-12-10T11:47:41Z	appearance-controls	run	8705601	f0a0efa18401790f	exit 0, 1.3 s	holds
 2026-12-10T11:47:43Z	appearance-controls	sync	8705601	f0a0efa18401790f	Round 3 fixes + main merge verified	holds
+2026-12-10T10:31:13Z	site-rest-and-colours	amend	1b06e94	7d4b937f032d85c3	was {"property":"Under reduced motion or with autoplay off (the static export) the bar rests open on the first query and asks for no frames; every breakpoint builds the same tree; the site's sources hold no colour literal, so every colour is the Dusk theme's","covers":"site/src/hero.rs,site/src/lib.rs,site/src/look.rs,site/src/sections.rs","command":"cargo test -q -p lointain-site tests::","level":"bounded"} evidence: site/src/look.rs switched from Theme::default_dark (removed) to Theme::default_theme() (Air)	unchecked
+2026-12-10T10:32:17Z	site-rest-and-colours	run	1b06e94	7d4b937f032d85c3	exit 0, 8.8 s	holds
+2026-12-10T10:32:26Z	site-rest-and-colours	sync	1b06e94	7d4b937f032d85c3	Amended Dusk->Air; verified 5/5 mutation edits caught on throwaway copies and 14/14 site tests pass	holds
+2026-12-10T10:44:53Z	site-rest-and-colours	run	32b0ecd	46356a95c60487b8	exit 0, 1.5 s	holds
+2026-12-10T10:44:54Z	site-rest-and-colours	sync	32b0ecd	46356a95c60487b8	Round 1 fixes: wired glass_idx into frame_fill, fixed script command handling & host sync, kept Rust/Lointain tabs in static HTML via max_h clip, 14/14 site tests pass	holds
+2026-12-10T11:03:22Z	site-script-transitions	run	546053f	89c5f8b2ddd9adbd	exit 0, 1.4 s	holds
+2026-12-10T11:03:23Z	site-script-transitions	sync	546053f	89c5f8b2ddd9adbd	Round 2 fix: script query switched to work, 7/7 mutations caught	holds
+2026-12-10T11:03:23Z	site-rest-and-colours	run	546053f	73c1bf264c73313b	exit 0, 0.4 s	holds
+2026-12-10T11:03:24Z	site-rest-and-colours	sync	546053f	73c1bf264c73313b	Round 2 fix: interactive bar, Work space, unified wallpaper glass, 5/5 mutations caught	holds
+2026-12-10T11:04:35Z	site-rest-and-colours	run	86fae85	4bc2d254cdab14b1	exit 0, 1.6 s	holds
+2026-12-10T11:04:36Z	site-rest-and-colours	sync	86fae85	4bc2d254cdab14b1	44px touch targets for space dots and swatches; 1440 static width	holds
+2026-12-10T11:27:25Z	site-script-transitions	run	f2610cc	89c5f8b2ddd9adbd	exit 0, 1.5 s	holds
+2026-12-10T11:27:26Z	site-script-transitions	sync	f2610cc	89c5f8b2ddd9adbd	Round 3 ship-test fixes synced; 7/7 mutations caught	holds
+2026-12-10T11:27:26Z	site-rest-and-colours	run	f2610cc	3758ebdc0d4f5a22	exit 0, 0.5 s	holds
+2026-12-10T11:27:27Z	site-rest-and-colours	sync	f2610cc	3758ebdc0d4f5a22	Round 3 ship-test fixes (real text_input bar, page content, frosted backdrop, 2x2 glass tiles); 5/5 mutations caught	holds
+2026-12-10T11:29:20Z	site-rest-and-colours	run	1e52601	523e9d1392f41914	exit 0, 1.7 s	holds
+2026-12-10T11:29:22Z	site-rest-and-colours	sync	1e52601	523e9d1392f41914	Static HTML renders resting query zoom with caret while live canvas mounts real text_input	holds

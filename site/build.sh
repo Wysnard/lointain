@@ -52,6 +52,13 @@ if $wasm; then
     # --no-html: the page is ours (the export below), not web-build's loader.
     "$rune/scripts/web-build.sh" lointain-site --out "$out" --no-html ${opt[@]+"${opt[@]}"}
     rm -f "$out"/app.d.ts "$out"/app_bg.wasm.d.ts
+else
+    # Drop any stale wasm bundle so an older canvas never paints over a fresh static HTML export,
+    # and copy Rune's web Inter faces beside index.html.
+    rm -rf "$out/app.js" "$out/app_bg.wasm" "$out/snippets"
+    for face in Inter-Regular.ttf Inter-Medium.ttf Inter-SemiBold.ttf; do
+        cp "$rune/crates/rune/assets/web/$face" "$out/$face"
+    done
 fi
 
 # The template's tokens. Colours from the Air theme file, as the app reads it.
@@ -66,15 +73,33 @@ title=$(sed -n 's/^pub const TITLE: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 description=$(sed -n 's/^pub const DESCRIPTION: &str = "\(.*\)";/\1/p' site/src/lib.rs)
 template=$(mktemp "${TMPDIR:-/tmp}/lointain-site.XXXXXX")
 trap 'rm -f "$template"' EXIT
-TITLE=$title DESCRIPTION=$description URL=$url BG=$(get frame) INK=$(get ink) ACCENT=$(get accent) python3 -c '
+HAS_WASM=$([[ -f "$out/app.js" ]] && echo 1 || echo 0) TITLE=$title DESCRIPTION=$description URL=$url BG=$(get page) INK=$(get ink) ACCENT=$(get accent) python3 -c '
 import os, sys, html
 s = open(sys.argv[1]).read()
 for k in ["TITLE", "DESCRIPTION", "URL", "BG", "INK", "ACCENT"]:
     s = s.replace(f"__{k}__", html.escape(os.environ[k], quote=True))
+loader = """<script type="module">
+      // The page is already here as static HTML. Rune loads only where WebGPU exists, after the
+      // static page has painted, draws the same page and hides the static copy on its first frame.
+      const start = () => import("./app.js").then(rune => rune.default()).catch(error => console.error(error));
+      function afterFirstPaint(then) {
+        const type = PerformanceObserver.supportedEntryTypes?.includes("largest-contentful-paint") ? "largest-contentful-paint" : "paint";
+        let done = false;
+        const go = () => { if (done) return; done = true; observer.disconnect(); setTimeout(then, 0); };
+        const observer = new PerformanceObserver(go);
+        observer.observe({ type, buffered: true });
+        setTimeout(go, 3000);
+      }
+      afterFirstPaint(async () => {
+        const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+        if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) start();
+      });
+    </script>""" if os.environ["HAS_WASM"] == "1" else ""
+s = s.replace("__WASM_LOADER__", loader)
 open(sys.argv[2], "w").write(s)' site/index.html "$template"
 
 # The static first frame: the app laid out at each width, written into the template.
-cargo run -q -p lointain-site -- --html "$out/index.html" --html-widths 280,320,360,760,1040 --html-template "$template"
+cargo run -q -p lointain-site -- --html "$out/index.html" --html-widths 280,320,360,760,1040,1200,1440 --html-template "$template"
 
 # Every in-page link must land on an element of the export.
 python3 -c '

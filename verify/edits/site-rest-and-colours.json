@@ -7,14 +7,14 @@
  },
  {
   "file": "site/src/hero.rs",
-  "find": "        if !self.playing {\n            return (false, false, None);\n        }",
+  "find": "        if !self.playing {\n            let moving = !self.open.is_settled(t) || !self.sel.is_settled(t);\n            if !moving {\n                return (false, false, None, None);\n            }\n            return (true, true, Some(0.0), None);\n        }",
   "replace": "",
   "why": "a resting bar still asks for frames"
  },
  {
   "file": "site/src/sections.rs",
-  "find": "    let body = if bp.phone() { col().gap(16.0) } else { row().justify_between().items_start() };",
-  "replace": "    let body = if bp.phone() { col().gap(16.0).child(rune::el().key(\"phone-only\")) } else { row().justify_between().items_start() };",
+  "find": "    let body = if bp.phone() { col().gap(20.0) } else { row().justify_between().items_center().gap(32.0) };",
+  "replace": "    let body = if bp.phone() { col().gap(20.0).child(rune::el().key(\"phone-only\")) } else { row().justify_between().items_center().gap(32.0) };",
   "why": "the phone tree differs from the desktop tree"
  },
  {
