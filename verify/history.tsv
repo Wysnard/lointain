@@ -488,3 +488,13 @@ ts	id	event	commit	hash	note	result
 2026-12-10T02:18:58Z	site-script-transitions	run	2dd9e8c	f04043f6ab4c6aea	exit 0, 0.2 s	holds
 2026-12-10T02:19:02Z	site-script-transitions	sync	b08110e	f04043f6ab4c6aea	Only the tests module changed (two stronger checks); the covered logic is unchanged	holds
 2026-12-10T02:19:02Z	site-script-transitions	run	b08110e	f04043f6ab4c6aea	exit 0, 0.2 s	holds
+2026-12-10T02:30:28Z	site-script-transitions	run	1e6ca51	1140c14f027ff255	exit 0, 1.4 s	holds
+2026-12-10T02:30:30Z	site-rest-and-colours	run	1e6ca51	cab5e1c855227dc0	exit 0, 0.5 s	holds
+2026-12-10T02:30:30Z	site-script-transitions	sync	1e6ca51	1140c14f027ff255	Read the diff: next_change drops the dead push (the unwrap_or covers the turn's end); beat logic unchanged	holds
+2026-12-10T02:30:30Z	site-rest-and-colours	sync	1e6ca51	cab5e1c855227dc0	Read the diff: features column gained a role, captions wrap, window clips, hit spans join, DESCRIPTION const; rest, same-tree and colour rules unchanged	holds
+2026-12-10T02:30:30Z	waived-site-src-main-rs	waive	1e6ca51		no logic: a one-line entry point and two element builders (button, link, hairline) with no state	waived
+2026-12-10T02:30:30Z	waived-site-src-ui-rs	waive	1e6ca51		no logic: a one-line entry point and two element builders (button, link, hairline) with no state	waived
+2026-12-10T02:30:30Z	waived-site-src-tests-rs	waive	1e6ca51		they are checks, not product code: the site's tests and the crawler-contract script, which has its own red run in .100x/must-not-break/text-red.txt	waived
+2026-12-10T02:30:30Z	waived-site-check-static-py	waive	1e6ca51		they are checks, not product code: the site's tests and the crawler-contract script, which has its own red run in .100x/must-not-break/text-red.txt	waived
+2026-12-10T02:30:30Z	site-script-transitions	run	1e6ca51	1140c14f027ff255	exit 0, 0.2 s	holds
+2026-12-10T02:30:31Z	site-rest-and-colours	run	1e6ca51	cab5e1c855227dc0	exit 0, 0.5 s	holds
