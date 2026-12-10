@@ -25,19 +25,21 @@ pub enum Spot {
 }
 
 /// The drag in progress.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drag {
     pub tab: TabId,
     pub over: Option<Spot>,
     /// The last slot the pointer was over: the sidebar's edges keep it (they lie between
     /// targets, and a drop there lands where the line still shows).
     pub last: Option<Spot>,
+    /// Where the pointer last was over the sidebar (window points): the lifted card follows it.
+    pub at: Option<[f32; 2]>,
 }
 
 impl Drag {
     /// A drag of `tab` held over `spot` (headless scenes).
     pub fn at(tab: TabId, spot: Spot) -> Drag {
-        Drag { tab, over: Some(spot), last: Some(spot) }
+        Drag { tab, over: Some(spot), last: Some(spot), at: None }
     }
 }
 
@@ -48,22 +50,22 @@ pub fn tab_of(p: &DragPayload) -> Option<TabId> {
 
 /// How far above the pointer the lifted tab floats, so the slot or the space dot under the
 /// pointer stays in sight.
-pub const LIFT: f32 = 30.0;
+pub const LIFT: f32 = 12.0;
 
-/// A tab row or tile as a drag source: past the threshold it lifts its tab. `ghost` draws what
-/// follows the pointer (sized like the source).
-pub fn source(e: El, id: TabId, ghost: impl Fn(&State) -> El + 'static) -> El {
-    // The ghost's box is the source's own size and Rune keeps the grab point in it, so the card
-    // starts where the row was and only moves as far sideways as the hand does: it stays in the
-    // sidebar (the page window covers anything drawn over the page).
+/// A tab row or tile as a drag source: past the threshold it lifts its tab.
+///
+/// Rune's own drag preview is switched off: the sidebar draws the lifted card itself (see
+/// `view::lifted`), where it can keep it inside the sidebar. Rune's preview follows the pointer
+/// anywhere, and over the page the page's own window would cover it.
+pub fn source(e: El, id: TabId) -> El {
     e.drag_threshold(THRESHOLD)
         // Built only when a drag starts, not on every redraw of every row.
         .on_drag_payload(move |_: &State| Some(DragPayload::new(id)))
-        .drag_preview(ghost)
-        .drag_preview_opacity(1.0)
-        .drag_ghost_offset(0.0, -LIFT)
+        .drag_preview_opacity(0.0)
         .on_payload_drag_start(move |s: &mut State, _p: &DragPayload, tx: &mut Tx| {
-            s.drag = Some(Drag { tab: id, over: None, last: None });
+            let at = tx.active_app_drag().and_then(|d| d.pointer());
+            s.drag = Some(Drag { tab: id, over: None, last: None, at });
+            s.undo = None;
             s.hovered = None;
             s.landed = None;
             tx.animated();
@@ -108,9 +110,11 @@ pub fn target(
                 None if h.over() => None,
                 None => d.last,
             };
-            if d.over != next || d.last != last {
+            let at = h.point().map(|p| [p.window_x, p.window_y]).or(d.at);
+            if d.over != next || d.last != last || d.at != at {
                 d.over = next;
                 d.last = last;
+                d.at = at;
                 tx.animated();
             }
         }
@@ -175,12 +179,29 @@ pub fn index_for(list: &[TabId], tab: TabId, gap: usize) -> Option<usize> {
     }
 }
 
+/// A move to another space that its note can undo: where the tab was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Undo {
+    pub tab: TabId,
+    pub space: SpaceId,
+    pub pinned: bool,
+    pub index: usize,
+    /// It was the page on screen.
+    pub active: bool,
+    /// The note that offers it: the offer goes when the note does.
+    pub note: String,
+}
+
 impl State {
     /// Lands a dragged tab. A drop on the space's own place is nothing; one on another space
     /// keeps the tab's pin, going to the end of the pins or the top of today's tabs there.
     pub fn drop_tab(&mut self, tab: TabId, at: Spot) {
         let Some(from) = self.b.tab(tab).map(|t| t.space) else { return };
         let was_pinned = self.b.space(from).is_some_and(|s| s.pinned.contains(&tab));
+        let back = self.b.space(from).and_then(|s| {
+            let list = if was_pinned { &s.pinned } else { &s.tabs };
+            list.iter().position(|t| *t == tab).map(|i| (from, was_pinned, i, s.active == Some(tab)))
+        });
         let (space, pinned, index) = match at {
             Spot::Gap { pinned, gap } => {
                 let cur = self.b.current();
@@ -201,7 +222,10 @@ impl State {
         self.landed = Some(tab);
         if let Spot::Space(id) = at {
             let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
-            self.notify(format!("Moved to {name}"));
+            let note = format!("Moved to {name}");
+            self.notify(note.clone());
+            // The note offers the way back while it shows (a slip of one dot is easy).
+            self.undo = back.map(|(space, pinned, index, active)| Undo { tab, space, pinned, index, active, note });
         }
         // The press that began the drag gave the keys to the browser window: a drop hands them
         // back to the page on screen, as a click on a row does. When that page left (moved to
@@ -214,6 +238,20 @@ impl State {
             }
             None if was_active.is_some() => self.engine.send(lointain_engine::Command::FocusUi),
             None => {}
+        }
+    }
+
+    /// Puts back the tab the last drop moved to another space, where it was, and selects it
+    /// again when it was the page on screen.
+    pub fn undo_move(&mut self) {
+        let Some(u) = self.undo.take() else { return };
+        if self.b.place_tab(u.tab, u.space, u.pinned, u.index).is_err() {
+            return;
+        }
+        self.dirty = true;
+        self.notice = None;
+        if u.active && u.space == self.b.active_space {
+            self.select(u.tab);
         }
     }
 

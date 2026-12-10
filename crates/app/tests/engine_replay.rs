@@ -1936,12 +1936,12 @@ fn dropping_on_a_space_moves_the_tab() {
     settle(&mut rt);
     let home = rt.state.b.active_space;
     lift(&mut rt, "tab-5");
-    // Over Work's dot, the row of dots says where the tab goes.
+    // Over the Work chip (the dots become named chips while a tab is held), it says where the tab goes.
     let (x, y) = at(&rt, "space-2", 0.5, 0.5);
     rt.pointer_move(x, y);
     rt.frame(1.0 / 60.0);
     settle_held(&mut rt);
-    assert!(texts_in(&rt, "move-label").iter().any(|t| t == "Move to Work"));
+    assert!(texts_in(&rt, "space-2").iter().any(|t| t == "Move to Work"), "the Work chip says where the tab goes");
     drop_at(&mut rt, (x, y));
     let work = lointain_core::SpaceId(2);
     assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work);
@@ -2195,4 +2195,64 @@ fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
     assert_eq!(rt.state.b.current().tabs, vec![TabId(5)]);
     assert_eq!(rt.state.b.current().active, Some(TabId(5)));
     played_to_the_end(&replay, "drag-switch-by-key");
+}
+
+/// The note after a move to another space undoes it: the tab goes back to its place and is the
+/// page on screen again.
+#[test]
+fn a_move_to_a_space_can_be_undone_from_its_note() {
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4), Command::FocusPage(5)]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.current().tabs.clone();
+    lift(&mut rt, "tab-5");
+    let target = at(&rt, "space-2", 0.5, 0.5);
+    drop_at(&mut rt, target);
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, lointain_core::SpaceId(2));
+    click_label(&mut rt, "Undo the move");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, before);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+    assert!(rt.state.undo.is_none());
+    played_to_the_end(&replay, "drag-undo");
+}
+
+/// Unpinning into an empty list marks the slot with a line, though there is no row to draw it on.
+#[test]
+fn an_empty_list_still_shows_where_a_tab_lands() {
+    let all_pinned = |s: &mut State| {
+        three_tabs()(s);
+        for t in [3, 4, 5] {
+            s.b.pin(TabId(t)).unwrap();
+        }
+    };
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::FocusPage(5)]), World::default(), all_pinned);
+    settle(&mut rt);
+    lift(&mut rt, "pin-4");
+    let (x, y) = at(&rt, "tab-list", 0.5, 0.1);
+    rt.pointer_move(x, y);
+    settle_held(&mut rt);
+    assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "the slot is marked");
+    drop_at(&mut rt, (x, y));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(4)]);
+    played_to_the_end(&replay, "drag-empty-list");
+}
+
+/// The lifted card stays in the sidebar wherever the hand goes, even over the page.
+#[test]
+fn the_lifted_card_stays_in_the_sidebar() {
+    let (mut rt, replay) = app_with(started(5, THIRD), World::default(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-3");
+    let side = rect_of(&rt, "sidebar");
+    for (x, y) in [(4.0, 300.0), (240.0, 300.0), (600.0, 400.0), (59.0, 834.0)] {
+        rt.pointer_move(x, y);
+        settle_held(&mut rt);
+        let card = rect_of(&rt, "lifted");
+        assert!(card[0] >= side[0] && card[0] + card[2] <= side[0] + side[2], "the card at {card:?} leaves the sidebar {side:?} with the hand at ({x}, {y})");
+    }
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    played_to_the_end(&replay, "drag-card-in-sidebar");
 }

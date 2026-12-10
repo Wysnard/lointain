@@ -86,6 +86,8 @@ pub struct State {
     /// The tab the last drop landed, which alone animates in (a space switch redraws every
     /// row, and they must not slide or fade then).
     pub landed: Option<TabId>,
+    /// The last move to another space, while its note can still undo it.
+    pub undo: Option<crate::drag::Undo>,
     /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
     /// stays until it is clicked away; the rest fade after a few seconds.
     pub notice: Option<(String, std::time::Instant, bool)>,
@@ -204,6 +206,7 @@ impl State {
             hovered: None,
             drag: None,
             landed: None,
+            undo: None,
             failed: Default::default(),
             revealed: None,
             held_problem: None,
