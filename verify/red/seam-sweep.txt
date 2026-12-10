@@ -1,27 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay
-# defect: crates/app/src/bar.rs:165 edit: crates/app/src/bar.rs:165 s.choose(Some(it.clone()), false, tx) does nothing
+# defect: crates/app/src/bar.rs:181 edit: crates/app/src/bar.rs:181 s.choose(Some(it.clone()), false, tx) does nothing
 # exit: 101
-# digest: 86326fe971e6147c
-FAIL  seam-sweep. a planted defect made the check fail at crates/app/src/bar.rs:165: edit: crates/app/src/bar.rs:165 s.choose(Some(it.clone()), false, tx) does nothing (exit 101)
+# digest: 2bc95d92d995529c
+FAIL  seam-sweep. a planted defect made the check fail at crates/app/src/bar.rs:181: edit: crates/app/src/bar.rs:181 s.choose(Some(it.clone()), false, tx) does nothing (exit 101)
 warning: unused variable: `s`
-   --> crates/app/src/bar.rs:165:28
+   --> crates/app/src/bar.rs:181:28
     |
-165 |         .on_press_tx(move |s: &mut State, tx| { let _ = (&Some(it.clone()), &false, &tx,); })
+181 |         .on_press_tx(move |s: &mut State, tx| { let _ = (&Some(it.clone()), &false, &tx,); })
     |                            ^ help: if this is intentional, prefix it with an underscore: `_s`
     |
     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
 
-running 83 tests
-................................................................. 65/83
+running 88 tests
+................................................................. 65/88
 the_bar_opens_and_closes_every_way --- FAILED
-.................
+......................
 failures:
 
 ---- the_bar_opens_and_closes_every_way stdout ----
 
-thread 'the_bar_opens_and_closes_every_way' (1279486) panicked at crates/app/tests/engine_replay.rs:60:5:
+thread 'the_bar_opens_and_closes_every_way' (5660616) panicked at crates/app/tests/engine_replay.rs:60:5:
 bar-click: the trace was not played to its end; next expected: Some(FocusUi)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -29,6 +29,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     the_bar_opens_and_closes_every_way
 
-test result: FAILED. 82 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: FAILED. 87 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

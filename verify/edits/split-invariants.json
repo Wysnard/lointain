@@ -1,0 +1,62 @@
+[
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        s.splits.retain(|sp| !sp.has(base) && !sp.has(other));",
+  "replace": "",
+  "why": "a tab can be in two splits"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        if base == other {\n            return Err(Refused::SameTab);\n        }",
+  "replace": "",
+  "why": "a tab split with itself"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        if space != other_space {\n            return Err(Refused::OtherSpace);\n        }",
+  "replace": "",
+  "why": "a split across two spaces"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        let (a, b) = if side.first() { (other, base) } else { (base, other) };",
+  "replace": "        let (a, b) = (base, other);",
+  "why": "left and top drops land on the right"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        s.active = Some(other);\n        self.active_space = space;\n        Ok(())",
+  "replace": "        self.active_space = space;\n        Ok(())",
+  "why": "the dropped tab does not get the keys"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        sp.axis = sp.axis.flipped();",
+  "replace": "",
+  "why": "flip does nothing"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        sp.share = share.clamp(Split::MIN, Split::MAX);",
+  "replace": "        sp.share = share;",
+  "why": "divider past the limits"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        s.splits.retain(|sp| !sp.has(id));\n        let list = s.list_of(id)",
+  "replace": "        let list = s.list_of(id)",
+  "why": "closing a tab leaves its split"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "            s.active = partner.or(neighbour)",
+  "replace": "            s.active = neighbour",
+  "why": "closing the focused page does not hand the keys to its partner"
+ },
+ {
+  "file": "crates/core/src/model.rs",
+  "find": "        let sp = s.splits.iter_mut().find(|sp| sp.has(id)).ok_or(Refused::NotSplit)?;\n        sp.axis",
+  "replace": "        let Some(sp) = s.splits.iter_mut().find(|sp| sp.has(id)) else { return Ok(()) };\n        sp.axis",
+  "why": "flip on no split reports success"
+ }
+]

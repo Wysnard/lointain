@@ -519,3 +519,134 @@ ts	id	event	commit	hash	note	result
 2026-12-10T02:34:13Z	ui-idle-no-work	sync	d23dbcd	2134282b8968c494	Stale since PRs #7/#8 on main (row commit 4372651 is from a squashed branch). Read git diff 4372651..ff9d4ca: sweep-allow comments renamed to check-live-focus.sh, State.quitting set by Action::Quit and checked before E::Closed closes a tab (test a_page_closed_by_quitting_keeps_its_tab), LOINTAIN_BACKGROUND in main.rs, poke step open, perf lines at quit. No change to the commands or events this row promises; check passes. Perf gate passed 5 of 5 reruns at 17.0-18.2 ms for the new-tab budget of 20 ms; one run at 22.3 ms under load average 12.8	holds
 2026-12-10T02:34:13Z	seam-host	sync	d23dbcd	396bcb76259656f5	Read git diff 641bc66..ff9d4ca of crates/app/src/lib.rs: UiPerf counters and event_kind around poll_inner, perf and background lines in on_quit, one sweep-allow comment renamed. No Host call changed; check passes	holds
 2026-12-10T02:34:13Z	pointer-owner	sync	d23dbcd	68fd3237a93d4cea	Row commit ec12003 is from a squashed branch. Read crates/engine/src/pointer.rs in full: step and drop_crossing match the property, its five tests cover onto, over, leaving and crossings; check passes	holds
+2026-12-10T05:48:01Z	model-invariants	run	f55a747	687a7eec5b857a1e	exit 0, 0.2 s	holds
+2026-12-10T05:48:01Z	model-close-neighbour	run	f55a747	687a7eec5b857a1e	exit 0, 0.6 s	holds
+2026-12-10T05:48:02Z	model-liveness	run	f55a747	687a7eec5b857a1e	exit 0, 0.3 s	holds
+2026-12-10T05:48:02Z	rank-prefix	run	f55a747	e92c0535f4453e8d	exit 0, 0.2 s	holds
+2026-12-10T05:48:02Z	keys-defaults	run	f55a747	2a6dfe49059beeee	exit 0, 0.2 s	holds
+2026-12-10T05:48:03Z	seam-replay	run	f55a747	6fb05af654cde32f	exit 0, 4.9 s	holds
+2026-12-10T05:48:08Z	seam-open-page	run	f55a747	89f845fc73236d88	exit 0, 4.8 s	holds
+2026-12-10T05:48:13Z	seam-check	run	f55a747	6fb05af654cde32f	exit 0, 0.4 s	holds
+2026-12-10T05:48:13Z	seam-flows	run	f55a747	049132a43ae11702	exit 0, 0.4 s	holds
+2026-12-10T05:48:13Z	seam-app-side	run	f55a747	f5ab91f7ec04a965	exit 0, 0.3 s	holds
+2026-12-10T05:48:14Z	seam-host	run	f55a747	e346de2a885860ad	exit 0, 0.3 s	holds
+2026-12-10T05:48:14Z	seam-events	run	f55a747	cf209073201c3835	exit 0, 0.5 s	holds
+2026-12-10T05:48:15Z	ui-idle-no-work	run	f55a747	a0dbae850974d7a3	exit 0, 2 s	holds
+2026-12-10T05:48:17Z	pointer-owner	run	f55a747	01089ec6caacaeaa	exit 0, 0.2 s	holds
+2026-12-10T05:48:17Z	session-titled	run	f55a747	e2ef4df0825d8a03	exit 0, 0.3 s	holds
+2026-12-10T05:48:29Z	model-invariants	sync	f55a747	687a7eec5b857a1e	split view added Space::splits and split/flip/swap/resize/unsplit; close_tab now ends a split and hands active to the partner; old steps unchanged	holds
+2026-12-10T05:48:29Z	model-invariants	run	f55a747	687a7eec5b857a1e	exit 0, 0.3 s	holds
+2026-12-10T05:48:30Z	model-close-neighbour	sync	f55a747	687a7eec5b857a1e	split view added Space::splits and split/flip/swap/resize/unsplit; close_tab now ends a split and hands active to the partner; old steps unchanged	holds
+2026-12-10T05:48:30Z	model-close-neighbour	run	f55a747	687a7eec5b857a1e	exit 0, 0.3 s	holds
+2026-12-10T05:48:30Z	model-liveness	sync	f55a747	687a7eec5b857a1e	split view added Space::splits and split/flip/swap/resize/unsplit; close_tab now ends a split and hands active to the partner; old steps unchanged	holds
+2026-12-10T05:48:30Z	model-liveness	run	f55a747	687a7eec5b857a1e	exit 0, 0.2 s	holds
+2026-12-10T05:48:31Z	rank-prefix	sync	f55a747	e92c0535f4453e8d	commands.rs gained five split Actions with titles and keywords; rank and score untouched	holds
+2026-12-10T05:48:31Z	rank-prefix	run	f55a747	e92c0535f4453e8d	exit 0, 0.2 s	holds
+2026-12-10T05:48:31Z	keys-defaults	sync	f55a747	2a6dfe49059beeee	two new defaults split.new_tab cmd+alt+t and split.flip cmd+alt+backslash on chords the old table gave cmd+t or nothing; the old-table test names them	holds
+2026-12-10T05:48:31Z	keys-defaults	run	f55a747	2a6dfe49059beeee	exit 0, 0.2 s	holds
+2026-12-10T05:48:31Z	seam-replay	sync	f55a747	6fb05af654cde32f	Host::Show carries a split partner; state.rs gained split bar modes, open_new_tab, PageFocused for split pages (only when its window is key); engine show() places two windows; bench --split	holds
+2026-12-10T05:48:31Z	seam-replay	run	f55a747	6fb05af654cde32f	exit 0, 0.3 s	holds
+2026-12-10T05:48:32Z	seam-open-page	sync	f55a747	89f845fc73236d88	Host::Show carries a split partner; state.rs gained split bar modes, open_new_tab, PageFocused for split pages (only when its window is key); engine show() places two windows; bench --split	holds
+2026-12-10T05:48:32Z	seam-open-page	run	f55a747	89f845fc73236d88	exit 0, 0.6 s	holds
+2026-12-10T05:48:33Z	seam-check	sync	f55a747	6fb05af654cde32f	Host::Show carries a split partner; state.rs gained split bar modes, open_new_tab, PageFocused for split pages (only when its window is key); engine show() places two windows; bench --split	holds
+2026-12-10T05:48:33Z	seam-check	run	f55a747	6fb05af654cde32f	exit 0, 0.3 s	holds
+2026-12-10T05:48:33Z	seam-flows	sync	f55a747	049132a43ae11702	Host::Show carries a split partner; state.rs gained split bar modes, open_new_tab, PageFocused for split pages (only when its window is key); engine show() places two windows; bench --split	holds
+2026-12-10T05:48:33Z	seam-flows	run	f55a747	049132a43ae11702	exit 0, 0.4 s	holds
+2026-12-10T05:48:34Z	seam-app-side	sync	f55a747	f5ab91f7ec04a965	Host::Show carries a split partner; state.rs gained split bar modes, open_new_tab, PageFocused for split pages (only when its window is key); engine show() places two windows; bench --split	holds
+2026-12-10T05:48:34Z	seam-app-side	run	f55a747	f5ab91f7ec04a965	exit 0, 0.4 s	holds
+2026-12-10T05:48:34Z	seam-host	sync	f55a747	e346de2a885860ad	Host::Show carries a split partner; state.rs gained split bar modes, open_new_tab, PageFocused for split pages (only when its window is key); engine show() places two windows; bench --split	holds
+2026-12-10T05:48:34Z	seam-host	run	f55a747	e346de2a885860ad	exit 0, 0.4 s	holds
+2026-12-10T05:48:35Z	seam-events	sync	f55a747	cf209073201c3835	Host::Show carries a split partner; state.rs gained split bar modes, open_new_tab, PageFocused for split pages (only when its window is key); engine show() places two windows; bench --split	holds
+2026-12-10T05:48:35Z	seam-events	run	f55a747	cf209073201c3835	exit 0, 0.4 s	holds
+2026-12-10T05:48:35Z	ui-idle-no-work	sync	f55a747	a0dbae850974d7a3	poll steps the drop preview animation only while one runs; place_page compares a Shown that now carries a split partner; PageFocused returns false unless a split page took the keys	holds
+2026-12-10T05:48:35Z	ui-idle-no-work	run	f55a747	a0dbae850974d7a3	exit 0, 0.7 s	holds
+2026-12-10T05:48:36Z	pointer-owner	sync	f55a747	01089ec6caacaeaa	pointer.rs gained pick(at, pages); mac.rs routes moves, cursor and crossings to the page under the pointer among those on screen; step/drop_crossing unchanged	holds
+2026-12-10T05:48:36Z	pointer-owner	run	f55a747	01089ec6caacaeaa	exit 0, 0.2 s	holds
+2026-12-10T05:48:37Z	session-titled	sync	f55a747	e2ef4df0825d8a03	session.rs saves and restores splits (SavedSplit a,b,stacked,share); titled/retitle untouched	holds
+2026-12-10T05:48:37Z	session-titled	run	f55a747	e2ef4df0825d8a03	exit 0, 0.2 s	holds
+2026-12-10T05:48:49Z	split-invariants	add	f55a747	687a7eec5b857a1e	After any sequence of tab, space and split steps (split, flip, swap, resize, unsplit, close), a split pairs two different tabs of its own space, no tab is in two splits, the share stays within 20-80%, closing a tab leaves no split holding it, and refused split steps change nothing	unchecked
+2026-12-10T05:48:49Z	split-session	add	f55a747	e2ef4df0825d8a03	A split, its axis and its share survive save and restore; an older save with no splits loads; a damaged split (same tab twice, a missing tab) is dropped and a share out of range is held to it	unchecked
+2026-12-10T05:48:49Z	split-layout	add	f55a747	0978fa0c749afa0e	The two page rects of a split are the card cut at its share with the gutter between, a dragged divider sets the share and stops at 20-80%, and a dragged tab lands left or right by half unless it is in the card's outer quarter top or bottom	unchecked
+2026-12-10T05:48:49Z	split-pointer-pick	add	f55a747	01089ec6caacaeaa	With two pages on screen, a pointer move, cursor or crossing belongs to the page under it, whatever order the windows come in, and the gap between them belongs to the browser window	unchecked
+2026-12-10T05:48:49Z	split-flows	add	f55a747	483666df75065407	Through the real keymap, bar and mouse against Chromium's recorded answers: ⌥⌘T opens a page beside the active one, both page windows sit exactly on their cards, ⌥⌘\ stacks them, only a page whose window is key takes the keys, closing one leaves the other full size, a sidebar tab dragged over the page slides it aside frame by frame and dropping makes the split, and the divider resizes both pages the same frame	unchecked
+2026-12-10T05:49:33Z	split-invariants	run	f55a747	687a7eec5b857a1e	exit 0, 0.2 s	holds
+2026-12-10T05:49:33Z	split-session	run	f55a747	e2ef4df0825d8a03	exit 0, 0.1 s	holds
+2026-12-10T05:49:33Z	split-layout	run	f55a747	0978fa0c749afa0e	exit 0, 1.5 s	holds
+2026-12-10T05:49:35Z	split-pointer-pick	run	f55a747	01089ec6caacaeaa	exit 0, 0.2 s	holds
+2026-12-10T05:49:35Z	split-flows	run	f55a747	483666df75065407	exit 0, 0.3 s	holds
+2026-12-10T05:50:27Z	split-invariants	mutate	f55a747	687a7eec5b857a1e	killed 9, survived 1, invalid 0. 10 planted. Report in verify/mutation/split-invariants.txt	killed 9 of 10
+2026-12-10T05:50:54Z	split-session	mutate	f55a747	e2ef4df0825d8a03	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/split-session.txt	killed 4 of 5
+2026-12-10T05:52:59Z	split-pointer-pick	mutate	f55a747	01089ec6caacaeaa	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/split-pointer-pick.txt	killed 2 of 2
+2026-12-10T05:59:38Z	split-layout	mutate	f55a747	0978fa0c749afa0e	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/split-layout.txt	killed 5 of 5
+2026-12-10T06:06:58Z	split-flows	mutate	f55a747	483666df75065407	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/split-flows.txt	killed 7 of 7
+2026-12-10T06:07:52Z	split-invariants	mutate	f55a747	687a7eec5b857a1e	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/split-invariants.txt	killed 10 of 10
+2026-12-10T06:08:29Z	split-session	mutate	f55a747	d30c538690a0e3ea	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/split-session.txt	killed 5 of 5
+2026-12-10T06:08:35Z	split-invariants	run	f55a747	687a7eec5b857a1e	exit 0, 0.2 s	holds
+2026-12-10T06:08:35Z	split-session	run	f55a747	d30c538690a0e3ea	exit 0, 0.1 s	holds
+2026-12-10T06:08:35Z	split-pointer-pick	run	f55a747	01089ec6caacaeaa	exit 0, 0.8 s	holds
+2026-12-10T06:08:36Z	split-layout	run	f55a747	0978fa0c749afa0e	exit 0, 3.2 s	holds
+2026-12-10T06:08:40Z	split-flows	run	f55a747	483666df75065407	exit 0, 2.8 s	holds
+2026-12-10T06:11:14Z	split-session	sync	f55a747	d30c538690a0e3ea	added the test that a split saved without a share comes back even	holds
+2026-12-10T06:11:14Z	split-session	run	f55a747	d30c538690a0e3ea	exit 0, 0.2 s	holds
+2026-12-10T06:11:14Z	session-titled	run	f55a747	d30c538690a0e3ea	exit 0, 0.1 s	holds
+2026-12-10T06:14:45Z	seam-sweep	mutate	f55a747	a89ec47a21b26737	killed 132, survived 8, invalid 0. 140 planted. Report in verify/mutation/seam-sweep.txt	killed 132 of 140
+2026-12-10T06:15:33Z	seam-events-sweep	mutate	f55a747	2360ebc981cd2e32	killed 33, survived 0, invalid 0. 33 planted. Report in verify/mutation/seam-events-sweep.txt	killed 33 of 33
+2026-12-10T06:24:35Z	seam-sweep	mutate	fd7c4b7	525f5901c3615853	killed 138, survived 1, invalid 0. 139 planted. Report in verify/mutation/seam-sweep.txt	killed 138 of 139
+2026-12-10T06:33:53Z	model-invariants	run	76b2305	240475fdcbef5792	exit 0, 0.2 s	holds
+2026-12-10T06:33:53Z	model-close-neighbour	run	76b2305	240475fdcbef5792	exit 0, 0.2 s	holds
+2026-12-10T06:33:54Z	model-liveness	run	76b2305	240475fdcbef5792	exit 0, 0.1 s	holds
+2026-12-10T06:33:54Z	seam-open-page	run	76b2305	f362c0ff53c6ea51	exit 0, 0.5 s	holds
+2026-12-10T06:33:55Z	seam-flows	run	76b2305	34f48905f64cff3e	exit 0, 0.3 s	holds
+2026-12-10T06:33:55Z	seam-app-side	run	76b2305	35d7da6c8e47ef63	exit 0, 0.3 s	holds
+2026-12-10T06:33:55Z	seam-host	run	76b2305	d0ff90626ba94958	exit 0, 0.3 s	holds
+2026-12-10T06:33:56Z	seam-events	run	76b2305	de1d5b8ee205f728	exit 0, 0.3 s	holds
+2026-12-10T06:33:56Z	seam-sweep	run	76b2305	6d850cccbb48707d	exit 0, 0.5 s	holds
+2026-12-10T06:33:57Z	seam-events-sweep	run	76b2305	62c1854328598c27	exit 0, 0.5 s	holds
+2026-12-10T06:33:58Z	ui-idle-no-work	run	76b2305	c087cfbc199b9a96	exit 0, 0.7 s	holds
+2026-12-10T06:33:58Z	session-titled	sync	76b2305	d30c538690a0e3ea	replace_in_split, Layout::Replace, PageFocused returns false when nothing changed, drag ghost offset removed, Print restored	holds
+2026-12-10T06:33:58Z	session-titled	run	76b2305	d30c538690a0e3ea	exit 0, 0.1 s	holds
+2026-12-10T06:33:59Z	split-invariants	run	76b2305	240475fdcbef5792	exit 0, 0.2 s	holds
+2026-12-10T06:33:59Z	split-layout	run	76b2305	999a410c354c8da0	exit 0, 1.7 s	holds
+2026-12-10T06:34:01Z	split-flows	run	76b2305	6d003bc575c6be1c	exit 0, 0.3 s	holds
+2026-12-10T06:34:03Z	model-invariants	sync	76b2305	240475fdcbef5792	replace_in_split added; close and split steps unchanged	holds
+2026-12-10T06:34:09Z	model-close-neighbour	sync	76b2305	240475fdcbef5792	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:09Z	model-liveness	sync	76b2305	240475fdcbef5792	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:10Z	seam-open-page	sync	76b2305	f362c0ff53c6ea51	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:10Z	seam-flows	sync	76b2305	34f48905f64cff3e	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:10Z	seam-app-side	sync	76b2305	35d7da6c8e47ef63	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:10Z	seam-host	sync	76b2305	d0ff90626ba94958	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:11Z	seam-events	sync	76b2305	de1d5b8ee205f728	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:11Z	seam-sweep	sync	76b2305	6d850cccbb48707d	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:11Z	seam-events-sweep	sync	76b2305	62c1854328598c27	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:11Z	ui-idle-no-work	sync	76b2305	c087cfbc199b9a96	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:12Z	split-invariants	sync	76b2305	240475fdcbef5792	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:12Z	split-layout	sync	76b2305	999a410c354c8da0	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:12Z	split-flows	sync	76b2305	6d003bc575c6be1c	split view review fixes: replace_in_split, Layout::Replace, PageFocused no redraw when nothing changed	holds
+2026-12-10T06:34:12Z	model-invariants	run	76b2305	240475fdcbef5792	exit 0, 0.2 s	holds
+2026-12-10T06:34:12Z	model-close-neighbour	run	76b2305	240475fdcbef5792	exit 0, 0.2 s	holds
+2026-12-10T06:34:13Z	model-liveness	run	76b2305	240475fdcbef5792	exit 0, 0.1 s	holds
+2026-12-10T06:34:13Z	rank-prefix	run	76b2305	e92c0535f4453e8d	exit 0, 0.1 s	holds
+2026-12-10T06:34:13Z	keys-defaults	run	76b2305	2a6dfe49059beeee	exit 0, 0.1 s	holds
+2026-12-10T06:34:13Z	window-fit	run	76b2305	887c9a66aab023cd	exit 0, 0.1 s	holds
+2026-12-10T06:34:14Z	theme-tokens	run	76b2305	2bacbd897e529321	exit 0, 0.1 s	holds
+2026-12-10T06:34:14Z	downloads-text	run	76b2305	66c409335c87a052	exit 0, 1.1 s	holds
+2026-12-10T06:34:15Z	seam-replay	run	76b2305	6fb05af654cde32f	exit 0, 0.6 s	holds
+2026-12-10T06:34:16Z	seam-open-page	run	76b2305	f362c0ff53c6ea51	exit 0, 0.6 s	holds
+2026-12-10T06:34:16Z	seam-check	run	76b2305	6fb05af654cde32f	exit 0, 0.3 s	holds
+2026-12-10T06:34:17Z	seam-find	run	76b2305	621b4d53e658e9c2	exit 0, 0.3 s	holds
+2026-12-10T06:34:17Z	seam-flows	run	76b2305	34f48905f64cff3e	exit 0, 0.3 s	holds
+2026-12-10T06:34:17Z	seam-app-side	run	76b2305	35d7da6c8e47ef63	exit 0, 0.3 s	holds
+2026-12-10T06:34:18Z	seam-host	run	76b2305	d0ff90626ba94958	exit 0, 0.3 s	holds
+2026-12-10T06:34:18Z	seam-events	run	76b2305	de1d5b8ee205f728	exit 0, 0.3 s	holds
+2026-12-10T06:34:18Z	pump-liveness	run	76b2305	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T06:34:19Z	pump-transitions	run	76b2305	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-10T06:34:19Z	ui-idle-no-work	run	76b2305	c087cfbc199b9a96	exit 0, 0.6 s	holds
+2026-12-10T06:34:20Z	pointer-owner	run	76b2305	01089ec6caacaeaa	exit 0, 0.2 s	holds
+2026-12-10T06:34:20Z	session-titled	run	76b2305	d30c538690a0e3ea	exit 0, 0.1 s	holds
+2026-12-10T06:34:20Z	site-script-transitions	run	76b2305	1140c14f027ff255	exit 0, 79.9 s	holds
+2026-12-10T06:35:40Z	site-rest-and-colours	run	76b2305	cab5e1c855227dc0	exit 0, 0.7 s	holds
+2026-12-10T06:35:41Z	split-invariants	run	76b2305	240475fdcbef5792	exit 0, 0.2 s	holds
+2026-12-10T06:35:41Z	split-session	run	76b2305	d30c538690a0e3ea	exit 0, 0.1 s	holds
+2026-12-10T06:35:41Z	split-layout	run	76b2305	999a410c354c8da0	exit 0, 0.4 s	holds
+2026-12-10T06:35:42Z	split-pointer-pick	run	76b2305	01089ec6caacaeaa	exit 0, 0.2 s	holds
+2026-12-10T06:35:42Z	split-flows	run	76b2305	6d003bc575c6be1c	exit 0, 0.3 s	holds

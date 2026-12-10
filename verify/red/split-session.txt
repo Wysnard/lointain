@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core session::split_tests
+# defect: crates/core/src/session.rs:125 edit: the axis is not saved
+# exit: 101
+# digest: eaf2b4c21a9fc987
+FAIL  split-session. a planted defect made the check fail at crates/core/src/session.rs:125: edit: the axis is not saved (exit 101)
+running 2 tests
+. 1/2
+session::split_tests::a_split_and_its_axis_round_trip --- FAILED
+
+failures:
+
+---- session::split_tests::a_split_and_its_axis_round_trip stdout ----
+
+thread 'session::split_tests::a_split_and_its_axis_round_trip' (5329944) panicked at crates/core/src/session.rs:256:9:
+assertion `left == right` failed
+  left: [SavedSplit { a: 1, b: 0, stacked: false, share: 500 }]
+ right: [SavedSplit { a: 1, b: 0, stacked: true, share: 500 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    session::split_tests::a_split_and_its_axis_round_trip
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 62 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

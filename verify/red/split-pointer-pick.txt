@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-engine pointer::tests
+# defect: crates/engine/src/pointer.rs:39 edit: the first page shown gets the pointer
+# exit: 101
+# digest: 1a1eb14f51366566
+FAIL  split-pointer-pick. a planted defect made the check fail at crates/engine/src/pointer.rs:39: edit: the first page shown gets the pointer (exit 101)
+running 6 tests
+..... 5/6
+pointer::tests::a_split_hands_the_pointer_to_the_page_under_it --- FAILED
+
+failures:
+
+---- pointer::tests::a_split_hands_the_pointer_to_the_page_under_it stdout ----
+
+thread 'pointer::tests::a_split_hands_the_pointer_to_the_page_under_it' (5063538) panicked at crates/engine/src/pointer.rs:76:9:
+assertion `left == right` failed: the right pane, not the first one shown
+  left: Some(0)
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pointer::tests::a_split_hands_the_pointer_to_the_page_under_it
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`

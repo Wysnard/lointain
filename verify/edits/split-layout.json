@@ -1,0 +1,32 @@
+[
+ {
+  "file": "crates/app/src/split.rs",
+  "find": "            ([x, y, a, h], [x + a + gap, y, (w - gap - a).max(0.0), h])",
+  "replace": "            ([x, y, a, h], [x + a, y, (w - gap - a).max(0.0), h])",
+  "why": "the second page overlaps the gutter"
+ },
+ {
+  "file": "crates/app/src/split.rs",
+  "find": "    let part = |len: f32| (len - gap).max(0.0) * share as f32 / 1000.0;",
+  "replace": "    let part = |len: f32| len * share as f32 / 1000.0;",
+  "why": "the share ignores the gutter"
+ },
+ {
+  "file": "crates/app/src/split.rs",
+  "find": "    (share.clamp(Split::MIN as f32, Split::MAX as f32)) as u16",
+  "replace": "    share.max(0.0) as u16",
+  "why": "the divider passes the limits"
+ },
+ {
+  "file": "crates/app/src/split.rs",
+  "find": "    if fy < 0.25 && fy < side {",
+  "replace": "    if fy < 0.5 && fy < side {",
+  "why": "a drag across the upper half flips to top"
+ },
+ {
+  "file": "crates/app/src/split.rs",
+  "find": "    } else if fx < 0.5 {",
+  "replace": "    } else if fx < 0.3 {",
+  "why": "the middle of the card drops right"
+ }
+]
