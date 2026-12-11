@@ -3,6 +3,7 @@
 
 pub const KEY: &str = "command-bar";
 pub const DRAG_KEY: &str = "drag-overlay";
+pub const TOAST_KEY: &str = "toast-overlay";
 
 pub fn show(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, visible: bool) {
     if visible {
@@ -31,6 +32,24 @@ pub fn show_drag(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandl
         false
     };
     if !visible {
+        w.hide();
+    }
+    attached
+}
+
+/// Shows (or hides) the non-activating toast overlay window tightly framed over `rect` (top-left
+/// content-view coordinates), without ever stealing keyboard focus.
+pub fn show_toast(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, rect: Option<[f64; 4]>) -> bool {
+    if rect.is_some() {
+        w.show();
+    }
+    let attached = if let Some(n) = w.window_number() {
+        engine.host(lointain_engine::seam::Host::ToastOverlay(n, rect));
+        true
+    } else {
+        false
+    };
+    if rect.is_none() {
         w.hide();
     }
     attached

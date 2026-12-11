@@ -1914,6 +1914,140 @@ ts	id	event	commit	hash	note	result
 2026-12-11T18:15:17Z	pdf-preview	run	517cc7c	12a9af5bb0127226	exit 101, 7.7 s	broken
 2026-12-11T18:15:18Z	private-jars	run	00ea2c8	3a2a89eab52d8ff9	exit 0, 7.1 s	holds
 2026-12-11T18:15:25Z	private-jars	sync	00ea2c8	3a2a89eab52d8ff9	Verified green via hidden Chromium check-traces.sh	holds
+2026-12-11T19:52:49Z	toast-notifications	add	67799d3	49771a3c062cc016	ToastQueue keeps errors persistent (remaining_ms None), holds unread errors under transient confirmations (4s plain, 7s Undo) and restores them on expire/dismiss, pauses timers while hovered, keeps Beacon monochrome palettes >= 4.5:1 WCAG AA in light/dark/system/Private Night, and causes zero idle redraws	unchecked
+2026-12-11T19:52:49Z	toast-notifications	run	67799d3	49771a3c062cc016	exit 0, 7 s	holds
+2026-12-11T19:53:17Z	toast-notifications	run	67799d3	49771a3c062cc016	exit 0, 1.2 s	holds
+2026-12-11T20:10:10Z	toast-notifications	run	b2cecb5	b92cf40ace0ce6c6	exit 0, 1.4 s	holds
+2026-12-11T20:10:28Z	toast-notifications	sync	b2cecb5	b92cf40ace0ce6c6	Round 1 judge fixes: private isolation, source cleanup, virtual clock expiry, #D9462B icon, tight overlay rect	holds
+2026-12-11T20:21:22Z	toast-notifications	run	d1244d3	45a1c9ff0877b95a	exit 0, 4.4 s	holds
+2026-12-11T20:21:26Z	toast-notifications	sync	d1244d3	45a1c9ff0877b95a	Round 2 judge fixes: measured live pill size, StartDownload retry, DismissToast/ToastAction commands, RevealDownload/ReloadPage, welcome suppression, lifted dark contrast	holds
+2026-12-11T20:33:57Z	toast-notifications	run	0da9281	3c308c33f87d7518	exit 0, 4 s	holds
+2026-12-11T20:34:01Z	toast-notifications	sync	0da9281	3c308c33f87d7518	Round 3 judge fixes: wrapped long error text with strict inner-bounds geometry test, Stitch Air+Night designMd sync, stale download error/card cleanup, unified sidebar retry, 220ms exit fade hold, contextual bar toast commands, tab-scoped crash reload/clear	holds
+2026-12-11T20:50:19Z	rank-prefix	run	7c506fb	14134e9194ee82ae	exit 0, 0.3 s	holds
+2026-12-11T20:50:19Z	rank-prefix	sync	7c506fb	14134e9194ee82ae	Verified after toast-notifications changes	holds
+2026-12-11T20:50:19Z	downloads-text	run	7c506fb	c3ac598858eda2e8	exit 0, 6.9 s	holds
+2026-12-11T20:50:26Z	downloads-text	sync	7c506fb	c3ac598858eda2e8	Verified after toast-notifications changes	holds
+2026-12-11T20:50:27Z	seam-replay	run	7c506fb	5631100aa1279573	exit 0, 5.2 s	holds
+2026-12-11T20:50:32Z	seam-replay	sync	7c506fb	5631100aa1279573	Verified after toast-notifications changes	holds
+2026-12-11T20:50:32Z	seam-open-page	run	7c506fb	4844a5f22c5779b0	exit 0, 1 s	holds
+2026-12-11T20:50:33Z	seam-open-page	sync	7c506fb	4844a5f22c5779b0	Verified after toast-notifications changes	holds
+2026-12-11T20:50:33Z	seam-check	run	7c506fb	5631100aa1279573	exit 0, 0.3 s	holds
+2026-12-11T20:50:33Z	seam-check	sync	7c506fb	5631100aa1279573	Verified after toast-notifications changes	holds
+2026-12-11T20:50:33Z	seam-flows	run	7c506fb	187554725dddce26	exit 0, 0.3 s	holds
+2026-12-11T20:50:34Z	seam-flows	sync	7c506fb	187554725dddce26	Verified after toast-notifications changes	holds
+2026-12-11T20:50:34Z	seam-app-side	run	7c506fb	fd1bb6a1e205ad72	exit 0, 0.3 s	holds
+2026-12-11T20:50:34Z	seam-app-side	sync	7c506fb	fd1bb6a1e205ad72	Verified after toast-notifications changes	holds
+2026-12-11T20:50:34Z	seam-host	run	7c506fb	33a2438ff591f002	exit 0, 0.2 s	holds
+2026-12-11T20:50:35Z	seam-host	sync	7c506fb	33a2438ff591f002	Verified after toast-notifications changes	holds
+2026-12-11T20:50:35Z	seam-events	run	7c506fb	d05605200ab46305	exit 0, 0.3 s	holds
+2026-12-11T20:50:35Z	seam-events	sync	7c506fb	d05605200ab46305	Verified after toast-notifications changes	holds
+2026-12-11T20:50:35Z	ui-idle-no-work	run	7c506fb	a89d45c789e0919d	exit 0, 0.6 s	holds
+2026-12-11T20:50:36Z	ui-idle-no-work	sync	7c506fb	a89d45c789e0919d	Verified after toast-notifications changes	holds
+2026-12-11T20:50:36Z	split-flows	run	7c506fb	6f7ca64499920341	exit 0, 0.3 s	holds
+2026-12-11T20:50:36Z	split-flows	sync	7c506fb	6f7ca64499920341	Verified after toast-notifications changes	holds
+2026-12-11T20:50:36Z	drag-flows	run	7c506fb	9771e9945d0d7b05	exit 0, 0.6 s	holds
+2026-12-11T20:50:37Z	drag-flows	sync	7c506fb	9771e9945d0d7b05	Verified after toast-notifications changes	holds
+2026-12-11T20:50:37Z	private-no-leak	run	7c506fb	a32c871478c21685	exit 0, 10.5 s	holds
+2026-12-11T20:50:48Z	private-no-leak	sync	7c506fb	a32c871478c21685	Verified after toast-notifications changes	holds
+2026-12-11T20:50:48Z	private-flow	run	7c506fb	80caf2ec7ea460d1	exit 0, 0.3 s	holds
+2026-12-11T20:50:48Z	private-flow	sync	7c506fb	80caf2ec7ea460d1	Verified after toast-notifications changes	holds
+2026-12-11T20:50:48Z	bar-scope	run	7c506fb	036c4c69d11ae50d	exit 0, 0.7 s	holds
+2026-12-11T20:50:49Z	bar-scope	sync	7c506fb	036c4c69d11ae50d	Verified after toast-notifications changes	holds
+2026-12-11T20:50:49Z	minimal-icons	run	7c506fb	396e8958edb23db3	exit 0, 0.2 s	holds
+2026-12-11T20:50:49Z	minimal-icons	sync	7c506fb	396e8958edb23db3	Verified after toast-notifications changes	holds
+2026-12-11T20:50:49Z	toast-notifications	run	7c506fb	719bb2a5bde781c2	exit 0, 1.3 s	holds
+2026-12-11T20:50:51Z	toast-notifications	sync	7c506fb	719bb2a5bde781c2	Verified after toast-notifications changes	holds
+2026-12-11T20:50:51Z	toast-notifications	run	7c506fb	719bb2a5bde781c2	exit 0, 1.2 s	holds
+2026-12-11T20:50:52Z	toast-notifications	sync	7c506fb	719bb2a5bde781c2	Round 4 judge fixes: honest Retry on Settings/dismiss, tab-switch toast re-raise, crash reload/clear replay tests	holds
+2026-12-11T21:02:12Z	keys-defaults	run	ba32290	18a5ab4b4479378a	exit 0, 2.8 s	holds
+2026-12-11T21:02:15Z	keys-defaults	sync	ba32290	18a5ab4b4479378a	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:15Z	downloads-text	run	ba32290	3475979c2bd58f8f	exit 0, 0.3 s	holds
+2026-12-11T21:02:15Z	downloads-text	sync	ba32290	3475979c2bd58f8f	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:15Z	split-flows	run	ba32290	1491bb862d8960f4	exit 0, 0.3 s	holds
+2026-12-11T21:02:15Z	split-flows	sync	ba32290	1491bb862d8960f4	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:16Z	private-no-leak	run	ba32290	72c66b16a58f475a	exit 0, 15.5 s	holds
+2026-12-11T21:02:31Z	private-no-leak	sync	ba32290	72c66b16a58f475a	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:31Z	private-flow	run	ba32290	69839f6819334246	exit 0, 3.4 s	holds
+2026-12-11T21:02:35Z	private-flow	sync	ba32290	69839f6819334246	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:35Z	bar-scope	run	ba32290	20c2fe4ce69442ba	exit 0, 7.3 s	holds
+2026-12-11T21:02:42Z	bar-scope	sync	ba32290	20c2fe4ce69442ba	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:42Z	toast-notifications	run	ba32290	f87fa57e78f92f74	exit 0, 9.6 s	holds
+2026-12-11T21:02:52Z	toast-notifications	sync	ba32290	f87fa57e78f92f74	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:08:13Z	seam-sweep	run	ba32290	0c570587c6685a55	exit 101, 2.4 s	broken
+2026-12-11T21:08:49Z	seam-sweep	run	ba32290	0c570587c6685a55	exit 0, 1 s	holds
+2026-12-11T21:08:50Z	seam-events-sweep	run	ba32290	8658d73eb9ee12e6	exit 0, 1 s	holds
+2026-12-11T21:08:51Z	seam-sweep	sync	ba32290	0c570587c6685a55	Regenerated 273 edits via verify/sweep.py; all 152 engine_replay tests pass (100x verify mutate blocked by symlinked .claude/skills/deep-research)	holds
+2026-12-11T21:08:51Z	seam-events-sweep	sync	ba32290	8658d73eb9ee12e6	Regenerated 43 edits via verify/sweep.py --events; all 152 engine_replay tests pass (100x verify mutate blocked by symlinked .claude/skills/deep-research)	holds
+2026-12-11T21:22:25Z	seam-open-page	run	2df263b	33dad3da2a508475	exit 0, 1 s	holds
+2026-12-11T21:22:26Z	seam-open-page	sync	2df263b	33dad3da2a508475	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:26Z	seam-flows	run	2df263b	930c5f2f4f63586c	exit 0, 0.3 s	holds
+2026-12-11T21:22:26Z	seam-flows	sync	2df263b	930c5f2f4f63586c	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:26Z	seam-app-side	run	2df263b	47080d162d3dbbde	exit 0, 0.3 s	holds
+2026-12-11T21:22:27Z	seam-app-side	sync	2df263b	47080d162d3dbbde	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:27Z	seam-host	run	2df263b	16a3e7a0dfcdf450	exit 0, 0.2 s	holds
+2026-12-11T21:22:27Z	seam-host	sync	2df263b	16a3e7a0dfcdf450	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:27Z	seam-events	run	2df263b	50ff655e426fdb1c	exit 0, 0.3 s	holds
+2026-12-11T21:22:27Z	seam-events	sync	2df263b	50ff655e426fdb1c	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:28Z	downloads-text	run	2df263b	9e493801c32c61c2	exit 0, 3.3 s	holds
+2026-12-11T21:22:31Z	downloads-text	sync	2df263b	9e493801c32c61c2	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:31Z	private-no-leak	run	2df263b	93c078eef551a2e1	exit 0, 10.9 s	holds
+2026-12-11T21:22:42Z	private-no-leak	sync	2df263b	93c078eef551a2e1	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:42Z	private-flow	run	2df263b	6f995e6bf7527cfc	exit 0, 0.3 s	holds
+2026-12-11T21:22:42Z	private-flow	sync	2df263b	6f995e6bf7527cfc	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:43Z	bar-scope	run	2df263b	8e6e7e2fd04b3a3d	exit 0, 0.8 s	holds
+2026-12-11T21:22:43Z	bar-scope	sync	2df263b	8e6e7e2fd04b3a3d	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:43Z	split-flows	run	2df263b	5f8781319aa3afcc	exit 0, 0.3 s	holds
+2026-12-11T21:22:44Z	split-flows	sync	2df263b	5f8781319aa3afcc	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:44Z	toast-notifications	run	2df263b	a0d2f4abf0751d97	exit 0, 1.3 s	holds
+2026-12-11T21:22:45Z	toast-notifications	sync	2df263b	a0d2f4abf0751d97	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:41:49Z	ui-idle-no-work	run	a3fe0ea	7cab6b1dcd4f90e2	exit 0, 0.7 s	holds
+2026-12-11T21:41:50Z	ui-idle-no-work	sync	a3fe0ea	7cab6b1dcd4f90e2	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:50Z	downloads-text	run	a3fe0ea	8aeaf868b103fb23	exit 0, 3.6 s	holds
+2026-12-11T21:41:54Z	downloads-text	sync	a3fe0ea	8aeaf868b103fb23	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:54Z	toast-notifications	run	a3fe0ea	7d987388a409081b	exit 0, 1.3 s	holds
+2026-12-11T21:41:55Z	toast-notifications	sync	a3fe0ea	7d987388a409081b	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:55Z	seam-open-page	run	a3fe0ea	f11587442ad39584	exit 0, 1 s	holds
+2026-12-11T21:41:56Z	seam-open-page	sync	a3fe0ea	f11587442ad39584	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:56Z	seam-flows	run	a3fe0ea	58bc8a56cc2367b4	exit 0, 0.3 s	holds
+2026-12-11T21:41:57Z	seam-flows	sync	a3fe0ea	58bc8a56cc2367b4	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:57Z	seam-app-side	run	a3fe0ea	b57e30a01b98730d	exit 0, 0.3 s	holds
+2026-12-11T21:41:57Z	seam-app-side	sync	a3fe0ea	b57e30a01b98730d	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:57Z	seam-host	run	a3fe0ea	16a3e7a0dfcdf450	exit 0, 0.2 s	holds
+2026-12-11T21:41:58Z	seam-host	sync	a3fe0ea	16a3e7a0dfcdf450	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:58Z	seam-events	run	a3fe0ea	cd2a9b1c6e8d389f	exit 0, 0.3 s	holds
+2026-12-11T21:41:58Z	seam-events	sync	a3fe0ea	cd2a9b1c6e8d389f	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:58Z	private-flow	run	a3fe0ea	90f501fdd37be8cf	exit 0, 0.3 s	holds
+2026-12-11T21:41:58Z	private-flow	sync	a3fe0ea	90f501fdd37be8cf	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:58Z	bar-scope	run	a3fe0ea	6f026ccfcfe0c36a	exit 0, 0.7 s	holds
+2026-12-11T21:41:59Z	bar-scope	sync	a3fe0ea	6f026ccfcfe0c36a	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:59Z	split-flows	run	a3fe0ea	03ffd237c1dc94a1	exit 0, 0.3 s	holds
+2026-12-11T21:42:00Z	split-flows	sync	a3fe0ea	03ffd237c1dc94a1	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:47:35Z	private-no-leak	run	cb5a8dd	1368abb64a677c20	exit 0, 11.8 s	holds
+2026-12-11T21:47:47Z	private-no-leak	sync	cb5a8dd	1368abb64a677c20	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:47Z	toast-notifications	run	cb5a8dd	9dd75cf02a6adb5c	exit 0, 1.2 s	holds
+2026-12-11T21:47:48Z	toast-notifications	sync	cb5a8dd	9dd75cf02a6adb5c	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:49Z	private-flow	run	cb5a8dd	c49ca440fdbcb2f2	exit 0, 0.3 s	holds
+2026-12-11T21:47:49Z	private-flow	sync	cb5a8dd	c49ca440fdbcb2f2	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:49Z	ui-idle-no-work	run	cb5a8dd	6fb49ebeddfb7a03	exit 0, 0.6 s	holds
+2026-12-11T21:47:50Z	ui-idle-no-work	sync	cb5a8dd	6fb49ebeddfb7a03	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:50Z	seam-open-page	run	cb5a8dd	94963dd00d164067	exit 0, 1 s	holds
+2026-12-11T21:47:51Z	seam-open-page	sync	cb5a8dd	94963dd00d164067	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:51Z	seam-flows	run	cb5a8dd	e15fe5c4d46b0f54	exit 0, 0.3 s	holds
+2026-12-11T21:47:51Z	seam-flows	sync	cb5a8dd	e15fe5c4d46b0f54	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:51Z	seam-app-side	run	cb5a8dd	66f6001915abb662	exit 0, 0.3 s	holds
+2026-12-11T21:47:52Z	seam-app-side	sync	cb5a8dd	66f6001915abb662	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:52Z	seam-host	run	cb5a8dd	16a3e7a0dfcdf450	exit 0, 0.2 s	holds
+2026-12-11T21:47:52Z	seam-host	sync	cb5a8dd	16a3e7a0dfcdf450	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:52Z	seam-events	run	cb5a8dd	706c85adde7f256f	exit 0, 0.3 s	holds
+2026-12-11T21:47:52Z	seam-events	sync	cb5a8dd	706c85adde7f256f	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:52Z	bar-scope	run	cb5a8dd	ff66e41b94934847	exit 0, 0.7 s	holds
+2026-12-11T21:47:53Z	bar-scope	sync	cb5a8dd	ff66e41b94934847	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:47:53Z	split-flows	run	cb5a8dd	66e7e95c7b10f986	exit 0, 0.3 s	holds
+2026-12-11T21:47:54Z	split-flows	sync	cb5a8dd	66e7e95c7b10f986	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
+2026-12-11T21:57:19Z	toast-notifications	run	3aae9a5	166daf00beaefee6	exit 0, 10.2 s	holds
+2026-12-11T21:57:30Z	toast-notifications	sync	3aae9a5	166daf00beaefee6	Round 9 ship-yes F1 minor fix: clear hover on both lanes on hover leave	holds
+2026-12-11T22:16:00Z	private-jars	run	b9a65ad	d40aad6ea0b32004	exit 0, 4.3 s	holds
+2026-12-11T22:16:04Z	private-jars	sync	b9a65ad	d40aad6ea0b32004	Verified against release bundle after toast notifications and engine::Download.private	holds
 2026-12-11T18:15:32Z	pdf-preview	run	517cc7c	12a9af5bb0127226	exit 0, 24.2 s	holds
 2026-12-11T18:16:03Z	pdf-preview	run	517cc7c	12a9af5bb0127226	exit 0, 0.8 s	holds
 2026-12-11T18:16:33Z	model-invariants	run	517cc7c	1abf151b01ddd5b1	exit 0, 0.2 s	holds

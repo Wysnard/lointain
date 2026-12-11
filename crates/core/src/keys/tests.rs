@@ -16,6 +16,8 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         _ if cmd && alt && !shift && code == 0xDC => "split.flip",
         // Added with the Settings screen: ⌘, (standard macOS Preferences).
         _ if cmd && !shift && !alt && !ctrl && code == 0xBC => "settings.open",
+        // Added with toast notifications: ⌃⌘. dismisses the active notification from any page.
+        _ if cmd && ctrl && !shift && !alt && code == 0xBE => "toast.dismiss",
         _ if cmd && !shift && key('T') => "bar.open",
         _ if cmd && !shift && key('F') => "find.open",
         _ if cmd && shift && key('T') => "tab.reopen",

@@ -351,3 +351,32 @@ fn scoped_bar_idles_with_zero_redraws_and_steps_cheaply() {
     assert_eq!(r.sent.len(), sent, "120 idle frames with a scope open sent commands");
     assert_eq!(r.host.len(), host, "120 idle frames with a scope open made host calls");
 }
+
+#[test]
+fn toast_expires_then_idles_with_zero_redraws_and_zero_host_calls() {
+    let (mut rt, replay) = ready_app();
+    open(&mut rt, "127.0.0.1:47183/home.html");
+
+    rt.update(|s, _| s.notify_success("Copied the page address"));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.toast.active().is_some());
+
+    // Advance virtual clock past 4s so the transient toast expires cleanly.
+    for _ in 0..50 {
+        rt.frame(0.1);
+    }
+    assert!(rt.state.toast.is_empty(), "transient toast must expire");
+
+    let (sent, host) = {
+        let r = replay.borrow();
+        (r.sent.len(), r.host.len())
+    };
+    let before = redraws();
+    for _ in 0..120 {
+        rt.frame(1.0 / 120.0);
+    }
+    let r = replay.borrow();
+    assert_eq!(redraws() - before, 0, "120 idle frames after toast expiry redrew {} times", redraws() - before);
+    assert_eq!(r.sent.len(), sent, "120 idle frames after toast expiry sent commands");
+    assert_eq!(r.host.len(), host, "120 idle frames after toast expiry made host calls");
+}

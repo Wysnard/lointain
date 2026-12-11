@@ -152,6 +152,9 @@ pub struct Download {
     pub state: DownloadState,
     /// The address it came from.
     pub url: String,
+    /// True when the download started from a private browsing tab (older traces: false).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1294,6 +1297,16 @@ pub fn stop(key: TabKey) {
     with_browser(key, |b| b.stop_load());
 }
 
+/// Starts a download of `url` through `key`'s browser host without navigating the active page.
+pub fn start_download(key: TabKey, url: &str) {
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            let s = CefString::from(url);
+            h.start_download(Some(&s));
+        }
+    });
+}
+
 thread_local! {
     /// A page asked for the keys while its window was not on screen yet (a new tab: it shows on
     /// the next frame). macOS cannot make a hidden window key, so [`show`] gives it the keys then.
@@ -1509,9 +1522,10 @@ wrap_download_handler! {
             let path = CefString::from(&item.full_path()).to_string();
             let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());
             // A private page's download never tells the app where it came from: the file is the
-            // person's, the address is not kept ("Try again" is not offered for it).
-            let url = if PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id)) { String::new() } else { CefString::from(&item.original_url()).to_string() };
-            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url }));
+            // person's, the address is not kept ("Retry" is not offered for it).
+            let private = PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id));
+            let url = if private { String::new() } else { CefString::from(&item.original_url()).to_string() };
+            emit(Event::Download(Download { id, name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private }));
             // Chrome opens its download bubble over the page as a download starts and ends; the
             // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
             // ordered out as it appears.
@@ -2042,6 +2056,24 @@ pub fn drag_overlay(window_number: u32, visible: bool) {
         let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
         mac::drag_overlay(&p, &w, visible);
     }
+}
+
+/// Shows (or hides) the non-activating toast overlay window at `rect` (top-left content-view
+/// coordinates) above every page window without taking keyboard focus.
+pub fn toast_overlay(window_number: u32, rect: Option<[f64; 4]>) {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::toast_overlay(&p, &w, rect);
+    }
+}
+
+/// Whether macOS is currently using a dark system appearance.
+pub fn system_dark() -> bool {
+    #[cfg(target_os = "macos")]
+    return mac::system_dark();
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 /// Whether Lointain is the frontmost app.

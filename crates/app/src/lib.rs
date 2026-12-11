@@ -23,6 +23,7 @@ pub mod settings;
 pub mod split;
 pub mod state;
 pub mod suggest;
+pub mod toast;
 pub mod view;
 pub mod welcome;
 
@@ -42,6 +43,7 @@ thread_local! {
     pub static INITIAL: RefCell<Option<State>> = const { RefCell::new(None) };
     pub static BAR_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static DRAG_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static TOAST_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static SUGGESTER: RefCell<Option<suggest::Suggester>> = const { RefCell::new(None) };
 }
 
@@ -358,6 +360,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             state: lointain_engine::DownloadState::Done,
             started: std::time::Instant::now(),
             url: "https://example.com/Q4-Invoice.pdf".into(),
+            private: false,
         });
     }),
     ("pdf-tab-private", |s| {
@@ -501,6 +504,39 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-default", |s| {
         s.welcome.seed_demo(welcome::Step::DefaultBrowser);
     }),
+    // Bottom-center Beacon monochrome toast scenes (Light, Dark, Collapsed Sidebar).
+    ("toast-light-done", |s| {
+        s.notify_success("Copied the page address");
+    }),
+    ("toast-light-undo", |s| {
+        let sp = s.b.active_space;
+        let tab = s.b.current().tabs[0];
+        s.undo = Some(drag::Undo { tab, space: sp, pinned: false, index: 0, active: false, note: "Moved to Work".into() });
+        s.notify_undo("Moved to Work");
+    }),
+    ("toast-light-error", |s| {
+        demo_downloads(s);
+        s.warn_action("Download failed — old-invoice.pdf", lointain_core::toast::ToastAction::RetryDownload(1));
+    }),
+    ("toast-collapsed-error", |s| {
+        demo_extensions(s);
+        demo_downloads(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.warn_action("Download failed — old-invoice.pdf", lointain_core::toast::ToastAction::RetryDownload(1));
+    }),
+    ("toast-dark-scheme-error", |s| {
+        s.config.pages.scheme = "dark".into();
+        s.warn_config("config.toml: line 14 syntax error");
+    }),
+    ("toast-dark-done", |s| {
+        demo_private(s);
+        s.notify_success("Copied the page address");
+    }),
+    ("toast-dark-error", |s| {
+        demo_private(s);
+        s.warn_config("config.toml: line 14 syntax error");
+    }),
 ];
 
 /// A private session with three pages, the second one active.
@@ -528,7 +564,7 @@ fn demo_extensions(s: &mut State) {
 fn demo_downloads(s: &mut State) {
     use lointain_engine::DownloadState as D;
     let at = std::time::Instant::now();
-    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at, url: format!("https://example.com/{name}") };
+    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at, url: format!("https://example.com/{name}"), private: false };
     s.downloads = vec![
         item(1, "old-invoice.pdf", 0, 0, 0, D::Failed),
         item(2, "Quarterly report.zip", 6_000_000, 6_000_000, 0, D::Done),
@@ -537,10 +573,26 @@ fn demo_downloads(s: &mut State) {
 }
 
 fn root(s: &State, cx: &mut Cx<State>) -> El {
-    let main = view::view(s, cx);
-    if s.bar_inline && s.bar.open {
-        // Headless snapshots draw the bar inside the main window (live, it has its own window).
-        return rune::el().w_full().h_full().child(main).child(bar::view(s, cx).absolute(0.0, 0.0));
+    let main = view::view(s, cx).key("main-layer");
+    let want_bar = s.bar_inline && s.bar.open;
+    let want_toast = s.bar_inline && s.visible_toast().is_some();
+    if want_bar || want_toast {
+        let mut stack = rune::el().w_full().h_full().child(main);
+        if want_toast {
+            let l = if s.b.in_private() {
+                crate::private::look(s)
+            } else {
+                look::Look::new(&s.theme, s.b.current().color(&s.theme))
+            };
+            if let Some(layer) = toast::inline_layer(s, &l) {
+                stack = stack.child(layer.absolute(0.0, 0.0));
+            }
+        }
+        if want_bar {
+            // Headless snapshots draw the bar inside the main window (live, it has its own window).
+            stack = stack.child(bar::view(s, cx).key("bar-layer").absolute(0.0, 0.0));
+        }
+        return stack;
     }
     main
 }
@@ -640,6 +692,15 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the drag overlay window, which a headless run has none of
         }
     }
+    if s.toast_window.is_none() {
+        s.toast_window = TOAST_WINDOW.with(|t| t.borrow_mut().take());
+    }
+    if !s.toast_excluded
+        && let Some(n) = s.toast_window.as_ref().and_then(|w| w.window_number())
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the toast overlay window, which a headless run has none of
+        s.toast_excluded = true;
+    }
     if let Some(d) = &mut s.drag
         && let Some(at) = tx.active_app_drag().and_then(|info| info.pointer())
         && d.at != Some(at)
@@ -710,13 +771,19 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.bar.first_frame_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
         changed = true;
     }
-    if let Some((_, at, false)) = &s.notice {
-        if at.elapsed() > Duration::from_secs(5) {
-            s.notice = s.held_problem.take();
-            changed = true;
-        } else {
-            tx.wake_after(Duration::from_millis(500));
+    if s.toast.active().is_some() {
+        if let Some(prev) = s.toast_last_clock.replace(clock) {
+            let dt_ms = ((clock - prev).max(0.0) * 1000.0).round() as u64;
+            if dt_ms > 0 && s.toast.tick(dt_ms) {
+                s.toast_measured_size = None;
+                changed = true;
+            }
         }
+        if let Some(wake_ms) = s.toast.next_wake_ms() {
+            tx.wake_after(Duration::from_millis(wake_ms.max(16)));
+        }
+    } else {
+        s.toast_last_clock = None;
     }
     if let Some(fb) = &s.settings.feedback
         && !fb.is_err
@@ -730,6 +797,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     keep_window_place(s, tx);
     place_page(s);
+    place_toast(s, clock, tx);
     s.save_session();
     if changed {
         tx.animated();
@@ -819,7 +887,11 @@ fn keychain_hint(s: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     s.first_load = None;
-    s.warn("No page has loaded yet. macOS may be asking for your password for \"Chromium Safe Storage\", maybe on another display: choose Always Allow. If not, the network may just be slow.");
+    let hint = lointain_core::toast::Toast::persistent_info(
+        "Waiting on macOS Keychain: choose Always Allow (the prompt may be on another display)",
+    )
+    .with_source(lointain_core::toast::ToastSource::Keychain);
+    s.push_toast(hint);
     eprintln!("lointain: no page loaded {}s after the first started: keychain prompt hint shown", WAIT.as_secs());
     true
 }
@@ -855,6 +927,57 @@ fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
     let y = lerp(38.0, g);
     [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
+}
+
+fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
+    let active_want = if s.visible_toast().is_some() && !s.bar_inline && !s.welcome.open {
+        let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
+        let card = card_rect(s, laid);
+        Some(toast::overlay_rect(card, s.toast_measured_size))
+    } else {
+        None
+    };
+    let want = match active_want {
+        Some(r) => {
+            s.toast_exit_until = None;
+            Some(r)
+        }
+        None => {
+            // Keep the live panel up for 220ms after the toast clears so its opacity fade-out
+            // finishes smoothly instead of blinking off on the same frame.
+            if let Some(prev_rect) = s.toast_overlay_rect {
+                let until = *s.toast_exit_until.get_or_insert(clock + 0.22);
+                if clock < until {
+                    let rem_ms = ((until - clock) * 1000.0).ceil().max(16.0) as u64;
+                    tx.wake_after(Duration::from_millis(rem_ms));
+                    Some(prev_rect)
+                } else {
+                    s.toast_exit_until = None;
+                    None
+                }
+            } else {
+                s.toast_exit_until = None;
+                None
+            }
+        }
+    };
+    let need_attach = want.is_some() && !s.toast_overlay_attached;
+    if want != s.toast_overlay_rect || need_attach {
+        let attached = if let Some(w) = &s.toast_window {
+            overlay::show_toast(s.engine.as_mut(), w, want) // sweep: allow, needs the toast overlay window, which a headless run has none of
+        } else {
+            false
+        };
+        if want.is_some() {
+            s.toast_overlay_attached = attached;
+            if attached {
+                s.toast_overlay_rect = want;
+            }
+        } else {
+            s.toast_overlay_attached = false;
+            s.toast_overlay_rect = None;
+        }
+    }
 }
 
 fn place_page(s: &mut State) {
@@ -896,9 +1019,15 @@ fn place_page(s: &mut State) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
             eprintln!("[place] sidebar={:.3} rect={:?} partner={partner:?}", s.sidebar_shown, rect.map(|v| v.round()));
         }
+        let switched_page = s.shown.as_ref().map(|p| (p.0, p.2.map(|x| x.0))) != Some((target.0, target.2.map(|x| x.0)));
         s.engine.host(Host::ParentFromKeyWindowOnce);
         s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64), partner.map(|(t, r)| (t.0, r.map(|v| v as f64)))));
         s.shown = Some(target);
+        // Switching to a different page window re-adopts it above sibling child windows; mark the
+        // toast panel for re-raising on the same frame (without re-parenting on sidebar slide).
+        if switched_page && s.toast_overlay_rect.is_some() {
+            s.toast_overlay_attached = false;
+        }
     }
 }
 
@@ -953,6 +1082,11 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.animated();
         return true;
     }
+    if ev.key == rune::Key::Escape && s.visible_toast().is_some() {
+        s.dismiss_toast();
+        tx.animated();
+        return true;
+    }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };
     s.shortcut(&id, tx);
     true
@@ -983,4 +1117,61 @@ pub fn drag_window() -> rune::SharedWindowSpec<State> {
             min_size: Some((0.0, 0.0)),
             ..Default::default()
         })
+}
+
+/// The non-activating toast overlay panel, sharing the browser's state so the bottom-center
+/// monochrome toast pill floats above live Chromium page windows without stealing keyboard focus
+/// or blocking pointer events outside its rounded capsule bounds.
+pub fn toast_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(overlay::TOAST_KEY, "Lointain toast", (360.0, 40.0), toast::overlay_view)
+        .configured_options(
+            rune::WindowOptions {
+                visible: false,
+                borderless: true,
+                transparent: true,
+                resizable: false,
+                min_size: Some((0.0, 0.0)),
+                ..Default::default()
+            }
+            .macos(
+                rune::MacWindowOptions::default()
+                    .nonactivating_panel(true)
+                    .corner_radius(20.0)
+                    .shadow(true),
+            ),
+        )
+}
+
+#[cfg(test)]
+mod toast_overlay_tests {
+    use super::*;
+
+    #[test]
+    fn place_page_reraises_toast_only_on_real_page_switch() {
+        let mut s = State::demo();
+        s.engine_live = true;
+        s.slot = Some([252.0, 10.0, 1058.0, 840.0]);
+        let tabs: Vec<lointain_core::TabId> = s.b.current().tabs.clone();
+        assert!(tabs.len() >= 2, "demo state has at least two tabs");
+        let t1 = tabs[0];
+        let t2 = tabs[1];
+        s.created.insert(t1);
+        s.created.insert(t2);
+        s.b.select_tab(t1).unwrap();
+
+        // First placement establishes shown tab t1.
+        place_page(&mut s);
+        s.toast_overlay_rect = Some([500.0, 790.0, 260.0, 40.0]);
+        s.toast_overlay_attached = true;
+
+        // Sidebar slide changes rect while staying on t1: must NOT mark toast for re-parenting (M3).
+        s.sidebar_shown = 0.5;
+        place_page(&mut s);
+        assert!(s.toast_overlay_attached, "sidebar slide must not re-parent toast overlay");
+
+        // Switching to a different page tab t2 MUST mark toast for re-raising above the new page (M2).
+        s.b.select_tab(t2).unwrap();
+        place_page(&mut s);
+        assert!(!s.toast_overlay_attached, "switching page tab must mark toast overlay to re-raise");
+    }
 }

@@ -92,6 +92,7 @@ Not there yet: dragging a tab out to a window of its own, or while the sidebar i
 | ⌥⌘\ | Split side by side or stacked (*Swap split sides* and *Separate split tabs* are in the bar). Closing either tab ends the split; splits are saved with the session |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |
+| ⌃⌘. | Dismiss the notification (`Esc` when the sidebar has the keys) |
 
 Every key above can be changed or turned off in Settings (**⌘,** → Shortcuts) or directly in `keys.toml` (see below). The command bar shows each command's current key beside its name.
 
@@ -191,7 +192,7 @@ end)
 | `lointain.open(url)` | Opens a new tab |
 | `lointain.search(words)` | Searches with the configured engine |
 | `lointain.run(action)` | Runs a built-in command: `tab.close`, `tab.pin`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `space.new`, `space.next`, `space.prev`, `sidebar.toggle`, `appearance.open`, `config.open`, `extensions.load`, `extensions.manage`, `history.open`, `downloads.open`, `chromium.settings` |
-| `lointain.notify(text)` | Shows a note in the sidebar |
+| `lointain.notify(text)` | Shows a short note in the notification pill |
 | `lointain.tabs()` | The tabs of the current space: `{title, url, active}` |
 | `lointain.space()` | The current space's name |
 | `lointain.version` | `"0.1"` |

@@ -674,6 +674,54 @@ pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
     }
 }
 
+/// Places a non-activating toast overlay panel tightly at `rect` (points, top-left origin in
+/// `parent`'s content area) above every page window, without stealing keyboard focus. The panel
+/// uses native rounded corner clipping + system shadow (`MacWindowOptions::corner_radius` +
+/// `shadow(true)`), so its frame matches the pill's exact bounds and clicks/scrolls anywhere
+/// outside the pill go straight to Chromium. `setBecomesKeyOnlyIfNeeded: true` ensures clicking
+/// `×` or an action button never makes the toast panel key.
+pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
+    let Some([x, y, w, h]) = rect else {
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
+        }
+        overlay.orderOut(None);
+        return;
+    };
+    if let Some(content) = parent.contentView() {
+        let ch = content.frame().size.height;
+        let ly = if content.isFlipped() { y } else { ch - y - h };
+        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
+        let in_window = content.convertRect_toView(local, None);
+        let screen = parent.convertRectToScreen(in_window);
+        overlay.setFrame_display(screen, true);
+    }
+    overlay.setHasShadow(true);
+    overlay.setIgnoresMouseEvents(false);
+    overlay.setAlphaValue(1.0);
+    unsafe {
+        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
+        let responds: bool = msg_send![overlay, respondsToSelector: objc2::sel!(setBecomesKeyOnlyIfNeeded:)];
+        if responds {
+            let _: () = msg_send![overlay, setBecomesKeyOnlyIfNeeded: true];
+        }
+        // Re-attach on every call so showing/adopting a newly switched page window never buries
+        // the toast panel beneath the page.
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
+        }
+        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+    }
+    overlay.orderFront(None);
+}
+
+/// Whether macOS is currently in a dark appearance (`DarkAqua` / `VibrantDark`).
+pub fn system_dark() -> bool {
+    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let appearance = NSApp(mtm).effectiveAppearance();
+    appearance.name().to_string().contains("Dark")
+}
+
 /// Prints every app window (debugging aid, `LOINTAIN_DEBUG=1`).
 pub fn dump_windows(tag: &str) {
     let Some(mtm) = MainThreadMarker::new() else { return };

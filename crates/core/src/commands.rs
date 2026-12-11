@@ -43,11 +43,13 @@ pub enum Action {
     FlipSplit,
     SwapSplit,
     Unsplit,
+    DismissToast,
+    ToastAction,
     Quit,
 }
 
 impl Action {
-    pub const ALL: [Action; 35] = [
+    pub const ALL: [Action; 37] = [
         Action::NewSpace,
         Action::NewPrivate,
         Action::EndPrivate,
@@ -82,6 +84,8 @@ impl Action {
         Action::FlipSplit,
         Action::SwapSplit,
         Action::Unsplit,
+        Action::DismissToast,
+        Action::ToastAction,
         Action::Quit,
     ];
     pub fn id(self) -> &'static str {
@@ -120,6 +124,8 @@ impl Action {
             Action::FlipSplit => "split.flip",
             Action::SwapSplit => "split.swap",
             Action::Unsplit => "split.end",
+            Action::DismissToast => "toast.dismiss",
+            Action::ToastAction => "toast.action",
             Action::Quit => "app.quit",
         }
     }
@@ -162,6 +168,8 @@ impl Action {
             Action::FlipSplit => "Flip split: side by side or stacked",
             Action::SwapSplit => "Swap split sides",
             Action::Unsplit => "Separate split tabs",
+            Action::DismissToast => "Dismiss notification",
+            Action::ToastAction => "Run notification action",
             Action::Quit => "Quit Lointain",
         }
     }
@@ -198,6 +206,8 @@ impl Action {
             Action::FlipSplit => "split rotate horizontal vertical stacked side by side layout",
             Action::SwapSplit => "split switch left right top bottom",
             Action::Unsplit => "split unsplit close single one page",
+            Action::DismissToast => "toast notice close clear hide",
+            Action::ToastAction => "toast notice undo retry open reload show",
             Action::Quit => "exit app",
         }
     }

@@ -68,6 +68,7 @@ pub fn source(e: El, id: TabId) -> El {
             s.drag = Some(Drag { tab: id, over: None, last: None, at, grab });
             s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
             s.undo = None;
+            s.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
             s.chips = false;
             s.hovered = None;
             s.landed = None;
@@ -274,7 +275,7 @@ impl State {
         if let Spot::Space(id) = at {
             let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
             let note = format!("Moved to {name}");
-            self.notify(note.clone());
+            self.notify_undo(note.clone());
             // The note offers the way back while it shows (a slip of one dot is easy).
             self.undo = back.map(|(space, pinned, index, active)| Undo { tab, space, pinned, index, active, note });
         }
@@ -306,7 +307,7 @@ impl State {
     /// again when it was the page on screen.
     pub fn undo_move(&mut self) {
         let Some(u) = self.undo.take() else { return };
-        self.notice = None;
+        self.dismiss_toast();
         let had_page = self.b.current().active.is_some();
         // Its old list may have changed since (a tab closed there): the end is as near as it gets.
         let room = self.b.space(u.space).map(|s| if u.pinned { s.pinned.len() } else { s.tabs.len() }).unwrap_or(0);
@@ -591,7 +592,7 @@ mod tests {
         s.drop_tab(t, Spot::Space(s.b.active_space));
         assert_eq!(s.b, before);
         assert!(!s.dirty);
-        assert!(s.notice.is_none());
+        assert!(s.toast.is_empty());
     }
 
     /// The pins grid at rest: 3 to a row, rows 48 tall, 240 wide.

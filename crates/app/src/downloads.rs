@@ -28,6 +28,8 @@ pub struct Item {
     pub started: Instant,
     /// Where it came from, for "Try again".
     pub url: String,
+    /// True when this download started inside a private browsing session.
+    pub private: bool,
 }
 
 /// How many cards the sidebar shows at once (newest first); the rest wait their turn. A short
@@ -62,13 +64,81 @@ pub fn on_event(s: &mut State, d: Download) {
                 return;
             }
             eprintln!("lointain: download started: {}", d.name);
-            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url });
+            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url, private: d.private });
         }
     }
     let now = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
     if was_going == Some(true) && now != Some(DownloadState::Going) { // sweep: allow, logging only: the line printed when a download ends
         eprintln!("lointain: download {:?}: {}", now.unwrap(), s.downloads.iter().find(|i| i.id == d.id).map(|i| i.path.as_str()).unwrap_or(""));
     }
+    if was_going != Some(false) && now == Some(DownloadState::Failed) {
+        if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
+            let msg = format!("Download failed — {}", item.name);
+            let mut toast = lointain_core::toast::Toast::error(msg)
+                .with_source(lointain_core::toast::ToastSource::Download(item.id))
+                .with_private(item.private);
+            if !item.url.is_empty() {
+                toast = toast.with_action(lointain_core::toast::ToastAction::RetryDownload(item.id));
+            }
+            s.push_toast(toast);
+        }
+    } else if was_going == Some(true) && now == Some(DownloadState::Done) {
+        if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
+            // Clear any older failed download error + dead failed card for the same URL.
+            if !item.url.is_empty() {
+                let stale_ids: Vec<u32> = s
+                    .downloads
+                    .iter()
+                    .filter(|i| i.id != item.id && i.state == DownloadState::Failed && i.url == item.url)
+                    .map(|i| i.id)
+                    .collect();
+                for old_id in stale_ids {
+                    s.toast.clear_source(lointain_core::toast::ToastSource::Download(old_id));
+                }
+                s.downloads.retain(|i| i.id == item.id || !(i.state == DownloadState::Failed && i.url == item.url));
+            }
+            let mut toast = lointain_core::toast::Toast::success(format!("Downloaded {}", item.name))
+                .with_source(lointain_core::toast::ToastSource::Download(item.id))
+                .with_private(item.private);
+            if !item.path.is_empty() {
+                toast = toast.with_action(lointain_core::toast::ToastAction::RevealDownload(item.id));
+            }
+            s.push_toast(toast);
+        }
+    }
+}
+
+/// Retries a failed download directly through CEF's `StartDownload` on a live Chromium tab's host
+/// (skipping native `lointain://settings` tabs which have no Chromium host, and falling back to
+/// `open_tab` only if no live page exists), refusing to leak a private download into a normal
+/// space. Clears the old failure toast only after the retry is actually dispatched.
+pub fn retry(s: &mut State, id: u32) -> bool {
+    let Some(item) = s.downloads.iter().find(|i| i.id == id).cloned() else { return false };
+    if item.url.is_empty() || (item.private && !s.b.in_private()) {
+        return false;
+    }
+    let host_tab = s
+        .b
+        .current()
+        .active
+        .filter(|&t| !s.is_settings_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
+        .or_else(|| {
+            s.b.tabs
+                .keys()
+                .copied()
+                .find(|&t| !s.is_settings_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
+        });
+    if let Some(tab) = host_tab {
+        s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });
+    } else {
+        s.open_tab(&item.url);
+    }
+    s.toast.clear_source(lointain_core::toast::ToastSource::Download(item.id));
+    let toast = lointain_core::toast::Toast::info(format!("Retrying {}…", item.name))
+        .with_source(lointain_core::toast::ToastSource::Download(item.id))
+        .with_private(item.private);
+    s.push_toast(toast);
+    true
 }
 
 pub fn dismiss(s: &mut State, id: u32) {
@@ -76,6 +146,7 @@ pub fn dismiss(s: &mut State, id: u32) {
         s.engine.send(engine::Command::CancelDownload(id));
     }
     s.downloads.retain(|i| i.id != id);
+    s.toast.clear_source(lointain_core::toast::ToastSource::Download(id));
 }
 
 pub fn reveal(path: &str) {
@@ -173,10 +244,14 @@ fn kind(name: &str) -> String {
 }
 
 pub fn view(s: &State, l: &Look) -> Option<El> {
-    if s.downloads.is_empty() || !s.config.downloads.sidebar {
+    if !s.config.downloads.sidebar {
         return None;
     }
-    let finished = s.downloads.iter().filter(|i| i.state != DownloadState::Going).count();
+    let visible: Vec<&Item> = s.downloads.iter().filter(|i| !i.private || s.b.in_private()).collect();
+    if visible.is_empty() {
+        return None;
+    }
+    let finished = visible.iter().filter(|i| i.state != DownloadState::Going).count();
     let mut head = row()
         .w_full()
         .h(22.0)
@@ -196,7 +271,11 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
                 .label("Clear finished downloads")
                 .cursor(Cursor::Pointer)
                 .on_press_tx(|s: &mut State, tx| {
+                    let cleared: Vec<u32> = s.downloads.iter().filter(|i| i.state != DownloadState::Going).map(|i| i.id).collect();
                     s.downloads.retain(|i| i.state == DownloadState::Going);
+                    for id in cleared {
+                        s.toast.clear_source(lointain_core::toast::ToastSource::Download(id));
+                    }
                     tx.animated();
                 }),
         );
@@ -205,7 +284,7 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
     let n = shown(s);
     if n == 0 {
         // A very short window: one line for the newest download, so the tabs keep their room.
-        let i = s.downloads.last().expect("not empty");
+        let i = visible.last().expect("not empty");
         return Some(
             list.child(
                 row()
@@ -222,10 +301,10 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
             ),
         );
     }
-    for i in s.downloads.iter().rev().take(n) {
+    for i in visible.iter().rev().take(n) {
         list = list.child(card(s, l, i));
     }
-    let more = s.downloads.len().saturating_sub(n);
+    let more = visible.len().saturating_sub(n);
     if more > 0 {
         list = list.child(
             text(format!("Show all downloads ({more} more)"))
@@ -298,14 +377,16 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     let sub_text = if previews_pdf { size(i.received.max(i.total)) } else { status(i) };
     let mut line = row().w_full().gap(8.0).center_y().child(text(sub_text).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
     if bad && !i.url.is_empty() {
-        let u = i.url.clone();
+        let dl_id = i.id;
         line = line.child(
-            text("Try again")
+            text("Retry")
                 .font(l.font(l.size - 2.5, 650.0))
                 .color(if l.dark { l.accent } else { l.ink.alpha(0.75) })
                 .role("button")
                 .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State| s.navigate_active(&u)),
+                .on_press(move |s: &mut State| {
+                    retry(s, dl_id);
+                }),
         );
     }
     if done {
@@ -387,7 +468,7 @@ mod tests {
     use super::*;
 
     fn item(received: i64, total: i64, speed: i64, state: DownloadState) -> Item {
-        Item { id: 1, name: "report.pdf".into(), path: "/tmp/report.pdf".into(), received, total, speed, state, started: Instant::now(), url: String::new() }
+        Item { id: 1, name: "report.pdf".into(), path: "/tmp/report.pdf".into(), received, total, speed, state, started: Instant::now(), url: String::new(), private: false }
     }
 
     #[test]

@@ -376,7 +376,7 @@ fn a_download_shows_and_cancels() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::CancelDownload(7)]));
     open_from_bar(&mut rt, "www.gnu.org");
-    let d = Download { id: 7, name: "Quarterly report.zip".into(), path: "/tmp/Quarterly report.zip".into(), received: 1_500_000, total: 6_000_000, speed: 500_000, state: DownloadState::Going, url: "https://www.gnu.org/report.zip".into() };
+    let d = Download { id: 7, name: "Quarterly report.zip".into(), path: "/tmp/Quarterly report.zip".into(), received: 1_500_000, total: 6_000_000, speed: 500_000, state: DownloadState::Going, url: "https://www.gnu.org/report.zip".into(), private: false };
     replay.borrow_mut().deliver(Event::Download(d));
     settle(&mut rt);
     let card = texts_in(&rt, "downloads");
@@ -757,17 +757,21 @@ fn the_toolbar_buttons_in_both_layouts() {
     }
 }
 
-/// A notice while the sidebar is hidden shows a pill that brings the sidebar back.
+/// An error while the sidebar is hidden still shows the persistent floating toast pill in full
+/// and can be dismissed without disturbing the collapsed sidebar.
 #[test]
-fn a_notice_with_the_sidebar_hidden_brings_it_back() {
+fn a_notice_with_the_sidebar_hidden_shows_and_dismisses_in_full() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
     key(&mut rt, Key::Command('s'), true);
     for _ in 0..60 {
         rt.frame(1.0 / 60.0);
     }
+    assert!(!rt.state.sidebar);
     deliver(&mut rt, &replay, Event::Crashed(TAB));
-    click_label(&mut rt, "Show the message in the sidebar");
-    assert!(rt.state.sidebar);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("stopped working")), "error toast shown: {:?}", texts_in(&rt, "notice"));
+    click_label(&mut rt, "Dismiss");
+    assert!(rt.state.toast.is_empty(), "error toast dismissed");
+    assert!(!rt.state.sidebar, "sidebar stays collapsed");
     played_to_the_end(&replay, "notice-pill");
 }
 
@@ -1003,10 +1007,10 @@ fn appearance_panel_closes_when_returning_to_browsing() {
 fn download_try_again_and_show_all() {
     use lointain_engine::{Download, DownloadState};
     let url = "https://www.gnu.org/report.zip".to_string();
-    let (mut rt, replay) = after_open_page(&[Command::Navigate { tab: TAB, url: url.clone() }, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://downloads".into() }, Command::FocusPage(4)], |_| {});
-    let d = |id: u32, state| Download { id, name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone() };
+    let (mut rt, replay) = after_open_page(&[Command::StartDownload { tab: TAB, url: url.clone() }, Command::CreateTab { tab: 4, url: "chrome://downloads".into() }, Command::FocusPage(4)], |_| {});
+    let d = |id: u32, state| Download { id, name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone(), private: false };
     deliver(&mut rt, &replay, Event::Download(d(1, DownloadState::Failed)));
-    click_text(&mut rt, "Try again");
+    click_text(&mut rt, "Retry");
     for i in 2..12 {
         replay.borrow_mut().deliver(Event::Download(d(i, DownloadState::Done)));
     }
@@ -1232,7 +1236,7 @@ fn find_previous_no_matches_close_and_reopen() {
 fn dismissing_a_finished_download_cancels_nothing() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let d = |state| Download { id: 9, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into() };
+    let d = |state| Download { id: 9, name: "done.zip".into(), path: "/tmp/done.zip".into(), received: 5, total: 10, speed: 1, state, url: "https://www.gnu.org/done.zip".into(), private: false };
     deliver(&mut rt, &replay, Event::Download(d(DownloadState::Going)));
     deliver(&mut rt, &replay, Event::Download(d(DownloadState::Done)));
     assert_eq!(rt.state.downloads[0].state, DownloadState::Done, "the card follows Chromium's state");
@@ -1575,7 +1579,7 @@ fn transparency_changed_on_disk_is_applied() {
     settle(&mut rt);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(rt.state.config.transparency, "high", "invalid config keeps previous transparency");
-    assert!(rt.state.notice.as_ref().is_some_and(|(m, _, sticky)| *sticky && m.contains("transparency")), "sticky warning shown");
+    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message.contains("transparency")), "sticky warning shown");
     played_to_the_end(&replay, "transparency-disk");
 }
 
@@ -1616,13 +1620,13 @@ fn an_opened_page_is_saved_for_next_time() {
 fn a_download_from_start_to_finish() {
     use lointain_engine::{Download, DownloadState as D};
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}") });
+    let ev = |id: u32, name: &str, received: i64, total: i64, state| Event::Download(Download { id, name: name.into(), path: if name.is_empty() { String::new() } else { format!("/tmp/{name}") }, received, total, speed: 100, state, url: format!("https://www.gnu.org/{id}"), private: false });
     deliver(&mut rt, &replay, ev(1, "", 0, 0, D::Going));
     assert!(rt.state.downloads.is_empty(), "a nameless first event makes no card");
     deliver(&mut rt, &replay, ev(1, "a.zip", 100, 1000, D::Going));
     let first = lointain::downloads::status(&rt.state.downloads[0]);
     // Chromium picks the final path once the name is settled: the card takes it.
-    replay.borrow_mut().deliver(Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new() }));
+    replay.borrow_mut().deliver(Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a (1).zip".into(), received: 300, total: 1000, speed: 100, state: D::Going, url: String::new(), private: false }));
     settle(&mut rt);
     assert_eq!(rt.state.downloads[0].path, "/tmp/a (1).zip", "a new path replaces the old");
     deliver(&mut rt, &replay, ev(1, "a.zip", 600, 2000, D::Going));
@@ -1634,11 +1638,11 @@ fn a_download_from_start_to_finish() {
     deliver(&mut rt, &replay, ev(2, "b.zip", 10, 10, D::Done));
     let names: Vec<String> = texts_in(&rt, "downloads").into_iter().filter(|t| t.ends_with(".zip")).collect();
     assert_eq!(names.first().map(String::as_str), Some("b.zip"), "newest first: {names:?}");
-    assert!(!texts_in(&rt, "downloads").iter().any(|t| t == "Try again"), "no Try again on running or finished ones");
+    assert!(!texts_in(&rt, "downloads").iter().any(|t| t == "Retry"), "no Retry on running or finished ones");
     deliver(&mut rt, &replay, ev(1, "", 600, 2000, D::Failed));
     assert_eq!(rt.state.downloads.iter().find(|i| i.id == 1).map(|i| i.name.as_str()), Some("a.zip"), "a failed update with no name keeps the name");
     assert_eq!(rt.state.downloads.iter().find(|i| i.id == 1).map(|i| i.path.as_str()), Some("/tmp/a.zip"), "and keeps the last path");
-    assert!(texts_in(&rt, "downloads").iter().any(|t| t == "Try again"));
+    assert!(texts_in(&rt, "downloads").iter().any(|t| t == "Retry"));
     deliver(&mut rt, &replay, ev(3, "c.zip", 1, 10, D::Going));
     click_label(&mut rt, "Clear finished downloads");
     let left: Vec<u32> = rt.state.downloads.iter().map(|i| i.id).collect();
@@ -1651,7 +1655,7 @@ fn a_download_from_start_to_finish() {
 fn downloads_can_stay_out_of_the_sidebar() {
     use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = after_open_page(&[], |s| s.config.downloads.sidebar = false);
-    deliver(&mut rt, &replay, Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new() }));
+    deliver(&mut rt, &replay, Event::Download(Download { id: 1, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: false }));
     assert!(texts_in(&rt, "downloads").is_empty() && !texts(&rt).iter().any(|t| t == "a.zip"));
     played_to_the_end(&replay, "downloads-off");
 }
@@ -1828,7 +1832,7 @@ fn a_broken_config_file_keeps_the_last_good_one() {
     settle(&mut rt);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(rt.state.config.pages.scheme, "light", "the last good settings stay");
-    assert!(rt.state.notice.as_ref().is_some_and(|n| n.0.contains("config.toml")), "the problem is said: {:?}", rt.state.notice);
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("config.toml")), "the problem is said: {:?}", rt.state.toast.active());
     played_to_the_end(&replay, "broken-config");
 }
 
@@ -1907,11 +1911,30 @@ fn the_keychain_hint_waits_for_the_first_load() {
     rt.frame(1.0 / 60.0);
     assert!(rt.state.first_load.is_none() && !rt.state.nothing_loaded, "a finished load ends the wait");
 
-    let (mut rt, _) = app_with(trace("open-page.jsonl"), World::default(), |s| s.real_keychain = true);
+    let (mut rt, replay2) = app_with(trace("open-page.jsonl"), World::default(), |s| s.real_keychain = true);
     settle(&mut rt);
     rt.update(|s, _| s.first_load = Some(std::time::Instant::now() - std::time::Duration::from_secs(9)));
     settle(&mut rt);
-    assert!(rt.state.notice.as_ref().is_some_and(|n| n.0.starts_with("No page has loaded yet")), "the hint: {:?}", rt.state.notice);
+    assert!(
+        rt.state.toast.active().is_some_and(|t| {
+            t.kind == lointain_core::toast::ToastKind::Info
+                && t.is_persistent()
+                && t.message.starts_with("Waiting on macOS Keychain")
+                && t.message.contains("another display")
+        }),
+        "the hint: {:?}",
+        rt.state.toast.active()
+    );
+    // Stays on screen while nothing has loaded yet (must not vanish after 4 s).
+    for _ in 0..50 {
+        rt.frame(0.1);
+    }
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("Keychain")), "keychain hint must stay while page is still blank");
+    // Once a page finishes loading, the keychain hint clears and redraws on the very next frame.
+    replay2.borrow_mut().deliver(Event::Loading { tab: 3, loading: false, back: false, forward: false, secure: false });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.toast.is_empty(), "keychain hint must clear after first page finishes loading");
+    assert!(texts_in(&rt, "notice").is_empty(), "keychain hint text must disappear from UI immediately on load");
 }
 
 /// Two tabs against Chromium's recorded answers (two-tabs.jsonl): open a page, open a second
@@ -3175,7 +3198,7 @@ fn undo_after_the_old_list_shrank_puts_it_at_the_end() {
     rt.state.b.close_tab(TabId(4)).unwrap();
     rt.state.undo_move();
     assert_eq!(rt.state.b.space(home).unwrap().tabs, vec![TabId(3), TabId(5)]);
-    assert!(rt.state.notice.is_none());
+    assert!(rt.state.toast.is_empty());
     assert!(rt.state.undo.is_none());
 }
 
@@ -4547,6 +4570,441 @@ fn settings_controls_apply_live_and_persist() {
     played_to_the_end(&replay, "settings-controls");
 }
 
+/// Completed and failed action toasts: CopyUrl shows a transient success pill, a failed download
+/// shows a persistent error pill with Retry (retrying in the active tab without leaking private
+/// URLs), virtual-clock expiry restores a held error, Escape dismisses errors, reload clears only
+/// config errors, and dark/light/system/private mode resolution follows config + Engine::system_dark.
+#[test]
+fn toast_completed_failed_and_system_scheme_flows() {
+    let dl_url = "https://example.com/report.pdf";
+    let more = [
+        Command::StartDownload { tab: TAB, url: dl_url.into() },
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    // 1. Scheme resolution: light, dark, system (light & dark).
+    rt.state.config.pages.scheme = "light".into();
+    assert!(!lointain::toast::is_dark(&rt.state));
+    rt.state.config.pages.scheme = "dark".into();
+    assert!(lointain::toast::is_dark(&rt.state));
+    rt.state.config.pages.scheme = "system".into();
+    replay.borrow_mut().world.system_dark = false;
+    assert!(!lointain::toast::is_dark(&rt.state));
+    replay.borrow_mut().world.system_dark = true;
+    assert!(lointain::toast::is_dark(&rt.state));
+
+    // 2. CopyUrl shows a non-persistent Success toast.
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::CopyUrl, tx));
+    settle(&mut rt);
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Success));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Copied the page address"));
+
+    // 3. Download failure shows a persistent Error toast with Retry button.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 9,
+        name: "report.pdf".into(),
+        path: "/tmp/report.pdf".into(),
+        received: 100,
+        total: 1000,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: dl_url.into(),
+        private: false,
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message.contains("report.pdf")));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Retry"));
+
+    // 4. A transient CopyUrl holds the error and restores it automatically via virtual clock expiry (>4s).
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::CopyUrl, tx));
+    settle(&mut rt);
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Success));
+    assert!(rt.state.toast.held_error().is_some_and(|e| e.message.contains("report.pdf")));
+    for _ in 0..50 {
+        rt.frame(0.1);
+    }
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Error), "held error must return after 4s expiry");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("report.pdf")));
+
+    // 4b. Persistent error must NOT auto-dismiss even after 10s of virtual clock frames.
+    for _ in 0..100 {
+        rt.frame(0.1);
+    }
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Error), "persistent error must stay after 10s");
+
+    // 5. Clicking Retry sends StartDownload without navigating or replacing the active page, and
+    //    shows "Retrying report.pdf…" while keeping the failed download row until succeeded.
+    click_label(&mut rt, "Retry download");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Retrying report.pdf")));
+    assert!(rt.state.toast.held_error().is_none(), "old download error cleared once retry starts");
+    assert!(rt.state.downloads.iter().any(|d| d.id == 9), "failed download row stays until retry succeeds");
+
+    // 5b. When a new download of the same URL succeeds (id 10), stale failed card (id 9) and any
+    //     old failed error are cleared, and "Downloaded report.pdf" offers Show in Finder.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 10,
+        name: "report.pdf".into(),
+        path: "/tmp/report.pdf".into(),
+        received: 100,
+        total: 1000,
+        speed: 500,
+        state: lointain_engine::DownloadState::Going,
+        url: dl_url.into(),
+        private: false,
+    }));
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 10,
+        name: "report.pdf".into(),
+        path: "/tmp/report.pdf".into(),
+        received: 1000,
+        total: 1000,
+        speed: 0,
+        state: lointain_engine::DownloadState::Done,
+        url: dl_url.into(),
+        private: false,
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.message == "Downloaded report.pdf"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Show"));
+    assert!(rt.state.downloads.iter().all(|d| d.id != 9), "stale failed download row removed on redownload success");
+
+    // 6. Command-bar Action::DismissToast and Escape both dismiss active toasts.
+    rt.update(|s, _| s.warn("Something went wrong"));
+    settle(&mut rt);
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::DismissToast, tx));
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "Action::DismissToast must dismiss active toast");
+
+    rt.update(|s, _| s.warn("Another error"));
+    settle(&mut rt);
+    key(&mut rt, Key::Escape, false);
+    assert!(rt.state.toast.is_empty(), "Escape must dismiss active toast");
+
+    // 7. Undo button disappears when undo state is cleared.
+    rt.update(|s, _| {
+        s.undo = None;
+        s.notify_undo("Moved to Work");
+    });
+    settle(&mut rt);
+    assert!(!texts_in(&rt, "notice").iter().any(|t| t == "Undo"), "dead Undo button must not render when s.undo is None");
+
+    // 8. Long 30-word keychain warning wraps inside the pill and keeps Dismiss button strictly inside pill bounds.
+    rt.update(|s, _| s.warn("No page has loaded yet. macOS may be asking for your password for \"Chromium Safe Storage\", maybe on another display: choose Always Allow. If not, the network may just be slow."));
+    settle(&mut rt);
+    let pill_el = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("notice")).expect("notice pill");
+    let dismiss_el = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("toast-dismiss")).expect("dismiss button");
+    assert!(pill_el.rect[2] <= lointain::toast::PILL_MAX_W + 1.0, "long pill width {} must stay <= PILL_MAX_W", pill_el.rect[2]);
+    assert!(pill_el.rect[3] > 50.0, "long message must wrap onto multiple lines (got h={})", pill_el.rect[3]);
+    assert!(
+        dismiss_el.rect[0] + dismiss_el.rect[2] <= pill_el.rect[0] + pill_el.rect[2] + 0.5,
+        "dismiss button {:?} must sit strictly inside pill {:?}",
+        dismiss_el.rect,
+        pill_el.rect
+    );
+
+    played_to_the_end(&replay, "toast-flows");
+}
+
+/// Private browsing leaves no private download errors or URLs behind when it ends.
+#[test]
+fn toast_private_download_error_never_leaks_after_end_private() {
+    let secret = "https://secret.example/private-report.pdf";
+    let more = [
+        Command::FocusUi,
+        Command::EndPrivate,
+        Command::FocusPage(TAB),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(rt.state.b.in_private());
+
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 42,
+        name: "private-report.pdf".into(),
+        path: "/tmp/private-report.pdf".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: secret.into(),
+        private: true,
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.private && t.message.contains("private-report.pdf")));
+
+    rt.update(|s, _| s.end_private());
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private());
+    assert!(rt.state.toast.held_error().is_none(), "private error must not be held after end_private");
+    assert!(rt.state.downloads.iter().all(|d| d.id != 42), "private download must be dropped on end_private");
+
+    // Advance past 4s: "Private browsing ended" expires to empty, never restoring the private error.
+    for _ in 0..50 {
+        rt.frame(0.1);
+    }
+    assert!(rt.state.toast.is_empty(), "private error must never reappear: {:?}", rt.state.toast.active());
+    played_to_the_end(&replay, "toast-private-no-leak");
+}
+
+/// Crash toasts target the specific crashed tab (Reload sends Reload(TAB)) and clear automatically
+/// when that tab starts loading again or closes.
+#[test]
+fn toast_crash_reload_and_clear_on_load_or_close() {
+    let more = [
+        Command::Reload(TAB),
+        Command::CloseTab(TAB),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    // 1. Crash shows persistent toast with Reload button; clicking Reload sends Command::Reload(TAB).
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message == "This page stopped working"));
+    click_label(&mut rt, "Reload page");
+    assert!(rt.state.toast.is_empty(), "Reload button must clear crash toast");
+
+    // 2. A fresh load on the crashed tab clears its crash toast automatically.
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(rt.state.toast.active().is_some());
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false });
+    assert!(rt.state.toast.is_empty(), "reloading crashed tab must clear crash toast");
+
+    // 3. Closing the crashed tab clears its crash toast automatically.
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(rt.state.toast.active().is_some());
+    rt.update(|s, _| s.close(lointain_core::TabId(TAB)));
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "closing crashed tab must clear crash toast");
+    played_to_the_end(&replay, "toast-crash-scope");
+}
+
+/// Retry from Settings skips the non-CEF Settings tab and dispatches StartDownload on a live
+/// Chromium tab; dismissing the failed download card clears its toast so Retry is never dead.
+#[test]
+fn toast_retry_from_settings_and_after_card_dismiss() {
+    let dl_url = "https://example.com/archive.zip";
+    let more = [
+        Command::ClosePopover,
+        Command::FocusUi,
+        Command::StartDownload { tab: TAB, url: dl_url.into() },
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 21,
+        name: "archive.zip".into(),
+        path: "/tmp/archive.zip".into(),
+        received: 0,
+        total: 1000,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: dl_url.into(),
+        private: false,
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("archive.zip")));
+
+    // Switch to native Settings tab (no CEF host), then click Retry: must target live TAB (3), not Settings (4).
+    rt.update(|s, _| s.open_settings());
+    settle(&mut rt);
+    assert!(rt.state.settings_active());
+    click_label(&mut rt, "Retry download");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Retrying archive.zip")));
+
+    // A second failed download dismissed from the sidebar also clears its toast.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 22,
+        name: "other.zip".into(),
+        path: "/tmp/other.zip".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: "https://example.com/other.zip".into(),
+        private: false,
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("other.zip")));
+    rt.update(|s, _| lointain::downloads::dismiss(s, 22));
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "dismissing failed download card must clear its toast");
+
+    // "Clear finished" in the downloads sidebar also clears failed download toasts.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 23,
+        name: "clearme.zip".into(),
+        path: "/tmp/clearme.zip".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: "https://example.com/clearme.zip".into(),
+        private: false,
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("clearme.zip")));
+    click_label(&mut rt, "Clear finished downloads");
+    assert!(rt.state.toast.is_empty(), "Clear finished must clear failed download toasts");
+
+    // A stale RetryDownload toast with no backing download row hides its Retry button and dismisses cleanly if invoked.
+    rt.update(|s, _| s.warn_action("Download failed — ghost.zip", lointain_core::toast::ToastAction::RetryDownload(999)));
+    settle(&mut rt);
+    assert!(!texts_in(&rt, "notice").iter().any(|t| t == "Retry"), "dead Retry button must not render when download row is absent");
+    rt.update(|s, tx| s.run_toast_action(&lointain_core::toast::ToastAction::RetryDownload(999), tx));
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "invoking dead RetryDownload must dismiss the stale toast");
+
+    played_to_the_end(&replay, "toast-retry-honest");
+}
+
+/// Retrying a private download from a Settings tab inside the private space targets the live
+/// private tab (never a normal tab), and the default `toast.dismiss` shortcut (`⌃⌘.`) dismisses
+/// a persistent error even when a Chromium page holds keyboard focus.
+#[test]
+fn toast_private_retry_from_settings_and_page_dismiss_chord() {
+    let secret = "https://private.example/secret.pdf";
+    let more = [
+        Command::FocusUi,
+        Command::CreatePrivateTab { tab: 5, url: "https://private.example/".into() },
+        Command::FocusPage(5),
+        Command::ClosePopover,
+        Command::FocusUi,
+        Command::StartDownload { tab: 5, url: secret.into() },
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    rt.update(|s, _| s.open_tab("https://private.example/"));
+    settle(&mut rt);
+
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 51,
+        name: "secret.pdf".into(),
+        path: "/tmp/secret.pdf".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: secret.into(),
+        private: true,
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.private && t.message.contains("secret.pdf")));
+
+    // Open Settings inside private space, then Retry: must target private tab 5, not normal tab 3.
+    rt.update(|s, _| s.open_settings());
+    settle(&mut rt);
+    assert!(rt.state.settings_active());
+    click_label(&mut rt, "Retry download");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Retrying secret.pdf")));
+
+    // Page-side shortcut `toast.dismiss` (`⌃⌘.`) dismisses a persistent error even while Chromium has focus.
+    rt.update(|s, _| s.warn("config.toml: line 9 syntax error"));
+    settle(&mut rt);
+    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent()));
+    deliver(&mut rt, &replay, Event::Shortcut("toast.dismiss".into()));
+    assert!(rt.state.toast.is_empty(), "page-side toast.dismiss shortcut must dismiss persistent error");
+
+    played_to_the_end(&replay, "toast-private-retry-and-dismiss");
+}
+
+/// Private downloads started while viewing a normal space still get tagged private (never outliving
+/// `end_private`), private toasts hide while viewing a normal space (no shoulder-surfing or dead
+/// Retry), and retrying a normal download while on a live private tab targets the normal tab.
+#[test]
+fn toast_private_download_isolation_and_active_tab_retry_parity() {
+    let secret = "https://private.example/secret.pdf";
+    let normal_dl = "https://www.gnu.org/normal.zip";
+    let more = [
+        Command::FocusUi,
+        Command::CreatePrivateTab { tab: 5, url: "https://private.example/".into() },
+        Command::FocusPage(5),
+        Command::FocusPage(TAB),
+        Command::FocusPage(5),
+        Command::CloseTab(5),
+        Command::EndPrivate,
+        Command::FocusPage(TAB),
+        Command::FocusUi,
+        Command::EndPrivate,
+        Command::FocusPage(TAB),
+        Command::FocusUi,
+        Command::CreatePrivateTab { tab: 8, url: "https://private.example/".into() },
+        Command::FocusPage(8),
+        Command::StartDownload { tab: TAB, url: normal_dl.into() },
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    // 1. Open private space + private page (tab 5), then switch back to Personal (tab 3).
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    rt.update(|s, _| s.open_tab("https://private.example/"));
+    settle(&mut rt);
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private());
+
+    // 2. Private page's download fails while Personal space is on screen (Chromium sets `private: true`):
+    //    tagged private, hidden in Personal (both toast and sidebar card), and `⌃⌘.` in Personal must not destroy it.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 77,
+        name: "secret.pdf".into(),
+        path: "/tmp/secret.pdf".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: secret.into(),
+        private: true,
+    }));
+    assert!(rt.state.downloads.iter().any(|d| d.id == 77 && d.private), "private download must honor Chromium's d.private flag");
+    assert!(texts_in(&rt, "notice").is_empty(), "private toast must stay hidden while viewing a normal space");
+    assert!(!texts_in(&rt, "downloads").iter().any(|t| t == "secret.pdf"), "private download card must stay hidden in normal sidebar");
+    deliver(&mut rt, &replay, Event::Shortcut("toast.dismiss".into()));
+    assert!(rt.state.toast.active_for(true).is_some_and(|t| t.message.contains("secret.pdf")), "ctrl+cmd+. in Personal must not dismiss a hidden private toast");
+
+    // Switching back to Private restores the private toast; a normal download (`private: false`) starting
+    // while Private is on screen stays normal, is not hidden/replaced by private toasts, and survives `end_private`.
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("secret.pdf")));
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 88,
+        name: "normal.zip".into(),
+        path: "/tmp/normal.zip".into(),
+        received: 0,
+        total: 1000,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: normal_dl.into(),
+        private: false,
+    }));
+    assert!(rt.state.downloads.iter().any(|d| d.id == 88 && !d.private), "normal download starting while Private is on screen must stay normal");
+    rt.update(|s, _| s.end_private());
+    settle(&mut rt);
+    assert!(rt.state.downloads.iter().all(|d| d.id != 77), "private download must be purged on end_private");
+    assert!(rt.state.downloads.iter().any(|d| d.id == 88 && !d.private), "normal download must survive end_private");
+    for _ in 0..60 {
+        rt.frame(0.1);
+    }
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("normal.zip")), "normal error must return after Private browsing ended expires");
+
+    // 3. Stepping into an empty Private space and right back out (⇧⌘N, ⇧⌘N) must keep the unread
+    //    normal error on screen (never clearing the normal lane).
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(rt.state.b.in_private());
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private());
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("normal.zip")), "empty private round-trip must preserve unread normal error");
+
+    // 4. Switch to a live private tab (tab 8, NOT Settings), and click Retry on the normal error:
+    //    the active-tab privacy filter must skip private tab 8 and send StartDownload to normal TAB (3).
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    rt.update(|s, _| s.open_tab("https://private.example/"));
+    settle(&mut rt);
+    assert!(rt.state.b.in_private() && !rt.state.settings_active());
+    click_label(&mut rt, "Retry download");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Retrying normal.zip")));
+
+    played_to_the_end(&replay, "toast-private-isolation-and-active-tab-parity");
+}
+
 /// Inline PDF preview against Chromium's recorded answers: open sample.pdf from the command bar,
 /// verify sidebar title and zero downloads, find text inside the PDF, zoom, and stop finding.
 #[test]
@@ -4629,6 +5087,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
         speed: 0,
         state: DownloadState::Done,
         url: "https://example.com/Quarterly%20Report.pdf".into(),
+        private: false,
     }));
     settle(&mut rt);
     rt.click("download-1");
@@ -4661,6 +5120,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
         speed: 0,
         state: DownloadState::Done,
         url: "https://example.com/Quarterly%20Report.pdf".into(),
+        private: false,
     }));
     settle(&mut rt_off);
     let before = rt_off.state.b.tabs.len();

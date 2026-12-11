@@ -62,6 +62,8 @@ pub enum Command {
     /// Stops a loading page.
     Stop(TabKey),
     CancelDownload(u32),
+    /// Starts a download of `url` through `tab`'s host without navigating the page.
+    StartDownload { tab: TabKey, url: String },
     /// Brings Lointain to the front (a link from another app).
     Activate,
     /// An extension's popup over a tab's page. [`Engine::open_popover`] sends it and says if it opened.
@@ -85,6 +87,9 @@ pub enum Host {
     Overlay(u32, bool),
     /// Click-through drag overlay above every page window (no focus taken).
     DragOverlay(u32, bool),
+    /// Non-activating bottom-center toast overlay above every page window (`Some(rect)` places and
+    /// shows it at `rect` in top-left content-view coordinates; `None` hides and detaches it).
+    ToastOverlay(u32, Option<[f64; 4]>),
     /// Makes visible page windows click-through (`true`) while a tab is dragged from the
     /// sidebar, so AppKit hit-testing (`windowNumberAtPoint:`) sees the browser window under
     /// the pointer instead of Chromium's child window.
@@ -127,6 +132,10 @@ pub trait Engine {
     fn window_frame(&self) -> Option<[f64; 4]>;
     /// The screens' usable areas, the main one first.
     fn screen_areas(&self) -> Vec<[f64; 4]>;
+    /// Whether the host OS is currently in dark appearance (for `[pages] scheme = "system"`).
+    fn system_dark(&self) -> bool {
+        false
+    }
 }
 
 /// The real Chromium: each command is the same call into this crate the app made before.
@@ -155,6 +164,7 @@ impl Engine for Cef {
             Command::DevTools(tab) => crate::dev_tools(tab),
             Command::Stop(tab) => crate::stop(tab),
             Command::CancelDownload(id) => crate::cancel_download(id),
+            Command::StartDownload { tab, url } => crate::start_download(tab, &url),
             Command::Activate => crate::activate(),
             // The app opens popups with `Engine::open_popover`, which answers; this arm is for a
             // trace played into Chromium, where the answer is not checked (no extension loaded).
@@ -175,6 +185,7 @@ impl Engine for Cef {
             Host::Show(tab, rect, partner) => crate::show(tab, rect, partner),
             Host::Overlay(n, visible) => crate::overlay(n, visible),
             Host::DragOverlay(n, visible) => crate::drag_overlay(n, visible),
+            Host::ToastOverlay(n, rect) => crate::toast_overlay(n, rect),
             Host::PagesIgnoreMouse(ignore) => crate::set_pages_ignore_mouse(ignore),
             Host::ExcludeFromParent(n) => crate::exclude_from_parent(n),
             Host::ParentFromKeyWindowOnce => crate::set_parent_from_key_window_once(),
@@ -210,6 +221,10 @@ impl Engine for Cef {
 
     fn screen_areas(&self) -> Vec<[f64; 4]> {
         crate::screen_areas()
+    }
+
+    fn system_dark(&self) -> bool {
+        crate::system_dark()
     }
 
     fn take_events(&mut self) -> Vec<Event> {
@@ -299,11 +314,13 @@ pub struct World {
     pub screens: Vec<[f64; 4]>,
     /// What [`Engine::open_popover`] answers (default yes).
     pub popover_opens: bool,
+    /// Whether the host OS is in dark appearance (default false).
+    pub system_dark: bool,
 }
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true }
+        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false }
     }
 }
 
@@ -414,6 +431,10 @@ impl Engine for SharedReplay {
     fn screen_areas(&self) -> Vec<[f64; 4]> {
         self.0.borrow().screen_areas()
     }
+
+    fn system_dark(&self) -> bool {
+        self.0.borrow().system_dark()
+    }
 }
 
 impl Engine for Replay {
@@ -464,6 +485,10 @@ impl Engine for Replay {
 
     fn screen_areas(&self) -> Vec<[f64; 4]> {
         self.world.screens.clone()
+    }
+
+    fn system_dark(&self) -> bool {
+        self.world.system_dark
     }
 }
 
@@ -548,6 +573,10 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn screen_areas(&self) -> Vec<[f64; 4]> {
         self.inner.screen_areas()
+    }
+
+    fn system_dark(&self) -> bool {
+        self.inner.system_dark()
     }
 }
 
