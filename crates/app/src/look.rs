@@ -186,7 +186,7 @@ impl Look {
         let ink = Color::from_oklab(lab);
         let fill = ink.alpha(if self.dark { 0.13 } else { 0.10 });
         let border = ink.alpha(if self.dark { 0.36 } else { 0.26 });
-        let row_fill = ink.alpha(if self.dark { 0.15 } else { 0.095 });
+        let row_fill = ink.alpha(if self.dark { 0.10 } else { 0.095 });
         ModeTone { ink, fill, border, row_fill }
     }
 }
@@ -293,9 +293,17 @@ mod tests {
                 let cr_surface = wcag_contrast(tone.ink, l.surface);
                 let pill_bg = blend(tone.fill, l.surface);
                 let cr_pill = wcag_contrast(tone.ink, pill_bg);
+                let row_bg = blend(tone.row_fill, l.surface);
+                let cr_sub = wcag_contrast(l.muted, row_bg);
                 assert!(cr_surface >= 4.5, "{label}/{name}: ink vs surface contrast {cr_surface:.2} < 4.5");
                 assert!(cr_pill >= 4.5, "{label}/{name}: ink vs pill fill contrast {cr_pill:.2} < 4.5");
+                assert!(cr_sub >= 4.5, "{label}/{name}: muted subtitle on selected row contrast {cr_sub:.2} < 4.5");
             }
+            // Also verify muted text on Back button fill and footer fill meets >= 4.5:1.
+            let back_bg = blend(l.ink.alpha(0.06), l.surface);
+            let foot_bg = blend(l.ink.alpha(0.035), l.surface);
+            assert!(wcag_contrast(l.muted, back_bg) >= 4.5, "{label}: Back button contrast < 4.5");
+            assert!(wcag_contrast(l.muted, foot_bg) >= 4.5, "{label}: Footer hint contrast < 4.5");
             // All three modes must be visually distinct hues (pairwise OKLab chroma distance).
             let lab = |t: ModeTone| t.ink.to_oklab();
             let dist = |a: [f32; 4], b: [f32; 4]| ((a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();

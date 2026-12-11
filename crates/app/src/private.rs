@@ -28,13 +28,13 @@ frame = "#0B0A10"
 tint = 0.06
 surface = "#1A1724"
 ink = "#ECE8F6"
-muted = "#8C85A3"
+muted = "#C4BED9"
 line = "#B8A6FF1F"
 accent = "#B8A6FF"
 page = "#12101A"
 scrim = "#05040866"
 query = "#7BB8FF"
-command = "#B8A6FF"
+command = "#E5B869"
 danger = "#F28BA8"
 
 [borders]

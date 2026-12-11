@@ -1,8 +1,8 @@
 [
   {
     "file": "crates/core/src/scope.rs",
-    "find": "    if query.trim().is_empty() {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
-    "replace": "    if query.trim().is_empty() || row0.is_some_and(|r| r.kind == Kind::Search) {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
+    "find": "    if empty && sel == 0 {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
+    "replace": "    if (empty && sel == 0) || selected.is_some_and(|r| r.kind == Kind::Search) {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
     "why": "entering search picker on a typed search query violates empty-bar-only precondition"
   },
   {
@@ -19,7 +19,7 @@
   },
   {
     "file": "crates/core/src/scope.rs",
-    "find": "    let confirmed_text = q.is_empty() || q.eq_ignore_ascii_case(\"delete\") || q.eq_ignore_ascii_case(&sp.name);\n    if confirmed_text {\n        vec![delete_row, cancel_row()]\n    } else {\n        vec![cancel_row(), delete_row]\n    }",
+    "find": "    if confirmed_text {\n        vec![delete_row, cancel_row()]\n    } else {\n        vec![cancel_row(), delete_row]\n    }",
     "replace": "    vec![delete_row, cancel_row()]",
     "why": "typing 'no' in DeleteSpace keeps Delete on row 0 instead of Cancel"
   },

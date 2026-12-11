@@ -189,6 +189,8 @@ pub struct State {
     pub appearance_revealed_sidebar: bool,
     /// True after clicking `#` in the appearance panel, so committing a custom hex reopens it.
     pub return_to_appearance: bool,
+    /// Per-tab UI zoom percentage indicator for the Zoom follow-up chip (default 100%).
+    pub tab_zoom: HashMap<TabId, i32>,
 }
 
 impl State {
@@ -323,6 +325,7 @@ impl State {
             appearance_open: false,
             appearance_revealed_sidebar: false,
             return_to_appearance: false,
+            tab_zoom: HashMap::new(),
         }
     }
 
@@ -390,6 +393,11 @@ impl State {
         commands::inline_completion(&q.text, &self.history)
     }
 
+    /// Current active tab's tracked zoom percentage (defaults to 100%).
+    pub fn active_zoom_pct(&self) -> i32 {
+        self.b.current().active.and_then(|id| self.tab_zoom.get(&id).copied()).unwrap_or(100)
+    }
+
     /// Follow-up rows when the command bar is locked inside a Tab `BarScope`.
     pub fn scope_items(&self) -> Vec<FollowupItem> {
         let Some(sc) = &self.bar.scope else { return vec![] };
@@ -453,18 +461,6 @@ impl State {
                 });
                 scope::filter_followups(rows, filter)
             }
-            BarScope::Command(CommandScope::SingleAction(a)) => {
-                let hint = self.keymap.hint(a.id());
-                let subtitle = if hint.is_empty() {
-                    "Built-in command".into()
-                } else {
-                    format!("Built-in command  ·  {hint}")
-                };
-                scope::single_command_followups(a.title().into(), subtitle, FollowupTarget::Action(*a))
-            }
-            BarScope::Command(CommandScope::SingleMod { id, title, subtitle }) => {
-                scope::single_command_followups(title.clone(), subtitle.clone(), FollowupTarget::Mod(id.clone()))
-            }
         }
     }
 
@@ -477,19 +473,20 @@ impl State {
         self.bar.completion_dismissed = false;
     }
 
-    /// Enters a Tab follow-up scope when the bar is empty (`SearchPicker`) or when row 0 is a
-    /// Command (`Command(...)`) and no inline completion is active. Returns `true` if entered.
+    /// Enters a Tab follow-up scope for the currently selected follow-up Command (at any row) or
+    /// opens `SearchPicker` when the bar is empty and no follow-up Command is selected.
     pub fn enter_bar_scope(&mut self) -> bool {
         if !matches!(self.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit) {
             return false;
         }
         let items = self.results();
+        let selected = items.get(self.bar.sel.min(items.len().saturating_sub(1)));
         let Some((sc, saved)) = scope::enter_scope(
             self.bar.scope.as_ref(),
-            items.first(),
+            selected,
             &self.bar.query.text,
             self.bar.sel,
-            self.inline_completion().is_some(),
+            self.bar.sel == 0 && self.inline_completion().is_some(),
         ) else {
             return false;
         };
@@ -1209,6 +1206,13 @@ impl State {
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
                 if let Some(id) = self.b.current().active {
+                    let cur = self.tab_zoom.get(&id).copied().unwrap_or(100);
+                    let next = match a {
+                        Action::ZoomIn => (cur + 10).min(300),
+                        Action::ZoomOut => (cur - 10).max(25),
+                        _ => 100,
+                    };
+                    self.tab_zoom.insert(id, next);
                     self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } });
                 }
             }

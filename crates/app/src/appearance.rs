@@ -210,8 +210,8 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
             for (i, name) in SWATCHES.iter().enumerate() {
                 rows.push(FollowupItem {
                     kind: Kind::Command,
-                    title: format!("Colour: {name}"),
-                    subtitle: "This space".into(),
+                    title: (*name).to_string(),
+                    subtitle: String::new(),
                     action_label: "Apply",
                     target: FollowupTarget::Mod(format!("{COLOUR}{i}")),
                     badge: None,
@@ -224,8 +224,8 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
     for (name, _) in TRANSPARENCY {
         rows.push(FollowupItem {
             kind: Kind::Command,
-            title: format!("Transparency: {}", title(name)),
-            subtitle: "All spaces".into(),
+            title: title(name).to_string(),
+            subtitle: String::new(),
             action_label: "Apply",
             target: FollowupTarget::Mod(format!("{GLASS}{name}")),
             badge: None,

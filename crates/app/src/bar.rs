@@ -41,17 +41,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     };
 
     let placeholder: String = match scoped {
-        Some(BarScope::SearchPicker) if !s.bar.saved_query.trim().is_empty() => {
-            let kept = s.bar.saved_query.trim();
-            let shown = if kept.chars().count() > 22 {
-                let head: String = kept.chars().take(21).collect();
-                format!("{head}…")
-            } else {
-                kept.to_string()
-            };
-            format!("Search “{shown}” on…")
-        }
-        Some(sc) => scope::placeholder(sc).into(),
+        Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()).into(),
         None => match (s.bar.mode, s.b.in_private()) {
             (BarMode::Edit, _) => "Enter an address",
             (BarMode::SplitWith, _) => "Which tab goes beside this one?",
@@ -63,10 +53,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .into(),
     };
 
-    let field = text_input(&s.bar.query, input_font.clone())
+    let active_row_key = (count > 0).then(|| if scoped.is_some() { format!("followup-{sel}") } else { format!("result-{sel}") });
+    let mut field = text_input(&s.bar.query, input_font.clone())
         .key(INPUT)
         .single_line()
-        .label("Search or enter address")
+        .label(scope::field_label(scoped, s.b.in_private()))
         .placeholder(placeholder, l.muted)
         .placeholder_font(if scoped.is_some() { l.font(15.5, 450.0) } else { input_font.clone() })
         .color(l.ink)
@@ -86,6 +77,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             tx.instant();
         })
         .on_input_key(field_key);
+    if let Some(ak) = active_row_key {
+        field = field.active_descendant(ak);
+    }
 
     let input_slot = if let Some(comp) = &completion {
         let typed = &s.bar.query.text;
@@ -123,6 +117,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         head = head.child(
             row()
                 .key("scope-back")
+                .role("button")
+                .label("Back")
                 .shrink_by(0.0)
                 .h(22.0)
                 .px(8.0)
@@ -141,7 +137,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else if matches!(vmode, VisualMode::Command | VisualMode::Danger)
         && let Some(t) = tone
     {
-        let can_tab = can_scope_mode && sel == 0 && completion.is_none() && scope::tab_hint(items.first(), &s.bar.query.text).is_some();
+        let can_tab = can_scope_mode
+            && completion.is_none()
+            && !(s.bar.query.text.trim().is_empty() && sel == 0)
+            && items.get(sel).is_some_and(|it| scope::command_scope_for_item(it).is_some());
         head = head.child(mode_pill(&l, t, can_tab));
     }
 
@@ -184,7 +183,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             list = list.child(followup_row(s, &l, item, i, i == sel, tone));
         }
         if followups.is_empty() {
-            list = list.child(row().key("empty-followups").h(ROW).px(14.0).center_y().child(text("No matching options — press Backspace to clear filter").font(l.body()).color(l.muted)));
+            let msg = scoped
+                .and_then(|sc| scope::empty_prompt(sc, &s.config.search.name))
+                .unwrap_or_else(|| "No matching options — press Backspace to clear filter".into());
+            list = list.child(row().key("empty-followups").h(ROW).px(14.0).center_y().child(text(msg).font(l.body()).color(l.muted)));
         }
     } else {
         for (i, item) in items.iter().enumerate() {
@@ -195,6 +197,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
     }
 
+    let list_scrolls = (count as f32) * ROW > room;
     let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let appearance_sel = if scoped.is_some() {
@@ -224,12 +227,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .center_y()
         .fill(l.ink.alpha(0.035));
     if count > 1 {
-        foot = foot.child(hint(&l, "↑↓", "move"));
+        foot = foot.child(hint(&l, "↑↓", if list_scrolls { "scroll" } else { "move" }));
     }
     if count > 0 {
         foot = foot.child(hint(&l, "↵", &enter_verb));
     }
-    if scoped.is_some() {
+    if let Some(sc) = scoped {
+        if matches!(sc, BarScope::SearchQuery { target } if !matches!(target, SearchTarget::Private)) && count > 0 && !s.b.in_private() {
+            foot = foot.child(hint(&l, "⇧⌘↵", "private"));
+        }
         foot = foot.child(hint(&l, "⌫ / esc", "back"));
     } else {
         if !splitting && !appearance_sel && !command_sel {
@@ -239,11 +245,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 foot = foot.child(hint(&l, "⇧⌘↵", "private"));
             }
         }
-        let empty_query = s.bar.query.text.trim().is_empty();
         if let Some(verb) = if completion.is_some() && sel == 0 {
             Some("complete")
-        } else if can_scope_mode && (empty_query || sel == 0) {
-            scope::tab_hint(items.first(), &s.bar.query.text)
+        } else if can_scope_mode {
+            scope::tab_hint(items.get(sel), &s.bar.query.text, sel)
         } else {
             None
         } {
@@ -252,7 +257,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         foot = foot.child(hint(&l, "esc", "close"));
     }
 
-    let blur = s.theme.effects.bar_blur && !cx.system_reduced_transparency();
+    let blur = s.theme.effects.bar_blur && !cx.system_reduced_transparency() && !appearance_sel;
     let glass = if blur { l.surface.alpha(if l.dark { 0.88 } else { 0.91 }) } else { l.surface };
     // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
     // instead of the material's neutral grey. It is clipped to the bar's corners; the shell
@@ -370,9 +375,7 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
 }
 
 fn mode_pill(l: &Look, tone: ModeTone, show_tab: bool) -> El {
-    let mut p = row()
-        .key("mode-pill")
-        .shrink_by(0.0)
+    let tag = row()
         .h(24.0)
         .px(9.0)
         .gap(5.0)
@@ -383,24 +386,34 @@ fn mode_pill(l: &Look, tone: ModeTone, show_tab: bool) -> El {
         .child(icon(&icons::COMMAND, 12.0).color(tone.ink))
         .child(text("Command").font(l.font(11.0, 650.0)).color(tone.ink));
     if show_tab {
-        p = p
+        // Keep `⇥` visually separate from `⌘ Command` so it never reads as the macOS ⌘-Tab switcher.
+        row()
+            .key("mode-pill")
+            .role("button")
+            .label("Command options")
+            .shrink_by(0.0)
+            .gap(6.0)
+            .center_y()
             .cursor(Cursor::Pointer)
             .on_press_tx(|s: &mut State, tx| {
                 if s.enter_bar_scope() {
                     tx.instant();
                 }
             })
+            .child(tag)
             .child(
                 row()
-                    .h(16.0)
-                    .px(4.5)
+                    .h(22.0)
+                    .px(6.0)
                     .center_y()
-                    .radius(4.0)
-                    .fill(tone.ink.alpha(if l.dark { 0.18 } else { 0.10 }))
-                    .child(text("Tab").font(l.font(9.5, 700.0)).color(tone.ink)),
-            );
+                    .radius(5.0)
+                    .fill(l.ink.alpha(0.06))
+                    .border(1.0, l.line)
+                    .child(text("⇥").font(l.font(11.0, 700.0)).color(l.muted)),
+            )
+    } else {
+        tag.key("mode-pill").shrink_by(0.0).label("Command")
     }
-    p
 }
 
 fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
@@ -416,9 +429,10 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         BarScope::Command(CommandScope::DeleteSpace) => (&icons::CLOSE, 8.0),
         BarScope::Command(_) => (&icons::COMMAND, 8.0),
     };
-    let label = scope::chip_label(scope, &s.bar.saved_query);
+    let label = scope::chip_label(scope, &s.bar.saved_query, s.b.in_private(), s.active_zoom_pct());
     let mut chip = row()
         .key("scope-chip")
+        .label(format!("Scope: {label}"))
         .shrink_by(0.0)
         .h(30.0)
         .max_w(260.0)
@@ -502,6 +516,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         .key(format!("result-{i}"))
         .role("option")
         .label(item.title.clone())
+        .checked(selected)
         .w_full()
         .h(ROW)
         .px(10.0)
@@ -579,7 +594,10 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
                 "Wikipedia" => "W",
                 other => other.get(0..1).unwrap_or("?"),
             };
-            text(mono).font(l.font(if mono.len() > 1 { 11.0 } else { 13.0 }, 700.0)).color(if selected { active_tint } else { l.ink.alpha(0.72) })
+            let qt = l.query_tone();
+            text(mono)
+                .font(l.font(if mono.len() > 1 { 11.0 } else { 13.0 }, 700.0))
+                .color(if selected { qt.ink } else { qt.ink.alpha(0.82) })
         }
         FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
         FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
@@ -594,16 +612,27 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         tone.map_or(l.accent.alpha(0.16), |t| t.fill)
     } else if item.danger {
         l.danger_tone().fill
+    } else if matches!(item.target, FollowupTarget::PickSearch(SearchTarget::Site(_))) {
+        l.query_tone().ink.alpha(if l.dark { 0.14 } else { 0.08 })
     } else {
         l.ink.alpha(0.05)
     };
     let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
     let tile = row().size(30.0, 30.0).center().radius(tile_radius).fill(tile_fill).child(fav);
     let it = item.clone();
+    let mut text_col = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(1.0)
+        .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(if item.danger && selected { l.danger_tone().ink } else { l.ink }).truncate());
+    if !item.subtitle.is_empty() {
+        text_col = text_col.child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate());
+    }
     let mut r = row()
         .key(format!("followup-{i}"))
         .role("option")
         .label(item.title.clone())
+        .checked(selected)
         .w_full()
         .h(ROW)
         .px(10.0)
@@ -619,16 +648,10 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         })
         .on_press_tx(move |s: &mut State, tx| s.choose_followup(Some(it.clone()), false, false, tx))
         .child(tile)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(1.0)
-                .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(if item.danger && selected { l.danger_tone().ink } else { l.ink }).truncate())
-                .child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate()),
-        );
-    let current = matches!(&item.target, FollowupTarget::Mod(m) if crate::appearance::is_active(s, m));
-    if current && !selected {
+        .child(text_col);
+    let current = matches!(&item.target, FollowupTarget::Mod(m) if crate::appearance::is_active(s, m))
+        || item.action_label == "Current";
+    if current {
         r = r.child(
             row()
                 .h(20.0)
@@ -646,10 +669,12 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
     if selected {
         let action_ink = tone.map_or_else(|| if l.dark { l.accent } else { l.ink.alpha(0.72) }, |t| t.ink);
         let fill = tone.map_or_else(|| l.accent.alpha(if l.dark { 0.16 } else { 0.13 }), |t| t.row_fill);
-        r = r
-            .fill(fill)
-            .child(text(if current { "Current" } else { item.action_label }).font(l.font(11.5, 600.0)).color(action_ink))
-            .child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
+        r = r.fill(fill);
+        if !current {
+            r = r
+                .child(text(item.action_label).font(l.font(11.5, 600.0)).color(action_ink))
+                .child(icon(&icons::RETURN, 14.0).color(action_ink));
+        }
     }
     r
 }
@@ -1007,7 +1032,7 @@ mod tests {
         assert_eq!(rt.state.bar.scope, Some(BarScope::SearchPicker));
         assert_eq!(rt.state.scope_items()[rt.state.bar.sel].title, "Wikipedia", "Esc keeps prior engine highlighted");
         type_text(&mut rt, "goog");
-        assert!(rt.state.scope_items()[0].subtitle.contains("hello"), "carried query stays visible while filtering");
+        assert_eq!(rt.state.scope_items()[0].action_label, "Search", "carried query marks picker rows ready to Search");
         press(&mut rt, Key::Enter);
         assert!(!rt.state.bar.open);
         assert_eq!(rt.state.b.active_tab().unwrap().url, "https://www.google.com/search?q=hello");
@@ -1154,7 +1179,7 @@ mod tests {
         assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Appearance)));
         let rows = rt.state.scope_items();
         assert_eq!(rows.len(), 10, "6 swatches + 4 transparency levels all reachable");
-        assert!(rows.iter().any(|r| r.title == "Transparency: High"));
+        assert!(rows.iter().any(|r| r.title == "High"));
         press(&mut rt, Key::Down);
         press(&mut rt, Key::Down);
         assert_eq!(crate::appearance::preview_colour(&rt.state).as_deref(), Some(rt.state.theme.space_color(2)));
@@ -1172,5 +1197,52 @@ mod tests {
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.b.spaces.len(), before_spaces, "Cancel leaves space intact");
         assert!(rt.state.bar.open && rt.state.bar.scope.is_none());
+    }
+
+    #[test]
+    fn round2_regressions_tab_on_selected_row_zoom_chip_and_single_step_commands() {
+        // 1. F1: Arrowing down to a follow-up command below row 0 and pressing Tab enters that scope.
+        let mut rt = bar_with_github_history();
+        type_text(&mut rt, "new");
+        let items = rt.state.results();
+        let idx = items
+            .iter()
+            .position(|it| matches!(it.target, Target::Action(Action::NewSpace)))
+            .expect("New space appears in results for 'new'");
+        assert!(idx > 0, "New space should sit below row 0 for 'new': {items:?}");
+        for _ in 0..idx {
+            press(&mut rt, Key::Down);
+        }
+        assert_eq!(rt.state.bar.sel, idx);
+        press(&mut rt, Key::Tab);
+        assert_eq!(
+            rt.state.bar.scope,
+            Some(BarScope::Command(CommandScope::NewSpace)),
+            "Tab enters scope for the highlighted row, not only row 0"
+        );
+
+        // 2. F4: One-step command ("reload") has no Tab follow-up.
+        let mut rt2 = bar_with_github_history();
+        type_text(&mut rt2, "reload");
+        press(&mut rt2, Key::Tab);
+        assert_eq!(rt2.state.bar.scope, None, "one-step command does not enter a dead scope");
+
+        // 3. F12: Zoom scope reflects live page zoom percentage after zooming in.
+        let mut rt3 = bar_with_github_history();
+        type_text(&mut rt3, "zoom in");
+        press(&mut rt3, Key::Tab);
+        assert_eq!(rt3.state.bar.scope, Some(BarScope::Command(CommandScope::Zoom)));
+        assert_eq!(rt3.state.active_zoom_pct(), 100);
+        press(&mut rt3, Key::Enter); // Zoom in -> 110%
+        assert_eq!(rt3.state.active_zoom_pct(), 110);
+        rt3.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt3.frame(1.0 / 60.0);
+        type_text(&mut rt3, "zoom");
+        press(&mut rt3, Key::Tab);
+        let texts: Vec<String> = rt3.elements().into_iter().filter_map(|e| e.text).collect();
+        assert!(
+            texts.iter().any(|t| t.contains("110%")),
+            "Zoom chip shows live 110% level: {texts:?}"
+        );
     }
 }
