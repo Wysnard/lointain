@@ -140,24 +140,29 @@ pub fn layout(s: &State) -> Layout {
 pub fn place(s: &State, card: [f32; 4]) -> (Option<TabId>, [f32; 4], Option<(TabId, [f32; 4])>) {
     let g = s.theme.layout.gutter;
     let active = s.b.current().active;
+    let web = |t: TabId| (!s.is_settings_tab(t)).then_some(t);
     match layout(s) {
-        Layout::Single => (active, card, None),
+        Layout::Single => (active.and_then(web), card, None),
         Layout::Preview { side, .. } => {
             let (first, second) = panes(card, side.axis(), g, preview_share(s.preview_t, !side.first()));
-            (active, if side.first() { second } else { first }, None)
+            (active.and_then(web), if side.first() { second } else { first }, None)
         }
         Layout::Replace { sp, first, .. } => {
             // Only the page that stays is on screen, in its own place.
             let (ra, rb) = panes(card, sp.axis, g, sp.share);
-            if first { (Some(sp.b), rb, None) } else { (Some(sp.a), ra, None) }
+            if first { (web(sp.b), rb, None) } else { (web(sp.a), ra, None) }
         }
         Layout::Pair(sp) => {
             let (ra, rb) = panes(card, sp.axis, g, sp.share);
             let Some(me) = active else { return (None, card, None) };
             let other = sp.partner(me).expect("active is in its split");
             let (mine, theirs) = if me == sp.a { (ra, rb) } else { (rb, ra) };
-            // The partner's page appears once Chromium has made it; until then, its card.
-            (active, mine, s.created.contains(&other).then_some((other, theirs)))
+            // Native Settings tabs render in Rune; any web partner still gets its Chromium window.
+            match (web(me), web(other).filter(|o| s.created.contains(o))) {
+                (Some(m), o) => (Some(m), mine, o.map(|t| (t, theirs))),
+                (None, Some(o)) => (Some(o), theirs, None),
+                (None, None) => (None, card, None),
+            }
         }
     }
 }
@@ -345,15 +350,23 @@ fn accepts(s: &State, id: &TabId) -> bool {
 }
 
 /// The card area: one card, a split's two, or a drag's preview; always a drop target for tabs.
-pub fn cards(s: &State, l: &Look, single: El) -> El {
+pub fn cards(s: &State, l: &Look, single: El, reduced_transparency: bool) -> El {
     let g = s.theme.layout.gutter;
+    let card_w = s.slot.map(|r| r[2]).unwrap_or(DEFAULT_CARD_W);
     let base = match layout(s) {
         // No wrapper: the card itself is the drop target (one element less on every frame).
         Layout::Single => single,
         Layout::Pair(sp) => {
             let active = s.b.current().active;
-            let a = pane(s, l, PANE_A, active == Some(sp.a), sp.axis).grow(sp.share as f32);
-            let b = pane(s, l, PANE_B, active == Some(sp.b), sp.axis).grow((1000 - sp.share) as f32);
+            let (wa, wb) = match sp.axis {
+                Axis::Row => {
+                    let a_w = ((card_w - g).max(0.0) * sp.share as f32 / 1000.0).max(0.0);
+                    (Some(a_w), Some(((card_w - g).max(0.0) - a_w).max(0.0)))
+                }
+                Axis::Column => (Some(card_w), Some(card_w)),
+            };
+            let a = pane(s, l, PANE_A, Some(sp.a), active == Some(sp.a), sp.axis, wa, reduced_transparency).grow(sp.share as f32);
+            let b = pane(s, l, PANE_B, Some(sp.b), active == Some(sp.b), sp.axis, wb, reduced_transparency).grow((1000 - sp.share) as f32);
             match sp.axis {
                 Axis::Row => row().grow(1.0).w_full().child(a).child(divider(s, l, sp)).child(b),
                 Axis::Column => col().grow(1.0).w_full().child(a).child(divider(s, l, sp)).child(b),
@@ -368,9 +381,11 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             };
             let kind = if sp.has(dragged) { DropKind::Swap } else { DropKind::Replace };
             let other = Some(if first { sp.a } else { sp.b });
+            let kept = if first { sp.b } else { sp.a };
             let zone_share = if first { sp.share } else { 1000 - sp.share } as f32;
+            let page_share = if first { 1000 - sp.share } else { sp.share } as f32;
             let zone = drop_zone(s, l, dragged, side, kind, zone_share, other).grow(zone_share);
-            let page = pane(s, l, PANE_A, true, sp.axis).grow(if first { 1000 - sp.share } else { sp.share } as f32);
+            let page = pane(s, l, PANE_A, Some(kept), true, sp.axis, Some(drop_pane_width(s, side, page_share)), reduced_transparency).grow(page_share);
             let (a, b) = if first { (zone, page) } else { (page, zone) };
             match sp.axis {
                 Axis::Row => row().grow(1.0).w_full().gap(g).child(a).child(b),
@@ -381,7 +396,7 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             // The same shares as the page window's (see `place`), so the card moves with it.
             let page_share = preview_share(s.preview_t, true) as f32;
             let zone_share = (1000.0 - page_share).max(0.001);
-            let page = pane(s, l, PANE_A, true, side.axis()).grow(page_share);
+            let page = pane(s, l, PANE_A, s.b.current().active, true, side.axis(), Some(drop_pane_width(s, side, page_share)), reduced_transparency).grow(page_share);
             let zone = drop_zone(s, l, dragged, side, DropKind::New, zone_share, None).grow(zone_share);
             let (first, second) = if side.first() { (zone, page) } else { (page, zone) };
             match side.axis() {
@@ -421,9 +436,16 @@ fn half(e: El, axis: Axis) -> El {
     }
 }
 
-fn pane(s: &State, l: &Look, key: &'static str, focused: bool, axis: Axis) -> El {
+#[allow(clippy::too_many_arguments)]
+fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: bool, axis: Axis, width_hint: Option<f32>, reduced_transparency: bool) -> El {
     let edge = if focused && matches!(layout(s), Layout::Pair(_)) { (l.border_page.0.max(1.5), l.space.alpha(0.75)) } else { l.border_page };
-    half(col().key(key).radius(s.theme.radius.page).fill(l.page).shade(l.shadow_page).edge(edge), axis)
+    let mut c = col().key(key).radius(s.theme.radius.page).fill(l.page).shade(l.shadow_page).edge(edge);
+    if let Some(id) = tab
+        && s.is_settings_tab(id)
+    {
+        c = c.clip_rounded(s.theme.radius.page).child(crate::settings::view(s, l, reduced_transparency, width_hint));
+    }
+    half(c, axis)
 }
 
 /// The gap between a split's pages: drag it to give one page more room; a double click evens

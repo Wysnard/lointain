@@ -4135,8 +4135,9 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)], "unpinned half lands cleanly between tab-3 and tab-5");
 }
 
-/// Settings opens via ⌘,, the sidebar gear button, and the command bar; hides single and split
-/// Chromium page windows while open and restores them identically when closed.
+/// Settings opens as a real tab (`lointain://settings`) via ⌘,, the sidebar gear button, and the
+/// command bar; never creates a Chromium page; closes cleanly with ⌘W or Close without touching
+/// other tabs; and hides/restores Chromium pages (including splits).
 #[test]
 fn settings_opens_hides_and_restores_pages_every_way() {
     use Command as C;
@@ -4147,23 +4148,23 @@ fn settings_opens_hides_and_restores_pages_every_way() {
         Step::Sent(C::SetColorScheme(Some(false))),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
-        // ⌘, opens Settings -> ClosePopover + FocusUi
+        // 1. ⌘, opens Settings tab -> ClosePopover + FocusUi (no CreateTab!)
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
-        // Esc closes Settings -> FocusPage(4)
+        // 2. ⌘W closes Settings tab -> FocusPage(4) (no CloseTab for internal tab!)
         Step::Sent(C::FocusPage(4)),
-        // Gear button opens Settings -> ClosePopover + FocusUi
+        // 3. Gear button opens Settings tab -> ClosePopover + FocusUi
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
-        // Clicking tab-3 closes Settings and selects tab-3 -> FocusPage(3)
+        // 4. Clicking tab-3 switches to tab-3 (Settings tab stays open in sidebar!) -> FocusPage(3)
         Step::Sent(C::FocusPage(3)),
-        // Command bar "settings" opens Settings: ClosePopover (open_bar), FocusPage(3) (close_bar), ClosePopover + FocusUi (open_settings)
+        // 5. Command bar "settings" switches back to existing Settings tab (no duplicate!):
+        //    open_bar (ClosePopover), close_bar (FocusPage(3)), select existing Settings tab (FocusUi)
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusPage(3)),
-        Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
-        // Done button closes Settings -> FocusPage(3)
-        Step::Sent(C::FocusPage(3)),
+        // 6. Close button in Settings header closes Settings tab -> FocusPage(4)
+        Step::Sent(C::FocusPage(4)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -4172,46 +4173,54 @@ fn settings_opens_hides_and_restores_pages_every_way() {
     });
     settle(&mut rt);
 
-    // Before Settings opens, both split pages are shown.
+    // Before Settings opens, both split pages are shown and there are 2 tabs.
+    assert_eq!(rt.state.b.current().tabs.len(), 2);
     assert!(matches!(rt.state.shown, Some((Some(TabId(4)), _, Some((TabId(3), _))))));
 
-    // 1. Open with ⌘,
+    // 1. Open Settings tab with ⌘,
     key(&mut rt, Key::Command(','), true);
     settle(&mut rt);
-    assert!(rt.state.settings.open);
-    assert!(matches!(rt.state.shown, Some((None, _, None))), "Chromium pages hidden while Settings is open");
+    assert!(rt.state.settings_active());
+    assert_eq!(rt.state.b.current().tabs.len(), 3, "Settings is a real tab in the sidebar");
+    assert_eq!(rt.state.b.active_tab().unwrap().url, lointain_core::url::SETTINGS_URL);
+    assert!(matches!(rt.state.shown, Some((None, _, None))), "Chromium pages hidden while Settings tab is active");
     assert!(matches!(replay.borrow().host.last(), Some(Host::Show(None, _, None))));
 
-    // 2. Close with Esc -> split pages restored identically
-    key(&mut rt, Key::Escape, false);
+    // 2. Close Settings tab with ⌘W -> only Settings tab closes; split web tabs stay intact!
+    key(&mut rt, Key::Command('w'), true);
     settle(&mut rt);
-    assert!(!rt.state.settings.open);
-    assert!(matches!(rt.state.shown, Some((Some(TabId(4)), _, Some((TabId(3), _))))), "split pages restored after closing Settings");
+    assert!(!rt.state.settings_active());
+    assert_eq!(rt.state.b.current().tabs.len(), 2, "⌘W closed Settings tab, leaving both web tabs intact");
+    assert!(matches!(rt.state.shown, Some((Some(TabId(4)), _, Some((TabId(3), _))))), "split pages restored");
 
-    // 3. Open with sidebar gear button
+    // 3. Open Settings tab with sidebar gear button
     rt.click("settings-button");
     settle(&mut rt);
-    assert!(rt.state.settings.open);
+    assert!(rt.state.settings_active());
+    assert_eq!(rt.state.b.current().tabs.len(), 3);
 
-    // 4. Clicking a tab in the sidebar closes Settings and selects that tab
+    // 4. Clicking tab-3 switches away while keeping Settings tab in the sidebar
     rt.click("tab-3");
     settle(&mut rt);
-    assert!(!rt.state.settings.open);
+    assert!(!rt.state.settings_active());
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    assert_eq!(rt.state.b.current().tabs.len(), 3, "Settings tab stays open in sidebar");
 
-    // 5. Open via command bar ("settings")
+    // 5. Command bar "settings" focuses the existing Settings tab without creating a duplicate
     key(&mut rt, Key::Command('t'), true);
     for c in "settings".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
-    assert!(rt.state.settings.open);
+    assert!(rt.state.settings_active());
+    assert_eq!(rt.state.b.current().tabs.len(), 3, "no duplicate Settings tab created");
 
-    // 6. Close via Done button
+    // 6. Close button closes the Settings tab
     rt.click("settings-done");
     settle(&mut rt);
-    assert!(!rt.state.settings.open);
+    assert!(!rt.state.settings_active());
+    assert_eq!(rt.state.b.current().tabs.len(), 2);
     played_to_the_end(&replay, "settings-open-close");
 }
 
@@ -4225,7 +4234,7 @@ fn settings_controls_apply_live_and_persist() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(Some(false))),
-        // ⌘, opens Settings
+        // ⌘, opens Settings tab
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
         // Page colour scheme -> Dark
@@ -4240,10 +4249,10 @@ fn settings_controls_apply_live_and_persist() {
     });
     settle(&mut rt);
 
-    // Open Settings via ⌘,
+    // Open Settings tab via ⌘,
     key(&mut rt, Key::Command(','), true);
     settle(&mut rt);
-    assert!(rt.state.settings.open);
+    assert!(rt.state.settings_active());
 
     // Change page colour scheme to Dark -> sends SetColorScheme(Some(true))
     rt.click("settings-scheme-dark");

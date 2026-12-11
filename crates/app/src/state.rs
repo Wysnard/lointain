@@ -303,6 +303,16 @@ impl State {
         }
     }
 
+    /// True when `id` is Lointain's built-in native Settings tab (`lointain://settings`).
+    pub fn is_settings_tab(&self, id: TabId) -> bool {
+        self.b.tab(id).is_some_and(|t| url::is_settings(&t.url))
+    }
+
+    /// True when the active tab in the current space is Lointain's native Settings tab.
+    pub fn settings_active(&self) -> bool {
+        self.b.current().active.is_some_and(|id| self.is_settings_tab(id))
+    }
+
     /// Closes the appearance panel and re-hides the sidebar if the panel had temporarily shown it.
     pub fn close_appearance(&mut self) -> bool {
         if !self.appearance_open {
@@ -483,7 +493,9 @@ impl State {
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
         }
-        if let Some(t) = self.b.current().active {
+        if let Some(t) = self.b.current().active
+            && !self.is_settings_tab(t)
+        {
             self.engine.send(Command::FocusPage(t.0));
         } else {
             self.engine.send(Command::FocusUi);
@@ -530,8 +542,27 @@ impl State {
 
     /// Opens `url` in a new tab of this space and gives it the keys; its id.
     pub fn open_new_tab(&mut self, url: &str) -> Option<TabId> {
-        self.settings.open = false;
         let space = self.b.active_space;
+        if url::is_settings(url) {
+            let existing = self.b.current().ordered().find(|&id| self.is_settings_tab(id));
+            if let Some(existing) = existing {
+                self.select(existing);
+                return Some(existing);
+            }
+            let id = self.b.new_tab(space, url::SETTINGS_URL).ok()?;
+            if let Some(t) = self.b.tab_mut(id) {
+                t.title = "Settings".into();
+                t.loading = false;
+            }
+            let hex = self.b.current().color.clone();
+            self.settings.sync_from(&self.config, hex.as_deref());
+            self.settings.feedback = None;
+            self.settings.recording_key = None;
+            self.settings.reset_armed = false;
+            self.engine.send(Command::FocusUi);
+            self.dirty = true;
+            return Some(id);
+        }
         let id = self.b.new_tab(space, url).ok()?;
         if !self.b.is_private(id) {
             self.tick += 1;
@@ -545,6 +576,38 @@ impl State {
 
     pub fn navigate_active(&mut self, url: &str) {
         match self.b.current().active {
+            Some(id) if url::is_settings(url) => {
+                if self.created.remove(&id) {
+                    self.engine.send(Command::CloseTab(id.0));
+                }
+                self.favicons.remove(&id);
+                self.favicon_origin.remove(&id);
+                self.nav.remove(&id);
+                self.forget_tab(id);
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.url = url::SETTINGS_URL.into();
+                    t.title = "Settings".into();
+                    t.loading = false;
+                }
+                let hex = self.b.current().color.clone();
+                self.settings.sync_from(&self.config, hex.as_deref());
+                self.engine.send(Command::FocusUi);
+                self.dirty = true;
+            }
+            Some(id) if self.is_settings_tab(id) => {
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.url = url.to_string();
+                    t.title = String::new();
+                    t.loading = true;
+                }
+                if !self.b.is_private(id) {
+                    self.tick += 1;
+                    session::visit(&mut self.history, url, "", self.tick, 5000);
+                }
+                self.ensure_engine_tab(id);
+                self.engine.send(Command::FocusPage(id.0));
+                self.dirty = true;
+            }
             Some(id) => {
                 self.ensure_engine_tab(id); // sweep: allow, defensive: the active tab has its page once Chromium is ready (Ready, select, open, close, switch, delete make it)
                 self.engine.send(Command::Navigate { tab: id.0, url: url.to_string() });
@@ -564,22 +627,34 @@ impl State {
 
     pub fn select(&mut self, id: TabId) {
         self.close_appearance();
-        self.settings.open = false;
         if self.b.select_tab(id).is_ok() {
-            self.ensure_engine_tab(id);
-            self.engine.send(Command::FocusPage(id.0));
+            if self.is_settings_tab(id) {
+                let hex = self.b.current().color.clone();
+                self.settings.sync_from(&self.config, hex.as_deref());
+                self.engine.send(Command::FocusUi);
+            } else {
+                self.ensure_engine_tab(id);
+                self.engine.send(Command::FocusPage(id.0));
+            }
             self.dirty = true;
         }
     }
 
     pub fn close(&mut self, id: TabId) {
         let was_private = self.b.is_private(id);
+        let was_settings = self.is_settings_tab(id);
         if let Some(t) = self.b.tab(id) {
             self.closed.push((t.space, t.url.clone()));
         }
         if self.b.close_tab(id).is_ok() {
             self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-            self.engine.send(Command::CloseTab(id.0));
+            if !was_settings {
+                self.engine.send(Command::CloseTab(id.0));
+            } else {
+                self.settings.recording_key = None;
+                self.settings.reset_armed = false;
+                self.settings.feedback = None;
+            }
             self.created.remove(&id);
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
@@ -591,7 +666,14 @@ impl State {
                 return;
             }
             if let Some(next) = self.b.current().active {
-                self.ensure_engine_tab(next);
+                if self.is_settings_tab(next) {
+                    self.engine.send(Command::FocusUi);
+                } else {
+                    self.ensure_engine_tab(next);
+                    if was_settings {
+                        self.engine.send(Command::FocusPage(next.0));
+                    }
+                }
             }
             self.dirty = true;
         }
@@ -613,7 +695,6 @@ impl State {
     /// have their own cookie jar and leave nothing behind.
     /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
     pub fn open_private(&mut self) {
-        self.settings.open = false;
         if self.b.in_private() && self.b.current().pinned.is_empty() && self.b.current().tabs.is_empty() {
             // Nothing opened: stepping out ends it, with nothing to say.
             self.end_private();
@@ -669,7 +750,6 @@ impl State {
     /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
     /// its closed tabs, and goes back to the space it was opened from.
     pub fn end_private(&mut self) {
-        self.settings.open = false;
         let Some(pid) = self.b.private_space() else { return };
         let Ok(closed) = self.b.end_private() else { return };
         self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
@@ -728,9 +808,10 @@ impl State {
     }
 
     /// Creates the Chromium window for a tab the first time it is shown: restored sessions
-    /// load lazily, like a browser that saves memory.
+    /// load lazily, like a browser that saves memory. Native internal tabs (`lointain://settings`)
+    /// never create a Chromium window.
     pub fn ensure_engine_tab(&mut self, id: TabId) {
-        if !self.engine_live || self.created.contains(&id) {
+        if !self.engine_live || self.created.contains(&id) || self.is_settings_tab(id) {
             return;
         }
         if let Some(t) = self.b.tab(id) {
@@ -764,15 +845,20 @@ impl State {
     }
 
     pub fn switch_space(&mut self, id: SpaceId) {
-        self.settings.open = false;
         if self.b.switch_space(id).is_ok() {
             self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
             self.landed = None;
             // The keys go with the space: to its page, or to the browser when it has none
             // (they stayed with the last space's page, so typing went nowhere you could see).
             if let Some(t) = self.b.current().active {
-                self.ensure_engine_tab(t);
-                self.engine.send(Command::FocusPage(t.0));
+                if self.is_settings_tab(t) {
+                    let hex = self.b.current().color.clone();
+                    self.settings.sync_from(&self.config, hex.as_deref());
+                    self.engine.send(Command::FocusUi);
+                } else {
+                    self.ensure_engine_tab(t);
+                    self.engine.send(Command::FocusPage(t.0));
+                }
             } else {
                 self.engine.send(Command::FocusUi);
             }
@@ -875,9 +961,21 @@ impl State {
                     self.dirty = true;
                 }
             }
-            Action::Reload => active.into_iter().for_each(|t| self.engine.send(Command::Reload(t.0))),
-            Action::Back => active.into_iter().for_each(|t| self.engine.send(Command::Back(t.0))),
-            Action::Forward => active.into_iter().for_each(|t| self.engine.send(Command::Forward(t.0))),
+            Action::Reload => {
+                if let Some(t) = active.filter(|t| !self.is_settings_tab(*t)) {
+                    self.engine.send(Command::Reload(t.0));
+                }
+            }
+            Action::Back => {
+                if let Some(t) = active.filter(|t| !self.is_settings_tab(*t)) {
+                    self.engine.send(Command::Back(t.0));
+                }
+            }
+            Action::Forward => {
+                if let Some(t) = active.filter(|t| !self.is_settings_tab(*t)) {
+                    self.engine.send(Command::Forward(t.0));
+                }
+            }
             Action::CopyUrl => {
                 if let Some(t) = self.b.active_tab() {
                     let u = t.url.clone();
@@ -898,17 +996,17 @@ impl State {
             Action::Downloads => self.open_tab("chrome://downloads"),
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
-                if let Some(id) = self.b.current().active {
+                if let Some(id) = self.b.current().active.filter(|t| !self.is_settings_tab(*t)) {
                     self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } });
                 }
             }
             Action::Print => {
-                if let Some(id) = self.b.current().active {
+                if let Some(id) = self.b.current().active.filter(|t| !self.is_settings_tab(*t)) {
                     self.engine.send(Command::Print(id.0));
                 }
             }
             Action::DevTools => {
-                if let Some(id) = self.b.current().active {
+                if let Some(id) = self.b.current().active.filter(|t| !self.is_settings_tab(*t)) {
                     self.engine.send(Command::DevTools(id.0));
                 }
             }
@@ -1027,7 +1125,7 @@ impl State {
         }
         self.apply_config();
         self.apply_theme();
-        if self.settings.open {
+        if self.settings_active() {
             let hex = self.b.current().color.clone();
             self.settings.sync_from(&self.config, hex.as_deref());
         }

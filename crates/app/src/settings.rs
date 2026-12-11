@@ -97,9 +97,8 @@ pub enum Density {
     Compact,
 }
 
-/// Transient UI state for the Settings screen.
+/// Transient UI state for the Settings tab (`lointain://settings`).
 pub struct SettingsState {
-    pub open: bool,
     pub section: Section,
     pub search: TextEdit,
     pub density: Density,
@@ -122,7 +121,6 @@ pub struct SettingsState {
 impl Default for SettingsState {
     fn default() -> Self {
         Self {
-            open: false,
             section: Section::Appearance,
             search: TextEdit::new(""),
             density: Density::Comfortable,
@@ -153,37 +151,29 @@ impl SettingsState {
 // ---- state transitions --------------------------------------------------------------------------
 
 impl State {
-    /// Opens or toggles the native Settings screen in the page card.
+    /// Opens or focuses the Settings tab (`lointain://settings`) in the current space; if it is
+    /// already the active tab, closes it cleanly.
     pub fn open_settings(&mut self) {
         self.close_appearance();
-        if self.settings.open {
-            self.close_settings();
+        let existing = self.b.current().ordered().find(|&id| self.is_settings_tab(id));
+        if let Some(existing) = existing {
+            if self.b.current().active == Some(existing) {
+                self.close(existing);
+            } else {
+                self.select(existing);
+            }
             return;
         }
-        let hex = self.b.current().color.clone();
-        self.settings.sync_from(&self.config, hex.as_deref());
-        self.settings.feedback = None;
-        self.settings.recording_key = None;
-        self.settings.reset_armed = false;
-        self.settings.open = true;
         self.engine.send(Command::ClosePopover);
-        self.engine.send(Command::FocusUi);
+        self.open_new_tab(lointain_core::url::SETTINGS_URL);
     }
 
-    /// Closes Settings and returns keyboard focus to the active page (or UI when none).
+    /// Closes the active Settings tab (if any), returning to the neighbour tab.
     pub fn close_settings(&mut self) -> bool {
-        if !self.settings.open {
+        let Some(id) = self.b.current().active.filter(|&id| self.is_settings_tab(id)) else {
             return false;
-        }
-        self.settings.open = false;
-        self.settings.recording_key = None;
-        self.settings.reset_armed = false;
-        self.settings.feedback = None;
-        if let Some(t) = self.b.current().active {
-            self.engine.send(Command::FocusPage(t.0));
-        } else {
-            self.engine.send(Command::FocusUi);
-        }
+        };
+        self.close(id);
         true
     }
 }
@@ -443,9 +433,9 @@ pub fn reset_all_defaults(s: &mut State) {
     set_feedback(s, "All settings reset to defaults.", false);
 }
 
-/// Handles keyboard events while Settings is open (returns true if consumed).
+/// Handles keyboard events while the Settings tab is active (returns true if consumed).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if !s.settings.open {
+    if !s.settings_active() {
         return false;
     }
     if let Some(id) = s.settings.recording_key.clone() {
@@ -479,18 +469,15 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             tx.animated();
             return true;
         }
-        s.close_settings();
-        tx.animated();
-        return true;
     }
     false
 }
 
 // ---- view ---------------------------------------------------------------------------------------
 
-/// Renders the Settings screen inside Lointain's page card.
-pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
-    let card_w = s.slot.map(|r| r[2]).unwrap_or(1040.0);
+/// Renders the Settings tab inside Lointain's page card (or inside one pane of a split).
+pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Option<f32>) -> El {
+    let card_w = width_override.unwrap_or_else(|| s.slot.map(|r| r[2]).unwrap_or(1040.0));
     let compact_layout = card_w < 680.0;
     let query = s.settings.search.text.trim().to_ascii_lowercase();
     let searching = !query.is_empty();
@@ -608,7 +595,7 @@ fn header_bar(s: &State, l: &Look, compact: bool) -> El {
     let mut done = row()
         .key("settings-done")
         .role("button")
-        .label("Close settings")
+        .label("Close settings tab")
         .h(30.0)
         .px(if compact { 10.0 } else { 11.0 })
         .gap(7.0)
@@ -621,9 +608,12 @@ fn header_bar(s: &State, l: &Look, compact: bool) -> El {
             s.close_settings();
             tx.animated();
         })
-        .child(text("Done").font(l.font(12.5, 600.0)).color(l.ink));
+        .child(text("Close").font(l.font(12.5, 600.0)).color(l.ink));
     if !compact {
-        done = done.child(crate::view::chord(l, "Esc"));
+        let close_hint = s.keymap.hint("tab.close");
+        if !close_hint.is_empty() {
+            done = done.child(crate::view::chord(l, &close_hint));
+        }
     }
 
     let mut bar = row()
@@ -1581,7 +1571,15 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> V
     let defaults = Keymap::default();
     let mut rows = vec![];
 
-    for &(id, title, _) in BINDINGS {
+    let mut entries: Vec<(&'static str, &'static str)> = BINDINGS.iter().map(|&(id, title, _)| (id, title)).collect();
+    for a in Action::ALL {
+        let aid = a.id();
+        if !entries.iter().any(|&(id, _)| id == aid) {
+            entries.push((aid, a.title()));
+        }
+    }
+
+    for (id, title) in entries {
         let current = s.keymap.chords(id);
         let glyphs: String = current.iter().map(Chord::glyphs).collect::<Vec<_>>().join(" ");
         if !matches_query(query, &format!("shortcuts keys keybindings {id} {title} {glyphs}")) {

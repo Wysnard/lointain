@@ -184,22 +184,20 @@ fn strip_middle(s: &State, l: &Look, title: String) -> El {
     }
 }
 
-/// The card the page sits over, or a split's two (`split::cards` lays them out), or the native
-/// Settings screen while `s.settings.open` is true.
+/// The card the page sits over, or a split's two (`split::cards` lays them out).
 fn page_card(s: &State, l: &Look, reduced_transparency: bool) -> El {
-    if s.settings.open {
-        return col()
-            .key(PAGE)
-            .grow(1.0)
-            .w_full()
-            .h_full()
-            .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r))
-            .child(crate::settings::view(s, l, reduced_transparency));
-    }
-    crate::split::cards(s, l, single_card(s, l))
+    crate::split::cards(s, l, single_card(s, l, reduced_transparency), reduced_transparency)
 }
 
-fn single_card(s: &State, l: &Look) -> El {
+fn single_card(s: &State, l: &Look, reduced_transparency: bool) -> El {
+    if s.settings_active() {
+        return col()
+            .grow(1.0)
+            .w_full()
+            .min_w(0.0)
+            .h_full()
+            .child(crate::settings::view(s, l, reduced_transparency, None));
+    }
     let card = col()
         .key("card")
         .grow(1.0)
@@ -538,6 +536,16 @@ fn space_title(s: &State, l: &Look) -> El {
 
 /// A favicon, or the host's first letter on the space colour when the page gave none.
 pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
+    if s.is_settings_tab(id) {
+        let bg = if l.dark { l.space.alpha(0.24) } else { crate::look::mix_oklab(l.surface, l.space, 0.24) };
+        let fg = if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.48) };
+        return row()
+            .size(size, size)
+            .center()
+            .radius(size * 0.28)
+            .fill(bg)
+            .child(icon(&icons::SETTINGS, (size * 0.72).max(11.0)).color(fg));
+    }
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);
     }
@@ -569,7 +577,7 @@ pub(crate) fn address_of(s: &State, u: &str) -> String {
         let id = rest.split('/').next().unwrap_or("");
         return s.extensions.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
     }
-    if u.starts_with("chrome://") || u.starts_with("about:") || u.starts_with("file://") {
+    if u.starts_with("chrome://") || u.starts_with("lointain://") || u.starts_with("about:") || u.starts_with("file://") {
         return u.trim_end_matches('/').to_string();
     }
     url::host(u).unwrap_or_else(|| url::display(u))
@@ -1365,7 +1373,7 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         palette = palette.fill(if l.dark { l.ink.alpha(0.14) } else { l.surface.alpha(0.85) }).shade(l.shadow_tab);
     }
     let mut gear = icon_button(l, &icons::SETTINGS, "Settings", true, |s, tx| s.run(lointain_core::commands::Action::Settings, tx)).key("settings-button");
-    if s.settings.open {
+    if s.settings_active() {
         gear = gear.fill(if l.dark { l.ink.alpha(0.14) } else { l.surface.alpha(0.85) }).shade(l.shadow_tab);
     }
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))

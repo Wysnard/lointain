@@ -660,12 +660,8 @@ fn place_page(s: &mut State) {
     let i = s.theme.borders.page.width.max(1.0);
     let inset = |[x, y, w, h]: [f32; 4]| [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
     // A split shares the card between two pages; a dragged tab's preview leaves one half empty.
-    // While the native Settings screen owns the card, hide all Chromium page windows so Rune draws cleanly.
-    let (main, mine, partner) = if s.settings.open {
-        (None, [x, y, w, h], None)
-    } else {
-        split::place(s, [x, y, w, h])
-    };
+    // Native Settings tabs (`lointain://settings`) are filtered out by `split::place`.
+    let (main, mine, partner) = split::place(s, [x, y, w, h]);
     let rect = inset(mine);
     let partner = partner.map(|(t, r)| (t, inset(r)));
     let target = (main.filter(|t| s.created.contains(t)), rect, partner);
