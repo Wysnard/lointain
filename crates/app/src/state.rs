@@ -579,30 +579,11 @@ impl State {
     }
 
     pub fn navigate_active(&mut self, url: &str) {
+        if url::is_settings(url) {
+            self.open_settings();
+            return;
+        }
         match self.b.current().active {
-            Some(id) if url::is_settings(url) => {
-                if let Some(t) = self.b.tab(id)
-                    && !url::is_settings(&t.url)
-                {
-                    self.closed.push((t.space, t.url.clone()));
-                }
-                if self.created.remove(&id) {
-                    self.engine.send(Command::CloseTab(id.0));
-                }
-                self.favicons.remove(&id);
-                self.favicon_origin.remove(&id);
-                self.nav.remove(&id);
-                self.forget_tab(id);
-                if let Some(t) = self.b.tab_mut(id) {
-                    t.url = url::SETTINGS_URL.into();
-                    t.title = "Settings".into();
-                    t.loading = false;
-                }
-                let hex = self.b.current().color.clone();
-                self.settings.sync_from(&self.config, hex.as_deref());
-                self.engine.send(Command::FocusUi);
-                self.dirty = true;
-            }
             Some(id) if self.is_settings_tab(id) => {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.url = url.to_string();
