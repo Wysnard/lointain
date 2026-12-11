@@ -1439,3 +1439,17 @@ ts	id	event	commit	hash	note	result
 2026-12-11T03:04:57Z	private-flow	sync	a0d8c77	dad125e5afbc602f	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
 2026-12-11T03:05:23Z	private-jars	run	a0d8c77	cb06ad2a5f56e62f	exit 0, 6.6 s	holds
 2026-12-11T03:05:30Z	private-jars	sync	a0d8c77	cb06ad2a5f56e62f	Review R1 commit a0d8c77: Host::DragOverlay does not affect private cookie jars; check-traces passed	holds
+2026-12-11T03:12:46Z	seam-flows	run	75f886b	0da462c3a94815a9	exit 0, 2.1 s	holds
+2026-12-11T03:12:48Z	seam-flows	sync	75f886b	0da462c3a94815a9	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
+2026-12-11T03:12:48Z	seam-app-side	run	75f886b	8dff1cdf31377275	exit 0, 0.3 s	holds
+2026-12-11T03:12:48Z	seam-app-side	sync	75f886b	8dff1cdf31377275	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
+2026-12-11T03:12:49Z	seam-sweep	run	75f886b	54cc61f914653f90	exit 0, 1 s	holds
+2026-12-11T03:12:50Z	seam-sweep	sync	75f886b	54cc61f914653f90	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
+2026-12-11T03:12:50Z	ui-idle-no-work	run	75f886b	a7eba41651d6f5af	exit 0, 1.6 s	holds
+2026-12-11T03:12:51Z	ui-idle-no-work	sync	75f886b	a7eba41651d6f5af	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
+2026-12-11T03:12:51Z	split-layout	run	75f886b	34c7a448b7e5a448	exit 0, 1.4 s	holds
+2026-12-11T03:12:53Z	split-layout	sync	75f886b	34c7a448b7e5a448	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
+2026-12-11T03:12:53Z	split-flows	run	75f886b	d891c26e40888c0e	exit 0, 0.3 s	holds
+2026-12-11T03:12:53Z	split-flows	sync	75f886b	d891c26e40888c0e	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
+2026-12-11T03:12:53Z	drag-flows	run	75f886b	0ddfda3514de3d3a	exit 0, 0.5 s	holds
+2026-12-11T03:12:54Z	drag-flows	sync	75f886b	0ddfda3514de3d3a	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
