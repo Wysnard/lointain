@@ -86,7 +86,8 @@ impl Section {
 pub enum FeedbackField {
     Global,
     CustomHex,
-    Search,
+    SearchName,
+    SearchUrl,
     NewSpace,
     Downloads,
     Shortcut(String),
@@ -219,7 +220,17 @@ fn target_space_id(s: &State) -> SpaceId {
     s.b.active_space
 }
 
+fn ensure_settings_active(s: &mut State) {
+    if !s.settings_active() {
+        let found = s.b.current().ordered().find(|&id| s.is_settings_tab(id));
+        if let Some(id) = found {
+            s.select(id);
+        }
+    }
+}
+
 fn switch_section(s: &mut State, sec: Section, tx: &mut Tx) {
+    ensure_settings_active(s);
     s.settings.section = sec;
     s.settings.search = TextEdit::new("");
     s.settings.recording_key = None;
@@ -335,11 +346,11 @@ pub fn apply_custom_search(s: &mut State) {
     let name = s.settings.search_name.text.trim().to_string();
     let url = s.settings.search_url.text.trim().to_string();
     if name.is_empty() {
-        set_feedback(s, FeedbackField::Search, "Search engine name cannot be empty", true);
+        set_feedback(s, FeedbackField::SearchName, "Search engine name cannot be empty", true);
         return;
     }
     if let Err(err) = validate_search_url(&url) {
-        set_feedback(s, FeedbackField::Search, err, true);
+        set_feedback(s, FeedbackField::SearchUrl, err, true);
         return;
     }
     s.config.search.name = name.clone();
@@ -417,6 +428,10 @@ pub fn apply_downloads_folder(s: &mut State) {
         set_feedback(s, FeedbackField::Downloads, "Use ~/ for your home folder, such as ~/Downloads", true);
         return;
     }
+    if s.dir.as_os_str() != "/nonexistent" && !files::resolve(&s.dir, &folder).exists() {
+        set_feedback(s, FeedbackField::Downloads, "That folder does not exist", true);
+        return;
+    }
     s.config.downloads.folder = folder.clone();
     s.settings.downloads_folder = TextEdit::new(&folder);
     s.apply_config();
@@ -446,7 +461,7 @@ fn is_macos_reserved(chord: &Chord) -> bool {
         && !chord.ctrl
         && !chord.alt
         && !chord.shift
-        && matches!(chord.key, lointain_core::keys::Key::Char('q' | 'h' | 'c' | 'v' | 'x' | 'a' | 'z'))
+        && matches!(chord.key, lointain_core::keys::Key::Char('q' | 'h' | 'm' | 'c' | 'v' | 'x' | 'a' | 'z'))
 }
 
 fn commit_chord(s: &mut State, id: &str, chord: Chord) {
@@ -506,14 +521,22 @@ pub fn record_chord(s: &mut State, id: &str, chord: Chord) {
     commit_chord(s, id, chord);
 }
 
-/// Resolves a pending shortcut conflict by unbinding the previous owner and assigning the chord.
+/// Resolves a pending shortcut conflict by removing only the conflicting chord from the previous
+/// owner (preserving any other chords it has) and assigning the chord to the target command.
 pub fn replace_conflict_chord(s: &mut State) {
     let Some(conflict) = s.settings.pending_conflict.take() else { return };
     let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
     let chord_text = conflict.chord.text();
     let target_title = command_title(&conflict.target_id).to_string();
+    let remaining: Vec<String> = s
+        .keymap
+        .chords(&conflict.other_id)
+        .into_iter()
+        .filter(|c| *c != conflict.chord)
+        .map(|c| c.text())
+        .collect();
     if s.dir.as_os_str() == "/nonexistent" {
-        let s1 = lointain_core::config_edit::set_key_binding("", &conflict.other_id, Some(&[]));
+        let s1 = lointain_core::config_edit::set_key_binding("", &conflict.other_id, Some(&remaining));
         let s2 = lointain_core::config_edit::set_key_binding(&s1, &conflict.target_id, Some(&[chord_text]));
         if let Ok(km) = Keymap::parse(&s2, &actions) {
             s.set_keymap(km);
@@ -523,7 +546,7 @@ pub fn replace_conflict_chord(s: &mut State) {
         return;
     }
     let path = s.dir.join("keys.toml");
-    if let Err(reason) = save_key_binding(&path, &conflict.other_id, Some(&[]), &actions) {
+    if let Err(reason) = save_key_binding(&path, &conflict.other_id, Some(&remaining), &actions) {
         set_feedback(s, FeedbackField::Shortcut(conflict.target_id), format!("Couldn't save keys.toml ({reason})"), true);
         return;
     }
@@ -620,9 +643,10 @@ pub fn reset_all_defaults(s: &mut State) {
     persist_config_batch(s, &edits, "Settings reset to defaults");
 }
 
-/// Handles keyboard events while the Settings tab is active (returns true if consumed).
+/// Handles keyboard events while the Settings tab is active or a shortcut row is armed for
+/// recording (returns true if consumed).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if !s.settings_active() {
+    if !s.settings_active() && s.settings.recording_key.is_none() {
         return false;
     }
     if let Some(id) = s.settings.recording_key.clone() {
@@ -754,7 +778,20 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .h(26.0)
                 .align_y(rune::Align::Center)
                 .on_edit(|s: &mut State| &mut s.settings.search)
-                .on_input_change(|_s: &mut State, tx| tx.instant()),
+                .on_input_change(|s: &mut State, tx| {
+                    ensure_settings_active(s);
+                    s.settings.recording_key = None;
+                    s.settings.pending_conflict = None;
+                    tx.instant();
+                })
+                .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                    if ev.key == Key::Escape && !s.settings.search.text.is_empty() {
+                        s.settings.search = TextEdit::new("");
+                        tx.animated();
+                        return true;
+                    }
+                    false
+                }),
         );
     search_box = if narrow {
         search_box.grow(1.0).min_w(0.0)
@@ -858,9 +895,13 @@ fn nav_rail(s: &State, l: &Look) -> El {
             .on_press_tx(move |s: &mut State, tx| switch_section(s, sec, tx))
             .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
                 Key::Down => {
-                    let next = sec.step(1);
-                    switch_section(s, next, tx);
-                    tx.focus(format!("settings-nav-{}", next.id()), true);
+                    if sec == Section::Extensions {
+                        tx.focus("settings-chrome-privacy", true);
+                    } else {
+                        let next = sec.step(1);
+                        switch_section(s, next, tx);
+                        tx.focus(format!("settings-nav-{}", next.id()), true);
+                    }
                     true
                 }
                 Key::Up => {
@@ -899,6 +940,13 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .hover_fill(l.wash(0.06))
         .cursor(Cursor::Pointer)
         .on_press_tx(|s: &mut State, tx| s.run(Action::OpenConfig, tx))
+        .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+            Key::Up => {
+                tx.focus("settings-chrome-privacy", true);
+                true
+            }
+            _ => false,
+        })
         .child(icon(&icons::FOLDER, 14.0).color(muted_fg(l)))
         .child(text("Config folder").font(l.small()).color(muted_fg(l)));
 
@@ -916,6 +964,17 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .hover_fill(l.wash(0.06))
         .cursor(Cursor::Pointer)
         .on_press_tx(|s: &mut State, tx| s.run(Action::ChromiumSettings, tx))
+        .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+            Key::Up => {
+                tx.focus("settings-nav-extensions", true);
+                true
+            }
+            Key::Down => {
+                tx.focus("settings-open-folder", true);
+                true
+            }
+            _ => false,
+        })
         .child(icon(&icons::LOCK, 14.0).color(muted_fg(l)))
         .child(text("Passwords & privacy").font(l.small()).color(muted_fg(l)).truncate());
 
@@ -1293,7 +1352,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
 
     // Window & Pages card
     let mut rows = vec![];
-    if matches_query(query, "transparency glass frost window frame blur opacity appearance") {
+    if matches_query(query, "transparency glass frost window frame desktop shows through blur opacity appearance") {
         let solid_private = s.b.in_private() && crate::private::is_night(s);
         let disabled = solid_private || reduced_transparency;
         let note = if solid_private {
@@ -1319,7 +1378,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         rows.push(setting_row(s, l, "Window transparency", note, seg, compact || narrow));
     }
 
-    if matches_query(query, "page colour color scheme light dark system websites appearance") {
+    if matches_query(query, "page colour color scheme light dark mode system websites macos appearance") {
         let seg = segmented(
             l,
             r,
@@ -1576,10 +1635,13 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             grid = grid.child(tile);
         }
 
-        let search_err = field_has_err(s, &FeedbackField::Search);
+        let name_err = field_has_err(s, &FeedbackField::SearchName);
+        let url_err = field_has_err(s, &FeedbackField::SearchUrl);
+        let search_err = name_err.or(url_err);
         let search_dirty = s.settings.search_name.text.trim() != s.config.search.name
             || s.settings.search_url.text.trim() != s.config.search.url;
-        let border_col = if search_err.is_some() { err_border(l) } else { l.line };
+        let name_border = if name_err.is_some() { err_border(l) } else { l.line };
+        let url_border = if url_err.is_some() { err_border(l) } else { l.line };
 
         let name_box = row()
             .w(if compact { 120.0 } else { 150.0 })
@@ -1589,7 +1651,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             .center_y()
             .radius(r)
             .fill(l.wash(0.05))
-            .border(1.0, border_col)
+            .border(1.0, name_border)
             .child(
                 text_input(&s.settings.search_name, l.small())
                     .key("settings-search-name")
@@ -1620,7 +1682,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             .center_y()
             .radius(r)
             .fill(l.wash(0.05))
-            .border(1.0, border_col)
+            .border(1.0, url_border)
             .child(
                 text_input(&s.settings.search_url, l.small())
                     .key("settings-search-url")
@@ -1698,7 +1760,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
 
     // 2. Startup, Spaces & Sidebar
     let mut startup_rows = vec![];
-    if matches_query(query, "restore session startup tabs spaces reopen general") {
+    if matches_query(query, "restore previous session bring back startup tabs spaces reopen general") {
         startup_rows.push(setting_row(
             s,
             l,
@@ -1836,7 +1898,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
 
     // 3. Downloads
     let mut dl_rows = vec![];
-    if matches_query(query, "downloads folder path save location finder general") {
+    if matches_query(query, "downloads folder path save location home folder dialog finder general") {
         let dl_err = field_has_err(s, &FeedbackField::Downloads);
         let dl_dirty = s.settings.downloads_folder.text.trim() != s.config.downloads.folder;
         let input_box = row()
@@ -2078,7 +2140,12 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
             } else {
                 current.iter().map(Chord::glyphs).collect::<Vec<_>>().join(" ")
             };
-            if !matches_query(query, &format!("shortcuts keys keybindings {group_name} {id} {title} {glyphs}")) {
+            let chord_texts: String = if is_builtin_quit {
+                "cmd+q".to_string()
+            } else {
+                current.iter().map(Chord::text).collect::<Vec<_>>().join(" ")
+            };
+            if !matches_query(query, &format!("shortcuts keys keybindings {group_name} {id} {title} {glyphs} {chord_texts}")) {
                 continue;
             }
             let default_chords = defaults.chords(id);
@@ -2112,11 +2179,12 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                 }
             }
 
+            let has_conflict = s.settings.pending_conflict.as_ref().is_some_and(|c| c.target_id == id);
             let mut actions_row = row().gap(4.0).center_y();
             if is_builtin_quit {
                 actions_row = actions_row.child(text("Built-in").font(l.font(11.0, 500.0)).color(muted_fg(l)));
             } else if recording {
-                if !current.is_empty() {
+                if !current.is_empty() && !has_conflict {
                     let unb_id = id_owned.clone();
                     actions_row = actions_row.child(small_chip_btn(
                         l,
@@ -2125,26 +2193,30 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                         format!("Clear shortcut for {title}"),
                         false,
                         move |s, tx| {
+                            ensure_settings_active(s);
                             unbind_key(s, &unb_id);
                             tx.animated();
                         },
                     ));
                 }
-                let rec_id = id_owned.clone();
-                actions_row = actions_row.child(small_chip_btn(
-                    l,
-                    format!("settings-key-record-{id}"),
-                    "Cancel",
-                    format!("Cancel editing {title}"),
-                    true,
-                    move |s, tx| {
-                        if s.settings.recording_key.as_deref() == Some(rec_id.as_str()) {
-                            s.settings.recording_key = None;
-                            s.settings.pending_conflict = None;
-                        }
-                        tx.animated();
-                    },
-                ));
+                if !has_conflict {
+                    let rec_id = id_owned.clone();
+                    actions_row = actions_row.child(small_chip_btn(
+                        l,
+                        format!("settings-key-record-{id}"),
+                        "Cancel",
+                        format!("Cancel editing {title}"),
+                        true,
+                        move |s, tx| {
+                            ensure_settings_active(s);
+                            if s.settings.recording_key.as_deref() == Some(rec_id.as_str()) {
+                                s.settings.recording_key = None;
+                                s.settings.pending_conflict = None;
+                            }
+                            tx.animated();
+                        },
+                    ));
+                }
             } else {
                 let rec_id = id_owned.clone();
                 actions_row = actions_row.child(small_chip_btn(
@@ -2154,6 +2226,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     format!("Edit {title}"),
                     false,
                     move |s, tx| {
+                        ensure_settings_active(s);
                         s.settings.recording_key = Some(rec_id.clone());
                         s.settings.pending_conflict = None;
                         s.settings.feedback = None;
@@ -2473,15 +2546,15 @@ fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: 
     } else {
         l.wash(0.18)
     };
-    let thumb_x = if on { 18.0 } else { 2.0 };
+    let thumb_x = if on { 17.0 } else { 3.0 };
     el()
         .key(key)
         .role("switch")
         .checked(on)
         .focusable(true)
         .label(label.to_string())
-        .size(38.0, 22.0)
-        .radius(11.0)
+        .size(38.0, 24.0)
+        .radius(12.0)
         .fill(track)
         .cursor(Cursor::Pointer)
         .on_press_tx(f)
@@ -2491,7 +2564,7 @@ fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: 
                 .radius(9.0)
                 .fill(Color::WHITE)
                 .shadow(0.0, 2.0, Color::BLACK.alpha(0.22))
-                .pin(Some(thumb_x), Some(2.0), None, None)
+                .pin(Some(thumb_x), Some(3.0), None, None)
                 .transition(Transition::none()),
         )
 }

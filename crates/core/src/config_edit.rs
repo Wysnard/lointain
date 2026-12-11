@@ -70,6 +70,9 @@ pub fn validate_search_url(url: &str) -> Result<(), &'static str> {
     if t.is_empty() {
         return Err("Search URL cannot be empty.");
     }
+    if t.chars().any(char::is_whitespace) {
+        return Err("Search URL cannot contain spaces.");
+    }
     let lower = t.to_ascii_lowercase();
     let rest = lower
         .strip_prefix("https://")
@@ -86,9 +89,10 @@ pub fn validate_search_url(url: &str) -> Result<(), &'static str> {
 }
 
 /// Any inline `# …` comment at the end of a TOML line (with its leading spaces), ignoring `#`
-/// inside double-quoted strings.
+/// inside double- or single-quoted strings.
 fn inline_comment(line: &str) -> &str {
-    let mut in_quotes = false;
+    let mut in_double = false;
+    let mut in_single = false;
     let mut escaped = false;
     for (idx, ch) in line.char_indices() {
         if escaped {
@@ -96,9 +100,10 @@ fn inline_comment(line: &str) -> &str {
             continue;
         }
         match ch {
-            '\\' if in_quotes => escaped = true,
-            '"' => in_quotes = !in_quotes,
-            '#' if !in_quotes => {
+            '\\' if in_double => escaped = true,
+            '"' if !in_single => in_double = !in_double,
+            '\'' if !in_double => in_single = !in_single,
+            '#' if !in_double && !in_single => {
                 let start = line[..idx].trim_end_matches([' ', '\t']).len();
                 return &line[start..];
             }
@@ -269,7 +274,12 @@ pub fn set_key_binding(src: &str, id: &str, chords: Option<&[String]>) -> String
     let mut in_table = false;
     let mut first_table_idx: Option<usize> = None;
     let mut done = false;
+    let mut skip_array_depth = 0i32;
     for l in src.lines() {
+        if skip_array_depth > 0 {
+            skip_array_depth = (skip_array_depth + bracket_delta(l)).max(0);
+            continue;
+        }
         if table_header(l).is_some() {
             if first_table_idx.is_none() {
                 first_table_idx = Some(out.len());
@@ -284,6 +294,9 @@ pub fn set_key_binding(src: &str, id: &str, chords: Option<&[String]>) -> String
                     out.push(format!("{line}{}", inline_comment(l)));
                 }
                 done = true;
+            }
+            if let Some((_, rhs)) = l.split_once('=') {
+                skip_array_depth = bracket_delta(rhs).max(0);
             }
         } else {
             out.push(l.to_string());

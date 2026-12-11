@@ -4163,7 +4163,7 @@ fn settings_opens_hides_and_restores_pages_every_way() {
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusPage(3)),
         Step::Sent(C::FocusUi),
-        // 6. Close button in Settings header closes Settings tab -> FocusPage(4)
+        // 6. ⌘W closes Settings tab -> FocusPage(4)
         Step::Sent(C::FocusPage(4)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };

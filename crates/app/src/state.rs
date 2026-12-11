@@ -946,6 +946,9 @@ impl State {
                 }
             }
             Action::Settings => {
+                if self.bar.open && self.bar.mode == BarMode::Find {
+                    crate::find::close(self, tx);
+                }
                 self.open_settings();
                 if self.settings_active() {
                     tx.focus_when_shown("settings-search", false);

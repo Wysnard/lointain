@@ -20,6 +20,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return root;
     }
     if s.bar.mode == BarMode::Find {
+        if s.settings_active() {
+            return root;
+        }
         return root.child(crate::find::view(s, &l));
     }
     let items = s.results();

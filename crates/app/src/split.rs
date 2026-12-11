@@ -443,7 +443,15 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
     if let Some(id) = tab
         && s.is_settings_tab(id)
     {
-        c = c.clip_rounded(s.theme.radius.page).child(crate::settings::view(s, l, reduced_transparency, width_hint));
+        c = c
+            .clip_rounded(s.theme.radius.page)
+            .on_press_tx(move |s: &mut State, tx| {
+                if s.b.current().active != Some(id) {
+                    s.select(id);
+                    tx.animated();
+                }
+            })
+            .child(crate::settings::view(s, l, reduced_transparency, width_hint));
     }
     half(c, axis)
 }
