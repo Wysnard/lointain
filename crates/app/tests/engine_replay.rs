@@ -3611,6 +3611,9 @@ fn quick_new_tab_search_completion_and_suggestions() {
 
 /// Tab follow-ups for Empty-bar Search and Command rows through the full replay loop:
 /// - Empty bar -> Tab -> "goog" -> Enter -> "rust async" -> Enter searches Google;
+/// - Empty bar -> Tab -> "split" -> Enter -> "cats" -> Enter opens DuckDuckGo beside the active tab;
+/// - Empty bar -> Tab -> "goog" -> Enter -> "secret" -> ⇧⌘↵ searches Google in private browsing;
+/// - Empty bar -> Tab -> "cats" -> Down -> Enter (private fallback) opens privately;
 /// - Empty bar -> Tab -> "priv" -> Enter -> "rust async" -> Enter searches privately in a private tab;
 /// - Command ("new space") -> Tab -> "Design" -> Enter creates and switches to "Design";
 /// - Command ("delete this space") -> Tab -> Enter deletes "Design" and returns to Personal.
@@ -3624,16 +3627,34 @@ fn tab_followups_for_query_and_commands() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::CreateTab { tab: 3, url: "https://www.google.com/search?q=rust+async".into() }),
         Step::Sent(Command::FocusPage(3)),
-        // 2. Empty bar -> Tab -> Private -> "rust async"
+        // 2. Empty bar -> Tab -> Search in a split -> "cats" -> Enter (opens beside tab 3)
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreatePrivateTab { tab: 5, url: "https://duckduckgo.com/?q=rust+async".into() }),
-        Step::Sent(Command::FocusPage(5)),
-        // 3. Command -> New space "Design"
+        Step::Sent(Command::CreateTab { tab: 4, url: "https://duckduckgo.com/?q=cats".into() }),
+        Step::Sent(Command::FocusPage(4)),
+        // 3. Empty bar -> Tab -> Google -> "secret" -> ⇧⌘↵ (private search on Google)
         Step::Sent(Command::ClosePopover),
-        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreatePrivateTab { tab: 6, url: "https://www.google.com/search?q=secret".into() }),
+        Step::Sent(Command::FocusPage(6)),
+        // 4. Empty bar -> Tab -> Private -> "rust async" (inside private already)
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(6)),
+        Step::Sent(Command::CreatePrivateTab { tab: 7, url: "https://duckduckgo.com/?q=rust+async".into() }),
+        Step::Sent(Command::FocusPage(7)),
+        // 5. Command -> New space "Design"
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(7)),
         Step::Sent(Command::FocusUi),
-        // 4. Command -> Delete "Design" (confirmed via Tab follow-up)
+        // 6. Empty bar -> Tab -> "cats" -> Down (private fallback row) -> Enter
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 9, url: "https://duckduckgo.com/?q=cats".into() }),
+        Step::Sent(Command::FocusPage(9)),
+        // 7. Switch back to Design -> Command -> Delete "Design" (confirmed via Tab follow-up)
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(9)),
+        Step::Sent(Command::FocusUi),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
     ];
@@ -3654,13 +3675,37 @@ fn tab_followups_for_query_and_commands() {
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
 
-    // 2. Empty bar -> Tab -> Private -> type "rust async" -> Enter.
+    // 2. Empty bar -> Tab -> Search in a split -> type "cats" -> Enter.
     key(&mut rt, Key::Command('t'), true);
     key(&mut rt, Key::Tab, false);
-    for c in "priv".chars() {
+    for c in "split".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     key(&mut rt, Key::Enter, false);
+    for c in "cats".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_some(), "Search in a split must pair the new search beside the active tab");
+
+    // 3. Empty bar -> Tab -> Google -> type "secret" -> ⇧⌘↵ (private search on any engine).
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
+    for c in "goog".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    for c in "secret".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    rt.key(rune::KeyEvent { key: Key::Enter, mods: rune::Mods { cmd: true, shift: true, ..Default::default() } });
+    settle(&mut rt);
+    assert!(rt.state.b.in_private(), "⇧⌘↵ in SearchQuery must open in private browsing");
+
+    // 4. Empty bar -> Tab -> "rust async" -> Enter (inside private browsing).
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
     for c in "rust async".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
@@ -3668,7 +3713,7 @@ fn tab_followups_for_query_and_commands() {
     settle(&mut rt);
     assert!(rt.state.b.in_private());
 
-    // 3. Command follow-up -> New space "Design".
+    // 5. Command follow-up -> New space "Design".
     key(&mut rt, Key::Command('t'), true);
     for c in "new space".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
@@ -3681,7 +3726,26 @@ fn tab_followups_for_query_and_commands() {
     settle(&mut rt);
     assert_eq!(rt.state.b.current().name, "Design");
 
-    // 4. Command follow-up -> Delete "Design" confirmed.
+    // 6. Empty bar -> Tab -> "cats" -> Down (private fallback row) -> Enter opens privately.
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
+    for c in "cats".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Down, false);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.in_private(), "picker private fallback row must open in private browsing");
+
+    // 7. Return to Design via Space switch, then Command follow-up -> Delete "Design" confirmed.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "Design".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().name, "Design");
+
     key(&mut rt, Key::Command('t'), true);
     for c in "delete this space".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);

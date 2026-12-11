@@ -32,7 +32,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let count = if scoped.is_some() { followups.len() } else { items.len() };
     let sel = s.bar.sel.min(count.saturating_sub(1));
     let completion = (scoped.is_none() && sel == 0).then(|| s.inline_completion()).flatten();
-    let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text);
+    let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
     let input_font = if scoped.is_some() {
         l.font(17.0, 450.0).tracking(-0.15)
@@ -73,10 +73,25 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             s.bar.completion_dismissed = len < s.bar.last_len;
             s.bar.last_len = len;
             s.bar.sel = 0;
+            // Typing a non-target query inside SearchPicker clears any carried query so the chip
+            // and rows never disagree (while filtering target names like "goog" keeps it carried).
+            if matches!(s.bar.scope, Some(BarScope::SearchPicker))
+                && !s.bar.saved_query.is_empty()
+                && !s.bar.query.text.trim().is_empty()
+                && !s.scope_items().iter().any(|it| matches!(it.target, FollowupTarget::PickSearch(_)))
+            {
+                s.bar.saved_query.clear();
+            }
             crate::suggest::sync(s);
             tx.instant();
         })
-        .on_input_key(field_key);
+        .on_input_key(field_key)
+        .on_key_up(|s: &mut State, ev: &KeyEvent, _| {
+            if ev.key == Key::Backspace {
+                s.bar.pop_swallow_repeat = false;
+            }
+            false
+        });
     if let Some(ak) = active_row_key {
         field = field.active_descendant(ak);
     }
@@ -156,11 +171,21 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     // The bar sits a little below the card's top; in a short window (e.g. 720x480) lift it so all
-    // 6 search-picker rows fit above the footer without clipping.
-    let top = s.slot.map(|r| r[1] + (r[3] * 0.08).clamp(8.0, 140.0)).unwrap_or(110.0);
+    // 6 search-picker rows + headers fit above the footer without clipping.
+    let top = s
+        .slot
+        .map(|r| {
+            if r[3] < 540.0 {
+                r[1] + 6.0
+            } else {
+                r[1] + (r[3] * 0.08).clamp(8.0, 140.0)
+            }
+        })
+        .unwrap_or(110.0);
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
     let room = (bottom - top - 58.0 - 1.0 - 32.0 - 10.0).max(ROW * 2.0 + 12.0);
     let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
+    let mut extra_h: f32 = 12.0; // top + bottom 6pt list padding
     if scoped.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
         let mut last_group: Option<&'static str> = None;
@@ -168,6 +193,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             if unfiltered && item.group != last_group && let Some(g) = item.group {
                 if last_group.is_some() {
                     list = list.child(el().key(format!("group-div-{g}")).w_full().h(1.0).mt(4.0).mb(2.0).fill(l.line));
+                    extra_h += 8.0;
                 }
                 list = list.child(
                     row()
@@ -178,6 +204,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                         .pb(2.0)
                         .child(text(g).font(l.label()).color(l.muted)),
                 );
+                extra_h += 22.0;
                 last_group = Some(g);
             }
             list = list.child(followup_row(s, &l, item, i, i == sel, tone));
@@ -185,7 +212,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if followups.is_empty() {
             let msg = scoped
                 .and_then(|sc| scope::empty_prompt(sc, &s.config.search.name))
-                .unwrap_or_else(|| "No matching options — press Backspace to clear filter".into());
+                .unwrap_or_else(|| "No matching options. Clear the filter to see all.".into());
             list = list.child(row().key("empty-followups").h(ROW).px(14.0).center_y().child(text(msg).font(l.body()).color(l.muted)));
         }
     } else {
@@ -197,7 +224,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
     }
 
-    let list_scrolls = (count as f32) * ROW > room;
+    let content_h = (count as f32) * (ROW + 1.0) + extra_h;
+    let list_scrolls = content_h > room;
     let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let appearance_sel = if scoped.is_some() {
@@ -233,7 +261,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         foot = foot.child(hint(&l, "↵", &enter_verb));
     }
     if let Some(sc) = scoped {
-        if matches!(sc, BarScope::SearchQuery { target } if !matches!(target, SearchTarget::Private)) && count > 0 && !s.b.in_private() {
+        if matches!(sc, BarScope::SearchQuery { target: SearchTarget::Site(_) }) && count > 0 && !s.b.in_private() {
             foot = foot.child(hint(&l, "⇧⌘↵", "private"));
         }
         foot = foot.child(hint(&l, "⌫ / esc", "back"));
@@ -429,7 +457,7 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         BarScope::Command(CommandScope::DeleteSpace) => (&icons::CLOSE, 8.0),
         BarScope::Command(_) => (&icons::COMMAND, 8.0),
     };
-    let label = scope::chip_label(scope, &s.bar.saved_query, s.b.in_private(), s.active_zoom_pct());
+    let label = scope::chip_label(scope, &s.bar.saved_query, s.b.in_private());
     let mut chip = row()
         .key("scope-chip")
         .label(format!("Scope: {label}"))
@@ -459,7 +487,7 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
 fn row_tone(l: &Look, item: &Item) -> Option<ModeTone> {
     match (&item.kind, &item.target) {
         (Kind::Search, _) => Some(l.query_tone()),
-        (Kind::Command, Target::Action(Action::DeleteSpace)) => Some(l.danger_tone()),
+        (Kind::Command, Target::Action(Action::DeleteSpace | Action::EndPrivate)) => Some(l.danger_tone()),
         (Kind::Command, _) => Some(l.command_tone()),
         _ => None,
     }
@@ -524,10 +552,14 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         .center_y()
         .radius((s.theme.radius.bar - 6.0).max(4.0))
         .cursor(Cursor::Pointer)
-        .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
-            if inside && s.bar.sel != i {
-                s.bar.sel = i;
-                tx.instant();
+        .on_pointer_move_local(move |s: &mut State, ev: rune::PointerEvent, tx: &mut Tx| {
+            let pos = [ev.window_x, ev.window_y];
+            if s.bar.last_pointer != Some(pos) {
+                s.bar.last_pointer = Some(pos);
+                if s.bar.sel != i {
+                    s.bar.sel = i;
+                    tx.instant();
+                }
             }
         })
         .on_press_tx(move |s: &mut State, tx| s.choose(Some(it.clone()), false, tx))
@@ -586,18 +618,22 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
             el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
         }
         FollowupTarget::PickSearch(SearchTarget::Site(name)) => {
-            let mono = match *name {
-                "GitHub" => "GH",
-                "DuckDuckGo" => "D",
-                "Google" => "G",
-                "Kagi" => "K",
-                "Wikipedia" => "W",
-                other => other.get(0..1).unwrap_or("?"),
-            };
-            let qt = l.query_tone();
-            text(mono)
-                .font(l.font(if mono.len() > 1 { 11.0 } else { 13.0 }, 700.0))
-                .color(if selected { qt.ink } else { qt.ink.alpha(0.82) })
+            if let Some(px) = scope::site_host(name).and_then(|h| s.host_icons.get(h)) {
+                el().size(18.0, 18.0).radius(4.0).pixels(px)
+            } else {
+                let mono = match *name {
+                    "GitHub" => "GH",
+                    "DuckDuckGo" => "D",
+                    "Google" => "G",
+                    "Kagi" => "K",
+                    "Wikipedia" => "W",
+                    other => other.get(0..1).unwrap_or("?"),
+                };
+                let qt = l.query_tone();
+                text(mono)
+                    .font(l.font(if mono.len() > 1 { 11.0 } else { 13.0 }, 700.0))
+                    .color(if selected { qt.ink } else { qt.ink.alpha(0.82) })
+            }
         }
         FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
         FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
@@ -640,10 +676,14 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         .center_y()
         .radius((s.theme.radius.bar - 6.0).max(4.0))
         .cursor(Cursor::Pointer)
-        .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
-            if inside && s.bar.sel != i {
-                s.bar.sel = i;
-                tx.instant();
+        .on_pointer_move_local(move |s: &mut State, ev: rune::PointerEvent, tx: &mut Tx| {
+            let pos = [ev.window_x, ev.window_y];
+            if s.bar.last_pointer != Some(pos) {
+                s.bar.last_pointer = Some(pos);
+                if s.bar.sel != i {
+                    s.bar.sel = i;
+                    tx.instant();
+                }
             }
         })
         .on_press_tx(move |s: &mut State, tx| s.choose_followup(Some(it.clone()), false, false, tx))
@@ -680,14 +720,14 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
 }
 
 /// Keys while the field has focus: arrows move (and scroll the active row into view), Return opens,
-/// Right/Tab accept inline completion, Tab enters `SearchPicker` on an empty bar or a Command
-/// follow-up when row 0 is a Command, Backspace dismisses inline completion or pops an empty scope,
-/// and Escape pops one scope level or closes the bar.
+/// Right/Tab accept inline completion, Tab enters `SearchPicker` on an empty bar at row 0 or a
+/// follow-up scope for any selected follow-up Command, Backspace dismisses inline completion or pops
+/// an empty scope, and Escape pops one scope level or closes the bar.
 fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
     let scoped = s.bar.scope.is_some();
     if ev.key != Key::Backspace {
-        s.bar.pop_guard_until = None;
+        s.bar.pop_swallow_repeat = false;
     }
     match ev.key {
         Key::Down => {
@@ -742,12 +782,14 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 }
                 return false;
             }
-            // Swallow key-repeat Backspaces right after popping a scope so holding Backspace to
-            // clear a follow-up never eats the restored unscoped query.
-            if s.bar.pop_guard_until.is_some_and(|until| std::time::Instant::now() < until) {
-                return true;
+            // Swallow held-Backspace auto-repeats right after popping a scope until key release or
+            // a fresh non-repeat tap, so holding Backspace never eats the restored unscoped query.
+            if s.bar.pop_swallow_repeat {
+                if tx.key_repeat() {
+                    return true;
+                }
+                s.bar.pop_swallow_repeat = false;
             }
-            s.bar.pop_guard_until = None;
             if s.bar.sel != 0 || s.inline_completion().is_none() {
                 return false;
             }
@@ -1067,8 +1109,10 @@ mod tests {
         type_text(&mut rt2, "new space");
         press(&mut rt2, Key::Tab);
         type_text(&mut rt2, "ab");
+        press(&mut rt2, Key::Backspace);
         for _ in 0..5 {
-            press(&mut rt2, Key::Backspace);
+            rt2.repeat_key(KeyEvent { key: Key::Backspace, mods: rune::Mods::default() });
+            rt2.frame(1.0 / 60.0);
         }
         assert_eq!(rt2.state.bar.scope, None);
         assert_eq!(rt2.state.bar.query.text, "new space", "held Backspace must not eat restored query");
@@ -1227,22 +1271,77 @@ mod tests {
         press(&mut rt2, Key::Tab);
         assert_eq!(rt2.state.bar.scope, None, "one-step command does not enter a dead scope");
 
-        // 3. F12: Zoom scope reflects live page zoom percentage after zooming in.
+        // 3. Round 3 F1: Split search step hides ⇧⌘↵ private hint; Google engine step shows it.
         let mut rt3 = bar_with_github_history();
-        type_text(&mut rt3, "zoom in");
         press(&mut rt3, Key::Tab);
-        assert_eq!(rt3.state.bar.scope, Some(BarScope::Command(CommandScope::Zoom)));
-        assert_eq!(rt3.state.active_zoom_pct(), 100);
-        press(&mut rt3, Key::Enter); // Zoom in -> 110%
-        assert_eq!(rt3.state.active_zoom_pct(), 110);
-        rt3.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt3.frame(1.0 / 60.0);
-        type_text(&mut rt3, "zoom");
-        press(&mut rt3, Key::Tab);
-        let texts: Vec<String> = rt3.elements().into_iter().filter_map(|e| e.text).collect();
-        assert!(
-            texts.iter().any(|t| t.contains("110%")),
-            "Zoom chip shows live 110% level: {texts:?}"
-        );
+        type_text(&mut rt3, "split");
+        press(&mut rt3, Key::Enter);
+        type_text(&mut rt3, "cats");
+        let split_texts: Vec<String> = rt3.elements().into_iter().filter_map(|e| e.text).collect();
+        assert!(!split_texts.iter().any(|t| t == "⇧⌘↵"), "Split search step hides ⇧⌘↵ private hint: {split_texts:?}");
+
+        let mut rt3b = bar_with_github_history();
+        press(&mut rt3b, Key::Tab);
+        press(&mut rt3b, Key::Enter); // Google
+        type_text(&mut rt3b, "cats");
+        let google_texts: Vec<String> = rt3b.elements().into_iter().filter_map(|e| e.text).collect();
+        assert!(google_texts.iter().any(|t| t == "⇧⌘↵"), "Google search step shows ⇧⌘↵ private hint: {google_texts:?}");
+
+        // 4. Round 3 F2: Held Backspace repeats never wipe restored query; release + fresh tap deletes immediately.
+        let mut rt4 = bar_with_github_history();
+        type_text(&mut rt4, "new space");
+        press(&mut rt4, Key::Tab);
+        type_text(&mut rt4, "ab");
+        // First press deletes 'b', repeats delete 'a', pop scope, then 20 more repeats must all be swallowed.
+        press(&mut rt4, Key::Backspace);
+        for _ in 0..22 {
+            rt4.repeat_key(KeyEvent { key: Key::Backspace, mods: rune::Mods::default() });
+            rt4.frame(1.0 / 60.0);
+        }
+        assert_eq!(rt4.state.bar.scope, None);
+        assert_eq!(rt4.state.bar.query.text, "new space", "held Backspace repeats must leave restored query intact");
+        rt4.key_up(KeyEvent { key: Key::Backspace, mods: rune::Mods::default() });
+        press(&mut rt4, Key::Backspace);
+        assert_eq!(rt4.state.bar.query.text, "new spac", "deliberate tap after release deletes immediately");
+
+        // 5. Round 3 F6: Empty bar in an empty space (0 tabs) stays Neutral (no Command pill/stripe).
+        let mut s_empty = State::demo();
+        let ids: Vec<_> = s_empty.b.current().ordered().collect();
+        for id in ids {
+            let _ = s_empty.b.close_tab(id);
+        }
+        let mut rt5 = Runtime::new(s_empty, view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt5.frame(0.0);
+        rt5.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt5.frame(1.0);
+        let empty_keys: Vec<String> = rt5.elements().into_iter().filter_map(|e| e.key).collect();
+        assert!(!empty_keys.iter().any(|k| k == "mode-pill" || k == "mode-stripe"),
+            "empty bar in empty space stays neutral: {empty_keys:?}");
+
+        // 6. Round 3 F7: At 720x480 all 6 SearchPicker rows fit without clipping.
+        let mut s_short = State::demo();
+        s_short.slot = Some([252.0, 12.0, 456.0, 456.0]);
+        let mut rt6 = Runtime::new(s_short, view, (720.0, 480.0), Env::new(true, 1.0));
+        rt6.frame(0.0);
+        rt6.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt6.frame(1.0);
+        press(&mut rt6, Key::Tab);
+        let elems6 = rt6.elements();
+        let list6 = elems6.iter().find(|e| e.key.as_deref() == Some("bar-list")).unwrap().rect;
+        let last6 = elems6.iter().find(|e| e.key.as_deref() == Some("followup-5")).unwrap().rect;
+        assert!(last6[1] + last6[3] <= list6[1] + list6[3] + 1.0,
+            "all 6 SearchPicker rows fit inside bar-list at 720x480: last={last6:?} list={list6:?}");
+
+        // 7. Round 3 F8: Resting motionless pointer on row 2 does not steal selection when Tab opens SearchPicker.
+        let mut rt7 = bar_with_github_history();
+        let r2 = rt7.elements().into_iter().find(|e| e.key.as_deref() == Some("result-2")).unwrap().rect;
+        rt7.pointer_move(r2[0] + 20.0, r2[1] + 10.0);
+        rt7.frame(1.0 / 60.0);
+        // Return selection to row 0 via keyboard while leaving pointer resting on row 2, then press Tab.
+        rt7.state.bar.sel = 0;
+        rt7.frame(1.0 / 60.0);
+        press(&mut rt7, Key::Tab);
+        assert_eq!(rt7.state.bar.scope, Some(BarScope::SearchPicker));
+        assert_eq!(rt7.state.bar.sel, 0, "resting pointer must not steal SearchPicker row 0 selection");
     }
 }

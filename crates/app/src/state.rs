@@ -64,9 +64,13 @@ pub struct Bar {
     pub scope: Option<BarScope>,
     /// Prior unscoped query restored when popping `scope` via Backspace or Escape.
     pub saved_query: String,
-    /// Brief guard after popping a scope to non-empty text so holding Backspace never eats the
-    /// restored query.
-    pub pop_guard_until: Option<std::time::Instant>,
+    /// Swallows held-Backspace key-repeat events right after popping a scope until Backspace is
+    /// released (or a fresh non-repeat tap arrives), so holding Backspace never eats the restored
+    /// unscoped query regardless of wall-clock repeat speed.
+    pub pop_swallow_repeat: bool,
+    /// Last window-space pointer position seen over the bar list, so a motionless resting pointer
+    /// never steals selection when a new list opens underneath it.
+    pub last_pointer: Option<[f32; 2]>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -196,8 +200,6 @@ pub struct State {
     pub appearance_revealed_sidebar: bool,
     /// True after clicking `#` in the appearance panel, so committing a custom hex reopens it.
     pub return_to_appearance: bool,
-    /// Per-tab UI zoom percentage indicator for the Zoom follow-up chip (default 100%).
-    pub tab_zoom: HashMap<TabId, i32>,
 }
 
 impl State {
@@ -289,7 +291,8 @@ impl State {
                 suggest_gen: 0,
                 scope: None,
                 saved_query: String::new(),
-                pop_guard_until: None,
+                pop_swallow_repeat: false,
+                last_pointer: None,
             },
             hovered: None,
             drag: None,
@@ -336,7 +339,6 @@ impl State {
             appearance_open: false,
             appearance_revealed_sidebar: false,
             return_to_appearance: false,
-            tab_zoom: HashMap::new(),
         }
     }
 
@@ -402,11 +404,6 @@ impl State {
             return None;
         }
         commands::inline_completion(&q.text, &self.history)
-    }
-
-    /// Current active tab's tracked zoom percentage (defaults to 100%).
-    pub fn active_zoom_pct(&self) -> i32 {
-        self.b.current().active.and_then(|id| self.tab_zoom.get(&id).copied()).unwrap_or(100)
     }
 
     /// Follow-up rows when the command bar is locked inside a Tab `BarScope`.
@@ -503,7 +500,7 @@ impl State {
         };
         self.bar.scope = Some(sc.clone());
         self.bar.saved_query = saved;
-        self.bar.pop_guard_until = None;
+        self.bar.pop_swallow_repeat = false;
         self.reset_bar_input("", 0);
         let followups = self.scope_items();
         self.bar.sel = scope::initial_scope_sel(&sc, &followups);
@@ -516,7 +513,7 @@ impl State {
     pub fn enter_search_query_edit(&mut self, target: lointain_core::scope::SearchTarget) {
         self.bar.scope = Some(BarScope::SearchQuery { target });
         let carry = std::mem::take(&mut self.bar.saved_query);
-        self.bar.pop_guard_until = None;
+        self.bar.pop_swallow_repeat = false;
         self.reset_bar_input(&carry, 0);
         crate::suggest::clear(self);
     }
@@ -538,7 +535,7 @@ impl State {
         };
         self.bar.scope = next;
         self.bar.saved_query = kept;
-        self.bar.pop_guard_until = (!restored.is_empty()).then(|| std::time::Instant::now() + std::time::Duration::from_millis(250));
+        self.bar.pop_swallow_repeat = !restored.is_empty();
         self.reset_bar_input(&restored, 0);
         if self.bar.scope == Some(BarScope::SearchPicker) {
             let items = self.scope_items();
@@ -564,7 +561,7 @@ impl State {
                     PickSearchOutcome::EnterQuery(next_scope) => {
                         self.bar.scope = Some(next_scope);
                         self.bar.saved_query.clear();
-                        self.bar.pop_guard_until = None;
+                        self.bar.pop_swallow_repeat = false;
                         self.reset_bar_input("", 0);
                         crate::suggest::clear(self);
                         tx.instant();
@@ -599,7 +596,16 @@ impl State {
                     self.open_tab(&u);
                 }
             }
-            FollowupTarget::SearchSplit(u) => self.open_in_split(&u),
+            FollowupTarget::SearchSplit(u) => {
+                if private {
+                    if !self.b.in_private() {
+                        self.enter_private();
+                    }
+                    self.open_tab(&u);
+                } else {
+                    self.open_in_split(&u);
+                }
+            }
             FollowupTarget::SearchPrivate(u) => {
                 if !self.b.in_private() {
                     self.enter_private();
@@ -782,7 +788,8 @@ impl State {
             suggest_gen: self.bar.suggest_gen,
             scope: None,
             saved_query: String::new(),
-            pop_guard_until: None,
+            pop_swallow_repeat: false,
+            last_pointer: self.bar.last_pointer,
         };
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
@@ -797,7 +804,7 @@ impl State {
         self.bar.open = false;
         self.bar.scope = None;
         self.bar.saved_query.clear();
-        self.bar.pop_guard_until = None;
+        self.bar.pop_swallow_repeat = false;
         crate::suggest::clear(self);
         if std::mem::take(&mut self.return_to_appearance) {
             self.appearance_open = true;
@@ -1013,7 +1020,7 @@ impl State {
         crate::suggest::clear(self);
         self.bar.scope = None;
         self.bar.saved_query.clear();
-        self.bar.pop_guard_until = None;
+        self.bar.pop_swallow_repeat = false;
         if self.bar.open {
             self.bar.open = false;
             if let Some(w) = &self.bar_window {
@@ -1224,13 +1231,6 @@ impl State {
             Action::ChromiumSettings => self.open_tab("chrome://settings"),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => {
                 if let Some(id) = self.b.current().active {
-                    let cur = self.tab_zoom.get(&id).copied().unwrap_or(100);
-                    let next = match a {
-                        Action::ZoomIn => (cur + 10).min(300),
-                        Action::ZoomOut => (cur - 10).max(25),
-                        _ => 100,
-                    };
-                    self.tab_zoom.insert(id, next);
                     self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } });
                 }
             }
