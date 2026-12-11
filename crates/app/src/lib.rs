@@ -329,7 +329,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let sp = s.b.active_space;
         if let Ok(id) = s.b.new_tab(sp, "file:///Users/you/Downloads/Quarterly%20Report.pdf") {
             if let Some(t) = s.b.tab_mut(id) {
-                t.title = "Quarterly Report.pdf".into();
+                t.title = "Microsoft Word - Q4_Draft_FINAL.docx".into();
             }
             let _ = s.b.select_tab(id);
         }

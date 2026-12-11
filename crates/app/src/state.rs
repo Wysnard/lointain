@@ -1655,7 +1655,7 @@ impl State {
                 crate::ipc::on_cdp_result(self, id, ok, &result);
                 return false;
             }
-            E::Found { tab, count, active, .. } => crate::find::on_found(self, tab, count, active),
+            E::Found { tab, count, active, last } => crate::find::on_found(self, tab, count, active, last),
             E::PageFocused(k) => {
                 // The bar covers the page, so a page taking focus while it is open is Chromium
                 // grabbing it for a load: let the bar settle it (take it back or close).

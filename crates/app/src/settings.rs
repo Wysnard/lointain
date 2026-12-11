@@ -1998,7 +1998,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             s,
             l,
             "Open saved PDFs in Lointain",
-            "Open finished PDF downloads and local PDF paths in a tab instead of your system app. Inline web PDFs always preview in-tab.",
+            "PDFs you download or open from your Mac show in a tab. PDFs on websites always show in a tab.",
             toggle_switch(l, "settings-toggle-preview-pdfs", "Open saved PDFs in Lointain", s.config.downloads.preview_pdfs, |s, tx| {
                 toggle_preview_pdfs(s);
                 tx.animated();

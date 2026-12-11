@@ -4550,7 +4550,7 @@ fn pdf_previews_in_tab_with_title_find_and_zoom() {
     open_from_bar(&mut rt, "http://127.0.0.1:47183/sample.pdf");
     assert!(rt.state.downloads.is_empty(), "inline PDF must preview, not download");
     let row = tab_row_texts(&rt, TAB);
-    assert!(row.iter().any(|t| t == "Lointain Sample Document"), "sidebar shows PDF title; got {row:?}");
+    assert!(row.iter().any(|t| t == "sample.pdf"), "sidebar shows PDF filename even with internal title; got {row:?}");
 
     key(&mut rt, Key::Command('f'), true);
     for c in "ALPHA".chars() {
@@ -4558,8 +4558,13 @@ fn pdf_previews_in_tab_with_title_find_and_zoom() {
     }
     settle(&mut rt);
     assert_eq!(rt.state.find.found, Some(Found { count: 1, active: 0 }));
+    // Intermediate (0, 0, last=false) update from Chromium PDF viewer must not flash "No matches".
+    replay.borrow_mut().deliver(lointain_engine::Event::Found { tab: TAB, count: 0, active: 0, last: false });
+    settle(&mut rt);
+    assert_eq!(rt.state.find.found, Some(Found { count: 1, active: 0 }));
     let pill = texts_in(&rt, "find");
     assert!(pill.iter().any(|t| t == "1 of 1"), "find pill shows PDF match count; got {pill:?}");
+    assert!(!pill.iter().any(|t| t == "No matches"), "find pill must not flash No matches; got {pill:?}");
 
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
@@ -4603,7 +4608,8 @@ fn clicking_finished_pdf_download_previews_in_tab() {
         Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false }),
         Step::Got(E::Url(TAB, "file:///tmp/Quarterly%20Report.pdf".into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
-        Step::Got(E::Title(TAB, "file:///tmp/Quarterly%20Report.pdf".into())),
+        Step::Got(E::Title(TAB, "Microsoft Word - Q4_Draft.docx".into())),
+        Step::Sent(C::FocusPage(TAB)),
         Step::Sent(C::FocusPage(TAB)),
     ];
     let (mut rt, replay) = app(steps);
@@ -4625,6 +4631,11 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     assert!(row.iter().any(|t| t == "Quarterly Report.pdf"), "sidebar shows clean decoded PDF filename; got {row:?}");
     let addr = texts_in(&rt, "address");
     assert!(addr.iter().any(|t| t == "Quarterly Report.pdf"), "address pill shows decoded filename; got {addr:?}");
+    // Clicking the same finished PDF card again selects the existing tab instead of opening a duplicate.
+    let count_after_first = rt.state.b.tabs.len();
+    rt.click("download-1");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.tabs.len(), count_after_first, "second click must reuse existing PDF tab");
     played_to_the_end(&replay, "download-pdf-preview");
 
     // With preview_pdfs disabled, clicking a PDF download card does NOT open a tab
@@ -4724,7 +4735,7 @@ fn pdf_private_preview_stays_out_of_history() {
     assert!(rt.state.downloads.is_empty(), "private inline PDF must preview, not download");
     assert!(!rt.state.history.iter().any(|h| h.url.contains("sample.pdf")), "private PDF must not enter history");
     let row = tab_row_texts(&rt, 4);
-    assert!(row.iter().any(|t| t == "Lointain Sample Document"), "private sidebar shows PDF title; got {row:?}");
+    assert!(row.iter().any(|t| t == "sample.pdf"), "private sidebar shows PDF filename; got {row:?}");
     shortcut(&mut rt, &replay, "tab.close");
     settle(&mut rt);
     assert!(!rt.state.b.in_private());

@@ -221,8 +221,8 @@ pub fn interpret_with_home(input: &str, home: Option<&str>) -> Option<Typed> {
 const FILE_ENDINGS: [&str; 8] = ["js", "ts", "json", "txt", "toml", "html", "css", "pdf"];
 
 /// Resolves an explicit local POSIX path (`/…`) or home path (`~/…`) to a `file://` URL.
-/// Paths with spaces are accepted when the final segment has a file extension (e.g. `.pdf`),
-/// so prose starting with `/` still falls through to search.
+/// Requires the final segment to have a file extension (e.g. `.pdf`, `.html`, `.txt`) so
+/// slash-prefixed searches like `/help` or `/r/rust` stay web searches.
 fn local_path_to_file_url(s: &str, home: Option<&str>) -> Option<String> {
     let expanded = if let Some(rest) = s.strip_prefix("~/") {
         if rest.is_empty() {
@@ -238,12 +238,10 @@ fn local_path_to_file_url(s: &str, home: Option<&str>) -> Option<String> {
     } else {
         return None;
     };
-    if expanded.contains(char::is_whitespace) {
-        let last = expanded.rsplit('/').next().unwrap_or("");
-        let has_ext = last.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty() && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric()));
-        if !has_ext {
-            return None;
-        }
+    let last = expanded.rsplit('/').next().unwrap_or("");
+    let has_ext = last.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty() && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric()));
+    if !has_ext {
+        return None;
     }
     file_url_from_path(&expanded)
 }
@@ -373,6 +371,14 @@ mod tests {
         assert_eq!(
             interpret_with_home("/ search words without extension", Some("/Users/me")),
             Some(Typed::Search("/ search words without extension".into()))
+        );
+        assert_eq!(
+            interpret_with_home("/help", Some("/Users/me")),
+            Some(Typed::Search("/help".into()))
+        );
+        assert_eq!(
+            interpret_with_home("/r/rust", Some("/Users/me")),
+            Some(Typed::Search("/r/rust".into()))
         );
         assert_eq!(
             interpret_with_home("~/Downloads/report.pdf", None),

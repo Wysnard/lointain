@@ -559,9 +559,13 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);
     }
-    let c = s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp));
+    let c = if s.b.is_private(id) {
+        crate::private::mark(l)
+    } else {
+        s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp))
+    };
     let (bg, glyph) = if l.dark {
-        (c.alpha(0.22), c)
+        (c.alpha(0.24), c)
     } else {
         (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
     };
@@ -571,7 +575,7 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
             .center()
             .radius(size * 0.28)
             .fill(bg)
-            .child(icon(&icons::DOCUMENT, (size * 0.72).max(11.0)).color(glyph));
+            .child(icon(&icons::DOCUMENT, (size * 0.78).max(12.0)).color(glyph));
     }
     let letter = s
         .b

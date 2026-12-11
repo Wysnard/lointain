@@ -95,11 +95,25 @@ pub fn preview_url(path: &str, preview_pdfs: bool) -> Option<String> {
     lointain_core::url::file_url_from_path(path)
 }
 
-/// Opens a finished download: PDFs preview in a new Lointain tab when enabled,
-/// other files (or PDFs when disabled) open with macOS's default app.
+/// Opens a finished download: PDFs preview in a Lointain tab when enabled (reusing an existing
+/// tab in the current space if already open), other files (or PDFs when disabled) open with
+/// macOS's default app.
 pub fn open_download(s: &mut State, path: &str) {
     if let Some(url) = preview_url(path, s.config.downloads.preview_pdfs) {
-        s.open_tab(&url);
+        let base = url.split('#').next().unwrap_or(&url);
+        let existing = {
+            let sp = s.b.current();
+            sp.pinned
+                .iter()
+                .chain(sp.tabs.iter())
+                .copied()
+                .find(|id| s.b.tab(*id).is_some_and(|t| t.url.split('#').next().unwrap_or(&t.url) == base))
+        };
+        if let Some(id) = existing {
+            s.select(id);
+        } else {
+            s.open_tab(&url);
+        }
     } else {
         open(path);
     }
@@ -249,9 +263,7 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
         .center()
         .radius(8.0)
         .fill(tint.alpha(0.16))
-        .child(if previews_pdf {
-            icon(&icons::DOCUMENT, 14.0).color(tint)
-        } else if done {
+        .child(if done {
             icon(&icons::CHECK, 14.0).color(tint)
         } else if going {
             icon(&icons::DOWNLOAD, 14.0).color(tint)
@@ -294,17 +306,44 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     }
     if done {
         let p = path.clone();
-        line = line.child(
-            row()
-                .gap(4.0)
-                .center_y()
-                .cursor(Cursor::Pointer)
-                .role("button")
-                .label("Show in Finder")
-                .on_press(move |_s: &mut State| reveal(&p))
-                .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
-                .child(text("Show in Finder").font(l.font(l.size - 2.5, 650.0)).color(if l.dark { l.accent } else { l.ink.alpha(0.75) })),
-        );
+        let action_color = if l.dark { l.accent } else { l.ink.alpha(0.75) };
+        if previews_pdf {
+            let p_prev = path.clone();
+            line = line
+                .child(
+                    text("Preview")
+                        .font(l.font(l.size - 2.5, 650.0))
+                        .color(action_color)
+                        .role("button")
+                        .label(format!("Preview {}", i.name))
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut State| open_download(s, &p_prev)),
+                )
+                .child(
+                    row()
+                        .size(18.0, 18.0)
+                        .center()
+                        .radius(4.0)
+                        .hover_fill(l.wash(0.10))
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label("Show in Finder")
+                        .on_press(move |_s: &mut State| reveal(&p))
+                        .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) })),
+                );
+        } else {
+            line = line.child(
+                row()
+                    .gap(4.0)
+                    .center_y()
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label("Show in Finder")
+                    .on_press(move |_s: &mut State| reveal(&p))
+                    .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
+                    .child(text("Show in Finder").font(l.font(l.size - 2.5, 650.0)).color(action_color)),
+            );
+        }
     }
     let mut body = col().grow(1.0).min_w(0.0).gap(3.0).child(name).child(line);
     if going {
