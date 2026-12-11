@@ -2161,3 +2161,5 @@ ts	id	event	commit	hash	note	result
 2026-12-11T19:42:41Z	private-jars	sync	3ec7931	2064cf829e3fbe68	Verified after same-origin guard in on_before_browse and cross-origin check in scripts/check-spa-pdf.sh; check passes.	holds
 2026-12-11T19:55:52Z	private-jars	run	e8a90c7	568f44701838a1b3	exit 0, 4.3 s	holds
 2026-12-11T19:55:56Z	private-jars	sync	e8a90c7	568f44701838a1b3	Verified after removing on_before_browse rewrite and adding sandboxed CSP PDF check in scripts/check-spa-pdf.sh; check passes.	holds
+2026-12-11T20:11:44Z	private-jars	run	c999589	ebada112a589b2b2	exit 0, 4.3 s	holds
+2026-12-11T20:11:48Z	private-jars	sync	c999589	ebada112a589b2b2	Verified after SPA loading.html placeholder fix in crates/engine/src/lib.rs and check-spa-pdf.sh step 7; check passes.	holds
