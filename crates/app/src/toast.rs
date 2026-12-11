@@ -109,7 +109,11 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32) -> Option<El> {
     let t = s.toast.active()?;
     let pal = palette(is_dark(s));
     let persistent = t.is_persistent();
-    let active_action = t.action.as_ref().filter(|a| !matches!(a, ToastAction::Undo) || s.undo.is_some());
+    let active_action = t.action.as_ref().filter(|a| match a {
+        ToastAction::Undo => s.undo.is_some(),
+        ToastAction::RetryDownload(id) => s.downloads.iter().any(|i| i.id == *id && !i.url.is_empty()),
+        _ => true,
+    });
     let pad_right = if active_action.is_some() || persistent { 10.0 } else { 14.0 };
 
     let lead_w = match t.kind {

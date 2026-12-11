@@ -725,7 +725,6 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     } else {
         s.toast_last_clock = None;
     }
-    place_toast(s, clock, tx);
     if let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {
@@ -738,6 +737,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     keep_window_place(s, tx);
     place_page(s);
+    place_toast(s, clock, tx);
     s.save_session();
     if changed {
         tx.animated();
@@ -958,6 +958,11 @@ fn place_page(s: &mut State) {
         s.engine.host(Host::ParentFromKeyWindowOnce);
         s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64), partner.map(|(t, r)| (t.0, r.map(|v| v as f64)))));
         s.shown = Some(target);
+        // Showing or switching a page window re-adopts it above sibling child windows; mark the
+        // toast panel for re-raising on the same frame so it stays on top of the new page.
+        if s.toast_overlay_rect.is_some() {
+            s.toast_overlay_attached = false;
+        }
     }
 }
 

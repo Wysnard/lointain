@@ -1920,3 +1920,39 @@ ts	id	event	commit	hash	note	result
 2026-12-11T20:21:26Z	toast-notifications	sync	d1244d3	45a1c9ff0877b95a	Round 2 judge fixes: measured live pill size, StartDownload retry, DismissToast/ToastAction commands, RevealDownload/ReloadPage, welcome suppression, lifted dark contrast	holds
 2026-12-11T20:33:57Z	toast-notifications	run	0da9281	3c308c33f87d7518	exit 0, 4 s	holds
 2026-12-11T20:34:01Z	toast-notifications	sync	0da9281	3c308c33f87d7518	Round 3 judge fixes: wrapped long error text with strict inner-bounds geometry test, Stitch Air+Night designMd sync, stale download error/card cleanup, unified sidebar retry, 220ms exit fade hold, contextual bar toast commands, tab-scoped crash reload/clear	holds
+2026-12-11T20:50:19Z	rank-prefix	run	7c506fb	14134e9194ee82ae	exit 0, 0.3 s	holds
+2026-12-11T20:50:19Z	rank-prefix	sync	7c506fb	14134e9194ee82ae	Verified after toast-notifications changes	holds
+2026-12-11T20:50:19Z	downloads-text	run	7c506fb	c3ac598858eda2e8	exit 0, 6.9 s	holds
+2026-12-11T20:50:26Z	downloads-text	sync	7c506fb	c3ac598858eda2e8	Verified after toast-notifications changes	holds
+2026-12-11T20:50:27Z	seam-replay	run	7c506fb	5631100aa1279573	exit 0, 5.2 s	holds
+2026-12-11T20:50:32Z	seam-replay	sync	7c506fb	5631100aa1279573	Verified after toast-notifications changes	holds
+2026-12-11T20:50:32Z	seam-open-page	run	7c506fb	4844a5f22c5779b0	exit 0, 1 s	holds
+2026-12-11T20:50:33Z	seam-open-page	sync	7c506fb	4844a5f22c5779b0	Verified after toast-notifications changes	holds
+2026-12-11T20:50:33Z	seam-check	run	7c506fb	5631100aa1279573	exit 0, 0.3 s	holds
+2026-12-11T20:50:33Z	seam-check	sync	7c506fb	5631100aa1279573	Verified after toast-notifications changes	holds
+2026-12-11T20:50:33Z	seam-flows	run	7c506fb	187554725dddce26	exit 0, 0.3 s	holds
+2026-12-11T20:50:34Z	seam-flows	sync	7c506fb	187554725dddce26	Verified after toast-notifications changes	holds
+2026-12-11T20:50:34Z	seam-app-side	run	7c506fb	fd1bb6a1e205ad72	exit 0, 0.3 s	holds
+2026-12-11T20:50:34Z	seam-app-side	sync	7c506fb	fd1bb6a1e205ad72	Verified after toast-notifications changes	holds
+2026-12-11T20:50:34Z	seam-host	run	7c506fb	33a2438ff591f002	exit 0, 0.2 s	holds
+2026-12-11T20:50:35Z	seam-host	sync	7c506fb	33a2438ff591f002	Verified after toast-notifications changes	holds
+2026-12-11T20:50:35Z	seam-events	run	7c506fb	d05605200ab46305	exit 0, 0.3 s	holds
+2026-12-11T20:50:35Z	seam-events	sync	7c506fb	d05605200ab46305	Verified after toast-notifications changes	holds
+2026-12-11T20:50:35Z	ui-idle-no-work	run	7c506fb	a89d45c789e0919d	exit 0, 0.6 s	holds
+2026-12-11T20:50:36Z	ui-idle-no-work	sync	7c506fb	a89d45c789e0919d	Verified after toast-notifications changes	holds
+2026-12-11T20:50:36Z	split-flows	run	7c506fb	6f7ca64499920341	exit 0, 0.3 s	holds
+2026-12-11T20:50:36Z	split-flows	sync	7c506fb	6f7ca64499920341	Verified after toast-notifications changes	holds
+2026-12-11T20:50:36Z	drag-flows	run	7c506fb	9771e9945d0d7b05	exit 0, 0.6 s	holds
+2026-12-11T20:50:37Z	drag-flows	sync	7c506fb	9771e9945d0d7b05	Verified after toast-notifications changes	holds
+2026-12-11T20:50:37Z	private-no-leak	run	7c506fb	a32c871478c21685	exit 0, 10.5 s	holds
+2026-12-11T20:50:48Z	private-no-leak	sync	7c506fb	a32c871478c21685	Verified after toast-notifications changes	holds
+2026-12-11T20:50:48Z	private-flow	run	7c506fb	80caf2ec7ea460d1	exit 0, 0.3 s	holds
+2026-12-11T20:50:48Z	private-flow	sync	7c506fb	80caf2ec7ea460d1	Verified after toast-notifications changes	holds
+2026-12-11T20:50:48Z	bar-scope	run	7c506fb	036c4c69d11ae50d	exit 0, 0.7 s	holds
+2026-12-11T20:50:49Z	bar-scope	sync	7c506fb	036c4c69d11ae50d	Verified after toast-notifications changes	holds
+2026-12-11T20:50:49Z	minimal-icons	run	7c506fb	396e8958edb23db3	exit 0, 0.2 s	holds
+2026-12-11T20:50:49Z	minimal-icons	sync	7c506fb	396e8958edb23db3	Verified after toast-notifications changes	holds
+2026-12-11T20:50:49Z	toast-notifications	run	7c506fb	719bb2a5bde781c2	exit 0, 1.3 s	holds
+2026-12-11T20:50:51Z	toast-notifications	sync	7c506fb	719bb2a5bde781c2	Verified after toast-notifications changes	holds
+2026-12-11T20:50:51Z	toast-notifications	run	7c506fb	719bb2a5bde781c2	exit 0, 1.2 s	holds
+2026-12-11T20:50:52Z	toast-notifications	sync	7c506fb	719bb2a5bde781c2	Round 4 judge fixes: honest Retry on Settings/dismiss, tab-switch toast re-raise, crash reload/clear replay tests	holds

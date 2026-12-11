@@ -4714,3 +4714,84 @@ fn toast_private_download_error_never_leaks_after_end_private() {
     assert!(rt.state.toast.is_empty(), "private error must never reappear: {:?}", rt.state.toast.active());
     played_to_the_end(&replay, "toast-private-no-leak");
 }
+
+/// Crash toasts target the specific crashed tab (Reload sends Reload(TAB)) and clear automatically
+/// when that tab starts loading again or closes.
+#[test]
+fn toast_crash_reload_and_clear_on_load_or_close() {
+    let more = [
+        Command::Reload(TAB),
+        Command::CloseTab(TAB),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    // 1. Crash shows persistent toast with Reload button; clicking Reload sends Command::Reload(TAB).
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message == "This page stopped working"));
+    click_label(&mut rt, "Reload page");
+    assert!(rt.state.toast.is_empty(), "Reload button must clear crash toast");
+
+    // 2. A fresh load on the crashed tab clears its crash toast automatically.
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(rt.state.toast.active().is_some());
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false });
+    assert!(rt.state.toast.is_empty(), "reloading crashed tab must clear crash toast");
+
+    // 3. Closing the crashed tab clears its crash toast automatically.
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(rt.state.toast.active().is_some());
+    rt.update(|s, _| s.close(lointain_core::TabId(TAB)));
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "closing crashed tab must clear crash toast");
+    played_to_the_end(&replay, "toast-crash-scope");
+}
+
+/// Retry from Settings skips the non-CEF Settings tab and dispatches StartDownload on a live
+/// Chromium tab; dismissing the failed download card clears its toast so Retry is never dead.
+#[test]
+fn toast_retry_from_settings_and_after_card_dismiss() {
+    let dl_url = "https://example.com/archive.zip";
+    let more = [
+        Command::ClosePopover,
+        Command::FocusUi,
+        Command::StartDownload { tab: TAB, url: dl_url.into() },
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 21,
+        name: "archive.zip".into(),
+        path: "/tmp/archive.zip".into(),
+        received: 0,
+        total: 1000,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: dl_url.into(),
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("archive.zip")));
+
+    // Switch to native Settings tab (no CEF host), then click Retry: must target live TAB (3), not Settings (4).
+    rt.update(|s, _| s.open_settings());
+    settle(&mut rt);
+    assert!(rt.state.settings_active());
+    click_label(&mut rt, "Retry download");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Retrying archive.zip")));
+
+    // A second failed download dismissed from the sidebar also clears its toast.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 22,
+        name: "other.zip".into(),
+        path: "/tmp/other.zip".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: "https://example.com/other.zip".into(),
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("other.zip")));
+    rt.update(|s, _| lointain::downloads::dismiss(s, 22));
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "dismissing failed download card must clear its toast");
+
+    played_to_the_end(&replay, "toast-retry-honest");
+}

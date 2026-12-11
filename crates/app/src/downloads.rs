@@ -108,28 +108,37 @@ pub fn on_event(s: &mut State, d: Download) {
     }
 }
 
-/// Retries a failed download directly through CEF's `StartDownload` on the active tab's host
-/// (without navigating or replacing the page the user is reading), refusing to leak a private
-/// download into a normal space. Returns `true` when a download retry was dispatched.
+/// Retries a failed download directly through CEF's `StartDownload` on a live Chromium tab's host
+/// (skipping native `lointain://settings` tabs which have no Chromium host, and falling back to
+/// `open_tab` only if no live page exists), refusing to leak a private download into a normal
+/// space. Clears the old failure toast only after the retry is actually dispatched.
 pub fn retry(s: &mut State, id: u32) -> bool {
     let Some(item) = s.downloads.iter().find(|i| i.id == id).cloned() else { return false };
     if item.url.is_empty() || (item.private && !s.b.in_private()) {
         return false;
     }
-    if let Some(tab) = s.b.current().active {
-        s.toast.clear_source(lointain_core::toast::ToastSource::Download(item.id));
+    let host_tab = s
+        .b
+        .current()
+        .active
+        .filter(|&t| !s.is_settings_tab(t) && s.created.contains(&t))
+        .or_else(|| {
+            s.b.tabs
+                .keys()
+                .copied()
+                .find(|&t| !s.is_settings_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
+        });
+    if let Some(tab) = host_tab {
         s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });
-        s.push_toast(
-            lointain_core::toast::Toast::info(format!("Retrying {}…", item.name))
-                .with_source(lointain_core::toast::ToastSource::Download(item.id))
-                .with_private(item.private),
-        );
-        true
     } else {
-        s.toast.clear_source(lointain_core::toast::ToastSource::Download(item.id));
         s.open_tab(&item.url);
-        true
     }
+    s.toast.clear_source(lointain_core::toast::ToastSource::Download(item.id));
+    let toast = lointain_core::toast::Toast::info(format!("Retrying {}…", item.name))
+        .with_source(lointain_core::toast::ToastSource::Download(item.id))
+        .with_private(item.private);
+    s.push_toast(toast);
+    true
 }
 
 pub fn dismiss(s: &mut State, id: u32) {
@@ -137,6 +146,7 @@ pub fn dismiss(s: &mut State, id: u32) {
         s.engine.send(engine::Command::CancelDownload(id));
     }
     s.downloads.retain(|i| i.id != id);
+    s.toast.clear_source(lointain_core::toast::ToastSource::Download(id));
 }
 
 pub fn reveal(path: &str) {
@@ -223,7 +233,11 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
                 .label("Clear finished downloads")
                 .cursor(Cursor::Pointer)
                 .on_press_tx(|s: &mut State, tx| {
+                    let cleared: Vec<u32> = s.downloads.iter().filter(|i| i.state != DownloadState::Going).map(|i| i.id).collect();
                     s.downloads.retain(|i| i.state == DownloadState::Going);
+                    for id in cleared {
+                        s.toast.clear_source(lointain_core::toast::ToastSource::Download(id));
+                    }
                     tx.animated();
                 }),
         );

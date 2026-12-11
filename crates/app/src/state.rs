@@ -425,12 +425,11 @@ impl State {
     /// A completed-action confirmation toast with an Undo button (auto-dismisses after 7 s).
     pub fn notify_undo(&mut self, text: impl Into<String>) {
         let priv_mode = self.b.in_private();
-        self.push_toast(
-            lointain_core::toast::Toast::success(text)
-                .with_action(lointain_core::toast::ToastAction::Undo)
-                .with_source(lointain_core::toast::ToastSource::MoveTab)
-                .with_private(priv_mode),
-        );
+        let toast = lointain_core::toast::Toast::success(text)
+            .with_action(lointain_core::toast::ToastAction::Undo)
+            .with_source(lointain_core::toast::ToastSource::MoveTab)
+            .with_private(priv_mode);
+        self.push_toast(toast);
     }
 
     /// Something went wrong: the toast stays until it is clicked away.
@@ -442,11 +441,10 @@ impl State {
     /// A config/keys/mods file error: persistent, tagged `ToastSource::Config`, with an Open
     /// action so the user can jump straight to the config folder.
     pub fn warn_config(&mut self, text: impl Into<String>) {
-        self.push_toast(
-            lointain_core::toast::Toast::error(text)
-                .with_source(lointain_core::toast::ToastSource::Config)
-                .with_action(lointain_core::toast::ToastAction::OpenConfig),
-        );
+        let toast = lointain_core::toast::Toast::error(text)
+            .with_source(lointain_core::toast::ToastSource::Config)
+            .with_action(lointain_core::toast::ToastAction::OpenConfig);
+        self.push_toast(toast);
     }
 
     /// Something went wrong, with an explicit recovery action button inside the persistent pill.
@@ -468,7 +466,9 @@ impl State {
         match action {
             lointain_core::toast::ToastAction::Undo => self.undo_move(),
             lointain_core::toast::ToastAction::RetryDownload(id) => {
-                crate::downloads::retry(self, *id);
+                if !crate::downloads::retry(self, *id) {
+                    self.dismiss_toast();
+                }
             }
             lointain_core::toast::ToastAction::RevealDownload(id) => {
                 if let Some(path) = self.downloads.iter().find(|i| i.id == *id).map(|i| i.path.clone())
@@ -1258,14 +1258,13 @@ impl State {
         // held private errors) before posting the non-private confirmation.
         self.downloads.retain(|i| !i.private);
         self.toast.clear_private();
-        self.push_toast(
-            lointain_core::toast::Toast::success(match n {
-                0 => "Private browsing ended. Nothing kept".to_string(),
-                1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
-                _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
-            })
-            .with_private(false),
-        );
+        let ended = lointain_core::toast::Toast::success(match n {
+            0 => "Private browsing ended. Nothing kept".to_string(),
+            1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
+            _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
+        })
+        .with_private(false);
+        self.push_toast(ended);
         self.dirty = true;
     }
 
@@ -1816,12 +1815,11 @@ impl State {
                     t.loading = false;
                     self.failed.insert(id);
                     if self.b.current().active == Some(id) {
-                        self.push_toast(
-                            lointain_core::toast::Toast::error("This page stopped working. ⌘R reloads it.")
-                                .with_source(lointain_core::toast::ToastSource::Tab(k))
-                                .with_action(lointain_core::toast::ToastAction::ReloadPage(k))
-                                .with_private(self.b.is_private(TabId(k))),
-                        );
+                        let crashed = lointain_core::toast::Toast::error("This page stopped working")
+                            .with_source(lointain_core::toast::ToastSource::Tab(k))
+                            .with_action(lointain_core::toast::ToastAction::ReloadPage(k))
+                            .with_private(self.b.is_private(TabId(k)));
+                        self.push_toast(crashed);
                     }
                 }
             }

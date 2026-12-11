@@ -619,9 +619,12 @@ pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4
         if responds {
             let _: () = msg_send![overlay, setBecomesKeyOnlyIfNeeded: true];
         }
-        if overlay.parentWindow().is_none() {
-            parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+        // Re-attach on every call so showing/adopting a newly switched page window never buries
+        // the toast panel beneath the page.
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
         }
+        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
     }
     overlay.orderFront(None);
 }
