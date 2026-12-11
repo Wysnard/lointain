@@ -1899,4 +1899,45 @@ mod tests {
         assert!(!s.welcome.open);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn welcome_renders_without_overflow_at_desktop_and_minimum_sizes() {
+        use rune::{Env, Runtime};
+
+        for size in [(1320.0, 860.0), (720.0, 480.0)] {
+            for step in Step::ALL {
+                let mut s = State::demo();
+                s.welcome.seed_demo(step);
+                let mut rt = Runtime::new(s, crate::view::view, size, Env::new(true, 1.0));
+                rt.frame(0.0);
+                rt.frame(1.0);
+                let elems = rt.elements();
+                let card = elems.iter().find(|e| e.key.as_deref() == Some("welcome-card")).expect("welcome-card").rect;
+                let next = elems.iter().find(|e| e.key.as_deref() == Some("welcome-next")).expect("welcome-next").rect;
+                assert!(
+                    card[0] >= -1.0 && card[0] + card[2] <= size.0 + 1.0 && card[1] >= -1.0 && card[1] + card[3] <= size.1 + 1.0,
+                    "{step:?} {size:?}: welcome-card {card:?} overflows window"
+                );
+                assert!(
+                    next[1] + next[3] <= size.1 + 1.0,
+                    "{step:?} {size:?}: welcome-next footer button {next:?} clipped below window height {}",
+                    size.1
+                );
+                if step == Step::Migrate {
+                    for kind in BrowserKind::ALL {
+                        let key = format!("welcome-browser-{}", kind.id());
+                        let el = elems.iter().find(|e| e.key.as_deref() == Some(key.as_str())).expect(&key);
+                        assert!(el.label.as_deref().is_some_and(|l| !l.is_empty()), "{key} must keep accessible label");
+                    }
+                }
+                if step == Step::LookAndSearch {
+                    for preset in SEARCH_PRESETS {
+                        let key = format!("welcome-search-{}", preset.name.to_ascii_lowercase());
+                        let el = elems.iter().find(|e| e.key.as_deref() == Some(key.as_str())).expect(&key);
+                        assert!(el.label.as_deref().is_some_and(|l| !l.is_empty()), "{key} must keep accessible label");
+                    }
+                }
+            }
+        }
+    }
 }

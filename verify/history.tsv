@@ -1848,3 +1848,21 @@ ts	id	event	commit	hash	note	result
 2026-12-11T06:54:22Z	private-flow	sync	4d3acb8	22a1b5f7418c42f7	Round 3 ship-test fixes + merge main verified	holds
 2026-12-11T06:54:23Z	bar-scope	run	4d3acb8	9cc727d90e08644c	exit 0, 0.7 s	holds
 2026-12-11T06:54:23Z	bar-scope	sync	4d3acb8	9cc727d90e08644c	Round 3 ship-test fixes + merge main verified	holds
+2026-12-11T18:02:45Z	minimal-icons	add	aa2abe8	a2c808bc89572b20	Every browser, search preset, search target, AI provider, and Action resolves to a valid SVG or embedded 128px PNG favicon (never matching *.github.io); Welcome and Settings render with zero overflow at 1320x860 and 720x480 and keep accessible labels on every icon-only picker	unchecked
+2026-12-11T18:02:45Z	minimal-icons	run	aa2abe8	a2c808bc89572b20	exit 0, 0.4 s	holds
+2026-12-11T18:02:45Z	appearance-controls	run	aa2abe8	c708005aa3daadd4	exit 0, 10.9 s	holds
+2026-12-11T18:02:56Z	appearance-controls	sync	aa2abe8	c708005aa3daadd4	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:56Z	bar-scope	run	aa2abe8	f29c6e003f519784	exit 0, 0.8 s	holds
+2026-12-11T18:02:57Z	bar-scope	sync	aa2abe8	f29c6e003f519784	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:57Z	settings-config-edit	run	aa2abe8	6dbef56edab0c78e	exit 0, 0.8 s	holds
+2026-12-11T18:02:58Z	settings-config-edit	sync	aa2abe8	6dbef56edab0c78e	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:58Z	seam-flows	run	aa2abe8	c92a6d6182db1a1f	exit 0, 0.3 s	holds
+2026-12-11T18:02:59Z	seam-flows	sync	aa2abe8	c92a6d6182db1a1f	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:59Z	seam-app-side	run	aa2abe8	72cfc9a56518769b	exit 0, 0.3 s	holds
+2026-12-11T18:02:59Z	seam-app-side	sync	aa2abe8	72cfc9a56518769b	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:59Z	seam-sweep	run	aa2abe8	4cf17b13542c69ed	exit 0, 1 s	holds
+2026-12-11T18:03:00Z	seam-sweep	sync	aa2abe8	4cf17b13542c69ed	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:03:00Z	drag-flows	run	aa2abe8	32229fea65b7d976	exit 0, 0.6 s	holds
+2026-12-11T18:03:01Z	drag-flows	sync	aa2abe8	32229fea65b7d976	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:03:01Z	private-flow	run	aa2abe8	69d860a6d2248728	exit 0, 0.3 s	holds
+2026-12-11T18:03:01Z	private-flow	sync	aa2abe8	69d860a6d2248728	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
