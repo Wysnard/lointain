@@ -50,7 +50,11 @@ Lointain's design systems and reference screens live in Stitch project **`Lointa
 - **Base UI work on Stitch:** before implementing or modifying UI, check the design system (`list_design_systems`) and matching screen (`get_project` / `get_screen`) in Stitch. Follow each design system's `designMd` spec (exact hexes, radii, spacing, typography, real copy, and inline SVGs) alongside `defaults/themes/air.toml`, `crates/app/src/look.rs`, and `crates/app/src/private.rs`. Where Stitch's auto-generated Material palette differs from `designMd`, `designMd` and the Rust tokens win.
 - **Mirror every visual change back into Stitch:** whenever you change colours, tokens, typography, spacing, icons, copy, or add/change a UI view in code, update Stitch in the same task:
   - Token, copy, or component-spec changes → call `update_design_system` on Air and/or Private Night.
-  - Screen changes → update the affected screen (`edit_screens`), or regenerate it with `generate_screen_from_text` and replace the old canvas entry in place via `update_project` (`updateMask: ["screen_instances"]`) so no duplicate or stale screens are left on the canvas.
+  - Screen changes → update the affected screen (`edit_screens`), or regenerate it with `generate_screen_from_text` and place it in its workflow swimlane via `update_project` (`updateMask: ["screen_instances"]`).
+- **Canvas rules when calling `update_project` (`screen_instances`):**
+  - **Never set `groupId` / `groupName` or `type: "SCREEN_INSTANCE"` on regular screens.** Leave `type` omitted on normal screens (only use `type: "DESIGN_SYSTEM_INSTANCE"` for design systems and `type: "TEXT_INSTANCE"` for row headers). Setting `groupId` without a matching `GROUP_INSTANCE` causes Stitch to hide those screens on the canvas.
+  - **Retire superseded screens with `"hidden": true`, never by omitting them.** Omitting an existing screen from `screenInstances` causes Stitch to auto-re-link it visibly at the bottom of the canvas.
+  - **Keep the horizontal workflow swimlanes intact:** rows `00` Design Systems, `01` First-Run Onboarding, `02` Core Browsing Flow, `03` Command Bar Modes & Guardrails, `04` Spatial Multitasking, `05` Private Browsing & Statuses, and `06` Native Settings (left → right in user-journey order, updating the row's `TEXT_INSTANCE` header when adding a step). Keep each `TEXT_INSTANCE` header at least **220 px above** its row's screens (`header_y = screen_y - 220`) so it doesn't overlap Stitch's built-in screen labels.
 
 ## Default: headless Rune
 
