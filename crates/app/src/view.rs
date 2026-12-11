@@ -795,22 +795,22 @@ fn landing(s: &State, pinned: bool) -> Option<usize> {
     }
 }
 
-/// High-contrast colour for the drop-slot insert line: vivid space ink in light mode, bright
-/// space colour in dark mode.
+/// Vivid, high-contrast space colour for drop slots (insert lines and pin slots): rich space hue
+/// in light mode (slightly deepened for legibility, never muddy slate), bright space hue in dark.
 fn slot_color(l: &Look) -> Color {
-    if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.45) }
+    if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.18) }
 }
 
 /// The accent line that marks a drop slot between two rows: spans slightly into the sidebar's
 /// outer padding with solid circle caps on both ends. Records its laid-out rect so `view()` can
-/// also paint it above the lifted card when the card sits directly over the seam.
+/// paint the two outer end-caps above the opaque lifted card without striking through its text.
 fn insert_line(l: &Look, y: f32) -> El {
     let c = slot_color(l);
-    let cap = || el().size(7.0, 7.0).radius(3.5).fill(c);
+    let cap = || el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.surface);
     row()
         .key("slot")
         .transition(Transition::none())
-        .pin(Some(-5.0), Some(y - 4.0), Some(-5.0), None)
+        .pin(Some(-6.0), Some(y - 4.0), Some(-6.0), None)
         .h(8.0)
         .center_y()
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot_rect = Some(r))
@@ -819,10 +819,12 @@ fn insert_line(l: &Look, y: f32) -> El {
         .child(cap())
 }
 
-/// Inert top-layer copy of `insert_line` painted above the lifted card at its exact laid-out rect.
+/// Inert top-layer end-caps for `insert_line` painted above the opaque lifted card at the left and
+/// right edges of the drop seam — pointing cleanly at the exact landing gap without ever striking
+/// through the lifted card's title.
 fn insert_line_overlay(l: &Look, x: f32, y: f32, w: f32, h: f32) -> El {
     let c = slot_color(l);
-    let cap = || el().size(7.0, 7.0).radius(3.5).fill(c);
+    let cap = || el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.surface);
     row()
         .key("slot-overlay")
         .inert()
@@ -832,7 +834,7 @@ fn insert_line_overlay(l: &Look, x: f32, y: f32, w: f32, h: f32) -> El {
         .size(w, h)
         .center_y()
         .child(cap())
-        .child(el().grow(1.0).h(2.5).radius(1.25).fill(c))
+        .child(spacer())
         .child(cap())
 }
 
@@ -850,6 +852,7 @@ fn pin_zone(s: &State, l: &Look, h: f32) -> Option<El> {
     }
     let over = d.over == Some(Spot::Gap { pinned: true, gap: 0 });
     let r = s.theme.radius.control + 1.0;
+    let c = slot_color(l);
     // A solid base under the tint, so the title under the zone never shows through.
     let face = row()
         .w_full()
@@ -857,9 +860,9 @@ fn pin_zone(s: &State, l: &Look, h: f32) -> Option<El> {
         .gap(8.0)
         .center()
         .radius(r)
-        .border(1.5, if over { l.accent } else { l.accent.alpha(0.45) })
-        .fill(if over { l.accent.alpha(0.16) } else { l.wash(0.04) })
-        .child(icon(&icons::PIN, 15.0).color(if over { l.accent } else { l.muted }))
+        .border(1.5, if over { c } else { c.alpha(0.45) })
+        .fill(if over { l.space.alpha(0.18) } else { l.wash(0.04) })
+        .child(icon(&icons::PIN, 15.0).color(if over { c } else { l.muted }))
         .child(text("Drop here to pin").font(l.small()).color(if over { l.ink } else { l.muted }));
     let zone = el()
         .key("pin-zone")
@@ -947,7 +950,8 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     }
     let mut pins = row().key("pins").w_full().flex_wrap().mx(-3.0).my(-3.0).children(cells);
     if landing(s, true).is_some() {
-        pins = pins.radius(s.theme.radius.control + 4.0).fill(l.accent.alpha(0.12)).border(1.0, l.accent.alpha(0.35));
+        let c = slot_color(l);
+        pins = pins.radius(s.theme.radius.control + 4.0).fill(l.space.alpha(0.10)).border(1.0, c.alpha(0.42));
     }
     // Its drop area reaches down into the gap above the divider. The slot comes from the grid at
     // rest (the cells' padding is 3 outside the zone), not from tiles sliding to make room.
@@ -1018,18 +1022,18 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     if s.landed == Some(id) { cell.transition(Transition::none()).instant_changes() } else { cell }
 }
 
-/// The room the pins open for a dragged tab at `gap`: a tile-shaped slot in the accent, holding
-/// a faint copy of the tab's icon.
-fn pin_slot(s: &State, l: &Look, tab: TabId) -> El {
+/// The room the pins open for a dragged tab at `gap`: a clean space-tinted tile slot (the lifted
+/// tile itself carries the favicon under the pointer, avoiding doubled letters).
+fn pin_slot(s: &State, l: &Look, _tab: TabId) -> El {
+    let c = slot_color(l);
     let slot = row()
         .key("slot")
         .w_full()
         .h(42.0)
         .center()
         .radius(s.theme.radius.control + 1.0)
-        .fill(l.accent.alpha(0.16))
-        .border(1.5, l.accent)
-        .child(favicon(s, l, tab, 20.0).opacity(0.55));
+        .fill(l.space.alpha(if l.dark { 0.22 } else { 0.16 }))
+        .border(1.5, c.alpha(0.85));
     // It goes at once when the tab lands (no fade): the tile takes its place in the same frame.
     el().key("pin-slot").grow(1.0).min_w(drag::PIN_CELL).padding(3.0).transition(Transition::none()).child(slot)
 }
@@ -1107,7 +1111,7 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
         _ => from_tile,
     };
     let card = |h: f32| {
-        let mut r = row()
+        row()
             .key("lifted")
             .inert()
             // Every move lands at once: on the layout spring the card trailed the hand by ~50 pt.
@@ -1116,24 +1120,16 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
             .transition(Transition::none())
             .h(h)
             .radius(s.theme.radius.control + 1.0)
-            .fill(if pulling_out || already_open { l.surface } else { l.surface.alpha(0.86) })
+            .fill(l.surface)
             .edge((
                 1.5,
                 if already_open {
                     l.line
-                } else if pulling_out {
-                    l.space.alpha(0.85)
                 } else {
-                    l.space.alpha(0.75)
+                    slot_color(l).alpha(0.85)
                 },
             ))
-            .shadow(0.0, 18.0, Color::BLACK.alpha(0.24));
-        // During a sidebar reorder, keep the ghost slightly translucent so the space-coloured drop
-        // seam and end caps underneath remain clearly visible while keeping the card text crisp.
-        if !pulling_out && !already_open {
-            r = r.opacity(0.82);
-        }
-        r
+            .shadow(0.0, 18.0, Color::BLACK.alpha(0.26))
     };
     // Over a space it shrinks to its icon, held by the middle, so the chip under it can say
     // where it goes.
