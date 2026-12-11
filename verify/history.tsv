@@ -2043,3 +2043,5 @@ ts	id	event	commit	hash	note	result
 2026-12-11T21:47:54Z	split-flows	sync	cb5a8dd	66e7e95c7b10f986	Round 8 judge fixes: empty private round-trip preserves normal error via dismiss_for(false), persistent Info never displaces held Error and restores Error on dismiss	holds
 2026-12-11T21:57:19Z	toast-notifications	run	3aae9a5	166daf00beaefee6	exit 0, 10.2 s	holds
 2026-12-11T21:57:30Z	toast-notifications	sync	3aae9a5	166daf00beaefee6	Round 9 ship-yes F1 minor fix: clear hover on both lanes on hover leave	holds
+2026-12-11T22:16:00Z	private-jars	run	b9a65ad	d40aad6ea0b32004	exit 0, 4.3 s	holds
+2026-12-11T22:16:04Z	private-jars	sync	b9a65ad	d40aad6ea0b32004	Verified against release bundle after toast notifications and engine::Download.private	holds
