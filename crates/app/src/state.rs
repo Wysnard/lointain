@@ -100,12 +100,17 @@ pub struct State {
     /// Toast queue for bottom-center floating action feedback (completed actions auto-dismiss,
     /// errors stay until dismissed, and a passing note restores any held error).
     pub toast: lointain_core::toast::ToastQueue,
-    /// Last poll timestamp used to advance `toast` auto-dismiss timers (`None` when idle).
-    pub toast_last_tick: Option<std::time::Instant>,
-    /// Last laid-out `[width, height]` of the toast pill, used to size its live overlay window.
-    pub toast_pill_size: Option<[f32; 2]>,
+    /// Last Rune virtual clock (seconds) used to advance `toast` auto-dismiss timers (`None` when
+    /// idle or freshly pushed).
+    pub toast_last_clock: Option<f64>,
+    /// Last laid-out height of the toast pill (for wrapped multi-line messages).
+    pub toast_measured_h: Option<f32>,
     /// Last rect sent to `Host::ToastOverlay`, so idle frames send zero host calls.
     pub toast_overlay_rect: Option<[f64; 4]>,
+    /// Whether the live toast overlay window has been registered and attached.
+    pub toast_overlay_attached: bool,
+    /// Whether `Host::ExcludeFromParent` has been sent for the toast window.
+    pub toast_excluded: bool,
     /// An address typed into a tab that Chromium has not reported taking yet.
     pub pending: HashMap<TabId, String>,
     /// Tabs whose page Chromium says came over a valid secure connection (the lock).
@@ -313,9 +318,11 @@ impl State {
             failed: Default::default(),
             revealed: None,
             toast: lointain_core::toast::ToastQueue::new(),
-            toast_last_tick: None,
-            toast_pill_size: None,
+            toast_last_clock: None,
+            toast_measured_h: None,
             toast_overlay_rect: None,
+            toast_overlay_attached: false,
+            toast_excluded: false,
             pending: HashMap::new(),
             secure: HashMap::new(),
             real_keychain: false,
@@ -387,55 +394,66 @@ impl State {
         self.favicons.get(&id).or_else(|| self.b.tab(id).and_then(|t| url::host(&t.url)).and_then(|h| self.host_icons.get(&h)))
     }
 
+    /// Pushes a fully constructed toast onto the queue, resetting its timer anchor and measured
+    /// height so the next poll frames and times it cleanly.
+    pub fn push_toast(&mut self, toast: lointain_core::toast::Toast) {
+        if toast.kind == lointain_core::toast::ToastKind::Error {
+            eprintln!("lointain: problem shown: {}", toast.message);
+        }
+        self.toast.push(toast);
+        self.toast_last_clock = None;
+        self.toast_measured_h = None;
+    }
+
     pub fn notify(&mut self, text: impl Into<String>) {
-        self.toast.push(lointain_core::toast::Toast::info(text));
-        self.toast_last_tick = Some(std::time::Instant::now());
-        self.toast_pill_size = None;
+        let priv_mode = self.b.in_private();
+        self.push_toast(lointain_core::toast::Toast::info(text).with_private(priv_mode));
     }
 
     /// A completed-action confirmation toast (check icon, auto-dismisses after 4 s).
     pub fn notify_success(&mut self, text: impl Into<String>) {
-        self.toast.push(lointain_core::toast::Toast::success(text));
-        self.toast_last_tick = Some(std::time::Instant::now());
-        self.toast_pill_size = None;
+        let priv_mode = self.b.in_private();
+        self.push_toast(lointain_core::toast::Toast::success(text).with_private(priv_mode));
     }
 
     /// A completed-action confirmation toast with an Undo button (auto-dismisses after 7 s).
     pub fn notify_undo(&mut self, text: impl Into<String>) {
-        self.toast.push(lointain_core::toast::Toast::success(text).with_action(lointain_core::toast::ToastAction::Undo));
-        self.toast_last_tick = Some(std::time::Instant::now());
-        self.toast_pill_size = None;
+        let priv_mode = self.b.in_private();
+        self.push_toast(
+            lointain_core::toast::Toast::success(text)
+                .with_action(lointain_core::toast::ToastAction::Undo)
+                .with_source(lointain_core::toast::ToastSource::MoveTab)
+                .with_private(priv_mode),
+        );
     }
 
     /// Something went wrong: the toast stays until it is clicked away.
     pub fn warn(&mut self, text: impl Into<String>) {
-        let text = text.into();
-        eprintln!("lointain: problem shown: {text}");
-        let mut t = lointain_core::toast::Toast::error(text.clone());
-        if text.contains("config.toml") || text.contains("keys.toml") {
-            t = t.with_action(lointain_core::toast::ToastAction::OpenConfig);
-        }
-        self.toast.push(t);
-        self.toast_last_tick = None;
-        self.toast_pill_size = None;
+        let priv_mode = self.b.in_private();
+        self.push_toast(lointain_core::toast::Toast::error(text).with_private(priv_mode));
+    }
+
+    /// A config/keys/mods file error: persistent, tagged `ToastSource::Config`, with an Open
+    /// action so the user can jump straight to the config folder.
+    pub fn warn_config(&mut self, text: impl Into<String>) {
+        self.push_toast(
+            lointain_core::toast::Toast::error(text)
+                .with_source(lointain_core::toast::ToastSource::Config)
+                .with_action(lointain_core::toast::ToastAction::OpenConfig),
+        );
     }
 
     /// Something went wrong, with an explicit recovery action button inside the persistent pill.
     pub fn warn_action(&mut self, text: impl Into<String>, action: lointain_core::toast::ToastAction) {
-        let text = text.into();
-        eprintln!("lointain: problem shown: {text}");
-        self.toast.push(lointain_core::toast::Toast::error(text).with_action(action));
-        self.toast_last_tick = None;
-        self.toast_pill_size = None;
+        let priv_mode = self.b.in_private();
+        self.push_toast(lointain_core::toast::Toast::error(text).with_action(action).with_private(priv_mode));
     }
 
     /// Dismisses the active toast (restoring any held error if the dismissed toast was transient).
     pub fn dismiss_toast(&mut self) -> bool {
         let changed = self.toast.dismiss();
-        if self.toast.active().is_none() {
-            self.toast_last_tick = None;
-            self.toast_pill_size = None;
-        }
+        self.toast_last_clock = None;
+        self.toast_measured_h = None;
         changed
     }
 
@@ -454,12 +472,12 @@ impl State {
         }
     }
 
-    /// The first problem, saying how many more there are (they are all in the log).
+    /// The first config/startup problem, tagged `ToastSource::Config` with Open action.
     pub fn warn_all(&mut self, problems: &[String]) {
         match problems {
             [] => {}
-            [p] => self.warn(p.clone()),
-            [p, rest @ ..] => self.warn(format!("{p} (and {} more)", rest.len())),
+            [p] => self.warn_config(p.clone()),
+            [p, rest @ ..] => self.warn_config(format!("{p} (and {} more)", rest.len())),
         }
     }
 
@@ -1096,7 +1114,7 @@ impl State {
             // Nothing opened: stepping out ends it, with nothing to say.
             self.end_private();
             self.toast.clear_all();
-            self.toast_last_tick = None;
+            self.toast_last_clock = None;
             return;
         }
         if self.b.in_private() {
@@ -1189,11 +1207,18 @@ impl State {
         }
         let n = std::mem::take(&mut self.private_pages).max(closed.len());
         self.end_armed = None;
-        self.notify_success(match n {
-            0 => "Private browsing ended. Nothing kept".to_string(),
-            1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
-            _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
-        });
+        // Private leaves nothing behind: drop any private downloads and private toasts (including
+        // held private errors) before posting the non-private confirmation.
+        self.downloads.retain(|i| !i.private);
+        self.toast.clear_private();
+        self.push_toast(
+            lointain_core::toast::Toast::success(match n {
+                0 => "Private browsing ended. Nothing kept".to_string(),
+                1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
+                _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
+            })
+            .with_private(false),
+        );
         self.dirty = true;
     }
 
@@ -1559,9 +1584,13 @@ impl State {
         }
         if !problems.is_empty() {
             self.warn_all(&problems);
-        } else if self.toast.active().is_some_and(|t| t.kind == lointain_core::toast::ToastKind::Error) {
-            // The file that was wrong is fine now.
-            self.dismiss_toast();
+        } else {
+            // The config file that was wrong is fine now: clear only config errors (active or held),
+            // leaving unrelated errors like a failed download untouched.
+            if self.toast.clear_source(lointain_core::toast::ToastSource::Config) {
+                self.toast_last_clock = None;
+                self.toast_measured_h = None;
+            }
         }
     }
 

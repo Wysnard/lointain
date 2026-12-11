@@ -28,6 +28,8 @@ pub struct Item {
     pub started: Instant,
     /// Where it came from, for "Try again".
     pub url: String,
+    /// True when this download started inside a private browsing session.
+    pub private: bool,
 }
 
 /// How many cards the sidebar shows at once (newest first); the rest wait their turn. A short
@@ -62,7 +64,7 @@ pub fn on_event(s: &mut State, d: Download) {
                 return;
             }
             eprintln!("lointain: download started: {}", d.name);
-            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url });
+            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url, private: s.b.in_private() });
         }
     }
     let now = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
@@ -72,27 +74,38 @@ pub fn on_event(s: &mut State, d: Download) {
     if was_going != Some(false) && now == Some(DownloadState::Failed) {
         if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
             let msg = format!("Download failed — {}", item.name);
+            let mut toast = lointain_core::toast::Toast::error(msg)
+                .with_source(lointain_core::toast::ToastSource::Download(item.id))
+                .with_private(item.private);
             if !item.url.is_empty() {
-                s.warn_action(msg, lointain_core::toast::ToastAction::RetryDownload(item.id));
-            } else {
-                s.warn(msg);
+                toast = toast.with_action(lointain_core::toast::ToastAction::RetryDownload(item.id));
             }
+            s.push_toast(toast);
         }
     } else if was_going == Some(true) && now == Some(DownloadState::Done) {
-        if let Some(name) = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.name.clone()) {
-            s.notify_success(format!("Downloaded {name}"));
+        if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
+            s.push_toast(
+                lointain_core::toast::Toast::success(format!("Downloaded {}", item.name))
+                    .with_source(lointain_core::toast::ToastSource::Download(item.id))
+                    .with_private(item.private),
+            );
         }
     }
 }
 
-/// Retries a failed download by opening its original URL in a tab and removing the failed entry.
+/// Retries a failed download in the active tab (matching the sidebar's "Try again" control),
+/// refusing to leak a private download into a normal space and keeping the failed entry until
+/// the retry succeeds or is dismissed.
 pub fn retry(s: &mut State, id: u32) {
-    let url = s.downloads.iter().find(|i| i.id == id).map(|i| i.url.clone()).unwrap_or_default();
-    if url.is_empty() {
+    let Some(item) = s.downloads.iter().find(|i| i.id == id).cloned() else { return };
+    if item.url.is_empty() || (item.private && !s.b.in_private()) {
         return;
     }
-    s.downloads.retain(|i| i.id != id);
-    s.open_tab(&url);
+    if s.b.current().active.is_some() {
+        s.navigate_active(&item.url);
+    } else {
+        s.open_tab(&item.url);
+    }
 }
 
 pub fn dismiss(s: &mut State, id: u32) {
@@ -341,7 +354,7 @@ mod tests {
     use super::*;
 
     fn item(received: i64, total: i64, speed: i64, state: DownloadState) -> Item {
-        Item { id: 1, name: "report.pdf".into(), path: "/tmp/report.pdf".into(), received, total, speed, state, started: Instant::now(), url: String::new() }
+        Item { id: 1, name: "report.pdf".into(), path: "/tmp/report.pdf".into(), received, total, speed, state, started: Instant::now(), url: String::new(), private: false }
     }
 
     #[test]

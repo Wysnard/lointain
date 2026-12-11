@@ -4546,18 +4546,19 @@ fn settings_controls_apply_live_and_persist() {
 }
 
 /// Completed and failed action toasts: CopyUrl shows a transient success pill, a failed download
-/// shows a persistent error pill with Retry, a transient confirmation restores a held error, and
-/// dark/light/system/private mode resolution follows config + Engine::system_dark.
+/// shows a persistent error pill with Retry (retrying in the active tab without leaking private
+/// URLs), virtual-clock expiry restores a held error, Escape dismisses errors, reload clears only
+/// config errors, and dark/light/system/private mode resolution follows config + Engine::system_dark.
 #[test]
 fn toast_completed_failed_and_system_scheme_flows() {
     let dl_url = "https://example.com/report.pdf";
     let more = [
-        Command::CreateTab { tab: 4, url: dl_url.into() },
-        Command::FocusPage(4),
+        Command::Navigate { tab: TAB, url: dl_url.into() },
+        Command::FocusPage(TAB),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
-    // 1. Scheme resolution: light, dark, system (light & dark), and Private Night.
+    // 1. Scheme resolution: light, dark, system (light & dark).
     rt.state.config.pages.scheme = "light".into();
     assert!(!lointain::toast::is_dark(&rt.state));
     rt.state.config.pages.scheme = "dark".into();
@@ -4588,17 +4589,76 @@ fn toast_completed_failed_and_system_scheme_flows() {
     assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message.contains("report.pdf")));
     assert!(texts_in(&rt, "notice").iter().any(|t| t == "Retry"));
 
-    // 4. A transient CopyUrl holds the error and restores it when dismissed.
+    // 4. A transient CopyUrl holds the error and restores it automatically via virtual clock expiry (>4s).
     rt.update(|s, tx| s.run(lointain_core::commands::Action::CopyUrl, tx));
     settle(&mut rt);
     assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Success));
     assert!(rt.state.toast.held_error().is_some_and(|e| e.message.contains("report.pdf")));
-    rt.update(|s, _| { s.dismiss_toast(); });
-    settle(&mut rt);
-    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Error));
+    for _ in 0..50 {
+        rt.frame(0.1);
+    }
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Error), "held error must return after 4s expiry");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("report.pdf")));
 
-    // 5. Clicking Retry re-opens the download URL and clears the error toast.
+    // 5. Clicking Retry navigates the active tab (no stray new tab) and keeps the failed download row until succeeded.
     click_label(&mut rt, "Retry download");
     assert!(rt.state.toast.is_empty());
+    assert!(rt.state.downloads.iter().any(|d| d.id == 9), "failed download row stays until retry succeeds");
+
+    // 6. Escape dismisses an active error toast cleanly from the keyboard.
+    rt.update(|s, _| s.warn("Something went wrong"));
+    settle(&mut rt);
+    assert!(rt.state.toast.active().is_some());
+    key(&mut rt, Key::Escape, false);
+    assert!(rt.state.toast.is_empty(), "Escape must dismiss active toast");
+
+    // 7. Undo button disappears when undo state is cleared.
+    rt.update(|s, _| {
+        s.undo = None;
+        s.notify_undo("Moved to Work");
+    });
+    settle(&mut rt);
+    assert!(!texts_in(&rt, "notice").iter().any(|t| t == "Undo"), "dead Undo button must not render when s.undo is None");
+
     played_to_the_end(&replay, "toast-flows");
+}
+
+/// Private browsing leaves no private download errors or URLs behind when it ends.
+#[test]
+fn toast_private_download_error_never_leaks_after_end_private() {
+    let secret = "https://secret.example/private-report.pdf";
+    let more = [
+        Command::FocusUi,
+        Command::EndPrivate,
+        Command::FocusPage(TAB),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(rt.state.b.in_private());
+
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 42,
+        name: "private-report.pdf".into(),
+        path: "/tmp/private-report.pdf".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: secret.into(),
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.private && t.message.contains("private-report.pdf")));
+
+    rt.update(|s, _| s.end_private());
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private());
+    assert!(rt.state.toast.held_error().is_none(), "private error must not be held after end_private");
+    assert!(rt.state.downloads.iter().all(|d| d.id != 42), "private download must be dropped on end_private");
+
+    // Advance past 4s: "Private browsing ended" expires to empty, never restoring the private error.
+    for _ in 0..50 {
+        rt.frame(0.1);
+    }
+    assert!(rt.state.toast.is_empty(), "private error must never reappear: {:?}", rt.state.toast.active());
+    played_to_the_end(&replay, "toast-private-no-leak");
 }

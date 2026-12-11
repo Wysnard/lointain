@@ -20,6 +20,20 @@ pub enum ToastKind {
     Error,
 }
 
+/// Origin of a toast so targeted cleanup (e.g. clean config reload, cancelled drag) only clears
+/// matching toasts without touching unrelated errors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToastSource {
+    #[default]
+    General,
+    /// Config/keys/mods file load or reload error.
+    Config,
+    /// Download failure/completion for a specific download id.
+    Download(u32),
+    /// Tab moved to another space (tied to `State::undo`).
+    MoveTab,
+}
+
 /// Optional single action button rendered inside the toast pill.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ToastAction {
@@ -48,6 +62,9 @@ pub struct Toast {
     pub kind: ToastKind,
     pub message: String,
     pub action: Option<ToastAction>,
+    pub source: ToastSource,
+    /// True when this toast originated inside a private browsing session (cleared on `end_private`).
+    pub private: bool,
     /// Remaining auto-dismiss time in milliseconds. `None` iff persistent (always `None` for
     /// [`ToastKind::Error`]).
     pub remaining_ms: Option<u64>,
@@ -63,6 +80,8 @@ impl Toast {
             kind: ToastKind::Success,
             message: message.into(),
             action: None,
+            source: ToastSource::General,
+            private: false,
             remaining_ms: Some(PLAIN_MS),
             hovered: false,
         }
@@ -74,6 +93,8 @@ impl Toast {
             kind: ToastKind::Info,
             message: message.into(),
             action: None,
+            source: ToastSource::General,
+            private: false,
             remaining_ms: Some(PLAIN_MS),
             hovered: false,
         }
@@ -85,6 +106,8 @@ impl Toast {
             kind: ToastKind::Error,
             message: message.into(),
             action: None,
+            source: ToastSource::General,
+            private: false,
             remaining_ms: None,
             hovered: false,
         }
@@ -96,6 +119,18 @@ impl Toast {
         if self.kind != ToastKind::Error {
             self.remaining_ms = Some(ACTION_MS);
         }
+        self
+    }
+
+    /// Tags this toast with its semantic origin.
+    pub fn with_source(mut self, source: ToastSource) -> Toast {
+        self.source = source;
+        self
+    }
+
+    /// Marks whether this toast originated inside a private browsing session.
+    pub fn with_private(mut self, private: bool) -> Toast {
+        self.private = private;
         self
     }
 
@@ -192,6 +227,37 @@ impl ToastQueue {
         true
     }
 
+    /// Clears any active or held toast that originated inside a private browsing session.
+    /// If the active private toast was cleared and a non-private held error remains, promotes it.
+    pub fn clear_private(&mut self) -> bool {
+        let mut changed = false;
+        if self.held_error.as_ref().is_some_and(|t| t.private) {
+            self.held_error = None;
+            changed = true;
+        }
+        if self.active.as_ref().is_some_and(|t| t.private) {
+            self.active = self.held_error.take();
+            changed = true;
+        }
+        changed
+    }
+
+    /// Clears any active or held toast with the given [`ToastSource`], without touching toasts
+    /// from other sources (e.g. a clean config reload clears config errors but keeps download
+    /// errors).
+    pub fn clear_source(&mut self, source: ToastSource) -> bool {
+        let mut changed = false;
+        if self.held_error.as_ref().is_some_and(|t| t.source == source) {
+            self.held_error = None;
+            changed = true;
+        }
+        if self.active.as_ref().is_some_and(|t| t.source == source) {
+            self.active = self.held_error.take();
+            changed = true;
+        }
+        changed
+    }
+
     /// Clears both the active toast and any held error.
     pub fn clear_all(&mut self) -> bool {
         let had = self.active.is_some() || self.held_error.is_some();
@@ -265,7 +331,7 @@ mod tests {
     }
 
     #[test]
-    fn transient_toast_holds_and_restores_unread_error() {
+    fn transient_toast_holds_and_restores_unread_error_on_expire_or_dismiss() {
         let mut q = ToastQueue::new();
         q.push(Toast::error("config.toml: line 14"));
         q.push(Toast::success("Copied page address"));
@@ -273,18 +339,21 @@ mod tests {
         assert_eq!(q.active().unwrap().message, "Copied page address");
         assert_eq!(q.held_error().unwrap().message, "config.toml: line 14");
 
-        // A second transient toast replaces the first without losing the held error.
-        q.push(Toast::info("Transparency: Medium"));
-        assert_invariants(&q);
-        assert_eq!(q.active().unwrap().message, "Transparency: Medium");
-        assert_eq!(q.held_error().unwrap().message, "config.toml: line 14");
-
-        // Expiring the transient toast restores the held error.
-        assert!(q.tick(PLAIN_MS));
+        // Dismissing the transient toast also restores the held error.
+        assert!(q.dismiss());
         assert_invariants(&q);
         assert_eq!(q.active().unwrap().kind, ToastKind::Error);
         assert_eq!(q.active().unwrap().message, "config.toml: line 14");
         assert!(q.held_error().is_none());
+
+        // A second transient toast replaces the first without losing the held error, and expiring restores it.
+        q.push(Toast::success("Copied again"));
+        q.push(Toast::info("Transparency: Medium"));
+        assert_invariants(&q);
+        assert!(q.tick(PLAIN_MS));
+        assert_invariants(&q);
+        assert_eq!(q.active().unwrap().kind, ToastKind::Error);
+        assert_eq!(q.active().unwrap().message, "config.toml: line 14");
     }
 
     #[test]
@@ -300,6 +369,38 @@ mod tests {
         assert_eq!(q.next_wake_ms(), Some(2_000));
         assert!(q.tick(2_000));
         assert!(q.is_empty());
+        assert_invariants(&q);
+    }
+
+    #[test]
+    fn clear_private_drops_private_active_and_held_errors_without_touching_normal() {
+        let mut q = ToastQueue::new();
+        q.push(Toast::error("Download failed — secret.pdf").with_private(true));
+        q.push(Toast::success("Copied").with_private(true));
+        assert!(q.clear_private());
+        assert!(q.is_empty());
+        assert!(q.held_error().is_none());
+
+        // A normal error held under a private confirmation is preserved when private ends.
+        q.push(Toast::error("config.toml: bad line").with_source(ToastSource::Config));
+        q.push(Toast::info("Private browsing").with_private(true));
+        assert!(q.clear_private());
+        assert_eq!(q.active().unwrap().message, "config.toml: bad line");
+        assert_invariants(&q);
+    }
+
+    #[test]
+    fn clear_source_removes_only_matching_active_and_held_toasts() {
+        let mut q = ToastQueue::new();
+        q.push(Toast::error("config.toml: bad line").with_source(ToastSource::Config));
+        q.push(Toast::success("Copied"));
+        assert!(q.clear_source(ToastSource::Config));
+        assert!(q.held_error().is_none(), "held config error cleared");
+        assert_eq!(q.active().unwrap().message, "Copied");
+
+        q.push(Toast::error("Download failed").with_source(ToastSource::Download(1)));
+        assert!(!q.clear_source(ToastSource::Config), "clean config reload must not clear download error");
+        assert_eq!(q.active().unwrap().message, "Download failed");
         assert_invariants(&q);
     }
 

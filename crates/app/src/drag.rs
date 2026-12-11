@@ -68,6 +68,7 @@ pub fn source(e: El, id: TabId) -> El {
             s.drag = Some(Drag { tab: id, over: None, last: None, at, grab });
             s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
             s.undo = None;
+            s.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
             s.chips = false;
             s.hovered = None;
             s.landed = None;

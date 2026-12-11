@@ -588,10 +588,12 @@ pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
     }
 }
 
-/// Places a non-activating toast overlay window tightly at `rect` (points, top-left origin in
-/// `parent`'s content area) above every page window, without stealing keyboard focus. Because the
-/// window only covers the toast pill itself, pointer events and scroll gestures anywhere else on
-/// the page pass straight to Chromium. With `rect: None`, hides and detaches it.
+/// Places a non-activating toast overlay panel tightly at `rect` (points, top-left origin in
+/// `parent`'s content area) above every page window, without stealing keyboard focus. The panel
+/// uses native rounded corner clipping + system shadow (`MacWindowOptions::corner_radius` +
+/// `shadow(true)`), so its frame matches the pill's exact bounds and clicks/scrolls anywhere
+/// outside the pill go straight to Chromium. `setBecomesKeyOnlyIfNeeded: true` ensures clicking
+/// `×` or an action button never makes the toast panel key.
 pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
     let Some([x, y, w, h]) = rect else {
         if let Some(p) = overlay.parentWindow() {
@@ -608,11 +610,15 @@ pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4
         let screen = parent.convertRectToScreen(in_window);
         overlay.setFrame_display(screen, true);
     }
-    overlay.setHasShadow(false);
+    overlay.setHasShadow(true);
     overlay.setIgnoresMouseEvents(false);
     overlay.setAlphaValue(1.0);
     unsafe {
         let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
+        let responds: bool = msg_send![overlay, respondsToSelector: objc2::sel!(setBecomesKeyOnlyIfNeeded:)];
+        if responds {
+            let _: () = msg_send![overlay, setBecomesKeyOnlyIfNeeded: true];
+        }
         if overlay.parentWindow().is_none() {
             parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
         }

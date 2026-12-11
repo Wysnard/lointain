@@ -1,13 +1,15 @@
 //! Bottom-center floating monochrome toast pill, modeled on Lointain's Beacon app icon palette
 //! (`scripts/icon.swift`: `#F4F4F1` off-white, `#16161B` / `#111115` obsidian, `#54545E` slate,
-//! `12%` hairline rim, and `#F06449` coral-ember exclusively for the failure alert icon).
+//! `13%` hairline rim, and `#F06449` / `#D9462B` coral-ember exclusively for the failure alert
+//! icon).
 //!
-//! Live runs draw the pill in a tight, non-activating child `NSWindow` (`overlay::TOAST_KEY`) so
-//! it floats above Chromium's page window without stealing keyboard focus or blocking clicks and
-//! scroll gestures outside the pill. Headless runs (`s.bar_inline`) draw the identical pill inline
-//! at the same bottom-center position over the page card.
+//! Live runs draw the pill in a tight, non-activating child `NSPanel` (`overlay::TOAST_KEY`) with
+//! native `corner_radius(20.0)` and native `shadow(true)`, sized tightly to the pill's bounds so
+//! clicks and scroll gestures anywhere outside the pill pass straight to Chromium without stealing
+//! keyboard focus. Headless runs (`s.bar_inline`) draw the identical pill inline at the same
+//! bottom-center position over the page card.
 
-use lointain_core::toast::ToastKind;
+use lointain_core::toast::{Toast, ToastAction, ToastKind};
 use rune::{Color, Cursor, Cx, El, Transition, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -18,13 +20,8 @@ use crate::state::State;
 pub const BOTTOM_INSET: f32 = 20.0;
 /// Maximum width of the toast pill before wrapping long error messages.
 pub const PILL_MAX_W: f32 = 540.0;
-/// Default pill size before its first layout pass reports exact bounds.
-pub const DEFAULT_PILL: [f32; 2] = [320.0, 40.0];
-/// Extra transparent padding around the pill inside the overlay window so its drop shadow is never
-/// clipped by the window edge.
-pub const SHADOW_PAD_X: f32 = 36.0;
-pub const SHADOW_PAD_TOP: f32 = 20.0;
-pub const SHADOW_PAD_BOTTOM: f32 = 38.0;
+/// Minimum height of a single-line pill.
+pub const PILL_MIN_H: f32 = 38.0;
 
 /// Monochrome Beacon tokens for the toast pill.
 #[derive(Clone, Copy, Debug)]
@@ -74,32 +71,65 @@ pub fn palette(dark: bool) -> Palette {
             muted: color("#54545E"),
             btn_fill: color("#111115").alpha(0.08),
             btn_hover: color("#111115").alpha(0.14),
-            // Coral-ember deepened slightly on light off-white for >= 4.5:1 WCAG AA contrast.
-            error_icon: color("#C83E24"),
+            // Beacon coral-ember tuned for >= 3.0:1 WCAG 1.4.11 non-text icon contrast on #F4F4F1.
+            error_icon: color("#D9462B"),
             shadow: (10.0, 28.0, color("#0D0D10").alpha(0.14)),
         }
     }
 }
 
-/// Computes the tight overlay window rect (top-left content-view coordinates) centered horizontally
-/// over `card` with its pill resting [`BOTTOM_INSET`] pt above `card`'s bottom edge.
-pub fn overlay_rect(card: [f32; 4], pill_size: [f32; 2]) -> [f64; 4] {
-    let [cx, cy, cw, ch] = card;
-    let pw = pill_size[0].clamp(120.0, PILL_MAX_W);
-    let ph = pill_size[1].clamp(36.0, 160.0);
-    let win_w = pw + SHADOW_PAD_X * 2.0;
-    let win_h = ph + SHADOW_PAD_TOP + SHADOW_PAD_BOTTOM;
-    let x = cx + (cw - win_w) * 0.5;
-    let y = cy + ch - BOTTOM_INSET - ph - SHADOW_PAD_TOP;
-    [x.max(0.0) as f64, y.max(0.0) as f64, win_w as f64, win_h as f64]
+/// Computes an unconstrained pill size estimate from the toast's content so the live overlay
+/// window opens wide enough on the very first frame (never capped at a small default width).
+pub fn estimated_pill_size(t: &Toast, has_undo: bool) -> [f32; 2] {
+    let persistent = t.is_persistent();
+    let show_action = t.action.as_ref().is_some_and(|a| !matches!(a, ToastAction::Undo) || has_undo);
+    let pad_l = 14.0;
+    let pad_r = if show_action || persistent { 10.0 } else { 14.0 };
+    let lead_w = match t.kind {
+        ToastKind::Error => 15.0,
+        ToastKind::Success => 14.0,
+        ToastKind::Info => 6.0,
+    };
+    let action_w = if show_action {
+        let lbl = t.action.as_ref().map(|a| a.label().len() as f32).unwrap_or(0.0);
+        8.0 + (lbl * 7.2 + 22.0)
+    } else {
+        0.0
+    };
+    let close_w = if persistent { 8.0 + 22.0 } else { 0.0 };
+    let text_w = (t.message.chars().count() as f32) * 7.3 + 8.0;
+    let chrome_w = pad_l + lead_w + 8.0 + action_w + close_w + pad_r;
+    let total_w = (chrome_w + text_w).clamp(140.0, PILL_MAX_W).ceil();
+    let avail_text_w = (total_w - chrome_w).max(80.0);
+    let lines = (text_w / avail_text_w).ceil().clamp(1.0, 4.0);
+    let total_h = if lines <= 1.0 {
+        PILL_MIN_H
+    } else {
+        (16.0 + lines * 18.0).ceil().max(PILL_MIN_H)
+    };
+    [total_w, total_h]
 }
 
-/// The toast pill element itself, shared by both the live overlay window and headless inline layer.
-pub fn pill(s: &State, l: &Look) -> Option<El> {
+/// Computes the tight overlay window rect (top-left content-view coordinates) matching the pill's
+/// exact bounds, centered horizontally over `card` and resting [`BOTTOM_INSET`] pt above its
+/// bottom edge. Zero shadow padding means clicks and scrolls outside the pill reach Chromium.
+pub fn overlay_rect(card: [f32; 4], pill_size: [f32; 2]) -> [f64; 4] {
+    let [cx, cy, cw, ch] = card;
+    let pw = pill_size[0].clamp(120.0, PILL_MAX_W).min((cw - 16.0).max(120.0));
+    let ph = pill_size[1].clamp(PILL_MIN_H, 160.0);
+    let x = cx + (cw - pw) * 0.5;
+    let y = cy + ch - BOTTOM_INSET - ph;
+    [x.max(0.0) as f64, y.max(0.0) as f64, pw as f64, ph as f64]
+}
+
+/// The toast pill element itself, shared by both the live overlay window (`inline: false`) and
+/// headless inline layer (`inline: true`).
+pub fn pill(s: &State, l: &Look, inline: bool) -> Option<El> {
     let t = s.toast.active()?;
     let pal = palette(is_dark(s));
     let persistent = t.is_persistent();
-    let pad_right = if t.action.is_some() || persistent { 10.0 } else { 14.0 };
+    let active_action = t.action.as_ref().filter(|a| !matches!(a, ToastAction::Undo) || s.undo.is_some());
+    let pad_right = if active_action.is_some() || persistent { 10.0 } else { 14.0 };
 
     let lead = match t.kind {
         ToastKind::Error => icon(&icons::ALERT, 15.0).color(pal.error_icon).label("Error"),
@@ -116,7 +146,7 @@ pub fn pill(s: &State, l: &Look) -> Option<El> {
     let mut p = row()
         .key("notice")
         .role(if t.kind == ToastKind::Error { "alert" } else { "status" })
-        .min_h(38.0)
+        .min_h(PILL_MIN_H)
         .max_w(PILL_MAX_W)
         .pl(14.0)
         .pr(pad_right)
@@ -126,32 +156,37 @@ pub fn pill(s: &State, l: &Look) -> Option<El> {
         .radius(20.0)
         .fill(pal.bg)
         .edge((1.0, pal.border))
-        .shade(Some(pal.shadow))
         .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
             if s.toast.set_hovered(inside) {
-                s.toast_last_tick = if inside { None } else { Some(std::time::Instant::now()) };
+                s.toast_last_clock = None;
                 if let Some(ms) = s.toast.next_wake_ms() {
                     tx.wake_after(std::time::Duration::from_millis(ms.max(16)));
                 }
             }
         })
         .on_layout(|s: &mut State, r: [f32; 4]| {
-            let sz = [r[2].ceil(), r[3].ceil()];
-            if sz[0] > 1.0 && sz[1] > 1.0 && s.toast_pill_size != Some(sz) {
-                s.toast_pill_size = Some(sz);
+            let h = r[3].ceil();
+            if h >= PILL_MIN_H && s.toast_measured_h != Some(h) {
+                s.toast_measured_h = Some(h);
             }
         })
         .child(lead)
         .child(msg);
 
-    if let Some(action) = &t.action {
+    if inline {
+        p = p.shade(Some(pal.shadow));
+    } else {
+        p = p.w_full();
+    }
+
+    if let Some(action) = active_action {
         let act = action.clone();
         let label = act.label();
         let a11y_label = match &act {
-            lointain_core::toast::ToastAction::Undo => "Undo the move",
-            lointain_core::toast::ToastAction::RetryDownload(_) => "Retry download",
-            lointain_core::toast::ToastAction::OpenConfig => "Open config folder",
+            ToastAction::Undo => "Undo the move",
+            ToastAction::RetryDownload(_) => "Retry download",
+            ToastAction::OpenConfig => "Open config folder",
         };
         p = p.child(
             row()
@@ -197,13 +232,14 @@ pub fn pill(s: &State, l: &Look) -> Option<El> {
 
 /// Inline bottom-center toast layer for headless snapshots and tests (`s.bar_inline`).
 pub fn inline_layer(s: &State, l: &Look) -> Option<El> {
-    let p = pill(s, l)?;
+    let p = pill(s, l, true)?;
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let left = s.theme.layout.sidebar_width * v + g * (1.0 - v);
     let bottom = g + BOTTOM_INSET;
     Some(
         col()
+            .key("toast-layer")
             .w_full()
             .h_full()
             .pl(left)
@@ -215,24 +251,17 @@ pub fn inline_layer(s: &State, l: &Look) -> Option<El> {
     )
 }
 
-/// View for the live non-activating toast overlay window (`overlay::TOAST_KEY`).
+/// View for the live non-activating toast overlay panel (`overlay::TOAST_KEY`).
 pub fn overlay_view(s: &State, _cx: &mut Cx<State>) -> El {
     let l = if s.b.in_private() {
         crate::private::look(s)
     } else {
         Look::new(&s.theme, s.b.current().color(&s.theme))
     };
-    let Some(p) = pill(s, &l) else {
+    let Some(p) = pill(s, &l, false) else {
         return el().w_full().h_full();
     };
-    col()
-        .w_full()
-        .h_full()
-        .pt(SHADOW_PAD_TOP)
-        .pb(SHADOW_PAD_BOTTOM)
-        .px(SHADOW_PAD_X)
-        .items_center()
-        .child(p)
+    el().w_full().h_full().child(p)
 }
 
 #[cfg(test)]
@@ -267,19 +296,23 @@ mod tests {
             assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: ink contrast < 7.0");
             assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: muted contrast < 4.5");
             assert!(wcag_contrast(p.ink, btn) >= 4.5, "{label}: button ink contrast < 4.5");
-            assert!(wcag_contrast(p.error_icon, surf) >= 4.5, "{label}: coral-ember error icon contrast < 4.5");
+            // Non-text UI icon contrast (WCAG 1.4.11 >= 3.0:1).
+            assert!(wcag_contrast(p.error_icon, surf) >= 3.0, "{label}: coral-ember error icon contrast < 3.0");
         }
     }
 
     #[test]
-    fn overlay_rect_centers_pill_horizontally_over_page_card() {
+    fn overlay_rect_matches_pill_bounds_and_never_caps_at_320() {
         let card = [252.0, 8.0, 1060.0, 844.0];
-        let r = overlay_rect(card, [300.0, 40.0]);
+        let t = Toast::error("Download failed — network interrupted").with_action(ToastAction::RetryDownload(1));
+        let est = estimated_pill_size(&t, false);
+        assert!(est[0] > 360.0, "long error with Retry and × must exceed 360pt, got {}", est[0]);
+        let r = overlay_rect(card, est);
         let card_mid_x = 252.0 + 1060.0 * 0.5;
         let win_mid_x = r[0] + r[2] * 0.5;
         assert!((card_mid_x - win_mid_x).abs() < 0.01, "must center horizontally over page card");
-        let pill_bottom_y = r[1] + SHADOW_PAD_TOP as f64 + 40.0;
+        let pill_bottom_y = r[1] + r[3];
         let expected_bottom = 8.0 + 844.0 - BOTTOM_INSET as f64;
-        assert!((pill_bottom_y - expected_bottom).abs() < 0.01, "pill must rest 20pt above card bottom");
+        assert!((pill_bottom_y - expected_bottom).abs() < 0.01, "pill must rest 20pt above card bottom with zero shadow band");
     }
 }

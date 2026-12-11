@@ -1914,3 +1914,5 @@ ts	id	event	commit	hash	note	result
 2026-12-11T19:52:49Z	toast-notifications	add	67799d3	49771a3c062cc016	ToastQueue keeps errors persistent (remaining_ms None), holds unread errors under transient confirmations (4s plain, 7s Undo) and restores them on expire/dismiss, pauses timers while hovered, keeps Beacon monochrome palettes >= 4.5:1 WCAG AA in light/dark/system/Private Night, and causes zero idle redraws	unchecked
 2026-12-11T19:52:49Z	toast-notifications	run	67799d3	49771a3c062cc016	exit 0, 7 s	holds
 2026-12-11T19:53:17Z	toast-notifications	run	67799d3	49771a3c062cc016	exit 0, 1.2 s	holds
+2026-12-11T20:10:10Z	toast-notifications	run	b2cecb5	b92cf40ace0ce6c6	exit 0, 1.4 s	holds
+2026-12-11T20:10:28Z	toast-notifications	sync	b2cecb5	b92cf40ace0ce6c6	Round 1 judge fixes: private isolation, source cleanup, virtual clock expiry, #D9462B icon, tight overlay rect	holds

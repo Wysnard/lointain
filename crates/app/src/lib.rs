@@ -451,6 +451,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.notify_success("Copied the page address");
     }),
     ("toast-light-undo", |s| {
+        let sp = s.b.active_space;
+        let tab = s.b.current().tabs[0];
+        s.undo = Some(drag::Undo { tab, space: sp, pinned: false, index: 0, active: false, note: "Moved to Work".into() });
         s.notify_undo("Moved to Work");
     }),
     ("toast-light-error", |s| {
@@ -462,13 +465,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar_shown = 0.0;
         s.warn_action("Download failed — network interrupted", lointain_core::toast::ToastAction::RetryDownload(1));
     }),
+    ("toast-dark-scheme-error", |s| {
+        s.config.pages.scheme = "dark".into();
+        s.warn_config("config.toml: line 14 syntax error");
+    }),
     ("toast-dark-done", |s| {
         demo_private(s);
         s.notify_success("Copied the page address");
     }),
     ("toast-dark-error", |s| {
         demo_private(s);
-        s.warn("config.toml: line 14 syntax error");
+        s.warn_config("config.toml: line 14 syntax error");
     }),
 ];
 
@@ -497,7 +504,7 @@ fn demo_extensions(s: &mut State) {
 fn demo_downloads(s: &mut State) {
     use lointain_engine::DownloadState as D;
     let at = std::time::Instant::now();
-    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at, url: format!("https://example.com/{name}") };
+    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at, url: format!("https://example.com/{name}"), private: false };
     s.downloads = vec![
         item(1, "old-invoice.pdf", 0, 0, 0, D::Failed),
         item(2, "Quarterly report.zip", 6_000_000, 6_000_000, 0, D::Done),
@@ -506,7 +513,7 @@ fn demo_downloads(s: &mut State) {
 }
 
 fn root(s: &State, cx: &mut Cx<State>) -> El {
-    let main = view::view(s, cx);
+    let main = view::view(s, cx).key("main-layer");
     let want_bar = s.bar_inline && s.bar.open;
     let want_toast = s.bar_inline && s.toast.active().is_some();
     if want_bar || want_toast {
@@ -523,7 +530,7 @@ fn root(s: &State, cx: &mut Cx<State>) -> El {
         }
         if want_bar {
             // Headless snapshots draw the bar inside the main window (live, it has its own window).
-            stack = stack.child(bar::view(s, cx).absolute(0.0, 0.0));
+            stack = stack.child(bar::view(s, cx).key("bar-layer").absolute(0.0, 0.0));
         }
         return stack;
     }
@@ -627,9 +634,12 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     if s.toast_window.is_none() {
         s.toast_window = TOAST_WINDOW.with(|t| t.borrow_mut().take());
-        if let Some(n) = s.toast_window.as_ref().and_then(|w| w.window_number()) {
-            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the toast overlay window, which a headless run has none of
-        }
+    }
+    if !s.toast_excluded
+        && let Some(n) = s.toast_window.as_ref().and_then(|w| w.window_number())
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the toast overlay window, which a headless run has none of
+        s.toast_excluded = true;
     }
     if let Some(d) = &mut s.drag
         && let Some(at) = tx.active_app_drag().and_then(|info| info.pointer())
@@ -702,11 +712,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
     }
     if s.toast.active().is_some() {
-        let now = std::time::Instant::now();
-        if let Some(prev) = s.toast_last_tick.replace(now) {
-            let dt_ms = now.saturating_duration_since(prev).as_millis() as u64;
-            if s.toast.tick(dt_ms) {
-                s.toast_pill_size = None;
+        if let Some(prev) = s.toast_last_clock.replace(clock) {
+            let dt_ms = ((clock - prev).max(0.0) * 1000.0).round() as u64;
+            if dt_ms > 0 && s.toast.tick(dt_ms) {
+                s.toast_measured_h = None;
                 changed = true;
             }
         }
@@ -714,7 +723,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             tx.wake_after(Duration::from_millis(wake_ms.max(16)));
         }
     } else {
-        s.toast_last_tick = None;
+        s.toast_last_clock = None;
     }
     place_toast(s);
     if let Some(fb) = &s.settings.feedback
@@ -857,19 +866,33 @@ fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
 }
 
 fn place_toast(s: &mut State) {
-    let want = if s.toast.active().is_some() && !s.bar_inline {
+    let want = if let Some(t) = s.toast.active().filter(|_| !s.bar_inline) {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let card = card_rect(s, laid);
-        let pill = s.toast_pill_size.unwrap_or(toast::DEFAULT_PILL);
-        Some(toast::overlay_rect(card, pill))
+        let mut est = toast::estimated_pill_size(t, s.undo.is_some());
+        if let Some(h) = s.toast_measured_h {
+            est[1] = est[1].max(h);
+        }
+        Some(toast::overlay_rect(card, est))
     } else {
         None
     };
-    if want != s.toast_overlay_rect {
-        if let Some(w) = &s.toast_window {
-            overlay::show_toast(s.engine.as_mut(), w, want); // sweep: allow, needs the toast overlay window, which a headless run has none of
+    let need_attach = want.is_some() && !s.toast_overlay_attached;
+    if want != s.toast_overlay_rect || need_attach {
+        let attached = if let Some(w) = &s.toast_window {
+            overlay::show_toast(s.engine.as_mut(), w, want) // sweep: allow, needs the toast overlay window, which a headless run has none of
+        } else {
+            false
+        };
+        if want.is_some() {
+            s.toast_overlay_attached = attached;
+            if attached {
+                s.toast_overlay_rect = want;
+            }
+        } else {
+            s.toast_overlay_attached = false;
+            s.toast_overlay_rect = None;
         }
-        s.toast_overlay_rect = want;
     }
 }
 
@@ -969,6 +992,11 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.animated();
         return true;
     }
+    if ev.key == rune::Key::Escape && s.toast.active().is_some() {
+        s.dismiss_toast();
+        tx.animated();
+        return true;
+    }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };
     s.shortcut(&id, tx);
     true
@@ -1001,16 +1029,25 @@ pub fn drag_window() -> rune::SharedWindowSpec<State> {
         })
 }
 
-/// The non-activating toast overlay window, sharing the browser's state so the bottom-center
-/// monochrome toast pill floats above live Chromium page windows without stealing keyboard focus.
+/// The non-activating toast overlay panel, sharing the browser's state so the bottom-center
+/// monochrome toast pill floats above live Chromium page windows without stealing keyboard focus
+/// or blocking pointer events outside its rounded capsule bounds.
 pub fn toast_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(overlay::TOAST_KEY, "Lointain toast", (420.0, 100.0), toast::overlay_view)
-        .options(rune::WindowOptions {
-            visible: false,
-            borderless: true,
-            transparent: true,
-            resizable: false,
-            min_size: Some((0.0, 0.0)),
-            ..Default::default()
-        })
+    rune::SharedWindowSpec::new(overlay::TOAST_KEY, "Lointain toast", (360.0, 40.0), toast::overlay_view)
+        .configured_options(
+            rune::WindowOptions {
+                visible: false,
+                borderless: true,
+                transparent: true,
+                resizable: false,
+                min_size: Some((0.0, 0.0)),
+                ..Default::default()
+            }
+            .macos(
+                rune::MacWindowOptions::default()
+                    .nonactivating_panel(true)
+                    .corner_radius(20.0)
+                    .shadow(true),
+            ),
+        )
 }
