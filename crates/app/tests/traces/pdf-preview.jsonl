@@ -6,18 +6,18 @@
 {"sent":{"SetColorScheme":false}}
 {"sent":"ClosePopover"}
 {"sent":"FocusUi"}
-{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/sample.pdf"}}}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/sample.pdf#navpanes=0"}}}
 {"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
 {"got":{"PageFocused":3}}
-{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf"]}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
 {"got":{"Loaded":3}}
-{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf"]}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
 {"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
-{"got":{"Title":[3,"127.0.0.1:47183/sample.pdf"]}}
+{"got":{"Title":[3,"127.0.0.1:47183/sample.pdf#navpanes=0"]}}
 {"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
-{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf"]}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
 {"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
-{"got":{"Title":[3,"127.0.0.1:47183/sample.pdf"]}}
+{"got":{"Title":[3,"127.0.0.1:47183/sample.pdf#navpanes=0"]}}
 {"got":{"Title":[3,"Lointain Sample Document"]}}
 {"sent":{"FocusPage":3}}
 {"sent":{"FetchFavicon":{"tab":3,"url":"http://127.0.0.1:47183/favicon.ico"}}}

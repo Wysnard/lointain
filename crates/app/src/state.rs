@@ -914,13 +914,14 @@ impl State {
             self.dirty = true;
             return Some(id);
         }
-        let id = self.b.new_tab(space, url).ok()?;
+        let url = url::with_pdf_navpanes_hidden(url);
+        let id = self.b.new_tab(space, &url).ok()?;
         self.settings.recording_key = None;
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
         if !self.b.is_private(id) {
             self.tick += 1;
-            session::visit(&mut self.history, url, "", self.tick, 5000);
+            session::visit(&mut self.history, &url, "", self.tick, 5000);
         }
         self.ensure_engine_tab(id);
         self.engine.send(Command::FocusPage(id.0));
@@ -933,16 +934,17 @@ impl State {
             self.open_settings();
             return;
         }
+        let url = url::with_pdf_navpanes_hidden(url);
         match self.b.current().active {
             Some(id) if self.is_settings_tab(id) => {
                 if let Some(t) = self.b.tab_mut(id) {
-                    t.url = url.to_string();
+                    t.url = url.clone();
                     t.title = String::new();
                     t.loading = true;
                 }
                 if !self.b.is_private(id) {
                     self.tick += 1;
-                    session::visit(&mut self.history, url, "", self.tick, 5000);
+                    session::visit(&mut self.history, &url, "", self.tick, 5000);
                 }
                 self.ensure_engine_tab(id);
                 self.engine.send(Command::FocusPage(id.0));
@@ -950,18 +952,18 @@ impl State {
             }
             Some(id) => {
                 self.ensure_engine_tab(id); // sweep: allow, defensive: the active tab has its page once Chromium is ready (Ready, select, open, close, switch, delete make it)
-                self.engine.send(Command::Navigate { tab: id.0, url: url.to_string() });
+                self.engine.send(Command::Navigate { tab: id.0, url: url.clone() });
                 // The tab's address changes when Chromium reports the page took it (that is
                 // also when it counts as a visit). A download link or a refused load leaves the
                 // page and its address as they were; the pill shows the typed one meanwhile.
-                self.pending.insert(id, url.to_string());
+                self.pending.insert(id, url);
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = true;
                 }
                 self.engine.send(Command::FocusPage(id.0));
                 self.dirty = true;
             }
-            None => self.open_tab(url),
+            None => self.open_tab(&url),
         }
     }
 
@@ -1639,6 +1641,7 @@ impl State {
                     eprintln!("lointain: a private page asked for a tab after private browsing ended; dropped");
                     return false;
                 };
+                let url = url::with_pdf_navpanes_hidden(&url);
                 let before = self.b.current().active;
                 if let Ok(id) = self.b.new_tab(space, &url) {
                     self.ensure_engine_tab(id);

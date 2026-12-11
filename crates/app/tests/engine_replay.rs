@@ -4688,8 +4688,8 @@ fn opening_local_pdf_from_another_app_previews_in_tab() {
     let steps = vec![
         Step::Got(E::Ready),
         Step::Sent(C::SetColorScheme(Some(false))),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/From%20Finder.pdf".into() }),
-        Step::Got(E::Url(TAB, "file:///tmp/From%20Finder.pdf".into())),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/From%20Finder.pdf#navpanes=0".into() }),
+        Step::Got(E::Url(TAB, "file:///tmp/From%20Finder.pdf#navpanes=0".into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
         Step::Sent(C::FocusPage(TAB)),
         Step::Sent(C::Activate),
@@ -4712,8 +4712,8 @@ fn typing_local_pdf_path_in_bar_opens_file_url_tab() {
         Step::Sent(C::SetColorScheme(Some(false))),
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/My%20Doc.pdf".into() }),
-        Step::Got(E::Url(TAB, "file:///tmp/My%20Doc.pdf".into())),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/My%20Doc.pdf#navpanes=0".into() }),
+        Step::Got(E::Url(TAB, "file:///tmp/My%20Doc.pdf#navpanes=0".into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
         Step::Sent(C::FocusPage(TAB)),
     ];

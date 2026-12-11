@@ -42,6 +42,17 @@ pub fn is_pdf_path(path: &str) -> bool {
     name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".pdf")
 }
 
+/// Appends `#navpanes=0` to a PDF URL that has no fragment yet, so Chromium's dark thumbnail
+/// rail starts collapsed beside Lointain's sidebar (the viewer's menu button still toggles it).
+/// Preserves any existing `#page=…` or other fragment unchanged.
+pub fn with_pdf_navpanes_hidden(url: &str) -> String {
+    if is_pdf_url(url) && !url.contains('#') {
+        format!("{url}#navpanes=0")
+    } else {
+        url.to_string()
+    }
+}
+
 /// Turns an absolute POSIX path (`/Users/me/Q4 Report.pdf`) into a percent-encoded `file://` URL.
 /// Returns `None` for empty or non-absolute paths. If the path has no whitespace and already
 /// contains valid `%XX` escapes (e.g. pasted from a URL), those escapes are preserved without
@@ -220,11 +231,17 @@ pub fn interpret_with_home(input: &str, home: Option<&str>) -> Option<Typed> {
 /// double as endings (.rs, .py, .md) stay addresses.
 const FILE_ENDINGS: [&str; 8] = ["js", "ts", "json", "txt", "toml", "html", "css", "pdf"];
 
+/// Known macOS root folders whose paths are always local (never slash-prefixed searches),
+/// even before a file extension is typed.
+const MACOS_ROOTS: [&str; 6] = ["/Users/", "/Volumes/", "/private/", "/tmp/", "/Applications/", "/var/"];
+
 /// Resolves an explicit local POSIX path (`/…`) or home path (`~/…`) to a `file://` URL.
-/// Requires the final segment to have a file extension (e.g. `.pdf`, `.html`, `.txt`) so
-/// slash-prefixed searches like `/help` or `/r/rust` stay web searches.
+/// Home paths (`~/…`) and known macOS root folders (`/Users/…`, `/tmp/…`, …) resolve even
+/// without an extension so typing a folder path never leaks to the search engine; other
+/// `/…` paths require a file extension so slash-prefixed searches like `/help` or `/r/rust`
+/// stay web searches.
 fn local_path_to_file_url(s: &str, home: Option<&str>) -> Option<String> {
-    let expanded = if let Some(rest) = s.strip_prefix("~/") {
+    let (expanded, known_local) = if let Some(rest) = s.strip_prefix("~/") {
         if rest.is_empty() {
             return None;
         }
@@ -232,21 +249,24 @@ fn local_path_to_file_url(s: &str, home: Option<&str>) -> Option<String> {
         if !h.starts_with('/') {
             return None;
         }
-        format!("{h}/{rest}")
+        (format!("{h}/{rest}"), true)
     } else if s.starts_with('/') && s.len() > 1 && !s.starts_with("//") {
-        s.to_string()
+        let known = MACOS_ROOTS.iter().any(|r| s.starts_with(r));
+        (s.to_string(), known)
     } else {
         return None;
     };
-    let last = expanded.rsplit('/').next().unwrap_or("");
-    let has_ext = last.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty() && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric()));
-    if !has_ext {
-        return None;
-    }
-    // A single leading slash followed by prose ending in a dotted word ("/what is node.js") is a
-    // search, not a root-level file; paths with spaces must sit inside a folder (/dir/My Doc.pdf).
-    if expanded.contains(char::is_whitespace) && expanded.matches('/').count() < 2 {
-        return None;
+    if !known_local {
+        let last = expanded.rsplit('/').next().unwrap_or("");
+        let has_ext = last.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty() && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric()));
+        if !has_ext {
+            return None;
+        }
+        // A single leading slash followed by prose ending in a dotted word ("/what is node.js") is a
+        // search, not a root-level file; paths with spaces must sit inside a folder (/dir/My Doc.pdf).
+        if expanded.contains(char::is_whitespace) && expanded.matches('/').count() < 2 {
+            return None;
+        }
     }
     file_url_from_path(&expanded)
 }
@@ -394,5 +414,17 @@ mod tests {
             interpret_with_home("~/Downloads/report.pdf", None),
             Some(Typed::Search("~/Downloads/report.pdf".into()))
         );
+        assert_eq!(
+            interpret_with_home("/Users/me/My Folder/notes", Some("/Users/me")),
+            Some(Typed::Url("file:///Users/me/My%20Folder/notes".into()))
+        );
+        assert_eq!(
+            interpret_with_home("~/Documents/My Folder", Some("/Users/me")),
+            Some(Typed::Url("file:///Users/me/Documents/My%20Folder".into()))
+        );
+        assert_eq!(with_pdf_navpanes_hidden("https://example.com/report.pdf"), "https://example.com/report.pdf#navpanes=0");
+        assert_eq!(with_pdf_navpanes_hidden("https://example.com/report.pdf#page=3"), "https://example.com/report.pdf#page=3");
+        assert_eq!(with_pdf_navpanes_hidden("file:///tmp/My%20Doc.pdf"), "file:///tmp/My%20Doc.pdf#navpanes=0");
+        assert_eq!(with_pdf_navpanes_hidden("https://example.com/index.html"), "https://example.com/index.html");
     }
 }

@@ -93,7 +93,7 @@ pub fn preview_url(path: &str, preview_pdfs: bool) -> Option<String> {
     if !preview_pdfs || !lointain_core::url::is_pdf_path(path) {
         return None;
     }
-    lointain_core::url::file_url_from_path(path).map(|u| format!("{u}#navpanes=0"))
+    lointain_core::url::file_url_from_path(path).map(|u| lointain_core::url::with_pdf_navpanes_hidden(&u))
 }
 
 /// Opens a finished download: PDFs preview in a Lointain tab when enabled (reusing an existing
@@ -322,15 +322,18 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
                 )
                 .child(
                     row()
-                        .size(18.0, 18.0)
-                        .center()
+                        .gap(3.0)
+                        .px(4.0)
+                        .h(18.0)
+                        .center_y()
                         .radius(4.0)
                         .hover_fill(l.wash(0.10))
                         .cursor(Cursor::Pointer)
                         .role("button")
                         .label("Show in Finder")
                         .on_press(move |_s: &mut State| reveal(&p))
-                        .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) })),
+                        .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
+                        .child(text("Finder").font(l.font(l.size - 2.5, 600.0)).color(if l.dark { l.accent } else { l.ink.alpha(0.7) })),
                 );
         } else {
             line = line.child(

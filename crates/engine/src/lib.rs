@@ -53,6 +53,9 @@ fn adopt_stray(browser: &mut Browser, url: &str) {
         return;
     }
     let private = in_private(browser);
+    if debug() {
+        eprintln!("[stray] adopt id={id} private={private} url={url}");
+    }
     emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true, private });
     if let Some(h) = browser.host() {
         h.close_browser(1);
@@ -1607,7 +1610,7 @@ wrap_life_span_handler! {
             _frame: Option<&mut Frame>,
             _popup_id: i32,
             target_url: Option<&CefString>,
-            _target_frame_name: Option<&CefString>,
+            target_frame_name: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
             _user_gesture: i32,
             popup_features: Option<&PopupFeatures>,
@@ -1618,14 +1621,20 @@ wrap_life_span_handler! {
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
-            // SPAs (e.g. ticket and invoice portals) open a blank tab synchronously in a click
-            // handler (`window.open("", "_blank")` or `window.open("about:blank", "_blank")`),
+            let frame_name = target_frame_name.map(|n| n.to_string()).unwrap_or_default();
+            let unnamed_blank = frame_name.is_empty() || frame_name.eq_ignore_ascii_case("_blank");
+            // SPAs (e.g. ticket and invoice portals) open an unnamed blank tab synchronously in a
+            // click handler (`window.open("", "_blank")` or `window.open("about:blank", "_blank")`),
             // fetch a PDF with auth headers, and then navigate `w.location.href = blobUrl`.
             // Cancelling `about:blank` makes `window.open` return `null` and breaks that flow.
             // Let Chromium create the window under `STRAY` so `window.open` returns a real handle;
             // once the page navigates it off `about:blank`, `adopt_stray` opens it as a Lointain
-            // tab and closes the temporary window.
-            if (url.is_empty() || url == "about:blank") && target_disposition != WindowOpenDisposition::NEW_POPUP {
+            // tab and closes the temporary window. Named targets (e.g. form POSTs to `pay`) stay
+            // untouched.
+            if (url.is_empty() || url == "about:blank")
+                && unnamed_blank
+                && target_disposition != WindowOpenDisposition::NEW_POPUP
+            {
                 if let Some(c) = client {
                     *c = Some(LointainClient::new(STRAY));
                 }
