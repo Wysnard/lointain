@@ -202,6 +202,8 @@ pub struct State {
     pub return_to_appearance: bool,
     /// Native Settings screen state (drawn inside the page card while `settings.open` is true).
     pub settings: crate::settings::SettingsState,
+    /// First-run Welcome & Setup flow state.
+    pub welcome: crate::welcome::WelcomeState,
 }
 
 impl State {
@@ -344,6 +346,7 @@ impl State {
             appearance_revealed_sidebar: false,
             return_to_appearance: false,
             settings,
+            welcome: Default::default(),
         }
     }
 
@@ -1294,6 +1297,13 @@ impl State {
                 if self.settings_active() {
                     tx.focus_when_shown("settings-search", false);
                 }
+            }
+            Action::Welcome => {
+                if self.bar.open && self.bar.mode == BarMode::Find {
+                    crate::find::close(self, tx);
+                }
+                self.open_welcome();
+                tx.animated();
             }
             Action::CloseTab => {
                 if let Some(t) = active {

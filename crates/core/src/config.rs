@@ -25,6 +25,19 @@ pub struct Config {
     pub downloads: Downloads,
     pub pages: Pages,
     pub private: Private,
+    pub ai: Ai,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Ai {
+    /// Active AI provider: "", "openrouter", "chatgpt", or "ollama".
+    /// Secrets (API keys and OAuth tokens) are never stored in config.toml.
+    pub provider: String,
+    /// Optional model identifier chosen for the active provider.
+    pub model: String,
+    /// Optional local endpoint (e.g. "http://127.0.0.1:11434" for Ollama).
+    pub endpoint: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -166,6 +179,7 @@ impl Default for Config {
             downloads: Downloads::default(),
             pages: Pages::default(),
             private: Private::default(),
+            ai: Ai::default(),
         }
     }
 }

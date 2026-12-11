@@ -1,8 +1,10 @@
 //! Lointain: Rune draws the browser; Chromium draws the page.
 
+pub mod ai;
 pub mod appearance;
 pub mod bar;
 pub mod cli;
+pub mod default_browser;
 pub mod downloads;
 pub mod drag;
 pub mod extensions;
@@ -11,6 +13,7 @@ pub mod find;
 pub mod icons;
 pub mod ipc;
 pub mod look;
+pub mod migrate;
 pub mod mods;
 pub mod moves;
 pub mod overlay;
@@ -21,6 +24,7 @@ pub mod split;
 pub mod state;
 pub mod suggest;
 pub mod view;
+pub mod welcome;
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -425,6 +429,21 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let settings_tab = s.b.current().active.unwrap();
         let _ = s.b.split(page, settings_tab, lointain_core::Side::Right);
     }),
+    ("welcome", |s| {
+        s.welcome.seed_demo(welcome::Step::Welcome);
+    }),
+    ("welcome-look", |s| {
+        s.welcome.seed_demo(welcome::Step::LookAndSearch);
+    }),
+    ("welcome-migrate", |s| {
+        s.welcome.seed_demo(welcome::Step::Migrate);
+    }),
+    ("welcome-ai", |s| {
+        s.welcome.seed_demo(welcome::Step::Ai);
+    }),
+    ("welcome-default", |s| {
+        s.welcome.seed_demo(welcome::Step::DefaultBrowser);
+    }),
 ];
 
 /// A private session with three pages, the second one active.
@@ -607,6 +626,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= suggest::poll(s);
+    changed |= welcome::poll(s, tx);
     changed |= keychain_hint(s, tx);
     // With more tabs than fit, the one you are on is always in sight.
     let active = s.b.current().active;
@@ -784,6 +804,14 @@ fn place_page(s: &mut State) {
     if !s.engine_live {
         return;
     }
+    if s.welcome.open {
+        let hidden = (None, [0.0, 0.0, 1.0, 1.0], None);
+        if s.shown != Some(hidden) {
+            s.engine.host(Host::Show(None, [0.0, 0.0, 1.0, 1.0], None));
+            s.shown = Some(hidden);
+        }
+        return;
+    }
     let Some(laid) = s.slot else { return };
     // A split's other page is made when it first comes on screen, as the active one is (a
     // restored split, or switching back to a space with one).
@@ -858,6 +886,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if settings::on_key(s, ev, tx) {
+        return true;
+    }
+    if welcome::on_key(s, ev, tx) {
         return true;
     }
     if ev.key == rune::Key::Escape && s.appearance_open {

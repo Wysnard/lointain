@@ -169,7 +169,7 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
                 // The session is ours, written every few seconds: it is not a config change.
                 let ours = p.file_name().is_some_and(|n| {
                     let n = n.to_string_lossy();
-                    n.starts_with("session.") || n.starts_with("window.") || n == ".theme-notice-shown"
+                    n.starts_with("session.") || n.starts_with("window.") || n.starts_with("auth.") || n == ".theme-notice-shown" || n == ".welcome-done"
                 });
                 if p.is_file()
                     && !ours

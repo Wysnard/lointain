@@ -23,10 +23,13 @@ pub fn look(s: &State) -> Look {
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.accent);
+    let reduced_transparency = cx.system_reduced_transparency();
+    if s.welcome.open {
+        return crate::welcome::view(s, &l, reduced_transparency);
+    }
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
-    let reduced_transparency = cx.system_reduced_transparency();
     // Glass: the frame lets the desktop show through, blurred by the system, under the theme's
     // tinted frame colour. The page card and the page stay solid.
     // The tint is its own layer over the material (as the bar's is): a fill on the element that
