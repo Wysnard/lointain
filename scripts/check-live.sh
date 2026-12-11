@@ -157,5 +157,12 @@ expect "stacked after ⌥⌘\\" 'split axis=Column a=3 Some([253.0, 9.0, 1058.0,
 LOINTAIN_EXTENSIONS="" launch 10 "8:split?"
 expect "the split comes back after a relaunch, both pages made and placed, the keys where they were" 'split axis=Column a=3 Some([253.0, 9.0, 1058.0, 416.0]) b=4 Some([253.0, 435.0, 1058.0, 416.0]) active=Some(4)'
 
+echo "run 9: drag overlay attaches over the page edge and detaches cleanly on drag end"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 7 "3:drag-at=126;260,3.5:drag-status,4:drag-at=246;260,4.5:drag-status,5:drag-end,5.5:drag-status" "$wiki"
+expect "overlay stays detached during a vertical sidebar drag" 'drag-overlay shown=false attached=false win=Some('
+expect "overlay attaches when the lifted card crosses the sidebar edge" 'drag-overlay shown=true attached=true win=Some('
+expect "overlay detaches cleanly when the drag ends" 'at=None'
+
 echo
 if [ "$fails" -eq 0 ]; then echo "all live checks passed ($runs runs, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi

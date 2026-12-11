@@ -905,6 +905,13 @@ pub fn set_pages_ignore_mouse(ignore: bool) {
         if BACKGROUND.load(Ordering::Relaxed) {
             return;
         }
+        // Re-enable the browser window's cursor rects if the pointer was over a page when a drag
+        // began (e.g. grabbing the split divider), so Grabbing / Resize / NotAllowed cursors work.
+        if ignore
+            && let Some(p) = parent()
+        {
+            mac::page_left_screen(&p);
+        }
         TABS.with(|t| {
             for tab in t.borrow().values() {
                 if tab.visible

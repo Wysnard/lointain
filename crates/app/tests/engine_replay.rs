@@ -2350,6 +2350,7 @@ fn dragging_a_split_partner_onto_the_opposite_pane_swaps_the_split() {
         Step::Sent(C::SetColorScheme(Some(false))),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::FocusPage(4)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let (mut rt, replay) = app_with(steps, world, |s| {
@@ -2509,7 +2510,7 @@ fn cancelling_a_drag_over_the_page_clears_drop_preview() {
 #[test]
 fn drifting_right_inside_sidebar_never_mismatches_reorder_preview_and_drop() {
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
-    let (mut rt, _replay) = app_with(started(5, THIRD), world, three_tabs());
+    let (mut rt, _replay) = app_with(started(5, THIRD), world.clone(), three_tabs());
     settle(&mut rt);
     let before = rt.state.b.current().tabs.clone();
     // 1. Grab the third tab (TabId(5)), drift right to x=190 (normal wobble inside the 252pt
@@ -3513,4 +3514,623 @@ fn cmd_n_makes_a_new_space() {
     let hint = rt.state.results().into_iter().find(|i| i.title == "New space").map(|i| i.subtitle).unwrap_or_default();
     assert!(hint.contains("⌘N"), "the bar shows the key: {hint:?}");
     played_to_the_end(&replay, "cmd-n");
+}
+
+/// Hovering the bottom half of a split row draws the insert line between the split row and the
+/// Dragging a tab past a split row opens a slot cleanly after BOTH split tabs (never between
+/// them), and dragging onto the split row itself opens the slot before both split tabs.
+#[test]
+fn dragging_past_a_split_row_shows_insert_line_and_lands_after_both_tabs() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(6, THIRD), world, |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(6)).unwrap();
+    });
+    settle(&mut rt);
+    // Dragging tab-6 onto tab-5 (the row right after split-3-4) lands after both split tabs.
+    lift(&mut rt, "tab-6");
+    let target = at(&rt, "tab-5", 0.5, 0.5);
+    rt.pointer_move(target.0, target.1);
+    settle_held(&mut rt);
+    assert!(
+        rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting),
+        "dragging onto the row after a split must draw an open slot"
+    );
+    rt.pointer_up(target.0, target.1);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(6), TabId(5)], "landed cleanly after both split tabs");
+
+    // Dragging tab-6 onto split-3-4 itself opens the slot at index 0 and lands before both tabs.
+    lift(&mut rt, "tab-6");
+    let target = at(&rt, "split-3-4", 0.5, 0.5);
+    rt.pointer_move(target.0, target.1);
+    settle_held(&mut rt);
+    assert!(
+        rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting),
+        "dragging onto a split row must open the slot before it"
+    );
+    rt.pointer_up(target.0, target.1);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(6), TabId(3), TabId(4), TabId(5)], "landed cleanly before both split tabs");
+}
+
+/// When a non-adjacent split hides the last entry of `sp.tabs`, hovering the bottom half of the
+/// last visible row still draws the bottom insert line and drops at the end of the list.
+#[test]
+fn dragging_to_bottom_of_list_with_non_adjacent_split_shows_insert_line() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(6, THIRD), world, |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.pin(TabId(6)).unwrap();
+        // Split tabs 3 and 5 (indices 0 and 2), so tab 4 (index 1) is the last visible row.
+        s.b.split(TabId(3), TabId(5), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(6)).unwrap();
+    });
+    settle(&mut rt);
+    lift(&mut rt, "pin-6");
+    let target = at(&rt, "tab-4", 0.5, 0.85);
+    rt.pointer_move(target.0, target.1);
+    settle_held(&mut rt);
+    assert!(
+        rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting),
+        "bottom half of last visible row must draw bottom insert line even when raw last tab is hidden in a split"
+    );
+    rt.pointer_up(target.0, target.1);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs.last(), Some(&TabId(6)));
+}
+
+/// With a split pair among the pins, releasing one of the pair's tabs back onto its own `pin_pair`
+/// cell keeps the split intact, and dragging another pin onto the pair's left half reorders it to 0.
+#[test]
+fn pinned_split_pair_maps_pin_slots_and_refuses_self_drop() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.pin(TabId(3)).unwrap();
+        s.b.pin(TabId(4)).unwrap();
+        s.b.pin(TabId(5)).unwrap();
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    // 1. Wobbling/dragging pin-3 inside its own pin_pair cell and releasing must keep the split.
+    let pair_rect = rect_of(&rt, "split-3-4");
+    let (x0, y0) = (pair_rect[0] + 14.0, pair_rect[1] + pair_rect[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    rt.pointer_move(x0 + 10.0, y0);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_some());
+    rt.pointer_up(x0 + 10.0, y0);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_some(), "self-drop on pin_pair keeps the split");
+
+    // 2. Dragging pin-5 (2nd visual cell, raw index 2) onto the left half of split-3-4 moves it to 0.
+    lift(&mut rt, "pin-5");
+    let target = (pair_rect[0] + 10.0, pair_rect[1] + pair_rect[3] / 2.0);
+    rt.pointer_move(target.0, target.1);
+    settle_held(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "pin slot shown");
+    rt.pointer_up(target.0, target.1);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(5), TabId(3), TabId(4)]);
+}
+
+/// The right edge of a tab row (x=240, inside the 10..242 row) and the rightmost edge of a space
+/// chip both accept drops with no dead zone.
+#[test]
+fn right_edge_of_tab_row_and_space_chip_accepts_drops_with_no_dead_zone() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world.clone(), three_tabs());
+    settle(&mut rt);
+    let first = rect_of(&rt, "tab-3");
+    lift(&mut rt, "tab-5");
+    rt.pointer_move(240.0, first[1] + 6.0);
+    settle_held(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "right edge of tab row still shows reorder slot");
+    rt.pointer_up(240.0, first[1] + 6.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs[0], TabId(5));
+
+    // Drop on the far right of the Work space chip.
+    lift(&mut rt, "tab-4");
+    let chip = rect_of(&rt, "space-2");
+    let (cx, cy) = (chip[0] + chip[2] - 2.0, chip[1] + chip[3] / 2.0);
+    drop_at(&mut rt, (cx, cy));
+    assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, lointain_core::SpaceId(2), "space chip right edge accepts drop");
+}
+
+/// Dragging the active tab (which shows the 256pt "Already on screen" pill) to the far right or
+/// bottom of the window keeps the lifted card wholly inside the window bounds.
+#[test]
+fn lifted_card_stays_inside_window_bounds_at_right_and_bottom_edges() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world.clone(), three_tabs());
+    settle(&mut rt);
+    lift(&mut rt, "tab-5");
+    rt.pointer_move(1310.0, 850.0);
+    settle_held(&mut rt);
+    let lifted = rect_of(&rt, "lifted");
+    assert!(lifted[0] + lifted[2] <= 1320.0, "lifted card right edge {} must fit inside 1320pt window", lifted[0] + lifted[2]);
+    assert!(lifted[1] + lifted[3] <= 860.0, "lifted card bottom edge {} must fit inside 860pt window", lifted[1] + lifted[3]);
+    rt.pointer_up(1310.0, 850.0);
+    settle(&mut rt);
+}
+
+/// Mid-drag interruptions (closing the dragged tab, opening the bar, hiding the sidebar) clear
+/// drag state and restore `PagesIgnoreMouse(false)`; switching to Private while holding a normal
+/// tab previews and drops nothing there.
+#[test]
+fn mid_drag_interruptions_clean_up_drag_and_mouse_ignore() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(started(5, THIRD), world, three_tabs());
+    settle(&mut rt);
+
+    // 1. Opening the command bar mid-drag cancels the drag and restores mouse events.
+    lift(&mut rt, "tab-4");
+    assert!(rt.state.drag.is_some());
+    key(&mut rt, Key::Command('t'), true);
+    settle(&mut rt);
+    assert!(rt.state.drag.is_none(), "opening bar cancels drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+        "opening bar restores page mouse events"
+    );
+    rt.pointer_up(100.0, 100.0);
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+
+    // 2. Hiding the sidebar mid-drag cancels the drag and restores mouse events.
+    lift(&mut rt, "tab-4");
+    key(&mut rt, Key::Command('s'), true);
+    settle(&mut rt);
+    assert!(rt.state.drag.is_none(), "hiding sidebar cancels drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.pointer_up(100.0, 100.0);
+    key(&mut rt, Key::Command('s'), true);
+    settle(&mut rt);
+
+    // 3. Closing the dragged tab from Chromium mid-drag cancels the drag cleanly.
+    lift(&mut rt, "tab-4");
+    replay.borrow_mut().deliver(Event::Closed(4));
+    settle(&mut rt);
+    assert!(rt.state.drag.is_none(), "closing dragged tab cancels drag");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.pointer_up(100.0, 100.0);
+    settle(&mut rt);
+
+    // 4. Switching to Private while holding a normal tab draws no insert line and drops nothing.
+    lift(&mut rt, "tab-3");
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private());
+    let target = at(&rt, "tab-list", 0.5, 0.3);
+    rt.pointer_move(target.0, target.1);
+    settle_held(&mut rt);
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "normal tab shows no drop slot in private space");
+    rt.pointer_up(target.0, target.1);
+    settle(&mut rt);
+    assert!(rt.state.b.current().tabs.is_empty(), "normal tab never drops into private space");
+}
+
+/// Dropping a dragged tab over the split-controls strip is a safe no-op (never falls through to
+/// `drag::fallback` and silently reorders), and dragging inside Private browsing never shows
+/// normal spaces as drop chips.
+#[test]
+fn non_drop_strips_are_nowhere_and_private_hides_normal_space_chips() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    let before = rt.state.b.current().tabs.clone();
+    lift(&mut rt, "tab-6");
+    // Hover over a real slot first so `d.last` is populated, then move onto split-controls and drop.
+    let real = at(&rt, "tab-5", 0.5, 0.2);
+    rt.pointer_move(real.0, real.1);
+    settle_held(&mut rt);
+    assert!(rt.state.drag.unwrap().last.is_some());
+    let ctrl = at(&rt, lointain::split::CONTROLS, 0.5, 0.5);
+    drop_at(&mut rt, ctrl);
+    assert_eq!(rt.state.b.current().tabs, before, "dropping on split controls never silently reorders");
+
+    // In Private browsing, dragging a private tab must not show normal spaces (Personal, Work) as drop chips.
+    private_key(&mut rt);
+    open_from_bar(&mut rt, HOME);
+    open_from_bar(&mut rt, NEXT);
+    let priv_tab = rt.state.b.current().tabs[0];
+    lift(&mut rt, &format!("tab-{}", priv_tab.0));
+    settle_held(&mut rt);
+    let space_texts = texts_in(&rt, "spaces");
+    assert!(!space_texts.iter().any(|t| t == "Personal" || t == "Work"), "private drag hides normal space chips: {space_texts:?}");
+    rt.pointer_up(100.0, 100.0);
+    settle(&mut rt);
+}
+
+/// Cancelling a drag by hiding the sidebar (`⌘S`) prevents the page card from previewing or
+/// creating a split when the pointer later moves over the page and releases.
+#[test]
+fn cancelling_drag_with_sidebar_hide_never_splits_page_on_release() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world.clone(), three_tabs());
+    settle(&mut rt);
+    let card = rt.state.slot.unwrap();
+    lift(&mut rt, "tab-4");
+    key(&mut rt, Key::Command('s'), true);
+    settle(&mut rt);
+    assert!(rt.state.drag.is_none());
+    let (px, py) = (card[0] + card[2] * 0.8, card[1] + card[3] / 2.0);
+    rt.pointer_move(px, py);
+    settle_held(&mut rt);
+    assert!(rt.state.drop_preview.is_none(), "cancelled drag must not preview a split on the page card");
+    rt.pointer_up(px, py);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "cancelled drag must not split the page on release");
+}
+
+/// Scrolling a long tab list with the wheel while holding a tab updates `drag.over` (and the
+/// insert line) in lockstep with the scrolled rows so preview always matches drop.
+#[test]
+fn scrolling_list_while_holding_a_tab_updates_preview_to_match_drop() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(42, HOME), world, |s| {
+        let urls: Vec<&str> = (0..40).map(|_| HOME).collect();
+        session(&urls)(s);
+    });
+    settle(&mut rt);
+    // Scroll down to the bottom of the 40-tab list and lift the last tab.
+    let list_mid = at(&rt, "tab-list", 0.5, 0.5);
+    for _ in 0..10 {
+        rt.pointer_move(list_mid.0, list_mid.1);
+        rt.wheel(list_mid.0, list_mid.1, -120.0);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    let last = *rt.state.b.current().tabs.last().unwrap();
+    lift(&mut rt, &format!("tab-{}", last.0));
+    let hold_at = at(&rt, "tab-list", 0.5, 0.45);
+    rt.pointer_move(hold_at.0, hold_at.1);
+    settle_held(&mut rt);
+    let before_spot = rt.state.drag.unwrap().over;
+    // Wheel-scroll upward by 60pt without moving the pointer.
+    rt.wheel(hold_at.0, hold_at.1, 60.0);
+    settle_held(&mut rt);
+    let after_spot = rt.state.drag.unwrap().over;
+    assert_ne!(after_spot, before_spot, "scrolling while holding a tab must update the previewed gap");
+    let expected_gap = match after_spot {
+        Some(lointain::drag::Spot::Gap { pinned: false, gap }) => gap,
+        other => panic!("expected a list gap after scroll, got {other:?}"),
+    };
+    let expected_idx = lointain::drag::place_index(&rt.state.b.current().tabs, last, expected_gap, false).unwrap();
+    rt.pointer_up(hold_at.0, hold_at.1);
+    settle(&mut rt);
+    let actual_idx = rt.state.b.current().tabs.iter().position(|t| *t == last).unwrap();
+    assert_eq!(actual_idx, expected_idx, "dropped tab must land at the exact gap shown after scrolling");
+}
+
+/// Pressing Escape while dragging the split divider restores the original split share and
+/// re-enables page mouse events.
+#[test]
+fn escape_while_dragging_divider_restores_original_share() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(Some(false))),
+            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        ],
+        world,
+        |s| {
+            two_restored(s);
+            s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        },
+    );
+    settle(&mut rt);
+    let orig = rt.state.b.active_split().unwrap().share;
+    let div = at(&rt, lointain::split::DIVIDER, 0.5, 0.5);
+    rt.pointer_move(div.0, div.1);
+    rt.pointer_down(div.0, div.1);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(div.0 - 180.0, div.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.divider_held);
+    assert_ne!(rt.state.b.active_split().unwrap().share, orig, "divider moved the split");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.divider_held, "Escape ends divider drag");
+    assert_eq!(rt.state.b.active_split().unwrap().share, orig, "Escape restores original share");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+}
+
+/// Switching spaces or ending a split while the split divider is held clears `divider_held` and
+/// restores `PagesIgnoreMouse(false)`.
+#[test]
+fn divider_held_during_space_switch_or_end_split_restores_mouse_ignore() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(Some(false))),
+            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        ],
+        world,
+        |s| {
+            two_restored(s);
+            s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        },
+    );
+    settle(&mut rt);
+
+    // 1. Switch space while holding divider.
+    let div = at(&rt, lointain::split::DIVIDER, 0.5, 0.5);
+    rt.pointer_move(div.0, div.1);
+    rt.pointer_down(div.0, div.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.divider_held);
+    shortcut(&mut rt, &replay, "space.next");
+    assert!(!rt.state.divider_held, "space switch clears divider_held");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.pointer_up(div.0, div.1);
+    shortcut(&mut rt, &replay, "space.prev");
+    settle(&mut rt);
+
+    // 2. End split while holding divider.
+    let div = at(&rt, lointain::split::DIVIDER, 0.5, 0.5);
+    rt.pointer_move(div.0, div.1);
+    rt.pointer_down(div.0, div.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.divider_held);
+    shortcut(&mut rt, &replay, "split.end");
+    assert!(!rt.state.divider_held, "end_split clears divider_held");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.pointer_up(div.0, div.1);
+    settle(&mut rt);
+}
+
+/// Nudging a tab up one row to open a slot and then moving slightly back down while still inside
+/// the open slot's drawn rect keeps the slot open (no premature snap-back hiding the neighbour).
+#[test]
+fn nudging_tab_up_one_row_and_back_keeps_open_slot() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world.clone(), three_tabs());
+    settle(&mut rt);
+    // Lift the last tab (tab-5) and drag up into tab-4's top half to open slot at index 1.
+    let row4 = rect_of(&rt, "tab-4");
+    lift(&mut rt, "tab-5");
+    let up_y = row4[1] + 6.0;
+    rt.pointer_move(120.0, up_y);
+    settle_held(&mut rt);
+    let slot = rect_of(&rt, "slot");
+    assert_eq!(rt.state.drag.unwrap().over, Some(lointain::drag::Spot::Gap { pinned: false, gap: 1 }));
+    // Now nudge back down 10pt — still inside the open slot's drawn rect: slot MUST stay open.
+    let back_y = (up_y + 10.0).min(slot[1] + slot[3] - 4.0);
+    rt.pointer_move(120.0, back_y);
+    settle_held(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "slot must stay open while pointer is inside its drawn rect");
+    assert_eq!(rt.state.drag.unwrap().over, Some(lointain::drag::Spot::Gap { pinned: false, gap: 1 }));
+    let moved_row4 = rect_of(&rt, "tab-4");
+    assert!(moved_row4[1] >= slot[1] + slot[3] - 1.0, "neighbour row stays cleanly below the open slot");
+    rt.pointer_up(120.0, back_y);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(5), TabId(4)]);
+}
+
+/// Dragging a tab down, up, or up over a split row in 3pt steps always opens the slot the instant
+/// the hand enters a neighbour: the lifted card never hides a neighbouring row's title, the card
+/// matches the slot's width, and opening a slot at row 0 leaves no extra top-padding gap.
+#[test]
+fn dragging_in_small_steps_never_hides_a_neighbour_row() {
+    let check_step = |rt: &Runtime<State>, y: f32, dragged_key: &str, neighbour_keys: &[&str], label: &str| {
+        let card = rect_of(rt, "lifted");
+        let card_top = card[1];
+        let card_bot = card[1] + card[3];
+        if let Some(slot_el) = rt.elements().iter().find(|e| e.key.as_deref() == Some("slot") && !e.exiting) {
+            let slot = slot_el.rect;
+            assert!(
+                (card[2] - slot[2]).abs() < 1.0,
+                "{label} y={y}: lifted card width {} must match slot width {}",
+                card[2],
+                slot[2]
+            );
+            let row_slot = rect_of(rt, "row-slot");
+            assert!(
+                y >= row_slot[1] - 1.0 && y <= row_slot[1] + row_slot[3] + 1.0,
+                "{label} y={y}: pointer must stay inside open row-slot {row_slot:?}"
+            );
+        }
+        for &nk in neighbour_keys {
+            assert_ne!(nk, dragged_key);
+            let r = rect_of(rt, nk);
+            let mid = r[1] + r[3] / 2.0;
+            assert!(
+                mid < card_top || mid > card_bot,
+                "{label} y={y}: lifted card [{card_top:.1}..{card_bot:.1}] covers {nk}'s midpoint {mid:.1} (rect {r:?})"
+            );
+        }
+    };
+
+    // 1. Drag DOWN in 3pt steps across 3 tabs.
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world.clone(), three_tabs());
+    settle(&mut rt);
+    let r3 = rect_of(&rt, "tab-3");
+    let r5 = rect_of(&rt, "tab-5");
+    lift(&mut rt, "tab-3");
+    let mut y = r3[1] + r3[3] / 2.0;
+    let end_y = r5[1] + r5[3] / 2.0;
+    while y <= end_y {
+        rt.pointer_move(120.0, y);
+        settle_held(&mut rt);
+        check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-down");
+        y += 3.0;
+    }
+    rt.pointer_up(120.0, end_y);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(4), TabId(5), TabId(3)]);
+
+    // 2. Drag UP in 3pt steps across 3 tabs (including top slot padding check).
+    let r4 = rect_of(&rt, "tab-4");
+    let r3_now = rect_of(&rt, "tab-3");
+    lift(&mut rt, "tab-3");
+    let mut y = r3_now[1] + r3_now[3] / 2.0;
+    let top_y = r4[1] + r4[3] / 2.0;
+    while y >= top_y {
+        rt.pointer_move(120.0, y);
+        settle_held(&mut rt);
+        check_step(&rt, y, "tab-3", &["tab-4", "tab-5"], "drag-up");
+        y -= 3.0;
+    }
+    // At visual index 0, the gap between `slot` bottom and `tab-4` top is normal 2pt (not 7pt).
+    let slot_top = rect_of(&rt, "slot");
+    let moved_r4 = rect_of(&rt, "tab-4");
+    let gap = moved_r4[1] - (slot_top[1] + slot_top[3]);
+    assert!(gap <= 3.0, "slot at index 0 must not leave an extra 5pt gap before row 1 (got {gap:.1})");
+    rt.pointer_up(120.0, top_y);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)]);
+
+    // 3. Drag UP over a split row in 3pt steps.
+    let (mut rt, _replay) = app_with(started(6, THIRD), world.clone(), |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(6)).unwrap();
+    });
+    settle(&mut rt);
+    let r_split = rect_of(&rt, "split-3-4");
+    let r6 = rect_of(&rt, "tab-6");
+    lift(&mut rt, "tab-6");
+    let mut y = r6[1] + r6[3] / 2.0;
+    let top_y = r_split[1] + r_split[3] / 2.0;
+    while y >= top_y {
+        rt.pointer_move(120.0, y);
+        settle_held(&mut rt);
+        check_step(&rt, y, "tab-6", &["split-3-4", "tab-5"], "drag-up-split");
+        y -= 3.0;
+    }
+    rt.pointer_up(120.0, top_y);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(6), TabId(3), TabId(4), TabId(5)]);
+
+    // 4. Dragging the right-hand tab of a split row down into today's list keeps the lifted card
+    // aligned with the sidebar slot (never jumping sideways over the page).
+    let (mut rt, _replay) = app_with(started(6, THIRD), world.clone(), |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(4)).unwrap();
+    });
+    settle(&mut rt);
+    let sidebar_w = rt.state.theme.layout.sidebar_width;
+    let right_half = rect_of(&rt, "tab-4");
+    let target_row = rect_of(&rt, "tab-6");
+    let (x0, y0) = (right_half[0] + right_half[2] / 2.0, right_half[1] + right_half[3] / 2.0);
+    let y1 = target_row[1] + target_row[3] + 10.0;
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    for i in 1..=6 {
+        let t = i as f32 / 6.0;
+        rt.pointer_move(x0, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    let slot = rect_of(&rt, "slot");
+    assert!(
+        card[0] + card[2] <= sidebar_w,
+        "dragging right split half into today's list must not overhang page (card={card:?}, sidebar_w={sidebar_w})"
+    );
+    assert!(
+        (card[0] - slot[0]).abs() <= 2.0,
+        "lifted card from right split half must align with slot x (card={card:?}, slot={slot:?})"
+    );
+    rt.pointer_up(x0, y1);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "dropping right split half in today's list unsplits it");
+
+    // 5. Mixed pin pair (pinned tab split with an unpinned today-list tab):
+    //    (a) Pulling the pinned half into today's list between two visible rows lands it at the
+    //        exact slot shown (ahead of its newly unhidden partner).
+    //    (b) Pulling the unpinned half out of the mixed pin pair aligns the lifted card flush with
+    //        `row_slot` at x=10 with zero overhang over the page.
+    let (mut rt, _replay) = app_with(started(6, THIRD), world.clone(), |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        // tabs = [3, 4, 5, 6]; pin 6 and split (4, 6) so 4 is hidden from today's list (visible: 3, 5).
+        s.b.pin(TabId(6)).unwrap();
+        s.b.split(TabId(4), TabId(6), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(4)).unwrap();
+    });
+    settle(&mut rt);
+    let pin6 = rect_of(&rt, "pin-6");
+    let row5 = rect_of(&rt, "tab-5");
+    let (x0, y0) = (pin6[0] + pin6[2] / 2.0, pin6[1] + pin6[3] / 2.0);
+    let (x1, y1) = (row5[0] + 60.0, row5[1] + 6.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    for i in 1..=6 {
+        let t = i as f32 / 6.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    let slot = rect_of(&rt, "slot");
+    assert!((card[0] - slot[0]).abs() <= 1.0, "pinned half card aligns with slot (card={card:?}, slot={slot:?})");
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "dragging pinned half into today's list unsplits");
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(6), TabId(4), TabId(5)], "pinned half lands at the exact slot shown (index 1, right after tab-3)");
+
+    // (b) Now test pulling the unpinned half (tab-4) out of the mixed pin pair.
+    let (mut rt, _replay) = app_with(started(6, THIRD), world, |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.pin(TabId(6)).unwrap();
+        s.b.split(TabId(4), TabId(6), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(4)).unwrap();
+    });
+    settle(&mut rt);
+    let sidebar_w = rt.state.theme.layout.sidebar_width;
+    let pin4 = rect_of(&rt, "pin-4");
+    let row5 = rect_of(&rt, "tab-5");
+    let (x0, y0) = (pin4[0] + pin4[2] / 2.0, pin4[1] + pin4[3] / 2.0);
+    let (x1, y1) = (row5[0] + 60.0, row5[1] + 6.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    for i in 1..=6 {
+        let t = i as f32 / 6.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    let slot = rect_of(&rt, "slot");
+    assert!(
+        card[0] + card[2] <= sidebar_w,
+        "dragging unpinned half of mixed pin pair must not overhang page (card={card:?}, sidebar_w={sidebar_w})"
+    );
+    assert!(
+        (card[0] - slot[0]).abs() <= 1.0,
+        "lifted card from unpinned half of mixed pin pair must align flush with slot (card={card:?}, slot={slot:?})"
+    );
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "dragging unpinned half into today's list unsplits");
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)], "unpinned half lands cleanly between tab-3 and tab-5");
 }

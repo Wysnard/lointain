@@ -1469,3 +1469,131 @@ ts	id	event	commit	hash	note	result
 2026-12-11T03:19:55Z	split-flows	sync	aac6a34	1cec1ae120331bd4	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
 2026-12-11T03:19:55Z	drag-flows	run	aac6a34	dcbd811cd0ca3384	exit 0, 0.5 s	holds
 2026-12-11T03:19:55Z	drag-flows	sync	aac6a34	dcbd811cd0ca3384	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T04:23:13Z	seam-replay	run	03be49a	99ec8a39520016bb	exit 0, 3.5 s	holds
+2026-12-11T04:23:17Z	seam-replay	sync	03be49a	99ec8a39520016bb	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:17Z	seam-open-page	run	03be49a	e2cca9b55ec55e94	exit 0, 1 s	holds
+2026-12-11T04:23:18Z	seam-open-page	sync	03be49a	e2cca9b55ec55e94	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:18Z	seam-check	run	03be49a	99ec8a39520016bb	exit 0, 0.3 s	holds
+2026-12-11T04:23:19Z	seam-check	sync	03be49a	99ec8a39520016bb	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:19Z	seam-flows	run	03be49a	c6662ce35a46e29e	exit 0, 0.3 s	holds
+2026-12-11T04:23:19Z	seam-flows	sync	03be49a	c6662ce35a46e29e	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:19Z	seam-app-side	run	03be49a	e452b41cc5239b18	exit 0, 0.3 s	holds
+2026-12-11T04:23:19Z	seam-app-side	sync	03be49a	e452b41cc5239b18	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:20Z	seam-host	run	03be49a	040eb185e0756dd2	exit 0, 0.2 s	holds
+2026-12-11T04:23:20Z	seam-host	sync	03be49a	040eb185e0756dd2	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:20Z	seam-events	run	03be49a	c9e728c966786464	exit 0, 0.3 s	holds
+2026-12-11T04:23:20Z	seam-events	sync	03be49a	c9e728c966786464	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:20Z	seam-sweep	run	03be49a	b63b7088ac7b7ef9	exit 0, 1 s	holds
+2026-12-11T04:23:21Z	seam-sweep	sync	03be49a	b63b7088ac7b7ef9	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:21Z	seam-events-sweep	run	03be49a	7224990a0886189e	exit 0, 1 s	holds
+2026-12-11T04:23:22Z	seam-events-sweep	sync	03be49a	7224990a0886189e	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:22Z	ui-idle-no-work	run	03be49a	69d21853fe45d3ba	exit 0, 1.7 s	holds
+2026-12-11T04:23:24Z	ui-idle-no-work	sync	03be49a	69d21853fe45d3ba	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:24Z	split-layout	run	03be49a	23a424e6a9caa0ee	exit 0, 0.2 s	holds
+2026-12-11T04:23:25Z	split-layout	sync	03be49a	23a424e6a9caa0ee	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:25Z	split-flows	run	03be49a	0630366328924b90	exit 0, 0.3 s	holds
+2026-12-11T04:23:25Z	split-flows	sync	03be49a	0630366328924b90	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:25Z	drag-flows	run	03be49a	e98a7f9e53b1d8b6	exit 0, 0.5 s	holds
+2026-12-11T04:23:26Z	drag-flows	sync	03be49a	e98a7f9e53b1d8b6	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:26Z	private-no-leak	run	03be49a	0a5ffb03481ee7c3	exit 0, 12.6 s	holds
+2026-12-11T04:23:39Z	private-no-leak	sync	03be49a	0a5ffb03481ee7c3	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:39Z	private-flow	run	03be49a	a482329535cb0d07	exit 0, 0.3 s	holds
+2026-12-11T04:23:39Z	private-flow	sync	03be49a	a482329535cb0d07	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:50Z	private-jars	run	03be49a	70e7d4a8276104eb	exit 0, 6.5 s	holds
+2026-12-11T04:23:57Z	private-jars	sync	03be49a	70e7d4a8276104eb	Engine set_pages_ignore_mouse cursor-rect sync verified against real hidden Chromium traces	holds
+2026-12-11T04:38:50Z	seam-open-page	run	c03fe7d	acbf06ea52e8ffe9	exit 0, 1.1 s	holds
+2026-12-11T04:38:51Z	seam-open-page	sync	c03fe7d	acbf06ea52e8ffe9	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:51Z	seam-flows	run	c03fe7d	721b4b088edb8596	exit 0, 0.3 s	holds
+2026-12-11T04:38:52Z	seam-flows	sync	c03fe7d	721b4b088edb8596	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:52Z	seam-app-side	run	c03fe7d	e731ff3fddddfa22	exit 0, 0.3 s	holds
+2026-12-11T04:38:52Z	seam-app-side	sync	c03fe7d	e731ff3fddddfa22	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:52Z	seam-host	run	c03fe7d	0e74c41187069a36	exit 0, 0.2 s	holds
+2026-12-11T04:38:53Z	seam-host	sync	c03fe7d	0e74c41187069a36	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:53Z	seam-events	run	c03fe7d	7a0129b4f7381114	exit 0, 0.3 s	holds
+2026-12-11T04:38:53Z	seam-events	sync	c03fe7d	7a0129b4f7381114	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:53Z	seam-sweep	run	c03fe7d	94a44fcf7e72760e	exit 0, 1 s	holds
+2026-12-11T04:38:54Z	seam-sweep	sync	c03fe7d	94a44fcf7e72760e	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:54Z	seam-events-sweep	run	c03fe7d	9af6bef6def30eeb	exit 0, 1 s	holds
+2026-12-11T04:38:55Z	seam-events-sweep	sync	c03fe7d	9af6bef6def30eeb	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:55Z	ui-idle-no-work	run	c03fe7d	30280d3e32b9c0d6	exit 0, 0.7 s	holds
+2026-12-11T04:38:56Z	ui-idle-no-work	sync	c03fe7d	30280d3e32b9c0d6	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:56Z	split-layout	run	c03fe7d	f46eb08d0ed1b830	exit 0, 0.2 s	holds
+2026-12-11T04:38:57Z	split-layout	sync	c03fe7d	f46eb08d0ed1b830	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:57Z	split-flows	run	c03fe7d	e2ae12b35b57e813	exit 0, 0.3 s	holds
+2026-12-11T04:38:57Z	split-flows	sync	c03fe7d	e2ae12b35b57e813	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:57Z	drag-flows	run	c03fe7d	c93273130351e54b	exit 0, 0.6 s	holds
+2026-12-11T04:38:58Z	drag-flows	sync	c03fe7d	c93273130351e54b	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:38:58Z	private-no-leak	run	c03fe7d	17a287d79d5900c0	exit 0, 12.8 s	holds
+2026-12-11T04:39:11Z	private-no-leak	sync	c03fe7d	17a287d79d5900c0	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:39:11Z	private-flow	run	c03fe7d	b1e39d6de3c7bd24	exit 0, 0.3 s	holds
+2026-12-11T04:39:11Z	private-flow	sync	c03fe7d	b1e39d6de3c7bd24	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:47:29Z	seam-open-page	run	a17ead2	0c42789cc6b831e7	exit 0, 1 s	holds
+2026-12-11T04:47:30Z	seam-open-page	sync	a17ead2	0c42789cc6b831e7	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:30Z	seam-flows	run	a17ead2	43e57f90e1402f50	exit 0, 0.3 s	holds
+2026-12-11T04:47:30Z	seam-flows	sync	a17ead2	43e57f90e1402f50	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:30Z	seam-app-side	run	a17ead2	1379ea07f2170e63	exit 0, 0.3 s	holds
+2026-12-11T04:47:31Z	seam-app-side	sync	a17ead2	1379ea07f2170e63	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:31Z	seam-host	run	a17ead2	9a7a2ee6a2f55276	exit 0, 0.2 s	holds
+2026-12-11T04:47:31Z	seam-host	sync	a17ead2	9a7a2ee6a2f55276	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:31Z	seam-events	run	a17ead2	307243678d668fb0	exit 0, 0.3 s	holds
+2026-12-11T04:47:32Z	seam-events	sync	a17ead2	307243678d668fb0	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:32Z	seam-sweep	run	a17ead2	0eb7b31aba3e4cc6	exit 0, 1 s	holds
+2026-12-11T04:47:33Z	seam-sweep	sync	a17ead2	0eb7b31aba3e4cc6	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:33Z	seam-events-sweep	run	a17ead2	0e46728e4e6fe887	exit 0, 1 s	holds
+2026-12-11T04:47:34Z	seam-events-sweep	sync	a17ead2	0e46728e4e6fe887	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:34Z	ui-idle-no-work	run	a17ead2	b32df7f07a277209	exit 0, 0.7 s	holds
+2026-12-11T04:47:35Z	ui-idle-no-work	sync	a17ead2	b32df7f07a277209	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:35Z	split-layout	run	a17ead2	3039392c101def69	exit 0, 0.2 s	holds
+2026-12-11T04:47:35Z	split-layout	sync	a17ead2	3039392c101def69	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:35Z	split-flows	run	a17ead2	55fef89555c7b8d4	exit 0, 0.3 s	holds
+2026-12-11T04:47:36Z	split-flows	sync	a17ead2	55fef89555c7b8d4	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:36Z	drag-flows	run	a17ead2	b6ff62bcdb78df45	exit 0, 0.6 s	holds
+2026-12-11T04:47:36Z	drag-flows	sync	a17ead2	b6ff62bcdb78df45	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:36Z	private-no-leak	run	a17ead2	59b8e2706c38762f	exit 0, 13.2 s	holds
+2026-12-11T04:47:50Z	private-no-leak	sync	a17ead2	59b8e2706c38762f	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:50Z	private-flow	run	a17ead2	11fbafea8bbc6e4d	exit 0, 0.3 s	holds
+2026-12-11T04:47:50Z	private-flow	sync	a17ead2	11fbafea8bbc6e4d	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:57:01Z	seam-open-page	run	939ef51	0c42789cc6b831e7	exit 0, 3.2 s	holds
+2026-12-11T04:57:04Z	seam-open-page	sync	939ef51	0c42789cc6b831e7	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:04Z	seam-flows	run	939ef51	3942dcb38b685005	exit 0, 0.3 s	holds
+2026-12-11T04:57:05Z	seam-flows	sync	939ef51	3942dcb38b685005	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:05Z	seam-app-side	run	939ef51	c95ec40ecd9cb575	exit 0, 0.3 s	holds
+2026-12-11T04:57:05Z	seam-app-side	sync	939ef51	c95ec40ecd9cb575	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:05Z	seam-host	run	939ef51	bf4f0dba4894317b	exit 0, 0.2 s	holds
+2026-12-11T04:57:06Z	seam-host	sync	939ef51	bf4f0dba4894317b	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:06Z	seam-events	run	939ef51	307243678d668fb0	exit 0, 0.3 s	holds
+2026-12-11T04:57:06Z	seam-events	sync	939ef51	307243678d668fb0	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:06Z	seam-sweep	run	939ef51	8033c58f76080205	exit 0, 1 s	holds
+2026-12-11T04:57:07Z	seam-sweep	sync	939ef51	8033c58f76080205	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:07Z	seam-events-sweep	run	939ef51	0e46728e4e6fe887	exit 0, 1 s	holds
+2026-12-11T04:57:08Z	seam-events-sweep	sync	939ef51	0e46728e4e6fe887	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:08Z	ui-idle-no-work	run	939ef51	06d148c30876fff7	exit 0, 1.8 s	holds
+2026-12-11T04:57:10Z	ui-idle-no-work	sync	939ef51	06d148c30876fff7	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:10Z	split-flows	run	939ef51	076d9e419de38289	exit 0, 0.3 s	holds
+2026-12-11T04:57:11Z	split-flows	sync	939ef51	076d9e419de38289	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:11Z	drag-flows	run	939ef51	6a0eb9250d00e789	exit 0, 2 s	holds
+2026-12-11T04:57:13Z	drag-flows	sync	939ef51	6a0eb9250d00e789	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T05:09:36Z	drag-flows	run	0fd3f18	d93b81621b0b87d2	exit 0, 0.6 s	holds
+2026-12-11T05:09:42Z	drag-flows	sync	0fd3f18	d93b81621b0b87d2	Unified list_gap_for_drag (direct visual-cell mapping for own_row, shared with scroll sync) and verified 143 replay + 35 app lib tests including dragging_in_small_steps_never_hides_a_neighbour_row	holds
+2026-12-11T05:09:55Z	seam-flows	run	0fd3f18	c4f5d44ba5f8d8f4	exit 0, 0.5 s	holds
+2026-12-11T05:09:55Z	seam-app-side	run	0fd3f18	f4f83db2f1387ace	exit 0, 0.3 s	holds
+2026-12-11T05:09:56Z	seam-flows	sync	0fd3f18	c4f5d44ba5f8d8f4	Drag hit-test and view slot fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:09:56Z	seam-app-side	sync	0fd3f18	f4f83db2f1387ace	Drag hit-test and view slot fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:10:06Z	seam-sweep	run	0fd3f18	8b57b7b2ceea954d	exit 0, 1 s	holds
+2026-12-11T05:10:08Z	seam-sweep	sync	0fd3f18	8b57b7b2ceea954d	No engine::Command call sites added or removed in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:20:21Z	drag-flows	run	cbac71f	f2c60d2ddb2b0ff8	exit 0, 0.6 s	holds
+2026-12-11T05:20:22Z	drag-flows	sync	cbac71f	f2c60d2ddb2b0ff8	Fixed split-half grab_x mapping and unpin card alignment in view.rs; all 143 replay + 35 app lib tests pass	holds
+2026-12-11T05:20:22Z	seam-flows	run	cbac71f	6b2e142975706f82	exit 0, 0.3 s	holds
+2026-12-11T05:20:22Z	seam-flows	sync	cbac71f	6b2e142975706f82	Lifted card placement fix in view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:20:23Z	seam-app-side	run	cbac71f	04f06e1cfe419b4f	exit 0, 0.3 s	holds
+2026-12-11T05:20:23Z	seam-app-side	sync	cbac71f	04f06e1cfe419b4f	Lifted card placement fix in view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:20:23Z	seam-sweep	run	cbac71f	dbedeab6066ce89b	exit 0, 1 s	holds
+2026-12-11T05:20:24Z	seam-sweep	sync	cbac71f	dbedeab6066ce89b	No engine::Command call sites changed in view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:32:46Z	drag-flows	run	4548898	bd725390d96d222f	exit 0, 0.6 s	holds
+2026-12-11T05:32:47Z	drag-flows	sync	4548898	bd725390d96d222f	Fixed mixed pin-pair pull-out drop index (drag.rs) and in_pins_grid + 20pt vertical drift deadzone (view.rs); 143 replay + 35 app lib tests pass	holds
+2026-12-11T05:32:47Z	seam-flows	run	4548898	e0aac966c91c651b	exit 0, 0.3 s	holds
+2026-12-11T05:32:47Z	seam-flows	sync	4548898	e0aac966c91c651b	Mixed pin-pair drag fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:32:47Z	seam-app-side	run	4548898	33d626f86867cd02	exit 0, 0.3 s	holds
+2026-12-11T05:32:48Z	seam-app-side	sync	4548898	33d626f86867cd02	Mixed pin-pair drag fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:32:48Z	seam-sweep	run	4548898	09afd0f808654345	exit 0, 1 s	holds
+2026-12-11T05:32:49Z	seam-sweep	sync	4548898	09afd0f808654345	No engine::Command call sites changed in drag.rs/view.rs; all 143 engine_replay tests pass	holds
