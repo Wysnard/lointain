@@ -390,12 +390,28 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the drag overlay window, which a headless run has none of
         }
     }
+    if let Some(d) = &mut s.drag
+        && let Some(at) = tx.active_app_drag().and_then(|info| info.pointer())
+        && d.at != Some(at)
+    {
+        d.at = Some(at);
+        changed = true;
+    }
     let want_drag_overlay = s.drag.is_some_and(|d| view::is_pulling_out(d, view::sidebar_edge(s))) && s.drop_preview.is_none();
     if want_drag_overlay != s.drag_overlay_shown {
         s.drag_overlay_shown = want_drag_overlay;
+        s.drag_overlay_attached = false;
         if let Some(w) = &s.drag_window {
-            overlay::show_drag(s.engine.as_mut(), w, want_drag_overlay); // sweep: allow, needs the drag overlay window, which a headless run has none of
+            s.drag_overlay_attached = overlay::show_drag(s.engine.as_mut(), w, want_drag_overlay); // sweep: allow, needs the drag overlay window, which a headless run has none of
         }
+    } else if s.drag_overlay_shown
+        && !s.drag_overlay_attached
+        && let Some(w) = &s.drag_window
+        && let Some(n) = w.window_number()
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the drag overlay window, which a headless run has none of
+        s.engine.host(Host::DragOverlay(n, true)); // sweep: allow, needs the drag overlay window, which a headless run has none of
+        s.drag_overlay_attached = true;
     }
     for e in s.engine.take_events() {
         kinds.push(event_kind(&e));
@@ -666,7 +682,19 @@ pub fn bar_window() -> rune::SharedWindowSpec<State> {
 
 /// The click-through drag overlay window, sharing the browser's state so a dragged tab card floats
 /// visibly above live Chromium page windows without taking focus.
+///
+/// Uses a plain click-through window (not `nonactivating_panel`): Rune's `Panel::show` runs
+/// `pointer.observe`, which flips `ignoresMouseEvents` back to `false` and would block AppKit's
+/// `windowNumberAtPoint:` hit-test for the entire browser window on the next drag move.
 pub fn drag_window() -> rune::SharedWindowSpec<State> {
     rune::SharedWindowSpec::new(overlay::DRAG_KEY, "Lointain drag overlay", WINDOW, view::drag_overlay)
-        .configured_options(rune::WindowOptions::launcher_panel())
+        .options(rune::WindowOptions {
+            visible: false,
+            borderless: true,
+            transparent: true,
+            click_through: true,
+            resizable: false,
+            min_size: Some((0.0, 0.0)),
+            ..Default::default()
+        })
 }

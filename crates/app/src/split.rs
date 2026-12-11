@@ -446,6 +446,7 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
             if d.phase == rune::Phase::Down {
                 // Where the divider's middle was when grabbed, from the card's start.
                 d.data = (len - g).max(1.0) * now.share as f32 / 1000.0 + g / 2.0;
+                s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
             }
             if d.clicks >= 2 {
                 // A double click: even again.
@@ -453,8 +454,12 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
             } else if d.phase != rune::Phase::Down {
                 let _ = s.b.resize_split(me, share_at(d.data + moved, 0.0, len, g));
             }
+            let was_held = s.divider_held;
             s.divider_held = d.phase != rune::Phase::Up;
             if !s.divider_held {
+                if was_held {
+                    s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
+                }
                 s.dirty = true;
             }
             tx.animated();

@@ -134,6 +134,9 @@ pub static MOVES_DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::Atom
 /// the pointer is over the page, the browser window's cursor rects are off, it is told the
 /// pointer left, and moves aimed at it are dropped. True when this move is dropped.
 fn pointer_moved(event: &NSEvent) -> bool {
+    if crate::pages_ignore_mouse() {
+        return false;
+    }
     // Where this move happened (not where the pointer is by now), in screen points.
     let at = match window_numbered(event.windowNumber()) {
         Some(w) => w.convertPointToScreen(event.locationInWindow()),
@@ -193,7 +196,7 @@ pub fn page_cursor(cursor: *mut AnyObject) {
 }
 
 fn apply_page_cursor() {
-    if LEGACY_POINTER.with(|l| *l) || !OVER_PAGE.with(|o| o.get()) {
+    if LEGACY_POINTER.with(|l| *l) || crate::pages_ignore_mouse() || !OVER_PAGE.with(|o| o.get()) {
         return;
     }
     if page_at(NSEvent::mouseLocation()).is_some_and(|p| p.isKeyWindow()) {
@@ -229,6 +232,9 @@ fn forward_move(event: &NSEvent, page: &NSWindow, at: NSPoint) {
 /// An enter, exit or cursor update aimed at the browser window while the pointer is over the
 /// page: true when it is dropped (see [`crate::pointer::drop_crossing`]).
 fn crossing_over_page(event: &NSEvent) -> bool {
+    if crate::pages_ignore_mouse() {
+        return false;
+    }
     let at = NSEvent::mouseLocation();
     let Some(page) = page_at(at) else { return false };
     let Some(parent) = page.parentWindow() else { return false };
@@ -422,6 +428,8 @@ pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
         child.setOpaque(false);
         child.setBackgroundColor(Some(&NSColor::clearColor()));
         child.setHasShadow(false);
+        child.setMovable(false);
+        child.setMovableByWindowBackground(false);
         if let Some(view) = child.contentView() {
             view.setWantsLayer(true);
             if let Some(layer) = view.layer() {
@@ -498,6 +506,18 @@ pub fn set_alpha(child: &NSWindow, a: f64) {
     child.setAlphaValue(a);
 }
 
+/// Makes a page window (and any child windows hung on it) ignore mouse events (`true`), or take
+/// them again (`false`). Used while a tab is dragged from the sidebar so AppKit hit-testing
+/// (`windowNumberAtPoint:`) sees the browser window underneath instead of Chromium's child window.
+pub fn set_ignores_mouse(child: &NSWindow, ignore: bool) {
+    child.setIgnoresMouseEvents(ignore);
+    if let Some(kids) = child.childWindows() {
+        for k in kids.iter() {
+            set_ignores_mouse(&k, ignore);
+        }
+    }
+}
+
 pub fn focus(window: &NSWindow) {
     window.makeKeyWindow();
 }
@@ -559,9 +579,13 @@ pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
         let r = content.convertRect_toView(content.bounds(), None);
         overlay.setFrame_display(parent.convertRectToScreen(r), false);
     }
+    overlay.setHasShadow(false);
     overlay.setIgnoresMouseEvents(true);
     overlay.setAlphaValue(1.0);
-    unsafe { parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above) };
+    unsafe {
+        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
+        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+    }
 }
 
 /// Prints every app window (debugging aid, `LOINTAIN_DEBUG=1`).

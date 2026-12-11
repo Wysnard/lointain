@@ -827,6 +827,9 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                         tab.window.set_bounds(Some(&Rect { x: -30000, ..b }));
                     }
                     mac::set_visible(&ns, want);
+                    if want && pages_ignore_mouse() {
+                        mac::set_ignores_mouse(&ns, true);
+                    }
                     if let Some(b) = tab.view.browser()
                         && let Some(h) = b.host()
                     {
@@ -882,6 +885,36 @@ thread_local! {
     static POP: RefCell<Option<Pop>> = const { RefCell::new(None) };
     /// The tab on screen and its rect (content points), from the last [`show`].
     static SHOWN: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    /// Visible page windows are click-through while the browser UI drags a tab from the sidebar.
+    static PAGES_IGNORE_MOUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn pages_ignore_mouse() -> bool {
+    PAGES_IGNORE_MOUSE.with(|p| p.get())
+}
+
+/// Makes visible page windows ignore mouse events (`true`) while a sidebar tab is being dragged,
+/// so AppKit window hit-testing sees the browser window underneath instead of Chromium.
+pub fn set_pages_ignore_mouse(ignore: bool) {
+    let was = PAGES_IGNORE_MOUSE.with(|p| p.replace(ignore));
+    if was == ignore {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if BACKGROUND.load(Ordering::Relaxed) {
+            return;
+        }
+        TABS.with(|t| {
+            for tab in t.borrow().values() {
+                if tab.visible
+                    && let Some(ns) = &tab.ns
+                {
+                    mac::set_ignores_mouse(ns, ignore);
+                }
+            }
+        });
+    }
 }
 
 /// Gap between the panel and the page card's edges.
@@ -1844,7 +1877,10 @@ wrap_window_delegate! {
             (self.key != POPUP) as i32
         }
         fn can_resize(&self, _window: Option<&mut Window>) -> i32 {
-            1
+            // Only standalone popups (devtools, sign-in, extension windows) are user-resizable;
+            // tab and popover child windows are sized by Lointain so macOS never puts native
+            // resize borders over the split divider or lets a user drag a page out of its card.
+            (self.key == POPUP) as i32
         }
         fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
             if self.key == POPUP {
