@@ -1589,3 +1589,11 @@ ts	id	event	commit	hash	note	result
 2026-12-11T05:20:23Z	seam-app-side	sync	cbac71f	04f06e1cfe419b4f	Lifted card placement fix in view.rs; all 143 engine_replay tests pass	holds
 2026-12-11T05:20:23Z	seam-sweep	run	cbac71f	dbedeab6066ce89b	exit 0, 1 s	holds
 2026-12-11T05:20:24Z	seam-sweep	sync	cbac71f	dbedeab6066ce89b	No engine::Command call sites changed in view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:32:46Z	drag-flows	run	4548898	bd725390d96d222f	exit 0, 0.6 s	holds
+2026-12-11T05:32:47Z	drag-flows	sync	4548898	bd725390d96d222f	Fixed mixed pin-pair pull-out drop index (drag.rs) and in_pins_grid + 20pt vertical drift deadzone (view.rs); 143 replay + 35 app lib tests pass	holds
+2026-12-11T05:32:47Z	seam-flows	run	4548898	e0aac966c91c651b	exit 0, 0.3 s	holds
+2026-12-11T05:32:47Z	seam-flows	sync	4548898	e0aac966c91c651b	Mixed pin-pair drag fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:32:47Z	seam-app-side	run	4548898	33d626f86867cd02	exit 0, 0.3 s	holds
+2026-12-11T05:32:48Z	seam-app-side	sync	4548898	33d626f86867cd02	Mixed pin-pair drag fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:32:48Z	seam-sweep	run	4548898	09afd0f808654345	exit 0, 1 s	holds
+2026-12-11T05:32:49Z	seam-sweep	sync	4548898	09afd0f808654345	No engine::Command call sites changed in drag.rs/view.rs; all 143 engine_replay tests pass	holds
