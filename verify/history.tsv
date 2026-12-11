@@ -2094,3 +2094,7 @@ ts	id	event	commit	hash	note	result
 2026-12-11T18:51:11Z	settings-config-edit	sync	dd74383	f869634af2844df3	Post-merge with main (7cd9414) verified green	holds
 2026-12-11T18:51:11Z	minimal-icons	run	dd74383	7438bda0a07e7ae7	exit 0, 0.3 s	holds
 2026-12-11T18:51:12Z	minimal-icons	sync	dd74383	7438bda0a07e7ae7	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:56:50Z	private-jars	run	2bae724	dd6a73f40bf069f2	exit 0, 4.9 s	holds
+2026-12-11T18:56:54Z	private-jars	sync	2bae724	dd6a73f40bf069f2	SPA blank/blob PDF popup adoption fix verified green	holds
+2026-12-11T18:56:55Z	pdf-preview	run	2bae724	17bc98b4db47604b	exit 0, 2.7 s	holds
+2026-12-11T18:56:57Z	pdf-preview	sync	2bae724	17bc98b4db47604b	SPA blank/blob PDF popup adoption fix verified green	holds
