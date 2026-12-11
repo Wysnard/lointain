@@ -49,7 +49,7 @@ look = "night"
 folder = "~/Downloads"
 # Show downloads as cards at the bottom of the sidebar.
 sidebar = true
-# Preview web and downloaded PDFs inside Lointain tabs instead of opening Preview.app.
+# Open finished PDF downloads and local PDF paths inside Lointain tabs instead of your system app.
 preview_pdfs = true
 
 [mods]

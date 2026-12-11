@@ -243,9 +243,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else if appearance_sel {
         "apply".into()
     } else {
-        match items.get(sel).map(|i| i.kind) {
-            Some(Kind::Search) => "search".into(),
-            Some(Kind::Command) => "run".into(),
+        match items.get(sel) {
+            Some(i) if i.kind == Kind::Search => "search".into(),
+            Some(i) if i.kind == Kind::Command => "run".into(),
+            Some(i)
+                if i.kind == Kind::Open
+                    && s.config.downloads.preview_pdfs
+                    && matches!(&i.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) =>
+            {
+                "preview".into()
+            }
             _ => "open".into(),
         }
     };

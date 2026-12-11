@@ -4569,6 +4569,28 @@ fn pdf_previews_in_tab_with_title_find_and_zoom() {
     played_to_the_end(&replay, "pdf-preview.jsonl");
 }
 
+/// Print command reaches a PDF tab.
+#[test]
+fn pdf_tab_receives_print_command() {
+    use lointain_engine::Command as C;
+    let mut steps = trace("pdf-preview.jsonl");
+    steps.push(Step::Sent(C::Print(TAB)));
+    let (mut rt, replay) = app(steps);
+    open_from_bar(&mut rt, "http://127.0.0.1:47183/sample.pdf");
+    key(&mut rt, Key::Command('f'), true);
+    for c in "ALPHA".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    settle(&mut rt);
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    shortcut(&mut rt, &replay, "page.zoom_in");
+    shortcut(&mut rt, &replay, "page.zoom_reset");
+    shortcut(&mut rt, &replay, "page.print");
+    settle(&mut rt);
+    played_to_the_end(&replay, "pdf-preview-print");
+}
+
 /// Clicking a finished PDF download card previews it in a new Lointain tab with a clean decoded
 /// filename in the sidebar and address pill; when preview_pdfs is false it does not open a tab.
 #[test]
@@ -4605,21 +4627,69 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     assert!(addr.iter().any(|t| t == "Quarterly Report.pdf"), "address pill shows decoded filename; got {addr:?}");
     played_to_the_end(&replay, "download-pdf-preview");
 
-    // With preview_pdfs disabled, clicking a PDF download card does NOT open a tab.
+    // With preview_pdfs disabled, clicking a PDF download card does NOT open a tab
+    // (replay fails on any unexpected CreateTab).
     let (mut rt_off, replay_off) = app_with(
         vec![Step::Got(E::Ready), Step::Sent(C::SetColorScheme(Some(false)))],
         World::default(),
-        |s| {
-            s.config.downloads.preview_pdfs = false;
-            s.apply_config();
-        },
+        |s| s.config.downloads.preview_pdfs = false,
     );
     settle(&mut rt_off);
-    assert!(replay_off.borrow().host.contains(&Host::PdfPreview(false)));
+    replay_off.borrow_mut().deliver(E::Download(Download {
+        id: 2,
+        name: "Quarterly Report.pdf".into(),
+        path: "/nonexistent-lointain-test/Quarterly Report.pdf".into(),
+        received: 4200,
+        total: 4200,
+        speed: 0,
+        state: DownloadState::Done,
+        url: "https://example.com/Quarterly%20Report.pdf".into(),
+    }));
+    settle(&mut rt_off);
     let before = rt_off.state.b.tabs.len();
-    assert_eq!(lointain::downloads::preview_url("/tmp/Quarterly Report.pdf", rt_off.state.config.downloads.preview_pdfs), None);
-    assert_eq!(rt_off.state.b.tabs.len(), before);
+    rt_off.click("download-2");
+    settle(&mut rt_off);
+    assert_eq!(rt_off.state.b.tabs.len(), before, "disabled preview_pdfs must not open a tab");
     played_to_the_end(&replay_off, "download-pdf-preview-off");
+}
+
+/// With preview_pdfs disabled, pressing Enter on a typed local PDF path in the bar does NOT open
+/// a Chromium tab (avoids leaving a blank tab behind).
+#[test]
+fn typing_local_pdf_path_with_preview_off_does_not_open_tab() {
+    use lointain_engine::{Command as C, Event as E};
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusUi),
+    ];
+    let (mut rt, replay) = app_with(steps, World::default(), |s| s.config.downloads.preview_pdfs = false);
+    open_from_bar(&mut rt, "/nonexistent-lointain-test/My Doc.pdf");
+    assert!(rt.state.b.tabs.is_empty(), "preview_pdfs=false must not create a tab for local PDFs");
+    played_to_the_end(&replay, "local-pdf-path-off");
+}
+
+/// Opening a local PDF via macOS OpenUrl (`odoc` / Finder Open With) previews it in a new tab.
+#[test]
+fn opening_local_pdf_from_another_app_previews_in_tab() {
+    use lointain_engine::{Command as C, Event as E};
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/From%20Finder.pdf".into() }),
+        Step::Got(E::Url(TAB, "file:///tmp/From%20Finder.pdf".into())),
+        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
+        Step::Sent(C::FocusPage(TAB)),
+        Step::Sent(C::Activate),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    replay.borrow_mut().deliver(E::OpenUrl("file:///tmp/From%20Finder.pdf".into()));
+    settle(&mut rt);
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "From Finder.pdf"), "OpenUrl PDF shows decoded name; got {row:?}");
+    played_to_the_end(&replay, "open-url-pdf");
 }
 
 /// Typing a local PDF path (with spaces) in the command bar opens it as a percent-encoded file:// tab.

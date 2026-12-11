@@ -447,13 +447,12 @@ pub fn toggle_downloads_sidebar(s: &mut State) {
 pub fn toggle_preview_pdfs(s: &mut State) {
     s.config.downloads.preview_pdfs = !s.config.downloads.preview_pdfs;
     let on = s.config.downloads.preview_pdfs;
-    s.apply_config();
     persist_config(
         s,
         Some("downloads"),
         "preview_pdfs",
         &TomlValue::Bool(on),
-        if on { "PDFs preview in Lointain" } else { "PDFs download; saved PDFs open externally" },
+        if on { "Saved PDFs preview in Lointain" } else { "Saved PDFs open in your system app" },
     );
 }
 
@@ -1998,9 +1997,9 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         dl_rows.push(setting_row(
             s,
             l,
-            "Preview PDFs in Lointain",
-            "View web and downloaded PDFs in a tab. When off, web PDFs download and saved PDFs open in your system app.",
-            toggle_switch(l, "settings-toggle-preview-pdfs", "Preview PDFs in Lointain", s.config.downloads.preview_pdfs, |s, tx| {
+            "Open saved PDFs in Lointain",
+            "Open finished PDF downloads and local PDF paths in a tab instead of your system app. Inline web PDFs always preview in-tab.",
+            toggle_switch(l, "settings-toggle-preview-pdfs", "Open saved PDFs in Lointain", s.config.downloads.preview_pdfs, |s, tx| {
                 toggle_preview_pdfs(s);
                 tx.animated();
             }),

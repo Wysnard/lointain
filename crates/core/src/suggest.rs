@@ -46,6 +46,10 @@ pub fn request(query: &str, private: bool, suggest_template: Option<&str>) -> Op
     if template.is_empty() {
         return None;
     }
+    let trimmed = query.trim();
+    if trimmed.starts_with('/') || trimmed.starts_with('~') {
+        return None;
+    }
     match url::interpret(query)? {
         Typed::Search(words) => Some((url::search_url(template, &words), words)),
         Typed::Url(_) => None,
@@ -150,6 +154,9 @@ mod tests {
         assert_eq!(request("https://example.com", false, tpl), None);
         assert_eq!(request("localhost:3000", false, tpl), None);
         assert_eq!(request("chrome://settings", false, tpl), None);
+        // Never leak local paths (including partial paths with spaces) to search engines.
+        assert_eq!(request("/Users/me/My Folder", false, tpl), None);
+        assert_eq!(request("~/Documents/Taxes 2025", false, tpl), None);
         // Never when off or empty template.
         assert_eq!(request("rust async", false, None), None);
         assert_eq!(request("rust async", false, Some("")), None);

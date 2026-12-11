@@ -20,16 +20,20 @@ pub fn is_file(url: &str) -> bool {
     url.trim().to_ascii_lowercase().starts_with("file://")
 }
 
-/// True when `url`'s path (ignoring query and fragment) ends with `.pdf`.
-pub fn is_pdf_url(url: &str) -> bool {
+/// Extracts the path component of a URL (stripping scheme/host, query, and fragment).
+fn url_path(url: &str) -> &str {
     let t = url.trim();
     let without_qf = t.split(['?', '#']).next().unwrap_or(t);
-    let path = match without_qf.split_once("://") {
+    match without_qf.split_once("://") {
         Some((scheme, rest)) if scheme.eq_ignore_ascii_case("file") => rest,
         Some((_, rest)) => rest.split_once('/').map(|(_, p)| p).unwrap_or(""),
         None => without_qf,
-    };
-    is_pdf_path(path)
+    }
+}
+
+/// True when `url`'s path (ignoring query and fragment) ends with `.pdf`.
+pub fn is_pdf_url(url: &str) -> bool {
+    is_pdf_path(url_path(url))
 }
 
 /// True when a local path or file name ends with `.pdf` (case-insensitive) and has a non-empty stem.
@@ -39,18 +43,37 @@ pub fn is_pdf_path(path: &str) -> bool {
 }
 
 /// Turns an absolute POSIX path (`/Users/me/Q4 Report.pdf`) into a percent-encoded `file://` URL.
-/// Returns `None` for empty or non-absolute paths.
+/// Returns `None` for empty or non-absolute paths. If the path has no whitespace and already
+/// contains valid `%XX` escapes (e.g. pasted from a URL), those escapes are preserved without
+/// double-encoding.
 pub fn file_url_from_path(path: &str) -> Option<String> {
     let p = path.trim();
     if !p.starts_with('/') || p.contains('\n') || p.contains('\r') || p.contains('\0') {
         return None;
     }
+    let preserve_escapes = !p.contains(char::is_whitespace);
+    let bytes = p.as_bytes();
     let mut out = String::from("file://");
-    for b in p.bytes() {
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if preserve_escapes
+            && b == b'%'
+            && i + 2 < bytes.len()
+            && hex_val(bytes[i + 1]).is_some()
+            && hex_val(bytes[i + 2]).is_some()
+        {
+            out.push('%');
+            out.push(bytes[i + 1] as char);
+            out.push(bytes[i + 2] as char);
+            i += 3;
+            continue;
+        }
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => out.push(b as char),
             _ => out.push_str(&format!("%{b:02X}")),
         }
+        i += 1;
     }
     Some(out)
 }
@@ -75,14 +98,7 @@ pub fn file_path_from_url(url: &str) -> Option<String> {
 /// Extracts and percent-decodes the final path segment (filename) of a URL, e.g.
 /// `file:///Users/me/Q4%20Report.pdf` → `Some("Q4 Report.pdf")`.
 pub fn decode_file_name(url: &str) -> Option<String> {
-    let t = url.trim();
-    let without_qf = t.split(['?', '#']).next().unwrap_or(t);
-    let path = match without_qf.split_once("://") {
-        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("file") => rest,
-        Some((_, rest)) => rest.split_once('/').map(|(_, p)| p).unwrap_or(""),
-        None => without_qf,
-    };
-    let last = path.trim_end_matches('/').rsplit('/').next()?;
+    let last = url_path(url).trim_end_matches('/').rsplit('/').next()?;
     if last.is_empty() {
         return None;
     }
@@ -326,6 +342,10 @@ mod tests {
         assert_eq!(
             file_url_from_path("/Users/me/My Report #1 (2026).pdf"),
             Some("file:///Users/me/My%20Report%20%231%20%282026%29.pdf".into())
+        );
+        assert_eq!(
+            file_url_from_path("/tmp/My%20Doc.pdf"),
+            Some("file:///tmp/My%20Doc.pdf".into())
         );
         assert_eq!(
             file_path_from_url("file:///Users/me/My%20Report%20%231%20%282026%29.pdf"),

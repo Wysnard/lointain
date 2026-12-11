@@ -516,9 +516,6 @@ wrap_browser_process_handler! {
     impl BrowserProcessHandler {
         fn on_context_initialized(&self) {
             READY.store(true, Ordering::SeqCst);
-            if let Some(ctx) = request_context_get_global_context() {
-                apply_pdf_pref(&ctx, PDF_PREVIEW.load(Ordering::SeqCst));
-            }
             emit(Event::Ready);
         }
 
@@ -535,37 +532,6 @@ wrap_browser_process_handler! {
 }
 
 static READY: AtomicBool = AtomicBool::new(false);
-static PDF_PREVIEW: AtomicBool = AtomicBool::new(true);
-
-fn apply_pdf_pref(ctx: &RequestContext, preview: bool) {
-    let name = CefString::from("plugins.always_open_pdf_externally");
-    if ctx.has_preference(Some(&name)) == 0 || ctx.can_set_preference(Some(&name)) == 0 {
-        return;
-    }
-    let Some(mut val) = value_create() else { return };
-    val.set_bool(if preview { 0 } else { 1 });
-    let mut err = CefString::default();
-    let ok = ctx.set_preference(Some(&name), Some(&mut val), Some(&mut err));
-    if ok == 0 && debug() {
-        eprintln!("[pdf] set plugins.always_open_pdf_externally={} failed: {err}", !preview);
-    }
-}
-
-/// Controls whether Chromium previews inline PDFs inside tabs (`true`) or downloads them (`false`).
-pub fn set_pdf_preview(enabled: bool) {
-    PDF_PREVIEW.store(enabled, Ordering::SeqCst);
-    if !ready() {
-        return;
-    }
-    if let Some(ctx) = request_context_get_global_context() {
-        apply_pdf_pref(&ctx, enabled);
-    }
-    PRIVATE.with(|p| {
-        if let Some(ctx) = p.borrow().as_ref() {
-            apply_pdf_pref(ctx, enabled);
-        }
-    });
-}
 
 /// Chromium's light or dark mode for every page and popup (`None` follows the Mac).
 pub fn set_color_scheme(dark: Option<bool>) {
@@ -674,9 +640,6 @@ fn private_context() -> Option<RequestContext> {
         if p.is_none() {
             let settings = RequestContextSettings { cache_path: CefString::from(""), persist_session_cookies: 0, ..Default::default() };
             *p = request_context_create_context(Some(&settings), None);
-            if let Some(ctx) = p.as_ref() {
-                apply_pdf_pref(ctx, PDF_PREVIEW.load(Ordering::SeqCst));
-            }
             if debug() {
                 eprintln!("[private] new context: {}", p.is_some());
             }
@@ -1682,9 +1645,6 @@ wrap_life_span_handler! {
             1
         }
         fn on_after_created(&self, browser: Option<&mut Browser>) {
-            if let Some(ctx) = browser.as_deref().and_then(|b| b.host()).and_then(|h| h.request_context()) {
-                apply_pdf_pref(&ctx, PDF_PREVIEW.load(Ordering::SeqCst));
-            }
             // A private page's popup window (a sign-in) closes when private browsing ends.
             if self.key == POPUP
                 && let Some(b) = browser.as_deref()
