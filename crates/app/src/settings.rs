@@ -358,7 +358,15 @@ pub fn toggle_mods_enabled(s: &mut State) {
 }
 
 /// Commits a recorded chord for `id`, updating `keys.toml` and `State.keymap` immediately.
+/// Refuses if another command already owns `chord` so bindings are never silently stolen.
 pub fn record_chord(s: &mut State, id: &str, chord: Chord) {
+    if let Some(other) = s.keymap.lookup(&chord)
+        && other != id
+    {
+        let other_name = BINDINGS.iter().find(|(b, _, _)| *b == other).map(|(_, t, _)| *t).unwrap_or(other);
+        set_feedback(s, format!("{} is already used by {other_name}. Unbind it first.", chord.glyphs()), true);
+        return;
+    }
     let chord_text = chord.text();
     let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
     let path = s.dir.join("keys.toml");
@@ -498,7 +506,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
         row().w_full().grow(1.0).min_h(0.0).child(rail).child(el().w(1.0).h_full().fill(l.line)).child(content)
     };
 
-    col()
+    let mut root = col()
         .key("settings-root")
         .role("region")
         .label("Lointain Settings")
@@ -513,7 +521,29 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
         .child(header)
         .child(el().w_full().h(1.0).fill(l.line))
-        .child(body)
+        .child(body);
+
+    // On compact widths, float feedback at the bottom so clicking a swatch never shifts controls.
+    if compact_layout
+        && let Some((msg, is_err)) = &s.settings.feedback
+    {
+        let pill_bg = if *is_err { l.accent } else { l.surface };
+        let pill_fg = if *is_err { Color::WHITE } else { l.ink };
+        let edge = if *is_err { (1.0, l.accent) } else { (1.0, l.line) };
+        root = root.child(
+            row()
+                .key("settings-feedback")
+                .pin(Some(12.0), None, Some(12.0), Some(12.0))
+                .px(12.0)
+                .py(8.0)
+                .radius(s.theme.radius.control)
+                .fill(pill_bg)
+                .edge(edge)
+                .shade(l.shadow_page)
+                .child(text(msg.clone()).font(l.small()).color(pill_fg).wrap()),
+        );
+    }
+    root
 }
 
 fn header_bar(s: &State, l: &Look, compact: bool) -> El {
@@ -721,6 +751,7 @@ fn compact_nav(s: &State, l: &Look) -> El {
         .h(36.0)
         .px(8.0)
         .gap(2.0)
+        .justify_between()
         .center_y()
         .fill(l.wash(0.024));
     let searching = !s.settings.search.text.trim().is_empty();
@@ -730,11 +761,8 @@ fn compact_nav(s: &State, l: &Look) -> El {
             .key(format!("settings-nav-{}", sec.id()))
             .role("tab")
             .label(sec.title().to_string())
-            .grow(1.0)
-            .w(0.0)
-            .min_w(0.0)
             .h(26.0)
-            .px(4.0)
+            .px(7.0)
             .center()
             .radius(s.theme.radius.control)
             .cursor(Cursor::Pointer)
@@ -747,8 +775,7 @@ fn compact_nav(s: &State, l: &Look) -> El {
             .child(
                 text(sec.short_title().to_string())
                     .font(l.font(11.0, if active { 650.0 } else { 500.0 }))
-                    .color(if active { l.ink } else { l.muted })
-                    .truncate(),
+                    .color(if active { l.ink } else { l.muted }),
             );
         pill = if active {
             pill.fill(if l.dark { l.ink.alpha(0.14) } else { l.page }).border(1.0, l.line)
@@ -773,23 +800,6 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
         .min_w(0.0)
         .max_w(680.0)
         .gap(gap);
-
-    if compact
-        && let Some((msg, is_err)) = &s.settings.feedback
-    {
-        let pill_bg = if *is_err { l.accent.alpha(0.14) } else { l.space.alpha(if l.dark { 0.22 } else { 0.14 }) };
-        let pill_fg = if *is_err { l.accent } else if l.dark { l.ink } else { mix_oklab(l.space, l.ink, 0.55) };
-        inner = inner.child(
-            row()
-                .key("settings-feedback")
-                .w_full()
-                .px(12.0)
-                .py(8.0)
-                .radius(s.theme.radius.control)
-                .fill(pill_bg)
-                .child(text(msg.clone()).font(l.small()).color(pill_fg).wrap()),
-        );
-    }
 
     if searching {
         let mut any = false;
@@ -1648,43 +1658,35 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> V
             }));
         }
 
-        let label_col = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(1.0)
-            .child(text(title.to_string()).font(l.body()).color(l.ink).truncate())
-            .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(l.muted).truncate());
-
-        let r_el = if compact {
-            col()
-                .key(format!("settings-key-row-{id}"))
-                .w_full()
-                .min_w(0.0)
-                .py(5.0)
-                .gap(6.0)
-                .radius(r)
-                .fill(if recording { l.space.alpha(if l.dark { 0.16 } else { 0.10 }) } else { Color::TRANSPARENT })
-                .child(label_col.w_full())
-                .child(row().w_full().gap(6.0).center_y().child(keys_view).child(spacer()).child(actions_row))
+        let label_col = if compact {
+            col().grow(1.0).min_w(0.0).child(text(title.to_string()).font(l.small()).color(l.ink).truncate())
         } else {
-            row()
-                .key(format!("settings-key-row-{id}"))
-                .w_full()
+            col()
+                .grow(1.0)
                 .min_w(0.0)
-                .min_h(match s.settings.density {
-                    Density::Comfortable => 34.0,
-                    Density::Compact => 28.0,
-                })
-                .py(3.0)
-                .gap(10.0)
-                .center_y()
-                .radius(r)
-                .fill(if recording { l.space.alpha(if l.dark { 0.16 } else { 0.10 }) } else { Color::TRANSPARENT })
-                .hover_fill(if recording { l.space.alpha(if l.dark { 0.18 } else { 0.12 }) } else { l.wash(0.04) })
-                .child(label_col)
-                .child(keys_view)
-                .child(actions_row)
+                .gap(1.0)
+                .child(text(title.to_string()).font(l.body()).color(l.ink).truncate())
+                .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(l.muted).truncate())
         };
+
+        let r_el = row()
+            .key(format!("settings-key-row-{id}-{}", if compact { "c" } else { "w" }))
+            .w_full()
+            .min_w(0.0)
+            .min_h(match (compact, s.settings.density) {
+                (true, _) => 32.0,
+                (false, Density::Comfortable) => 38.0,
+                (false, Density::Compact) => 30.0,
+            })
+            .py(if compact { 4.0 } else { 6.0 })
+            .gap(if compact { 6.0 } else { 10.0 })
+            .center_y()
+            .radius(r)
+            .fill(if recording { l.space.alpha(if l.dark { 0.16 } else { 0.10 }) } else { Color::TRANSPARENT })
+            .hover_fill(if recording { l.space.alpha(if l.dark { 0.18 } else { 0.12 }) } else { l.wash(0.04) })
+            .child(label_col)
+            .child(keys_view)
+            .child(actions_row);
         if !rows.is_empty() {
             rows.push(el().w_full().h(1.0).fill(l.line));
         }
@@ -1695,10 +1697,11 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> V
         return vec![];
     }
 
+    let list_col = col().w_full().min_w(0.0).gap(0.0).children(rows);
     let footer = row()
         .w_full()
         .min_w(0.0)
-        .pt(6.0)
+        .pt(2.0)
         .gap(10.0)
         .center_y()
         .child(text("Changes write directly to keys.toml and apply immediately.").font(l.small()).color(l.muted).wrap().grow(1.0).min_w(0.0))
@@ -1706,9 +1709,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> V
             s.open_keys();
             tx.animated();
         }));
-    rows.push(el().w_full().h(1.0).fill(l.line));
-    rows.push(footer);
-    vec![group_card(s, l, "Keyboard shortcuts", rows)]
+    vec![group_card(s, l, "Keyboard shortcuts", vec![list_col, el().w_full().h(1.0).fill(l.line), footer])]
 }
 
 // ---- Extensions & Mods section ------------------------------------------------------------------
@@ -2100,6 +2101,13 @@ mod tests {
         let chord = Chord::parse("cmd+b").unwrap();
         record_chord(&mut s, "sidebar.toggle", chord);
         assert_eq!(s.keymap.hint("sidebar.toggle"), "⌘B");
+
+        // Attempting to bind an already-owned chord (⌘T owned by bar.open) is refused cleanly.
+        let taken = Chord::parse("cmd+t").unwrap();
+        record_chord(&mut s, "find.open", taken);
+        assert_eq!(s.keymap.hint("bar.open"), "⌘T");
+        assert_eq!(s.keymap.hint("find.open"), "⌘F");
+        assert!(s.settings.feedback.as_ref().is_some_and(|(m, err)| *err && m.contains("Command bar")));
 
         unbind_key(&mut s, "sidebar.toggle");
         assert_eq!(s.keymap.hint("sidebar.toggle"), "");
