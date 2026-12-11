@@ -141,13 +141,16 @@ pub fn resolve(dir: &Path, p: &str) -> PathBuf {
     if p.is_absolute() { p } else { dir.join(p) }
 }
 
-/// Watches the config folder; calls `changed` (from its own thread) when a file's modified time
-/// moves. Polls twice a second: cheap, and fine for files a person saves by hand.
-pub fn watch(dir: PathBuf, changed: impl Fn() + Send + 'static) {
+/// Watches the config folder and Chromium's extension preferences; calls `changed` when a config
+/// file's modified time moves, and `extensions_changed` when Chromium writes its extension prefs
+/// (install/uninstall/enable/disable in Chrome Web Store or `chrome://extensions`). Polls twice a
+/// second on its own thread.
+pub fn watch(dir: PathBuf, changed: impl Fn() + Send + 'static, extensions_changed: impl Fn() + Send + 'static) {
     std::thread::Builder::new()
         .name("lointain-watch".into())
         .spawn(move || {
             let mut last = stamp(&dir);
+            let mut last_ext = extension_prefs_stamp(&dir);
             loop {
                 std::thread::sleep(Duration::from_millis(400));
                 let now = stamp(&dir);
@@ -155,9 +158,26 @@ pub fn watch(dir: PathBuf, changed: impl Fn() + Send + 'static) {
                     last = now;
                     changed();
                 }
+                let now_ext = extension_prefs_stamp(&dir);
+                if now_ext != last_ext {
+                    last_ext = now_ext;
+                    extensions_changed();
+                }
             }
         })
         .expect("watch thread");
+}
+
+fn extension_prefs_stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
+    let default_dir = dir.join("Profile").join("Default");
+    let mut out = vec![];
+    for name in ["Secure Preferences", "Preferences"] {
+        let p = default_dir.join(name);
+        if let Ok(m) = std::fs::metadata(&p).and_then(|m| m.modified()) {
+            out.push((p, m));
+        }
+    }
+    out
 }
 
 fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {

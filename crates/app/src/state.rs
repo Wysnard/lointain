@@ -185,8 +185,10 @@ pub struct State {
     /// The light or dark system appearance last given to the windows (`true` = dark), so the
     /// bar's system blur and the traffic lights follow the theme, not the Mac's setting.
     pub scheme: Option<bool>,
-    /// Loaded extensions, for "Open <name>" in the bar.
+    /// Loaded extensions (startup unpacked + Chromium profile), for address bar buttons and the bar.
     pub extensions: Vec<crate::extensions::Extension>,
+    /// Validated unpacked extension folders passed to Chromium at startup (from config.toml / env).
+    pub unpacked_extensions: Vec<PathBuf>,
     pub renaming: Option<(SpaceId, TextEdit)>,
     /// Headless snapshots draw the bar inside the main window.
     pub bar_inline: bool,
@@ -352,6 +354,7 @@ impl State {
             drag_overlay_attached: false,
             scheme: None,
             extensions: vec![],
+            unpacked_extensions: vec![],
             renaming: None,
             bar_inline: false,
             keymap: Default::default(),
@@ -1746,6 +1749,18 @@ impl State {
                 self.toast_measured_size = None;
             }
         }
+    }
+
+    /// Re-reads installed extensions (startup unpacked + Chromium profile) after Chromium updates
+    /// its extension preferences. Returns true only when the visible extension list changed.
+    pub fn reload_extensions(&mut self) -> bool {
+        let next = crate::extensions::read_all(&self.unpacked_extensions, &self.dir.join("Profile"));
+        if next == self.extensions {
+            return false;
+        }
+        self.extension_icons = crate::extensions::load_icons(&next);
+        self.extensions = next;
+        true
     }
 
     // ---- engine events ----------------------------------------------------------------------

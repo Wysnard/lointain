@@ -859,7 +859,8 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
         ExtCmd::List => {
             let resolved: Vec<PathBuf> = loaded.config.extensions.iter().map(|p| files::resolve(dir, p)).collect();
             let parsed_exts = extensions::read(&resolved);
-            let rows: Vec<_> = loaded
+            let profile_exts = extensions::read_profile(&dir.join("Profile"));
+            let mut rows: Vec<_> = loaded
                 .config
                 .extensions
                 .iter()
@@ -870,14 +871,24 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
                     serde_json::json!({ "configured": raw, "path": abs.display().to_string(), "valid": valid, "name": name })
                 })
                 .collect();
+            let configured_ids: std::collections::HashSet<&str> = parsed_exts.iter().map(|e| e.id.as_str()).collect();
+            for e in &profile_exts {
+                if !configured_ids.contains(e.id.as_str()) {
+                    rows.push(serde_json::json!({ "source": "profile", "id": e.id, "name": e.name, "popup": e.popup, "valid": true }));
+                }
+            }
             if json {
                 print_json(&rows);
             } else if rows.is_empty() {
                 println!("(no extensions configured)");
             } else {
                 for r in rows {
-                    let ok = if r["valid"].as_bool() == Some(true) { "ok" } else { "missing manifest.json" };
-                    println!("{}  [{ok}]", r["configured"].as_str().unwrap_or(""));
+                    if r.get("source").and_then(|v| v.as_str()) == Some("profile") {
+                        println!("{}  [profile: {}]", r["name"].as_str().unwrap_or(""), r["id"].as_str().unwrap_or(""));
+                    } else {
+                        let ok = if r["valid"].as_bool() == Some(true) { "ok" } else { "missing manifest.json" };
+                        println!("{}  [{ok}]", r["configured"].as_str().unwrap_or(""));
+                    }
                 }
             }
             Ok(0)

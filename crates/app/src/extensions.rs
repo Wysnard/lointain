@@ -37,25 +37,106 @@ pub fn unpacked_id(path: &Path) -> String {
     hash.iter().take(16).flat_map(|b| [b >> 4, b & 15]).map(|n| (b'a' + n) as char).collect()
 }
 
+/// Reads a single unpacked extension folder's manifest.json with the given Chromium extension id.
+fn read_one(p: &Path, id: String) -> Option<Extension> {
+    let m: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p.join("manifest.json")).ok()?).ok()?;
+    let s = |v: &serde_json::Value| v.as_str().map(str::to_string);
+    let name = s(&m["name"])
+        .and_then(|n| match n.strip_prefix("__MSG_").and_then(|k| k.strip_suffix("__")) {
+            Some(key) => localized(p, s(&m["default_locale"]).as_deref().unwrap_or("en"), key),
+            None => Some(n),
+        })
+        .unwrap_or_else(|| p.file_name().unwrap_or_default().to_string_lossy().into_owned());
+    let popup = s(&m["action"]["default_popup"]).or_else(|| s(&m["browser_action"]["default_popup"])).filter(|p| !p.is_empty());
+    let is_popup = popup.is_some();
+    let page = popup.or_else(|| s(&m["options_ui"]["page"])).or_else(|| s(&m["options_page"]));
+    Some(Extension { id, name, page, popup: is_popup, icon: icon_file(p, &m) })
+}
+
 /// Reads each folder's manifest.json. Folders without one are skipped (main reports them).
 pub fn read(paths: &[std::path::PathBuf]) -> Vec<Extension> {
-    paths
-        .iter()
-        .filter_map(|p| {
-            let m: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p.join("manifest.json")).ok()?).ok()?;
-            let s = |v: &serde_json::Value| v.as_str().map(str::to_string);
-            let name = s(&m["name"])
-                .and_then(|n| match n.strip_prefix("__MSG_").and_then(|k| k.strip_suffix("__")) {
-                    Some(key) => localized(p, s(&m["default_locale"]).as_deref().unwrap_or("en"), key),
-                    None => Some(n),
-                })
-                .unwrap_or_else(|| p.file_name().unwrap_or_default().to_string_lossy().into_owned());
-            let popup = s(&m["action"]["default_popup"]).or_else(|| s(&m["browser_action"]["default_popup"])).filter(|p| !p.is_empty());
-            let is_popup = popup.is_some();
-            let page = popup.or_else(|| s(&m["options_ui"]["page"])).or_else(|| s(&m["options_page"]));
-            Some(Extension { id: unpacked_id(p), name, page, popup: is_popup, icon: icon_file(p, &m) })
-        })
-        .collect()
+    paths.iter().filter_map(|p| read_one(p, unpacked_id(p))).collect()
+}
+
+/// Reads enabled extensions installed in Chromium's profile (`Profile/Default/Secure Preferences`
+/// and `Preferences`), such as Chrome Web Store installs and `chrome://extensions` unpacked loads.
+/// Built-in Chromium component extensions (PDF viewer, etc.) and disabled extensions are skipped.
+pub fn read_profile(profile_dir: &Path) -> Vec<Extension> {
+    read_profile_with_paths(profile_dir).into_iter().map(|(e, _)| e).collect()
+}
+
+fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::PathBuf)> {
+    let default_dir = profile_dir.join("Default");
+    let ext_root = default_dir.join("Extensions");
+    let mut seen = std::collections::HashSet::new();
+    let mut found: Vec<(String, Extension, std::path::PathBuf)> = vec![];
+
+    for prefs_name in ["Secure Preferences", "Preferences"] {
+        let Ok(text) = std::fs::read_to_string(default_dir.join(prefs_name)) else { continue };
+        let Ok(root) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+        let Some(settings) = root.get("extensions").and_then(|e| e.get("settings")).and_then(|s| s.as_object()) else {
+            continue;
+        };
+        for (id, entry) in settings {
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            // Chromium ManifestLocation: 0 = invalid, 5 = component (PDF viewer, etc.),
+            // 10 = external component. Skip built-in components.
+            let location = entry.get("location").and_then(|v| v.as_i64()).unwrap_or(0);
+            if matches!(location, 0 | 5 | 10) {
+                continue;
+            }
+            // Skip disabled, uninstalled, or blocklisted extensions.
+            if entry.get("state").and_then(|v| v.as_i64()).is_some_and(|st| st != 1) {
+                continue;
+            }
+            if entry.get("disable_reasons").and_then(|v| v.as_array()).is_some_and(|r| !r.is_empty()) {
+                continue;
+            }
+            let Some(path_str) = entry.get("path").and_then(|v| v.as_str()).filter(|p| !p.is_empty()) else {
+                continue;
+            };
+            let raw_path = Path::new(path_str);
+            let dir = if raw_path.is_absolute() { raw_path.to_path_buf() } else { ext_root.join(raw_path) };
+            if let Some(ext) = read_one(&dir, id.clone()) {
+                let order = entry.get("first_install_time").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let canon = std::fs::canonicalize(&dir).unwrap_or(dir);
+                found.push((order, ext, canon));
+            }
+        }
+    }
+
+    // Stable order across reloads: oldest install first, then id.
+    found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
+    found.into_iter().map(|(_, ext, path)| (ext, path)).collect()
+}
+
+/// Reads both startup unpacked extensions (from `config.toml` / `LOINTAIN_EXTENSIONS`) and
+/// profile-installed extensions (Chrome Web Store / `chrome://extensions`), deduplicated by id
+/// and folder path.
+pub fn read_all(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> Vec<Extension> {
+    let profile = read_profile_with_paths(profile_dir);
+    let mut out = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+
+    for p in unpacked {
+        let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+        // If Chromium already recorded this unpacked folder in its profile (e.g. an extension with
+        // a manifest `key` whose real Chromium id differs from the path hash), use Chromium's id.
+        let id = profile.iter().find(|(_, pp)| *pp == canon).map(|(e, _)| e.id.clone()).unwrap_or_else(|| unpacked_id(p));
+        if seen_ids.insert(id.clone())
+            && let Some(ext) = read_one(p, id)
+        {
+            out.push(ext);
+        }
+    }
+    for (ext, _) in profile {
+        if seen_ids.insert(ext.id.clone()) {
+            out.push(ext);
+        }
+    }
+    out
 }
 
 /// The icon file to show: the action's icon, else the extension's, the largest up to 64 px.
@@ -311,5 +392,99 @@ mod tests {
         std::fs::write(dir.join("_locales/en/messages.json"), r#"{"extName":{"message":"uBlock Origin Lite"}}"#).unwrap();
         assert_eq!(read(&[dir.clone()])[0].name, "uBlock Origin Lite");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn profile_extensions_include_webstore_and_unpacked_and_skip_components_and_disabled() {
+        let root = std::env::temp_dir().join(format!("lointain-profile-ext-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let default_dir = root.join("Profile/Default");
+        let bw_dir = default_dir.join("Extensions/nngceckbapebfimnlniiiahkandclblb/2026.11.1_0");
+        let disabled_dir = default_dir.join("Extensions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/1.0_0");
+        let component_dir = root.join("pdf");
+        let unpacked_dir = root.join("my-unpacked");
+
+        for d in [&bw_dir, &disabled_dir, &component_dir, &unpacked_dir] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::create_dir_all(bw_dir.join("_locales/en")).unwrap();
+        std::fs::write(
+            bw_dir.join("manifest.json"),
+            r#"{"name":"__MSG_extName__","default_locale":"en","action":{"default_popup":"popup/index.html"}}"#,
+        )
+        .unwrap();
+        std::fs::write(bw_dir.join("_locales/en/messages.json"), r#"{"extName":{"message":"Bitwarden Password Manager"}}"#).unwrap();
+        std::fs::write(disabled_dir.join("manifest.json"), r#"{"name":"Disabled Ext","action":{"default_popup":"p.html"}}"#).unwrap();
+        std::fs::write(component_dir.join("manifest.json"), r#"{"name":"Chrome PDF Viewer","action":{"default_popup":"p.html"}}"#).unwrap();
+        std::fs::write(unpacked_dir.join("manifest.json"), r#"{"name":"Loaded Unpacked","action":{"default_popup":"pop.html"}}"#).unwrap();
+
+        let secure_prefs = serde_json::json!({
+            "extensions": {
+                "settings": {
+                    "nngceckbapebfimnlniiiahkandclblb": {
+                        "location": 1,
+                        "path": "nngceckbapebfimnlniiiahkandclblb/2026.11.1_0",
+                        "disable_reasons": [],
+                        "first_install_time": "100"
+                    },
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+                        "location": 1,
+                        "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/1.0_0",
+                        "disable_reasons": [1],
+                        "first_install_time": "200"
+                    },
+                    "mhjfbmdgcfjbbpaeojofohoefgiehjai": {
+                        "location": 5,
+                        "path": component_dir.to_string_lossy(),
+                        "disable_reasons": []
+                    }
+                }
+            }
+        });
+        std::fs::write(default_dir.join("Secure Preferences"), secure_prefs.to_string()).unwrap();
+
+        let prefs = serde_json::json!({
+            "extensions": {
+                "settings": {
+                    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+                        "location": 4,
+                        "path": unpacked_dir.to_string_lossy(),
+                        "state": 1,
+                        "first_install_time": "300"
+                    },
+                    "cccccccccccccccccccccccccccccccc": {
+                        "location": 4,
+                        "path": unpacked_dir.to_string_lossy(),
+                        "state": 0,
+                        "first_install_time": "400"
+                    }
+                }
+            }
+        });
+        std::fs::write(default_dir.join("Preferences"), prefs.to_string()).unwrap();
+
+        let exts = read_profile(&root.join("Profile"));
+        assert_eq!(exts.len(), 2, "got: {exts:?}");
+        assert_eq!(exts[0].id, "nngceckbapebfimnlniiiahkandclblb");
+        assert_eq!(exts[0].name, "Bitwarden Password Manager");
+        assert_eq!(exts[0].page.as_deref(), Some("popup/index.html"));
+        assert!(exts[0].popup);
+        assert_eq!(exts[1].id, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        assert_eq!(exts[1].name, "Loaded Unpacked");
+
+        // Deduplicates when the same unpacked folder is also passed via config.toml, keeping Chromium's id.
+        let combined = read_all(std::slice::from_ref(&unpacked_dir), &root.join("Profile"));
+        assert_eq!(combined.len(), 2, "deduplicated: {combined:?}");
+        assert_eq!(combined[0].id, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        assert_eq!(combined[1].id, "nngceckbapebfimnlniiiahkandclblb");
+
+        // State::reload_extensions picks up profile extensions and is a no-op when unchanged.
+        let mut st = State::demo();
+        st.dir = root.clone();
+        assert!(st.reload_extensions(), "first reload finds profile extensions");
+        assert_eq!(st.extensions.len(), 2);
+        assert!(!st.reload_extensions(), "second reload is a no-op when nothing changed");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

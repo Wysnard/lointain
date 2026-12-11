@@ -53,6 +53,9 @@ pub static HAS_SUGGESTER: AtomicBool = AtomicBool::new(false);
 /// Set from the watcher thread when a config file changed.
 pub static FILES_CHANGED: AtomicBool = AtomicBool::new(false);
 
+/// Set from the watcher thread when Chromium's extension preferences changed.
+pub static EXTENSIONS_CHANGED: AtomicBool = AtomicBool::new(false);
+
 fn init() -> State {
     INITIAL.with(|i| i.borrow_mut().take()).unwrap_or_else(State::demo)
 }
@@ -787,6 +790,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     if FILES_CHANGED.swap(false, Ordering::SeqCst) || std::mem::take(&mut s.reload_files) {
         s.reload();
+        changed = true;
+    }
+    if EXTENSIONS_CHANGED.swap(false, Ordering::SeqCst) && s.reload_extensions() {
         changed = true;
     }
     if s.bar.open

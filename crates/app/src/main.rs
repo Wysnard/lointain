@@ -100,7 +100,8 @@ fn main() {
     // The live checks (scripts/check-live.sh): the whole app, but behind every window and never
     // the active app, so it takes no focus. See `engine::Options::background`.
     let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
-    let extension_list = lointain::extensions::read(&extensions);
+    let extension_list = lointain::extensions::read_all(&extensions, &dir.join("Profile"));
+    let unpacked_extensions = extensions.clone();
     if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
@@ -131,6 +132,7 @@ fn main() {
     state.saver = Some(files::Saver::new(&dir));
     state.extension_icons = lointain::extensions::load_icons(&extension_list);
     state.extensions = extension_list;
+    state.unpacked_extensions = unpacked_extensions;
     match files::load_keys(&dir) {
         Ok(k) => state.set_keymap(k),
         Err(e) => {
@@ -186,12 +188,20 @@ fn main() {
     lointain::TOAST_WINDOW.with(|t| *t.borrow_mut() = Some(toast_w));
     let h = app.handle();
     engine::set_waker(move || h.wake());
-    let h = app.handle();
+    let h_files = app.handle();
+    let h_ext = app.handle();
     let ipc_sock = lointain::ipc::live_socket_path(&dir);
-    files::watch(dir, move || {
-        lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
-        h.wake();
-    });
+    files::watch(
+        dir,
+        move || {
+            lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+            h_files.wake();
+        },
+        move || {
+            lointain::EXTENSIONS_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+            h_ext.wake();
+        },
+    );
     let h = app.handle();
     lointain::ipc::start_server(ipc_sock, move || h.wake());
     let h = app.handle();
