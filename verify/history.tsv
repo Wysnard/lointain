@@ -1997,3 +1997,25 @@ ts	id	event	commit	hash	note	result
 2026-12-11T21:22:44Z	split-flows	sync	2df263b	5f8781319aa3afcc	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
 2026-12-11T21:22:44Z	toast-notifications	run	2df263b	a0d2f4abf0751d97	exit 0, 1.3 s	holds
 2026-12-11T21:22:45Z	toast-notifications	sync	2df263b	a0d2f4abf0751d97	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:41:49Z	ui-idle-no-work	run	a3fe0ea	7cab6b1dcd4f90e2	exit 0, 0.7 s	holds
+2026-12-11T21:41:50Z	ui-idle-no-work	sync	a3fe0ea	7cab6b1dcd4f90e2	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:50Z	downloads-text	run	a3fe0ea	8aeaf868b103fb23	exit 0, 3.6 s	holds
+2026-12-11T21:41:54Z	downloads-text	sync	a3fe0ea	8aeaf868b103fb23	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:54Z	toast-notifications	run	a3fe0ea	7d987388a409081b	exit 0, 1.3 s	holds
+2026-12-11T21:41:55Z	toast-notifications	sync	a3fe0ea	7d987388a409081b	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:55Z	seam-open-page	run	a3fe0ea	f11587442ad39584	exit 0, 1 s	holds
+2026-12-11T21:41:56Z	seam-open-page	sync	a3fe0ea	f11587442ad39584	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:56Z	seam-flows	run	a3fe0ea	58bc8a56cc2367b4	exit 0, 0.3 s	holds
+2026-12-11T21:41:57Z	seam-flows	sync	a3fe0ea	58bc8a56cc2367b4	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:57Z	seam-app-side	run	a3fe0ea	b57e30a01b98730d	exit 0, 0.3 s	holds
+2026-12-11T21:41:57Z	seam-app-side	sync	a3fe0ea	b57e30a01b98730d	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:57Z	seam-host	run	a3fe0ea	16a3e7a0dfcdf450	exit 0, 0.2 s	holds
+2026-12-11T21:41:58Z	seam-host	sync	a3fe0ea	16a3e7a0dfcdf450	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:58Z	seam-events	run	a3fe0ea	cd2a9b1c6e8d389f	exit 0, 0.3 s	holds
+2026-12-11T21:41:58Z	seam-events	sync	a3fe0ea	cd2a9b1c6e8d389f	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:58Z	private-flow	run	a3fe0ea	90f501fdd37be8cf	exit 0, 0.3 s	holds
+2026-12-11T21:41:58Z	private-flow	sync	a3fe0ea	90f501fdd37be8cf	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:58Z	bar-scope	run	a3fe0ea	6f026ccfcfe0c36a	exit 0, 0.7 s	holds
+2026-12-11T21:41:59Z	bar-scope	sync	a3fe0ea	6f026ccfcfe0c36a	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds
+2026-12-11T21:41:59Z	split-flows	run	a3fe0ea	03ffd237c1dc94a1	exit 0, 0.3 s	holds
+2026-12-11T21:42:00Z	split-flows	sync	a3fe0ea	03ffd237c1dc94a1	Round 7 judge fixes: trust d.private directly, two-lane ToastQueue (normal/private), hold persistent Info under confirmations, guard Action::DismissToast with visible_toast	holds

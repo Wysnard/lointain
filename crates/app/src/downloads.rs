@@ -64,12 +64,7 @@ pub fn on_event(s: &mut State, d: Download) {
                 return;
             }
             eprintln!("lointain: download started: {}", d.name);
-            let dl_host = lointain_core::url::host(&d.url);
-            let matches_only_private = dl_host.is_some()
-                && s.b.tabs.iter().any(|(&tid, t)| s.b.is_private(tid) && lointain_core::url::host(&t.url) == dl_host)
-                && !s.b.tabs.iter().any(|(&tid, t)| !s.b.is_private(tid) && lointain_core::url::host(&t.url) == dl_host);
-            let private = d.private || s.b.in_private() || matches_only_private;
-            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url, private });
+            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url, private: d.private });
         }
     }
     let now = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
@@ -215,10 +210,14 @@ fn kind(name: &str) -> String {
 }
 
 pub fn view(s: &State, l: &Look) -> Option<El> {
-    if s.downloads.is_empty() || !s.config.downloads.sidebar {
+    if !s.config.downloads.sidebar {
         return None;
     }
-    let finished = s.downloads.iter().filter(|i| i.state != DownloadState::Going).count();
+    let visible: Vec<&Item> = s.downloads.iter().filter(|i| !i.private || s.b.in_private()).collect();
+    if visible.is_empty() {
+        return None;
+    }
+    let finished = visible.iter().filter(|i| i.state != DownloadState::Going).count();
     let mut head = row()
         .w_full()
         .h(22.0)
@@ -251,7 +250,7 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
     let n = shown(s);
     if n == 0 {
         // A very short window: one line for the newest download, so the tabs keep their room.
-        let i = s.downloads.last().expect("not empty");
+        let i = visible.last().expect("not empty");
         return Some(
             list.child(
                 row()
@@ -268,10 +267,10 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
             ),
         );
     }
-    for i in s.downloads.iter().rev().take(n) {
+    for i in visible.iter().rev().take(n) {
         list = list.child(card(s, l, i));
     }
-    let more = s.downloads.len().saturating_sub(n);
+    let more = visible.len().saturating_sub(n);
     if more > 0 {
         list = list.child(
             text(format!("Show all downloads ({more} more)"))

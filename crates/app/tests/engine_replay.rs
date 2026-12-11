@@ -4928,8 +4928,8 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     settle(&mut rt);
     assert!(!rt.state.b.in_private());
 
-    // 2. Private page's download fails while Personal space is on screen (even if `d.private` is false
-    //    and only the private-tab host identifies it): tagged private, hidden in Personal, visible in Private.
+    // 2. Private page's download fails while Personal space is on screen (Chromium sets `private: true`):
+    //    tagged private, hidden in Personal (both toast and sidebar card), and `⌃⌘.` in Personal must not destroy it.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 77,
         name: "secret.pdf".into(),
@@ -4939,25 +4939,19 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
         speed: 0,
         state: lointain_engine::DownloadState::Failed,
         url: secret.into(),
-        private: false,
+        private: true,
     }));
-    assert!(rt.state.downloads.iter().any(|d| d.id == 77 && d.private), "private download must be tagged private even when Personal is on screen");
+    assert!(rt.state.downloads.iter().any(|d| d.id == 77 && d.private), "private download must honor Chromium's d.private flag");
     assert!(texts_in(&rt, "notice").is_empty(), "private toast must stay hidden while viewing a normal space");
+    assert!(!texts_in(&rt, "downloads").iter().any(|t| t == "secret.pdf"), "private download card must stay hidden in normal sidebar");
+    deliver(&mut rt, &replay, Event::Shortcut("toast.dismiss".into()));
+    assert!(rt.state.toast.active_for(true).is_some_and(|t| t.message.contains("secret.pdf")), "ctrl+cmd+. in Personal must not dismiss a hidden private toast");
 
-    // Switching back to Private restores the private toast; ending private purges both toast & download.
+    // Switching back to Private restores the private toast; a normal download (`private: false`) starting
+    // while Private is on screen stays normal, is not hidden/replaced by private toasts, and survives `end_private`.
     rt.update(|s, _| s.open_private());
     settle(&mut rt);
     assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("secret.pdf")));
-    rt.update(|s, _| s.end_private());
-    settle(&mut rt);
-    assert!(rt.state.downloads.iter().all(|d| d.id != 77), "private download must be purged on end_private");
-    for _ in 0..60 {
-        rt.frame(0.1);
-    }
-    assert!(rt.state.toast.is_empty(), "private download error must never reappear after end_private");
-
-    // 3. Normal download fails, user switches to a live private tab (tab 7, NOT Settings), and clicks Retry:
-    //    the active-tab privacy filter must skip private tab 7 and send StartDownload to normal TAB (3).
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
         id: 88,
         name: "normal.zip".into(),
@@ -4969,6 +4963,18 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
         url: normal_dl.into(),
         private: false,
     }));
+    assert!(rt.state.downloads.iter().any(|d| d.id == 88 && !d.private), "normal download starting while Private is on screen must stay normal");
+    rt.update(|s, _| s.end_private());
+    settle(&mut rt);
+    assert!(rt.state.downloads.iter().all(|d| d.id != 77), "private download must be purged on end_private");
+    assert!(rt.state.downloads.iter().any(|d| d.id == 88 && !d.private), "normal download must survive end_private");
+    for _ in 0..60 {
+        rt.frame(0.1);
+    }
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("normal.zip")), "normal error must return after Private browsing ended expires");
+
+    // 3. Switch to a live private tab (tab 7, NOT Settings), and click Retry on the normal error:
+    //    the active-tab privacy filter must skip private tab 7 and send StartDownload to normal TAB (3).
     rt.update(|s, _| s.open_private());
     settle(&mut rt);
     rt.update(|s, _| s.open_tab("https://private.example/"));

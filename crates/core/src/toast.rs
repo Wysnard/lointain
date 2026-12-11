@@ -164,61 +164,36 @@ impl Toast {
     }
 }
 
-/// Single-slot toast queue with a held-error slot so transient confirmations never erase unread
-/// failures.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ToastQueue {
+struct Lane {
     active: Option<Toast>,
-    held_error: Option<Toast>,
+    held: Option<Toast>,
 }
 
-impl ToastQueue {
-    pub fn new() -> ToastQueue {
-        ToastQueue::default()
-    }
-
-    /// The toast currently visible, if any.
-    pub fn active(&self) -> Option<&Toast> {
-        self.active.as_ref()
-    }
-
-    /// An unread failure temporarily tucked behind a transient confirmation, if any.
-    pub fn held_error(&self) -> Option<&Toast> {
-        self.held_error.as_ref()
-    }
-
-    /// True when no toast is shown.
-    pub fn is_empty(&self) -> bool {
-        self.active.is_none()
-    }
-
-    /// Shows `toast`, enforcing invariants:
-    /// - `Error` toasts are always persistent (`remaining_ms = None`) and clear `held_error`.
-    /// - Non-error toasts always have `remaining_ms = Some(d)` (`d > 0`) and save any currently
-    ///   active `Error` into `held_error` so it returns when the transient toast ends.
-    pub fn push(&mut self, mut toast: Toast) {
+impl Lane {
+    fn push(&mut self, mut toast: Toast) {
         toast.hovered = false;
         if toast.kind == ToastKind::Error {
             toast.remaining_ms = None;
-            self.held_error = None;
+            self.held = None;
+            self.active = Some(toast);
+        } else if toast.kind == ToastKind::Info && toast.remaining_ms.is_none() {
+            if let Some(prev) = self.active.take_if(|t| t.is_persistent()) {
+                self.held = Some(prev);
+            }
             self.active = Some(toast);
         } else {
-            if !(toast.kind == ToastKind::Info && toast.remaining_ms.is_none()) {
-                let default_ms = if toast.action.is_some() { ACTION_MS } else { PLAIN_MS };
-                let ms = toast.remaining_ms.filter(|&ms| ms > 0).unwrap_or(default_ms);
-                toast.remaining_ms = Some(ms);
-            }
-            if let Some(prev) = self.active.take_if(|t| t.kind == ToastKind::Error) {
-                self.held_error = Some(prev);
+            let default_ms = if toast.action.is_some() { ACTION_MS } else { PLAIN_MS };
+            let ms = toast.remaining_ms.filter(|&ms| ms > 0).unwrap_or(default_ms);
+            toast.remaining_ms = Some(ms);
+            if let Some(prev) = self.active.take_if(|t| t.is_persistent()) {
+                self.held = Some(prev);
             }
             self.active = Some(toast);
         }
     }
 
-    /// Advances the auto-dismiss timer by `dt_ms`. Returns `true` iff the visible toast changed
-    /// (expired, possibly restoring a held error). Never decrements while hovered or on persistent
-    /// toasts.
-    pub fn tick(&mut self, dt_ms: u64) -> bool {
+    fn tick(&mut self, dt_ms: u64) -> bool {
         let Some(t) = self.active.as_mut() else { return false };
         if t.hovered {
             return false;
@@ -226,15 +201,14 @@ impl ToastQueue {
         let Some(rem) = t.remaining_ms.as_mut() else { return false };
         *rem = rem.saturating_sub(dt_ms);
         if *rem == 0 {
-            self.active = self.held_error.take();
+            self.active = self.held.take();
             true
         } else {
             false
         }
     }
 
-    /// Sets whether the pointer is currently hovering over the active toast.
-    pub fn set_hovered(&mut self, hovered: bool) -> bool {
+    fn set_hovered(&mut self, hovered: bool) -> bool {
         let Some(t) = self.active.as_mut() else { return false };
         if t.hovered == hovered {
             return false;
@@ -243,62 +217,158 @@ impl ToastQueue {
         true
     }
 
-    /// Explicitly dismisses the active toast. Dismissing a transient toast restores any held error;
-    /// dismissing an error clears it completely. Returns `true` iff something was dismissed.
-    pub fn dismiss(&mut self) -> bool {
+    fn dismiss(&mut self) -> bool {
         let Some(prev) = self.active.take() else { return false };
-        if prev.kind != ToastKind::Error {
-            self.active = self.held_error.take();
+        if !prev.is_persistent() {
+            self.active = self.held.take();
         }
         true
     }
 
-    /// Clears any active or held toast that originated inside a private browsing session.
-    /// If the active private toast was cleared and a non-private held error remains, promotes it.
-    pub fn clear_private(&mut self) -> bool {
+    fn clear_source(&mut self, source: ToastSource) -> bool {
         let mut changed = false;
-        if self.held_error.as_ref().is_some_and(|t| t.private) {
-            self.held_error = None;
-            changed = true;
-        }
-        if self.active.as_ref().is_some_and(|t| t.private) {
-            self.active = self.held_error.take();
-            changed = true;
-        }
-        changed
-    }
-
-    /// Clears any active or held toast with the given [`ToastSource`], without touching toasts
-    /// from other sources (e.g. a clean config reload clears config errors but keeps download
-    /// errors).
-    pub fn clear_source(&mut self, source: ToastSource) -> bool {
-        let mut changed = false;
-        if self.held_error.as_ref().is_some_and(|t| t.source == source) {
-            self.held_error = None;
+        if self.held.as_ref().is_some_and(|t| t.source == source) {
+            self.held = None;
             changed = true;
         }
         if self.active.as_ref().is_some_and(|t| t.source == source) {
-            self.active = self.held_error.take();
+            self.active = self.held.take();
             changed = true;
         }
         changed
     }
 
-    /// Clears both the active toast and any held error.
-    pub fn clear_all(&mut self) -> bool {
-        let had = self.active.is_some() || self.held_error.is_some();
+    fn clear_all(&mut self) -> bool {
+        let had = self.active.is_some() || self.held.is_some();
         self.active = None;
-        self.held_error = None;
+        self.held = None;
         had
     }
 
-    /// Milliseconds until the active toast expires, or `None` when idle, hovered, or persistent.
-    pub fn next_wake_ms(&self) -> Option<u64> {
+    fn next_wake_ms(&self) -> Option<u64> {
         let t = self.active.as_ref()?;
         if t.hovered {
             return None;
         }
         t.remaining_ms
+    }
+}
+
+/// Single-slot toast queue with separate normal and private lanes, each carrying a held persistent
+/// slot so transient confirmations never erase unread failures or persistent hints, and private
+/// toasts never hide or overwrite normal errors.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ToastQueue {
+    normal: Lane,
+    private: Lane,
+}
+
+impl ToastQueue {
+    pub fn new() -> ToastQueue {
+        ToastQueue::default()
+    }
+
+    /// The toast visible for the given space (`in_private`): in Private Night, shows the private
+    /// lane first and falls back to normal; in normal spaces, shows only the normal lane.
+    pub fn active_for(&self, in_private: bool) -> Option<&Toast> {
+        if in_private {
+            self.private.active.as_ref().or(self.normal.active.as_ref())
+        } else {
+            self.normal.active.as_ref()
+        }
+    }
+
+    /// The active toast across either lane (private preferred when present).
+    pub fn active(&self) -> Option<&Toast> {
+        self.private.active.as_ref().or(self.normal.active.as_ref())
+    }
+
+    /// An unread persistent toast temporarily tucked behind a transient confirmation, if any.
+    pub fn held_error(&self) -> Option<&Toast> {
+        self.private.held.as_ref().or(self.normal.held.as_ref())
+    }
+
+    /// True when no toast is shown in either lane.
+    pub fn is_empty(&self) -> bool {
+        self.normal.active.is_none() && self.private.active.is_none()
+    }
+
+    /// Shows `toast` in its lane (private when `toast.private`, normal otherwise), enforcing:
+    /// - `Error` toasts are always persistent (`remaining_ms = None`) and clear `held` in their lane.
+    /// - `Toast::persistent_info` stays persistent (`remaining_ms = None`).
+    /// - Transient toasts have `remaining_ms = Some(d)` (`d > 0`) and tuck any active persistent
+    ///   toast into `held` so it returns when the confirmation ends.
+    pub fn push(&mut self, toast: Toast) {
+        if toast.private {
+            self.private.push(toast);
+        } else {
+            self.normal.push(toast);
+        }
+    }
+
+    /// Advances the auto-dismiss timers by `dt_ms`. Returns `true` iff any lane's visible toast
+    /// changed. Never decrements while hovered or on persistent toasts.
+    pub fn tick(&mut self, dt_ms: u64) -> bool {
+        let a = self.normal.tick(dt_ms);
+        let b = self.private.tick(dt_ms);
+        a || b
+    }
+
+    /// Sets whether the pointer is currently hovering over the active toast for the given space.
+    pub fn set_hovered_for(&mut self, in_private: bool, hovered: bool) -> bool {
+        if in_private && self.private.active.is_some() {
+            self.private.set_hovered(hovered)
+        } else {
+            self.normal.set_hovered(hovered)
+        }
+    }
+
+    /// Sets whether the pointer is hovering over the active toast (private lane if present, else normal).
+    pub fn set_hovered(&mut self, hovered: bool) -> bool {
+        self.set_hovered_for(self.private.active.is_some(), hovered)
+    }
+
+    /// Dismisses the toast visible for the given space (`in_private`). In normal spaces, never
+    /// touches the private lane.
+    pub fn dismiss_for(&mut self, in_private: bool) -> bool {
+        if in_private && self.private.active.is_some() {
+            self.private.dismiss()
+        } else {
+            self.normal.dismiss()
+        }
+    }
+
+    /// Explicitly dismisses the active toast (private lane if present, else normal).
+    pub fn dismiss(&mut self) -> bool {
+        self.dismiss_for(self.private.active.is_some())
+    }
+
+    /// Clears every toast in the private lane without touching the normal lane.
+    pub fn clear_private(&mut self) -> bool {
+        self.private.clear_all()
+    }
+
+    /// Clears any active or held toast with the given [`ToastSource`] across both lanes.
+    pub fn clear_source(&mut self, source: ToastSource) -> bool {
+        let a = self.normal.clear_source(source);
+        let b = self.private.clear_source(source);
+        a || b
+    }
+
+    /// Clears both lanes completely.
+    pub fn clear_all(&mut self) -> bool {
+        let a = self.normal.clear_all();
+        let b = self.private.clear_all();
+        a || b
+    }
+
+    /// Milliseconds until the next active toast expires, or `None` when idle, hovered, or persistent.
+    pub fn next_wake_ms(&self) -> Option<u64> {
+        match (self.normal.next_wake_ms(), self.private.next_wake_ms()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) | (None, Some(a)) => Some(a),
+            (None, None) => None,
+        }
     }
 }
 
@@ -308,16 +378,43 @@ mod tests {
 
     fn assert_invariants(q: &ToastQueue) {
         if let Some(h) = q.held_error() {
-            assert_eq!(h.kind, ToastKind::Error, "held_error must always be Error");
-            assert!(h.remaining_ms.is_none(), "held_error must be persistent");
+            assert!(h.is_persistent(), "held toast must always be persistent");
+            assert!(h.remaining_ms.is_none(), "held toast must have remaining_ms = None");
         }
         if let Some(a) = q.active() {
-            if a.kind == ToastKind::Error {
-                assert!(a.remaining_ms.is_none(), "active Error must be persistent");
+            if a.is_persistent() {
+                assert!(a.remaining_ms.is_none(), "persistent toast must have remaining_ms = None");
             } else {
-                assert!(a.remaining_ms.is_some_and(|ms| ms > 0), "active non-error must have positive remaining_ms");
+                assert!(a.remaining_ms.is_some_and(|ms| ms > 0), "transient toast must have positive remaining_ms");
             }
         }
+    }
+
+    #[test]
+    fn persistent_info_survives_transient_confirmation_and_private_lane_never_hides_normal_error() {
+        let mut q = ToastQueue::new();
+        q.push(Toast::persistent_info("Waiting on macOS Keychain").with_source(ToastSource::Keychain));
+        q.push(Toast::success("Copied page address"));
+        assert_invariants(&q);
+        assert!(q.tick(PLAIN_MS));
+        assert_eq!(q.active().map(|t| t.message.as_str()), Some("Waiting on macOS Keychain"));
+
+        // Separate private lane never hides or overwrites a normal error.
+        let mut q = ToastQueue::new();
+        q.push(Toast::error("Download failed — normal.zip"));
+        q.push(Toast::success("Copied private link").with_private(true));
+        assert_eq!(q.active_for(false).map(|t| t.message.as_str()), Some("Download failed — normal.zip"));
+        assert_eq!(q.active_for(true).map(|t| t.message.as_str()), Some("Copied private link"));
+        q.push(Toast::error("Download failed — secret.pdf").with_private(true));
+        assert_eq!(q.active_for(false).map(|t| t.message.as_str()), Some("Download failed — normal.zip"));
+        assert_eq!(q.active_for(true).map(|t| t.message.as_str()), Some("Download failed — secret.pdf"));
+        // Dismissing in normal space never touches the private lane.
+        assert!(q.dismiss_for(false));
+        assert!(q.active_for(false).is_none());
+        assert_eq!(q.active_for(true).map(|t| t.message.as_str()), Some("Download failed — secret.pdf"));
+        // Dismissing again in normal space when empty is a no-op and keeps the private error intact.
+        assert!(!q.dismiss_for(false));
+        assert_eq!(q.active_for(true).map(|t| t.message.as_str()), Some("Download failed — secret.pdf"));
     }
 
     #[test]

@@ -456,12 +456,13 @@ impl State {
     /// The toast currently visible in the active space (hides private-session toasts while
     /// viewing a normal space so private file names never shoulder-surf or offer dead Retry).
     pub fn visible_toast(&self) -> Option<&lointain_core::toast::Toast> {
-        self.toast.active().filter(|t| !t.private || self.b.in_private())
+        self.toast.active_for(self.b.in_private())
     }
 
-    /// Dismisses the active toast (restoring any held error if the dismissed toast was transient).
+    /// Dismisses the toast visible in the active space (restoring any held persistent toast if
+    /// the dismissed toast was transient). Never touches hidden private toasts from a normal space.
     pub fn dismiss_toast(&mut self) -> bool {
-        let changed = self.toast.dismiss();
+        let changed = self.toast.dismiss_for(self.b.in_private());
         self.toast_last_clock = None;
         self.toast_measured_size = None;
         changed
@@ -1517,7 +1518,9 @@ impl State {
             Action::SwapSplit => self.swap_split(),
             Action::Unsplit => self.end_split(),
             Action::DismissToast => {
-                self.dismiss_toast();
+                if self.visible_toast().is_some() {
+                    self.dismiss_toast();
+                }
             }
             Action::ToastAction => {
                 if let Some(act) = self.visible_toast().and_then(|t| t.action.clone()) {

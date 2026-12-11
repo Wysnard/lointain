@@ -154,7 +154,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32) -> Option<El> {
         .edge((1.0, pal.border))
         .transition(Transition::opacity())
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
-            if s.toast.set_hovered(inside) {
+            if s.toast.set_hovered_for(s.b.in_private(), inside) {
                 s.toast_last_clock = None;
                 if let Some(ms) = s.toast.next_wake_ms() {
                     tx.wake_after(std::time::Duration::from_millis(ms.max(16)));
