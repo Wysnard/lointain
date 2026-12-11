@@ -1553,3 +1553,23 @@ ts	id	event	commit	hash	note	result
 2026-12-11T04:47:50Z	private-no-leak	sync	a17ead2	59b8e2706c38762f	Synced after Round 2 UI/UX fixes	holds
 2026-12-11T04:47:50Z	private-flow	run	a17ead2	11fbafea8bbc6e4d	exit 0, 0.3 s	holds
 2026-12-11T04:47:50Z	private-flow	sync	a17ead2	11fbafea8bbc6e4d	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:57:01Z	seam-open-page	run	939ef51	0c42789cc6b831e7	exit 0, 3.2 s	holds
+2026-12-11T04:57:04Z	seam-open-page	sync	939ef51	0c42789cc6b831e7	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:04Z	seam-flows	run	939ef51	3942dcb38b685005	exit 0, 0.3 s	holds
+2026-12-11T04:57:05Z	seam-flows	sync	939ef51	3942dcb38b685005	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:05Z	seam-app-side	run	939ef51	c95ec40ecd9cb575	exit 0, 0.3 s	holds
+2026-12-11T04:57:05Z	seam-app-side	sync	939ef51	c95ec40ecd9cb575	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:05Z	seam-host	run	939ef51	bf4f0dba4894317b	exit 0, 0.2 s	holds
+2026-12-11T04:57:06Z	seam-host	sync	939ef51	bf4f0dba4894317b	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:06Z	seam-events	run	939ef51	307243678d668fb0	exit 0, 0.3 s	holds
+2026-12-11T04:57:06Z	seam-events	sync	939ef51	307243678d668fb0	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:06Z	seam-sweep	run	939ef51	8033c58f76080205	exit 0, 1 s	holds
+2026-12-11T04:57:07Z	seam-sweep	sync	939ef51	8033c58f76080205	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:07Z	seam-events-sweep	run	939ef51	0e46728e4e6fe887	exit 0, 1 s	holds
+2026-12-11T04:57:08Z	seam-events-sweep	sync	939ef51	0e46728e4e6fe887	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:08Z	ui-idle-no-work	run	939ef51	06d148c30876fff7	exit 0, 1.8 s	holds
+2026-12-11T04:57:10Z	ui-idle-no-work	sync	939ef51	06d148c30876fff7	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:10Z	split-flows	run	939ef51	076d9e419de38289	exit 0, 0.3 s	holds
+2026-12-11T04:57:11Z	split-flows	sync	939ef51	076d9e419de38289	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T04:57:11Z	drag-flows	run	939ef51	6a0eb9250d00e789	exit 0, 2 s	holds
+2026-12-11T04:57:13Z	drag-flows	sync	939ef51	6a0eb9250d00e789	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
