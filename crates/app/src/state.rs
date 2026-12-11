@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use lointain_core::commands::{self, Action, HistoryEntry, Item, ModCommand, Sources, Target};
 use lointain_core::config::Config;
+use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget};
 use lointain_core::session;
 use lointain_core::theme::Theme;
 use lointain_core::url::{self, Typed};
@@ -59,6 +60,10 @@ pub struct Bar {
     pub suggest_url: Option<String>,
     /// Generation id of the latest suggest request or cancel.
     pub suggest_gen: u64,
+    /// Active Tab follow-up scope chip (`None` in the main command bar).
+    pub scope: Option<BarScope>,
+    /// Prior unscoped query restored when popping `scope` via Backspace or Escape.
+    pub saved_query: String,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -266,6 +271,8 @@ impl State {
                 suggestions: vec![],
                 suggest_url: None,
                 suggest_gen: 0,
+                scope: None,
+                saved_query: String::new(),
             },
             hovered: None,
             drag: None,
@@ -366,6 +373,7 @@ impl State {
     /// and in a bar mode that opens pages/searches.
     pub fn inline_completion(&self) -> Option<commands::Completion> {
         if !self.bar.open
+            || self.bar.scope.is_some()
             || self.bar.completion_dismissed
             || !matches!(self.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit)
         {
@@ -376,6 +384,181 @@ impl State {
             return None;
         }
         commands::inline_completion(&q.text, &self.history)
+    }
+
+    /// Follow-up rows when the command bar is locked inside a Tab `BarScope`.
+    pub fn scope_items(&self) -> Vec<FollowupItem> {
+        let Some(sc) = &self.bar.scope else { return vec![] };
+        let filter = &self.bar.query.text;
+        match sc {
+            BarScope::Search { query } => scope::search_followups(
+                query,
+                filter,
+                &self.config.search.name,
+                &self.config.search.url,
+                self.b.in_private(),
+                self.b.current().active.is_some(),
+            ),
+            BarScope::Command(CommandScope::NewSpace) => scope::new_space_followups(&self.b, filter),
+            BarScope::Command(CommandScope::Appearance) => crate::appearance::scope_items(self),
+            BarScope::Command(CommandScope::SplitWith) => scope::split_with_followups(&self.b, filter),
+            BarScope::Command(CommandScope::MoveTab) => scope::move_tab_followups(&self.b, filter),
+            BarScope::Command(CommandScope::DeleteSpace) => scope::delete_space_followups(&self.b, filter),
+            BarScope::Command(CommandScope::Zoom) => scope::zoom_followups(filter),
+            BarScope::Command(CommandScope::Spaces) => scope::space_followups(&self.b, filter),
+            BarScope::Command(CommandScope::Extensions) => {
+                let mut rows: Vec<FollowupItem> = crate::extensions::commands(self)
+                    .into_iter()
+                    .map(|m| FollowupItem {
+                        kind: commands::Kind::Command,
+                        title: m.title,
+                        subtitle: "Extension".into(),
+                        action_label: "Open",
+                        target: FollowupTarget::Mod(m.id),
+                        badge: Some("Ext"),
+                        danger: false,
+                    })
+                    .collect();
+                rows.push(FollowupItem {
+                    kind: commands::Kind::Command,
+                    title: Action::Extensions.title().into(),
+                    subtitle: "chrome://extensions".into(),
+                    action_label: "Open",
+                    target: FollowupTarget::Action(Action::Extensions),
+                    badge: Some("Page"),
+                    danger: false,
+                });
+                rows.push(FollowupItem {
+                    kind: commands::Kind::Command,
+                    title: Action::LoadExtension.title().into(),
+                    subtitle: "Install an unpacked Chrome extension".into(),
+                    action_label: "Open",
+                    target: FollowupTarget::Action(Action::LoadExtension),
+                    badge: Some("Load"),
+                    danger: false,
+                });
+                scope::filter_followups(rows, filter)
+            }
+            BarScope::Command(CommandScope::SingleAction(a)) => {
+                let hint = self.keymap.hint(a.id());
+                let subtitle = if hint.is_empty() {
+                    "Built-in command".into()
+                } else {
+                    format!("Built-in command  ·  {hint}")
+                };
+                scope::single_command_followups(a.title().into(), subtitle, FollowupTarget::Action(*a))
+            }
+            BarScope::Command(CommandScope::SingleMod { id, title, subtitle }) => {
+                scope::single_command_followups(title.clone(), subtitle.clone(), FollowupTarget::Mod(id.clone()))
+            }
+        }
+    }
+
+    /// Locks row 0 into a Tab follow-up scope when row 0 is a Query or a Command and no inline
+    /// completion is active. Returns `true` if a scope was entered.
+    pub fn enter_bar_scope(&mut self) -> bool {
+        if !matches!(self.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit) {
+            return false;
+        }
+        let items = self.results();
+        let Some((sc, saved)) = scope::enter_scope(
+            self.bar.scope.as_ref(),
+            items.first(),
+            &self.bar.query.text,
+            self.bar.sel,
+            self.inline_completion().is_some(),
+        ) else {
+            return false;
+        };
+        // `New tab in split` flows straight into split-entry mode so the user can type a page or query.
+        if sc == BarScope::Command(CommandScope::SingleAction(Action::NewTabInSplit)) {
+            self.bar.mode = BarMode::NewSplit;
+            let mut q = TextEdit::new("");
+            q.focused = true;
+            self.bar.query = q;
+            self.bar.last_len = 0;
+            self.bar.sel = 0;
+            self.bar.completion_dismissed = false;
+            crate::suggest::clear(self);
+            return true;
+        }
+        self.bar.scope = Some(sc);
+        self.bar.saved_query = saved;
+        let mut q = TextEdit::new("");
+        q.focused = true;
+        self.bar.query = q;
+        self.bar.last_len = 0;
+        self.bar.sel = 0;
+        self.bar.completion_dismissed = false;
+        crate::suggest::clear(self);
+        true
+    }
+
+    /// Pops the active Tab scope chip and restores the prior unscoped query. Returns `true` if a
+    /// scope was popped.
+    pub fn pop_bar_scope(&mut self) -> bool {
+        if self.bar.scope.take().is_none() {
+            return false;
+        }
+        let prev = std::mem::take(&mut self.bar.saved_query);
+        let mut q = TextEdit::new(&prev);
+        q.focused = true;
+        self.bar.last_len = prev.len();
+        self.bar.query = q;
+        self.bar.sel = 0;
+        self.bar.completion_dismissed = false;
+        crate::suggest::sync(self);
+        true
+    }
+
+    /// Executes a picked follow-up row from inside a locked `BarScope`.
+    pub fn choose_followup(&mut self, item: Option<FollowupItem>, alt: bool, private: bool, tx: &mut Tx) {
+        let Some(item) = item else { return };
+        if item.target == FollowupTarget::Cancel {
+            self.pop_bar_scope();
+            tx.instant();
+            return;
+        }
+        let mode = self.bar.mode;
+        self.close_bar(tx);
+        match item.target {
+            FollowupTarget::Cancel => {}
+            FollowupTarget::Search(u) => {
+                if private {
+                    if !self.b.in_private() {
+                        self.enter_private();
+                    }
+                    self.open_tab(&u);
+                } else if matches!(mode, BarMode::SplitWith | BarMode::NewSplit) {
+                    self.open_in_split(&u);
+                } else if mode == BarMode::Edit && !alt {
+                    self.navigate_active(&u);
+                } else {
+                    self.open_tab(&u);
+                }
+            }
+            FollowupTarget::SearchSplit(u) => self.open_in_split(&u),
+            FollowupTarget::SearchPrivate(u) => {
+                if !self.b.in_private() {
+                    self.enter_private();
+                }
+                self.open_tab(&u);
+            }
+            FollowupTarget::CreateSpace(name) => {
+                self.b.new_space(&name);
+                self.engine.send(Command::FocusUi);
+                self.dirty = true;
+            }
+            FollowupTarget::ConfirmDeleteSpace => self.run(Action::DeleteSpace, tx),
+            FollowupTarget::SplitWithTab(id) => self.split_with(id, lointain_core::Side::Right),
+            FollowupTarget::Action(a) => self.run(a, tx),
+            FollowupTarget::Mod(id) => {
+                if !crate::appearance::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
+                    self.run_mod(&id, tx);
+                }
+            }
+            FollowupTarget::Space(id) => self.switch_space(id),
+        }
     }
 
     pub fn results(&self) -> Vec<Item> {
@@ -535,6 +718,8 @@ impl State {
             suggestions: vec![],
             suggest_url: None,
             suggest_gen: self.bar.suggest_gen,
+            scope: None,
+            saved_query: String::new(),
         };
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
@@ -547,6 +732,8 @@ impl State {
             return;
         }
         self.bar.open = false;
+        self.bar.scope = None;
+        self.bar.saved_query.clear();
         crate::suggest::clear(self);
         if std::mem::take(&mut self.return_to_appearance) {
             self.appearance_open = true;
@@ -758,6 +945,8 @@ impl State {
         self.find = Default::default();
         // The bar may show a private address (⌘L on a private page): it closes, emptied.
         crate::suggest::clear(self);
+        self.bar.scope = None;
+        self.bar.saved_query.clear();
         if self.bar.open {
             self.bar.open = false;
             if let Some(w) = &self.bar_window {

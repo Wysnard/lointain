@@ -1,11 +1,12 @@
 //! The command bar (Cmd+T, Cmd+L): its own transparent window over the page, so the panel's
 //! system material blurs the live page behind it.
 
-use lointain_core::commands::{Item, Kind, Target};
+use lointain_core::commands::{Action, Item, Kind, Target};
+use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, VisualMode};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Span, Spring, Transition, Tx, col, el, icon, rich, row, text, text_input};
 
 use crate::icons;
-use crate::look::Edges;
+use crate::look::{Edges, Look, ModeTone};
 use crate::state::{BarMode, State};
 use crate::view::look;
 
@@ -22,28 +23,38 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.bar.mode == BarMode::Find {
         return root.child(crate::find::view(s, &l));
     }
-    let items = s.results();
-    let sel = s.bar.sel.min(items.len().saturating_sub(1));
-    let completion = (sel == 0).then(|| s.inline_completion()).flatten();
+    let scoped = s.bar.scope.as_ref();
+    let (items, followups) = if scoped.is_some() {
+        (vec![], s.scope_items())
+    } else {
+        (s.results(), vec![])
+    };
+    let count = if scoped.is_some() { followups.len() } else { items.len() };
+    let sel = s.bar.sel.min(count.saturating_sub(1));
+    let completion = (scoped.is_none() && sel == 0).then(|| s.inline_completion()).flatten();
+    let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text);
+    let tone = tone_for(&l, vmode);
     let input_font = l.font(19.0, 450.0).tracking(-0.2);
+
+    let placeholder = match scoped {
+        Some(sc) => scope::placeholder(sc),
+        None => match (s.bar.mode, s.b.in_private()) {
+            (BarMode::Edit, _) => "Enter an address",
+            (BarMode::SplitWith, _) => "Which tab goes beside this one?",
+            (BarMode::NewSplit, true) => "Open beside this tab, privately",
+            (BarMode::NewSplit, false) => "Open beside this tab: search or type an address",
+            (_, true) => "Search or open a page, privately",
+            _ => "Search, open a tab, or run a command",
+        },
+    };
 
     let field = text_input(&s.bar.query, input_font.clone())
         .key(INPUT)
         .single_line()
         .label("Search or enter address")
-        .placeholder(
-            match (s.bar.mode, s.b.in_private()) {
-                (BarMode::Edit, _) => "Enter an address",
-                (BarMode::SplitWith, _) => "Which tab goes beside this one?",
-                (BarMode::NewSplit, true) => "Open beside this tab, privately",
-                (BarMode::NewSplit, false) => "Open beside this tab: search or type an address",
-                (_, true) => "Search or open a page, privately",
-                _ => "Search, open a tab, or run a command",
-            },
-            l.muted,
-        )
+        .placeholder(placeholder, l.muted)
         .color(l.ink)
-        .caret(l.accent, l.accent.alpha(0.3))
+        .caret(tone.map_or(l.accent, |t| t.ink), tone.map_or(l.accent, |t| t.ink).alpha(0.3))
         .w_full()
         .h(58.0)
         .align_y(rune::Align::Center)
@@ -80,9 +91,38 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         field.grow(1.0)
     };
 
-    let glyph = if s.b.in_private() { &icons::MASK } else { &icons::SEARCH };
-    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(glyph, 20.0).color(l.accent)).child(input_slot);
-    // Only editing the address needs saying: each row already names what Enter does.
+    let mut head = row().w_full().px(18.0).gap(12.0).center_y();
+    if let Some(sc) = scoped {
+        head = head.child(scope_chip(&l, sc, tone.unwrap_or_else(|| l.command_tone()))).child(input_slot);
+    } else {
+        head = head.child(leading_glyph(s, &l, vmode, items.get(sel), tone)).child(input_slot);
+    }
+
+    // Right-hand header indicator: mode badge (Query / Command + Tab affordance) or scope back cue.
+    if scoped.is_some() {
+        head = head.child(
+            row()
+                .key("scope-back")
+                .h(22.0)
+                .px(8.0)
+                .gap(5.0)
+                .center_y()
+                .radius(6.0)
+                .fill(l.ink.alpha(0.06))
+                .cursor(Cursor::Pointer)
+                .on_press_tx(|s: &mut State, tx| {
+                    s.pop_bar_scope();
+                    tx.instant();
+                })
+                .child(text("⌫").font(l.font(11.0, 700.0)).color(l.muted))
+                .child(text("Back").font(l.font(11.0, 600.0)).color(l.muted)),
+        );
+    } else if let Some(t) = tone {
+        let can_tab = sel == 0 && completion.is_none() && scope::tab_hint(items.first(), false).is_some();
+        head = head.child(mode_pill(&l, vmode, t, can_tab));
+    }
+
+    // Only editing the address or split entry needs its extra mode tag.
     let badge = match s.bar.mode {
         BarMode::Edit => Some("This tab"),
         // Splitting: what you pick opens beside the page on screen.
@@ -99,16 +139,42 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
     let room = (bottom - top - 58.0 - 1.0 - 32.0 - 16.0).max(ROW * 2.0 + 12.0);
     let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
-    for (i, item) in items.iter().enumerate() {
-        list = list.child(result_row(s, &l, item, i, i == sel));
-    }
-    if items.is_empty() {
-        list = list.child(row().h(ROW).px(14.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
+    if scoped.is_some() {
+        for (i, item) in followups.iter().enumerate() {
+            list = list.child(followup_row(s, &l, item, i, i == sel, tone));
+        }
+        if followups.is_empty() {
+            list = list.child(row().h(ROW).px(14.0).center_y().child(text("No matching options — press Backspace to clear filter").font(l.body()).color(l.muted)));
+        }
+    } else {
+        for (i, item) in items.iter().enumerate() {
+            list = list.child(result_row(s, &l, item, i, i == sel));
+        }
+        if items.is_empty() {
+            list = list.child(row().h(ROW).px(14.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
+        }
     }
 
     let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
-    let appearance_sel = items.get(sel).is_some_and(|it| matches!(&it.target, Target::Mod(m) if crate::appearance::is_row(m)));
+    let appearance_sel = if scoped.is_some() {
+        followups.get(sel).is_some_and(|it| matches!(&it.target, FollowupTarget::Mod(m) if crate::appearance::is_row(m)))
+    } else {
+        items.get(sel).is_some_and(|it| matches!(&it.target, Target::Mod(m) if crate::appearance::is_row(m)))
+    };
+    let enter_verb = if let Some(it) = followups.get(sel) {
+        it.action_label.to_ascii_lowercase()
+    } else if splitting {
+        "open beside".into()
+    } else if appearance_sel {
+        "apply".into()
+    } else {
+        match items.get(sel).map(|i| i.kind) {
+            Some(Kind::Search) => "search".into(),
+            Some(Kind::Command) => "run".into(),
+            _ => "open".into(),
+        }
+    };
     let mut foot = row()
         .w_full()
         .h(32.0)
@@ -117,18 +183,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .center_y()
         .fill(l.ink.alpha(0.035))
         .child(hint(&l, "↑↓", "move"))
-        .child(hint(&l, "↵", if splitting { "open beside" } else if appearance_sel { "apply" } else { "open" }));
-    if !splitting && !appearance_sel {
-        foot = foot.child(hint(&l, "⌘↵", "new tab"));
-        // Inside private browsing everything opens privately already.
-        if !s.b.in_private() {
-            foot = foot.child(hint(&l, "⇧⌘↵", "private"));
+        .child(hint(&l, "↵", &enter_verb));
+    if scoped.is_some() {
+        foot = foot.child(hint(&l, "⌫", "back")).child(hint(&l, "esc", "back"));
+    } else {
+        if !splitting && !appearance_sel {
+            foot = foot.child(hint(&l, "⌘↵", "new tab"));
+            // Inside private browsing everything opens privately already.
+            if !s.b.in_private() {
+                foot = foot.child(hint(&l, "⇧⌘↵", "private"));
+            }
         }
+        if let Some(verb) = (sel == 0).then(|| scope::tab_hint(items.first(), completion.is_some())).flatten() {
+            foot = foot.child(hint(&l, "⇥", verb));
+        }
+        foot = foot.child(hint(&l, "esc", "close"));
     }
-    if completion.is_some() {
-        foot = foot.child(hint(&l, "→", "complete"));
-    }
-    let foot = foot.child(hint(&l, "esc", "close"));
 
     let blur = s.theme.effects.bar_blur && !cx.system_reduced_transparency();
     let glass = if blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
@@ -137,11 +207,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // around it carries the shadow and the edge, which a clip would cut off and the filled
     // content would cover.
     let r = s.theme.radius.bar;
+    let mut content = col().w_full().fill(glass);
+    // Subtle 2.5pt top mode stripe so Query (blue), Command (lilac) and Danger (rose) read at a glance.
+    if let Some(t) = tone {
+        content = content.child(el().key("mode-stripe").w_full().h(2.5).fill(t.ink.alpha(if l.dark { 0.85 } else { 0.78 })));
+    }
+    let content = content.child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot);
     let mut glass_layer = col()
         .w_full()
         .radius(r)
         .clip_rounded(r)
-        .child(col().w_full().fill(glass).child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot));
+        .child(content);
     if blur {
         glass_layer = glass_layer.system_material(rune::SystemMaterial::Popover);
     }
@@ -189,23 +265,147 @@ fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {
         .child(text(what.to_string()).font(l.font(11.0, 500.0)).color(l.muted))
 }
 
+fn tone_for(l: &Look, mode: VisualMode) -> Option<ModeTone> {
+    match mode {
+        VisualMode::Neutral => None,
+        VisualMode::Query => Some(l.query_tone()),
+        VisualMode::Command => Some(l.command_tone()),
+        VisualMode::Danger => Some(l.danger_tone()),
+    }
+}
+
+fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>, tone: Option<ModeTone>) -> El {
+    let glyph = match (mode, selected.map(|i| &i.target)) {
+        (VisualMode::Query, _) => &icons::SEARCH,
+        (VisualMode::Danger, _) => &icons::CLOSE,
+        (VisualMode::Command, Some(Target::Action(Action::Appearance))) => &icons::PALETTE,
+        (VisualMode::Command, Some(Target::Mod(m))) if crate::appearance::is_row(m) => &icons::PALETTE,
+        (VisualMode::Command, Some(Target::Action(Action::SplitWith | Action::NewTabInSplit | Action::FlipSplit | Action::SwapSplit | Action::Unsplit))) => &icons::SPLIT,
+        (VisualMode::Command, Some(Target::Action(Action::NewPrivate | Action::EndPrivate))) => &icons::MASK,
+        (VisualMode::Command, _) => &icons::COMMAND,
+        (VisualMode::Neutral, _) => {
+            if s.b.in_private() {
+                &icons::MASK
+            } else {
+                &icons::SEARCH
+            }
+        }
+    };
+    if let Some(t) = tone {
+        // Distinct shapes alongside distinct hues: round capsule for Query, squared badge for Command/Danger.
+        let radius = if mode == VisualMode::Query { 16.0 } else { 8.0 };
+        row()
+            .key("mode-glyph")
+            .size(30.0, 30.0)
+            .center()
+            .radius(radius)
+            .fill(t.fill)
+            .border(1.0, t.border)
+            .child(icon(glyph, 16.0).color(t.ink))
+    } else {
+        icon(glyph, 20.0).color(l.accent)
+    }
+}
+
+fn mode_pill(l: &Look, mode: VisualMode, tone: ModeTone, show_tab: bool) -> El {
+    let (glyph, label, radius) = match mode {
+        VisualMode::Query => (&icons::SEARCH, "Search", 999.0),
+        VisualMode::Danger => (&icons::COMMAND, "Command", 6.0),
+        _ => (&icons::COMMAND, "Command", 6.0),
+    };
+    let mut p = row()
+        .key("mode-pill")
+        .h(24.0)
+        .px(9.0)
+        .gap(5.0)
+        .center_y()
+        .radius(radius)
+        .fill(tone.fill)
+        .border(1.0, tone.border)
+        .child(icon(glyph, 12.0).color(tone.ink))
+        .child(text(label).font(l.font(11.0, 650.0)).color(tone.ink));
+    if show_tab {
+        p = p.child(
+            row()
+                .h(16.0)
+                .px(4.5)
+                .center_y()
+                .radius(4.0)
+                .fill(tone.ink.alpha(if l.dark { 0.18 } else { 0.10 }))
+                .child(text("Tab").font(l.font(9.5, 700.0)).color(tone.ink)),
+        );
+    }
+    p
+}
+
+fn scope_chip(l: &Look, scope: &BarScope, tone: ModeTone) -> El {
+    let (glyph, radius) = match scope {
+        BarScope::Search { .. } => (&icons::SEARCH, 999.0),
+        BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
+        BarScope::Command(CommandScope::SplitWith) => (&icons::SPLIT, 8.0),
+        BarScope::Command(CommandScope::DeleteSpace) => (&icons::CLOSE, 8.0),
+        BarScope::Command(_) => (&icons::COMMAND, 8.0),
+    };
+    let prefix = match scope {
+        BarScope::Search { .. } => "Search",
+        BarScope::Command(_) => "Command",
+    };
+    let label = scope::chip_label(scope);
+    let mut chip = row()
+        .key("scope-chip")
+        .h(30.0)
+        .px(10.0)
+        .gap(6.0)
+        .center_y()
+        .radius(radius)
+        .fill(tone.fill)
+        .border(1.0, tone.border)
+        .child(icon(glyph, 14.0).color(tone.ink));
+    if matches!(scope, BarScope::Search { .. }) {
+        chip = chip
+            .child(text(prefix).font(l.font(11.0, 600.0)).color(tone.ink.alpha(0.72)))
+            .child(el().w(1.0).h(12.0).fill(tone.border))
+            .child(text(label).font(l.font(13.0, 650.0)).color(tone.ink));
+    } else {
+        chip = chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink));
+    }
+    chip
+}
+
+fn row_tone(l: &Look, item: &Item) -> Option<ModeTone> {
+    match (&item.kind, &item.target) {
+        (Kind::Search, _) => Some(l.query_tone()),
+        (Kind::Command, Target::Action(Action::DeleteSpace)) => Some(l.danger_tone()),
+        (Kind::Command, _) => Some(l.command_tone()),
+        _ => None,
+    }
+}
+
 fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected: bool) -> El {
+    let rt = row_tone(l, item);
+    let active_tint = rt.map_or(l.accent, |t| t.ink);
     let fav = match &item.target {
         Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
         Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
         Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
         Target::Mod(m) if crate::appearance::glass_level(m).is_some() => {
             let g = crate::appearance::glass_level(m).unwrap();
-            let stroke = if selected { l.accent } else { l.muted };
+            let stroke = if selected { active_tint } else { l.muted };
             let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
             el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
         }
-        Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
-        Target::Action(lointain_core::commands::Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
-        Target::Action(lointain_core::commands::Action::NewPrivate | lointain_core::commands::Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { l.accent } else { l.muted }),
-        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
+        Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { l.muted }),
+        Target::Action(Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { l.muted }),
+        Target::Action(Action::NewPrivate | Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
+        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { l.muted }),
     };
-    let tile = row().size(30.0, 30.0).center().radius(8.0).fill(if selected { l.accent.alpha(0.16) } else { l.ink.alpha(0.05) }).child(fav);
+    let tile_fill = if selected {
+        rt.map_or(l.accent.alpha(0.16), |t| t.fill)
+    } else {
+        l.ink.alpha(0.05)
+    };
+    let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
+    let tile = row().size(30.0, 30.0).center().radius(tile_radius).fill(tile_fill).child(fav);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let hint_row = matches!(&item.target, Target::Mod(m) if crate::appearance::is_hint(m));
     let subtitle = if hint_row {
@@ -270,43 +470,157 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         );
     }
     if selected {
-        // Small text in a light theme's accent is too faint on cream; the row's fill carries it.
-        let action_ink = if l.dark { l.accent } else { l.ink.alpha(0.72) };
+        // Query and Command rows carry their semantic tone; neutral rows keep Air's ink wash.
+        let action_ink = rt.map_or_else(|| if l.dark { l.accent } else { l.ink.alpha(0.72) }, |t| t.ink);
+        let fill = rt.map_or_else(|| l.accent.alpha(if l.dark { 0.16 } else { 0.13 }), |t| t.row_fill);
         r = r
-            .fill(l.accent.alpha(if l.dark { 0.16 } else { 0.13 }))
+            .fill(fill)
             .child(text(if current { "Current" } else { action }).font(l.font(11.5, 600.0)).color(action_ink))
             .child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
     }
     r
 }
 
+fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bool, scope_tone: Option<ModeTone>) -> El {
+    let tone = if item.danger {
+        Some(l.danger_tone())
+    } else if item.target == FollowupTarget::Cancel {
+        None
+    } else {
+        scope_tone
+    };
+    let active_tint = tone.map_or(l.accent, |t| t.ink);
+    let fav = match &item.target {
+        FollowupTarget::SplitWithTab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
+        FollowupTarget::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
+        FollowupTarget::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
+        FollowupTarget::Mod(m) if crate::appearance::glass_level(m).is_some() => {
+            let g = crate::appearance::glass_level(m).unwrap();
+            let stroke = if selected { active_tint } else { l.muted };
+            let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
+            el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
+        }
+        FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
+        FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
+        FollowupTarget::ConfirmDeleteSpace => icon(&icons::CLOSE, 17.0).color(if selected { active_tint } else { l.danger_tone().ink }),
+        FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(if selected { l.ink } else { l.muted }),
+        FollowupTarget::CreateSpace(_) => icon(&icons::PLUS, 17.0).color(if selected { active_tint } else { l.muted }),
+        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { l.muted }),
+    };
+    let tile_fill = if selected {
+        tone.map_or(l.accent.alpha(0.16), |t| t.fill)
+    } else if item.danger {
+        l.danger_tone().fill
+    } else {
+        l.ink.alpha(0.05)
+    };
+    let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
+    let tile = row().size(30.0, 30.0).center().radius(tile_radius).fill(tile_fill).child(fav);
+    let it = item.clone();
+    let mut r = row()
+        .key(format!("followup-{i}"))
+        .role("option")
+        .label(item.title.clone())
+        .w_full()
+        .h(ROW)
+        .px(10.0)
+        .gap(12.0)
+        .center_y()
+        .radius((s.theme.radius.bar - 6.0).max(4.0))
+        .cursor(Cursor::Pointer)
+        .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
+            if inside && s.bar.sel != i {
+                s.bar.sel = i;
+                tx.instant();
+            }
+        })
+        .on_press_tx(move |s: &mut State, tx| s.choose_followup(Some(it.clone()), false, false, tx))
+        .child(tile)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(1.0)
+                .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(if item.danger && selected { l.danger_tone().ink } else { l.ink }).truncate())
+                .child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate()),
+        );
+    let current = matches!(&item.target, FollowupTarget::Mod(m) if crate::appearance::is_active(s, m));
+    if current && !selected {
+        r = r.child(
+            row()
+                .h(20.0)
+                .px(7.0)
+                .gap(4.0)
+                .center_y()
+                .radius(10.0)
+                .fill(l.wash(0.06))
+                .child(icon(&icons::CHECK, 11.0).color(l.muted))
+                .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted)),
+        );
+    } else if !selected && let Some(badge) = item.badge {
+        r = r.child(
+            row()
+                .h(20.0)
+                .px(7.0)
+                .center_y()
+                .radius(6.0)
+                .fill(l.ink.alpha(0.05))
+                .child(text(badge).font(l.font(10.5, 600.0)).color(l.muted)),
+        );
+    }
+    if selected {
+        let action_ink = tone.map_or_else(|| if l.dark { l.accent } else { l.ink.alpha(0.72) }, |t| t.ink);
+        let fill = tone.map_or_else(|| l.accent.alpha(if l.dark { 0.16 } else { 0.13 }), |t| t.row_fill);
+        r = r
+            .fill(fill)
+            .child(text(if current { "Current" } else { item.action_label }).font(l.font(11.5, 600.0)).color(action_ink))
+            .child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
+    }
+    r
+}
+
 /// Keys while the field has focus: arrows move, Return opens, Right/Tab accept inline completion,
-/// Backspace dismisses inline completion first, Escape closes.
+/// Tab enters a Query/Command follow-up scope when row 0 is a Query or Command, Backspace dismisses
+/// inline completion or pops an empty scope, Escape pops a scope or closes the bar.
 fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
+    let scoped = s.bar.scope.is_some();
     match ev.key {
         Key::Down => {
-            let n = s.results().len();
+            let n = if scoped { s.scope_items().len() } else { s.results().len() };
             s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + 1) % n };
         }
         Key::Up => {
-            let n = s.results().len();
+            let n = if scoped { s.scope_items().len() } else { s.results().len() };
             s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + n - 1) % n };
         }
-        Key::Right | Key::Tab if plain => {
-            if s.bar.sel != 0 {
+        Key::Right if plain => {
+            if scoped || s.bar.sel != 0 {
                 return false;
             }
             let Some(comp) = s.inline_completion() else { return false };
-            let mut q = rune::TextEdit::new(&comp.host);
-            q.focused = true;
-            s.bar.query = q;
-            s.bar.last_len = comp.host.len();
-            s.bar.completion_dismissed = false;
-            s.bar.sel = 0;
-            crate::suggest::sync(s);
+            accept_completion(s, &comp.host);
+        }
+        Key::Tab if plain => {
+            if scoped {
+                return true;
+            }
+            if s.bar.sel == 0
+                && let Some(comp) = s.inline_completion()
+            {
+                accept_completion(s, &comp.host);
+            } else if !s.enter_bar_scope() {
+                return false;
+            }
         }
         Key::Backspace if plain => {
+            if scoped {
+                if s.bar.query.text.is_empty() && s.pop_bar_scope() {
+                    tx.instant();
+                    return true;
+                }
+                return false;
+            }
             if s.bar.sel != 0 || s.inline_completion().is_none() {
                 return false;
             }
@@ -314,6 +628,13 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.bar.sel = 0;
         }
         Key::Enter => {
+            if scoped {
+                let items = s.scope_items();
+                let n = items.len();
+                let pick = items.get(s.bar.sel.min(n.saturating_sub(1))).cloned();
+                s.choose_followup(pick, ev.mods.cmd, ev.mods.cmd && ev.mods.shift, tx);
+                return true;
+            }
             let items = s.results();
             let n = items.len();
             let pick = items.get(s.bar.sel.min(n.saturating_sub(1))).cloned();
@@ -325,6 +646,10 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         Key::Escape => {
+            if scoped && s.pop_bar_scope() {
+                tx.instant();
+                return true;
+            }
             s.close_bar(tx);
             return true;
         }
@@ -339,6 +664,16 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     tx.instant();
     true
+}
+
+fn accept_completion(s: &mut State, host: &str) {
+    let mut q = rune::TextEdit::new(host);
+    q.focused = true;
+    s.bar.query = q;
+    s.bar.last_len = host.len();
+    s.bar.completion_dismissed = false;
+    s.bar.sel = 0;
+    crate::suggest::sync(s);
 }
 
 /// Keys that reach the bar window outside the field.

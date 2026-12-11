@@ -129,7 +129,19 @@ pub fn subtitle_for(id: &str) -> Option<&'static str> {
 /// Live preview of the space colour highlighted in the command bar (or typed as `colour #hex`),
 /// reverting automatically when the bar closes without committing.
 pub fn preview_colour(s: &State) -> Option<String> {
-    if !s.bar.open || s.b.in_private() || !asks_colour(&s.bar.query.text) {
+    if !s.bar.open || s.b.in_private() {
+        return None;
+    }
+    if matches!(s.bar.scope, Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Appearance))) {
+        let items = s.scope_items();
+        let item = items.get(s.bar.sel.min(items.len().saturating_sub(1)))?;
+        let lointain_core::scope::FollowupTarget::Mod(id) = &item.target else { return None };
+        if let Some(i) = id.strip_prefix(COLOUR).and_then(|i| i.parse::<usize>().ok()) {
+            return Some(s.theme.space_color(i).to_string());
+        }
+        return id.strip_prefix(OWN).filter(|h| lointain_core::theme::parse_hex(h).is_some()).map(str::to_string);
+    }
+    if !asks_colour(&s.bar.query.text) {
         return None;
     }
     let items = s.results();
@@ -143,13 +155,81 @@ pub fn preview_colour(s: &State) -> Option<String> {
 
 /// Live preview of the transparency level highlighted in the command bar.
 pub fn preview_glass(s: &State) -> Option<f32> {
-    if !s.bar.open || (s.b.in_private() && crate::private::is_night(s)) || !asks_transparency(&s.bar.query.text) {
+    if !s.bar.open || (s.b.in_private() && crate::private::is_night(s)) {
+        return None;
+    }
+    if matches!(s.bar.scope, Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Appearance))) {
+        let items = s.scope_items();
+        let item = items.get(s.bar.sel.min(items.len().saturating_sub(1)))?;
+        let lointain_core::scope::FollowupTarget::Mod(id) = &item.target else { return None };
+        return glass_level(id);
+    }
+    if !asks_transparency(&s.bar.query.text) {
         return None;
     }
     let items = s.results();
     let item = items.get(s.bar.sel.min(items.len().saturating_sub(1)))?;
     let lointain_core::commands::Target::Mod(id) = &item.target else { return None };
     glass_level(id)
+}
+
+/// Follow-up rows shown inside the `Colour & transparency` Tab scope: palette swatches (or a
+/// typed `#hex` colour) plus all four transparency levels, filtered by the follow-up input.
+pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
+    use lointain_core::commands::Kind;
+    use lointain_core::scope::{FollowupItem, FollowupTarget, filter_followups};
+
+    let q = s.bar.query.text.trim();
+    let mut rows = Vec::new();
+    if !s.b.in_private() {
+        if let Some(hex) = typed_colour(q) {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: format!("Colour: {hex}"),
+                subtitle: "This space · custom hex colour".into(),
+                action_label: "Apply",
+                target: FollowupTarget::Mod(format!("{OWN}{hex}")),
+                badge: Some("Hex"),
+                danger: false,
+            });
+            return rows;
+        } else if has_hash_token(q) {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: "Colour: #rrggbb".into(),
+                subtitle: "Type 3 or 6 hex digits, e.g. #F2A65A".into(),
+                action_label: "Keep typing",
+                target: FollowupTarget::Mod(HINT.into()),
+                badge: Some("Hex"),
+                danger: false,
+            });
+            return rows;
+        } else {
+            for (i, name) in SWATCHES.iter().enumerate() {
+                rows.push(FollowupItem {
+                    kind: Kind::Command,
+                    title: format!("Colour: {name}"),
+                    subtitle: "This space".into(),
+                    action_label: "Apply",
+                    target: FollowupTarget::Mod(format!("{COLOUR}{i}")),
+                    badge: Some("Colour"),
+                    danger: false,
+                });
+            }
+        }
+    }
+    for (name, _) in TRANSPARENCY {
+        rows.push(FollowupItem {
+            kind: Kind::Command,
+            title: format!("Transparency: {}", title(name)),
+            subtitle: "All spaces".into(),
+            action_label: "Apply",
+            target: FollowupTarget::Mod(format!("{GLASS}{name}")),
+            badge: Some("Glass"),
+            danger: false,
+        });
+    }
+    filter_followups(rows, q)
 }
 
 /// True when `id` uses the palette icon in the command bar (`Transparency: …` or the `#rrggbb` hint).

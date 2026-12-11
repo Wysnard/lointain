@@ -5,6 +5,7 @@ pub mod commands;
 pub mod config;
 pub mod keys;
 pub mod model;
+pub mod scope;
 pub mod session;
 pub mod suggest;
 pub mod theme;

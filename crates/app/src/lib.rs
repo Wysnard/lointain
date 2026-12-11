@@ -91,6 +91,55 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             "rust async book".into(),
         ];
     }),
+    // Unscoped command bar with a Command as row 0 (distinct lilac Command badge & Tab cue).
+    ("bar-command", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("new space");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Query follow-up after pressing Tab on "rust async" (engine/split/private options).
+    ("bar-scope-search", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Search { query: "rust async".into() });
+        s.bar.saved_query = "rust async".into();
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Command follow-up after pressing Tab on "New space" (name input).
+    ("bar-scope-new-space", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::NewSpace));
+        s.bar.saved_query = "new space".into();
+        s.bar.query = rune::TextEdit::new("Design");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Command follow-up after pressing Tab on "Colour and transparency".
+    ("bar-scope-colour", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Appearance));
+        s.bar.saved_query = "colour".into();
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 2;
+    }),
+    // Command follow-up after pressing Tab on "Delete this space" (rose danger confirmation).
+    ("bar-scope-delete", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::DeleteSpace));
+        s.bar.saved_query = "delete this space".into();
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Private Night dark mode with a Command as row 0 (verifies dark contrast & readability).
+    ("bar-private-command", |s| {
+        demo_private(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("reload");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
     // A tab held over a drop slot, with the pointer where the lifted card shows.
     ("drag-reorder", |s| {
         let t = s.b.current().tabs[2];

@@ -56,6 +56,16 @@ fn shade(s: &lointain_core::theme::Shade) -> Option<(f32, f32, Color)> {
     (c.a > 0.0 && (s.blur > 0.0 || s.y != 0.0)).then_some((s.y, s.blur, c))
 }
 
+/// Semantic tint tokens for the command bar's Query, Command and Danger modes, derived from
+/// Air's palette in OKLab so text/icons stay >= 4.5:1 WCAG AA on both Air light and Private Night.
+#[derive(Clone, Copy)]
+pub struct ModeTone {
+    pub ink: Color,
+    pub fill: Color,
+    pub border: Color,
+    pub row_fill: Color,
+}
+
 impl Look {
     /// The look with `space` (a checked `#…` colour) as the active space's colour.
     pub fn new(t: &Theme, space: &str) -> Look {
@@ -144,6 +154,41 @@ impl Look {
     pub fn on_space(&self) -> Color {
         if self.space.luminance() > 0.45 { color("#121016") } else { Color::WHITE }
     }
+
+    /// Air-derived blue tone for Query (Search) mode in the command bar.
+    pub fn query_tone(&self) -> ModeTone {
+        self.palette_tone(0)
+    }
+
+    /// Air-derived lilac/violet tone for Command mode in the command bar.
+    pub fn command_tone(&self) -> ModeTone {
+        self.palette_tone(4)
+    }
+
+    /// Air-derived rose tone for destructive confirmations (Delete space) in the command bar.
+    pub fn danger_tone(&self) -> ModeTone {
+        self.palette_tone(1)
+    }
+
+    fn palette_tone(&self, slot: usize) -> ModeTone {
+        let base = color(self.t.space_color(slot));
+        let mut lab = base.to_oklab();
+        // Boost chroma slightly from the pastel swatch so the semantic cue reads unmistakably
+        // while staying harmonious with Air's palette, then pin lightness for >= 4.5:1 contrast.
+        let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+        let target_chroma = if self.dark { 0.115 } else { 0.155 };
+        if chroma > 1e-4 {
+            let s = target_chroma / chroma;
+            lab[1] *= s;
+            lab[2] *= s;
+        }
+        lab[0] = if self.dark { 0.87 } else { 0.42 };
+        let ink = Color::from_oklab(lab);
+        let fill = ink.alpha(if self.dark { 0.13 } else { 0.10 });
+        let border = ink.alpha(if self.dark { 0.36 } else { 0.26 });
+        let row_fill = ink.alpha(if self.dark { 0.15 } else { 0.095 });
+        ModeTone { ink, fill, border, row_fill }
+    }
 }
 
 /// A named family for Rune, which keeps family names for the life of the app: each distinct name
@@ -220,6 +265,40 @@ mod tests {
                 let cr = wcag_contrast(l.muted, tint);
                 assert!(cr >= 4.5, "{hex} @ glass={g}: muted contrast {cr:.2} < 4.5");
             }
+        }
+    }
+
+    #[test]
+    fn query_command_and_danger_tones_keep_wcag_aa_on_light_and_dark() {
+        let air = Theme::default_theme();
+        let mut night = air.clone();
+        night.appearance = "dark".into();
+        night.colors.surface = "#16161B".into();
+        night.colors.frame = "#111116".into();
+        night.colors.ink = "#F2F2F5".into();
+        night.colors.muted = "#A0A0AA".into();
+
+        let blend = |fg: Color, bg: Color| Color {
+            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
+            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
+            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
+            a: 1.0,
+        };
+
+        for (label, theme) in [("air", &air), ("night", &night)] {
+            let l = Look::new(theme, theme.space_color(0));
+            for (name, tone) in [("query", l.query_tone()), ("command", l.command_tone()), ("danger", l.danger_tone())] {
+                let cr_surface = wcag_contrast(tone.ink, l.surface);
+                let pill_bg = blend(tone.fill, l.surface);
+                let cr_pill = wcag_contrast(tone.ink, pill_bg);
+                assert!(cr_surface >= 4.5, "{label}/{name}: ink vs surface contrast {cr_surface:.2} < 4.5");
+                assert!(cr_pill >= 4.5, "{label}/{name}: ink vs pill fill contrast {cr_pill:.2} < 4.5");
+            }
+            // Query and Command must also be visually distinct hues (not the same colour).
+            let q = l.query_tone().ink.to_oklab();
+            let c = l.command_tone().ink.to_oklab();
+            let dist = ((q[1] - c[1]).powi(2) + (q[2] - c[2]).powi(2)).sqrt();
+            assert!(dist > 0.08, "{label}: query and command hues too close ({dist:.3})");
         }
     }
 }
