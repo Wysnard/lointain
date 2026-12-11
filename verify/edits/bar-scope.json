@@ -19,14 +19,14 @@
   },
   {
     "file": "crates/core/src/scope.rs",
-    "find": "    if confirmed_text {\n        vec![delete_row, cancel_row()]\n    } else {\n        vec![cancel_row(), delete_row]\n    }",
-    "replace": "    vec![delete_row, cancel_row()]",
+    "find": "    if confirmed_text {\n        vec![delete_row, cancel_row(sp.private)]\n    } else {\n        vec![cancel_row(sp.private), delete_row]\n    }",
+    "replace": "    vec![delete_row, cancel_row(sp.private)]",
     "why": "typing 'no' in DeleteSpace keeps Delete on row 0 instead of Cancel"
   },
   {
     "file": "crates/core/src/scope.rs",
-    "find": "    let matched: Vec<FollowupItem> = rows\n        .iter()\n        .filter(|it| target_title_matches(&q_lower, it))\n        .cloned()\n        .collect();",
-    "replace": "    let matched = filter_followups(rows.clone(), q);",
+    "find": "    let mut matched: Vec<FollowupItem> = rows\n        .iter()\n        .filter(|it| target_title_matches(&q_lower, it))\n        .cloned()\n        .collect();",
+    "replace": "    let mut matched = filter_followups(rows.clone(), q);",
     "why": "fuzzy-matching subtitles hijacks 'rust' onto Search privately"
   },
   {
