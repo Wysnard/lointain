@@ -877,100 +877,107 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                 .color(l.muted),
         );
 
-    // 1. Search engine card
-    let mut engines = row().w_full().gap(8.0);
+    // 1. Search engine icon picker (minimalist brand silhouettes; active name in header)
+    let mut engines = row().w_full().gap(10.0);
     for preset in SEARCH_PRESETS.iter().take(4) {
         let active = s.config.search.name.eq_ignore_ascii_case(preset.name);
         let name = preset.name;
         let url = preset.url;
+        let glyph = icons::for_site(name).unwrap_or(&icons::SEARCH);
         engines = engines.child(
-            col()
+            row()
                 .key(format!("welcome-search-{}", name.to_ascii_lowercase()))
                 .w(0.0)
                 .grow(1.0)
-                .px(12.0)
-                .py(10.0)
-                .gap(2.0)
-                .radius(10.0)
+                .h(54.0)
+                .center()
+                .radius(11.0)
                 .fill(if active { l.ink } else { l.wash(0.04) })
                 .hover_fill(if active { l.ink } else { l.wash(0.08) })
                 .border(1.0, if active { l.ink } else { l.line })
                 .cursor(Cursor::Pointer)
                 .role("radio")
+                .checked(active)
                 .label(name)
                 .on_press_tx(move |s: &mut State, tx| {
                     crate::settings::select_search_preset(s, name, url);
                     tx.animated();
                 })
-                .child(text(name.to_string()).font(l.strong()).color(if active { Color::WHITE } else { l.ink }))
-                .child(text(preset.host.to_string()).font(l.small()).color(if active { Color::WHITE.alpha(0.75) } else { l.muted }).truncate()),
+                .child(icon(glyph, 22.0).color(if active { Color::WHITE } else { l.ink.alpha(0.84) })),
         );
     }
-    let search_card = section_card(l, "SEARCH ENGINE", "Used when you type words into the command bar.", engines);
+    let search_title = format!("SEARCH ENGINE · {}", s.config.search.name);
+    let search_card = section_card(l, &search_title, "Used when you type in the command bar.", engines);
 
-    // 2. Space colour + Transparency side-by-side
+    // 2. Space colour (pure swatch circles) + Transparency (progressive glass icons)
     let active_space = s.b.active_space;
     let cur_hue = s.b.current().hue;
     let has_own = s.b.current().color.is_some();
-    let mut swatches = row().gap(8.0).center_y();
+    let cur_colour_name = s
+        .b
+        .current()
+        .color
+        .clone()
+        .unwrap_or_else(|| SWATCHES[cur_hue % SWATCHES.len()].to_string());
+    let mut swatches = row().gap(10.0).center_y();
     for (i, &name) in SWATCHES.iter().enumerate() {
         let hex = s.theme.space_color(i);
         let c = color(hex);
         let selected = !has_own && cur_hue % s.theme.spaces.len() == i;
         let ring = if selected { l.ink } else { mix_oklab(c, l.ink, 0.28).alpha(0.45) };
         swatches = swatches.child(
-            col()
+            row()
                 .key(format!("welcome-swatch-{i}"))
-                .items_center()
-                .gap(4.0)
+                .size(32.0, 32.0)
+                .center()
+                .radius(16.0)
+                .fill(c)
+                .border(if selected { 2.0 } else { 1.0 }, ring)
                 .cursor(Cursor::Pointer)
                 .role("radio")
+                .checked(selected)
                 .label(name)
                 .on_press_tx(move |s: &mut State, tx| {
                     crate::settings::set_space_colour_for(s, active_space, SpaceColor::Palette(i), name);
                     tx.animated();
                 })
-                .child(
-                    row()
-                        .size(28.0, 28.0)
-                        .center()
-                        .radius(14.0)
-                        .fill(c)
-                        .border(if selected { 2.0 } else { 1.0 }, ring)
-                        .child(if selected {
-                            icon(&icons::CHECK, 13.0).color(l.ink)
-                        } else {
-                            el()
-                        }),
-                )
-                .child(text(name.to_string()).font(l.font(10.5, 500.0)).color(if selected { l.ink } else { l.muted })),
+                .child(if selected {
+                    icon(&icons::CHECK, 14.0).color(l.ink)
+                } else {
+                    el()
+                }),
         );
     }
 
     let mut glass_seg = row().w_full().padding(3.0).gap(3.0).radius(9.0).fill(l.wash(0.06));
-    for (level, _) in TRANSPARENCY {
+    for (level, g) in TRANSPARENCY {
         let active = s.config.transparency.eq_ignore_ascii_case(level);
+        let stroke = if active { l.ink } else { l.muted };
+        let fill_alpha = (1.0 - g * 1.32).clamp(0.10, 1.0);
         glass_seg = glass_seg.child(
             row()
                 .key(format!("welcome-glass-{level}"))
                 .w(0.0)
                 .grow(1.0)
-                .h(30.0)
+                .h(34.0)
                 .center()
                 .radius(7.0)
                 .fill(if active { l.surface } else { Color::TRANSPARENT })
                 .hover_fill(if active { l.surface } else { l.wash(0.06) })
                 .cursor(Cursor::Pointer)
                 .role("radio")
+                .checked(active)
                 .label(cap_title(level))
                 .on_press_tx(move |s: &mut State, tx| {
                     crate::settings::set_transparency(s, level);
                     tx.animated();
                 })
-                .child(text(cap_title(level)).font(if active { l.strong() } else { l.small() }).color(if active { l.ink } else { l.muted })),
+                .child(el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)),
         );
     }
 
+    let colour_title = format!("SPACE COLOUR · {cur_colour_name}");
+    let glass_title = format!("WINDOW GLASS · {}", cap_title(&s.config.transparency));
     let look_row = row()
         .w_full()
         .gap(12.0)
@@ -978,30 +985,30 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
             col()
                 .w(0.0)
                 .grow(1.1)
-                .child(section_card(l, "PERSONAL SPACE COLOUR", "Tints the window frame softly.", swatches)),
+                .child(section_card(l, &colour_title, "Tints the window frame softly.", swatches)),
         )
         .child(
             col()
                 .w(0.0)
                 .grow(0.9)
-                .child(section_card(l, "WINDOW GLASS", "Desktop blur behind the frame.", glass_seg)),
+                .child(section_card(l, &glass_title, "Desktop blur behind the frame.", glass_seg)),
         );
 
-    // 3. Sidebar side + Page colour scheme
-    let sidebar_seg = segmented(
+    // 3. Sidebar side (icon-only) + Page colour scheme (sun / contrast / moon icons)
+    let sidebar_seg = icon_segmented(
         l,
         "welcome-sidebar-side",
-        &[("left", "Left"), ("right", "Right")],
+        &[("left", "Left", &icons::SIDEBAR_LEFT), ("right", "Right", &icons::SIDEBAR_RIGHT)],
         &s.config.sidebar.side,
         |s, val, tx| {
             set_sidebar_side(s, val);
             tx.animated();
         },
     );
-    let scheme_seg = segmented(
+    let scheme_seg = icon_segmented(
         l,
         "welcome-page-scheme",
-        &[("light", "Light"), ("system", "System"), ("dark", "Dark")],
+        &[("light", "Light", &icons::SUN), ("system", "System", &icons::CONTRAST), ("dark", "Dark", &icons::MOON)],
         &s.config.pages.scheme,
         |s, val, tx| {
             crate::settings::set_page_scheme(s, val);
@@ -1009,11 +1016,13 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
         },
     );
 
+    let side_title = format!("SIDEBAR · {}", cap_title(&s.config.sidebar.side));
+    let scheme_title = format!("PAGES · {}", cap_title(&s.config.pages.scheme));
     let layout_row = row()
         .w_full()
         .gap(12.0)
-        .child(col().w(0.0).grow(0.85).child(section_card(l, "SIDEBAR SIDE", "Where your tabs live.", sidebar_seg)))
-        .child(col().w(0.0).grow(1.15).child(section_card(l, "WEB PAGE APPEARANCE", "Light or dark mode for sites.", scheme_seg)));
+        .child(col().w(0.0).grow(0.85).child(section_card(l, &side_title, "Where your tabs live.", sidebar_seg)))
+        .child(col().w(0.0).grow(1.15).child(section_card(l, &scheme_title, "Light or dark mode for sites.", scheme_seg)));
 
     col().w_full().gap(12.0).child(heading).child(search_card).child(look_row).child(layout_row)
 }
@@ -1035,31 +1044,32 @@ fn section_card(l: &Look, label: &str, subtitle: &str, body: El) -> El {
         .child(body)
 }
 
-fn segmented(
+fn icon_segmented(
     l: &Look,
     prefix: &'static str,
-    options: &[(&'static str, &'static str)],
+    options: &[(&'static str, &'static str, &'static rune::Icon)],
     current: &str,
     on_pick: fn(&mut State, &'static str, &mut Tx),
 ) -> El {
     let mut track = row().w_full().padding(3.0).gap(3.0).radius(9.0).fill(l.wash(0.06));
-    for &(val, label) in options {
+    for &(val, label, glyph) in options {
         let active = current.eq_ignore_ascii_case(val);
         track = track.child(
             row()
                 .key(format!("{prefix}-{val}"))
                 .w(0.0)
                 .grow(1.0)
-                .h(30.0)
+                .h(34.0)
                 .center()
                 .radius(7.0)
                 .fill(if active { l.surface } else { Color::TRANSPARENT })
                 .hover_fill(if active { l.surface } else { l.wash(0.06) })
                 .cursor(Cursor::Pointer)
                 .role("radio")
+                .checked(active)
                 .label(label)
                 .on_press_tx(move |s: &mut State, tx| on_pick(s, val, tx))
-                .child(text(label.to_string()).font(if active { l.strong() } else { l.small() }).color(if active { l.ink } else { l.muted })),
+                .child(icon(glyph, 17.0).color(if active { l.ink } else { l.muted })),
         );
     }
     track
@@ -1096,115 +1106,165 @@ fn step_migrate(s: &State, l: &Look) -> El {
         s.welcome.browsers.clone()
     };
 
-    let mut rows = col().w_full().gap(8.0);
-    for det in list_items {
+    // Minimalist horizontal icon-only browser dock (Chrome, Arc, Safari, Brave, Firefox).
+    let mut dock = row().key("welcome-browser-dock").w_full().gap(12.0).py(14.0);
+    let mut status_summary: Option<(String, Color)> = None;
+    let mut installed_names: Vec<&'static str> = Vec::new();
+    for det in &list_items {
         let kind = det.kind;
+        if det.installed {
+            installed_names.push(kind.short());
+        }
         let state = s.welcome.import_state.get(&kind).cloned().unwrap_or(ImportState::Idle);
         let swatch = color(kind.swatch());
-        let badge_bg = mix_oklab(l.surface, swatch, 0.32);
-        let badge_fg = mix_oklab(swatch, l.ink, 0.58);
+        let done = matches!(state, ImportState::Done(_));
+        let running = matches!(state, ImportState::Running);
+        let failed = matches!(state, ImportState::Failed(_));
 
-        let (sub_text, sub_color) = match &state {
-            ImportState::Idle => (det.note.clone(), l.muted),
-            ImportState::Running => ("Importing bookmarks and history…".into(), l.ink),
-            ImportState::Done(sum) => (
-                format!("Imported {} bookmarks ({} pinned) · {} history items", sum.bookmarks_added, sum.pinned_added, sum.history_added),
-                mix_oklab(color("#8CCB9B"), l.ink, 0.55),
-            ),
-            ImportState::Failed(err) => (err.clone(), l.danger_tone().ink),
-        };
-
-        let action = match &state {
-            ImportState::Done(_) => row()
-                .h(30.0)
-                .px(12.0)
-                .gap(5.0)
-                .center_y()
-                .radius(8.0)
-                .fill(mix_oklab(l.surface, color("#8CCB9B"), 0.25))
-                .child(icon(&icons::CHECK, 13.0).color(mix_oklab(color("#8CCB9B"), l.ink, 0.55)))
-                .child(text("Imported").font(l.small()).color(mix_oklab(color("#8CCB9B"), l.ink, 0.55))),
-            ImportState::Running => row()
-                .h(30.0)
-                .px(12.0)
-                .center_y()
-                .radius(8.0)
-                .fill(l.wash(0.06))
-                .child(text("Importing…").font(l.small()).color(l.muted)),
-            ImportState::Idle | ImportState::Failed(_) => {
-                if det.installed {
-                    let btn_label = if det.needs_permission { "Choose file…" } else { "Import" };
-                    row()
-                        .key(format!("welcome-import-{}", kind.id()))
-                        .h(30.0)
-                        .px(13.0)
-                        .center_y()
-                        .radius(8.0)
-                        .fill(l.surface)
-                        .hover_fill(l.wash(0.08))
-                        .border(1.0, l.line)
-                        .cursor(Cursor::Pointer)
-                        .role("button")
-                        .label(format!("Import from {}", kind.name()))
-                        .on_press_tx(move |s: &mut State, tx| {
-                            start_import(s, kind);
-                            tx.animated();
-                        })
-                        .child(text(btn_label).font(l.strong()).color(l.ink))
-                } else {
-                    row()
-                        .h(30.0)
-                        .px(10.0)
-                        .center_y()
-                        .child(text("Not installed").font(l.small()).color(l.muted.alpha(0.65)))
-                }
+        match &state {
+            ImportState::Running => {
+                status_summary = Some((format!("Importing from {}…", kind.name()), l.ink));
             }
+            ImportState::Done(sum) => {
+                status_summary = Some((
+                    format!(
+                        "{}: {} bookmarks ({} pinned) · {} history items",
+                        kind.short(),
+                        sum.bookmarks_added,
+                        sum.pinned_added,
+                        sum.history_added
+                    ),
+                    mix_oklab(color("#8CCB9B"), l.ink, 0.55),
+                ));
+            }
+            ImportState::Failed(err) => {
+                status_summary = Some((format!("{}: {err}", kind.short()), l.danger_tone().ink));
+            }
+            ImportState::Idle => {}
+        }
+
+        let tile_bg = if done {
+            mix_oklab(l.surface, color("#8CCB9B"), 0.22)
+        } else if det.installed {
+            mix_oklab(l.surface, swatch, 0.22)
+        } else {
+            l.wash(0.025)
+        };
+        let tile_border = if done {
+            mix_oklab(color("#8CCB9B"), l.ink, 0.30).alpha(0.55)
+        } else if failed {
+            l.danger_tone().border
+        } else if det.installed {
+            mix_oklab(swatch, l.ink, 0.26).alpha(0.45)
+        } else {
+            l.line.alpha(0.6)
+        };
+        let glyph_color = if done {
+            mix_oklab(color("#8CCB9B"), l.ink, 0.55)
+        } else if det.installed {
+            mix_oklab(swatch, l.ink, 0.55)
+        } else {
+            l.muted.alpha(0.38)
         };
 
-        let card = row()
+        let mut tile = row()
             .key(format!("welcome-browser-{}", kind.id()))
-            .w_full()
-            .px(14.0)
-            .py(11.0)
-            .gap(12.0)
-            .center_y()
-            .radius(12.0)
-            .fill(if det.installed { l.wash(0.025) } else { l.wash(0.015) })
-            .border(1.0, l.line)
-            .child(
-                row()
-                    .size(34.0, 34.0)
-                    .center()
-                    .radius(9.0)
-                    .fill(badge_bg)
-                    .child(text(kind.badge().to_string()).font(l.font(14.0, 700.0)).color(badge_fg)),
-            )
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(2.0)
-                    .child(text(kind.name().to_string()).font(l.strong()).color(if det.installed { l.ink } else { l.muted }))
-                    .child(text(sub_text).font(l.small()).color(sub_color).truncate()),
-            )
-            .child(action);
+            .w(0.0)
+            .grow(1.0)
+            .h(92.0)
+            .center()
+            .radius(16.0)
+            .fill(tile_bg)
+            .border(if done || det.installed { 1.5 } else { 1.0 }, tile_border)
+            .role("button")
+            .label(if done {
+                format!("Imported from {}", kind.name())
+            } else if det.installed {
+                format!("Import from {}", kind.name())
+            } else {
+                format!("{} (not installed)", kind.name())
+            })
+            .child(icon(icons::for_browser(kind), 32.0).color(glyph_color));
 
-        rows = rows.child(card);
+        // Subtle corner indicator dot: green check when imported, tiny pastel dot when ready.
+        if done {
+            tile = tile.child(
+                row()
+                    .size(20.0, 20.0)
+                    .center()
+                    .radius(10.0)
+                    .fill(mix_oklab(color("#8CCB9B"), l.ink, 0.55))
+                    .pin(None, Some(8.0), Some(8.0), None)
+                    .child(icon(&icons::CHECK, 11.0).color(Color::WHITE)),
+            );
+        } else if running {
+            tile = tile.child(
+                el().size(8.0, 8.0)
+                    .radius(4.0)
+                    .fill(l.ink)
+                    .pin(None, Some(10.0), Some(10.0), None),
+            );
+        } else if det.installed {
+            tile = tile.child(
+                el().size(7.0, 7.0)
+                    .radius(3.5)
+                    .fill(mix_oklab(swatch, l.ink, 0.45))
+                    .pin(None, Some(10.0), Some(10.0), None),
+            );
+        }
+
+        if det.installed && !done && !running {
+            tile = tile
+                .hover_fill(mix_oklab(l.surface, swatch, 0.34))
+                .cursor(Cursor::Pointer)
+                .on_press_tx(move |s: &mut State, tx| {
+                    start_import(s, kind);
+                    tx.animated();
+                });
+        }
+
+        dock = dock.child(tile);
     }
+
+    let (status_line, status_col) = status_summary.unwrap_or_else(|| {
+        if installed_names.is_empty() {
+            (
+                if s.welcome.scanned_browsers {
+                    "No supported browsers detected on this Mac.".into()
+                } else {
+                    "Checking installed browsers…".into()
+                },
+                l.muted,
+            )
+        } else {
+            (format!("Detected: {} — click an icon to import.", installed_names.join(", ")), l.muted)
+        }
+    });
+
+    let status_bar = row()
+        .w_full()
+        .px(14.0)
+        .py(11.0)
+        .gap(8.0)
+        .center_y()
+        .radius(11.0)
+        .fill(l.wash(0.03))
+        .border(1.0, l.line)
+        .child(text(status_line).font(l.small()).color(status_col).wrap().grow(1.0).min_w(0.0));
 
     let privacy = row()
         .w_full()
-        .pt(12.0)
+        .pt(14.0)
         .gap(6.0)
         .center_y()
         .child(icon(&icons::LOCK, 13.0).color(l.muted))
         .child(
-            text("Everything stays local on your Mac. Passwords and cookies are never copied without Chromium settings.")
+            text("Everything stays local on your Mac. Passwords and cookies are never copied.")
                 .font(l.small())
                 .color(l.muted),
         );
 
-    col().w_full().child(heading).child(rows).child(privacy)
+    col().w_full().gap(4.0).child(heading).child(dock).child(status_bar).child(privacy)
 }
 
 // ---- Step 4: Connect AI -------------------------------------------------------------------------
@@ -1227,7 +1287,6 @@ fn step_ai(s: &State, l: &Look) -> El {
         s,
         l,
         AiProvider::OpenRouter,
-        "OR",
         "#B9A3E3",
         "OpenRouter",
         Some("1-click · All models"),
@@ -1240,7 +1299,6 @@ fn step_ai(s: &State, l: &Look) -> El {
         s,
         l,
         AiProvider::ChatGpt,
-        "AI",
         "#8CCB9B",
         "ChatGPT (OpenAI)",
         Some("Subscription or key"),
@@ -1299,7 +1357,6 @@ fn ai_provider_card(
     s: &State,
     l: &Look,
     provider: AiProvider,
-    badge: &str,
     swatch_hex: &str,
     title: &str,
     pill: Option<&str>,
@@ -1400,11 +1457,11 @@ fn ai_provider_card(
                 .center_y()
                 .child(
                     row()
-                        .size(34.0, 34.0)
+                        .size(36.0, 36.0)
                         .center()
-                        .radius(9.0)
+                        .radius(10.0)
                         .fill(badge_bg)
-                        .child(text(badge.to_string()).font(l.font(12.5, 700.0)).color(badge_fg)),
+                        .child(icon(icons::for_ai(provider), 19.0).color(badge_fg)),
                 )
                 .child(
                     col()
@@ -1562,11 +1619,11 @@ fn ollama_provider_card(s: &State, l: &Look) -> El {
         .border(1.0, if connected { mix_oklab(color("#8CCB9B"), l.ink, 0.25).alpha(0.45) } else { l.line })
         .child(
             row()
-                .size(34.0, 34.0)
+                .size(36.0, 36.0)
                 .center()
-                .radius(9.0)
+                .radius(10.0)
                 .fill(badge_bg)
-                .child(text("OL").font(l.font(12.5, 700.0)).color(badge_fg)),
+                .child(icon(icons::for_ai(AiProvider::Ollama), 19.0).color(badge_fg)),
         )
         .child(
             col()
@@ -1603,21 +1660,50 @@ fn step_default_browser(s: &State, l: &Look) -> El {
     let emblem_border = mix_oklab(emblem_tint, l.ink, 0.25).alpha(0.45);
     let emblem_fg = mix_oklab(emblem_tint, l.ink, 0.55);
 
+    let current_browser_icon = match &s.welcome.default_browser {
+        DefaultBrowserStatus::Other { current_name: Some(name) } => icons::for_browser_name(name),
+        _ => None,
+    };
+    let emblem = if let Some(prev_ic) = current_browser_icon {
+        row()
+            .gap(12.0)
+            .center_y()
+            .child(
+                row()
+                    .size(52.0, 52.0)
+                    .center()
+                    .radius(15.0)
+                    .fill(l.wash(0.04))
+                    .border(1.0, l.line)
+                    .child(icon(prev_ic, 24.0).color(l.muted)),
+            )
+            .child(icon(&icons::FORWARD, 16.0).color(l.muted.alpha(0.65)))
+            .child(
+                row()
+                    .size(60.0, 60.0)
+                    .center()
+                    .radius(18.0)
+                    .fill(emblem_bg)
+                    .border(1.0, emblem_border)
+                    .child(icon(&icons::SPARK, 28.0).color(emblem_fg)),
+            )
+    } else {
+        row()
+            .size(60.0, 60.0)
+            .center()
+            .radius(18.0)
+            .fill(emblem_bg)
+            .border(1.0, emblem_border)
+            .child(icon(if is_default { &icons::CHECK } else { &icons::SPARK }, 28.0).color(emblem_fg))
+    };
+
     let hero = col()
         .w_full()
         .items_center()
         .gap(12.0)
         .pt(14.0)
         .pb(22.0)
-        .child(
-            row()
-                .size(60.0, 60.0)
-                .center()
-                .radius(18.0)
-                .fill(emblem_bg)
-                .border(1.0, emblem_border)
-                .child(icon(if is_default { &icons::CHECK } else { &icons::GLOBE }, 28.0).color(emblem_fg)),
-        )
+        .child(emblem)
         .child(
             text(if is_default { "Lointain is your default browser" } else { "Make Lointain your default browser" })
                 .font(l.font(24.0, 620.0).tracking(-0.35))

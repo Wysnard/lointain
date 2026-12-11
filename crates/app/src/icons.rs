@@ -1,6 +1,14 @@
 //! Lointain's icons: 24-unit strokes, round caps, 1.7 weight, tinted with `.color()`.
+//!
+//! Includes chrome glyphs, brand silhouettes (browsers, search engines, reference sites, AI
+//! providers), and semantic action icons so controls stay minimalist and immediately legible
+//! in both Air (light) and Private Night (dark).
 
+use lointain_core::commands::{Action, Kind};
+use lointain_core::import::BrowserKind;
 use rune::Icon;
+
+use crate::ai::AiProvider;
 
 macro_rules! stroke {
     ($name:ident, $id:literal, $paths:literal) => {
@@ -15,6 +23,8 @@ macro_rules! stroke {
     };
 }
 
+// ---- Core chrome & navigation -------------------------------------------------------------------
+
 stroke!(BACK, "back", r#"<path d="M15 5l-7 7 7 7"/>"#);
 stroke!(FORWARD, "forward", r#"<path d="M9 5l7 7-7 7"/>"#);
 stroke!(RELOAD, "reload", r#"<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>"#);
@@ -25,6 +35,8 @@ stroke!(SEARCH, "search", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.
 stroke!(LOCK, "lock", r#"<rect x="6" y="11" width="12" height="9" rx="2.2"/><path d="M8.8 11V8.3a3.2 3.2 0 0 1 6.4 0V11"/>"#);
 stroke!(GLOBE, "globe", r#"<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.4 2.3 3.4 5 3.4 8s-1 5.7-3.4 8c-2.4-2.3-3.4-5-3.4-8s1-5.7 3.4-8z"/>"#);
 stroke!(SIDEBAR, "sidebar", r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/>"#);
+stroke!(SIDEBAR_LEFT, "sidebar-left", r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/><path d="M6.5 9h0.01M6.5 12h0.01M6.5 15h0.01"/>"#);
+stroke!(SIDEBAR_RIGHT, "sidebar-right", r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M14.5 5v14"/><path d="M17.5 9h0.01M17.5 12h0.01M17.5 15h0.01"/>"#);
 stroke!(PIN, "pin", r#"<path d="M14.5 4.5l5 5-3 1.5-3.5 3.5.5 4-1.5 1.5-3-3-4.5 4.5M9 15l-3-3 1.5-1.5 4 .5L15 7.5z"/>"#);
 stroke!(COMMAND, "command", r#"<path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H9zm0 0h6m-6 0v6m6-6V6.5A2.5 2.5 0 1 1 17.5 9H15zm0 0v6m0 0h-6m6 0v2.5a2.5 2.5 0 1 0 2.5-2.5H15zm-6 0v2.5A2.5 2.5 0 1 1 6.5 15H9z"/>"#);
 stroke!(HISTORY, "history", r#"<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/><path d="M12 8v4.2l2.8 1.8"/>"#);
@@ -36,19 +48,6 @@ stroke!(COPY, "copy", r#"<rect x="8.5" y="8.5" width="11" height="11" rx="2.4"/>
 stroke!(FOLDER, "folder", r#"<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h3.2l2 2.2h5.8A2.5 2.5 0 0 1 20 9.7v6.8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/>"#);
 stroke!(RETURN, "return", r#"<path d="M19 6v4.5a3 3 0 0 1-3 3H6"/><path d="M9.5 9.5L5.5 13.5l4 4"/>"#);
 stroke!(ARROW_UP_RIGHT, "open", r#"<path d="M8 16L16.5 7.5M9 7.5h7.5V15"/>"#);
-
-/// The command bar's icon for each kind of result.
-pub fn for_kind(kind: lointain_core::commands::Kind) -> &'static Icon {
-    use lointain_core::commands::Kind::*;
-    match kind {
-        Tab => &GLOBE,
-        Open => &ARROW_UP_RIGHT,
-        Search => &SEARCH,
-        History => &HISTORY,
-        Command => &COMMAND,
-        Space => &SPACE,
-    }
-}
 stroke!(DOWNLOAD, "download", r#"<path d="M12 4.5v10"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>"#);
 stroke!(CHECK, "check", r#"<path d="M5.5 12.5l4 4 9-9.5"/>"#);
 stroke!(FINDER, "reveal", r#"<circle cx="10.5" cy="10.5" r="5"/><path d="M14.2 14.2L19 19"/><path d="M8.5 10.5h4M10.5 8.5v4"/>"#);
@@ -59,3 +58,207 @@ stroke!(SWAP, "swap", r#"<path d="M7 8h11.5M15 4.5L18.5 8 15 11.5"/><path d="M17
 stroke!(MASK, "private", r#"<path d="M3.5 11.5h17"/><path d="M6.2 11.5l1.7-5.4a1.6 1.6 0 0 1 2.1-1l1.4.6a1.6 1.6 0 0 0 1.2 0l1.4-.6a1.6 1.6 0 0 1 2.1 1l1.7 5.4"/><circle cx="8" cy="16.3" r="2.7"/><circle cx="16" cy="16.3" r="2.7"/><path d="M10.7 16.1c.8-.6 1.8-.6 2.6 0"/>"#);
 stroke!(SETTINGS, "settings", r#"<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>"#);
 stroke!(ROTATE_CCW, "reset", r#"<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/>"#);
+
+// ---- Appearance, scheme & command actions -------------------------------------------------------
+
+stroke!(SUN, "sun", r#"<circle cx="12" cy="12" r="4"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/>"#);
+stroke!(MOON, "moon", r#"<path d="M19.2 14.5A7.5 7.5 0 1 1 9.5 4.8a6 6 0 0 0 9.7 9.7z"/>"#);
+stroke!(CONTRAST, "contrast", r#"<circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>"#);
+stroke!(TRASH, "trash", r#"<path d="M4.5 7h15"/><path d="M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7"/><path d="M6.5 7l1 11.8A1.8 1.8 0 0 0 9.3 20.5h5.4a1.8 1.8 0 0 0 1.8-1.7L17.5 7"/>"#);
+stroke!(ZOOM_IN, "zoom-in", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/><path d="M8.5 11h5M11 8.5v5"/>"#);
+stroke!(ZOOM_OUT, "zoom-out", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/><path d="M8.5 11h5"/>"#);
+stroke!(ZOOM_RESET, "zoom-reset", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/><circle cx="11" cy="11" r="1.4" fill="currentColor" stroke="none"/>"#);
+stroke!(PRINT, "print", r#"<path d="M7 8.5V4.5h10v4"/><rect x="4.5" y="8.5" width="15" height="7" rx="2"/><path d="M7 13.5h10v6H7z"/>"#);
+stroke!(TERMINAL, "terminal", r#"<rect x="3.5" y="5" width="17" height="14" rx="2.8"/><path d="M7.5 10l3 2.5-3 2.5M12.5 15h4"/>"#);
+stroke!(KEY, "key", r#"<circle cx="8.5" cy="12" r="3.8"/><path d="M12.3 12H20M17.5 12v2.8M15 12v2"/>"#);
+stroke!(ARROW_UP, "arrow-up", r#"<path d="M12 19V5.5M6.5 11L12 5.5 17.5 11"/>"#);
+stroke!(ARROW_DOWN, "arrow-down", r#"<path d="M12 5v13.5M6.5 13L12 18.5 17.5 13"/>"#);
+stroke!(POWER, "power", r#"<path d="M12 4v7"/><path d="M7.2 6.8a7.5 7.5 0 1 0 9.6 0"/>"#);
+stroke!(BACKSPACE, "backspace", r#"<path d="M9.5 6.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9l-5.5-5.5z"/><path d="M12.5 10l4 4M16.5 10l-4 4"/>"#);
+
+// ---- Browser brand silhouettes ------------------------------------------------------------------
+
+stroke!(CHROME, "browser-chrome", r#"<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.3"/><path d="M12 8.7h8.2"/><path d="M9.1 13.6L5 6.6"/><path d="M14.9 13.6L10.8 20.4"/>"#);
+stroke!(ARC, "browser-arc", r#"<path d="M5.5 19.5C6.8 11.8 9.2 5 12 5s5.2 6.8 6.5 14.5"/><path d="M8.8 19.5c.7-4.5 1.8-8.2 3.2-8.2s2.5 3.7 3.2 8.2"/><path d="M6.8 15c3.2-1.5 7.2-1.5 10.4 0"/>"#);
+stroke!(SAFARI, "browser-safari", r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v1.3M12 19.2v1.3M3.5 12h1.3M19.2 12h1.3"/><path d="M16.3 7.7l-2.6 6-6 2.6 2.6-6z"/><path d="M16.3 7.7l-2.6 6-3.4-3.4z" fill="currentColor" stroke="none"/>"#);
+stroke!(BRAVE, "browser-brave", r#"<path d="M12 3.5l6.5 2.4-1.1 3.8 1.1 2.2-2.2 5.3L12 20.5l-4.3-3.3-2.2-5.3 1.1-2.2L5.5 5.9z"/><path d="M8.5 9.8l3.5 1.6 3.5-1.6"/><path d="M12 11.4v4.6M10.1 14.4L12 16l1.9-1.6"/>"#);
+stroke!(FIREFOX, "browser-firefox", r#"<path d="M18.6 8.2A8 8 0 1 1 8.4 4.8c-1.8 2.4-1.5 5.8.9 7.6 1.9 1.4 4.4 1.2 6-.3 1.1-1.1 1.4-2.8.8-4.2"/><path d="M8.4 4.8l1.6 2.6 2.7-.8"/><circle cx="12.6" cy="11.8" r="2.6"/>"#);
+
+// ---- Search engines & reference sites -----------------------------------------------------------
+
+stroke!(WIKIPEDIA, "site-wikipedia", r#"<path d="M3.2 6.5h3.2M10.4 6.5h3.2M17.6 6.5h3.2"/><path d="M4.8 6.5l4.2 11.2 3.6-9.2"/><path d="M11.6 6.5l4.2 11.2 3.4-11.2"/>"#);
+stroke!(GITHUB, "site-github", r#"<path d="M9.5 19.5c-3.5 1.1-3.5-1.8-5-2.2"/><path d="M15 20.5v-3.1a2.7 2.7 0 0 0-.8-2.1c2.6-.3 5.3-1.3 5.3-5.8a4.5 4.5 0 0 0-1.2-3.1 4.2 4.2 0 0 0-.1-3.1s-1-.3-3.2 1.2a11 11 0 0 0-6 0C6.8 3.1 5.8 3.4 5.8 3.4a4.2 4.2 0 0 0-.1 3.1 4.5 4.5 0 0 0-1.2 3.1c0 4.5 2.7 5.5 5.3 5.8a2.7 2.7 0 0 0-.8 2.1v3.1"/>"#);
+stroke!(GOOGLE, "site-google", r#"<path d="M19.5 12.2H12"/><path d="M18.4 7.6A7.8 7.8 0 1 0 19.5 12.2"/>"#);
+stroke!(DUCKDUCKGO, "site-duckduckgo", r#"<path d="M8.5 18.5c-1.8-1-2.5-2.6-2.5-4.8 0-4.2 2.4-8.2 6.2-8.2 2.9 0 5 2 5.3 4.8"/><path d="M15.8 11.4c1.6.1 3.5.7 3.7 1.8.2 1.2-1.8 2-4.2 1.8"/><circle cx="13.4" cy="9.4" r="1" fill="currentColor" stroke="none"/><path d="M7.5 19.5l3-1.4 3 1.4"/>"#);
+stroke!(KAGI, "site-kagi", r#"<path d="M12 4l4.2 4.2L12 12.4 7.8 8.2z"/><path d="M12 12.4V20"/><path d="M12 16.5h3.2M12 19h2.2"/>"#);
+stroke!(PERPLEXITY, "site-perplexity", r#"<path d="M12 3.5v17"/><path d="M5.5 7.5L12 12l6.5-4.5"/><path d="M5.5 16.5L12 12l6.5 4.5"/><path d="M5.5 7.5v9M18.5 7.5v9"/><path d="M8 5l4 3 4-3"/>"#);
+stroke!(STARTPAGE, "site-startpage", r#"<circle cx="11.5" cy="11.5" r="7.2"/><path d="M16.8 16.8L20 20"/><path d="M11.5 7.8l1 2.7 2.7 1-2.7 1-1 2.7-1-2.7-2.7-1 2.7-1z"/>"#);
+
+// ---- AI provider silhouettes --------------------------------------------------------------------
+
+stroke!(OPENROUTER, "ai-openrouter", r#"<circle cx="5.5" cy="12" r="2"/><circle cx="18.5" cy="6.5" r="2"/><circle cx="18.5" cy="17.5" r="2"/><path d="M7.5 12h3.5l5.5-5.5M11 12l5.5 5.5"/>"#);
+stroke!(OPENAI, "ai-openai", r#"<path d="M12 4.2a3.8 3.8 0 0 1 3.4 2.1l3 1.7a3.8 3.8 0 0 1 1.4 5.2l-.3.5a3.8 3.8 0 0 1-1.6 4.7l-3 1.7a3.8 3.8 0 0 1-5.8-1l-.5-.3a3.8 3.8 0 0 1-4.8-1.5l-1.5-2.6a3.8 3.8 0 0 1 1.4-5.2l.3-.5A3.8 3.8 0 0 1 8.6 4.3z"/><circle cx="12" cy="12" r="2.4"/>"#);
+stroke!(OLLAMA, "ai-ollama", r#"<path d="M8.5 10.5V5.2a1.5 1.5 0 0 1 3 0v3.3h1V5.2a1.5 1.5 0 0 1 3 0v5.3"/><path d="M7 10.5h10a2.5 2.5 0 0 1 2.5 2.5v2.2a4.8 4.8 0 0 1-4.8 4.8H9.3a4.8 4.8 0 0 1-4.8-4.8V13A2.5 2.5 0 0 1 7 10.5z"/><circle cx="9.8" cy="14" r=".9" fill="currentColor" stroke="none"/><circle cx="14.2" cy="14" r=".9" fill="currentColor" stroke="none"/><path d="M10.5 17c.9.6 2.1.6 3 0"/>"#);
+
+// ---- Pure lookup helpers ------------------------------------------------------------------------
+
+/// The command bar's fallback icon for each kind of result.
+pub fn for_kind(kind: Kind) -> &'static Icon {
+    match kind {
+        Kind::Tab => &GLOBE,
+        Kind::Open => &ARROW_UP_RIGHT,
+        Kind::Search => &SEARCH,
+        Kind::History => &HISTORY,
+        Kind::Command => &COMMAND,
+        Kind::Space => &SPACE,
+    }
+}
+
+/// Brand silhouette for each supported migration browser.
+pub fn for_browser(kind: BrowserKind) -> &'static Icon {
+    match kind {
+        BrowserKind::Chrome => &CHROME,
+        BrowserKind::Arc => &ARC,
+        BrowserKind::Safari => &SAFARI,
+        BrowserKind::Brave => &BRAVE,
+        BrowserKind::Firefox => &FIREFOX,
+    }
+}
+
+/// Best-effort browser icon from a macOS application name (e.g. `"Safari"`, `"Google Chrome"`).
+pub fn for_browser_name(name: &str) -> Option<&'static Icon> {
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("chrome") {
+        Some(&CHROME)
+    } else if lower.contains("arc") {
+        Some(&ARC)
+    } else if lower.contains("safari") {
+        Some(&SAFARI)
+    } else if lower.contains("brave") {
+        Some(&BRAVE)
+    } else if lower.contains("firefox") {
+        Some(&FIREFOX)
+    } else {
+        None
+    }
+}
+
+/// Brand silhouette for a known search engine or reference site name.
+pub fn for_site(name: &str) -> Option<&'static Icon> {
+    let lower = name.trim().to_ascii_lowercase();
+    match lower.as_str() {
+        "wikipedia" | "wiki" => Some(&WIKIPEDIA),
+        "github" | "gh" => Some(&GITHUB),
+        "google" => Some(&GOOGLE),
+        "duckduckgo" | "ddg" => Some(&DUCKDUCKGO),
+        "kagi" => Some(&KAGI),
+        "brave" | "brave search" => Some(&BRAVE),
+        "perplexity" => Some(&PERPLEXITY),
+        "startpage" => Some(&STARTPAGE),
+        _ => None,
+    }
+}
+
+/// Brand silhouette for an AI provider in onboarding and settings.
+pub fn for_ai(provider: AiProvider) -> &'static Icon {
+    match provider {
+        AiProvider::OpenRouter => &OPENROUTER,
+        AiProvider::ChatGpt => &OPENAI,
+        AiProvider::Ollama => &OLLAMA,
+    }
+}
+
+/// Semantic icon for a web page colour scheme (`"light"`, `"system"`, `"dark"`).
+pub fn for_scheme(scheme: &str) -> &'static Icon {
+    match scheme.to_ascii_lowercase().as_str() {
+        "light" => &SUN,
+        "dark" => &MOON,
+        _ => &CONTRAST,
+    }
+}
+
+/// Semantic icon for a sidebar side (`"left"`, `"right"`).
+pub fn for_sidebar_side(side: &str) -> &'static Icon {
+    if side.eq_ignore_ascii_case("right") {
+        &SIDEBAR_RIGHT
+    } else {
+        &SIDEBAR_LEFT
+    }
+}
+
+/// Semantic icon for any built-in browser `Action` in the command bar.
+pub fn for_action(action: Action) -> &'static Icon {
+    match action {
+        Action::NewSpace => &PLUS,
+        Action::NewPrivate | Action::EndPrivate => &MASK,
+        Action::DeleteSpace => &TRASH,
+        Action::NextSpace | Action::PrevSpace => &SPACE,
+        Action::ToggleSidebar => &SIDEBAR,
+        Action::Appearance => &PALETTE,
+        Action::Settings | Action::ChromiumSettings => &SETTINGS,
+        Action::Welcome => &SPARK,
+        Action::CloseTab => &CLOSE,
+        Action::PinTab => &PIN,
+        Action::MoveTabUp => &ARROW_UP,
+        Action::MoveTabDown => &ARROW_DOWN,
+        Action::Reload => &RELOAD,
+        Action::Back => &BACK,
+        Action::Forward => &FORWARD,
+        Action::CopyUrl => &COPY,
+        Action::OpenConfig => &FOLDER,
+        Action::LoadExtension | Action::Extensions => &PUZZLE,
+        Action::History => &HISTORY,
+        Action::Downloads => &DOWNLOAD,
+        Action::ZoomIn => &ZOOM_IN,
+        Action::ZoomOut => &ZOOM_OUT,
+        Action::ZoomReset => &ZOOM_RESET,
+        Action::Print => &PRINT,
+        Action::DevTools => &TERMINAL,
+        Action::SplitWith | Action::NewTabInSplit | Action::Unsplit => &SPLIT,
+        Action::FlipSplit => &SPLIT_STACK,
+        Action::SwapSplit => &SWAP,
+        Action::Quit => &POWER,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lointain_core::config_edit::SEARCH_PRESETS;
+
+    fn assert_valid_svg(ic: &Icon, ctx: &str) {
+        let src = ic.body;
+        assert!(src.starts_with("<svg "), "{ctx}: must start with <svg");
+        assert_eq!(ic.view_box(), Some([0.0, 0.0, 24.0, 24.0]), "{ctx}: must resolve to 24x24 viewBox");
+        assert!(src.contains("currentColor"), "{ctx}: must tint via currentColor");
+        assert!(src.ends_with("</svg>"), "{ctx}: must close </svg>");
+    }
+
+    #[test]
+    fn every_browser_preset_site_ai_and_action_resolves_to_valid_svg() {
+        for kind in BrowserKind::ALL {
+            assert_valid_svg(for_browser(kind), kind.id());
+            assert!(for_browser_name(kind.name()).is_some(), "name lookup failed for {}", kind.name());
+        }
+        for preset in SEARCH_PRESETS {
+            let ic = for_site(preset.name).unwrap_or_else(|| panic!("missing icon for search preset {}", preset.name));
+            assert_valid_svg(ic, preset.name);
+        }
+        for site in ["DuckDuckGo", "Google", "Kagi", "Wikipedia", "GitHub"] {
+            let ic = for_site(site).unwrap_or_else(|| panic!("missing icon for search target {site}"));
+            assert_valid_svg(ic, site);
+        }
+        for ai in [AiProvider::OpenRouter, AiProvider::ChatGpt, AiProvider::Ollama] {
+            assert_valid_svg(for_ai(ai), ai.id());
+        }
+        for action in Action::ALL {
+            assert_valid_svg(for_action(action), action.id());
+        }
+        for scheme in ["light", "system", "dark"] {
+            assert_valid_svg(for_scheme(scheme), scheme);
+        }
+        for side in ["left", "right"] {
+            assert_valid_svg(for_sidebar_side(side), side);
+        }
+    }
+}
