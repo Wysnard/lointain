@@ -552,6 +552,20 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);
     }
+    let c = s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp));
+    let (bg, glyph) = if l.dark {
+        (c.alpha(0.22), c)
+    } else {
+        (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
+    };
+    if s.b.tab(id).is_some_and(|t| url::is_pdf_url(&t.url)) {
+        return row()
+            .size(size, size)
+            .center()
+            .radius(size * 0.28)
+            .fill(bg)
+            .child(icon(&icons::DOCUMENT, (size * 0.72).max(11.0)).color(glyph));
+    }
     let letter = s
         .b
         .tab(id)
@@ -559,12 +573,6 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
         .and_then(|h| site_name(&h).chars().next())
         .map(|c| c.to_ascii_uppercase().to_string())
         .unwrap_or_else(|| "·".into());
-    let c = s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp));
-    let (bg, glyph) = if l.dark {
-        (c.alpha(0.22), c)
-    } else {
-        (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
-    };
     row()
         .size(size, size)
         .center()
@@ -580,7 +588,10 @@ pub(crate) fn address_of(s: &State, u: &str) -> String {
         let id = rest.split('/').next().unwrap_or("");
         return s.extensions.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
     }
-    if u.starts_with("chrome://") || u.starts_with("lointain://") || u.starts_with("about:") || u.starts_with("file://") {
+    if url::is_file(u) {
+        return url::decode_file_name(u).unwrap_or_else(|| u.trim_end_matches('/').to_string());
+    }
+    if u.starts_with("chrome://") || u.starts_with("lointain://") || u.starts_with("about:") {
         return u.trim_end_matches('/').to_string();
     }
     url::host(u).unwrap_or_else(|| url::display(u))

@@ -1743,10 +1743,11 @@ impl State {
         tx.animated();
     }
 
-    /// Hands the engine the settings it keeps itself: the download folder, the popup's corner.
+    /// Hands the engine the settings it keeps itself: the download folder, PDF preview, the popup's corner.
     pub fn apply_config(&mut self) {
         let dir = files::resolve(&self.dir, &self.config.downloads.folder);
         self.engine.host(Host::DownloadDir(dir));
+        self.engine.host(Host::PdfPreview(self.config.downloads.preview_pdfs));
         self.engine.host(Host::PopoverLeft(self.config.sidebar.popup.eq_ignore_ascii_case("left")));
         self.apply_scheme();
     }

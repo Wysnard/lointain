@@ -26,8 +26,22 @@ pub struct Tab {
 impl Tab {
     /// What the sidebar shows: the title when the page gave one, else the host.
     pub fn label(&self) -> String {
-        if !self.title.trim().is_empty() {
+        let title = self.title.trim();
+        if !title.is_empty() {
+            // For PDFs with no /Title metadata, Chromium reports the raw URL or host/path;
+            // show the decoded filename instead.
+            if crate::url::is_pdf_url(&self.url)
+                && (title == self.url || title == crate::url::display(&self.url))
+                && let Some(name) = crate::url::decode_file_name(&self.url)
+            {
+                return name;
+            }
             return self.title.clone();
+        }
+        if crate::url::is_file(&self.url)
+            && let Some(name) = crate::url::decode_file_name(&self.url)
+        {
+            return name;
         }
         crate::url::host(&self.url).unwrap_or_else(|| self.url.clone())
     }

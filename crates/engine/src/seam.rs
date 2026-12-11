@@ -99,6 +99,8 @@ pub enum Host {
     PopoverLook(crate::PopoverLook),
     PopoverLeft(bool),
     DownloadDir(std::path::PathBuf),
+    /// Whether web PDFs preview inline in a tab (`true`) or download externally (`false`).
+    PdfPreview(bool),
     /// keys.toml's page side: (Windows key code, modifier bits, id).
     PageKeys(Vec<(i32, u32, String)>),
     /// Takes back the "open this link" handler from Chromium.
@@ -183,6 +185,7 @@ impl Engine for Cef {
             Host::PopoverLook(l) => crate::set_popover_look(l),
             Host::PopoverLeft(left) => crate::set_popover_left(left),
             Host::DownloadDir(d) => crate::set_download_dir(d),
+            Host::PdfPreview(on) => crate::set_pdf_preview(on),
             Host::PageKeys(t) => crate::set_page_keys(t),
             Host::ListenForUrls => crate::listen_for_urls(),
         }

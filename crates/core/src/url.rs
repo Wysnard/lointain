@@ -15,6 +15,92 @@ pub fn is_internal(url: &str) -> bool {
     url.trim().to_ascii_lowercase().starts_with("lointain://")
 }
 
+/// True when `url` uses the `file://` scheme.
+pub fn is_file(url: &str) -> bool {
+    url.trim().to_ascii_lowercase().starts_with("file://")
+}
+
+/// True when `url`'s path (ignoring query and fragment) ends with `.pdf`.
+pub fn is_pdf_url(url: &str) -> bool {
+    let t = url.trim();
+    let without_qf = t.split(['?', '#']).next().unwrap_or(t);
+    let path = match without_qf.split_once("://") {
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("file") => rest,
+        Some((_, rest)) => rest.split_once('/').map(|(_, p)| p).unwrap_or(""),
+        None => without_qf,
+    };
+    is_pdf_path(path)
+}
+
+/// True when a local path or file name ends with `.pdf` (case-insensitive) and has a non-empty stem.
+pub fn is_pdf_path(path: &str) -> bool {
+    let name = path.trim().rsplit('/').next().unwrap_or("");
+    name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".pdf")
+}
+
+/// Turns an absolute POSIX path (`/Users/me/Q4 Report.pdf`) into a percent-encoded `file://` URL.
+/// Returns `None` for empty or non-absolute paths.
+pub fn file_url_from_path(path: &str) -> Option<String> {
+    let p = path.trim();
+    if !p.starts_with('/') || p.contains('\n') || p.contains('\r') || p.contains('\0') {
+        return None;
+    }
+    let mut out = String::from("file://");
+    for b in p.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    Some(out)
+}
+
+/// Extracts and percent-decodes the final path segment (filename) of a URL, e.g.
+/// `file:///Users/me/Q4%20Report.pdf` → `Some("Q4 Report.pdf")`.
+pub fn decode_file_name(url: &str) -> Option<String> {
+    let t = url.trim();
+    let without_qf = t.split(['?', '#']).next().unwrap_or(t);
+    let path = match without_qf.split_once("://") {
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("file") => rest,
+        Some((_, rest)) => rest.split_once('/').map(|(_, p)| p).unwrap_or(""),
+        None => without_qf,
+    };
+    let last = path.trim_end_matches('/').rsplit('/').next()?;
+    if last.is_empty() {
+        return None;
+    }
+    let decoded = percent_decode(last);
+    (!decoded.is_empty()).then_some(decoded)
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Typed {
     Url(String),
@@ -23,10 +109,17 @@ pub enum Typed {
 
 /// Reads typed input the way an address bar does.
 /// - Has a scheme (`https://`, `chrome://`, `file://`, `about:`) → as is.
+/// - Local absolute (`/…`) or home-relative (`~/…`) path → `file://…` (percent-encoded).
 /// - `localhost`, an IPv4 address or `host.tld` with no spaces → `https://` added
 ///   (`http://` for localhost and IPs).
 /// - Anything else → a search.
 pub fn interpret(input: &str) -> Option<Typed> {
+    let home = std::env::var("HOME").ok();
+    interpret_with_home(input, home.as_deref())
+}
+
+/// Deterministic [`interpret`] with an explicit `HOME` directory for `~/…` paths.
+pub fn interpret_with_home(input: &str, home: Option<&str>) -> Option<Typed> {
     let s = input.trim();
     if s.is_empty() {
         return None;
@@ -39,6 +132,9 @@ pub fn interpret(input: &str) -> Option<Typed> {
     }
     if lower == "about:blank" || lower.starts_with("about:") {
         return Some(Typed::Url(s.into()));
+    }
+    if let Some(file_url) = local_path_to_file_url(s, home) {
+        return Some(Typed::Url(file_url));
     }
     if s.contains(char::is_whitespace) {
         return Some(Typed::Search(s.into()));
@@ -68,9 +164,37 @@ pub fn interpret(input: &str) -> Option<Typed> {
     Some(Typed::Search(s.into()))
 }
 
-/// File endings that are not top-level domains ("node.js"). Country domains that double as
-/// endings (.rs, .py, .md) stay addresses.
-const FILE_ENDINGS: [&str; 7] = ["js", "ts", "json", "txt", "toml", "html", "css"];
+/// File endings that are not top-level domains ("node.js", "report.pdf"). Country domains that
+/// double as endings (.rs, .py, .md) stay addresses.
+const FILE_ENDINGS: [&str; 8] = ["js", "ts", "json", "txt", "toml", "html", "css", "pdf"];
+
+/// Resolves an explicit local POSIX path (`/…`) or home path (`~/…`) to a `file://` URL.
+/// Paths with spaces are accepted when the final segment has a file extension (e.g. `.pdf`),
+/// so prose starting with `/` still falls through to search.
+fn local_path_to_file_url(s: &str, home: Option<&str>) -> Option<String> {
+    let expanded = if let Some(rest) = s.strip_prefix("~/") {
+        if rest.is_empty() {
+            return None;
+        }
+        let h = home?.trim().trim_end_matches('/');
+        if !h.starts_with('/') {
+            return None;
+        }
+        format!("{h}/{rest}")
+    } else if s.starts_with('/') && s.len() > 1 && !s.starts_with("//") {
+        s.to_string()
+    } else {
+        return None;
+    };
+    if expanded.contains(char::is_whitespace) {
+        let last = expanded.rsplit('/').next().unwrap_or("");
+        let has_ext = last.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && !ext.is_empty() && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric()));
+        if !has_ext {
+            return None;
+        }
+    }
+    file_url_from_path(&expanded)
+}
 
 fn is_ipv4(s: &str) -> bool {
     let parts: Vec<_> = s.split('.').collect();
@@ -147,7 +271,45 @@ mod tests {
         assert_eq!(interpret("[::1]:8080"), Some(Typed::Url("http://[::1]:8080".into())));
         assert_eq!(interpret("münchen.de"), Some(Typed::Url("https://münchen.de".into())));
         assert_eq!(interpret("node.js"), Some(Typed::Search("node.js".into())));
+        assert_eq!(interpret("report.pdf"), Some(Typed::Search("report.pdf".into())));
         assert_eq!(interpret("nodejs.org"), Some(Typed::Url("https://nodejs.org".into())));
         assert_eq!(interpret("example.rs"), Some(Typed::Url("https://example.rs".into())));
+    }
+
+    #[test]
+    fn pdf_detection_and_local_paths() {
+        assert!(is_pdf_url("https://example.com/docs/report.pdf"));
+        assert!(is_pdf_url("https://example.com/docs/REPORT.PDF?dl=1#page=3"));
+        assert!(is_pdf_url("file:///Users/me/Quarterly%20Report.pdf"));
+        assert!(!is_pdf_url("https://example.com/pdf"));
+        assert!(!is_pdf_url("https://example.com/report.pdf.html"));
+        assert!(!is_pdf_url("https://pdf.com/"));
+        assert!(!is_pdf_path(".pdf"));
+        assert!(is_pdf_path("/tmp/invoice.pdf"));
+
+        assert_eq!(
+            file_url_from_path("/Users/me/My Report #1 (2026).pdf"),
+            Some("file:///Users/me/My%20Report%20%231%20%282026%29.pdf".into())
+        );
+        assert_eq!(file_url_from_path("relative/path.pdf"), None);
+        assert_eq!(decode_file_name("file:///Users/me/My%20Report%20%231.pdf"), Some("My Report #1.pdf".into()));
+        assert_eq!(decode_file_name("https://example.com/docs/invoice%202026.pdf?x=1"), Some("invoice 2026.pdf".into()));
+
+        assert_eq!(
+            interpret_with_home("/tmp/sample.pdf", Some("/Users/me")),
+            Some(Typed::Url("file:///tmp/sample.pdf".into()))
+        );
+        assert_eq!(
+            interpret_with_home("~/Downloads/Quarterly Report.pdf", Some("/Users/me")),
+            Some(Typed::Url("file:///Users/me/Downloads/Quarterly%20Report.pdf".into()))
+        );
+        assert_eq!(
+            interpret_with_home("/ search words without extension", Some("/Users/me")),
+            Some(Typed::Search("/ search words without extension".into()))
+        );
+        assert_eq!(
+            interpret_with_home("~/Downloads/report.pdf", None),
+            Some(Typed::Search("~/Downloads/report.pdf".into()))
+        );
     }
 }

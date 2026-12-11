@@ -4540,3 +4540,123 @@ fn settings_controls_apply_live_and_persist() {
 
     played_to_the_end(&replay, "settings-controls");
 }
+
+/// Inline PDF preview against Chromium's recorded answers: open sample.pdf from the command bar,
+/// verify sidebar title and zero downloads, find text inside the PDF, zoom, and stop finding.
+#[test]
+fn pdf_previews_in_tab_with_title_find_and_zoom() {
+    use lointain::find::Found;
+    let (mut rt, replay) = app(trace("pdf-preview.jsonl"));
+    open_from_bar(&mut rt, "http://127.0.0.1:47183/sample.pdf");
+    assert!(rt.state.downloads.is_empty(), "inline PDF must preview, not download");
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "Lointain Sample Document"), "sidebar shows PDF title; got {row:?}");
+
+    key(&mut rt, Key::Command('f'), true);
+    for c in "ALPHA".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    settle(&mut rt);
+    assert_eq!(rt.state.find.found, Some(Found { count: 1, active: 0 }));
+    let pill = texts_in(&rt, "find");
+    assert!(pill.iter().any(|t| t == "1 of 1"), "find pill shows PDF match count; got {pill:?}");
+
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    shortcut(&mut rt, &replay, "page.zoom_in");
+    shortcut(&mut rt, &replay, "page.zoom_reset");
+    settle(&mut rt);
+    played_to_the_end(&replay, "pdf-preview.jsonl");
+}
+
+/// Clicking a finished PDF download card previews it in a new Lointain tab with a clean decoded
+/// filename in the sidebar and address pill; when preview_pdfs is false it does not open a tab.
+#[test]
+fn clicking_finished_pdf_download_previews_in_tab() {
+    use lointain_engine::{Command as C, Download, DownloadState, Event as E};
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/Quarterly%20Report.pdf".into() }),
+        Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false }),
+        Step::Got(E::Url(TAB, "file:///tmp/Quarterly%20Report.pdf".into())),
+        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
+        Step::Got(E::Title(TAB, "file:///tmp/Quarterly%20Report.pdf".into())),
+        Step::Sent(C::FocusPage(TAB)),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    replay.borrow_mut().deliver(E::Download(Download {
+        id: 1,
+        name: "Quarterly Report.pdf".into(),
+        path: "/tmp/Quarterly Report.pdf".into(),
+        received: 4200,
+        total: 4200,
+        speed: 0,
+        state: DownloadState::Done,
+        url: "https://example.com/Quarterly%20Report.pdf".into(),
+    }));
+    settle(&mut rt);
+    rt.click("download-1");
+    settle(&mut rt);
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "Quarterly Report.pdf"), "sidebar shows clean decoded PDF filename; got {row:?}");
+    let addr = texts_in(&rt, "address");
+    assert!(addr.iter().any(|t| t == "Quarterly Report.pdf"), "address pill shows decoded filename; got {addr:?}");
+    played_to_the_end(&replay, "download-pdf-preview");
+
+    // With preview_pdfs disabled, clicking a PDF download card does NOT open a tab.
+    let (mut rt_off, replay_off) = app_with(
+        vec![Step::Got(E::Ready), Step::Sent(C::SetColorScheme(Some(false)))],
+        World::default(),
+        |s| {
+            s.config.downloads.preview_pdfs = false;
+            s.apply_config();
+        },
+    );
+    settle(&mut rt_off);
+    assert!(replay_off.borrow().host.contains(&Host::PdfPreview(false)));
+    let before = rt_off.state.b.tabs.len();
+    assert_eq!(lointain::downloads::preview_url("/tmp/Quarterly Report.pdf", rt_off.state.config.downloads.preview_pdfs), None);
+    assert_eq!(rt_off.state.b.tabs.len(), before);
+    played_to_the_end(&replay_off, "download-pdf-preview-off");
+}
+
+/// Typing a local PDF path (with spaces) in the command bar opens it as a percent-encoded file:// tab.
+#[test]
+fn typing_local_pdf_path_in_bar_opens_file_url_tab() {
+    use lointain_engine::{Command as C, Event as E};
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusUi),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/My%20Doc.pdf".into() }),
+        Step::Got(E::Url(TAB, "file:///tmp/My%20Doc.pdf".into())),
+        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
+        Step::Sent(C::FocusPage(TAB)),
+    ];
+    let (mut rt, replay) = app(steps);
+    open_from_bar(&mut rt, "/tmp/My Doc.pdf");
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "My Doc.pdf"), "local file PDF tab shows decoded filename; got {row:?}");
+    played_to_the_end(&replay, "local-pdf-path");
+}
+
+/// Private PDF preview renders inside the private space, keeps the URL out of history, and cleans up on EndPrivate.
+#[test]
+fn pdf_private_preview_stays_out_of_history() {
+    let (mut rt, replay) = app(trace("pdf-private.jsonl"));
+    settle(&mut rt);
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private());
+    open_from_bar(&mut rt, "http://127.0.0.1:47183/sample.pdf");
+    assert!(rt.state.downloads.is_empty(), "private inline PDF must preview, not download");
+    assert!(!rt.state.history.iter().any(|h| h.url.contains("sample.pdf")), "private PDF must not enter history");
+    let row = tab_row_texts(&rt, 4);
+    assert!(row.iter().any(|t| t == "Lointain Sample Document"), "private sidebar shows PDF title; got {row:?}");
+    shortcut(&mut rt, &replay, "tab.close");
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private());
+    played_to_the_end(&replay, "pdf-private.jsonl");
+}

@@ -325,6 +325,16 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_extensions(s);
         demo_downloads(s);
     }),
+    ("pdf-tab", |s| {
+        let sp = s.b.active_space;
+        if let Ok(id) = s.b.new_tab(sp, "file:///Users/you/Downloads/Quarterly%20Report.pdf") {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.title = "Quarterly Report.pdf".into();
+            }
+            let _ = s.b.select_tab(id);
+        }
+        demo_downloads(s);
+    }),
     ("bar-keys", |s| {
         s.bar.open = true;
         s.bar_inline = true;

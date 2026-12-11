@@ -86,6 +86,25 @@ pub fn open(path: &str) {
     let _ = std::process::Command::new("open").arg(path).spawn();
 }
 
+/// Returns the `file://` URL to preview `path` in a Lointain tab when it is a PDF and
+/// `[downloads] preview_pdfs` is enabled, else `None` (open externally).
+pub fn preview_url(path: &str, preview_pdfs: bool) -> Option<String> {
+    if !preview_pdfs || !lointain_core::url::is_pdf_path(path) {
+        return None;
+    }
+    lointain_core::url::file_url_from_path(path)
+}
+
+/// Opens a finished download: PDFs preview in a new Lointain tab when enabled,
+/// other files (or PDFs when disabled) open with macOS's default app.
+pub fn open_download(s: &mut State, path: &str) {
+    if let Some(url) = preview_url(path, s.config.downloads.preview_pdfs) {
+        s.open_tab(&url);
+    } else {
+        open(path);
+    }
+}
+
 /// "8.1 MB", "640 KB", "12 bytes".
 pub fn size(bytes: i64) -> String {
     let b = bytes.max(0) as f64;
@@ -306,8 +325,10 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     // A finished or failed download steps back: a quieter edge, no shadow.
     c = if bad { c.edge((l.border_notice.0, l.line)) } else { c.edge(l.border_notice).shade(l.shadow_notice) };
     if done {
-        // The card itself opens the file.
-        c = c.cursor(Cursor::Pointer).label(format!("Open {}", i.name)).on_press(move |_s: &mut State| open(&path));
+        // The card itself previews a PDF in a tab (when enabled) or opens the file externally.
+        let previews = preview_url(&path, s.config.downloads.preview_pdfs).is_some();
+        let label = if previews { format!("Preview {}", i.name) } else { format!("Open {}", i.name) };
+        c = c.cursor(Cursor::Pointer).label(label).on_press(move |s: &mut State| open_download(s, &path));
     }
     c
 }
@@ -338,5 +359,10 @@ mod tests {
         let s = short_name("Quarterly report for the board meeting 2026.zip", 30);
         assert_eq!(s.chars().count(), 30);
         assert!(s.ends_with("2026.zip") && s.starts_with("Quarterly report"), "{s}");
+        assert_eq!(preview_url("/tmp/My Report.pdf", true), Some("file:///tmp/My%20Report.pdf".into()));
+        assert_eq!(preview_url("/tmp/My Report.PDF", true), Some("file:///tmp/My%20Report.PDF".into()));
+        assert_eq!(preview_url("/tmp/My Report.pdf", false), None);
+        assert_eq!(preview_url("/tmp/archive.zip", true), None);
+        assert_eq!(preview_url("relative.pdf", true), None);
     }
 }

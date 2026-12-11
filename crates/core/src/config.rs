@@ -75,11 +75,13 @@ pub struct Downloads {
     pub folder: String,
     /// Show downloads as cards in the sidebar (else only chrome://downloads lists them).
     pub sidebar: bool,
+    /// Preview web and downloaded PDFs inside Lointain tabs instead of opening Preview.app.
+    pub preview_pdfs: bool,
 }
 
 impl Default for Downloads {
     fn default() -> Self {
-        Downloads { folder: "~/Downloads".into(), sidebar: true }
+        Downloads { folder: "~/Downloads".into(), sidebar: true, preview_pdfs: true }
     }
 }
 

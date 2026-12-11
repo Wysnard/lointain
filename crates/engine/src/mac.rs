@@ -27,11 +27,28 @@ define_class!(
                 crate::opened_url(url.to_string());
             }
         }
+
+        #[unsafe(method(handleOpenDocuments:withReplyEvent:))]
+        fn handle_open_documents(&self, event: &objc2_foundation::NSAppleEventDescriptor, _reply: &objc2_foundation::NSAppleEventDescriptor) {
+            const KEY_DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
+            let Some(direct) = event.paramDescriptorForKeyword(KEY_DIRECT_OBJECT) else { return };
+            let count = direct.numberOfItems();
+            if count > 0 {
+                for i in 1..=count {
+                    if let Some(url) = direct.descriptorAtIndex(i).and_then(|d| d.fileURLValue()).and_then(|u| u.absoluteString()) {
+                        crate::opened_url(url.to_string());
+                    }
+                }
+            } else if let Some(url) = direct.fileURLValue().and_then(|u| u.absoluteString()) {
+                crate::opened_url(url.to_string());
+            }
+        }
     }
 );
 
-/// Makes Lointain the receiver of "open this link" events. Call again after anything else
-/// (Chromium's or the UI toolkit's start-up) may have installed its own handler.
+/// Makes Lointain the receiver of "open this link" (`GURL`) and "open document" (`odoc`) events.
+/// Call again after anything else (Chromium's or the UI toolkit's start-up) may have installed its
+/// own handler.
 pub fn listen_for_urls() {
     use std::sync::OnceLock;
     struct Keep(Retained<UrlHandler>);
@@ -43,12 +60,21 @@ pub fn listen_for_urls() {
     }
     let h = HANDLER.get_or_init(|| Keep(unsafe { msg_send![<UrlHandler as objc2::AllocAnyThread>::alloc(), init] }));
     const GURL: u32 = u32::from_be_bytes(*b"GURL");
+    const AEVT: u32 = u32::from_be_bytes(*b"aevt");
+    const ODOC: u32 = u32::from_be_bytes(*b"odoc");
     unsafe {
-        objc2_foundation::NSAppleEventManager::sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID(
+        let mgr = objc2_foundation::NSAppleEventManager::sharedAppleEventManager();
+        mgr.setEventHandler_andSelector_forEventClass_andEventID(
             &h.0,
             objc2::sel!(handleGetURL:withReplyEvent:),
             GURL,
             GURL,
+        );
+        mgr.setEventHandler_andSelector_forEventClass_andEventID(
+            &h.0,
+            objc2::sel!(handleOpenDocuments:withReplyEvent:),
+            AEVT,
+            ODOC,
         );
     }
 }
