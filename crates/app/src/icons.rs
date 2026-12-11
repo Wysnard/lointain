@@ -52,6 +52,7 @@ stroke!(RETURN, "return", r#"<path d="M19 6v4.5a3 3 0 0 1-3 3H6"/><path d="M9.5 
 stroke!(ARROW_UP_RIGHT, "open", r#"<path d="M8 16L16.5 7.5M9 7.5h7.5V15"/>"#);
 stroke!(DOWNLOAD, "download", r#"<path d="M12 4.5v10"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>"#);
 stroke!(CHECK, "check", r#"<path d="M5.5 12.5l4 4 9-9.5"/>"#);
+stroke!(ALERT, "alert", r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 8.2v4.3M12 15.8h.01"/>"#);
 stroke!(FINDER, "reveal", r#"<circle cx="10.5" cy="10.5" r="5"/><path d="M14.2 14.2L19 19"/><path d="M8.5 10.5h4M10.5 8.5v4"/>"#);
 stroke!(KEYBOARD, "keyboard", r#"<rect x="3.5" y="6.5" width="17" height="11" rx="2.4"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"/>"#);
 stroke!(SPLIT, "split", r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M12 5v14"/>"#);

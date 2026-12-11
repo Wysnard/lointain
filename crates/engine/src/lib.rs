@@ -1987,6 +1987,24 @@ pub fn drag_overlay(window_number: u32, visible: bool) {
     }
 }
 
+/// Shows (or hides) the non-activating toast overlay window at `rect` (top-left content-view
+/// coordinates) above every page window without taking keyboard focus.
+pub fn toast_overlay(window_number: u32, rect: Option<[f64; 4]>) {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::toast_overlay(&p, &w, rect);
+    }
+}
+
+/// Whether macOS is currently using a dark system appearance.
+pub fn system_dark() -> bool {
+    #[cfg(target_os = "macos")]
+    return mac::system_dark();
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
 /// Whether Lointain is the frontmost app.
 pub fn app_active() -> bool {
     #[cfg(target_os = "macos")]

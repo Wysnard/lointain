@@ -1911,3 +1911,6 @@ ts	id	event	commit	hash	note	result
 2026-12-11T18:14:54Z	private-no-leak	sync	00ea2c8	d9236557078d7255	Verified green on HEAD via cargo test --workspace (364/364)	holds
 2026-12-11T18:15:18Z	private-jars	run	00ea2c8	3a2a89eab52d8ff9	exit 0, 7.1 s	holds
 2026-12-11T18:15:25Z	private-jars	sync	00ea2c8	3a2a89eab52d8ff9	Verified green via hidden Chromium check-traces.sh	holds
+2026-12-11T19:52:49Z	toast-notifications	add	67799d3	49771a3c062cc016	ToastQueue keeps errors persistent (remaining_ms None), holds unread errors under transient confirmations (4s plain, 7s Undo) and restores them on expire/dismiss, pauses timers while hovered, keeps Beacon monochrome palettes >= 4.5:1 WCAG AA in light/dark/system/Private Night, and causes zero idle redraws	unchecked
+2026-12-11T19:52:49Z	toast-notifications	run	67799d3	49771a3c062cc016	exit 0, 7 s	holds
+2026-12-11T19:53:17Z	toast-notifications	run	67799d3	49771a3c062cc016	exit 0, 1.2 s	holds

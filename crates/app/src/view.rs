@@ -151,40 +151,17 @@ pub fn drag_overlay(s: &State, _cx: &mut Cx<State>) -> El {
     root
 }
 
-/// The middle of the top strip while the sidebar is hidden: the page's name, or a message the
-/// sidebar would show. A problem reads in the accent and opens the sidebar, where it is in full.
+/// The middle of the top strip while the sidebar is hidden: the page's host and title.
+/// Action feedback and errors float in the bottom-center toast pill regardless of sidebar state.
 fn strip_middle(s: &State, l: &Look, title: String) -> El {
-    if let Some(n) = s.notice.as_ref().and_then(|(msg, _, _)| crate::private::ended_strip(l, msg)) {
-        return n;
+    let host = s.b.active_tab().map(|t| address_of(s, &t.url)).unwrap_or_default();
+    let secure = s.b.active_tab().is_some_and(|t| s.secure.get(&t.id).copied().unwrap_or(false));
+    let mut r = row().gap(6.0).center_y().max_w(620.0);
+    if secure {
+        r = r.child(icon(&icons::LOCK, 11.0).color(l.muted).label("Secure connection"));
     }
-    match &s.notice {
-        Some((msg, _, sticky)) => {
-            let mut r = row()
-                .gap(8.0)
-                .center_y()
-                .max_w(560.0)
-                .child(el().size(6.0, 6.0).radius(3.0).fill(if *sticky { l.accent } else { l.muted }))
-                .child(text(msg.clone()).font(l.small()).color(if *sticky { l.ink } else { l.muted }).truncate());
-            if *sticky {
-                r = r
-                    .cursor(Cursor::Pointer)
-                    .label("Show the message in the sidebar")
-                    .on_press_tx(|s: &mut State, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
-            }
-            r
-        }
-        // The page's own title, and where it really is: a page writes its title, not its host.
-        None => {
-            let host = s.b.active_tab().map(|t| address_of(s, &t.url)).unwrap_or_default();
-            let secure = s.b.active_tab().is_some_and(|t| s.secure.get(&t.id).copied().unwrap_or(false));
-            let mut r = row().gap(6.0).center_y().max_w(620.0);
-            if secure {
-                r = r.child(icon(&icons::LOCK, 11.0).color(l.muted).label("Secure connection"));
-            }
-            r.child(text(host).font(l.font(l.size - 1.5, 650.0)).color(l.ink.alpha(0.8)))
-                .child(text(title).font(l.small()).color(l.muted).truncate())
-        }
-    }
+    r.child(text(host).font(l.font(l.size - 1.5, 650.0)).color(l.ink.alpha(0.8)))
+        .child(text(title).font(l.small()).color(l.muted).truncate())
 }
 
 /// The card the page sits over, or a split's two (`split::cards` lays them out).
@@ -460,51 +437,6 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     c = c.child(divider).child(new_tab).child(rest);
     if let Some(d) = crate::downloads::view(s, l) {
         c = c.child(drag::nowhere(s, d));
-    }
-    if let Some(n) = s.notice.as_ref().and_then(|(msg, _, _)| crate::private::ended_notice(s, l, msg)) {
-        c = c.child(drag::nowhere(s, n));
-    } else if let Some((msg, _, sticky)) = &s.notice {
-        // The text gets the row's width so a long message wraps instead of being cut off.
-        let mut n = row()
-            .key("notice")
-            .w_full()
-            .center_y()
-            .padding(10.0)
-            .gap(8.0)
-            .radius(s.theme.radius.control)
-            .fill(l.surface)
-            .edge(if *sticky { (l.border_notice.0.max(1.0), l.accent.alpha(0.6)) } else { l.border_notice })
-            .shade(l.shadow_notice.or(l.shadow_page))
-            .transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
-            .child(col().grow(1.0).min_w(0.0).child(text(msg.clone()).font(l.small()).color(l.ink).wrap_anywhere().w_full()));
-        // The note after a move to another space undoes it while it shows.
-        if s.undo.as_ref().is_some_and(|u| &u.note == msg) {
-            n = n.child(
-                row()
-                    .h(22.0)
-                    .px(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .role("button")
-                    .label("Undo the move")
-                    .fill(l.wash(0.08))
-                    .hover_fill(l.wash(0.14))
-                    .cursor(rune::Cursor::Pointer)
-                    .on_press(|s: &mut State| s.undo_move())
-                    .child(text("Undo").font(l.font(12.0, 650.0)).color(l.accent)),
-            );
-        }
-        if *sticky {
-            n = n
-                .cursor(rune::Cursor::Pointer)
-                .label("Dismiss")
-                .on_press_tx(|s: &mut State, tx| {
-                    s.notice = None;
-                    tx.animated();
-                })
-                .child(icon(&icons::CLOSE, 12.0).color(l.muted));
-        }
-        c = c.child(drag::nowhere(s, n));
     }
     // The row of dots takes no drop itself (only another space's dot does), so a tab let go on
     // its own space's dot or beside the dots goes nowhere.

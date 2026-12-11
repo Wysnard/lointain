@@ -181,6 +181,8 @@ fn main() {
     lointain::BAR_WINDOW.with(|b| *b.borrow_mut() = Some(bar));
     let drag = app.shared_window(lointain::drag_window());
     lointain::DRAG_WINDOW.with(|d| *d.borrow_mut() = Some(drag));
+    let toast_w = app.shared_window(lointain::toast_window());
+    lointain::TOAST_WINDOW.with(|t| *t.borrow_mut() = Some(toast_w));
     let h = app.handle();
     engine::set_waker(move || h.wake());
     let h = app.handle();

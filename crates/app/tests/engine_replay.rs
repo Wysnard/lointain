@@ -757,17 +757,21 @@ fn the_toolbar_buttons_in_both_layouts() {
     }
 }
 
-/// A notice while the sidebar is hidden shows a pill that brings the sidebar back.
+/// An error while the sidebar is hidden still shows the persistent floating toast pill in full
+/// and can be dismissed without disturbing the collapsed sidebar.
 #[test]
-fn a_notice_with_the_sidebar_hidden_brings_it_back() {
+fn a_notice_with_the_sidebar_hidden_shows_and_dismisses_in_full() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
     key(&mut rt, Key::Command('s'), true);
     for _ in 0..60 {
         rt.frame(1.0 / 60.0);
     }
+    assert!(!rt.state.sidebar);
     deliver(&mut rt, &replay, Event::Crashed(TAB));
-    click_label(&mut rt, "Show the message in the sidebar");
-    assert!(rt.state.sidebar);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("stopped working")), "error toast shown: {:?}", texts_in(&rt, "notice"));
+    click_label(&mut rt, "Dismiss");
+    assert!(rt.state.toast.is_empty(), "error toast dismissed");
+    assert!(!rt.state.sidebar, "sidebar stays collapsed");
     played_to_the_end(&replay, "notice-pill");
 }
 
@@ -1575,7 +1579,7 @@ fn transparency_changed_on_disk_is_applied() {
     settle(&mut rt);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(rt.state.config.transparency, "high", "invalid config keeps previous transparency");
-    assert!(rt.state.notice.as_ref().is_some_and(|(m, _, sticky)| *sticky && m.contains("transparency")), "sticky warning shown");
+    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message.contains("transparency")), "sticky warning shown");
     played_to_the_end(&replay, "transparency-disk");
 }
 
@@ -1828,7 +1832,7 @@ fn a_broken_config_file_keeps_the_last_good_one() {
     settle(&mut rt);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(rt.state.config.pages.scheme, "light", "the last good settings stay");
-    assert!(rt.state.notice.as_ref().is_some_and(|n| n.0.contains("config.toml")), "the problem is said: {:?}", rt.state.notice);
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("config.toml")), "the problem is said: {:?}", rt.state.toast.active());
     played_to_the_end(&replay, "broken-config");
 }
 
@@ -1911,7 +1915,7 @@ fn the_keychain_hint_waits_for_the_first_load() {
     settle(&mut rt);
     rt.update(|s, _| s.first_load = Some(std::time::Instant::now() - std::time::Duration::from_secs(9)));
     settle(&mut rt);
-    assert!(rt.state.notice.as_ref().is_some_and(|n| n.0.starts_with("No page has loaded yet")), "the hint: {:?}", rt.state.notice);
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.starts_with("No page has loaded yet")), "the hint: {:?}", rt.state.toast.active());
 }
 
 /// Two tabs against Chromium's recorded answers (two-tabs.jsonl): open a page, open a second
@@ -3175,7 +3179,7 @@ fn undo_after_the_old_list_shrank_puts_it_at_the_end() {
     rt.state.b.close_tab(TabId(4)).unwrap();
     rt.state.undo_move();
     assert_eq!(rt.state.b.space(home).unwrap().tabs, vec![TabId(3), TabId(5)]);
-    assert!(rt.state.notice.is_none());
+    assert!(rt.state.toast.is_empty());
     assert!(rt.state.undo.is_none());
 }
 
@@ -4539,4 +4543,62 @@ fn settings_controls_apply_live_and_persist() {
     assert_eq!(cfg.sidebar.popup, "left");
 
     played_to_the_end(&replay, "settings-controls");
+}
+
+/// Completed and failed action toasts: CopyUrl shows a transient success pill, a failed download
+/// shows a persistent error pill with Retry, a transient confirmation restores a held error, and
+/// dark/light/system/private mode resolution follows config + Engine::system_dark.
+#[test]
+fn toast_completed_failed_and_system_scheme_flows() {
+    let dl_url = "https://example.com/report.pdf";
+    let more = [
+        Command::CreateTab { tab: 4, url: dl_url.into() },
+        Command::FocusPage(4),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    // 1. Scheme resolution: light, dark, system (light & dark), and Private Night.
+    rt.state.config.pages.scheme = "light".into();
+    assert!(!lointain::toast::is_dark(&rt.state));
+    rt.state.config.pages.scheme = "dark".into();
+    assert!(lointain::toast::is_dark(&rt.state));
+    rt.state.config.pages.scheme = "system".into();
+    replay.borrow_mut().world.system_dark = false;
+    assert!(!lointain::toast::is_dark(&rt.state));
+    replay.borrow_mut().world.system_dark = true;
+    assert!(lointain::toast::is_dark(&rt.state));
+
+    // 2. CopyUrl shows a non-persistent Success toast.
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::CopyUrl, tx));
+    settle(&mut rt);
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Success));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Copied the page address"));
+
+    // 3. Download failure shows a persistent Error toast with Retry button.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 9,
+        name: "report.pdf".into(),
+        path: "/tmp/report.pdf".into(),
+        received: 100,
+        total: 1000,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: dl_url.into(),
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message.contains("report.pdf")));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Retry"));
+
+    // 4. A transient CopyUrl holds the error and restores it when dismissed.
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::CopyUrl, tx));
+    settle(&mut rt);
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Success));
+    assert!(rt.state.toast.held_error().is_some_and(|e| e.message.contains("report.pdf")));
+    rt.update(|s, _| { s.dismiss_toast(); });
+    settle(&mut rt);
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Error));
+
+    // 5. Clicking Retry re-opens the download URL and clears the error toast.
+    click_label(&mut rt, "Retry download");
+    assert!(rt.state.toast.is_empty());
+    played_to_the_end(&replay, "toast-flows");
 }

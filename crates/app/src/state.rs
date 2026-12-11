@@ -97,8 +97,15 @@ pub struct State {
     pub failed: std::collections::HashSet<TabId>,
     /// The tab last scrolled into view in the sidebar.
     pub revealed: Option<TabId>,
-    /// A problem a passing note covered, shown again when the note fades.
-    pub held_problem: Option<(String, std::time::Instant, bool)>,
+    /// Toast queue for bottom-center floating action feedback (completed actions auto-dismiss,
+    /// errors stay until dismissed, and a passing note restores any held error).
+    pub toast: lointain_core::toast::ToastQueue,
+    /// Last poll timestamp used to advance `toast` auto-dismiss timers (`None` when idle).
+    pub toast_last_tick: Option<std::time::Instant>,
+    /// Last laid-out `[width, height]` of the toast pill, used to size its live overlay window.
+    pub toast_pill_size: Option<[f32; 2]>,
+    /// Last rect sent to `Host::ToastOverlay`, so idle frames send zero host calls.
+    pub toast_overlay_rect: Option<[f64; 4]>,
     /// An address typed into a tab that Chromium has not reported taking yet.
     pub pending: HashMap<TabId, String>,
     /// Tabs whose page Chromium says came over a valid secure connection (the lock).
@@ -135,9 +142,6 @@ pub struct State {
     pub undo: Option<crate::drag::Undo>,
     /// The spaces' row keeps its named chips after a drop on one, until the pointer leaves it.
     pub chips: bool,
-    /// A short message in the sidebar: (text, when, sticky). A sticky one (something went wrong)
-    /// stays until it is clicked away; the rest fade after a few seconds.
-    pub notice: Option<(String, std::time::Instant, bool)>,
     /// Cookies are kept with the real macOS keychain (not Chromium's mock one).
     pub real_keychain: bool,
     /// When the first page of this launch started loading, until any page finishes: Chromium
@@ -166,6 +170,7 @@ pub struct State {
     pub engine: Box<dyn engine::Engine>,
     pub bar_window: Option<rune::WindowHandle>,
     pub drag_window: Option<rune::WindowHandle>,
+    pub toast_window: Option<rune::WindowHandle>,
     pub drag_overlay_shown: bool,
     pub drag_overlay_attached: bool,
     /// The light or dark system appearance last given to the windows (`true` = dark), so the
@@ -307,10 +312,12 @@ impl State {
             chips: false,
             failed: Default::default(),
             revealed: None,
-            held_problem: None,
+            toast: lointain_core::toast::ToastQueue::new(),
+            toast_last_tick: None,
+            toast_pill_size: None,
+            toast_overlay_rect: None,
             pending: HashMap::new(),
             secure: HashMap::new(),
-            notice: None,
             real_keychain: false,
             first_load: None,
             nothing_loaded: true,
@@ -328,6 +335,7 @@ impl State {
             engine,
             bar_window: None,
             drag_window: None,
+            toast_window: None,
             drag_overlay_shown: false,
             drag_overlay_attached: false,
             scheme: None,
@@ -380,19 +388,70 @@ impl State {
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
-        // A passing note never wipes out a problem: the problem comes back when the note fades.
-        if let Some(n) = self.notice.take_if(|n| n.2) {
-            self.held_problem = Some(n);
-        }
-        self.notice = Some((text.into(), std::time::Instant::now(), false));
+        self.toast.push(lointain_core::toast::Toast::info(text));
+        self.toast_last_tick = Some(std::time::Instant::now());
+        self.toast_pill_size = None;
     }
 
-    /// Something went wrong: the notice stays until it is clicked away.
+    /// A completed-action confirmation toast (check icon, auto-dismisses after 4 s).
+    pub fn notify_success(&mut self, text: impl Into<String>) {
+        self.toast.push(lointain_core::toast::Toast::success(text));
+        self.toast_last_tick = Some(std::time::Instant::now());
+        self.toast_pill_size = None;
+    }
+
+    /// A completed-action confirmation toast with an Undo button (auto-dismisses after 7 s).
+    pub fn notify_undo(&mut self, text: impl Into<String>) {
+        self.toast.push(lointain_core::toast::Toast::success(text).with_action(lointain_core::toast::ToastAction::Undo));
+        self.toast_last_tick = Some(std::time::Instant::now());
+        self.toast_pill_size = None;
+    }
+
+    /// Something went wrong: the toast stays until it is clicked away.
     pub fn warn(&mut self, text: impl Into<String>) {
         let text = text.into();
         eprintln!("lointain: problem shown: {text}");
-        self.held_problem = None;
-        self.notice = Some((text.into(), std::time::Instant::now(), true));
+        let mut t = lointain_core::toast::Toast::error(text.clone());
+        if text.contains("config.toml") || text.contains("keys.toml") {
+            t = t.with_action(lointain_core::toast::ToastAction::OpenConfig);
+        }
+        self.toast.push(t);
+        self.toast_last_tick = None;
+        self.toast_pill_size = None;
+    }
+
+    /// Something went wrong, with an explicit recovery action button inside the persistent pill.
+    pub fn warn_action(&mut self, text: impl Into<String>, action: lointain_core::toast::ToastAction) {
+        let text = text.into();
+        eprintln!("lointain: problem shown: {text}");
+        self.toast.push(lointain_core::toast::Toast::error(text).with_action(action));
+        self.toast_last_tick = None;
+        self.toast_pill_size = None;
+    }
+
+    /// Dismisses the active toast (restoring any held error if the dismissed toast was transient).
+    pub fn dismiss_toast(&mut self) -> bool {
+        let changed = self.toast.dismiss();
+        if self.toast.active().is_none() {
+            self.toast_last_tick = None;
+            self.toast_pill_size = None;
+        }
+        changed
+    }
+
+    /// Runs the action button inside the active toast pill.
+    pub fn run_toast_action(&mut self, action: &lointain_core::toast::ToastAction, tx: &mut Tx) {
+        match action {
+            lointain_core::toast::ToastAction::Undo => self.undo_move(),
+            lointain_core::toast::ToastAction::RetryDownload(id) => {
+                self.dismiss_toast();
+                crate::downloads::retry(self, *id);
+            }
+            lointain_core::toast::ToastAction::OpenConfig => {
+                self.dismiss_toast();
+                self.run(Action::OpenConfig, tx);
+            }
+        }
     }
 
     /// The first problem, saying how many more there are (they are all in the log).
@@ -1036,7 +1095,8 @@ impl State {
         if self.b.in_private() && self.b.current().pinned.is_empty() && self.b.current().tabs.is_empty() {
             // Nothing opened: stepping out ends it, with nothing to say.
             self.end_private();
-            self.notice = None;
+            self.toast.clear_all();
+            self.toast_last_tick = None;
             return;
         }
         if self.b.in_private() {
@@ -1129,7 +1189,7 @@ impl State {
         }
         let n = std::mem::take(&mut self.private_pages).max(closed.len());
         self.end_armed = None;
-        self.notify(match n {
+        self.notify_success(match n {
             0 => "Private browsing ended. Nothing kept".to_string(),
             1 => "Private browsing ended: 1 page closed, nothing kept".to_string(),
             _ => format!("Private browsing ended: {n} pages closed, nothing kept"),
@@ -1344,12 +1404,12 @@ impl State {
                 if let Some(t) = self.b.active_tab() {
                     let u = t.url.clone();
                     tx.copy(u);
-                    self.notify("Copied the page address");
+                    self.notify_success("Copied the page address");
                 }
             }
             Action::OpenConfig => {
                 let _ = std::process::Command::new("open").arg(&self.dir).spawn();
-                self.notify("Opened the config folder. Edits apply as you save.");
+                self.notify_success("Opened the config folder. Edits apply as you save.");
             }
             Action::LoadExtension => {
                 self.open_tab("chrome://extensions");
@@ -1499,9 +1559,9 @@ impl State {
         }
         if !problems.is_empty() {
             self.warn_all(&problems);
-        } else if self.notice.as_ref().is_some_and(|n| n.2) {
+        } else if self.toast.active().is_some_and(|t| t.kind == lointain_core::toast::ToastKind::Error) {
             // The file that was wrong is fine now.
-            self.notice = None;
+            self.dismiss_toast();
         }
     }
 

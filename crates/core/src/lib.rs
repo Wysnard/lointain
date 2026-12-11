@@ -12,6 +12,7 @@ pub mod scope;
 pub mod session;
 pub mod suggest;
 pub mod theme;
+pub mod toast;
 pub mod url;
 pub mod window;
 

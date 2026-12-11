@@ -23,6 +23,7 @@ pub mod settings;
 pub mod split;
 pub mod state;
 pub mod suggest;
+pub mod toast;
 pub mod view;
 pub mod welcome;
 
@@ -42,6 +43,7 @@ thread_local! {
     pub static INITIAL: RefCell<Option<State>> = const { RefCell::new(None) };
     pub static BAR_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static DRAG_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static TOAST_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static SUGGESTER: RefCell<Option<suggest::Suggester>> = const { RefCell::new(None) };
 }
 
@@ -444,6 +446,30 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-default", |s| {
         s.welcome.seed_demo(welcome::Step::DefaultBrowser);
     }),
+    // Bottom-center Beacon monochrome toast scenes (Light, Dark, Collapsed Sidebar).
+    ("toast-light-done", |s| {
+        s.notify_success("Copied the page address");
+    }),
+    ("toast-light-undo", |s| {
+        s.notify_undo("Moved to Work");
+    }),
+    ("toast-light-error", |s| {
+        s.warn_action("Download failed — network interrupted", lointain_core::toast::ToastAction::RetryDownload(1));
+    }),
+    ("toast-collapsed-error", |s| {
+        demo_extensions(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.warn_action("Download failed — network interrupted", lointain_core::toast::ToastAction::RetryDownload(1));
+    }),
+    ("toast-dark-done", |s| {
+        demo_private(s);
+        s.notify_success("Copied the page address");
+    }),
+    ("toast-dark-error", |s| {
+        demo_private(s);
+        s.warn("config.toml: line 14 syntax error");
+    }),
 ];
 
 /// A private session with three pages, the second one active.
@@ -481,9 +507,25 @@ fn demo_downloads(s: &mut State) {
 
 fn root(s: &State, cx: &mut Cx<State>) -> El {
     let main = view::view(s, cx);
-    if s.bar_inline && s.bar.open {
-        // Headless snapshots draw the bar inside the main window (live, it has its own window).
-        return rune::el().w_full().h_full().child(main).child(bar::view(s, cx).absolute(0.0, 0.0));
+    let want_bar = s.bar_inline && s.bar.open;
+    let want_toast = s.bar_inline && s.toast.active().is_some();
+    if want_bar || want_toast {
+        let mut stack = rune::el().w_full().h_full().child(main);
+        if want_toast {
+            let l = if s.b.in_private() {
+                crate::private::look(s)
+            } else {
+                look::Look::new(&s.theme, s.b.current().color(&s.theme))
+            };
+            if let Some(layer) = toast::inline_layer(s, &l) {
+                stack = stack.child(layer.absolute(0.0, 0.0));
+            }
+        }
+        if want_bar {
+            // Headless snapshots draw the bar inside the main window (live, it has its own window).
+            stack = stack.child(bar::view(s, cx).absolute(0.0, 0.0));
+        }
+        return stack;
     }
     main
 }
@@ -583,6 +625,12 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the drag overlay window, which a headless run has none of
         }
     }
+    if s.toast_window.is_none() {
+        s.toast_window = TOAST_WINDOW.with(|t| t.borrow_mut().take());
+        if let Some(n) = s.toast_window.as_ref().and_then(|w| w.window_number()) {
+            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the toast overlay window, which a headless run has none of
+        }
+    }
     if let Some(d) = &mut s.drag
         && let Some(at) = tx.active_app_drag().and_then(|info| info.pointer())
         && d.at != Some(at)
@@ -653,14 +701,22 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.bar.first_frame_ms = Some(t.elapsed().as_secs_f64() * 1000.0);
         changed = true;
     }
-    if let Some((_, at, false)) = &s.notice {
-        if at.elapsed() > Duration::from_secs(5) {
-            s.notice = s.held_problem.take();
-            changed = true;
-        } else {
-            tx.wake_after(Duration::from_millis(500));
+    if s.toast.active().is_some() {
+        let now = std::time::Instant::now();
+        if let Some(prev) = s.toast_last_tick.replace(now) {
+            let dt_ms = now.saturating_duration_since(prev).as_millis() as u64;
+            if s.toast.tick(dt_ms) {
+                s.toast_pill_size = None;
+                changed = true;
+            }
         }
+        if let Some(wake_ms) = s.toast.next_wake_ms() {
+            tx.wake_after(Duration::from_millis(wake_ms.max(16)));
+        }
+    } else {
+        s.toast_last_tick = None;
     }
+    place_toast(s);
     if let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {
@@ -800,6 +856,23 @@ fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
 }
 
+fn place_toast(s: &mut State) {
+    let want = if s.toast.active().is_some() && !s.bar_inline {
+        let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
+        let card = card_rect(s, laid);
+        let pill = s.toast_pill_size.unwrap_or(toast::DEFAULT_PILL);
+        Some(toast::overlay_rect(card, pill))
+    } else {
+        None
+    };
+    if want != s.toast_overlay_rect {
+        if let Some(w) = &s.toast_window {
+            overlay::show_toast(s.engine.as_mut(), w, want); // sweep: allow, needs the toast overlay window, which a headless run has none of
+        }
+        s.toast_overlay_rect = want;
+    }
+}
+
 fn place_page(s: &mut State) {
     if !s.engine_live {
         return;
@@ -922,6 +995,20 @@ pub fn drag_window() -> rune::SharedWindowSpec<State> {
             borderless: true,
             transparent: true,
             click_through: true,
+            resizable: false,
+            min_size: Some((0.0, 0.0)),
+            ..Default::default()
+        })
+}
+
+/// The non-activating toast overlay window, sharing the browser's state so the bottom-center
+/// monochrome toast pill floats above live Chromium page windows without stealing keyboard focus.
+pub fn toast_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(overlay::TOAST_KEY, "Lointain toast", (420.0, 100.0), toast::overlay_view)
+        .options(rune::WindowOptions {
+            visible: false,
+            borderless: true,
+            transparent: true,
             resizable: false,
             min_size: Some((0.0, 0.0)),
             ..Default::default()

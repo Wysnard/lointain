@@ -69,6 +69,30 @@ pub fn on_event(s: &mut State, d: Download) {
     if was_going == Some(true) && now != Some(DownloadState::Going) { // sweep: allow, logging only: the line printed when a download ends
         eprintln!("lointain: download {:?}: {}", now.unwrap(), s.downloads.iter().find(|i| i.id == d.id).map(|i| i.path.as_str()).unwrap_or(""));
     }
+    if was_going != Some(false) && now == Some(DownloadState::Failed) {
+        if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
+            let msg = format!("Download failed — {}", item.name);
+            if !item.url.is_empty() {
+                s.warn_action(msg, lointain_core::toast::ToastAction::RetryDownload(item.id));
+            } else {
+                s.warn(msg);
+            }
+        }
+    } else if was_going == Some(true) && now == Some(DownloadState::Done) {
+        if let Some(name) = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.name.clone()) {
+            s.notify_success(format!("Downloaded {name}"));
+        }
+    }
+}
+
+/// Retries a failed download by opening its original URL in a tab and removing the failed entry.
+pub fn retry(s: &mut State, id: u32) {
+    let url = s.downloads.iter().find(|i| i.id == id).map(|i| i.url.clone()).unwrap_or_default();
+    if url.is_empty() {
+        return;
+    }
+    s.downloads.retain(|i| i.id != id);
+    s.open_tab(&url);
 }
 
 pub fn dismiss(s: &mut State, id: u32) {
