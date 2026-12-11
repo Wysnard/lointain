@@ -86,13 +86,20 @@ Not there yet: dragging a tab out to a window of its own, or while the sidebar i
 | ⌥⇧⌘↓ / ⌥⇧⌘↑ | Move the tab down / up (also *Move tab* in the bar) |
 | ⌥⌘→ / ⌥⌘← | Next / previous space (*Delete this space* in the bar removes one) |
 | ⌘N / ⇧⌘N | New space / private browsing (a private space, see below) |
+| ⌘, | Open or close the Settings tab (`lointain://settings`): appearance, search, startup, downloads, shortcuts, and extensions |
 | ⌘S | Show or hide the sidebar (it slides; the page follows) |
 | ⌥⌘T | New tab in a split, beside the page on screen. *Split with…* in the bar pairs two open tabs; dragging a tab from the sidebar onto the page's left, right, top or bottom edge puts it there |
 | ⌥⌘\ | Split side by side or stacked (*Swap split sides* and *Separate split tabs* are in the bar). Closing either tab ends the split; splits are saved with the session |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |
 
-Every key above can be changed or turned off in `keys.toml` (see below). The command bar shows each command's current key beside its name.
+Every key above can be changed or turned off in Settings (**⌘,** → Shortcuts) or directly in `keys.toml` (see below). The command bar shows each command's current key beside its name.
+
+## Settings
+
+Press **⌘,** (or click the gear icon at the bottom of the sidebar, or open `lointain://settings`) to open the native Settings tab. It lives as a regular tab in your sidebar (and works in split view beside a page) without launching a Chromium page.
+
+Settings edits your `config.toml` and `keys.toml` in place—keeping comments, line endings, permissions, and dotfiles symlinks intact—and applies changes live across Appearance, General (search, startup, sidebar, downloads, privacy, reset), Shortcuts, and Extensions. Passwords, cookies, and site permissions stay in Chromium settings (`chrome://settings`), linked directly from General and the sidebar rail.
 
 ## Private browsing
 

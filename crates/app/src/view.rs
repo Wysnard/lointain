@@ -74,7 +74,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     // Hidden, the page drops below the traffic lights and takes the gutter on its left.
-    let mut page_area = col().grow(1.0).h_full().pt(lerp(38.0, g)).pb(g).pr(g).pl(lerp(g, 0.0));
+    let mut page_area = col().w(0.0).min_w(0.0).grow(1.0).h_full().pt(lerp(38.0, g)).pb(g).pr(g).pl(lerp(g, 0.0));
     if v < 0.999 {
         // The traffic lights still need a home and something to drag.
         // And the active page's name, so a hidden sidebar still says where you are.
@@ -108,7 +108,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(el().w(78.0 + 90.0)),
         );
     }
-    page_area = page_area.child(page_card(s, &l));
+    page_area = page_area.child(page_card(s, &l, reduced_transparency));
     root = root.child(page_area);
     // In headless runs (no live drag_window), draw the lifted card on root so snapshots and
     // replay tests see it; in the live app, `drag_overlay` draws it in a click-through child
@@ -185,11 +185,19 @@ fn strip_middle(s: &State, l: &Look, title: String) -> El {
 }
 
 /// The card the page sits over, or a split's two (`split::cards` lays them out).
-fn page_card(s: &State, l: &Look) -> El {
-    crate::split::cards(s, l, single_card(s, l))
+fn page_card(s: &State, l: &Look, reduced_transparency: bool) -> El {
+    crate::split::cards(s, l, single_card(s, l, reduced_transparency), reduced_transparency)
 }
 
-fn single_card(s: &State, l: &Look) -> El {
+fn single_card(s: &State, l: &Look, reduced_transparency: bool) -> El {
+    if s.settings_active() {
+        return col()
+            .grow(1.0)
+            .w_full()
+            .min_w(0.0)
+            .h_full()
+            .child(crate::settings::view(s, l, reduced_transparency, None));
+    }
     let card = col()
         .key("card")
         .grow(1.0)
@@ -528,6 +536,16 @@ fn space_title(s: &State, l: &Look) -> El {
 
 /// A favicon, or the host's first letter on the space colour when the page gave none.
 pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
+    if s.is_settings_tab(id) {
+        let bg = if l.dark { l.space.alpha(0.24) } else { crate::look::mix_oklab(l.surface, l.space, 0.24) };
+        let fg = if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.48) };
+        return row()
+            .size(size, size)
+            .center()
+            .radius(size * 0.28)
+            .fill(bg)
+            .child(icon(&icons::SETTINGS, (size * 0.72).max(11.0)).color(fg));
+    }
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);
     }
@@ -559,7 +577,7 @@ pub(crate) fn address_of(s: &State, u: &str) -> String {
         let id = rest.split('/').next().unwrap_or("");
         return s.extensions.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
     }
-    if u.starts_with("chrome://") || u.starts_with("about:") || u.starts_with("file://") {
+    if u.starts_with("chrome://") || u.starts_with("lointain://") || u.starts_with("about:") || u.starts_with("file://") {
         return u.trim_end_matches('/').to_string();
     }
     url::host(u).unwrap_or_else(|| url::display(u))
@@ -1354,9 +1372,14 @@ fn spaces_bar(s: &State, l: &Look) -> El {
     if s.appearance_open {
         palette = palette.fill(if l.dark { l.ink.alpha(0.14) } else { l.surface.alpha(0.85) }).shade(l.shadow_tab);
     }
+    let mut gear = icon_button(l, &icons::SETTINGS, "Settings", true, |s, tx| s.run(lointain_core::commands::Action::Settings, tx)).key("settings-button");
+    if s.settings_active() {
+        gear = gear.fill(if l.dark { l.ink.alpha(0.14) } else { l.surface.alpha(0.85) }).shade(l.shadow_tab);
+    }
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
         .child(spacer())
         .child(palette)
+        .child(gear)
 }
 
 #[cfg(test)]

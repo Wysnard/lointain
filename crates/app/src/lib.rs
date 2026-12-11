@@ -13,6 +13,7 @@ pub mod moves;
 pub mod overlay;
 pub mod poke;
 pub mod private;
+pub mod settings;
 pub mod split;
 pub mod state;
 pub mod suggest;
@@ -394,6 +395,34 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     }),
+    ("settings", |s| {
+        demo_extensions(s);
+        s.open_settings();
+    }),
+    ("settings-search", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::General;
+    }),
+    ("settings-shortcuts", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::Shortcuts;
+    }),
+    ("settings-extensions", |s| {
+        demo_extensions(s);
+        s.open_settings();
+        s.settings.section = settings::Section::Extensions;
+    }),
+    ("settings-private", |s| {
+        demo_private(s);
+        s.open_settings();
+    }),
+    ("settings-split", |s| {
+        demo_extensions(s);
+        let page = s.b.current().active.unwrap();
+        s.open_settings();
+        let settings_tab = s.b.current().active.unwrap();
+        let _ = s.b.split(page, settings_tab, lointain_core::Side::Right);
+    }),
 ];
 
 /// A private session with three pages, the second one active.
@@ -608,6 +637,16 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             tx.wake_after(Duration::from_millis(500));
         }
     }
+    if let Some(fb) = &s.settings.feedback
+        && !fb.is_err
+    {
+        if fb.at.elapsed() > Duration::from_secs(3) {
+            s.settings.feedback = None;
+            changed = true;
+        } else {
+            tx.wake_after(Duration::from_millis(500));
+        }
+    }
     keep_window_place(s, tx);
     place_page(s);
     s.save_session();
@@ -758,6 +797,7 @@ fn place_page(s: &mut State) {
     let i = s.theme.borders.page.width.max(1.0);
     let inset = |[x, y, w, h]: [f32; 4]| [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
     // A split shares the card between two pages; a dragged tab's preview leaves one half empty.
+    // Native Settings tabs (`lointain://settings`) are filtered out by `split::place`.
     let (main, mine, partner) = split::place(s, [x, y, w, h]);
     let rect = inset(mine);
     let partner = partner.map(|(t, r)| (t, inset(r)));
@@ -810,6 +850,9 @@ pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == rune::Key::Escape && s.bar.open {
         s.close_bar(tx); // sweep: allow, Escape reaches the window only when the bar field lost the keys; the field's own Escape is tested
+        return true;
+    }
+    if settings::on_key(s, ev, tx) {
         return true;
     }
     if ev.key == rune::Key::Escape && s.appearance_open {

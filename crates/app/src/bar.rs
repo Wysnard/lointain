@@ -21,6 +21,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return root;
     }
     if s.bar.mode == BarMode::Find {
+        if s.settings_active() {
+            return root;
+        }
         return root.child(crate::find::view(s, &l));
     }
     let scoped = s.bar.scope.as_ref();
@@ -508,6 +511,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         }
         Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
         Target::Action(Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
+        Target::Action(Action::Settings) => icon(&icons::SETTINGS, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
         Target::Action(Action::NewPrivate | Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
     };

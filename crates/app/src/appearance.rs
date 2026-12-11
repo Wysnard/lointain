@@ -297,13 +297,7 @@ pub fn set_transparency(s: &mut State, level: &str) {
         s.notify(format!("Transparency: {}", title(level)));
     }
     if let Err(e) = remember(&s.dir.join("config.toml"), "transparency", level) {
-        let reason = match e.kind() {
-            std::io::ErrorKind::PermissionDenied => "permission denied",
-            std::io::ErrorKind::NotFound => "config folder not found",
-            std::io::ErrorKind::ReadOnlyFilesystem => "read-only file",
-            _ => "write failed",
-        };
-        s.warn(format!("Couldn't save transparency to config.toml ({reason}). It applies until you quit."));
+        s.warn(format!("Couldn't save transparency to config.toml ({e}). It applies until you quit."));
     }
 }
 
@@ -437,85 +431,13 @@ pub fn title(level: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// Any inline `# …` comment at the end of a TOML line (with its leading spaces), ignoring `#`
-/// inside double-quoted strings.
-fn inline_comment(line: &str) -> &str {
-    let mut in_quotes = false;
-    let mut escaped = false;
-    for (idx, ch) in line.char_indices() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        match ch {
-            '\\' if in_quotes => escaped = true,
-            '"' => in_quotes = !in_quotes,
-            '#' if !in_quotes => {
-                let start = line[..idx].trim_end_matches([' ', '\t']).len();
-                return &line[start..];
-            }
-            _ => {}
-        }
-    }
-    ""
-}
-
-/// Resolves symlinks so rewriting config.toml edits the real target (preserving dotfiles symlinks)
-/// and refuses cleanly when the target lives in a read-only store.
-fn resolve_target(path: &Path) -> std::path::PathBuf {
-    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
-        if let Ok(real) = std::fs::canonicalize(path) {
-            return real;
-        }
-        if let Ok(link) = std::fs::read_link(path) {
-            return if link.is_absolute() {
-                link
-            } else {
-                path.parent().map(|p| p.join(&link)).unwrap_or(link)
-            };
-        }
-    }
-    path.to_path_buf()
-}
-
-/// Rewrites the top-level `key = …` line of config.toml, keeping every other line, inline comment,
-/// line ending, and symlink as it is; adds the line after any leading comment header when missing.
+/// Rewrites the top-level `key = …` line of config.toml safely via `config_edit`, keeping every
+/// other line, inline comment, line ending, permission bit, and symlink as it is, and refusing to
+/// overwrite unreadable, non-UTF-8, read-only, or malformed files.
 pub fn remember(path: &Path, key: &str, value: &str) -> std::io::Result<()> {
-    let target = resolve_target(path);
-    let src = std::fs::read_to_string(&target).unwrap_or_default();
-    let eol = if src.contains("\r\n") { "\r\n" } else { "\n" };
-    let base = format!("{key} = \"{value}\"");
-    let mut done = false;
-    let mut in_table = false;
-    let mut out: Vec<String> = Vec::new();
-    for l in src.lines() {
-        let t = l.trim_start();
-        if t.starts_with('[') {
-            in_table = true;
-        }
-        let is_key = !in_table && t.starts_with(key) && t[key.len()..].trim_start().starts_with('=');
-        if is_key && !done {
-            out.push(format!("{base}{}", inline_comment(l)));
-            done = true;
-        } else {
-            out.push(l.to_string());
-        }
-    }
-    if !done {
-        let insert_at = out.iter().take_while(|l| {
-            let t = l.trim();
-            t.is_empty() || t.starts_with('#')
-        }).count();
-        out.insert(insert_at, base);
-    }
-    let mut text = out.join(eol);
-    text.push_str(eol);
-    if text == src {
-        return Ok(());
-    }
-    let tmp = target.with_extension("toml.tmp");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, &target)
+    lointain_core::config_edit::save_config_key(path, None, key, &lointain_core::config_edit::TomlValue::Str(value.into()))
+        .map(|_| ())
+        .map_err(std::io::Error::other)
 }
 
 #[cfg(test)]

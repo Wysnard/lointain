@@ -1,5 +1,20 @@
 //! What the user typed: a URL to open or words to search.
 
+/// Lointain's built-in native Settings tab URL.
+pub const SETTINGS_URL: &str = "lointain://settings";
+
+/// True when `url` names Lointain's native Settings tab (`lointain://settings` with optional `/`, `?…`, or `#…`).
+pub fn is_settings(url: &str) -> bool {
+    let t = url.trim();
+    let base = t.split(['?', '#']).next().unwrap_or(t).trim_end_matches('/');
+    base.eq_ignore_ascii_case(SETTINGS_URL)
+}
+
+/// True when `url` uses Lointain's internal `lointain://` scheme.
+pub fn is_internal(url: &str) -> bool {
+    url.trim().to_ascii_lowercase().starts_with("lointain://")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Typed {
     Url(String),
@@ -17,7 +32,7 @@ pub fn interpret(input: &str) -> Option<Typed> {
         return None;
     }
     let lower = s.to_ascii_lowercase();
-    for scheme in ["http://", "https://", "chrome://", "file://", "chrome-extension://", "view-source:"] {
+    for scheme in ["http://", "https://", "chrome://", "lointain://", "file://", "chrome-extension://", "view-source:"] {
         if lower.starts_with(scheme) {
             return Some(Typed::Url(s.into()));
         }
@@ -107,6 +122,13 @@ mod tests {
         assert_eq!(interpret("localhost:3000"), Some(Typed::Url("http://localhost:3000".into())));
         assert_eq!(interpret("192.168.1.1"), Some(Typed::Url("http://192.168.1.1".into())));
         assert_eq!(interpret("chrome://version"), Some(Typed::Url("chrome://version".into())));
+        assert_eq!(interpret("lointain://settings"), Some(Typed::Url("lointain://settings".into())));
+        assert!(is_settings("lointain://settings"));
+        assert!(is_settings("lointain://settings/"));
+        assert!(is_settings("lointain://settings#shortcuts"));
+        assert!(is_settings("lointain://settings?q=glass"));
+        assert!(is_internal("lointain://settings"));
+        assert!(!is_settings("https://example.com"));
         assert_eq!(interpret("rust lang"), Some(Typed::Search("rust lang".into())));
         assert_eq!(interpret("wik"), Some(Typed::Search("wik".into())));
         assert_eq!(interpret("file.c"), Some(Typed::Search("file.c".into())));

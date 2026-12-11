@@ -70,7 +70,7 @@ fn write_if_missing(path: &Path, contents: &str) {
     }
 }
 
-const README: &str = "# Lointain config\n\n- `config.toml`: settings (transparency, search engine, extensions, spaces).\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference is in the project's README.md. Each space's colour is picked in the app (the palette button, or \"colour\" in the command bar) and kept with your tabs.\n";
+const README: &str = "# Lointain config\n\nOpen Settings inside Lointain with ⌘, (or `lointain://settings`) to edit appearance, search, startup, downloads, keyboard shortcuts, and extensions. Passwords, cookies, and site permissions live in Chromium settings (`chrome://settings`).\n\n- `config.toml`: settings (transparency, search engine, extensions, spaces).\n- `keys.toml`: keyboard shortcuts. Rebind or unbind any of them.\n- `mods/*.luau`: scripts that add commands to the command bar.\n- `extensions/`: put unpacked Chrome extensions here and list them in config.toml.\n\nEvery file reloads live when saved, except the `extensions` list, which applies at the next launch. The full reference is in the project's README.md.\n";
 
 pub struct Loaded {
     pub config: Config,
@@ -131,6 +131,9 @@ pub fn load(dir: &Path) -> Loaded {
 
 /// Expands `~` and makes relative paths relative to the config folder.
 pub fn resolve(dir: &Path, p: &str) -> PathBuf {
+    if p == "~" {
+        return home();
+    }
     if let Some(rest) = p.strip_prefix("~/") {
         return home().join(rest);
     }
