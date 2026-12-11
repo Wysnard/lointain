@@ -725,7 +725,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     } else {
         s.toast_last_clock = None;
     }
-    place_toast(s);
+    place_toast(s, clock, tx);
     if let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {
@@ -865,13 +865,37 @@ fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
 }
 
-fn place_toast(s: &mut State) {
-    let want = if s.toast.active().is_some() && !s.bar_inline && !s.welcome.open {
+fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
+    let active_want = if s.toast.active().is_some() && !s.bar_inline && !s.welcome.open {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let card = card_rect(s, laid);
         Some(toast::overlay_rect(card, s.toast_measured_size))
     } else {
         None
+    };
+    let want = match active_want {
+        Some(r) => {
+            s.toast_exit_until = None;
+            Some(r)
+        }
+        None => {
+            // Keep the live panel up for 220ms after the toast clears so its opacity fade-out
+            // finishes smoothly instead of blinking off on the same frame.
+            if let Some(prev_rect) = s.toast_overlay_rect {
+                let until = *s.toast_exit_until.get_or_insert(clock + 0.22);
+                if clock < until {
+                    let rem_ms = ((until - clock) * 1000.0).ceil().max(16.0) as u64;
+                    tx.wake_after(Duration::from_millis(rem_ms));
+                    Some(prev_rect)
+                } else {
+                    s.toast_exit_until = None;
+                    None
+                }
+            } else {
+                s.toast_exit_until = None;
+                None
+            }
+        }
     };
     let need_attach = want.is_some() && !s.toast_overlay_attached;
     if want != s.toast_overlay_rect || need_attach {

@@ -112,6 +112,9 @@ pub struct State {
     pub toast_overlay_attached: bool,
     /// Whether `Host::ExcludeFromParent` has been sent for the toast window.
     pub toast_excluded: bool,
+    /// Virtual clock deadline (seconds) to keep the live toast overlay panel visible while its
+    /// ~220ms exit opacity fade finishes, before ordering it out.
+    pub toast_exit_until: Option<f64>,
     /// An address typed into a tab that Chromium has not reported taking yet.
     pub pending: HashMap<TabId, String>,
     /// Tabs whose page Chromium says came over a valid secure connection (the lock).
@@ -324,6 +327,7 @@ impl State {
             toast_overlay_rect: None,
             toast_overlay_attached: false,
             toast_excluded: false,
+            toast_exit_until: None,
             pending: HashMap::new(),
             secure: HashMap::new(),
             real_keychain: false,
@@ -404,6 +408,7 @@ impl State {
         self.toast.push(toast);
         self.toast_last_clock = None;
         self.toast_measured_size = None;
+        self.toast_exit_until = None;
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
@@ -473,9 +478,14 @@ impl State {
                 }
                 self.dismiss_toast();
             }
-            lointain_core::toast::ToastAction::ReloadPage => {
-                self.dismiss_toast();
-                self.run(Action::Reload, tx);
+            lointain_core::toast::ToastAction::ReloadPage(tab) => {
+                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(*tab));
+                self.toast_last_clock = None;
+                self.toast_measured_size = None;
+                if self.b.tab(TabId(*tab)).is_some() {
+                    self.failed.remove(&TabId(*tab));
+                    self.engine.send(Command::Reload(*tab));
+                }
             }
             lointain_core::toast::ToastAction::OpenConfig => {
                 self.dismiss_toast();
@@ -753,6 +763,30 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // Hide toast commands when no toast (or no toast action) is active, and title the action
+        // row after the live toast (e.g. "Retry report.pdf", "Undo: Moved to Work").
+        let active_toast = self.toast.active().cloned();
+        items.retain(|it| match &it.target {
+            Target::Action(Action::DismissToast) => active_toast.is_some(),
+            Target::Action(Action::ToastAction) => active_toast.as_ref().and_then(|t| t.action.as_ref()).is_some(),
+            _ => true,
+        });
+        if let Some(t) = &active_toast
+            && let Some(act) = &t.action
+        {
+            let label = match act {
+                lointain_core::toast::ToastAction::Undo => format!("Undo: {}", t.message),
+                lointain_core::toast::ToastAction::RetryDownload(_) => format!("Retry: {}", t.message.trim_start_matches("Download failed — ")),
+                lointain_core::toast::ToastAction::RevealDownload(_) => format!("Show in Finder: {}", t.message.trim_start_matches("Downloaded ")),
+                lointain_core::toast::ToastAction::ReloadPage(_) => "Reload crashed page".into(),
+                lointain_core::toast::ToastAction::OpenConfig => "Open config folder".into(),
+            };
+            for it in &mut items {
+                if matches!(it.target, Target::Action(Action::ToastAction)) {
+                    it.title = label.clone();
+                }
+            }
+        }
         // Keep equal-scoring appearance rows in panel order (Blue, Pink, Green, Sand, Lilac,
         // Stone; None, Low, Medium, High) instead of alphabetical order.
         let mut i = 0;
@@ -1070,6 +1104,7 @@ impl State {
             self.closed.push((t.space, t.url.clone()));
         }
         if self.b.close_tab(id).is_ok() {
+            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
             if !was_settings {
                 self.engine.send(Command::CloseTab(id.0));
@@ -1671,6 +1706,9 @@ impl State {
             }
             E::Loading { tab, loading, back, forward, secure } => {
                 let id = TabId(tab);
+                if loading {
+                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(tab));
+                }
                 crate::ipc::on_loading(self, tab, loading);
                 // The same state again (pages report it on every frame load and history push)
                 // changes nothing on screen.
@@ -1778,7 +1816,12 @@ impl State {
                     t.loading = false;
                     self.failed.insert(id);
                     if self.b.current().active == Some(id) {
-                        self.warn_action("This page stopped working. ⌘R reloads it.", lointain_core::toast::ToastAction::ReloadPage);
+                        self.push_toast(
+                            lointain_core::toast::Toast::error("This page stopped working. ⌘R reloads it.")
+                                .with_source(lointain_core::toast::ToastSource::Tab(k))
+                                .with_action(lointain_core::toast::ToastAction::ReloadPage(k))
+                                .with_private(self.b.is_private(TabId(k))),
+                        );
                     }
                 }
             }

@@ -84,6 +84,19 @@ pub fn on_event(s: &mut State, d: Download) {
         }
     } else if was_going == Some(true) && now == Some(DownloadState::Done) {
         if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
+            // Clear any older failed download error + dead failed card for the same URL.
+            if !item.url.is_empty() {
+                let stale_ids: Vec<u32> = s
+                    .downloads
+                    .iter()
+                    .filter(|i| i.id != item.id && i.state == DownloadState::Failed && i.url == item.url)
+                    .map(|i| i.id)
+                    .collect();
+                for old_id in stale_ids {
+                    s.toast.clear_source(lointain_core::toast::ToastSource::Download(old_id));
+                }
+                s.downloads.retain(|i| i.id == item.id || !(i.state == DownloadState::Failed && i.url == item.url));
+            }
             let mut toast = lointain_core::toast::Toast::success(format!("Downloaded {}", item.name))
                 .with_source(lointain_core::toast::ToastSource::Download(item.id))
                 .with_private(item.private);
@@ -308,14 +321,16 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
         .child(close);
     let mut line = row().w_full().gap(8.0).center_y().child(text(status(i)).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
     if bad && !i.url.is_empty() {
-        let u = i.url.clone();
+        let dl_id = i.id;
         line = line.child(
             text("Try again")
                 .font(l.font(l.size - 2.5, 650.0))
                 .color(if l.dark { l.accent } else { l.ink.alpha(0.75) })
                 .role("button")
                 .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State| s.navigate_active(&u)),
+                .on_press(move |s: &mut State| {
+                    retry(s, dl_id);
+                }),
         );
     }
     if done {

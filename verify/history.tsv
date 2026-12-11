@@ -1918,3 +1918,5 @@ ts	id	event	commit	hash	note	result
 2026-12-11T20:10:28Z	toast-notifications	sync	b2cecb5	b92cf40ace0ce6c6	Round 1 judge fixes: private isolation, source cleanup, virtual clock expiry, #D9462B icon, tight overlay rect	holds
 2026-12-11T20:21:22Z	toast-notifications	run	d1244d3	45a1c9ff0877b95a	exit 0, 4.4 s	holds
 2026-12-11T20:21:26Z	toast-notifications	sync	d1244d3	45a1c9ff0877b95a	Round 2 judge fixes: measured live pill size, StartDownload retry, DismissToast/ToastAction commands, RevealDownload/ReloadPage, welcome suppression, lifted dark contrast	holds
+2026-12-11T20:33:57Z	toast-notifications	run	0da9281	3c308c33f87d7518	exit 0, 4 s	holds
+2026-12-11T20:34:01Z	toast-notifications	sync	0da9281	3c308c33f87d7518	Round 3 judge fixes: wrapped long error text with strict inner-bounds geometry test, Stitch Air+Night designMd sync, stale download error/card cleanup, unified sidebar retry, 220ms exit fade hold, contextual bar toast commands, tab-scoped crash reload/clear	holds

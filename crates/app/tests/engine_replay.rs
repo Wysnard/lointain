@@ -1007,7 +1007,7 @@ fn appearance_panel_closes_when_returning_to_browsing() {
 fn download_try_again_and_show_all() {
     use lointain_engine::{Download, DownloadState};
     let url = "https://www.gnu.org/report.zip".to_string();
-    let (mut rt, replay) = after_open_page(&[Command::Navigate { tab: TAB, url: url.clone() }, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://downloads".into() }, Command::FocusPage(4)], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::StartDownload { tab: TAB, url: url.clone() }, Command::CreateTab { tab: 4, url: "chrome://downloads".into() }, Command::FocusPage(4)], |_| {});
     let d = |id: u32, state| Download { id, name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone() };
     deliver(&mut rt, &replay, Event::Download(d(1, DownloadState::Failed)));
     click_text(&mut rt, "Try again");
@@ -4599,12 +4599,44 @@ fn toast_completed_failed_and_system_scheme_flows() {
     assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Error), "held error must return after 4s expiry");
     assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("report.pdf")));
 
+    // 4b. Persistent error must NOT auto-dismiss even after 10s of virtual clock frames.
+    for _ in 0..100 {
+        rt.frame(0.1);
+    }
+    assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Error), "persistent error must stay after 10s");
+
     // 5. Clicking Retry sends StartDownload without navigating or replacing the active page, and
     //    shows "Retrying report.pdf…" while keeping the failed download row until succeeded.
     click_label(&mut rt, "Retry download");
     assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Retrying report.pdf")));
     assert!(rt.state.toast.held_error().is_none(), "old download error cleared once retry starts");
     assert!(rt.state.downloads.iter().any(|d| d.id == 9), "failed download row stays until retry succeeds");
+
+    // 5b. When a new download of the same URL succeeds (id 10), stale failed card (id 9) and any
+    //     old failed error are cleared, and "Downloaded report.pdf" offers Show in Finder.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 10,
+        name: "report.pdf".into(),
+        path: "/tmp/report.pdf".into(),
+        received: 100,
+        total: 1000,
+        speed: 500,
+        state: lointain_engine::DownloadState::Going,
+        url: dl_url.into(),
+    }));
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 10,
+        name: "report.pdf".into(),
+        path: "/tmp/report.pdf".into(),
+        received: 1000,
+        total: 1000,
+        speed: 0,
+        state: lointain_engine::DownloadState::Done,
+        url: dl_url.into(),
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.message == "Downloaded report.pdf"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Show"));
+    assert!(rt.state.downloads.iter().all(|d| d.id != 9), "stale failed download row removed on redownload success");
 
     // 6. Command-bar Action::DismissToast and Escape both dismiss active toasts.
     rt.update(|s, _| s.warn("Something went wrong"));
@@ -4626,12 +4658,19 @@ fn toast_completed_failed_and_system_scheme_flows() {
     settle(&mut rt);
     assert!(!texts_in(&rt, "notice").iter().any(|t| t == "Undo"), "dead Undo button must not render when s.undo is None");
 
-    // 8. Wide CJK filename pill measures its real bounds without pushing Dismiss/Retry outside.
-    rt.update(|s, _| s.warn_action("Download failed — 年度財務報告書_最終版_署名済み.pdf", lointain_core::toast::ToastAction::RetryDownload(9)));
+    // 8. Long 30-word keychain warning wraps inside the pill and keeps Dismiss button strictly inside pill bounds.
+    rt.update(|s, _| s.warn("No page has loaded yet. macOS may be asking for your password for \"Chromium Safe Storage\", maybe on another display: choose Always Allow. If not, the network may just be slow."));
     settle(&mut rt);
-    let sz = rt.state.toast_measured_size.expect("on_layout must measure pill size");
-    assert!(sz[0] <= lointain::toast::PILL_MAX_W + 1.0, "CJK pill width {} must stay within PILL_MAX_W", sz[0]);
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Retry"), "Retry must stay visible on CJK toast");
+    let pill_el = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("notice")).expect("notice pill");
+    let dismiss_el = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("toast-dismiss")).expect("dismiss button");
+    assert!(pill_el.rect[2] <= lointain::toast::PILL_MAX_W + 1.0, "long pill width {} must stay <= PILL_MAX_W", pill_el.rect[2]);
+    assert!(pill_el.rect[3] > 50.0, "long message must wrap onto multiple lines (got h={})", pill_el.rect[3]);
+    assert!(
+        dismiss_el.rect[0] + dismiss_el.rect[2] <= pill_el.rect[0] + pill_el.rect[2] + 0.5,
+        "dismiss button {:?} must sit strictly inside pill {:?}",
+        dismiss_el.rect,
+        pill_el.rect
+    );
 
     played_to_the_end(&replay, "toast-flows");
 }

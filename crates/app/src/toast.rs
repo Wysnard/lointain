@@ -112,6 +112,16 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32) -> Option<El> {
     let active_action = t.action.as_ref().filter(|a| !matches!(a, ToastAction::Undo) || s.undo.is_some());
     let pad_right = if active_action.is_some() || persistent { 10.0 } else { 14.0 };
 
+    let lead_w = match t.kind {
+        ToastKind::Error => 15.0,
+        ToastKind::Success => 14.0,
+        ToastKind::Info => 6.0,
+    };
+    let action_w = active_action.map(|a| 8.0 + (a.label().len() as f32) * 7.2 + 22.0).unwrap_or(0.0);
+    let close_w = if persistent { 8.0 + 22.0 } else { 0.0 };
+    let chrome_w = 14.0 + lead_w + 8.0 + action_w + close_w + pad_right;
+    let text_max_w = (max_w - chrome_w).max(120.0);
+
     let lead = match t.kind {
         ToastKind::Error => icon(&icons::ALERT, 15.0).color(pal.error_icon).label("Error"),
         ToastKind::Success => icon(&icons::CHECK, 14.0).color(pal.ink).label("Done"),
@@ -122,6 +132,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32) -> Option<El> {
         .font(l.font(13.0, 500.0))
         .color(pal.ink)
         .wrap()
+        .max_w(text_max_w)
         .min_w(0.0);
 
     let mut p = row()
@@ -166,7 +177,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32) -> Option<El> {
             ToastAction::Undo => "Undo the move",
             ToastAction::RetryDownload(_) => "Retry download",
             ToastAction::RevealDownload(_) => "Show in Finder",
-            ToastAction::ReloadPage => "Reload page",
+            ToastAction::ReloadPage(_) => "Reload page",
             ToastAction::OpenConfig => "Open config folder",
         };
         p = p.child(

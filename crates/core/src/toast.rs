@@ -32,6 +32,8 @@ pub enum ToastSource {
     Download(u32),
     /// Tab moved to another space (tied to `State::undo`).
     MoveTab,
+    /// Tab-specific failure (e.g. crashed page), cleared when that tab reloads or closes.
+    Tab(u64),
 }
 
 /// Optional single action button rendered inside the toast pill.
@@ -43,8 +45,8 @@ pub enum ToastAction {
     RetryDownload(u32),
     /// Reveal a completed download in Finder.
     RevealDownload(u32),
-    /// Reload the active tab after a page crash.
-    ReloadPage,
+    /// Reload a specific crashed tab by its tab key.
+    ReloadPage(u64),
     /// Open Lointain's config folder/file to inspect a config/keys error.
     OpenConfig,
 }
@@ -56,7 +58,7 @@ impl ToastAction {
             ToastAction::Undo => "Undo",
             ToastAction::RetryDownload(_) => "Retry",
             ToastAction::RevealDownload(_) => "Show",
-            ToastAction::ReloadPage => "Reload",
+            ToastAction::ReloadPage(_) => "Reload",
             ToastAction::OpenConfig => "Open",
         }
     }
