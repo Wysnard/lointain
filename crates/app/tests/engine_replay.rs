@@ -3510,9 +3510,15 @@ fn cmd_n_makes_a_new_space() {
     assert_eq!(rt.state.b.spaces.len(), before + 1, "⌘N made a space");
     assert_eq!(rt.state.b.current().name, "Space 3");
     assert!(!rt.state.b.in_private(), "a normal one");
-    rt.state.bar.query = rune::TextEdit::new("new space");
-    let hint = rt.state.results().into_iter().find(|i| i.title == "New space").map(|i| i.subtitle).unwrap_or_default();
-    assert!(hint.contains("⌘N"), "the bar shows the key: {hint:?}");
+    // Open the bar's view on "new space" without ⌘T, which would talk to the page.
+    rt.update(|s, _| {
+        s.bar.open = true;
+        s.bar.query = rune::TextEdit::new("new space");
+    });
+    settle(&mut rt);
+    let at = rt.state.results().iter().position(|i| i.title == "New space").expect("New space is offered");
+    let caps = texts_in(&rt, &format!("result-keys-{at}"));
+    assert!(caps.iter().any(|t| t == "⌘N"), "the bar shows the key beside it: {caps:?}");
     played_to_the_end(&replay, "cmd-n");
 }
 

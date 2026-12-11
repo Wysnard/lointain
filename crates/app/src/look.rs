@@ -165,6 +165,12 @@ impl Look {
         self.semantic_tone(&self.t.colors.command)
     }
 
+    /// The bar's quiet tone: plain ink on a soft ink wash, for everything that is not
+    /// destructive (the bar keeps colour for Delete space and End private only).
+    pub fn quiet_tone(&self) -> ModeTone {
+        ModeTone { ink: if self.dark { self.accent } else { self.ink }, fill: self.wash(0.06), border: self.line, row_fill: self.wash(0.075) }
+    }
+
     /// Semantic rose tone for destructive confirmations (Delete space) in the command bar.
     pub fn danger_tone(&self) -> ModeTone {
         self.semantic_tone(&self.t.colors.danger)
