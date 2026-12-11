@@ -27,11 +27,28 @@ define_class!(
                 crate::opened_url(url.to_string());
             }
         }
+
+        #[unsafe(method(handleOpenDocuments:withReplyEvent:))]
+        fn handle_open_documents(&self, event: &objc2_foundation::NSAppleEventDescriptor, _reply: &objc2_foundation::NSAppleEventDescriptor) {
+            const KEY_DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
+            let Some(direct) = event.paramDescriptorForKeyword(KEY_DIRECT_OBJECT) else { return };
+            let count = direct.numberOfItems();
+            if count > 0 {
+                for i in 1..=count {
+                    if let Some(url) = direct.descriptorAtIndex(i).and_then(|d| d.fileURLValue()).and_then(|u| u.absoluteString()) {
+                        crate::opened_url(url.to_string());
+                    }
+                }
+            } else if let Some(url) = direct.fileURLValue().and_then(|u| u.absoluteString()) {
+                crate::opened_url(url.to_string());
+            }
+        }
     }
 );
 
-/// Makes Lointain the receiver of "open this link" events. Call again after anything else
-/// (Chromium's or the UI toolkit's start-up) may have installed its own handler.
+/// Makes Lointain the receiver of "open this link" (`GURL`) and "open document" (`odoc`) events.
+/// Call again after anything else (Chromium's or the UI toolkit's start-up) may have installed its
+/// own handler.
 pub fn listen_for_urls() {
     use std::sync::OnceLock;
     struct Keep(Retained<UrlHandler>);
@@ -43,12 +60,21 @@ pub fn listen_for_urls() {
     }
     let h = HANDLER.get_or_init(|| Keep(unsafe { msg_send![<UrlHandler as objc2::AllocAnyThread>::alloc(), init] }));
     const GURL: u32 = u32::from_be_bytes(*b"GURL");
+    const AEVT: u32 = u32::from_be_bytes(*b"aevt");
+    const ODOC: u32 = u32::from_be_bytes(*b"odoc");
     unsafe {
-        objc2_foundation::NSAppleEventManager::sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID(
+        let mgr = objc2_foundation::NSAppleEventManager::sharedAppleEventManager();
+        mgr.setEventHandler_andSelector_forEventClass_andEventID(
             &h.0,
             objc2::sel!(handleGetURL:withReplyEvent:),
             GURL,
             GURL,
+        );
+        mgr.setEventHandler_andSelector_forEventClass_andEventID(
+            &h.0,
+            objc2::sel!(handleOpenDocuments:withReplyEvent:),
+            AEVT,
+            ODOC,
         );
     }
 }
@@ -56,6 +82,55 @@ pub fn listen_for_urls() {
 #[derive(Default)]
 pub struct LointainApplicationIvars {
     handling_send_event: Cell<Bool>,
+}
+
+/// Objective-C method `-[delegate application:openURLs:]` added to the app delegate class before
+/// `-[NSApplication finishLaunching]` so cold-start Finder "Open With" (`odoc`) and launch-time
+/// URL events reach Lointain instead of being dropped by AppKit.
+extern "C" fn app_open_urls(
+    _this: *mut objc2::runtime::AnyObject,
+    _cmd: objc2::runtime::Sel,
+    _app: *mut objc2::runtime::AnyObject,
+    urls: *mut objc2_foundation::NSArray<objc2_foundation::NSURL>,
+) {
+    if urls.is_null() {
+        return;
+    }
+    let urls = unsafe { &*urls };
+    for url in urls.iter() {
+        if let Some(s) = url.absoluteString() {
+            crate::opened_url(s.to_string());
+        }
+    }
+}
+
+/// Attaches `application:openURLs:` to whatever `NSApplicationDelegate` is installed on `app`
+/// (typically winit's delegate) if it does not already implement it.
+fn install_open_urls_on_delegate(app: &NSApplication) {
+    unsafe extern "C" {
+        fn object_getClass(obj: *const objc2::runtime::AnyObject) -> *mut objc2::runtime::AnyClass;
+        fn class_addMethod(
+            cls: *mut objc2::runtime::AnyClass,
+            name: objc2::runtime::Sel,
+            imp: *const c_void,
+            types: *const std::ffi::c_char,
+        ) -> Bool;
+    }
+    let delegate: *const objc2::runtime::AnyObject = unsafe { msg_send![app, delegate] };
+    if delegate.is_null() {
+        return;
+    }
+    unsafe {
+        let cls = object_getClass(delegate);
+        if !cls.is_null() {
+            let _ = class_addMethod(
+                cls,
+                objc2::sel!(application:openURLs:),
+                app_open_urls as *const c_void,
+                c"v@:@@".as_ptr(),
+            );
+        }
+    }
 }
 
 define_class!(
@@ -67,6 +142,16 @@ define_class!(
     pub struct LointainApplication;
 
     impl LointainApplication {
+        #[unsafe(method(finishLaunching))]
+        unsafe fn finish_launching(&self) {
+            // Attach `application:openURLs:` to the app delegate before AppKit dispatches
+            // launch-time `odoc`/`GURL` AppleEvents (Finder "Open With" on cold start), then
+            // re-install our AppleEvent handlers after `finishLaunching` for warm opens.
+            install_open_urls_on_delegate(self);
+            let _: () = unsafe { msg_send![super(self), finishLaunching] };
+            listen_for_urls();
+        }
+
         #[unsafe(method(sendEvent:))]
         unsafe fn send_event(&self, event: &NSEvent) {
             {
@@ -361,6 +446,7 @@ pub fn install_application() {
     let app = NSApp(mtm);
     let is_ours: bool = unsafe { msg_send![&*app, isKindOfClass: LointainApplication::class()] };
     assert!(is_ours, "NSApp was created before Lointain could install its class");
+    listen_for_urls();
 }
 
 // libdispatch: run work on the main queue, now or after a delay.

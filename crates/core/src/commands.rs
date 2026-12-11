@@ -234,6 +234,44 @@ pub enum Kind {
     Space,
 }
 
+impl Kind {
+    /// The bar's section heading for rows of this kind.
+    pub fn section(self) -> &'static str {
+        match self {
+            Kind::Tab => "Tabs",
+            Kind::Open => "Go to",
+            Kind::Search => "Search",
+            Kind::History => "History",
+            Kind::Command => "Commands",
+            Kind::Space => "Spaces",
+        }
+    }
+}
+
+/// Rows of the same kind side by side, so the bar can show them under one heading. The kinds
+/// keep the order of their best row and the rows keep their order inside a kind. With
+/// `top_hit`, the first row stays apart as the top hit and only the rest are grouped, so what
+/// ranked second ("Search" under a one-word tab match) is still one step down.
+pub fn group_by_kind(items: Vec<Item>, top_hit: bool) -> Vec<Item> {
+    let mut rest = items;
+    let mut out = Vec::with_capacity(rest.len());
+    if top_hit && !rest.is_empty() {
+        out.push(rest.remove(0));
+    }
+    let mut order: Vec<Kind> = Vec::new();
+    for it in &rest {
+        if !order.contains(&it.kind) {
+            order.push(it.kind);
+        }
+    }
+    for k in order {
+        let (mine, others): (Vec<Item>, Vec<Item>) = rest.into_iter().partition(|it| it.kind == k);
+        out.extend(mine);
+        rest = others;
+    }
+    out
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub kind: Kind,
@@ -266,6 +304,8 @@ pub struct Sources<'a> {
     pub mods: &'a [ModCommand],
     pub search_template: &'a str,
     pub search_name: &'a str,
+    /// Whether `[downloads] preview_pdfs` is enabled (controls local PDF row labels).
+    pub preview_pdfs: bool,
 }
 
 /// How well `query` matches `text`. Exact prefix of the text or of a word scores far above a
@@ -442,7 +482,22 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             // is the second row (or ⌘↵).
             let same = |t: &str| url::display(t).trim_end_matches('/') == url::display(&u).trim_end_matches('/');
             let open_tab = same_side(b).filter(|t| same(&t.url)).max_by_key(|t| (t.space == b.active_space, t.last_active)).map(|t| t.id);
-            let open = Item { kind: Kind::Open, title: url::display(&u), subtitle: "Open in a new tab".into(), target: Target::Open(u), score: i64::MAX, hits: vec![] };
+            let (title, open_sub, open_new_sub) = if url::is_file(&u) {
+                let name = url::decode_file_name(&u).unwrap_or_else(|| url::display(&u));
+                let dir = url::decode_parent_dir(&u);
+                let with_dir = |label: &str| match &dir {
+                    Some(d) => format!("{label} · {d}"),
+                    None => label.to_string(),
+                };
+                if url::is_pdf_url(&u) && src.preview_pdfs {
+                    (name, with_dir("Preview PDF"), with_dir("Preview PDF in a new tab"))
+                } else {
+                    (name, with_dir("Open file"), with_dir("Open file in a new tab"))
+                }
+            } else {
+                (url::display(&u), "Open".into(), "Open in a new tab".into())
+            };
+            let open = Item { kind: Kind::Open, title, subtitle: open_new_sub, target: Target::Open(u), score: i64::MAX, hits: vec![] };
             match open_tab {
                 Some(id) => {
                     let tab = match out.iter().position(|i| i.target == Target::Tab(id)) {
@@ -455,7 +510,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                     out.insert(0, tab);
                     out.insert(1, open);
                 }
-                None => out.insert(0, Item { subtitle: "Open".into(), ..open }),
+                None => out.insert(0, Item { subtitle: open_sub, ..open }),
             }
         }
         Some(Typed::Search(words)) => {

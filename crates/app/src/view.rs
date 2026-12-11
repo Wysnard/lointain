@@ -292,7 +292,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             }
         }));
 
-    let (addr, secure, unsafe_page) = match s.b.active_tab() {
+    let (addr, secure, unsafe_page, is_doc) = match s.b.active_tab() {
         Some(t) => {
             // While a typed address loads, the pill shows it; the page's own once it lands.
             let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
@@ -300,9 +300,10 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             // An http page, or https whose certificate Chromium did not accept, says so.
             let web = shown.starts_with("http://") || shown.starts_with("https://");
             let not_secure = web && !t.loading && !secure && s.secure.contains_key(&t.id);
-            (address_of(s, shown), secure, not_secure)
+            let is_doc = url::is_file(shown) || url::is_pdf_url(shown);
+            (address_of(s, shown), secure, not_secure, is_doc)
         }
-        None => ("Search or type a URL".to_string(), false, false),
+        None => ("Search or type a URL".to_string(), false, false, false),
     };
     let address = row()
         .key("address")
@@ -318,7 +319,13 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .hover_fill(l.wash(0.10))
         .cursor(hand(s, Cursor::Text))
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
-        .child(if secure { icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection") } else { icon(&icons::SEARCH, 14.0).color(l.muted) })
+        .child(if secure {
+            icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection")
+        } else if is_doc {
+            icon(&icons::DOCUMENT, 14.0).color(l.muted).label("Document")
+        } else {
+            icon(&icons::SEARCH, 14.0).color(l.muted)
+        })
         .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
     let mut address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
     let ext = crate::extensions::buttons(s, l);
@@ -484,16 +491,28 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);
     }
+    let c = if s.b.is_private(id) {
+        crate::private::mark(l)
+    } else {
+        s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp))
+    };
+    let (bg, glyph) = if l.dark {
+        (c.alpha(0.24), c)
+    } else {
+        (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
+    };
+    if s.b.tab(id).is_some_and(|t| url::is_pdf_url(&t.url)) {
+        return row()
+            .size(size, size)
+            .center()
+            .radius(size * 0.28)
+            .fill(bg)
+            .child(icon(&icons::DOCUMENT, (size * 0.78).max(12.0)).color(glyph));
+    }
     let host = s.b.tab(id).and_then(|t| url::host(&t.url));
     if let Some(px) = host.as_deref().and_then(icons::host_pixels) {
         return icons::brand_el(px, size, (size * 0.22).max(3.0));
     }
-    let c = s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp));
-    let (bg, glyph) = if l.dark {
-        (c.alpha(0.22), c)
-    } else {
-        (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
-    };
     row()
         .size(size, size)
         .center()
@@ -509,7 +528,10 @@ pub(crate) fn address_of(s: &State, u: &str) -> String {
         let id = rest.split('/').next().unwrap_or("");
         return s.extensions.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
     }
-    if u.starts_with("chrome://") || u.starts_with("lointain://") || u.starts_with("about:") || u.starts_with("file://") {
+    if url::is_file(u) {
+        return url::decode_file_name(u).unwrap_or_else(|| u.trim_end_matches('/').to_string());
+    }
+    if u.starts_with("chrome://") || u.starts_with("lointain://") || u.starts_with("about:") {
         return u.trim_end_matches('/').to_string();
     }
     url::host(u).unwrap_or_else(|| url::display(u))

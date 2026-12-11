@@ -1,0 +1,28 @@
+# Inline PDF preview in private browsing: ⇧⌘N, open sample.pdf, ⌘W closes tab and ends private session.
+# RECORDED from real Chromium, hidden (no window, no focus taken), against crates/app/tests/pages/sample.pdf,
+# with: scripts/check-traces.sh --record <script> crates/app/tests/traces/pdf-private.jsonl
+{"format":1}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":false}}
+{"sent":"FocusUi"}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreatePrivateTab":{"tab":4,"url":"http://127.0.0.1:47183/sample.pdf#navpanes=0"}}}
+{"got":{"Loading":{"tab":4,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Loaded":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Loading":{"tab":4,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[4,"127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Loading":{"tab":4,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Loading":{"tab":4,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[4,"127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Title":[4,"Lointain Sample Document"]}}
+{"sent":{"FocusPage":4}}
+{"sent":{"FetchFavicon":{"tab":4,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":{"CloseTab":4}}
+{"got":{"Closed":4}}
+{"sent":"EndPrivate"}
+{"sent":"FocusUi"}

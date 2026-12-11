@@ -49,6 +49,9 @@ look = "night"
 folder = "~/Downloads"
 # Show downloads as cards at the bottom of the sidebar.
 sidebar = true
+# Open finished PDF downloads and local PDF paths inside Lointain tabs instead of your system app.
+# Inline web PDFs always preview in-tab.
+preview_pdfs = true
 
 [mods]
 # Luau scripts in mods/ that add commands to the command bar.

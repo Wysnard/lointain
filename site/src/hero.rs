@@ -108,6 +108,7 @@ impl Demo {
             mods: &[],
             search_template: "https://duckduckgo.com/?q={}",
             search_name: "DuckDuckGo",
+            preview_pdfs: true,
         };
         let mut items = rank(query, &src);
         items.truncate(ROWS);

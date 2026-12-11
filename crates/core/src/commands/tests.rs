@@ -16,7 +16,7 @@ fn browser() -> Browser {
 }
 
 fn src<'a>(b: &'a Browser, h: &'a [HistoryEntry]) -> Sources<'a> {
-    Sources { browser: b, history: h, mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo" }
+    Sources { browser: b, history: h, mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo", preview_pdfs: true }
 }
 
 #[test]
@@ -138,6 +138,19 @@ proptest! {
             prop_assert!(hits.windows(2).all(|w| w[0] < w[1]));
         }
     }
+}
+
+#[test]
+fn local_pdf_row_respects_preview_pdfs_toggle_and_shows_parent_folder() {
+    let b = Browser::new("Personal");
+    let on = rank("/Users/me/Documents/Q4 Report.pdf", &src(&b, &[]));
+    assert_eq!(on[0].title, "Q4 Report.pdf");
+    assert_eq!(on[0].subtitle, "Preview PDF · Documents");
+
+    let off_src = Sources { preview_pdfs: false, ..src(&b, &[]) };
+    let off = rank("/Users/me/Documents/Q4 Report.pdf", &off_src);
+    assert_eq!(off[0].title, "Q4 Report.pdf");
+    assert_eq!(off[0].subtitle, "Open file · Documents");
 }
 
 #[test]
@@ -342,4 +355,51 @@ fn suggestions_insert_under_search_row_and_never_replace_top() {
     let before = items.clone();
     insert_suggestions(&mut items, &["example.com login".into()], tpl, "DuckDuckGo");
     assert_eq!(items, before);
+}
+
+fn row(kind: Kind, title: &str) -> Item {
+    Item { kind, title: title.into(), subtitle: String::new(), target: Target::Open(title.into()), score: 0, hits: vec![] }
+}
+
+#[test]
+fn grouping_keeps_the_top_row_first_and_each_kind_in_rank_order() {
+    let items = vec![
+        row(Kind::Tab, "t1"),
+        row(Kind::Command, "c1"),
+        row(Kind::Search, "s1"),
+        row(Kind::Command, "c2"),
+        row(Kind::Tab, "t2"),
+        row(Kind::History, "h1"),
+    ];
+    let titles: Vec<String> = group_by_kind(items.clone(), false).into_iter().map(|i| i.title).collect();
+    assert_eq!(titles, ["t1", "t2", "c1", "c2", "s1", "h1"]);
+    // With a top hit, the second-ranked kind stays right under it.
+    let items = vec![row(Kind::Tab, "t1"), row(Kind::Search, "s1"), row(Kind::Tab, "t2"), row(Kind::Command, "c1")];
+    let titles: Vec<String> = group_by_kind(items, true).into_iter().map(|i| i.title).collect();
+    assert_eq!(titles, ["t1", "s1", "t2", "c1"]);
+}
+
+proptest! {
+    /// Grouping only reorders: same rows, the first stays first, each kind is one run.
+    #[test]
+    fn grouping_is_a_reordering_into_runs(kinds in proptest::collection::vec(0usize..6, 0..20), top_hit in any::<bool>()) {
+        let all = [Kind::Tab, Kind::Open, Kind::Search, Kind::History, Kind::Command, Kind::Space];
+        let items: Vec<Item> = kinds.iter().enumerate().map(|(i, k)| row(all[*k], &i.to_string())).collect();
+        let out = group_by_kind(items.clone(), top_hit);
+        prop_assert_eq!(out.len(), items.len());
+        prop_assert_eq!(out.first().map(|i| &i.title), items.first().map(|i| &i.title));
+        let mut seen: Vec<Kind> = vec![];
+        let grouped = if top_hit && !out.is_empty() { &out[1..] } else { &out[..] };
+        for w in grouped.windows(2) {
+            if w[0].kind != w[1].kind {
+                seen.push(w[0].kind);
+                prop_assert!(!seen.contains(&w[1].kind), "a kind split in two runs");
+            }
+        }
+        for k in all {
+            let a: Vec<_> = items.iter().filter(|i| i.kind == k).map(|i| &i.title).collect();
+            let b: Vec<_> = out.iter().filter(|i| i.kind == k).map(|i| &i.title).collect();
+            prop_assert_eq!(a, b);
+        }
+    }
 }
