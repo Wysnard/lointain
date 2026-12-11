@@ -1657,3 +1657,25 @@ ts	id	event	commit	hash	note	result
 2026-12-11T06:18:55Z	settings-config-edit	sync	8526a99	cc1eb034bcc8f43a	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
 2026-12-11T06:19:12Z	ui-idle-no-work	run	8526a99	3cb64a49044d4869	exit 0, 0.7 s	holds
 2026-12-11T06:19:13Z	ui-idle-no-work	sync	8526a99	3cb64a49044d4869	Settings-as-tab adds zero idle work; perf_gate 9/9 green	holds
+2026-12-11T06:33:21Z	seam-open-page	run	c2a4ef8	31206728eb742191	exit 0, 3.2 s	holds
+2026-12-11T06:33:24Z	seam-open-page	sync	c2a4ef8	31206728eb742191	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:25Z	seam-flows	run	c2a4ef8	9c0c82b91917d97f	exit 0, 0.3 s	holds
+2026-12-11T06:33:25Z	seam-flows	sync	c2a4ef8	9c0c82b91917d97f	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:25Z	seam-app-side	run	c2a4ef8	8c0fc88f7e76ed3f	exit 0, 0.3 s	holds
+2026-12-11T06:33:25Z	seam-app-side	sync	c2a4ef8	8c0fc88f7e76ed3f	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:25Z	seam-events	run	c2a4ef8	288a4b288b77c8f7	exit 0, 0.3 s	holds
+2026-12-11T06:33:26Z	seam-events	sync	c2a4ef8	288a4b288b77c8f7	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:26Z	seam-sweep	run	c2a4ef8	6b57d2e2d2ed13bf	exit 0, 1.1 s	holds
+2026-12-11T06:33:27Z	seam-sweep	sync	c2a4ef8	6b57d2e2d2ed13bf	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:27Z	seam-events-sweep	run	c2a4ef8	bf482f89344d1d48	exit 0, 1 s	holds
+2026-12-11T06:33:28Z	seam-events-sweep	sync	c2a4ef8	bf482f89344d1d48	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:28Z	ui-idle-no-work	run	c2a4ef8	5e0eb4852dbbfa0e	exit 0, 2.2 s	holds
+2026-12-11T06:33:31Z	ui-idle-no-work	sync	c2a4ef8	5e0eb4852dbbfa0e	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:31Z	split-flows	run	c2a4ef8	3bc91eaadd9d8323	exit 0, 0.3 s	holds
+2026-12-11T06:33:31Z	split-flows	sync	c2a4ef8	3bc91eaadd9d8323	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:31Z	private-no-leak	run	c2a4ef8	16abe64e0d9aae63	exit 0, 13.1 s	holds
+2026-12-11T06:33:44Z	private-no-leak	sync	c2a4ef8	16abe64e0d9aae63	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:44Z	private-flow	run	c2a4ef8	004c56e93a016d7c	exit 0, 0.3 s	holds
+2026-12-11T06:33:45Z	private-flow	sync	c2a4ef8	004c56e93a016d7c	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:33:45Z	settings-config-edit	run	c2a4ef8	0933b54d6a844a82	exit 0, 2.2 s	holds
+2026-12-11T06:33:47Z	settings-config-edit	sync	c2a4ef8	0933b54d6a844a82	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
