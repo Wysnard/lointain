@@ -1,0 +1,915 @@
+//! Live Unix-socket IPC server and page-automation state machine for the `lointain` CLI.
+//!
+//! Idle frames pay only two atomic loads (zero locks, zero syscalls, zero redraws), keeping the
+//! perf gate completely untouched.
+
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use lointain_core::cli::{
+    CdpKeySpec, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec, focus_target_js, parse_key_combo,
+    resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
+};
+use lointain_core::commands::Action;
+use lointain_core::url::{self, Typed};
+use lointain_core::{SpaceColor, TabId};
+use lointain_engine::Command;
+use rune::Tx;
+
+use crate::state::State;
+
+/// Default live control socket path under `config_dir`.
+pub fn live_socket_path(config_dir: &Path) -> PathBuf {
+    config_dir.join("lointain.sock")
+}
+
+/// Persistent headless session socket path.
+pub fn session_socket_path(config_dir: &Path, name: &str) -> PathBuf {
+    config_dir.join("sessions").join(format!("{name}.sock"))
+}
+
+/// Persistent headless session Chromium profile directory.
+pub fn session_profile_dir(config_dir: &Path, name: &str) -> PathBuf {
+    config_dir.join("sessions").join(name).join("Profile")
+}
+
+struct PendingReq {
+    req: IpcRequest,
+    reply: mpsc::Sender<IpcResponse>,
+}
+
+static IPC_PENDING: AtomicBool = AtomicBool::new(false);
+static HAS_ACTIVE_OPS: AtomicBool = AtomicBool::new(false);
+static INBOX: Mutex<VecDeque<PendingReq>> = Mutex::new(VecDeque::new());
+static SERVER_SOCKET: Mutex<Option<PathBuf>> = Mutex::new(None);
+static NEXT_CDP_ID: AtomicU64 = AtomicU64::new(1);
+
+pub fn next_cdp_id() -> u64 {
+    NEXT_CDP_ID.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Starts the background Unix-socket listener for live CLI control.
+pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'static) {
+    if let Some(parent) = socket_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    // Remove stale socket if nobody is listening.
+    if socket_path.exists() {
+        if UnixStream::connect(&socket_path).is_ok() {
+            // Another Lointain instance already owns this socket.
+            return;
+        }
+        let _ = std::fs::remove_file(&socket_path);
+    }
+    let listener = match UnixListener::bind(&socket_path) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("lointain: could not bind IPC socket {}: {e}", socket_path.display());
+            return;
+        }
+    };
+    let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
+    *SERVER_SOCKET.lock().unwrap() = Some(socket_path);
+
+    let wake = std::sync::Arc::new(wake);
+    let _ = std::thread::Builder::new().name("lointain-ipc".into()).spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let wake = wake.clone();
+            std::thread::spawn(move || handle_connection(stream, move || wake()));
+        }
+    });
+}
+
+/// Removes the live IPC socket on quit.
+pub fn stop_server() {
+    if let Some(path) = SERVER_SOCKET.lock().unwrap().take() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let mut line = String::new();
+    let read_ok = {
+        let mut reader = BufReader::new(&stream);
+        reader.read_line(&mut line)
+    };
+    let resp = match read_ok {
+        Ok(0) => return,
+        Ok(_) => match serde_json::from_str::<IpcRequest>(line.trim()) {
+            Ok(req) => {
+                let (tx, rx) = mpsc::channel();
+                INBOX.lock().unwrap().push_back(PendingReq { req, reply: tx });
+                IPC_PENDING.store(true, Ordering::Release);
+                wake();
+                rx.recv_timeout(Duration::from_secs(60))
+                    .unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain"))
+            }
+            Err(e) => IpcResponse::err(format!("invalid request JSON: {e}")),
+        },
+        Err(e) => IpcResponse::err(format!("read error: {e}")),
+    };
+    if let Ok(mut json) = serde_json::to_string(&resp) {
+        json.push('\n');
+        let _ = stream.write_all(json.as_bytes());
+        let _ = stream.flush();
+    }
+}
+
+/// Sends one `IpcRequest` to a running Unix socket and returns the parsed `IpcResponse`.
+pub fn send_request(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> Result<IpcResponse, String> {
+    let mut stream = UnixStream::connect(socket_path).map_err(|e| format!("could not connect to {}: {e}", socket_path.display()))?;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let mut json = serde_json::to_string(req).map_err(|e| e.to_string())?;
+    json.push('\n');
+    stream.write_all(json.as_bytes()).map_err(|e| format!("IPC write failed: {e}"))?;
+    stream.flush().map_err(|e| format!("IPC flush failed: {e}"))?;
+    let mut line = String::new();
+    BufReader::new(&stream).read_line(&mut line).map_err(|e| format!("IPC read failed: {e}"))?;
+    serde_json::from_str::<IpcResponse>(line.trim()).map_err(|e| format!("invalid IPC response: {e}"))
+}
+
+// ---------------------------------------------------------------------------------------------
+// In-flight async page operations (CDP / Goto / Wait)
+
+enum ActiveOp {
+    /// Waiting for a single CDP eval result (eval, snapshot, text, scroll).
+    CdpEval { cdp_id: u64, kind: EvalKind, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// Waiting for `Page.captureScreenshot`.
+    Screenshot { cdp_id: u64, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// Multi-step click: resolve coords via JS, then dispatch mouse events via CDP.
+    ClickResolve { cdp_id: u64, tab: u64, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    ClickFinish { cdp_id: u64, meta: serde_json::Value, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// Multi-step type: focus/clear via JS, then `Input.insertText` (and optional Enter).
+    TypeFocus { cdp_id: u64, tab: u64, text: String, submit: bool, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    TypeFinish { cdp_id: u64, tag: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// Key press finish.
+    PressFinish { cdp_id: u64, key: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// Waiting for a tab load to finish (`Loading { loading: false }`).
+    GotoWait { tab: u64, saw_loading: bool, started: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// Waiting for a condition (`WaitSpec`).
+    WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+}
+
+enum EvalKind {
+    Raw,
+    Snapshot,
+    Text,
+    Scroll,
+}
+
+impl ActiveOp {
+    fn deadline(&self) -> Instant {
+        match self {
+            ActiveOp::CdpEval { deadline, .. }
+            | ActiveOp::Screenshot { deadline, .. }
+            | ActiveOp::ClickResolve { deadline, .. }
+            | ActiveOp::ClickFinish { deadline, .. }
+            | ActiveOp::TypeFocus { deadline, .. }
+            | ActiveOp::TypeFinish { deadline, .. }
+            | ActiveOp::PressFinish { deadline, .. }
+            | ActiveOp::GotoWait { deadline, .. }
+            | ActiveOp::WaitPoll { deadline, .. } => *deadline,
+        }
+    }
+
+    fn reply_timeout(self) {
+        let msg = "timed out waiting for page response";
+        match self {
+            ActiveOp::CdpEval { reply, .. }
+            | ActiveOp::Screenshot { reply, .. }
+            | ActiveOp::ClickResolve { reply, .. }
+            | ActiveOp::ClickFinish { reply, .. }
+            | ActiveOp::TypeFocus { reply, .. }
+            | ActiveOp::TypeFinish { reply, .. }
+            | ActiveOp::PressFinish { reply, .. }
+            | ActiveOp::GotoWait { reply, .. }
+            | ActiveOp::WaitPoll { reply, .. } => {
+                let _ = reply.send(IpcResponse::err(msg));
+            }
+        }
+    }
+}
+
+thread_local! {
+    static OPS: std::cell::RefCell<Vec<ActiveOp>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn push_op(op: ActiveOp) {
+    OPS.with(|o| o.borrow_mut().push(op));
+    HAS_ACTIVE_OPS.store(true, Ordering::Release);
+}
+
+fn sync_active_flag() {
+    let any = OPS.with(|o| !o.borrow().is_empty());
+    HAS_ACTIVE_OPS.store(any, Ordering::Release);
+}
+
+/// Called from `poll_inner`. Zero work when idle (2 atomic loads).
+pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    let has_inbox = IPC_PENDING.load(Ordering::Acquire);
+    let has_ops = HAS_ACTIVE_OPS.load(Ordering::Acquire);
+    if !has_inbox && !has_ops {
+        return false;
+    }
+    let mut changed = false;
+    if has_inbox {
+        let batch: Vec<PendingReq> = {
+            let mut q = INBOX.lock().unwrap();
+            IPC_PENDING.store(false, Ordering::Release);
+            q.drain(..).collect()
+        };
+        for item in batch {
+            changed |= dispatch_request(s, tx, item.req, item.reply);
+        }
+    }
+    if HAS_ACTIVE_OPS.load(Ordering::Acquire) {
+        tick_ops(s, tx);
+    }
+    changed
+}
+
+/// Called from `State::on_engine` when `Event::CdpResult` arrives.
+pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
+    if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
+        return;
+    }
+    let mut next_ops = Vec::new();
+    let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
+    for op in ops {
+        match op {
+            ActiveOp::CdpEval { cdp_id, kind, reply, .. } if cdp_id == id => {
+                let resp = decode_eval_response(ok, result, kind);
+                let _ = reply.send(resp);
+            }
+            ActiveOp::Screenshot { cdp_id, reply, .. } if cdp_id == id => {
+                let resp = decode_screenshot_response(ok, result);
+                let _ = reply.send(resp);
+            }
+            ActiveOp::ClickResolve { cdp_id, tab, deadline, reply } if cdp_id == id => {
+                match extract_eval_value(ok, result) {
+                    Ok(v) if v.get("ok").and_then(|b| b.as_bool()) == Some(true) => {
+                        let x = v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0);
+                        let y = v.get("y").and_then(|n| n.as_f64()).unwrap_or(0.0);
+                        let final_id = send_click_cdp(s.engine.as_mut(), tab, x, y);
+                        next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, meta: v, deadline, reply });
+                    }
+                    Ok(v) => {
+                        let err = v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found");
+                        let _ = reply.send(IpcResponse::err(err));
+                    }
+                    Err(e) => {
+                        let _ = reply.send(IpcResponse::err(e));
+                    }
+                }
+            }
+            ActiveOp::ClickFinish { cdp_id, meta, reply, .. } if cdp_id == id => {
+                if ok {
+                    let _ = reply.send(IpcResponse::ok(serde_json::json!({
+                        "clicked": true,
+                        "x": meta.get("x"),
+                        "y": meta.get("y"),
+                        "tag": meta.get("tag"),
+                        "text": meta.get("text"),
+                    })));
+                } else {
+                    let _ = reply.send(IpcResponse::err(format!("click failed: {result}")));
+                }
+            }
+            ActiveOp::TypeFocus { cdp_id, tab, text, submit, deadline, reply } if cdp_id == id => {
+                match extract_eval_value(ok, result) {
+                    Ok(v) if v.get("ok").and_then(|b| b.as_bool()) == Some(true) => {
+                        let tag = v.get("tag").and_then(|t| t.as_str()).unwrap_or("").to_string();
+                        let final_id = send_type_cdp(s.engine.as_mut(), tab, &text, submit);
+                        next_ops.push(ActiveOp::TypeFinish { cdp_id: final_id, tag, deadline, reply });
+                    }
+                    Ok(v) => {
+                        let err = v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found");
+                        let _ = reply.send(IpcResponse::err(err));
+                    }
+                    Err(e) => {
+                        let _ = reply.send(IpcResponse::err(e));
+                    }
+                }
+            }
+            ActiveOp::TypeFinish { cdp_id, tag, reply, .. } if cdp_id == id => {
+                if ok {
+                    let _ = reply.send(IpcResponse::ok(serde_json::json!({ "typed": true, "tag": tag })));
+                } else {
+                    let _ = reply.send(IpcResponse::err(format!("type failed: {result}")));
+                }
+            }
+            ActiveOp::PressFinish { cdp_id, key, reply, .. } if cdp_id == id => {
+                if ok {
+                    let _ = reply.send(IpcResponse::ok(serde_json::json!({ "pressed": key })));
+                } else {
+                    let _ = reply.send(IpcResponse::err(format!("press failed: {result}")));
+                }
+            }
+            ActiveOp::WaitPoll { tab, spec, pending_cdp: Some(cid), deadline, reply, .. } if cid == id => {
+                if extract_eval_value(ok, result).ok().and_then(|v| v.as_bool()) == Some(true) {
+                    let _ = reply.send(IpcResponse::ok(serde_json::json!({ "matched": true, "spec": spec })));
+                } else {
+                    next_ops.push(ActiveOp::WaitPoll {
+                        tab,
+                        spec,
+                        pending_cdp: None,
+                        next_check: Instant::now() + Duration::from_millis(100),
+                        deadline,
+                        reply,
+                    });
+                }
+            }
+            other => next_ops.push(other),
+        }
+    }
+    OPS.with(|o| o.borrow_mut().extend(next_ops));
+    sync_active_flag();
+}
+
+/// Called from `State::on_engine` when `Event::Loading` arrives.
+pub fn on_loading(s: &State, tab: u64, loading: bool) {
+    if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
+        return;
+    }
+    let mut next_ops = Vec::new();
+    let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
+    for op in ops {
+        match op {
+            ActiveOp::GotoWait { tab: t, mut saw_loading, started, deadline, reply } if t == tab => {
+                if loading {
+                    saw_loading = true;
+                    next_ops.push(ActiveOp::GotoWait { tab: t, saw_loading, started, deadline, reply });
+                } else if saw_loading || started.elapsed() > Duration::from_millis(150) {
+                    let info = tab_info(s, TabId(tab));
+                    let _ = reply.send(IpcResponse::ok(info));
+                } else {
+                    next_ops.push(ActiveOp::GotoWait { tab: t, saw_loading, started, deadline, reply });
+                }
+            }
+            other => next_ops.push(other),
+        }
+    }
+    OPS.with(|o| o.borrow_mut().extend(next_ops));
+    sync_active_flag();
+}
+
+fn tick_ops(s: &mut State, tx: &mut Tx) {
+    let now = Instant::now();
+    let mut next_ops = Vec::new();
+    let mut wake_soon = false;
+    let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
+    for op in ops {
+        if now >= op.deadline() {
+            match op {
+                ActiveOp::WaitPoll { spec: WaitSpec::Ms { ms }, reply, .. } => {
+                    let _ = reply.send(IpcResponse::ok(serde_json::json!({ "waited_ms": ms })));
+                }
+                other => other.reply_timeout(),
+            }
+            continue;
+        }
+        match op {
+            ActiveOp::WaitPoll { tab, spec: WaitSpec::Ms { ms }, deadline, reply, .. } => {
+                wake_soon = true;
+                next_ops.push(ActiveOp::WaitPoll {
+                    tab,
+                    spec: WaitSpec::Ms { ms },
+                    pending_cdp: None,
+                    next_check: deadline,
+                    deadline,
+                    reply,
+                });
+            }
+            ActiveOp::WaitPoll { tab, spec, pending_cdp: None, next_check, deadline, reply } => {
+                wake_soon = true;
+                if now >= next_check {
+                    let expr = wait_condition_js(&spec);
+                    let cid = send_eval_cdp(s.engine.as_mut(), tab, &expr);
+                    next_ops.push(ActiveOp::WaitPoll { tab, spec, pending_cdp: Some(cid), next_check, deadline, reply });
+                } else {
+                    next_ops.push(ActiveOp::WaitPoll { tab, spec, pending_cdp: None, next_check, deadline, reply });
+                }
+            }
+            other => {
+                wake_soon = true;
+                next_ops.push(other);
+            }
+        }
+    }
+    OPS.with(|o| o.borrow_mut().extend(next_ops));
+    sync_active_flag();
+    if wake_soon {
+        tx.wake_after(Duration::from_millis(50));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Request dispatch (shared between live socket & replay unit tests)
+
+fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> bool {
+    match req {
+        // Async page automation ops:
+        IpcRequest::Goto { tab, url, timeout_ms } => {
+            let resolved = resolve_url(&url, &s.config.search.url);
+            let target_tab = match tab {
+                Some(id) => {
+                    if s.b.tab(TabId(id)).is_none() {
+                        let _ = reply.send(IpcResponse::err(format!("tab {id} not found")));
+                        return false;
+                    }
+                    s.select(TabId(id));
+                    s.navigate_active(&resolved);
+                    id
+                }
+                None => {
+                    s.navigate_active(&resolved);
+                    match s.b.current().active {
+                        Some(id) => id.0,
+                        None => {
+                            let _ = reply.send(IpcResponse::err("failed to open tab"));
+                            return false;
+                        }
+                    }
+                }
+            };
+            let now = Instant::now();
+            push_op(ActiveOp::GotoWait {
+                tab: target_tab,
+                saw_loading: false,
+                started: now,
+                deadline: now + Duration::from_millis(timeout_ms.max(1000)),
+                reply,
+            });
+            tx.wake_after(Duration::from_millis(50));
+            true
+        }
+        IpcRequest::Snapshot { tab, interactive_only } => {
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            let cid = send_eval_cdp(s.engine.as_mut(), tid, &snapshot_js(interactive_only));
+            push_op(ActiveOp::CdpEval { cdp_id: cid, kind: EvalKind::Snapshot, deadline: Instant::now() + Duration::from_secs(15), reply });
+            false
+        }
+        IpcRequest::Eval { tab, expr } => {
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            let cid = send_eval_cdp(s.engine.as_mut(), tid, &expr);
+            push_op(ActiveOp::CdpEval { cdp_id: cid, kind: EvalKind::Raw, deadline: Instant::now() + Duration::from_secs(15), reply });
+            false
+        }
+        IpcRequest::Text { tab, selector } => {
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            let cid = send_eval_cdp(s.engine.as_mut(), tid, &text_js(selector.as_deref()));
+            push_op(ActiveOp::CdpEval { cdp_id: cid, kind: EvalKind::Text, deadline: Instant::now() + Duration::from_secs(15), reply });
+            false
+        }
+        IpcRequest::Scroll { tab, dir, amount, selector } => {
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            let cid = send_eval_cdp(s.engine.as_mut(), tid, &scroll_js(&dir, amount, selector.as_deref()));
+            push_op(ActiveOp::CdpEval { cdp_id: cid, kind: EvalKind::Scroll, deadline: Instant::now() + Duration::from_secs(15), reply });
+            false
+        }
+        IpcRequest::Screenshot { tab, full_page } => {
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            let cid = next_cdp_id();
+            let params = serde_json::json!({ "format": "png", "captureBeyondViewport": full_page }).to_string();
+            s.engine.send(Command::Cdp { id: cid, tab: tid, method: "Page.captureScreenshot".into(), params });
+            push_op(ActiveOp::Screenshot { cdp_id: cid, deadline: Instant::now() + Duration::from_secs(15), reply });
+            false
+        }
+        IpcRequest::Click { tab, target } => {
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            let cid = send_eval_cdp(s.engine.as_mut(), tid, &resolve_target_js(&target));
+            push_op(ActiveOp::ClickResolve { cdp_id: cid, tab: tid, deadline: Instant::now() + Duration::from_secs(15), reply });
+            false
+        }
+        IpcRequest::Type { tab, target, text, clear, submit } => {
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            let cid = send_eval_cdp(s.engine.as_mut(), tid, &focus_target_js(&target, clear));
+            push_op(ActiveOp::TypeFocus { cdp_id: cid, tab: tid, text, submit, deadline: Instant::now() + Duration::from_secs(15), reply });
+            false
+        }
+        IpcRequest::Press { tab, key } => {
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            let spec = match parse_key_combo(&key) {
+                Ok(k) => k,
+                Err(e) => {
+                    let _ = reply.send(IpcResponse::err(e));
+                    return false;
+                }
+            };
+            let cid = send_press_cdp(s.engine.as_mut(), tid, &spec);
+            push_op(ActiveOp::PressFinish { cdp_id: cid, key, deadline: Instant::now() + Duration::from_secs(10), reply });
+            false
+        }
+        IpcRequest::Wait { tab, spec, timeout_ms } => {
+            let now = Instant::now();
+            if let WaitSpec::Ms { ms } = spec {
+                push_op(ActiveOp::WaitPoll {
+                    tab: 0,
+                    spec: WaitSpec::Ms { ms },
+                    pending_cdp: None,
+                    next_check: now + Duration::from_millis(ms),
+                    deadline: now + Duration::from_millis(ms),
+                    reply,
+                });
+                tx.wake_after(Duration::from_millis(ms.min(50)));
+                return false;
+            }
+            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
+            push_op(ActiveOp::WaitPoll {
+                tab: tid,
+                spec,
+                pending_cdp: None,
+                next_check: now,
+                deadline: now + Duration::from_millis(timeout_ms.max(500)),
+                reply,
+            });
+            tx.wake_after(Duration::from_millis(10));
+            false
+        }
+        other => {
+            let (resp, changed) = handle_sync_request(s, tx, other);
+            let _ = reply.send(resp);
+            changed
+        }
+    }
+}
+
+/// Handles synchronous live-control IPC requests directly against `State`.
+/// Exposed for unit and replay testing.
+pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcResponse, bool) {
+    match req {
+        IpcRequest::Status => {
+            let cur = s.b.current();
+            let active_tab = cur.active.and_then(|id| tab_info(s, id));
+            let info = StatusInfo {
+                running: true,
+                pid: std::process::id(),
+                config_dir: s.dir.display().to_string(),
+                socket: live_socket_path(&s.dir).display().to_string(),
+                active_space: Some(cur.name.clone()),
+                active_tab,
+                spaces: s.b.spaces.len(),
+                tabs: s.b.tabs.len(),
+            };
+            (IpcResponse::ok(info), false)
+        }
+        IpcRequest::Open { url, space, private, background } => {
+            let resolved = resolve_url(&url, &s.config.search.url);
+            let prev_space = s.b.active_space;
+            let prev_tab = s.b.current().active;
+            if private {
+                if !s.b.in_private() {
+                    s.open_private();
+                }
+            } else if let Some(sp_name) = space {
+                match find_space(s, &sp_name) {
+                    Some(sid) => s.switch_space(sid),
+                    None => return (IpcResponse::err(format!("space '{sp_name}' not found")), false),
+                }
+            }
+            let Some(id) = s.open_new_tab(&resolved) else {
+                return (IpcResponse::err("failed to open tab"), false);
+            };
+            if background {
+                if s.b.active_space != prev_space {
+                    s.switch_space(prev_space);
+                } else if let Some(prev) = prev_tab {
+                    s.select(prev);
+                }
+            }
+            (IpcResponse::ok(tab_info(s, id)), true)
+        }
+        IpcRequest::Tabs { space, all } => {
+            let mut out = Vec::new();
+            let spaces: Vec<_> = if all {
+                s.b.spaces.iter().map(|sp| sp.id).collect()
+            } else if let Some(ref name) = space {
+                match find_space(s, name) {
+                    Some(sid) => vec![sid],
+                    None => return (IpcResponse::err(format!("space '{name}' not found")), false),
+                }
+            } else {
+                vec![s.b.active_space]
+            };
+            for sid in spaces {
+                if let Some(sp) = s.b.space(sid) {
+                    for tid in sp.ordered() {
+                        if let Some(info) = tab_info(s, tid) {
+                            out.push(info);
+                        }
+                    }
+                }
+            }
+            (IpcResponse::ok(out), false)
+        }
+        IpcRequest::Focus { tab } => {
+            let id = TabId(tab);
+            if s.b.tab(id).is_none() {
+                return (IpcResponse::err(format!("tab {tab} not found")), false);
+            }
+            s.select(id);
+            (IpcResponse::ok(tab_info(s, id)), true)
+        }
+        IpcRequest::Close { tab } => {
+            let id = match tab.map(TabId).or(s.b.current().active) {
+                Some(id) if s.b.tab(id).is_some() => id,
+                Some(id) => return (IpcResponse::err(format!("tab {} not found", id.0)), false),
+                None => return (IpcResponse::err("no active tab to close"), false),
+            };
+            s.close(id);
+            (IpcResponse::ok(serde_json::json!({ "closed": id.0 })), true)
+        }
+        IpcRequest::SpacesList => {
+            let list: Vec<SpaceInfo> = s
+                .b
+                .spaces
+                .iter()
+                .map(|sp| SpaceInfo {
+                    id: sp.id.0,
+                    name: sp.name.clone(),
+                    active: sp.id == s.b.active_space,
+                    private: sp.private,
+                    tabs: sp.tabs.len(),
+                    pinned: sp.pinned.len(),
+                    color: sp.color.clone(),
+                })
+                .collect();
+            (IpcResponse::ok(list), false)
+        }
+        IpcRequest::SpaceSwitch { target } => match find_space(s, &target) {
+            Some(sid) => {
+                s.switch_space(sid);
+                (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": s.b.current().name })), true)
+            }
+            None => (IpcResponse::err(format!("space '{target}' not found")), false),
+        },
+        IpcRequest::SpaceNew { name } => {
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                return (IpcResponse::err("space name cannot be empty"), false);
+            }
+            let sid = s.b.new_space(trimmed);
+            s.dirty = true;
+            (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": trimmed })), true)
+        }
+        IpcRequest::SpaceDelete { target } => match find_space(s, &target) {
+            Some(sid) => {
+                if s.b.space(sid).is_some_and(|sp| sp.private) {
+                    s.end_private();
+                    return (IpcResponse::ok(serde_json::json!({ "deleted": sid.0 })), true);
+                }
+                match s.b.close_space(sid) {
+                    Ok(closed) => {
+                        for t in &closed {
+                            s.engine.send(Command::CloseTab(t.0));
+                        }
+                        s.created.retain(|t| !closed.contains(t));
+                        s.dirty = true;
+                        (IpcResponse::ok(serde_json::json!({ "deleted": sid.0, "closed_tabs": closed.len() })), true)
+                    }
+                    Err(_) => (IpcResponse::err("cannot delete the last remaining space"), false),
+                }
+            }
+            None => (IpcResponse::err(format!("space '{target}' not found")), false),
+        },
+        IpcRequest::Action { id } => {
+            if let Some(a) = Action::from_id(&id) {
+                s.run(a, tx);
+                (IpcResponse::ok(serde_json::json!({ "action": a.id(), "title": a.title() })), true)
+            } else if s.mod_commands.iter().any(|m| m.id == id) {
+                s.run_mod(&id, tx);
+                (IpcResponse::ok(serde_json::json!({ "mod": id })), true)
+            } else {
+                (IpcResponse::err(format!("unknown action '{id}'. Run 'lointain action --list' to see available actions.")), false)
+            }
+        }
+        IpcRequest::SpaceColor { color } => {
+            let sid = s.b.active_space;
+            let trimmed = color.trim();
+            let sc = if trimmed.eq_ignore_ascii_case("none") || trimmed.eq_ignore_ascii_case("clear") {
+                SpaceColor::Palette(0)
+            } else {
+                SpaceColor::Own(trimmed.to_string())
+            };
+            match s.b.set_color(sid, sc) {
+                Ok(()) => {
+                    s.dirty = true;
+                    (IpcResponse::ok(serde_json::json!({ "space": s.b.current().name, "color": s.b.current().color })), true)
+                }
+                Err(_) => (IpcResponse::err(format!("invalid space color '{color}' (use #rrggbb or none)")), false),
+            }
+        }
+        IpcRequest::Shutdown => {
+            s.quitting = true;
+            tx.quit();
+            (IpcResponse::ok(serde_json::json!({ "quitting": true })), true)
+        }
+        _ => (IpcResponse::err("operation requires an active Chromium engine"), false),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Helpers shared with headless runner
+
+pub fn resolve_url(raw: &str, search_template: &str) -> String {
+    match url::interpret(raw) {
+        Some(Typed::Url(u)) => u,
+        Some(Typed::Search(q)) => url::search_url(search_template, &q),
+        None => raw.to_string(),
+    }
+}
+
+fn find_space(s: &State, query: &str) -> Option<lointain_core::SpaceId> {
+    if let Ok(n) = query.parse::<u64>()
+        && s.b.spaces.iter().any(|sp| sp.id.0 == n)
+    {
+        return Some(lointain_core::SpaceId(n));
+    }
+    s.b.spaces.iter().find(|sp| sp.name.eq_ignore_ascii_case(query)).map(|sp| sp.id)
+}
+
+fn tab_info(s: &State, id: TabId) -> Option<TabInfo> {
+    let t = s.b.tab(id)?;
+    let sp = s.b.space(t.space)?;
+    Some(TabInfo {
+        id: t.id.0,
+        space_id: sp.id.0,
+        space: sp.name.clone(),
+        title: t.title.clone(),
+        url: t.url.clone(),
+        active: sp.id == s.b.active_space && sp.active == Some(t.id),
+        pinned: sp.pinned.contains(&t.id),
+        loading: t.loading,
+        private: sp.private,
+    })
+}
+
+fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcResponse>) -> Option<u64> {
+    let id = match tab.map(TabId).or(s.b.current().active) {
+        Some(id) if s.b.tab(id).is_some() => id,
+        Some(id) => {
+            let _ = reply.send(IpcResponse::err(format!("tab {} not found", id.0)));
+            return None;
+        }
+        None => {
+            let _ = reply.send(IpcResponse::err("no active tab"));
+            return None;
+        }
+    };
+    if s.is_settings_tab(id) {
+        let _ = reply.send(IpcResponse::err("cannot run page automation on native lointain://settings tab"));
+        return None;
+    }
+    s.ensure_engine_tab(id);
+    Some(id.0)
+}
+
+pub fn send_eval_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, expression: &str) -> u64 {
+    let id = next_cdp_id();
+    let params = serde_json::json!({
+        "expression": expression,
+        "returnByValue": true,
+        "awaitPromise": true,
+    })
+    .to_string();
+    engine.send(Command::Cdp { id, tab, method: "Runtime.evaluate".into(), params });
+    id
+}
+
+pub fn send_click_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, x: f64, y: f64) -> u64 {
+    let m1 = next_cdp_id();
+    engine.send(Command::Cdp {
+        id: m1,
+        tab,
+        method: "Input.dispatchMouseEvent".into(),
+        params: serde_json::json!({ "type": "mouseMoved", "x": x, "y": y }).to_string(),
+    });
+    let m2 = next_cdp_id();
+    engine.send(Command::Cdp {
+        id: m2,
+        tab,
+        method: "Input.dispatchMouseEvent".into(),
+        params: serde_json::json!({ "type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1 }).to_string(),
+    });
+    let m3 = next_cdp_id();
+    engine.send(Command::Cdp {
+        id: m3,
+        tab,
+        method: "Input.dispatchMouseEvent".into(),
+        params: serde_json::json!({ "type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1 }).to_string(),
+    });
+    m3
+}
+
+pub fn send_type_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, text: &str, submit: bool) -> u64 {
+    let id = next_cdp_id();
+    engine.send(Command::Cdp {
+        id,
+        tab,
+        method: "Input.insertText".into(),
+        params: serde_json::json!({ "text": text }).to_string(),
+    });
+    if submit {
+        let enter = parse_key_combo("Enter").unwrap();
+        send_press_cdp(engine, tab, &enter)
+    } else {
+        id
+    }
+}
+
+pub fn send_press_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, spec: &CdpKeySpec) -> u64 {
+    let down_id = next_cdp_id();
+    let mut down = serde_json::json!({
+        "type": "keyDown",
+        "modifiers": spec.modifiers,
+        "key": spec.key,
+        "code": spec.code,
+        "windowsVirtualKeyCode": spec.windows_vk,
+        "nativeVirtualKeyCode": spec.windows_vk,
+    });
+    if let Some(ref t) = spec.text {
+        down["text"] = serde_json::Value::String(t.clone());
+        down["unmodifiedText"] = serde_json::Value::String(t.clone());
+    }
+    engine.send(Command::Cdp { id: down_id, tab, method: "Input.dispatchKeyEvent".into(), params: down.to_string() });
+
+    let up_id = next_cdp_id();
+    let up = serde_json::json!({
+        "type": "keyUp",
+        "modifiers": spec.modifiers,
+        "key": spec.key,
+        "code": spec.code,
+        "windowsVirtualKeyCode": spec.windows_vk,
+        "nativeVirtualKeyCode": spec.windows_vk,
+    });
+    engine.send(Command::Cdp { id: up_id, tab, method: "Input.dispatchKeyEvent".into(), params: up.to_string() });
+    up_id
+}
+
+pub fn extract_eval_value(ok: bool, raw: &str) -> Result<serde_json::Value, String> {
+    if !ok {
+        return Err(format!("CDP error: {raw}"));
+    }
+    let v: serde_json::Value = serde_json::from_str(raw).map_err(|e| format!("invalid CDP JSON: {e}"))?;
+    if let Some(exc) = v.get("exceptionDetails") {
+        let desc = exc
+            .pointer("/exception/description")
+            .or_else(|| exc.get("text"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("JavaScript exception");
+        return Err(desc.to_string());
+    }
+    if let Some(val) = v.pointer("/result/value") {
+        return Ok(val.clone());
+    }
+    if v.pointer("/result/type").and_then(|t| t.as_str()) == Some("undefined") {
+        return Ok(serde_json::Value::Null);
+    }
+    Ok(v.get("result").cloned().unwrap_or(serde_json::Value::Null))
+}
+
+fn decode_eval_response(ok: bool, raw: &str, kind: EvalKind) -> IpcResponse {
+    match extract_eval_value(ok, raw) {
+        Err(e) => IpcResponse::err(e),
+        Ok(val) => match kind {
+            EvalKind::Raw => IpcResponse::ok(serde_json::json!({ "value": val })),
+            EvalKind::Snapshot => IpcResponse::ok(val),
+            EvalKind::Text => {
+                if val.get("ok").and_then(|b| b.as_bool()) == Some(false) {
+                    IpcResponse::err(val.get("error").and_then(|e| e.as_str()).unwrap_or("text extraction failed"))
+                } else {
+                    IpcResponse::ok(serde_json::json!({ "text": val.get("text").and_then(|t| t.as_str()).unwrap_or("") }))
+                }
+            }
+            EvalKind::Scroll => {
+                if val.get("ok").and_then(|b| b.as_bool()) == Some(false) {
+                    IpcResponse::err(val.get("error").and_then(|e| e.as_str()).unwrap_or("scroll failed"))
+                } else {
+                    IpcResponse::ok(val)
+                }
+            }
+        },
+    }
+}
+
+pub fn decode_screenshot_response(ok: bool, raw: &str) -> IpcResponse {
+    if !ok {
+        return IpcResponse::err(format!("screenshot failed: {raw}"));
+    }
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return IpcResponse::err("invalid screenshot JSON from Chromium");
+    };
+    let Some(data) = v.get("data").and_then(|d| d.as_str()) else {
+        return IpcResponse::err("Chromium returned no screenshot data");
+    };
+    IpcResponse::ok(serde_json::json!({ "data_base64": data }))
+}

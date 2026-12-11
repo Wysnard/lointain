@@ -1552,6 +1552,7 @@ impl State {
             }
             E::Loading { tab, loading, back, forward, secure } => {
                 let id = TabId(tab);
+                crate::ipc::on_loading(self, tab, loading);
                 // The same state again (pages report it on every frame load and history push)
                 // changes nothing on screen.
                 if self.b.tab(id).is_some_and(|t| t.loading == loading)
@@ -1630,6 +1631,10 @@ impl State {
             E::Shortcut(s) => self.shortcut(&s, tx),
             E::PopoverClosed => self.popover = None,
             E::Download(d) => crate::downloads::on_event(self, d),
+            E::CdpResult { id, ok, result, .. } => {
+                crate::ipc::on_cdp_result(self, id, ok, &result);
+                return false;
+            }
             E::Found { tab, count, active, .. } => crate::find::on_found(self, tab, count, active),
             E::PageFocused(k) => {
                 // The bar covers the page, so a page taking focus while it is open is Chromium

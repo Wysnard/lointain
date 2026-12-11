@@ -1,12 +1,15 @@
 //! Lointain: Rune draws the browser; Chromium draws the page.
 
+pub mod appearance;
 pub mod bar;
+pub mod cli;
 pub mod downloads;
 pub mod drag;
 pub mod extensions;
 pub mod files;
 pub mod find;
 pub mod icons;
+pub mod ipc;
 pub mod look;
 pub mod mods;
 pub mod moves;
@@ -17,7 +20,6 @@ pub mod settings;
 pub mod split;
 pub mod state;
 pub mod suggest;
-pub mod appearance;
 pub mod view;
 
 use std::cell::RefCell;
@@ -543,6 +545,7 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
         E::Closed(..) => "Closed",
         E::PopoverClosed => "PopoverClosed",
         E::Download(..) => "Download",
+        E::CdpResult { .. } => "CdpResult",
         E::Ready => "Ready",
     }
 }
@@ -600,6 +603,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     follow_theme_appearance(s, tx);
     changed |= bar::settle_focus(s, clock, tx);
+    changed |= ipc::poll(s, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= suggest::poll(s);
@@ -663,6 +667,7 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 /// script): Rune's quit hook runs before the process ends, so a window moved in its last half
 /// second keeps its place too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
+    ipc::stop_server();
     if std::env::var_os("LOINTAIN_PERF").is_some() {
         eprintln!("{}", ui_perf_line());
         // Here, not in `engine::shutdown`: the process ends after this hook, before main's tail.

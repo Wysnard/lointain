@@ -1,6 +1,7 @@
 //! Lointain's browser model: spaces, tabs, the command bar's ranking, theme and config.
 //! Nothing here draws or talks to Chromium, so all of it is tested on its own.
 
+pub mod cli;
 pub mod commands;
 pub mod config;
 pub mod config_edit;

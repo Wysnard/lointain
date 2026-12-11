@@ -110,6 +110,8 @@ pub enum Event {
     PopoverClosed,
     /// A download started or moved on.
     Download(Download),
+    /// The JSON response to a [`Command::Cdp`] call.
+    CdpResult { id: u64, tab: TabKey, ok: bool, result: String },
     Ready,
 }
 
@@ -557,6 +559,8 @@ struct TabWin {
     #[cfg(target_os = "macos")]
     ns: Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>,
     visible: bool,
+    #[allow(dead_code)]
+    cdp_reg: Option<Registration>,
 }
 
 thread_local! {
@@ -708,14 +712,20 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
-        // Hidden (the trace check): no parent window, and the tab window never shows.
-        if let (false, Some(p), Some(n)) = (HIDDEN.load(Ordering::SeqCst), parent(), ns.as_ref()) {
+        if HIDDEN.load(Ordering::SeqCst) {
+            // Hidden (trace check / headless CLI): no parent window, never shown, but sized to a
+            // real desktop viewport off-screen so layout, rects, and screenshots work properly.
+            window.set_bounds(Some(&Rect { x: -30000, y: 0, width: 1280, height: 800 }));
+            if let Some(n) = ns.as_ref() {
+                mac::set_visible(n, false);
+            }
+        } else if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
             mac::adopt(&p, n, *RADIUS.lock().unwrap());
             mac::set_visible(n, false);
         }
         ns
     };
-    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false }));
+    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, cdp_reg: None }));
 }
 
 /// Creates the tabs that were asked for before Chromium was ready. True when it made any,
@@ -1991,6 +2001,62 @@ pub fn app_active() -> bool {
 #[cfg(target_os = "macos")]
 pub fn check_trace(steps: &[seam::Step], data_dir: PathBuf, timeout: std::time::Duration) -> Result<(seam::CheckReport, bool), String> {
     hidden(data_dir, |engine, turn| seam::check(steps, engine, turn, timeout))
+}
+
+/// Runs `f` against Chromium started hidden: no tab window ever shows, and the process cannot
+/// become the active app, so it takes no focus from the people and agents using the Mac.
+#[cfg(target_os = "macos")]
+pub fn run_hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn FnMut()) -> R) -> Result<(R, bool), String> {
+    hidden(data_dir, f)
+}
+
+wrap_dev_tools_message_observer! {
+    struct LointainDevToolsObserver {
+        key: TabKey,
+    }
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(&self, _browser: Option<&mut Browser>, message_id: i32, success: i32, result: Option<&[u8]>) {
+            let text = result.map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_else(|| "{}".into());
+            emit(Event::CdpResult { id: message_id as u64, tab: self.key, ok: success != 0, result: text });
+        }
+    }
+}
+
+/// Sends a Chrome DevTools Protocol method to `key`'s tab. The JSON result arrives as
+/// [`Event::CdpResult`] with the same `id`.
+pub fn send_cdp(id: u64, key: TabKey, method: &str, params_json: &str) {
+    let params: serde_json::Value = serde_json::from_str(params_json).unwrap_or_else(|_| serde_json::json!({}));
+    let msg = serde_json::json!({
+        "id": id as i32,
+        "method": method,
+        "params": params,
+    })
+    .to_string();
+    let sent = TABS.with(|t| {
+        let mut map = t.borrow_mut();
+        let Some(tab) = map.get_mut(&key) else {
+            return Err("tab not found in Chromium".to_string());
+        };
+        let Some(browser) = tab.view.browser() else {
+            return Err("tab browser not ready".to_string());
+        };
+        let Some(host) = browser.host() else {
+            return Err("tab host not ready".to_string());
+        };
+        if tab.cdp_reg.is_none() {
+            let mut obs = LointainDevToolsObserver::new(key);
+            tab.cdp_reg = host.add_dev_tools_message_observer(Some(&mut obs));
+        }
+        if host.send_dev_tools_message(Some(msg.as_bytes())) != 0 {
+            Ok(())
+        } else {
+            Err("Chromium rejected DevTools message".to_string())
+        }
+    });
+    if let Err(err) = sent {
+        let body = serde_json::json!({ "error": err }).to_string();
+        emit(Event::CdpResult { id, tab: key, ok: false, result: body });
+    }
 }
 
 /// Records what real Chromium answers to `commands` (see [`seam::record`]), hidden, as
