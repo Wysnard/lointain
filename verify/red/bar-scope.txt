@@ -1,43 +1,41 @@
-# command: cargo test -q -p lointain-core scope::tests && cargo test -q -p lointain --lib -- bar::tests::tab_on_ bar::tests::long_input_ look::tests::query_command_and_danger
+# command: cargo test -q -p lointain-core scope::tests && cargo test -q -p lointain --lib -- bar::tests::tab_on_ bar::tests::long_input_ bar::tests::round1_regressions look::tests::query_command_and_danger
 # defect: crates/core/src/scope.rs: entering search picker on a typed search query violates empty-bar-only precondition
 # exit: 101
 FAIL  bar-scope. planted defect caught (entering search picker on a typed search query violates empty-bar-only precondition, exit 101)
-running 5 tests
-.. 2/5
-scope::tests::enter_scope_allows_empty_bar_and_command_row0_only --- FAILED
-. 4/5
+running 6 tests
+... 3/6
+scope::tests::enter_scope_allows_empty_bar_at_any_sel_and_command_row0_only --- FAILED
+. 5/6
 scope::tests::scope_state_machine_properties --- FAILED
 
 failures:
 
----- scope::tests::enter_scope_allows_empty_bar_and_command_row0_only stdout ----
+---- scope::tests::enter_scope_allows_empty_bar_at_any_sel_and_command_row0_only stdout ----
 
-thread 'scope::tests::enter_scope_allows_empty_bar_and_command_row0_only' (8861418) panicked at crates/core/src/scope.rs:843:9:
+thread 'scope::tests::enter_scope_allows_empty_bar_at_any_sel_and_command_row0_only' (8988195) panicked at crates/core/src/scope.rs:996:9:
 assertion `left == right` failed
   left: Some((SearchPicker, ""))
  right: None
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- scope::tests::scope_state_machine_properties stdout ----
-proptest: Saving this and future failures in /private/var/folders/t7/6ggh34713wb5lcz5363ndh2r0000gn/T/lointain-red-854123lp/crates/core/proptest-regressions/scope.txt
+proptest: Saving this and future failures in /private/var/folders/t7/6ggh34713wb5lcz5363ndh2r0000gn/T/lointain-red2-kaqnio5f/crates/core/proptest-regressions/scope.txt
 proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file. (You may need to create it.)
-cc 9730faeda13bdf487bed1a33bedecd77a81264008ae2404b6b0fd13bd900b99d
+cc cd81c1d90e63252e2c53f3dbf64beed216d578f70def789b6070ed28f84832e4
 
-thread 'scope::tests::scope_state_machine_properties' (8861419) panicked at crates/core/src/scope.rs:986:5:
-Test failed: assertion failed: `(left == right)` 
-  left: `true`,
- right: `false` at crates/core/src/scope.rs:1018.
-minimal failing input: query = "bb", sel = 0, has_completion = false, in_private = false, has_active_tab = false, engine_idx = 0
-	successes: 11
+thread 'scope::tests::scope_state_machine_properties' (8988196) panicked at crates/core/src/scope.rs:1145:5:
+Test failed: typed search must never enter scope on Tab at crates/core/src/scope.rs:1183.
+minimal failing input: query = "j", filter = "", sel = 0, has_completion = false, in_private = false, has_active_tab = false, engine_idx = 0
+	successes: 0
 	local rejects: 0
 	global rejects: 0
 
 
 
 failures:
-    scope::tests::enter_scope_allows_empty_bar_and_command_row0_only
+    scope::tests::enter_scope_allows_empty_bar_at_any_sel_and_command_row0_only
     scope::tests::scope_state_machine_properties
 
-test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 78 filtered out; finished in 0.01s
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 78 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

@@ -1511,3 +1511,37 @@ ts	id	event	commit	hash	note	result
 2026-12-11T05:43:24Z	search-suggest	run	cb9c830	384054f4b29c516b	exit 0, 0.5 s	holds
 2026-12-11T05:44:11Z	private-jars	run	cb9c830	7c2684ff2951d086	exit 0, 5.8 s	holds
 2026-12-11T05:44:17Z	private-jars	sync	cb9c830	7c2684ff2951d086	Re-verified hidden Chromium trace check; crates/engine unchanged by this branch	holds
+2026-12-11T06:01:13Z	theme-tokens	run	05709fd	b0e231743543b201	exit 0, 3.8 s	holds
+2026-12-11T06:01:17Z	theme-tokens	sync	05709fd	b0e231743543b201	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:17Z	seam-open-page	run	05709fd	62432dc036b89d4b	exit 0, 1.1 s	holds
+2026-12-11T06:01:18Z	seam-open-page	sync	05709fd	62432dc036b89d4b	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:18Z	seam-flows	run	05709fd	a63f5cedc797beb8	exit 0, 0.3 s	holds
+2026-12-11T06:01:19Z	seam-flows	sync	05709fd	a63f5cedc797beb8	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:19Z	seam-app-side	run	05709fd	74734044f2a89be5	exit 0, 0.3 s	holds
+2026-12-11T06:01:19Z	seam-app-side	sync	05709fd	74734044f2a89be5	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:19Z	seam-host	run	05709fd	1f46d01dfea24f9c	exit 0, 0.3 s	holds
+2026-12-11T06:01:19Z	seam-host	sync	05709fd	1f46d01dfea24f9c	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:20Z	seam-events	run	05709fd	352cd137255bf0f1	exit 0, 0.3 s	holds
+2026-12-11T06:01:20Z	seam-events	sync	05709fd	352cd137255bf0f1	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:20Z	seam-sweep	run	05709fd	122c452cce1afe51	exit 0, 1 s	holds
+2026-12-11T06:01:21Z	seam-sweep	sync	05709fd	122c452cce1afe51	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:21Z	seam-events-sweep	run	05709fd	edf23eb910b37adf	exit 0, 1 s	holds
+2026-12-11T06:01:22Z	seam-events-sweep	sync	05709fd	edf23eb910b37adf	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:22Z	ui-idle-no-work	run	05709fd	31e87a1ab94c0350	exit 0, 0.7 s	holds
+2026-12-11T06:01:23Z	ui-idle-no-work	sync	05709fd	31e87a1ab94c0350	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:23Z	split-flows	run	05709fd	4fc2da1b23fef609	exit 0, 0.3 s	holds
+2026-12-11T06:01:24Z	split-flows	sync	05709fd	4fc2da1b23fef609	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:24Z	drag-flows	run	05709fd	8c53c73f8463e2f4	exit 0, 0.6 s	holds
+2026-12-11T06:01:24Z	drag-flows	sync	05709fd	8c53c73f8463e2f4	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:24Z	private-no-leak	run	05709fd	14d8ade93595ca7a	exit 0, 11.1 s	holds
+2026-12-11T06:01:36Z	private-no-leak	sync	05709fd	14d8ade93595ca7a	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:36Z	private-flow	run	05709fd	3370bff1ef319a4b	exit 0, 0.3 s	holds
+2026-12-11T06:01:36Z	private-flow	sync	05709fd	3370bff1ef319a4b	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:36Z	appearance-controls	run	05709fd	178422c3a4597f59	exit 0, 3.1 s	holds
+2026-12-11T06:01:39Z	appearance-controls	sync	05709fd	178422c3a4597f59	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:39Z	bar-scope	run	05709fd	8d73acc30c43154f	exit 0, 0.5 s	holds
+2026-12-11T06:01:40Z	bar-scope	sync	05709fd	8d73acc30c43154f	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:40Z	search-suggest	run	05709fd	1845f5890963880f	exit 0, 0.5 s	holds
+2026-12-11T06:01:40Z	search-suggest	sync	05709fd	1845f5890963880f	Re-verified after Round 1 fixes (05709fd); all tests green	holds
+2026-12-11T06:01:41Z	bar-scope	run	05709fd	8d73acc30c43154f	exit 0, 0.5 s	holds
+2026-12-11T06:01:41Z	search-suggest	run	05709fd	1845f5890963880f	exit 0, 0.4 s	holds
