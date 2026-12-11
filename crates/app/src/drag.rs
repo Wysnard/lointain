@@ -74,11 +74,7 @@ pub fn source(e: El, id: TabId) -> El {
             tx.animated();
         })
         .on_payload_drag_end(move |s: &mut State, _o, tx: &mut Tx| {
-            s.drag = None;
-            s.drop_preview = None;
-            s.preview_start = None;
-            s.preview_t = 0.0;
-            s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
+            s.cancel_drag();
             tx.animated();
         })
 }
@@ -105,7 +101,7 @@ pub fn target(
         let Some(t) = tab_of(h.payload()) else { return };
         let at_edge = h.point().is_some_and(|p| p.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN);
         let next = match h.point() {
-            Some(p) if h.over() && !at_edge => hover(s, t, p),
+            Some(p) if h.over() => hover(s, t, p).filter(|spot| !at_edge || matches!(spot, Spot::Space(_))),
             _ => None,
         };
         if let Some(d) = &mut s.drag {
@@ -128,16 +124,17 @@ pub fn target(
         }
     })
     .on_payload_drop(move |s: &mut State, p: &DragPayload, at: PointerEvent, tx: &mut Tx| {
-        // When the pointer is in the pull-out boundary (no reorder line shown), releasing here
-        // never silently reorders the list.
-        if at.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN {
-            tx.animated();
-            return;
-        }
+        let at_edge = at.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN;
         if let Some(t) = tab_of(p)
-            && let Some(at) = spot(s, t, at)
+            && let Some(dest) = spot(s, t, at)
         {
-            s.drop_tab(t, at);
+            // When the pointer is in the pull-out boundary (no reorder line shown), releasing here
+            // never silently reorders the list; space chips at the bottom still accept drops.
+            if at_edge && matches!(dest, Spot::Gap { .. }) {
+                tx.animated();
+                return;
+            }
+            s.drop_tab(t, dest);
         }
         tx.animated();
     })
@@ -160,6 +157,23 @@ pub fn nowhere(s: &State, e: El) -> El {
 pub const PIN_CELL: f32 = 54.0;
 pub fn pins_per_row(width: f32) -> usize {
     ((width / PIN_CELL).floor() as usize).max(1)
+}
+
+/// Which cell (`0..n`) of the pins grid at rest contains `(x, y)`, or `None` when empty or out
+/// of the grid's vertical bounds.
+pub fn pin_cell_at(n: usize, per: usize, width: f32, row_h: f32, x: f32, y: f32) -> Option<usize> {
+    if n == 0 || y < 0.0 {
+        return None;
+    }
+    let rows = n.div_ceil(per);
+    let row = (y / row_h).floor() as usize;
+    if row >= rows {
+        return None;
+    }
+    let k = (n - row * per).min(per);
+    let w = width / k as f32;
+    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);
+    Some(row * per + col)
 }
 
 /// The gap in the pinned list a point picks, from the grid as it is at rest (`n` tiles, `per`
@@ -227,7 +241,19 @@ impl State {
             Spot::Gap { pinned, gap } => {
                 let cur = self.b.current();
                 let list = if pinned { &cur.pinned } else { &cur.tabs };
-                let Some(i) = place_index(list, tab, gap, in_split) else { return };
+                let Some(mut i) = place_index(list, tab, gap, in_split) else { return };
+                // When dragging the pinned half of a mixed pin pair into today's list, its
+                // unpinned partner is hidden in `cur.tabs` until `unsplit` runs below. If that
+                // hidden partner sits immediately before `gap`, inserting at `gap` would let the
+                // unhidden partner appear ahead of `tab` (pushing `tab` one row below the slot).
+                if !pinned
+                    && was_pinned
+                    && let Some(partner) = cur.split_of(tab).and_then(|x| x.partner(tab))
+                    && let Some(pi) = cur.tabs.iter().position(|t| *t == partner)
+                    && pi + 1 == i
+                {
+                    i = pi;
+                }
                 (cur.id, pinned, i)
             }
             Spot::Space(id) => {
@@ -297,10 +323,257 @@ impl State {
             self.keys_to_page(had_page);
         }
     }
+}
 
-    /// The tab being dragged, if any.
+/// Why an active tab drag or divider drag was interrupted from outside the gesture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragInterrupt {
+    /// Cancel any active tab or divider drag (e.g. hiding sidebar, deleting space, ending private).
+    Cancel,
+    /// A tab closed: cancel if it was the dragged tab or if a held divider's split ended.
+    TabClosed(TabId),
+    /// Space switched by key: cancel a held divider, keep a tab drag alive with hover cleared.
+    SwitchSpace,
+    /// Active split ended: cancel a held divider.
+    SplitEnded,
+}
+
+/// Vertical padding of sidebar today-list cells, shared between `view.rs` and `drag.rs` so
+/// hit-testing and slot hysteresis never drift from layout.
+pub const ROW_TOP_FIRST: f32 = 6.0;
+pub const ROW_PAD_Y: f32 = 1.0;
+
+/// Total height of a sidebar today-list cell (`first` has extra top padding for the first row).
+pub fn row_cell_h(row_h: f32, first: bool) -> f32 {
+    (if first { ROW_TOP_FIRST } else { ROW_PAD_Y }) + row_h + ROW_PAD_Y
+}
+
+/// Content-space vertical range `(top, bottom)` of the open slot drawn at visual row index
+/// `vis_slot` inside `tab-list`.
+pub fn row_slot_y_range(vis_slot: usize, row_h: f32) -> (f32, f32) {
+    let first_h = row_cell_h(row_h, true);
+    let step_h = row_cell_h(row_h, false);
+    if vis_slot == 0 {
+        (0.0, first_h)
+    } else {
+        let top = first_h + (vis_slot - 1) as f32 * step_h;
+        (top, top + step_h)
+    }
+}
+
+/// Computes the drop gap in a scrolled sidebar today-list from `y_in_list` (content-space y =
+/// `pointer_y - list_top + scroll_y`), matching `tab_row` / `split_row` geometry exactly.
+/// Returns `None` when the dragged tab is hovering its own `split_row`.
+pub fn list_gap_at(
+    sp: &lointain_core::Space,
+    rendered_rows: &[(usize, TabId)],
+    dragged: TabId,
+    row_h: f32,
+    y_in_list: f32,
+) -> Option<usize> {
+    let n = sp.tabs.len();
+    if rendered_rows.is_empty() {
+        return Some(n);
+    }
+    let first_h = row_cell_h(row_h, true);
+    let step_h = row_cell_h(row_h, false);
+    let (vis, y_in_row, cell_h) = if y_in_list < first_h {
+        (0, y_in_list.max(0.0), first_h)
+    } else {
+        let rest = y_in_list - first_h;
+        let idx = 1 + (rest / step_h).floor() as usize;
+        if idx >= rendered_rows.len() {
+            return Some(n);
+        }
+        (idx, rest - (idx - 1) as f32 * step_h, step_h)
+    };
+    let (raw, id) = rendered_rows[vis];
+    if sp.split_of(id).is_some_and(|x| x.has(dragged)) {
+        return None;
+    }
+    let top_gap = if vis == 0 { 0 } else { raw };
+    let bottom_gap = rendered_rows.get(vis + 1).map(|&(next_raw, _)| next_raw).unwrap_or(n);
+    Some(if y_in_row < cell_h / 2.0 { top_gap } else { bottom_gap })
+}
+
+/// Like [`list_gap_at`], but keeps `current_gap` stable while `y_in_list` stays inside the open
+/// slot's drawn rect (hysteresis), so nudging a tab up one row and slightly back down never makes
+/// the slot jump away from under the hand.
+pub fn list_gap_with_hysteresis(
+    sp: &lointain_core::Space,
+    rendered_rows: &[(usize, TabId)],
+    dragged: TabId,
+    row_h: f32,
+    y_in_list: f32,
+    current_gap: Option<usize>,
+) -> Option<usize> {
+    if let Some(g) = current_gap {
+        let vg = rendered_rows.iter().position(|&(raw, _)| raw >= g).unwrap_or(rendered_rows.len());
+        let own_row = (sp.split_of(dragged).is_none()).then(|| rendered_rows.iter().position(|&(_, id)| id == dragged)).flatten();
+        let vis_slot = match own_row {
+            Some(j) if j < vg => vg.saturating_sub(1),
+            _ => vg,
+        };
+        let (top, bot) = row_slot_y_range(vis_slot, row_h);
+        if y_in_list >= top && y_in_list <= bot {
+            return Some(g);
+        }
+    }
+    list_gap_at(sp, rendered_rows, dragged, row_h, y_in_list)
+}
+
+/// Computes the drop gap in today's list during an active drag.
+///
+/// - When reordering an unsplit tab already in today's list (`own_row = Some(j)`), there are `M`
+///   fixed visual cells (`0..M`) whether the slot is open or at the tab's own ghost. Mapping the
+///   pointer's visual cell `vis` directly to the slot at `vis` opens the slot the instant the hand
+///   crosses into a neighbour (going up, going down, or nudging back), with zero oscillation and
+///   so the lifted card never hides a neighbouring row's title.
+/// - When dragging a tab from outside today's list (a pin or a split partner), uses
+///   [`list_gap_with_hysteresis`] so the inserted slot stays open while the hand is inside it.
+pub fn list_gap_for_drag(
+    sp: &lointain_core::Space,
+    rendered_rows: &[(usize, TabId)],
+    dragged: TabId,
+    row_h: f32,
+    y_in_list: f32,
+    current_gap: Option<usize>,
+) -> Option<usize> {
+    let own_row = sp
+        .split_of(dragged)
+        .is_none()
+        .then(|| rendered_rows.iter().position(|&(_, id)| id == dragged))
+        .flatten();
+    if let Some(j) = own_row {
+        let n = sp.tabs.len();
+        let m = rendered_rows.len();
+        let first_h = row_cell_h(row_h, true);
+        let step_h = row_cell_h(row_h, false);
+        let vis = if y_in_list < first_h {
+            0
+        } else {
+            (1 + ((y_in_list - first_h) / step_h).floor() as usize).min(m - 1)
+        };
+        let gap = if vis < j {
+            if vis == 0 { 0 } else { rendered_rows[vis].0 }
+        } else if vis == j {
+            rendered_rows[j].0
+        } else {
+            rendered_rows.get(vis + 1).map(|&(next_raw, _)| next_raw).unwrap_or(n)
+        };
+        return Some(gap);
+    }
+    list_gap_with_hysteresis(sp, rendered_rows, dragged, row_h, y_in_list, current_gap)
+}
+
+/// Which tabs in `sp.tabs` render their own sidebar row (the first tab of a non-pinned split, plus
+/// every unsplit tab), paired with their raw index in `sp.tabs`.
+pub fn rendered_tab_rows(sp: &lointain_core::Space) -> Vec<(usize, TabId)> {
+    sp.tabs
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|&(_, id)| match sp.split_of(id) {
+            Some(x) if sp.pinned.contains(&x.a) || sp.pinned.contains(&x.b) => false,
+            Some(x) => {
+                let place = |t: TabId| sp.tabs.iter().position(|p| *p == t);
+                id == if place(x.a) < place(x.b) { x.a } else { x.b }
+            }
+            None => true,
+        })
+        .collect()
+}
+
+/// The tab being dragged, if any.
+impl State {
     pub fn dragging(&self) -> Option<TabId> {
         self.drag.map(|d| d.tab)
+    }
+
+    /// One central path for every external interruption to a tab drag or split-divider drag.
+    pub fn interrupt_drag(&mut self, why: DragInterrupt) {
+        match why {
+            DragInterrupt::Cancel => {
+                if self.drag.is_some() || self.divider_held {
+                    self.cancel_drag();
+                }
+            }
+            DragInterrupt::TabClosed(id) => {
+                if self.drag.is_some_and(|d| d.tab == id) || (self.divider_held && self.b.active_split().is_none()) {
+                    self.cancel_drag();
+                }
+            }
+            DragInterrupt::SplitEnded => {
+                if self.divider_held {
+                    self.cancel_drag();
+                }
+            }
+            DragInterrupt::SwitchSpace => {
+                if self.divider_held {
+                    self.cancel_drag();
+                } else if let Some(d) = &mut self.drag {
+                    // Switching space by key while holding a tab lets you drop it in the new space;
+                    // clear the old space's hover slot and drop preview so nothing bleeds across.
+                    d.over = None;
+                    d.last = None;
+                    self.drop_preview = None;
+                    self.preview_start = None;
+                    self.preview_t = 0.0;
+                }
+            }
+        }
+    }
+
+    /// Recomputes `drag.over` when the sidebar tab list scrolls under a stationary pointer during
+    /// a drag so the insert line and the drop position never disagree.
+    pub fn sync_drag_after_scroll(&mut self) -> bool {
+        let scroll = self.tab_list_scroll.get();
+        if (scroll - self.tab_list_scroll_seen).abs() < 0.01 {
+            return false;
+        }
+        self.tab_list_scroll_seen = scroll;
+        let Some(d) = self.drag else { return false };
+        let Some([px, py]) = d.at else { return false };
+        let Some([lx, ly, lw, lh]) = self.tab_list_rect else { return false };
+        if px < lx || px > lx + lw || py < ly || py > ly + lh {
+            return false;
+        }
+        let at_edge = px >= crate::view::sidebar_edge(self) - crate::view::PULL_OUT_MARGIN;
+        let sp = self.b.current();
+        let rows = rendered_tab_rows(sp);
+        let current_gap = match d.over {
+            Some(Spot::Gap { pinned: false, gap }) => Some(gap),
+            _ => None,
+        };
+        let next = if at_edge {
+            None
+        } else {
+            list_gap_for_drag(sp, &rows, d.tab, self.theme.layout.row_height, (py - ly) + scroll, current_gap)
+                .map(|gap| Spot::Gap { pinned: false, gap })
+        };
+        if let Some(d) = &mut self.drag
+            && d.over != next
+        {
+            d.over = next;
+            d.last = next;
+            return true;
+        }
+        false
+    }
+
+    /// Tears down any active tab drag or split-divider drag and restores page mouse events.
+    pub fn cancel_drag(&mut self) {
+        let had_mouse_ignore = self.drag.is_some() || self.divider_held;
+        self.drag = None;
+        self.tab_list_rect = None;
+        self.drop_preview = None;
+        self.preview_start = None;
+        self.preview_t = 0.0;
+        self.divider_held = false;
+        self.divider_start_share = None;
+        if had_mouse_ignore {
+            self.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
+        }
     }
 }
 
@@ -337,6 +610,17 @@ mod tests {
         assert_eq!(pin_gap(0, 3, 240.0, 48.0, 100.0, 10.0), 0);
         // Right of the last tile clamps to the end of the list, never past it.
         assert_eq!(pin_gap(3, 3, 240.0, 48.0, 300.0, 10.0), 3);
+    }
+
+    #[test]
+    fn pin_cell_at_identifies_each_cell_in_grid() {
+        assert_eq!(pin_cell_at(0, 4, 240.0, 48.0, 10.0, 10.0), None);
+        assert_eq!(pin_cell_at(2, 4, 240.0, 48.0, 10.0, -1.0), None);
+        assert_eq!(pin_cell_at(2, 4, 240.0, 48.0, 60.0, 20.0), Some(0));
+        assert_eq!(pin_cell_at(2, 4, 240.0, 48.0, 180.0, 20.0), Some(1));
+        assert_eq!(pin_cell_at(2, 4, 240.0, 48.0, 60.0, 50.0), None);
+        // Two rows (5 cells, 4 per row): row 1 has 1 full-width cell (index 4).
+        assert_eq!(pin_cell_at(5, 4, 240.0, 48.0, 200.0, 60.0), Some(4));
     }
 
     #[test]

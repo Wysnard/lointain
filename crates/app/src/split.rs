@@ -197,9 +197,12 @@ impl State {
         if let Some(sp) = self.b.active_split() {
             if sp.has(id) {
                 // Dragging a split's own tab onto the opposite pane swaps them; onto its own pane
-                // changes nothing.
+                // changes nothing. Either way, return keyboard focus to the active page.
                 if !same_pane(sp, id, side) {
                     self.swap_split();
+                }
+                if let Some(a) = self.b.current().active {
+                    self.engine.send(Command::FocusPage(a.0));
                 }
                 return;
             }
@@ -243,6 +246,7 @@ impl State {
     pub fn end_split(&mut self) {
         match self.b.current().active.map(|t| self.b.unsplit(t)) {
             Some(Ok(())) => {
+                self.interrupt_drag(crate::drag::DragInterrupt::SplitEnded);
                 // The page with the keys stays, full size; its partner waits in the sidebar.
                 if let Some(t) = self.b.current().active {
                     self.engine.send(Command::FocusPage(t.0));
@@ -265,6 +269,9 @@ impl State {
 
     fn on_drag_hover(&mut self, h: &PayloadHover, tx: &mut Tx) {
         let Some(&id) = h.downcast_ref::<TabId>() else { return };
+        if !self.drag.is_some_and(|d| d.tab == id) {
+            return;
+        }
         let g = self.theme.layout.gutter;
         let split = self.b.active_split();
         if h.over()
@@ -286,11 +293,14 @@ impl State {
         });
         if next != self.drop_preview {
             // The tab just came over the card: the page starts moving aside (a side change
-            // keeps its place in that move).
+            // keeps its place in that move). Leaving clears the preview state at once.
             if self.drop_preview.is_none() && next.is_some() {
                 self.preview_t = 0.0;
                 self.preview_start = Some(f64::NAN);
                 tx.wake_after(std::time::Duration::ZERO);
+            } else if next.is_none() {
+                self.preview_start = None;
+                self.preview_t = 0.0;
             }
             self.drop_preview = next;
             tx.animated();
@@ -386,10 +396,14 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
     let base = if single { base } else { base.instant_changes() };
     base.key(crate::view::PAGE)
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r))
-        .accepts_payload(|s: &State, p: &rune::DragPayload| p.downcast_ref::<TabId>().is_some_and(|id| accepts(s, id)))
+        .accepts_payload(|s: &State, p: &rune::DragPayload| {
+            p.downcast_ref::<TabId>().is_some_and(|id| s.drag.is_some_and(|d| d.tab == *id) && accepts(s, id))
+        })
         .on_payload_hover(|s: &mut State, h: &PayloadHover, tx: &mut Tx| s.on_drag_hover(h, tx))
         .on_payload_drop(|s: &mut State, p: &rune::DragPayload, at: PointerEvent, tx: &mut Tx| {
-            if let Some(&id) = p.downcast_ref::<TabId>() {
+            if let Some(&id) = p.downcast_ref::<TabId>()
+                && s.drag.is_some_and(|d| d.tab == id)
+            {
                 let side = target_side(s.b.active_split(), at.x, at.y, at.w, at.h, s.theme.layout.gutter);
                 s.drop_beside(id, side);
                 tx.animated();
@@ -446,9 +460,14 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
             if d.phase == rune::Phase::Down {
                 // Where the divider's middle was when grabbed, from the card's start.
                 d.data = (len - g).max(1.0) * now.share as f32 / 1000.0 + g / 2.0;
+                s.divider_start_share = Some(now.share);
                 s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
             }
-            if d.clicks >= 2 {
+            if d.phase == rune::Phase::Up && d.cancelled() {
+                if let Some(orig) = s.divider_start_share.take() {
+                    let _ = s.b.resize_split(me, orig);
+                }
+            } else if d.clicks >= 2 {
                 // A double click: even again.
                 let _ = s.b.resize_split(me, Split::EVEN);
             } else if d.phase != rune::Phase::Down {
@@ -457,10 +476,13 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
             let was_held = s.divider_held;
             s.divider_held = d.phase != rune::Phase::Up;
             if !s.divider_held {
+                s.divider_start_share = None;
                 if was_held {
                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
                 }
-                s.dirty = true;
+                if !d.cancelled() {
+                    s.dirty = true;
+                }
             }
             tx.animated();
         })
@@ -661,22 +683,24 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             body = body.child(emblem);
         }
 
-        if wide {
-            body = body
-                .child(
-                    row()
-                        .gap(10.0)
-                        .center_y()
-                        .child(mini_layout(l, side, kind))
-                        .child(text(headline).font(l.font(16.0, 600.0)).color(l.ink).truncate().max_w((body_text_max - 64.0).max(80.0))),
-                );
-            if let Some(hint) = sub_hint {
-                body = body.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
-            }
+        // Consistent structure at every window width: verb pill (+ mini-layout when wide),
+        // consequence line, and axis hint for new splits (even at 720x480).
+        let cue = if wide {
+            row().gap(10.0).center_y().child(mini_layout(l, side, kind)).child(badge)
         } else {
-            body = body
-                .child(badge)
-                .child(text(headline).font(l.small()).color(l.ink.alpha(0.84)).truncate().max_w(body_text_max));
+            badge
+        };
+        body = body
+            .child(cue)
+            .child(
+                text(headline)
+                    .font(if wide { l.font(15.0, 600.0) } else { l.small() })
+                    .color(if wide { l.ink } else { l.ink.alpha(0.86) })
+                    .truncate()
+                    .max_w(body_text_max),
+            );
+        if let Some(hint) = sub_hint {
+            body = body.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
         }
 
         let ghost = col()

@@ -158,6 +158,28 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
         }
         "go" => s.navigate_active(arg),
+        // Live background check for the native click-through drag overlay window: starts or moves a
+        // simulated tab drag at window points `x;y`, logs attach state, and tears down cleanly.
+        "drag-at" => {
+            let v: Vec<f32> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
+            if let [x, y] = v.as_slice()
+                && let Some(tab) = s.b.current().tabs.last().copied().or(s.b.current().active)
+            {
+                if s.drag.is_none() {
+                    s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
+                }
+                s.drag = Some(crate::drag::Drag { tab, over: None, last: None, at: Some([*x, *y]), grab: [110.0, 17.0] });
+                tx.animated();
+            }
+        }
+        "drag-status" => {
+            let win = s.drag_window.as_ref().and_then(|w| w.window_number());
+            eprintln!("[poke] drag-overlay shown={} attached={} win={win:?} at={:?}", s.drag_overlay_shown, s.drag_overlay_attached, s.drag.and_then(|d| d.at));
+        }
+        "drag-end" => {
+            s.cancel_drag();
+            tx.animated();
+        }
         // A new tab at this address, as Enter on a typed address in the bar opens one (without
         // the bar, whose window a background run keeps closed).
         "open" => s.open_tab(arg),
