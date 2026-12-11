@@ -1,0 +1,25 @@
+# planted defect (throwaway copy, git archive HEAD): crates/core/src/config_edit.rs: set_config_key drops inline_comment(l)
+# command: cargo test -q -p lointain-core config_edit::tests && cargo test -q -p lointain --lib settings::tests && cargo test -q -p lointain --test engine_replay -- settings_
+# exit: 101
+FAIL  settings-config-edit. a planted defect made the check fail at crates/core/src/config_edit.rs: set_config_key drops inline_comment(l) (exit 101)
+
+
+running 5 tests
+. 1/5
+config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf --- FAILED
+...
+failures:
+
+---- config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf stdout ----
+
+thread 'config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf' (9034140) panicked at crates/core/src/config_edit.rs:341:9:
+assertion failed: s6.contains("transparency = \"high\" # my glass\r\n")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

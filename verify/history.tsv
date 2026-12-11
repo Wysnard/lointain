@@ -1597,3 +1597,34 @@ ts	id	event	commit	hash	note	result
 2026-12-11T05:32:48Z	seam-app-side	sync	4548898	33d626f86867cd02	Mixed pin-pair drag fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
 2026-12-11T05:32:48Z	seam-sweep	run	4548898	09afd0f808654345	exit 0, 1 s	holds
 2026-12-11T05:32:49Z	seam-sweep	sync	4548898	09afd0f808654345	No engine::Command call sites changed in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T06:06:38Z	settings-config-edit	add	6dc6a8f	9ac2502cf8166d6e	set_config_key and set_key_binding update only the requested top-level or [table] key while preserving comments, CRLF/LF endings, and symlinks so Config::parse and Keymap::parse round-trip; record_chord refuses already-bound chords; opening Settings hides single and split Chromium pages and closing restores them; all 6 sections fit within 1320x860 and 720x480 with zero overflow	unchecked
+2026-12-11T06:07:03Z	settings-config-edit	run	6dc6a8f	9ac2502cf8166d6e	exit 0, 0.7 s	holds
+2026-12-11T06:07:29Z	settings-config-edit	run	6dc6a8f	9ac2502cf8166d6e	exit 0, 0.7 s	holds
+2026-12-11T06:07:30Z	rank-prefix	run	6dc6a8f	17e35802bd033230	exit 0, 0.1 s	holds
+2026-12-11T06:07:30Z	rank-prefix	sync	6dc6a8f	17e35802bd033230	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:30Z	keys-defaults	run	6dc6a8f	60c8274430f739bb	exit 0, 0.1 s	holds
+2026-12-11T06:07:30Z	keys-defaults	sync	6dc6a8f	60c8274430f739bb	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:31Z	seam-open-page	run	6dc6a8f	83c5451c4da254d2	exit 0, 1 s	holds
+2026-12-11T06:07:32Z	seam-open-page	sync	6dc6a8f	83c5451c4da254d2	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:32Z	seam-flows	run	6dc6a8f	4ac35020a49b1893	exit 0, 0.3 s	holds
+2026-12-11T06:07:32Z	seam-flows	sync	6dc6a8f	4ac35020a49b1893	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:32Z	seam-app-side	run	6dc6a8f	881ed736c875c550	exit 0, 0.3 s	holds
+2026-12-11T06:07:33Z	seam-app-side	sync	6dc6a8f	881ed736c875c550	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:33Z	seam-host	run	6dc6a8f	b5dcda3ac3c4fecc	exit 0, 0.3 s	holds
+2026-12-11T06:07:33Z	seam-host	sync	6dc6a8f	b5dcda3ac3c4fecc	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:33Z	seam-events	run	6dc6a8f	eac763fc65e55db6	exit 0, 0.3 s	holds
+2026-12-11T06:07:33Z	seam-events	sync	6dc6a8f	eac763fc65e55db6	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:33Z	seam-sweep	run	6dc6a8f	f1b865a6d9b6d7d7	exit 0, 1.1 s	holds
+2026-12-11T06:07:35Z	seam-sweep	sync	6dc6a8f	f1b865a6d9b6d7d7	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:35Z	seam-events-sweep	run	6dc6a8f	871340b1a19c1375	exit 0, 1.1 s	holds
+2026-12-11T06:07:36Z	seam-events-sweep	sync	6dc6a8f	871340b1a19c1375	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:36Z	ui-idle-no-work	run	6dc6a8f	a14ace8f1a30904f	exit 0, 0.7 s	holds
+2026-12-11T06:07:37Z	ui-idle-no-work	sync	6dc6a8f	a14ace8f1a30904f	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:37Z	split-flows	run	6dc6a8f	056bfb620a55b145	exit 0, 0.3 s	holds
+2026-12-11T06:07:37Z	split-flows	sync	6dc6a8f	056bfb620a55b145	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:37Z	drag-flows	run	6dc6a8f	cd7888467205387b	exit 0, 0.6 s	holds
+2026-12-11T06:07:38Z	drag-flows	sync	6dc6a8f	cd7888467205387b	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:38Z	private-no-leak	run	6dc6a8f	ef157f104d267078	exit 0, 12.1 s	holds
+2026-12-11T06:07:50Z	private-no-leak	sync	6dc6a8f	ef157f104d267078	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:07:50Z	private-flow	run	6dc6a8f	49c6002140e4eba5	exit 0, 0.3 s	holds
+2026-12-11T06:07:51Z	private-flow	sync	6dc6a8f	49c6002140e4eba5	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
