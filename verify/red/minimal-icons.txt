@@ -1,3 +1,8 @@
+# command: cargo test -q -p lointain --lib -- icons::tests welcome::tests
+# defect: crates/app/src/icons.rs: host_pixels matching *.github.io misattributes docs sites as GitHub
+# exit: 101
+FAIL  minimal-icons. planted defect caught (github.io docs must not get GitHub favicon, exit 101)
+
 
 running 1 test
 icons::tests::every_browser_preset_site_ai_and_action_resolves_to_valid_svg --- FAILED
