@@ -186,8 +186,14 @@ pub fn gap_at(i: usize, along: f32, size: f32) -> usize {
 /// The index `Browser::place_tab` wants for a gap drawn with the dragged tab still in the list.
 /// `None` when the drop would leave the tab where it is.
 pub fn index_for(list: &[TabId], tab: TabId, gap: usize) -> Option<usize> {
+    place_index(list, tab, gap, false)
+}
+
+/// Like [`index_for`], but when `in_split` is true a drop onto a sidebar gap always lands
+/// (unsplitting the tab) even if its array index in `list` does not change.
+pub fn place_index(list: &[TabId], tab: TabId, gap: usize, in_split: bool) -> Option<usize> {
     match list.iter().position(|t| *t == tab) {
-        Some(j) if gap == j || gap == j + 1 => None,
+        Some(j) if !in_split && (gap == j || gap == j + 1) => None,
         Some(j) if j < gap => Some(gap - 1),
         _ => Some(gap),
     }
@@ -216,11 +222,12 @@ impl State {
             let list = if was_pinned { &s.pinned } else { &s.tabs };
             list.iter().position(|t| *t == tab).map(|i| (from, was_pinned, i, s.active == Some(tab)))
         });
+        let in_split = self.b.space(from).is_some_and(|s| s.split_of(tab).is_some());
         let (space, pinned, index) = match at {
             Spot::Gap { pinned, gap } => {
                 let cur = self.b.current();
                 let list = if pinned { &cur.pinned } else { &cur.tabs };
-                let Some(i) = index_for(list, tab, gap) else { return };
+                let Some(i) = place_index(list, tab, gap, in_split) else { return };
                 (cur.id, pinned, i)
             }
             Spot::Space(id) => {
@@ -231,6 +238,10 @@ impl State {
         let was_active = self.b.current().active;
         if self.b.place_tab(tab, space, pinned, index).is_err() {
             return;
+        }
+        // Dragging one tab of a split out to a sidebar slot unsplits it.
+        if in_split && space == from {
+            let _ = self.b.unsplit(tab);
         }
         self.dirty = true;
         self.landed = Some(tab);

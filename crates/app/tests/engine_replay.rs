@@ -2092,9 +2092,19 @@ fn drag_a_tab_onto_the_page_to_split() {
         rt.pointer_move(dx0 - 20.0 * i as f32, dy0);
         rt.frame(1.0 / 60.0);
     }
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(true)),
+        "page windows ignore mouse events while dragging the split divider",
+    );
     rt.pointer_up(dx0 - 200.0, dy0);
     // One frame: the cards land with the pages, no easing behind them.
     rt.frame(1.0 / 60.0);
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+        "page windows take mouse events again once the divider is released",
+    );
     let sp = rt.state.b.active_split().unwrap();
     let want = ((card[2] - 8.0) / 2.0 - 200.0) / (card[2] - 8.0) * 1000.0;
     assert!((sp.share as f32 - want).abs() <= 1.5, "share {} for a 200 pt drag (want about {want})", sp.share);
@@ -2366,6 +2376,101 @@ fn dragging_a_split_partner_onto_the_opposite_pane_swaps_the_split() {
     let sp = rt.state.b.active_split().expect("still a split");
     assert_eq!((sp.a, sp.b), (TabId(4), TabId(3)), "the two panes swapped");
     played_to_the_end(&replay, "swap-in-split");
+}
+
+/// Dragging one half of a split row out into the sidebar list unsplits it, while releasing it
+/// back onto its own split row keeps the split intact.
+#[test]
+fn dragging_a_split_tab_out_of_its_split_row_unsplits_it() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::FocusPage(4)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+
+    // Dragging tab 4 slightly inside its own split row and releasing keeps the split.
+    let row = rect_of(&rt, "tab-4");
+    let (x0, y0) = (row[0] + 20.0, row[1] + row[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    rt.pointer_move(x0 + 10.0, y0);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x0 + 10.0, y0);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_some(), "releasing back on its own split row keeps the split");
+
+    // Dragging tab 4 below the split row (into the sidebar list) unsplits it.
+    let row = rect_of(&rt, "tab-4");
+    let list = rect_of(&rt, "tab-list");
+    let (x0, y0) = (row[0] + 20.0, row[1] + row[3] / 2.0);
+    let (x1, y1) = (list[0] + 40.0, row[1] + row[3] + 40.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    for i in 1..=6 {
+        let t = i as f32 / 6.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "dragging out of the split row unsplits the pair");
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4)]);
+    played_to_the_end(&replay, "unsplit-by-drag");
+}
+
+/// Dragging a tab outside the browser window clears the preview, and bringing it back inside
+/// resumes the drag and completes the split on drop.
+#[test]
+fn dragging_outside_the_window_and_returning_still_completes_the_split() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::FocusPage(4)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, two_restored);
+    settle(&mut rt);
+
+    let row = rect_of(&rt, "tab-4");
+    let card = rt.state.slot.unwrap();
+    let (x0, y0) = (row[0] + 40.0, row[1] + row[3] / 2.0);
+    let (x1, y1) = (card[0] + card[2] - 40.0, card[1] + card[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    for i in 1..=6 {
+        let t = i as f32 / 6.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)));
+
+    // Leave the browser window: preview clears, drag stays alive.
+    rt.pointer_leave();
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.drop_preview, None);
+    assert!(rt.state.drag.is_some(), "leaving the window keeps the drag active");
+
+    // Return over the page's right half and release: preview resumes and drop splits.
+    rt.pointer_move(x1, y1);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)));
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("returned drag still splits on drop");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(4)));
+    played_to_the_end(&replay, "drag-leave-and-return");
 }
 
 /// Cancelling a drag (releasing outside the page/sidebar or pressing Escape) clears drop_preview.

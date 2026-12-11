@@ -1877,7 +1877,10 @@ wrap_window_delegate! {
             (self.key != POPUP) as i32
         }
         fn can_resize(&self, _window: Option<&mut Window>) -> i32 {
-            1
+            // Only standalone popups (devtools, sign-in, extension windows) are user-resizable;
+            // tab and popover child windows are sized by Lointain so macOS never puts native
+            // resize borders over the split divider or lets a user drag a page out of its card.
+            (self.key == POPUP) as i32
         }
         fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
             if self.key == POPUP {

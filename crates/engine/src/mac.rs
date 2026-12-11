@@ -428,6 +428,8 @@ pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
         child.setOpaque(false);
         child.setBackgroundColor(Some(&NSColor::clearColor()));
         child.setHasShadow(false);
+        child.setMovable(false);
+        child.setMovableByWindowBackground(false);
         if let Some(view) = child.contentView() {
             view.setWantsLayer(true);
             if let Some(layer) = view.layer() {
@@ -577,9 +579,13 @@ pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
         let r = content.convertRect_toView(content.bounds(), None);
         overlay.setFrame_display(parent.convertRectToScreen(r), false);
     }
+    overlay.setHasShadow(false);
     overlay.setIgnoresMouseEvents(true);
     overlay.setAlphaValue(1.0);
-    unsafe { parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above) };
+    unsafe {
+        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
+        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+    }
 }
 
 /// Prints every app window (debugging aid, `LOINTAIN_DEBUG=1`).

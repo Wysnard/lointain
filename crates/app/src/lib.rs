@@ -682,18 +682,19 @@ pub fn bar_window() -> rune::SharedWindowSpec<State> {
 
 /// The click-through drag overlay window, sharing the browser's state so a dragged tab card floats
 /// visibly above live Chromium page windows without taking focus.
+///
+/// Uses a plain click-through window (not `nonactivating_panel`): Rune's `Panel::show` runs
+/// `pointer.observe`, which flips `ignoresMouseEvents` back to `false` and would block AppKit's
+/// `windowNumberAtPoint:` hit-test for the entire browser window on the next drag move.
 pub fn drag_window() -> rune::SharedWindowSpec<State> {
     rune::SharedWindowSpec::new(overlay::DRAG_KEY, "Lointain drag overlay", WINDOW, view::drag_overlay)
-        .configured_options(
-            rune::WindowOptions {
-                visible: false,
-                borderless: true,
-                transparent: true,
-                click_through: true,
-                resizable: false,
-                min_size: Some((0.0, 0.0)),
-                ..Default::default()
-            }
-            .macos(rune::MacWindowOptions::default().nonactivating_panel(true)),
-        )
+        .options(rune::WindowOptions {
+            visible: false,
+            borderless: true,
+            transparent: true,
+            click_through: true,
+            resizable: false,
+            min_size: Some((0.0, 0.0)),
+            ..Default::default()
+        })
 }

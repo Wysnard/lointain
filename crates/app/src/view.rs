@@ -368,19 +368,28 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }),
     );
 
+    let renders_row = |id: TabId| -> bool {
+        match sp.split_of(id) {
+            Some(x) if sp.pinned.contains(&x.a) || sp.pinned.contains(&x.b) => false,
+            Some(x) => {
+                let place = |t: TabId| sp.tabs.iter().position(|p| *p == t);
+                id == if place(x.a) < place(x.b) { x.a } else { x.b }
+            }
+            None => true,
+        }
+    };
+    let last_row = sp.tabs.iter().enumerate().rev().find(|(_, id)| renders_row(**id)).map(|(i, _)| i);
     let mut list = col().w_full();
     for (i, &id) in sp.tabs.iter().enumerate() {
         // A split's two tabs share one row, in the cell of the first of them; a split with a
         // pinned tab is a tile among the pins instead.
+        if !renders_row(id) {
+            continue;
+        }
+        let is_last = last_row == Some(i);
         match sp.split_of(id) {
-            Some(x) if sp.pinned.contains(&x.a) || sp.pinned.contains(&x.b) => {}
-            Some(x) => {
-                let place = |t: TabId| sp.tabs.iter().position(|p| *p == t);
-                if id == if place(x.a) < place(x.b) { x.a } else { x.b } {
-                    list = list.child(split_row(s, l, *x, active, i));
-                }
-            }
-            None => list = list.child(tab_row(s, l, id, active == Some(id), i)),
+            Some(x) => list = list.child(split_row(s, l, *x, active, i, is_last)),
+            None => list = list.child(tab_row(s, l, id, active == Some(id), i, is_last)),
         }
     }
     // With no rows to draw it on, the slot of an empty list is a line at its top.
@@ -551,8 +560,8 @@ fn site_name(host: &str) -> String {
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
-fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, i: usize) -> El {
-    let group = row()
+fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, i: usize, is_last: bool) -> El {
+    let mut group = row()
         .key(format!("split-{}-{}", sp.a.0, sp.b.0))
         .role("group")
         .label("Split view")
@@ -562,12 +571,29 @@ fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId
         .gap(2.0)
         .radius(s.theme.radius.control)
         .fill(l.wash(0.05))
-        .edge(if active.is_some_and(|a| sp.has(a)) { (1.0, l.space.alpha(0.45)) } else { (1.0, l.line) });
-    let group = group.child(tab_half(s, l, sp.a, active == Some(sp.a))).child(el().w(1.0).h(18.0).fill(l.line)).child(tab_half(s, l, sp.b, active == Some(sp.b)));
+        .edge(if active.is_some_and(|a| sp.has(a)) { (1.0, l.space.alpha(0.45)) } else { (1.0, l.line) })
+        .child(tab_half(s, l, sp.a, active == Some(sp.a)))
+        .child(el().w(1.0).h(18.0).fill(l.line))
+        .child(tab_half(s, l, sp.b, active == Some(sp.b)));
+    let n = s.b.current().tabs.len();
+    if let Some(g) = landing(s, false) {
+        if g == i {
+            group = group.child(insert_line(l, -2.5));
+        } else if g == n && is_last {
+            group = group.child(insert_line(l, s.theme.layout.row_height - 0.5));
+        }
+    }
     // In a cell like a tab row's, a drop target for the list as they are.
+    // Releasing one of the split's own tabs back onto its own split row keeps the split;
+    // dragging it out to any other slot in the sidebar unsplits it.
     // No cross-fade transition so merging two tab rows into a split row never overlaps their labels.
     let cell = el().key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes().w_full().pt(if i == 0 { 6.0 } else { 1.0 }).pb(1.0).child(group);
-    drag::target(s, cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
+    drag::target(s, cell, |_, _| true, move |_, t, p| {
+        if sp.has(t) {
+            return None;
+        }
+        Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) })
+    })
 }
 
 /// One tab's half of a split row.
@@ -626,7 +652,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     drag::source(r, id)
 }
 
-fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
+fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize, is_last: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
     let dragging = s.dragging();
     let hovered = s.hovered == Some(id) && dragging.is_none();
@@ -695,7 +721,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
     if let Some(g) = landing(s, false) {
         if g == i {
             r = r.child(insert_line(l, -2.5));
-        } else if g == n && i + 1 == n {
+        } else if g == n && is_last {
             r = r.child(insert_line(l, s.theme.layout.row_height - 0.5));
         }
     }
@@ -744,7 +770,8 @@ fn landing(s: &State, pinned: bool) -> Option<usize> {
         Spot::Gap { pinned: p, gap } if p == pinned => {
             let cur = s.b.current();
             let list = if pinned { &cur.pinned } else { &cur.tabs };
-            drag::index_for(list, d.tab, gap).map(|_| gap)
+            let in_split = cur.split_of(d.tab).is_some();
+            drag::place_index(list, d.tab, gap, in_split).map(|_| gap)
         }
         _ => None,
     }
@@ -825,25 +852,28 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     // Where the dragged tab would land, the tiles part for it: a slot shaped like the tile it
     // will become. When the rows are full a slot would start a new row and push the list down
     // under the pointer, so a bar marks the place instead.
-    let own = s.dragging().and_then(|t| sp.pinned.iter().position(|p| *p == t));
+    let own = s.dragging().filter(|t| sp.split_of(*t).is_none()).and_then(|t| sp.pinned.iter().position(|p| *p == t));
     let over_pins = matches!(s.drag.and_then(|d| d.over), Some(Spot::Gap { pinned: true, .. }));
-    if let (Some(j), true, Some(t)) = (own, over_pins, s.dragging()) {
+    if let (Some(j), true, Some(t)) = (own, over_pins, s.dragging())
+        && j < cells.len()
+    {
         // A pin moved among the pins: its own cell leaves and the slot takes the place it will
         // land, so the row shows the result (same count of cells, so the grid does not change).
-        let to = landing(s, true).and_then(|g| drag::index_for(&sp.pinned, t, g)).unwrap_or(j);
+        let to = landing(s, true).and_then(|g| drag::index_for(&sp.pinned, t, g)).unwrap_or(j).min(cells.len() - 1);
         cells.remove(j);
         cells.insert(to, pin_slot(s, l, t));
     } else if let Some(g) = landing(s, true)
         && let Some(t) = s.dragging()
     {
         if n % per != 0 {
-            cells.insert(g.min(n), pin_slot(s, l, t));
-        } else {
+            cells.insert(g.min(cells.len()), pin_slot(s, l, t));
+        } else if !cells.is_empty() {
             let bar = |left: Option<f32>, right: Option<f32>| el().key("slot").transition(Transition::none()).pin(left, Some(5.0), right, None).size(4.0, 38.0).radius(2.0).fill(l.accent);
-            if g < n {
+            if g < cells.len() {
                 cells[g] = std::mem::replace(&mut cells[g], el()).child(bar(Some(-2.0), None));
             } else {
-                cells[n - 1] = std::mem::replace(&mut cells[n - 1], el()).child(bar(None, Some(-2.0)));
+                let last = cells.len() - 1;
+                cells[last] = std::mem::replace(&mut cells[last], el()).child(bar(None, Some(-2.0)));
             }
         }
     }
