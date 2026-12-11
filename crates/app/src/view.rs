@@ -369,38 +369,39 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     );
 
     let rendered_rows = drag::rendered_tab_rows(sp);
+    // Open a real row-height slot where the dragged tab will land (mirroring `pins()`), so
+    // neighbouring row titles part cleanly around the lifted card and are never covered.
+    let own_row = s.dragging().filter(|t| sp.split_of(*t).is_none()).and_then(|t| rendered_rows.iter().position(|&(_, id)| id == t));
+    let vis_gap_of = |g: usize| rendered_rows.iter().position(|&(raw, _)| raw >= g).unwrap_or(rendered_rows.len());
+    let slot_vis = landing(s, false).map(|g| {
+        let vg = vis_gap_of(g);
+        match own_row {
+            Some(j) if j < rendered_rows.len() => (if j < vg { vg.saturating_sub(1) } else { vg }).min(rendered_rows.len() - 1),
+            _ => vg.min(rendered_rows.len()),
+        }
+    });
     let mut row_els: Vec<El> = Vec::with_capacity(rendered_rows.len() + 1);
     for (vis, &(_raw, id)) in rendered_rows.iter().enumerate() {
+        if own_row == Some(vis) && slot_vis.is_some() {
+            continue;
+        }
+        // Only the element that lands at visual index 0 gets `ROW_TOP_FIRST`; when `row_slot`
+        // occupies visual index 0, the first real row moves to index 1 with normal `ROW_PAD_Y`.
+        let is_first = row_els.is_empty() && slot_vis != Some(0);
         // A split's two tabs share one row, in the cell of the first of them; a split with a
         // pinned tab is a tile among the pins instead.
-        let is_first = vis == 0;
         match sp.split_of(id) {
             Some(x) => row_els.push(split_row(s, l, *x, active, is_first)),
             None => row_els.push(tab_row(s, l, id, active == Some(id), is_first)),
         }
     }
-    // Open a real row-height slot where the dragged tab will land (mirroring `pins()`), so
-    // neighbouring row titles part cleanly around the lifted card and are never covered.
-    // Hit-testing stays against the rest-grid (`drag::list_gap_at`) on `tab-list`, so parted rows
-    // never oscillate under a stationary pointer.
-    let own_row = s.dragging().filter(|t| sp.split_of(*t).is_none()).and_then(|t| rendered_rows.iter().position(|&(_, id)| id == t));
-    let vis_gap_of = |g: usize| rendered_rows.iter().position(|&(raw, _)| raw >= g).unwrap_or(rendered_rows.len());
-    if let Some(g) = landing(s, false) {
-        let vg = vis_gap_of(g);
-        if let Some(j) = own_row
-            && j < row_els.len()
-        {
-            let to = (if j < vg { vg.saturating_sub(1) } else { vg }).min(row_els.len() - 1);
-            row_els.remove(j);
-            row_els.insert(to, row_slot(s, l, to == 0));
-        } else {
-            let at = vg.min(row_els.len());
-            row_els.insert(at, row_slot(s, l, at == 0));
-        }
+    if let Some(to) = slot_vis {
+        let at = to.min(row_els.len());
+        row_els.insert(at, row_slot(s, l, at == 0));
     }
     let list = col().w_full().children(row_els);
-    // Hit-test the entire today-list against the rest-grid (`drag::list_gap_at`), accounting for
-    // scroll offset, so parted rows never jitter and scrolling while holding stays exact.
+    // Hit-test the entire today-list against the fixed visual cell grid (`drag::list_gap_for_drag`),
+    // accounting for scroll offset, so rows part the instant the hand enters them without jitter.
     let mut tab_list = col().key("tab-list").w_full().grow(1.0).scroll(rune::ScrollSpec::default()).child(list);
     if s.drag.is_some() {
         let scroll = s.tab_list_scroll.clone();
@@ -416,7 +417,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             let sp = s.b.current();
             let rows = drag::rendered_tab_rows(sp);
             let y_in_list = p.y + s.tab_list_scroll.get();
-            drag::list_gap_with_hysteresis(sp, &rows, t, s.theme.layout.row_height, y_in_list, landing(s, false))
+            drag::list_gap_for_drag(sp, &rows, t, s.theme.layout.row_height, y_in_list, landing(s, false))
                 .map(|gap| Spot::Gap { pinned: false, gap })
         },
     );
@@ -729,6 +730,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool) -> El {
         .pt(if is_first { drag::ROW_TOP_FIRST } else { drag::ROW_PAD_Y })
         .pb(drag::ROW_PAD_Y)
         .child(r);
+    let cell = if s.drag.is_some() { cell.instant_changes() } else { cell };
     // Only the tab a drop just landed slides in: a space switch or split merge snaps cleanly
     // without cross-fading overlapping labels.
     if s.landed == Some(id) { cell.transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())) } else { cell.transition(Transition::none()) }
@@ -1035,7 +1037,7 @@ pub(crate) fn lifted_crosses_sidebar(s: &State, d: drag::Drag) -> bool {
         Some(Spot::Gap { pinned, .. }) => pinned,
         _ => from_tile,
     };
-    let card_w = if pinned { 54.0 } else { s.theme.layout.sidebar_width - 28.0 };
+    let card_w = if pinned { 54.0 } else { s.theme.layout.sidebar_width - 20.0 };
     lifted_left(x, d.grab[0], card_w, pinned, from_tile) + card_w > edge - 2.0
 }
 
@@ -1162,9 +1164,9 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
         (h, cw, card(h).w(cw).center().child(favicon(s, l, d.tab, 20.0)))
     } else {
         let h = s.theme.layout.row_height;
-        // Slightly inset from the row width so the insert line's end caps peek out cleanly on
-        // both sides even when the card is directly over the drop seam.
-        let cw = w - 28.0;
+        // Match the sidebar's content width (w - 20) so the lifted card fits its open row slot
+        // edge-to-edge.
+        let cw = w - 20.0;
         (
             h,
             cw,

@@ -410,6 +410,50 @@ pub fn list_gap_with_hysteresis(
     list_gap_at(sp, rendered_rows, dragged, row_h, y_in_list)
 }
 
+/// Computes the drop gap in today's list during an active drag.
+///
+/// - When reordering an unsplit tab already in today's list (`own_row = Some(j)`), there are `M`
+///   fixed visual cells (`0..M`) whether the slot is open or at the tab's own ghost. Mapping the
+///   pointer's visual cell `vis` directly to the slot at `vis` opens the slot the instant the hand
+///   crosses into a neighbour (going up, going down, or nudging back), with zero oscillation and
+///   so the lifted card never hides a neighbouring row's title.
+/// - When dragging a tab from outside today's list (a pin or a split partner), uses
+///   [`list_gap_with_hysteresis`] so the inserted slot stays open while the hand is inside it.
+pub fn list_gap_for_drag(
+    sp: &lointain_core::Space,
+    rendered_rows: &[(usize, TabId)],
+    dragged: TabId,
+    row_h: f32,
+    y_in_list: f32,
+    current_gap: Option<usize>,
+) -> Option<usize> {
+    let own_row = sp
+        .split_of(dragged)
+        .is_none()
+        .then(|| rendered_rows.iter().position(|&(_, id)| id == dragged))
+        .flatten();
+    if let Some(j) = own_row {
+        let n = sp.tabs.len();
+        let m = rendered_rows.len();
+        let first_h = row_cell_h(row_h, true);
+        let step_h = row_cell_h(row_h, false);
+        let vis = if y_in_list < first_h {
+            0
+        } else {
+            (1 + ((y_in_list - first_h) / step_h).floor() as usize).min(m - 1)
+        };
+        let gap = if vis < j {
+            if vis == 0 { 0 } else { rendered_rows[vis].0 }
+        } else if vis == j {
+            rendered_rows[j].0
+        } else {
+            rendered_rows.get(vis + 1).map(|&(next_raw, _)| next_raw).unwrap_or(n)
+        };
+        return Some(gap);
+    }
+    list_gap_with_hysteresis(sp, rendered_rows, dragged, row_h, y_in_list, current_gap)
+}
+
 /// Which tabs in `sp.tabs` render their own sidebar row (the first tab of a non-pinned split, plus
 /// every unsplit tab), paired with their raw index in `sp.tabs`.
 pub fn rendered_tab_rows(sp: &lointain_core::Space) -> Vec<(usize, TabId)> {
@@ -485,10 +529,14 @@ impl State {
         let at_edge = px >= crate::view::sidebar_edge(self) - crate::view::PULL_OUT_MARGIN;
         let sp = self.b.current();
         let rows = rendered_tab_rows(sp);
+        let current_gap = match d.over {
+            Some(Spot::Gap { pinned: false, gap }) => Some(gap),
+            _ => None,
+        };
         let next = if at_edge {
             None
         } else {
-            list_gap_at(sp, &rows, d.tab, self.theme.layout.row_height, (py - ly) + scroll)
+            list_gap_for_drag(sp, &rows, d.tab, self.theme.layout.row_height, (py - ly) + scroll, current_gap)
                 .map(|gap| Spot::Gap { pinned: false, gap })
         };
         if let Some(d) = &mut self.drag
