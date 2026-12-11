@@ -382,7 +382,7 @@ mod tests {
         let mut s = State::demo();
         s.suggester = Some(sug);
         s.bar.open = true;
-        // Single word matching tab "Lointain — Wiktionary" (row 0), Search "wik" (row 1),
+        // Single word matching tab "Lointain — Wikipedia" (row 0), Search "wik" (row 1),
         // and history "Arc (web browser) - Wikipedia" (row 2).
         s.bar.query = rune::TextEdit::new("wik");
         sync(&mut s);

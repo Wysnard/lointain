@@ -214,7 +214,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
                     subtitle: "This space".into(),
                     action_label: "Apply",
                     target: FollowupTarget::Mod(format!("{COLOUR}{i}")),
-                    badge: Some("Colour"),
+                    badge: None,
                     group: Some("SPACE COLOUR"),
                     danger: false,
                 });
@@ -228,7 +228,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
             subtitle: "All spaces".into(),
             action_label: "Apply",
             target: FollowupTarget::Mod(format!("{GLASS}{name}")),
-            badge: Some("Glass"),
+            badge: None,
             group: Some("TRANSPARENCY · ALL SPACES"),
             danger: false,
         });

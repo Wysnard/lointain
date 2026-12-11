@@ -91,9 +91,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h(58.0)
         .align_y(rune::Align::Center);
-        el().grow(1.0).min_w(0.0).h(58.0).child(ghost.absolute(0.0, 0.0)).child(field)
+        el().grow(1.0).shrink().h(58.0).child(ghost.absolute(0.0, 0.0)).child(field)
     } else {
-        field.grow(1.0)
+        // Wrap in a flex-shrinking slot (min-width: 0) so long text scrolls horizontally inside the
+        // remaining space instead of pushing the Back / Command badge off the right edge.
+        el().grow(1.0).shrink().h(58.0).child(field)
     };
 
     let mut head = row().w_full().px(18.0).gap(12.0).center_y();
@@ -110,6 +112,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         head = head.child(
             row()
                 .key("scope-back")
+                .shrink_by(0.0)
                 .h(22.0)
                 .px(8.0)
                 .gap(5.0)
@@ -139,7 +142,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         _ => None,
     };
     if let Some(b) = badge {
-        head = head.child(row().h(22.0).px(8.0).gap(6.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(icon(&icons::SPLIT, 12.0).color(l.accent)).child(text(b).font(l.font(11.0, 650.0)).color(l.accent)));
+        head = head.child(row().shrink_by(0.0).h(22.0).px(8.0).gap(6.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(icon(&icons::SPLIT, 12.0).color(l.accent)).child(text(b).font(l.font(11.0, 650.0)).color(l.accent)));
     }
 
     // The bar sits a little below the card's top; in a short window the rows scroll instead of
@@ -200,19 +203,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             _ => "open".into(),
         }
     };
+    let command_sel = scoped.is_none() && items.get(sel).is_some_and(|i| i.kind == Kind::Command);
     let mut foot = row()
         .w_full()
         .h(32.0)
         .px(16.0)
         .gap(14.0)
         .center_y()
-        .fill(l.ink.alpha(0.035))
-        .child(hint(&l, "↑↓", "move"))
-        .child(hint(&l, "↵", &enter_verb));
+        .fill(l.ink.alpha(0.035));
+    if count > 1 {
+        foot = foot.child(hint(&l, "↑↓", "move"));
+    }
+    foot = foot.child(hint(&l, "↵", &enter_verb));
     if scoped.is_some() {
         foot = foot.child(hint(&l, "⌫ / esc", "back"));
     } else {
-        if !splitting && !appearance_sel {
+        if !splitting && !appearance_sel && !command_sel {
             foot = foot.child(hint(&l, "⌘↵", "new tab"));
             // Inside private browsing everything opens privately already.
             if !s.b.in_private() {
@@ -332,6 +338,7 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
         let radius = if mode == VisualMode::Query { 16.0 } else { 8.0 };
         row()
             .key("mode-glyph")
+            .shrink_by(0.0)
             .size(30.0, 30.0)
             .center()
             .radius(radius)
@@ -339,7 +346,7 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
             .border(1.0, t.border)
             .child(icon(glyph, 16.0).color(t.ink))
     } else {
-        icon(glyph, 20.0).color(l.accent)
+        icon(glyph, 20.0).color(l.accent).shrink_by(0.0)
     }
 }
 
@@ -351,6 +358,7 @@ fn mode_pill(l: &Look, mode: VisualMode, tone: ModeTone, show_tab: bool) -> El {
     };
     let mut p = row()
         .key("mode-pill")
+        .shrink_by(0.0)
         .h(24.0)
         .px(9.0)
         .gap(5.0)
@@ -397,6 +405,7 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
     let label = scope::chip_label(scope, &s.config.search.name);
     let mut chip = row()
         .key("scope-chip")
+        .shrink_by(0.0)
         .h(30.0)
         .max_w(260.0)
         .px(10.0)
@@ -603,15 +612,7 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
                 .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted)),
         );
     } else if !selected && let Some(badge) = item.badge {
-        r = r.child(
-            row()
-                .h(20.0)
-                .px(7.0)
-                .center_y()
-                .radius(6.0)
-                .fill(l.ink.alpha(0.05))
-                .child(text(badge).font(l.font(10.5, 600.0)).color(l.muted)),
-        );
+        r = r.child(text(badge).font(l.font(11.0, 500.0)).color(l.muted));
     }
     if selected {
         let action_ink = tone.map_or_else(|| if l.dark { l.accent } else { l.ink.alpha(0.72) }, |t| t.ink);
@@ -941,16 +942,52 @@ mod tests {
         press(&mut rt, Key::Escape);
         assert!(!rt.state.bar.open);
 
-        // 4. Full flow: Empty bar -> Tab -> "goog" -> Enter -> "rust async" -> Enter opens Google.
+        // 4. Full flow: Empty bar -> Tab -> "wiki" -> Enter -> type "hello" -> Esc preserves "hello"
+        //    back to SearchPicker -> pick "goog" -> Enter -> "hello" is still there -> Enter searches Google!
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
         press(&mut rt, Key::Tab);
+        type_text(&mut rt, "wiki");
+        press(&mut rt, Key::Enter);
+        type_text(&mut rt, "hello");
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::SearchPicker));
         type_text(&mut rt, "goog");
         press(&mut rt, Key::Enter);
-        type_text(&mut rt, "rust async");
+        assert_eq!(rt.state.bar.scope, Some(BarScope::SearchQuery { target: SearchTarget::Site("Google") }));
+        assert_eq!(rt.state.bar.query.text, "hello", "Esc to change engine preserves typed query");
         press(&mut rt, Key::Enter);
         assert!(!rt.state.bar.open);
-        assert_eq!(rt.state.b.active_tab().unwrap().url, "https://www.google.com/search?q=rust+async");
+        assert_eq!(rt.state.b.active_tab().unwrap().url, "https://www.google.com/search?q=hello");
+    }
+
+    #[test]
+    fn long_input_stays_inside_bar_and_never_pushes_back_button_off_card() {
+        let long = "a very long search query or space name that must scroll cleanly inside the command bar without overflowing";
+
+        // 1. Scoped SearchQuery with long text: input stays between chip and Back; Back stays inside bar.
+        let mut rt = bar_with_github_history();
+        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Enter);
+        type_text(&mut rt, long);
+        let elems = rt.elements();
+        let bar_r = elems.iter().find(|e| e.key.as_deref() == Some("bar")).unwrap().rect;
+        let chip_r = elems.iter().find(|e| e.key.as_deref() == Some("scope-chip")).unwrap().rect;
+        let input_r = elems.iter().find(|e| e.key.as_deref() == Some(INPUT)).unwrap().rect;
+        let back_r = elems.iter().find(|e| e.key.as_deref() == Some("scope-back")).unwrap().rect;
+        assert!(back_r[0] + back_r[2] <= bar_r[0] + bar_r[2] - 16.0, "Back stays inside bar right padding: back={back_r:?} bar={bar_r:?}");
+        assert!(input_r[0] >= chip_r[0] + chip_r[2], "input starts after chip: input={input_r:?} chip={chip_r:?}");
+        assert!(input_r[0] + input_r[2] <= back_r[0], "input ends before Back: input={input_r:?} back={back_r:?}");
+
+        // 2. Unscoped plain bar with long text: input stays inside bar's 18pt horizontal padding.
+        let mut rt2 = bar_with_github_history();
+        type_text(&mut rt2, long);
+        let elems2 = rt2.elements();
+        let bar_r2 = elems2.iter().find(|e| e.key.as_deref() == Some("bar")).unwrap().rect;
+        let glyph_r2 = elems2.iter().find(|e| e.key.as_deref() == Some("mode-glyph")).unwrap().rect;
+        let input_r2 = elems2.iter().find(|e| e.key.as_deref() == Some(INPUT)).unwrap().rect;
+        assert!(input_r2[0] >= glyph_r2[0] + glyph_r2[2], "unscoped input starts after glyph");
+        assert!(input_r2[0] + input_r2[2] <= bar_r2[0] + bar_r2[2] - 16.0, "unscoped input respects right padding: input={input_r2:?} bar={bar_r2:?}");
     }
 
     #[test]

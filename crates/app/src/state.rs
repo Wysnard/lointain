@@ -195,7 +195,7 @@ impl State {
         let mut b = Browser::new("Personal");
         let s = b.active_space;
         let demo = [
-            ("https://en.wikipedia.org/wiki/Lointain", "Lointain — Wiktionary"),
+            ("https://en.wikipedia.org/wiki/Lointain", "Lointain — Wikipedia"),
             ("https://news.ycombinator.com/", "Hacker News"),
             ("https://github.com/anomalyco/rune", "anomalyco/rune: a GPU UI framework"),
             ("https://www.figma.com/files", "Figma — Recent files"),
@@ -505,13 +505,15 @@ impl State {
     /// Pops one Tab scope level (or returns to unscoped and restores the prior query).
     /// Returns `true` if a scope was popped.
     pub fn pop_bar_scope(&mut self) -> bool {
-        let Some((next, restored)) = scope::pop_scope(self.bar.scope.as_ref(), &self.bar.saved_query) else {
+        let Some((next, restored, kept)) = scope::pop_scope(
+            self.bar.scope.as_ref(),
+            &self.bar.query.text,
+            &self.bar.saved_query,
+        ) else {
             return false;
         };
         self.bar.scope = next;
-        if self.bar.scope.is_none() {
-            self.bar.saved_query.clear();
-        }
+        self.bar.saved_query = kept;
         let mut q = TextEdit::new(&restored);
         q.focused = true;
         self.bar.last_len = restored.len();
@@ -534,10 +536,11 @@ impl State {
             }
             FollowupTarget::PickSearch(target) => {
                 self.bar.scope = Some(BarScope::SearchQuery { target });
-                let mut q = TextEdit::new("");
+                let carry = std::mem::take(&mut self.bar.saved_query);
+                let mut q = TextEdit::new(&carry);
                 q.focused = true;
+                self.bar.last_len = carry.len();
                 self.bar.query = q;
-                self.bar.last_len = 0;
                 self.bar.sel = 0;
                 self.bar.completion_dismissed = false;
                 crate::suggest::clear(self);
