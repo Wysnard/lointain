@@ -4134,3 +4134,158 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     assert!(rt.state.b.active_split().is_none(), "dragging unpinned half into today's list unsplits");
     assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)], "unpinned half lands cleanly between tab-3 and tab-5");
 }
+
+/// Settings opens via ⌘,, the sidebar gear button, and the command bar; hides single and split
+/// Chromium page windows while open and restores them identically when closed.
+#[test]
+fn settings_opens_hides_and_restores_pages_every_way() {
+    use Command as C;
+    use lointain_engine::seam::Host;
+
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        // ⌘, opens Settings -> ClosePopover + FocusUi
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusUi),
+        // Esc closes Settings -> FocusPage(4)
+        Step::Sent(C::FocusPage(4)),
+        // Gear button opens Settings -> ClosePopover + FocusUi
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusUi),
+        // Clicking tab-3 closes Settings and selects tab-3 -> FocusPage(3)
+        Step::Sent(C::FocusPage(3)),
+        // Command bar "settings" opens Settings: ClosePopover (open_bar), FocusPage(3) (close_bar), ClosePopover + FocusUi (open_settings)
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusPage(3)),
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusUi),
+        // Done button closes Settings -> FocusPage(3)
+        Step::Sent(C::FocusPage(3)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+
+    // Before Settings opens, both split pages are shown.
+    assert!(matches!(rt.state.shown, Some((Some(TabId(4)), _, Some((TabId(3), _))))));
+
+    // 1. Open with ⌘,
+    key(&mut rt, Key::Command(','), true);
+    settle(&mut rt);
+    assert!(rt.state.settings.open);
+    assert!(matches!(rt.state.shown, Some((None, _, None))), "Chromium pages hidden while Settings is open");
+    assert!(matches!(replay.borrow().host.last(), Some(Host::Show(None, _, None))));
+
+    // 2. Close with Esc -> split pages restored identically
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.settings.open);
+    assert!(matches!(rt.state.shown, Some((Some(TabId(4)), _, Some((TabId(3), _))))), "split pages restored after closing Settings");
+
+    // 3. Open with sidebar gear button
+    rt.click("settings-button");
+    settle(&mut rt);
+    assert!(rt.state.settings.open);
+
+    // 4. Clicking a tab in the sidebar closes Settings and selects that tab
+    rt.click("tab-3");
+    settle(&mut rt);
+    assert!(!rt.state.settings.open);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+
+    // 5. Open via command bar ("settings")
+    key(&mut rt, Key::Command('t'), true);
+    for c in "settings".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.settings.open);
+
+    // 6. Close via Done button
+    rt.click("settings-done");
+    settle(&mut rt);
+    assert!(!rt.state.settings.open);
+    played_to_the_end(&replay, "settings-open-close");
+}
+
+/// Interactive Settings controls apply immediately to State, engine commands/host calls, and
+/// config.toml / keys.toml on disk.
+#[test]
+fn settings_controls_apply_live_and_persist() {
+    use Command as C;
+    use lointain_engine::seam::Host;
+
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        // ⌘, opens Settings
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusUi),
+        // Page colour scheme -> Dark
+        Step::Sent(C::SetColorScheme(Some(true))),
+        // Sidebar popup -> Left calls apply_config(), which re-applies the active scheme
+        Step::Sent(C::SetColorScheme(Some(true))),
+    ];
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
+        std::fs::create_dir_all(&s.dir).unwrap();
+        std::fs::write(s.dir.join("config.toml"), lointain_core::config::DEFAULT_FILE).unwrap();
+        std::fs::write(s.dir.join("keys.toml"), lointain_core::keys::DEFAULT_FILE).unwrap();
+    });
+    settle(&mut rt);
+
+    // Open Settings via ⌘,
+    key(&mut rt, Key::Command(','), true);
+    settle(&mut rt);
+    assert!(rt.state.settings.open);
+
+    // Change page colour scheme to Dark -> sends SetColorScheme(Some(true))
+    rt.click("settings-scheme-dark");
+    settle(&mut rt);
+    assert_eq!(rt.state.config.pages.scheme, "dark");
+
+    // Switch to General & Search -> pick Kagi preset
+    rt.click("settings-nav-general");
+    settle(&mut rt);
+    rt.click("settings-preset-kagi");
+    settle(&mut rt);
+    assert_eq!(rt.state.config.search.name, "Kagi");
+    assert_eq!(rt.state.config.search.url, "https://kagi.com/search?q={}");
+
+    // Switch to Sidebar -> change popup placement to Left -> reaches Host::PopoverLeft(true)
+    rt.click("settings-nav-sidebar");
+    settle(&mut rt);
+    rt.click("settings-popup-side-left");
+    settle(&mut rt);
+    assert_eq!(rt.state.config.sidebar.popup, "left");
+    assert!(replay.borrow().host.contains(&Host::PopoverLeft(true)));
+
+    // Switch to Shortcuts -> record ⌘B for sidebar.toggle, then reset back to ⌘S
+    rt.click("settings-nav-shortcuts");
+    settle(&mut rt);
+    rt.click("settings-key-record-sidebar.toggle");
+    settle(&mut rt);
+    key(&mut rt, Key::Command('b'), true);
+    settle(&mut rt);
+    assert_eq!(rt.state.keymap.hint("sidebar.toggle"), "⌘B");
+    assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::PageKeys(_))));
+    rt.click("settings-key-reset-sidebar.toggle");
+    settle(&mut rt);
+    assert_eq!(rt.state.keymap.hint("sidebar.toggle"), "⌘S");
+
+    // Verify config.toml on disk still has its comments and the new values.
+    let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();
+    assert!(saved.starts_with("# Lointain settings."));
+    let cfg = lointain_core::config::Config::parse(&saved).unwrap();
+    assert_eq!(cfg.pages.scheme, "dark");
+    assert_eq!(cfg.search.name, "Kagi");
+    assert_eq!(cfg.sidebar.popup, "left");
+
+    played_to_the_end(&replay, "settings-controls");
+}

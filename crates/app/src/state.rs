@@ -613,6 +613,7 @@ impl State {
     /// have their own cookie jar and leave nothing behind.
     /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
     pub fn open_private(&mut self) {
+        self.settings.open = false;
         if self.b.in_private() && self.b.current().pinned.is_empty() && self.b.current().tabs.is_empty() {
             // Nothing opened: stepping out ends it, with nothing to say.
             self.end_private();
@@ -668,6 +669,7 @@ impl State {
     /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
     /// its closed tabs, and goes back to the space it was opened from.
     pub fn end_private(&mut self) {
+        self.settings.open = false;
         let Some(pid) = self.b.private_space() else { return };
         let Ok(closed) = self.b.end_private() else { return };
         self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
@@ -1025,6 +1027,10 @@ impl State {
         }
         self.apply_config();
         self.apply_theme();
+        if self.settings.open {
+            let hex = self.b.current().color.clone();
+            self.settings.sync_from(&self.config, hex.as_deref());
+        }
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
             eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
         }

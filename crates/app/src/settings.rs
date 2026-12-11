@@ -756,7 +756,11 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
         Density::Compact => 10.0,
     };
 
-    let mut inner = col().w_full().max_w(680.0).gap(gap);
+    let mut inner = col()
+        .key(if searching { "settings-search-results".to_string() } else { format!("settings-sec-{}", s.settings.section.id()) })
+        .w_full()
+        .max_w(680.0)
+        .gap(gap);
 
     if compact
         && let Some((msg, is_err)) = &s.settings.feedback
@@ -1767,6 +1771,7 @@ fn group_card(s: &State, l: &Look, heading: &str, children: Vec<El>) -> El {
         Density::Compact => 8.0,
     };
     let mut c = col()
+        .key(format!("settings-card-{}", heading.to_ascii_lowercase().replace(' ', "-")))
         .w_full()
         .padding(pad)
         .gap(gap)
