@@ -1679,3 +1679,53 @@ ts	id	event	commit	hash	note	result
 2026-12-11T06:33:45Z	private-flow	sync	c2a4ef8	004c56e93a016d7c	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
 2026-12-11T06:33:45Z	settings-config-edit	run	c2a4ef8	0933b54d6a844a82	exit 0, 2.2 s	holds
 2026-12-11T06:33:47Z	settings-config-edit	sync	c2a4ef8	0933b54d6a844a82	Round 1 review fixes (4d49268, c2a4ef8); all tests green	holds
+2026-12-11T06:56:27Z	split-flows	run	9e84d0c	3a171fe506cecb1c	exit 0, 0.3 s	holds
+2026-12-11T06:56:28Z	split-flows	sync	9e84d0c	3a171fe506cecb1c	Re-ran split-flows on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:28Z	private-no-leak	run	9e84d0c	c517bebd2eda8d89	exit 0, 10.9 s	holds
+2026-12-11T06:56:39Z	private-no-leak	sync	9e84d0c	c517bebd2eda8d89	Re-ran private-no-leak on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:39Z	private-flow	run	9e84d0c	1245663cad74261f	exit 0, 0.3 s	holds
+2026-12-11T06:56:39Z	private-flow	sync	9e84d0c	1245663cad74261f	Re-ran private-flow on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:39Z	appearance-controls	run	9e84d0c	dc7d63c4a31f62cc	exit 0, 1.3 s	holds
+2026-12-11T06:56:41Z	appearance-controls	sync	9e84d0c	dc7d63c4a31f62cc	Re-ran appearance-controls on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:41Z	settings-config-edit	run	9e84d0c	9820475e962b0509	exit 0, 0.8 s	holds
+2026-12-11T06:56:42Z	settings-config-edit	sync	9e84d0c	9820475e962b0509	Re-ran settings-config-edit on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:55Z	seam-open-page	run	9e84d0c	0d42b1f88984dce2	exit 0, 1 s	holds
+2026-12-11T06:56:56Z	seam-open-page	sync	9e84d0c	0d42b1f88984dce2	Re-ran seam-open-page on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:56Z	seam-flows	run	9e84d0c	dc729ee887f68efb	exit 0, 0.3 s	holds
+2026-12-11T06:56:56Z	seam-flows	sync	9e84d0c	dc729ee887f68efb	Re-ran seam-flows on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:56Z	seam-app-side	run	9e84d0c	160b6851aa35a43b	exit 0, 0.3 s	holds
+2026-12-11T06:56:56Z	seam-app-side	sync	9e84d0c	160b6851aa35a43b	Re-ran seam-app-side on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:56Z	seam-host	run	9e84d0c	e6b79ffa295da7b5	exit 0, 0.2 s	holds
+2026-12-11T06:56:57Z	seam-host	sync	9e84d0c	e6b79ffa295da7b5	Re-ran seam-host on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:57Z	seam-events	run	9e84d0c	e9aad7e27299a666	exit 0, 0.3 s	holds
+2026-12-11T06:56:57Z	seam-events	sync	9e84d0c	e9aad7e27299a666	Re-ran seam-events on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:57Z	seam-sweep	run	9e84d0c	857e6e785b9722db	exit 0, 1 s	holds
+2026-12-11T06:56:58Z	seam-sweep	sync	9e84d0c	857e6e785b9722db	Re-ran seam-sweep on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:56:58Z	seam-events-sweep	run	9e84d0c	4a348c877b2bab30	exit 0, 1 s	holds
+2026-12-11T06:56:59Z	seam-events-sweep	sync	9e84d0c	4a348c877b2bab30	Re-ran seam-events-sweep on 9e84d0c; all assertions pass.	holds
+2026-12-11T06:57:00Z	ui-idle-no-work	run	9e84d0c	05bd8810522c97c4	exit 0, 0.6 s	holds
+2026-12-11T06:57:00Z	ui-idle-no-work	sync	9e84d0c	05bd8810522c97c4	Re-ran ui-idle-no-work on 9e84d0c; all assertions pass.	holds
+2026-12-11T14:47:42Z	seam-open-page	run	ebb34f0	ed8152326c0efe4b	exit 0, 1 s	holds
+2026-12-11T14:47:43Z	seam-open-page	sync	ebb34f0	ed8152326c0efe4b	Re-ran seam-open-page on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:43Z	seam-flows	run	ebb34f0	5cefee7dbe3c5c23	exit 0, 0.3 s	holds
+2026-12-11T14:47:43Z	seam-flows	sync	ebb34f0	5cefee7dbe3c5c23	Re-ran seam-flows on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:43Z	seam-app-side	run	ebb34f0	add377f6f4fcad5d	exit 0, 0.3 s	holds
+2026-12-11T14:47:44Z	seam-app-side	sync	ebb34f0	add377f6f4fcad5d	Re-ran seam-app-side on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:44Z	seam-events	run	ebb34f0	63869cf333ceede2	exit 0, 0.3 s	holds
+2026-12-11T14:47:44Z	seam-events	sync	ebb34f0	63869cf333ceede2	Re-ran seam-events on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:44Z	seam-sweep	run	ebb34f0	9dad97a21b4e7549	exit 0, 1 s	holds
+2026-12-11T14:47:45Z	seam-sweep	sync	ebb34f0	9dad97a21b4e7549	Re-ran seam-sweep on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:45Z	seam-events-sweep	run	ebb34f0	c0604cd3b78e3597	exit 0, 1 s	holds
+2026-12-11T14:47:46Z	seam-events-sweep	sync	ebb34f0	c0604cd3b78e3597	Re-ran seam-events-sweep on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:46Z	ui-idle-no-work	run	ebb34f0	5a69e0d813937508	exit 0, 0.6 s	holds
+2026-12-11T14:47:47Z	ui-idle-no-work	sync	ebb34f0	5a69e0d813937508	Re-ran ui-idle-no-work on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:47Z	split-layout	run	ebb34f0	7ce18d2bc9fc907a	exit 0, 0.2 s	holds
+2026-12-11T14:47:48Z	split-layout	sync	ebb34f0	7ce18d2bc9fc907a	Re-ran split-layout on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:48Z	split-flows	run	ebb34f0	7e8f0bd5c3f01d48	exit 0, 0.3 s	holds
+2026-12-11T14:47:48Z	split-flows	sync	ebb34f0	7e8f0bd5c3f01d48	Re-ran split-flows on ebb34f0; all assertions pass.	holds
+2026-12-11T14:47:48Z	private-no-leak	run	ebb34f0	c23c1bfa28fd60e5	exit 0, 11.3 s	holds
+2026-12-11T14:47:59Z	private-no-leak	sync	ebb34f0	c23c1bfa28fd60e5	Re-ran private-no-leak on ebb34f0; all assertions pass.	holds
+2026-12-11T14:48:00Z	private-flow	run	ebb34f0	ef343aed2cb9eb6d	exit 0, 0.4 s	holds
+2026-12-11T14:48:00Z	private-flow	sync	ebb34f0	ef343aed2cb9eb6d	Re-ran private-flow on ebb34f0; all assertions pass.	holds
+2026-12-11T14:48:00Z	settings-config-edit	run	ebb34f0	e1c130aab5aa9e7d	exit 0, 1 s	holds
+2026-12-11T14:48:01Z	settings-config-edit	sync	ebb34f0	e1c130aab5aa9e7d	Re-ran settings-config-edit on ebb34f0; all assertions pass.	holds
