@@ -1926,6 +1926,14 @@ pub fn overlay(window_number: u32, visible: bool) {
     }
 }
 
+pub fn drag_overlay(window_number: u32, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::drag_overlay(&p, &w, visible);
+    }
+}
+
 /// Whether Lointain is the frontmost app.
 pub fn app_active() -> bool {
     #[cfg(target_os = "macos")]

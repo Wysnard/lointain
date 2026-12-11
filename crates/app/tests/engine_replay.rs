@@ -2241,6 +2241,221 @@ fn a_tab_dropped_on_a_split_replaces_the_page_under_it() {
     played_to_the_end(&replay, "replace-in-split");
 }
 
+/// Pulling a tab horizontally out of the sidebar moves the lifted card across the sidebar's right
+/// edge (never locked at x = 10), then hands off cleanly to the page's directional drop preview.
+#[test]
+fn drag_a_tab_out_of_sidebar_moves_lifted_card_horizontally() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+    ];
+    let (mut rt, _replay) = app_with(steps, world, two_restored);
+    settle(&mut rt);
+    let row = rect_of(&rt, "tab-4");
+    let sidebar_w = rt.state.theme.layout.sidebar_width;
+    let (x0, y0) = (row[0] + 40.0, row[1] + row[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    // Pull rightwards toward the sidebar border (still inside the sidebar): the lifted card must
+    // follow horizontally and extend across the sidebar edge.
+    for x in [x0 + 30.0, x0 + 90.0, sidebar_w - 14.0] {
+        rt.pointer_move(x, y0);
+        rt.frame(1.0 / 60.0);
+    }
+    let lifted = rect_of(&rt, "lifted");
+    assert!(lifted[0] > 60.0, "lifted card should move horizontally out of the sidebar rail, got {lifted:?}");
+    assert!(lifted[0] + lifted[2] > sidebar_w, "lifted card should cross the sidebar's right edge ({sidebar_w}), got {lifted:?}");
+    // Continue onto the page: lifted hands off to the directional drop preview.
+    let card = rt.state.slot.unwrap();
+    rt.pointer_move(card[0] + card[2] - 60.0, card[1] + card[3] / 2.0);
+    for _ in 0..12 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)));
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("lifted") && !e.exiting), "lifted hands off once drop preview is active");
+    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t == "Opens in right half"));
+}
+
+/// On a stacked (top/bottom) split, hovering the left side of the bottom pane previews Bottom and
+/// dropping there replaces the bottom pane (not the top one as `side_at` would have done).
+#[test]
+fn a_tab_dropped_on_a_stacked_split_replaces_the_previewed_pane() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}") }),
+        Step::Sent(C::FocusPage(5)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        let sp = s.b.active_space;
+        let third = s.b.new_tab(sp, &format!("http://{THIRD}")).unwrap();
+        s.b.tab_mut(third).unwrap().loading = false;
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Bottom).unwrap();
+    });
+    settle(&mut rt);
+    let row = rect_of(&rt, "tab-5");
+    let card = rt.state.slot.unwrap();
+    let (x0, y0) = (row[0] + 40.0, row[1] + row[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    // Left side of the bottom pane (where side_at would have returned Side::Left!).
+    let (x1, y1) = (card[0] + 50.0, card[1] + card[3] * 0.72);
+    for i in 1..=8 {
+        let t = i as f32 / 8.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.drop_preview, Some((TabId(5), lointain_core::Side::Bottom)));
+    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t.starts_with("Replaces ")));
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("still a stacked split");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(5)), "the bottom pane was replaced, matching the preview");
+    played_to_the_end(&replay, "replace-stacked-bottom");
+}
+
+/// Dragging one tab of an active split onto the opposite pane previews "Swap" and swaps them on drop.
+#[test]
+fn dragging_a_split_partner_onto_the_opposite_pane_swaps_the_split() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    // Tab 4 is on the right (b); drag it onto the left pane (a).
+    let row = rect_of(&rt, "tab-4");
+    let card = rt.state.slot.unwrap();
+    let (x0, y0) = (row[0] + 20.0, row[1] + row[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    let (x1, y1) = (card[0] + card[2] * 0.2, card[1] + card[3] / 2.0);
+    for i in 1..=8 {
+        let t = i as f32 / 8.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Left)));
+    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t.ends_with(" moves right")));
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("still a split");
+    assert_eq!((sp.a, sp.b), (TabId(4), TabId(3)), "the two panes swapped");
+    played_to_the_end(&replay, "swap-in-split");
+}
+
+/// Cancelling a drag (releasing outside the page/sidebar or pressing Escape) clears drop_preview.
+#[test]
+fn cancelling_a_drag_over_the_page_clears_drop_preview() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+    ];
+    let (mut rt, _replay) = app_with(steps, world, two_restored);
+    settle(&mut rt);
+    let row = rect_of(&rt, "tab-4");
+    let card = rt.state.slot.unwrap();
+    let (x0, y0) = (row[0] + 40.0, row[1] + row[3] / 2.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    let (x1, y1) = (card[0] + card[2] * 0.8, card[1] + card[3] / 2.0);
+    rt.pointer_move(x1, y1);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)));
+    // Move back to the toolbar (a nowhere target) and release: drag ends, drop_preview is gone.
+    rt.pointer_move(120.0, 18.0);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(120.0, 18.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.drag, None);
+    assert_eq!(rt.state.drop_preview, None);
+    assert_eq!(rt.state.preview_t, 0.0);
+    assert!(rt.state.b.active_split().is_none());
+}
+
+/// Drifting right inside the sidebar still shows the reorder line and lands where shown; once at
+/// the sidebar's pull-out boundary (no reorder line shown), releasing never silently reorders.
+#[test]
+fn drifting_right_inside_sidebar_never_mismatches_reorder_preview_and_drop() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.current().tabs.clone();
+    // 1. Grab the third tab (TabId(5)), drift right to x=190 (normal wobble inside the 252pt
+    // sidebar) over the first row: the reorder slot MUST still be marked, and dropping reorders.
+    let first = rect_of(&rt, "tab-3");
+    lift(&mut rt, "tab-5");
+    rt.pointer_move(190.0, first[1] + 6.0);
+    settle_held(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "rightward drift inside sidebar still marks reorder slot");
+    rt.pointer_up(190.0, first[1] + 6.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs[0], TabId(5), "dropped at the marked slot");
+    assert_ne!(rt.state.b.current().tabs, before);
+
+    // 2. Now pull a tab to the pull-out boundary (x=244, within 14pt of the 252pt page edge):
+    // no reorder slot is shown, and releasing there MUST NOT silently reorder the list.
+    let order = rt.state.b.current().tabs.clone();
+    lift(&mut rt, "tab-4");
+    rt.pointer_move(244.0, first[1] + 6.0);
+    settle_held(&mut rt);
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "pull-out boundary hides reorder slot");
+    rt.pointer_up(244.0, first[1] + 6.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, order, "releasing in pull-out boundary never silently reorders");
+}
+
+/// Dropping a pinned tab onto the page pairs it with the active unpinned tab, and BOTH tabs stay
+/// visible in the sidebar as a `pin_pair` tile (regression test for `None < Some(_)` hiding both).
+#[test]
+fn dropping_a_pin_on_the_page_keeps_both_tabs_in_the_sidebar() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::FocusPage(4)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        // Pin tab 4 while tab 3 stays unpinned and active.
+        s.b.pin(TabId(4)).unwrap();
+    });
+    settle(&mut rt);
+    let card = rt.state.slot.unwrap();
+    lift(&mut rt, "pin-4");
+    let (x1, y1) = (card[0] + card[2] * 0.8, card[1] + card[3] / 2.0);
+    rt.pointer_move(x1, y1);
+    settle_held(&mut rt);
+    assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)));
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("pinned tab dropped onto page makes a split");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(4)));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("split-3-4") && !e.exiting), "pinned+unpinned split pair stays visible in sidebar");
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("pin-3") && !e.exiting), "unpinned partner appears in pin pair");
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("pin-4") && !e.exiting), "pinned tab appears in pin pair");
+    played_to_the_end(&replay, "pin-drop-split");
+}
+
 // ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------
 
 const THIRD: &str = "127.0.0.1:47183/third.html";
@@ -2722,9 +2937,10 @@ fn an_empty_list_still_shows_where_a_tab_lands() {
     played_to_the_end(&replay, "drag-empty-list");
 }
 
-/// The lifted card stays in the sidebar wherever the hand goes, even over the page.
+/// The lifted card stays inside the window on the left, crosses the sidebar's right edge when
+/// pulled toward the page, and hands off to the page's drop preview once over the page.
 #[test]
-fn the_lifted_card_stays_in_the_sidebar() {
+fn the_lifted_card_leaves_the_sidebar_and_hands_off_to_drop_preview() {
     let pin_middle = |s: &mut State| {
         three_tabs()(s);
         s.b.pin(TabId(4)).unwrap();
@@ -2733,24 +2949,41 @@ fn the_lifted_card_stays_in_the_sidebar() {
     settle(&mut rt);
     lift(&mut rt, "tab-3");
     let side = rect_of(&rt, "sidebar");
-    for (x, y) in [(4.0, 300.0), (240.0, 300.0), (600.0, 400.0), (59.0, 834.0)] {
-        rt.pointer_move(x, y);
-        settle_held(&mut rt);
-        let card = rect_of(&rt, "lifted");
-        assert!(card[0] >= side[0] && card[0] + card[2] <= side[0] + side[2], "the card at {card:?} leaves the sidebar {side:?} with the hand at ({x}, {y})");
-    }
+    // Left edge of the window: card never goes off-screen left.
+    rt.pointer_move(4.0, 300.0);
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    assert!(card[0] >= 0.0, "the card stays inside the window on the left: {card:?}");
+    // Pulled toward the right edge of the sidebar: the card crosses out of the sidebar.
+    rt.pointer_move(240.0, 300.0);
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    assert!(card[0] + card[2] > side[0] + side[2], "the card crosses out of the sidebar {side:?}: {card:?}");
+    // Over the page: lifted hands off to the directional drop preview.
+    rt.pointer_move(600.0, 400.0);
+    settle_held(&mut rt);
+    assert!(rt.state.drop_preview.is_some());
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("lifted") && !e.exiting));
+    // Back over a space chip: lifted returns inside the sidebar.
+    rt.pointer_move(59.0, 834.0);
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    assert!(card[0] >= side[0] && card[0] + card[2] <= side[0] + side[2], "over space chip stays in sidebar: {card:?}");
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
-    // A pin's tile follows the hand both ways, but stops at the sidebar's edges too.
+    assert!(rt.state.drop_preview.is_none());
+    // A pinned tile also crosses out of the sidebar and hands off to the drop preview.
     lift(&mut rt, "pin-4");
-    for (x, y) in [(2.0, 400.0), (250.0, 400.0), (700.0, 300.0)] {
-        rt.pointer_move(x, y);
-        settle_held(&mut rt);
-        let card = rect_of(&rt, "lifted");
-        assert!(card[0] >= side[0] && card[0] + card[2] <= side[0] + side[2], "the pin's card at {card:?} leaves the sidebar with the hand at ({x}, {y})");
-    }
+    rt.pointer_move(250.0, 400.0);
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    assert!(card[0] + card[2] > side[0] + side[2], "the pin's card crosses out of the sidebar: {card:?}");
+    rt.pointer_move(700.0, 300.0);
+    settle_held(&mut rt);
+    assert!(rt.state.drop_preview.is_some());
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
+    assert!(rt.state.drop_preview.is_none());
     played_to_the_end(&replay, "drag-card-in-sidebar");
 }
 

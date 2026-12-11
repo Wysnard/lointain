@@ -79,6 +79,21 @@ pub fn pane_at(sp: Split, x: f32, y: f32, w: f32, h: f32, gap: f32) -> Side {
     }
 }
 
+/// Which edge or pane a pointer at (`x`, `y`) on a `w` by `h` card targets: for an existing
+/// split, the pane under the pointer; for a single page, the nearest split edge. Both hover
+/// preview and drop call this so a drop always lands where the preview showed.
+pub fn target_side(split: Option<Split>, x: f32, y: f32, w: f32, h: f32, gap: f32) -> Side {
+    match split {
+        Some(sp) => pane_at(sp, x, y, w, h, gap),
+        None => side_at(x, y, w, h),
+    }
+}
+
+/// Whether `id` already occupies the `side` pane of `sp`.
+fn same_pane(sp: Split, id: TabId, side: Side) -> bool {
+    if side.first() { sp.a == id } else { sp.b == id }
+}
+
 /// How long the page takes to move aside for a dragged tab.
 const PREVIEW_SECS: f64 = 0.16;
 
@@ -177,7 +192,17 @@ impl State {
     /// A tab dropped on the card's `side`.
     pub fn drop_beside(&mut self, id: TabId, side: Side) {
         self.drop_preview = None;
+        self.preview_start = None;
+        self.preview_t = 0.0;
         if let Some(sp) = self.b.active_split() {
+            if sp.has(id) {
+                // Dragging a split's own tab onto the opposite pane swaps them; onto its own pane
+                // changes nothing.
+                if !same_pane(sp, id, side) {
+                    self.swap_split();
+                }
+                return;
+            }
             // On a split, it takes the place of the page it lands on.
             let keep = if side.first() { sp.b } else { sp.a };
             if self.b.replace_in_split(keep, id).is_ok() {
@@ -242,10 +267,22 @@ impl State {
         let Some(&id) = h.downcast_ref::<TabId>() else { return };
         let g = self.theme.layout.gutter;
         let split = self.b.active_split();
-        let next = h.point().filter(|_| h.over()).map(|p| match split {
-            // Over a split: the page under the pointer is the one it would replace.
-            Some(sp) => (id, pane_at(sp, p.x, p.y, p.w, p.h, g)),
-            None => (id, side_at(p.x, p.y, p.w, p.h)),
+        if h.over()
+            && let Some(d) = &mut self.drag
+        {
+            if let Some(p) = h.point() {
+                d.at = Some([p.window_x, p.window_y]);
+            }
+            d.over = None;
+            d.last = None;
+        }
+        let next = h.point().filter(|_| h.over()).and_then(|p| {
+            let side = target_side(split, p.x, p.y, p.w, p.h, g);
+            // Hovering a split's own tab over the pane it already occupies previews nothing.
+            if split.is_some_and(|sp| same_pane(sp, id, side)) {
+                return None;
+            }
+            Some((id, side))
         });
         if next != self.drop_preview {
             // The tab just came over the card: the page starts moving aside (a side change
@@ -281,9 +318,20 @@ impl State {
     }
 }
 
-/// Whether a dragged tab can land on the card: any tab of this space but the one on screen.
+/// Whether a dragged tab can land on the card: any tab of this space except the active tab on
+/// a single page (over a split, even either partner is accepted so it can swap onto the other pane).
+pub(crate) fn can_accept(s: &State, id: TabId) -> bool {
+    if !s.b.current().contains(id) {
+        return false;
+    }
+    if s.b.active_split().is_some() {
+        return true;
+    }
+    s.b.current().active.is_some_and(|a| a != id)
+}
+
 fn accepts(s: &State, id: &TabId) -> bool {
-    s.b.current().active.is_some_and(|a| a != *id) && s.b.current().contains(*id)
+    can_accept(s, *id)
 }
 
 /// The card area: one card, a split's two, or a drag's preview; always a drop target for tabs.
@@ -302,7 +350,16 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             }
         }
         Layout::Replace { sp, dragged, first } => {
-            let zone = drop_zone(s, l, dragged, sp.axis).grow(if first { sp.share } else { 1000 - sp.share } as f32);
+            let side = match (sp.axis, first) {
+                (Axis::Row, true) => Side::Left,
+                (Axis::Row, false) => Side::Right,
+                (Axis::Column, true) => Side::Top,
+                (Axis::Column, false) => Side::Bottom,
+            };
+            let kind = if sp.has(dragged) { DropKind::Swap } else { DropKind::Replace };
+            let other = Some(if first { sp.a } else { sp.b });
+            let zone_share = if first { sp.share } else { 1000 - sp.share } as f32;
+            let zone = drop_zone(s, l, dragged, side, kind, zone_share, other).grow(zone_share);
             let page = pane(s, l, PANE_A, true, sp.axis).grow(if first { 1000 - sp.share } else { sp.share } as f32);
             let (a, b) = if first { (zone, page) } else { (page, zone) };
             match sp.axis {
@@ -313,8 +370,9 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
         Layout::Preview { dragged, side } => {
             // The same shares as the page window's (see `place`), so the card moves with it.
             let page_share = preview_share(s.preview_t, true) as f32;
+            let zone_share = (1000.0 - page_share).max(0.001);
             let page = pane(s, l, PANE_A, true, side.axis()).grow(page_share);
-            let zone = drop_zone(s, l, dragged, side.axis()).grow((1000.0 - page_share).max(0.001));
+            let zone = drop_zone(s, l, dragged, side, DropKind::New, zone_share, None).grow(zone_share);
             let (first, second) = if side.first() { (zone, page) } else { (page, zone) };
             match side.axis() {
                 Axis::Row => row().grow(1.0).w_full().gap(g).child(first).child(second),
@@ -332,7 +390,8 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
         .on_payload_hover(|s: &mut State, h: &PayloadHover, tx: &mut Tx| s.on_drag_hover(h, tx))
         .on_payload_drop(|s: &mut State, p: &rune::DragPayload, at: PointerEvent, tx: &mut Tx| {
             if let Some(&id) = p.downcast_ref::<TabId>() {
-                s.drop_beside(id, side_at(at.x, at.y, at.w, at.h));
+                let side = target_side(s.b.active_split(), at.x, at.y, at.w, at.h, s.theme.layout.gutter);
+                s.drop_beside(id, side);
                 tx.animated();
             }
         })
@@ -402,23 +461,232 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
         })
 }
 
-/// The empty half a dragged tab will fill: its name, on the space's colour.
-fn drop_zone(s: &State, l: &Look, dragged: TabId, axis: Axis) -> El {
-    let name = s.b.tab(dragged).map(|t| t.label()).unwrap_or_default();
-    let zone = col()
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DropKind {
+    New,
+    Replace,
+    Swap,
+}
+
+fn drop_label(side: Side, kind: DropKind) -> &'static str {
+    match (kind, side) {
+        (DropKind::New, Side::Left) => "Split left",
+        (DropKind::New, Side::Right) => "Split right",
+        (DropKind::New, Side::Top) => "Split top",
+        (DropKind::New, Side::Bottom) => "Split bottom",
+        (DropKind::Replace, Side::Left) => "Replace left",
+        (DropKind::Replace, Side::Right) => "Replace right",
+        (DropKind::Replace, Side::Top) => "Replace top",
+        (DropKind::Replace, Side::Bottom) => "Replace bottom",
+        (DropKind::Swap, Side::Left) => "Swap to left",
+        (DropKind::Swap, Side::Right) => "Swap to right",
+        (DropKind::Swap, Side::Top) => "Swap to top",
+        (DropKind::Swap, Side::Bottom) => "Swap to bottom",
+    }
+}
+
+/// Minimum horizontal room for the wide full-pane ghost preview (header strip + large emblem).
+const WIDE_PANE_MIN_W: f32 = 280.0;
+/// Live pane width at which the inner ghost content starts fading in during the 160ms slide
+/// (prevents ever clipping content against the growing pane's edges in the first ~60ms).
+const FADE_IN_START_W: f32 = 210.0;
+const FADE_IN_SPAN_W: f32 = 90.0;
+/// Default card width before layout has run (1320pt window minus sidebar and gutters).
+const DEFAULT_CARD_W: f32 = 1040.0;
+
+/// Available width of the drop-zone pane in window points (used to keep inner preview content
+/// padded cleanly inside narrow panes without inflating the flex item's 0 min-width).
+fn drop_pane_width(s: &State, side: Side, share: f32) -> f32 {
+    let card_w = s.slot.map(|r| r[2]).unwrap_or(DEFAULT_CARD_W);
+    let g = s.theme.layout.gutter;
+    match side.axis() {
+        Axis::Row => ((card_w - g).max(0.0) * (share / 1000.0)).max(0.0),
+        Axis::Column => card_w.max(0.0),
+    }
+}
+
+/// Short directional headline for the incoming page ghost.
+fn drop_headline(side: Side, kind: DropKind, other_title: Option<&str>) -> String {
+    match (kind, side) {
+        (DropKind::New, Side::Left) => "Opens in left half".into(),
+        (DropKind::New, Side::Right) => "Opens in right half".into(),
+        (DropKind::New, Side::Top) => "Stacks on top".into(),
+        (DropKind::New, Side::Bottom) => "Stacks on bottom".into(),
+        (DropKind::Replace, _) => match other_title {
+            Some(t) if !t.is_empty() => format!("Replaces {t}"),
+            _ => "Replaces this pane".into(),
+        },
+        (DropKind::Swap, s) => {
+            let dest = match s {
+                Side::Left => "right",
+                Side::Right => "left",
+                Side::Top => "bottom",
+                Side::Bottom => "top",
+            };
+            match other_title {
+                Some(t) if !t.is_empty() => format!("{t} moves {dest}"),
+                _ => format!("Other pane moves {dest}"),
+            }
+        }
+    }
+}
+
+/// A compact two-pane diagram showing where the dropped tab will land.
+fn mini_layout(l: &Look, side: Side, kind: DropKind) -> El {
+    let active_pane = el().radius(3.0).fill(l.space.alpha(0.88));
+    let other_pane = el().radius(3.0).fill(l.wash(0.14)).border(1.0, l.line);
+    let (a, b) = if side.first() { (active_pane, other_pane) } else { (other_pane, active_pane) };
+    let inner = match side.axis() {
+        Axis::Row => row().w_full().h_full().gap(3.0).child(a.w(0.0).grow(1.0).h_full()).child(b.w(0.0).grow(1.0).h_full()),
+        Axis::Column => col().w_full().h_full().gap(3.0).child(a.h(0.0).grow(1.0).w_full()).child(b.h(0.0).grow(1.0).w_full()),
+    };
+    let mut frame = el().size(52.0, 34.0).padding(3.0).radius(6.0).fill(l.surface.alpha(0.92)).border(1.0, l.space.alpha(0.50)).child(inner);
+    if kind == DropKind::Swap {
+        frame = frame.child(
+            row()
+                .size(18.0, 18.0)
+                .center()
+                .radius(9.0)
+                .fill(l.surface)
+                .border(1.0, l.space.alpha(0.65))
+                .pin(Some(17.0), Some(8.0), None, None)
+                .child(icon(&icons::SWAP, 11.0).color(l.space)),
+        );
+    }
+    frame
+}
+
+/// Available height of the drop-zone pane in window points (used to keep top/bottom previews
+/// uncramped at the 720×480 minimum window size).
+fn drop_pane_height(s: &State, side: Side, share: f32) -> f32 {
+    let card_h = s.slot.map(|r| r[3]).unwrap_or(844.0);
+    let g = s.theme.layout.gutter;
+    match side.axis() {
+        Axis::Row => card_h.max(0.0),
+        Axis::Column => ((card_h - g).max(0.0) * (share / 1000.0)).max(0.0),
+    }
+}
+
+/// The empty half a dragged tab will fill: a full-pane incoming-page ghost with a top header
+/// strip (favicon, title, host) and a centered visual landing cue (emblem, mini-layout, directional
+/// headline, and stacking hint) with no duplicated titles or direction labels.
+fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zone_share: f32, other: Option<TabId>) -> El {
+    let tab = s.b.tab(dragged);
+    let name = tab.map(|t| t.label()).unwrap_or_default();
+    let host = tab.map(|t| crate::view::address_of(s, &t.url)).unwrap_or_default();
+    let other_title = other.and_then(|id| s.b.tab(id)).map(|t| t.label());
+
+    let final_share = match layout(s) {
+        Layout::Preview { .. } => 500.0,
+        _ => zone_share,
+    };
+    let settled_w = drop_pane_width(s, side, final_share);
+    let settled_h = drop_pane_height(s, side, final_share);
+    let live_w = drop_pane_width(s, side, zone_share);
+    let wide = settled_w >= WIDE_PANE_MIN_W;
+    let tall = settled_h >= 260.0;
+    // Fade inner content in smoothly only once the growing pane is wide enough to hold it cleanly
+    // (never clipping content against the growing pane's edges during the first ~60ms).
+    let fade_start = if wide { FADE_IN_START_W } else { 150.0 };
+    let content_alpha = ((live_w - fade_start) / FADE_IN_SPAN_W).clamp(0.0, 1.0);
+
+    let badge_fg = if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.58) };
+    let badge = row()
+        .h(24.0)
+        .px(10.0)
+        .center_y()
+        .radius(12.0)
+        .fill(l.space.alpha(if l.dark { 0.30 } else { 0.16 }))
+        .border(1.0, l.space.alpha(0.45))
+        .child(text(drop_label(side, kind)).font(l.font(12.0, 650.0)).color(badge_fg));
+
+    let headline = drop_headline(side, kind, other_title.as_deref());
+    let sub_hint = match (kind, side.axis()) {
+        (DropKind::New, Axis::Row) => Some("Drag near top or bottom to stack"),
+        (DropKind::New, Axis::Column) => Some("Drag left or right for side by side"),
+        _ => None,
+    };
+
+    let mut zone = col()
         .key(DROP)
         .radius(s.theme.radius.page)
         .clip_rounded(s.theme.radius.page)
-        .fill(l.space.alpha(0.12))
-        .border(1.5, l.space.alpha(0.65))
-        .items_center()
-        .justify_center()
-        .gap(10.0)
-        .transition(Transition::opacity())
-        .child(icon(&icons::SPLIT, 26.0).color(l.space))
-        .child(text(name).font(l.strong()).color(l.ink).truncate().max_w(260.0))
-        .child(text("Drop to open it here").font(l.small()).color(l.muted));
-    half(zone, axis)
+        .fill(l.space.alpha(if l.dark { 0.14 } else { 0.09 }))
+        .border(1.5, l.space.alpha(0.68))
+        .transition(Transition::none());
+
+    if content_alpha > 0.01 {
+        let header_text_max = (live_w.min(settled_w) - if wide { 160.0 } else { 54.0 }).max(70.0);
+        let mut header = row()
+            .key("drop-ghost-header")
+            .transition(Transition::none())
+            .w_full()
+            .h(38.0)
+            .px(14.0)
+            .gap(10.0)
+            .center_y()
+            .fill(l.surface.alpha(if l.dark { 0.72 } else { 0.78 }))
+            .child(crate::view::favicon(s, l, dragged, 16.0))
+            .child(text(name).font(l.strong()).color(l.ink).truncate().max_w(header_text_max));
+        if wide && !host.is_empty() && settled_w >= 400.0 {
+            header = header.child(text(host).font(l.small()).color(l.muted).truncate().max_w(160.0));
+        }
+
+        let body_text_max = (live_w.min(settled_w) - 40.0).clamp(100.0, 440.0);
+        let mut body = col()
+            .key("drop-ghost-body")
+            .transition(Transition::none())
+            .w_full()
+            .grow(1.0)
+            .items_center()
+            .justify_center()
+            .gap(if tall { 12.0 } else { 8.0 });
+
+        if tall {
+            let emblem_size = if wide { 56.0 } else { 42.0 };
+            let icon_size = if wide { 30.0 } else { 22.0 };
+            let emblem = row()
+                .size(emblem_size, emblem_size)
+                .center()
+                .radius(if wide { 14.0 } else { 11.0 })
+                .fill(l.surface.alpha(if l.dark { 0.90 } else { 0.96 }))
+                .edge((1.0, l.space.alpha(0.38)))
+                .shade(l.shadow_tab)
+                .child(crate::view::favicon(s, l, dragged, icon_size));
+            body = body.child(emblem);
+        }
+
+        if wide {
+            body = body
+                .child(
+                    row()
+                        .gap(10.0)
+                        .center_y()
+                        .child(mini_layout(l, side, kind))
+                        .child(text(headline).font(l.font(16.0, 600.0)).color(l.ink).truncate().max_w((body_text_max - 64.0).max(80.0))),
+                );
+            if let Some(hint) = sub_hint {
+                body = body.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
+            }
+        } else {
+            body = body
+                .child(badge)
+                .child(text(headline).font(l.small()).color(l.ink.alpha(0.84)).truncate().max_w(body_text_max));
+        }
+
+        let ghost = col()
+            .key("drop-ghost")
+            .transition(Transition::none())
+            .w_full()
+            .grow(1.0)
+            .opacity(content_alpha)
+            .child(header)
+            .child(el().w_full().h(1.0).fill(l.space.alpha(0.22)))
+            .child(body);
+
+        zone = zone.child(ghost);
+    }
+    half(zone, side.axis())
 }
 
 
@@ -454,6 +722,7 @@ pub fn controls(s: &State, l: &Look) -> Option<El> {
     Some(
         row()
             .key(CONTROLS)
+            .transition(Transition::none())
             .w_full()
             .h(34.0)
             .pl(10.0)
@@ -510,5 +779,22 @@ mod tests {
         assert_eq!(side_at(390.0, 200.0, 800.0, 600.0), Side::Left);
         assert_eq!(side_at(410.0, 200.0, 800.0, 600.0), Side::Right);
         assert_eq!(side_at(400.0, 100.0, 800.0, 600.0), Side::Top, "the outer quarter is top");
+    }
+
+    #[test]
+    fn target_side_matches_pane_on_stacked_and_uneven_splits() {
+        let stacked = Split { a: TabId(1), b: TabId(2), axis: Axis::Column, share: 500 };
+        // Near the left edge of the bottom pane: side_at would say Left, but target_side must
+        // pick Bottom so hover preview and drop agree.
+        assert_eq!(side_at(40.0, 420.0, 800.0, 600.0), Side::Left);
+        assert_eq!(target_side(Some(stacked), 40.0, 420.0, 800.0, 600.0, 8.0), Side::Bottom);
+        assert_eq!(target_side(Some(stacked), 40.0, 180.0, 800.0, 600.0, 8.0), Side::Top);
+        // Uneven horizontal split (70/30): x = 480 is still in the left pane.
+        let uneven = Split { a: TabId(1), b: TabId(2), axis: Axis::Row, share: 700 };
+        assert_eq!(target_side(Some(uneven), 480.0, 300.0, 800.0, 600.0, 8.0), Side::Left);
+        assert_eq!(target_side(Some(uneven), 620.0, 300.0, 800.0, 600.0, 8.0), Side::Right);
+        // Single page delegates to side_at.
+        assert_eq!(target_side(None, 40.0, 300.0, 800.0, 600.0, 8.0), Side::Left);
+        assert_eq!(target_side(None, 760.0, 300.0, 800.0, 600.0, 8.0), Side::Right);
     }
 }

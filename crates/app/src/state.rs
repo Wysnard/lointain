@@ -134,6 +134,8 @@ pub struct State {
     /// Chromium, as commands out and events in: the real one live, a replayed trace in tests.
     pub engine: Box<dyn engine::Engine>,
     pub bar_window: Option<rune::WindowHandle>,
+    pub drag_window: Option<rune::WindowHandle>,
+    pub drag_overlay_shown: bool,
     /// The light or dark system appearance last given to the windows (`true` = dark), so the
     /// bar's system blur and the traffic lights follow the theme, not the Mac's setting.
     pub scheme: Option<bool>,
@@ -265,6 +267,8 @@ impl State {
             engine_live: false,
             engine,
             bar_window: None,
+            drag_window: None,
+            drag_overlay_shown: false,
             scheme: None,
             extensions: vec![],
             renaming: None,

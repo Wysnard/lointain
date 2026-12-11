@@ -33,6 +33,7 @@ thread_local! {
     /// The state `init` hands to Rune: built in `main` before the window exists.
     pub static INITIAL: RefCell<Option<State>> = const { RefCell::new(None) };
     pub static BAR_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static DRAG_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
 }
 
 /// Set from the watcher thread when a config file changed.
@@ -89,17 +90,64 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.b.split(tabs[3], tabs[1], lointain_core::Side::Bottom).unwrap();
     }),
+    // A tab pulled horizontally to the sidebar's right edge toward the page (just before crossing
+    // onto the page at x=252, a reachable live state).
+    ("drag-out-of-sidebar", |s| {
+        let t = s.b.current().tabs[2];
+        s.drag = Some(drag::Drag { tab: t, over: None, last: None, at: Some([246.0, 260.0]), grab: [110.0, 17.0] });
+    }),
     // A tab dragged over the page's right edge: the page keeps the left half.
     ("split-drop", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
         s.preview_t = 1.0;
     }),
-    // Half way through the page's move aside.
+    // A tab dragged near the page's top edge: stacked split preview.
+    ("split-drop-top", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([780.0, 90.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Top));
+        s.preview_t = 1.0;
+    }),
+    // A third tab dragged over an existing split's right pane: replace preview.
+    ("split-drop-replace", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
+        s.preview_t = 1.0;
+    }),
+    // A split's own partner dragged onto the opposite pane: swap preview.
+    ("split-drop-swap", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        s.drag = Some(drag::Drag { tab: tabs[1], over: None, last: None, at: Some([440.0, 420.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[1], lointain_core::Side::Left));
+        s.preview_t = 1.0;
+    }),
+    // Private dark night look split drop preview (verifies contrast on dark surfaces).
+    ("split-drop-private", |s| {
+        demo_private(s);
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
+        s.preview_t = 1.0;
+    }),
+    // Half way through the page's move aside (static mid-slide frame for snapshots.sh).
     ("split-drop-moving", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
         s.preview_t = 0.55;
+    }),
+    // Live animated slide from 0 to 1 over PREVIEW_SECS (sample at --at 0.04, 0.10, 0.20).
+    ("split-drop-slide", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
+        s.preview_t = 0.0;
+        s.preview_start = Some(f64::NAN);
     }),
     ("split-bar", |s| {
         s.bar.open = true;
@@ -334,6 +382,19 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
         if let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number()) {
             s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar's own window, which a headless run has none of; check-live-focus.sh run 2 and check-live.sh run 1
+        }
+    }
+    if s.drag_window.is_none() {
+        s.drag_window = DRAG_WINDOW.with(|d| d.borrow_mut().take());
+        if let Some(n) = s.drag_window.as_ref().and_then(|w| w.window_number()) {
+            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the drag overlay window, which a headless run has none of
+        }
+    }
+    let want_drag_overlay = s.drag.is_some_and(|d| view::is_pulling_out(d, view::sidebar_edge(s))) && s.drop_preview.is_none();
+    if want_drag_overlay != s.drag_overlay_shown {
+        s.drag_overlay_shown = want_drag_overlay;
+        if let Some(w) = &s.drag_window {
+            overlay::show_drag(s.engine.as_mut(), w, want_drag_overlay); // sweep: allow, needs the drag overlay window, which a headless run has none of
         }
     }
     for e in s.engine.take_events() {
@@ -601,4 +662,11 @@ pub fn bar_window() -> rune::SharedWindowSpec<State> {
         .configured_options(rune::WindowOptions::launcher_panel())
         .on_key(bar::on_key)
         .on_focus(bar::on_focus)
+}
+
+/// The click-through drag overlay window, sharing the browser's state so a dragged tab card floats
+/// visibly above live Chromium page windows without taking focus.
+pub fn drag_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(overlay::DRAG_KEY, "Lointain drag overlay", WINDOW, view::drag_overlay)
+        .configured_options(rune::WindowOptions::launcher_panel())
 }
