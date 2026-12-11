@@ -80,6 +80,8 @@ pub enum Host {
     Show(Option<TabKey>, [f64; 4], Option<(TabKey, [f64; 4])>),
     /// The command bar's window over (`true`) or off the browser window.
     Overlay(u32, bool),
+    /// Click-through drag overlay above every page window (no focus taken).
+    DragOverlay(u32, bool),
     /// A window of the app's own that page windows must not attach to.
     ExcludeFromParent(u32),
     /// Page windows attach to the key window, once it exists.
@@ -164,6 +166,7 @@ impl Engine for Cef {
         match call {
             Host::Show(tab, rect, partner) => crate::show(tab, rect, partner),
             Host::Overlay(n, visible) => crate::overlay(n, visible),
+            Host::DragOverlay(n, visible) => crate::drag_overlay(n, visible),
             Host::ExcludeFromParent(n) => crate::exclude_from_parent(n),
             Host::ParentFromKeyWindowOnce => crate::set_parent_from_key_window_once(),
             Host::SetWindowFrame(r) => crate::set_window_frame(r),

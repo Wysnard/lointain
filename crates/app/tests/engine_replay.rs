@@ -2389,6 +2389,38 @@ fn cancelling_a_drag_over_the_page_clears_drop_preview() {
     assert!(rt.state.b.active_split().is_none());
 }
 
+/// Drifting right inside the sidebar still shows the reorder line and lands where shown; once at
+/// the sidebar's pull-out boundary (no reorder line shown), releasing never silently reorders.
+#[test]
+fn drifting_right_inside_sidebar_never_mismatches_reorder_preview_and_drop() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, three_tabs());
+    settle(&mut rt);
+    let before = rt.state.b.current().tabs.clone();
+    // 1. Grab the third tab (TabId(5)), drift right to x=190 (normal wobble inside the 252pt
+    // sidebar) over the first row: the reorder slot MUST still be marked, and dropping reorders.
+    let first = rect_of(&rt, "tab-3");
+    lift(&mut rt, "tab-5");
+    rt.pointer_move(190.0, first[1] + 6.0);
+    settle_held(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "rightward drift inside sidebar still marks reorder slot");
+    rt.pointer_up(190.0, first[1] + 6.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs[0], TabId(5), "dropped at the marked slot");
+    assert_ne!(rt.state.b.current().tabs, before);
+
+    // 2. Now pull a tab to the pull-out boundary (x=244, within 14pt of the 252pt page edge):
+    // no reorder slot is shown, and releasing there MUST NOT silently reorder the list.
+    let order = rt.state.b.current().tabs.clone();
+    lift(&mut rt, "tab-4");
+    rt.pointer_move(244.0, first[1] + 6.0);
+    settle_held(&mut rt);
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "pull-out boundary hides reorder slot");
+    rt.pointer_up(244.0, first[1] + 6.0);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, order, "releasing in pull-out boundary never silently reorders");
+}
+
 // ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------
 
 const THIRD: &str = "127.0.0.1:47183/third.html";

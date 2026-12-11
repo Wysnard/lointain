@@ -544,6 +544,26 @@ pub fn overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
     overlay.makeKeyAndOrderFront(None);
 }
 
+/// Lays a click-through drag overlay above every page window without taking keyboard focus, so a
+/// dragged tab card can float freely out of the sidebar over live web pages while the browser
+/// window keeps tracking the pointer drag.
+pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
+    if let Some(p) = overlay.parentWindow() {
+        p.removeChildWindow(overlay);
+    }
+    if !visible {
+        overlay.orderOut(None);
+        return;
+    }
+    if let Some(content) = parent.contentView() {
+        let r = content.convertRect_toView(content.bounds(), None);
+        overlay.setFrame_display(parent.convertRectToScreen(r), false);
+    }
+    overlay.setIgnoresMouseEvents(true);
+    overlay.setAlphaValue(1.0);
+    unsafe { parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above) };
+}
+
 /// Prints every app window (debugging aid, `LOINTAIN_DEBUG=1`).
 pub fn dump_windows(tag: &str) {
     let Some(mtm) = MainThreadMarker::new() else { return };

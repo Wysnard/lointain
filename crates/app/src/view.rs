@@ -110,15 +110,32 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     page_area = page_area.child(page_card(s, &l));
     root = root.child(page_area);
-    // The lifted tab card lives on root (outside the sidebar's clip), so dragging horizontally
-    // pulls it freely out of the sidebar toward the page. Only read `cx.active_app_drag()` while
-    // a drag is active so idle frames never rebuild.
+    // In headless runs (no live drag_window), draw the lifted card on root so snapshots and
+    // replay tests see it; in the live app, `drag_overlay` draws it in a click-through child
+    // window above the native CEF page windows. Only read `cx.active_app_drag()` while a drag is
+    // active so idle frames never rebuild.
     if s.drag.is_some() {
+        if s.drag_window.is_none() {
+            let live_at = cx.active_app_drag().and_then(|d| d.pointer());
+            if let Some(card) = lifted(s, &l, live_at) {
+                root = root.child(card);
+            }
+        }
+        root = root.cursor(Cursor::Grabbing);
+    }
+    root
+}
+
+/// The click-through overlay window's view (live app only): renders just the lifted tab card over
+/// a transparent canvas above the native CEF page windows.
+pub fn drag_overlay(s: &State, cx: &mut Cx<State>) -> El {
+    let mut root = el().w_full().h_full();
+    if s.drag.is_some() {
+        let l = look(s);
         let live_at = cx.active_app_drag().and_then(|d| d.pointer());
         if let Some(card) = lifted(s, &l, live_at) {
             root = root.child(card);
         }
-        root = root.cursor(Cursor::Grabbing);
     }
     root
 }
@@ -699,13 +716,24 @@ fn hand(s: &State, normal: Cursor) -> Cursor {
     if s.drag.is_some() { Cursor::Grabbing } else { normal }
 }
 
+/// Distance before the sidebar's right edge at which a horizontal drag transitions into split
+/// pull-out mode. Tight to the edge so vertical sidebar reorders never accidentally enter it.
+pub(crate) const PULL_OUT_MARGIN: f32 = 14.0;
+const PULL_OUT_CARD_W: f32 = 224.0;
+const PULL_OUT_CARD_H: f32 = 38.0;
+
+/// The x-coordinate where the sidebar ends and the page area begins, derived from the laid-out
+/// page slot when available.
+pub(crate) fn sidebar_edge(s: &State) -> f32 {
+    s.slot.map(|r| r[0]).unwrap_or(s.theme.layout.sidebar_width)
+}
+
 /// The gap of the pinned or today list where the dragged tab would land, when a drop there
-/// would move it (its own place shows nothing, and pulling horizontally out of the sidebar
-/// suppresses the reorder line so it never competes with split drag-out).
+/// would move it (its own place shows nothing, and pulling out at the sidebar edge suppresses the
+/// reorder line — matching `drag::target`, which also ignores the drop there).
 fn landing(s: &State, pinned: bool) -> Option<usize> {
     let d = s.drag?;
-    let from_tile = s.b.current().pinned.contains(&d.tab);
-    if !pinned && is_pulling_out(d, s.theme.layout.sidebar_width, from_tile) {
+    if is_pulling_out(d, sidebar_edge(s)) {
         return None;
     }
     match d.over? {
@@ -884,24 +912,20 @@ pub(crate) fn lifted_left(x: f32, grab_x: f32, card_w: f32, pinned: bool, from_t
     (x - gx).max(6.0)
 }
 
-/// True when the user is pulling a tab horizontally out of the sidebar toward the page.
-pub(crate) fn is_pulling_out(d: drag::Drag, sidebar_w: f32, from_tile: bool) -> bool {
+/// True when the pointer has reached the sidebar's right boundary to pull a tab out toward the
+/// page. Only activates near or past the boundary so normal horizontal drift during a sidebar
+/// reorder never hides the reorder line or swaps into the split pill.
+pub(crate) fn is_pulling_out(d: drag::Drag, edge_x: f32) -> bool {
     let Some([x, _]) = d.at else { return false };
     if matches!(d.over, Some(Spot::Space(_))) {
         return false;
     }
-    if x > sidebar_w - 24.0 {
-        return true;
-    }
-    let card_w = if from_tile { 54.0 } else { sidebar_w - 20.0 };
-    let left = lifted_left(x, d.grab[0], card_w, from_tile, from_tile);
-    !from_tile && left > 56.0
+    x >= edge_x - PULL_OUT_MARGIN
 }
 
-/// The lifted tab, drawn at the window root while it is dragged so it moves freely out of the
-/// sidebar toward the page. Once the page's drop preview takes over (`drop_preview.is_some()`),
-/// the card hands off to the drop zone instead of freezing in the sidebar or clipping under the
-/// native CEF page window. Inert: drops go to what is under it.
+/// The lifted tab, drawn in the click-through drag overlay above live pages (or at root headlessly)
+/// while it is dragged so it moves freely out of the sidebar toward the page. Once the page's drop
+/// preview takes over (`drop_preview.is_some()`), it hands off instantaneously to the drop zone.
 fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
     let d = s.drag?;
     // Hand off cleanly to the page's directional drop preview once it is active.
@@ -911,9 +935,11 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
     let [x, y] = live_at.or(d.at)?;
     let t = s.b.tab(d.tab)?;
     let w = s.theme.layout.sidebar_width;
+    let edge_x = sidebar_edge(s);
     let from_tile = s.b.current().pinned.contains(&d.tab);
     let d_live = drag::Drag { at: Some([x, y]), ..d };
-    let pulling_out = is_pulling_out(d_live, w, from_tile);
+    let pulling_out = is_pulling_out(d_live, edge_x);
+    let already_open = pulling_out && !crate::split::can_accept(s, d.tab);
     // The card takes the shape of where it would land: a pin tile over the pins (or the pin
     // zone), a row over the list, a compact split badge when pulling across the sidebar edge,
     // and its own shape elsewhere.
@@ -932,7 +958,16 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
             .h(h)
             .radius(s.theme.radius.control + 1.0)
             .fill(l.surface)
-            .edge((1.5, if pulling_out { l.space.alpha(0.85) } else { l.accent.alpha(0.6) }))
+            .edge((
+                1.5,
+                if already_open {
+                    l.line
+                } else if pulling_out {
+                    l.space.alpha(0.85)
+                } else {
+                    l.accent.alpha(0.6)
+                },
+            ))
             .shadow(0.0, 18.0, Color::BLACK.alpha(0.32))
     };
     // Over a space it shrinks to its icon, held by the middle, so the chip under it can say
@@ -942,9 +977,23 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
         let chip = card(sq).w(sq).center().child(favicon(s, l, d.tab, 16.0));
         return Some(chip.pin(Some((x - sq / 2.0).clamp(10.0, w - 10.0 - sq)), Some(y - sq / 2.0), None, None));
     }
-    let (h, card_w, el) = if pulling_out {
-        let h = 38.0;
-        let cw = 224.0;
+    let (h, card_w, el) = if already_open {
+        let h = PULL_OUT_CARD_H;
+        let cw = PULL_OUT_CARD_W;
+        (
+            h,
+            cw,
+            card(h)
+                .w(cw)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .child(favicon(s, l, d.tab, 16.0).opacity(0.65))
+                .child(text("Already open here").font(l.small()).color(l.muted).truncate().grow(1.0)),
+        )
+    } else if pulling_out {
+        let h = PULL_OUT_CARD_H;
+        let cw = PULL_OUT_CARD_W;
         let split_chip = row()
             .size(22.0, 22.0)
             .center()
@@ -1123,15 +1172,16 @@ mod tests {
     #[test]
     fn lifted_card_moves_freely_out_of_sidebar() {
         // Grabbed at x = 80 inside a 236pt row; dragging to x = 250 moves left to 170 (crossing
-        // out of the 256pt sidebar instead of locking to 10.0).
+        // out of the 252pt sidebar instead of locking to 10.0).
         let left = lifted_left(250.0, 80.0, 236.0, false, false);
         assert_eq!(left, 170.0);
         // Clamped only at the window's left edge.
         assert_eq!(lifted_left(10.0, 80.0, 236.0, false, false), 6.0);
-        // Pulling horizontally triggers pull-out mode; staying aligned in the sidebar does not.
-        let in_sidebar = drag::Drag { tab: TabId(1), over: Some(Spot::Gap { pinned: false, gap: 0 }), last: None, at: Some([100.0, 220.0]), grab: [80.0, 17.0] };
-        assert!(!is_pulling_out(in_sidebar, 256.0, false));
-        let pulled = drag::Drag { at: Some([220.0, 220.0]), ..in_sidebar };
-        assert!(is_pulling_out(pulled, 256.0, false));
+        // Normal rightward drift inside the sidebar (x = 190 vs edge 252) stays in reorder mode;
+        // pull-out mode activates only near or past the sidebar's right edge.
+        let drifted = drag::Drag { tab: TabId(1), over: Some(Spot::Gap { pinned: false, gap: 0 }), last: None, at: Some([190.0, 220.0]), grab: [60.0, 17.0] };
+        assert!(!is_pulling_out(drifted, 252.0));
+        let at_edge = drag::Drag { at: Some([244.0, 220.0]), ..drifted };
+        assert!(is_pulling_out(at_edge, 252.0));
     }
 }

@@ -101,14 +101,15 @@ pub fn target(
     e.accepts_payload(move |s: &State, p: &DragPayload| tab_of(p).is_some_and(|t| takes(s, t)))
     .on_payload_hover(move |s: &mut State, h: &PayloadHover, tx: &mut Tx| {
         let Some(t) = tab_of(h.payload()) else { return };
+        let at_edge = h.point().is_some_and(|p| p.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN);
         let next = match h.point() {
-            Some(p) if h.over() => hover(s, t, p),
+            Some(p) if h.over() && !at_edge => hover(s, t, p),
             _ => None,
         };
         if let Some(d) = &mut s.drag {
             // Only a slot in a list is kept: leaving a space's dot must not drop it there. A
-            // place that takes no drop (the toolbar, the address, the dots' row) forgets it, so
-            // letting go there is "never mind".
+            // place that takes no drop (the toolbar, the address, the dots' row, or the sidebar's
+            // pull-out boundary) forgets it, so letting go there is "never mind".
             let last = match next {
                 Some(n @ Spot::Gap { .. }) => Some(n),
                 Some(Spot::Space(_)) => d.last,
@@ -125,6 +126,12 @@ pub fn target(
         }
     })
     .on_payload_drop(move |s: &mut State, p: &DragPayload, at: PointerEvent, tx: &mut Tx| {
+        // When the pointer is in the pull-out boundary (no reorder line shown), releasing here
+        // never silently reorders the list.
+        if at.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN {
+            tx.animated();
+            return;
+        }
         if let Some(t) = tab_of(p)
             && let Some(at) = spot(s, t, at)
         {
