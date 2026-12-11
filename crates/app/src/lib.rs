@@ -89,15 +89,37 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.b.split(tabs[3], tabs[1], lointain_core::Side::Bottom).unwrap();
     }),
+    // A tab pulled horizontally across the sidebar's right edge toward the page.
+    ("drag-out-of-sidebar", |s| {
+        let t = s.b.current().tabs[2];
+        s.drag = Some(drag::Drag { tab: t, over: None, last: None, at: Some([260.0, 260.0]), grab: [110.0, 17.0] });
+    }),
     // A tab dragged over the page's right edge: the page keeps the left half.
     ("split-drop", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
+        s.preview_t = 1.0;
+    }),
+    // A tab dragged near the page's top edge: stacked split preview.
+    ("split-drop-top", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([780.0, 90.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Top));
+        s.preview_t = 1.0;
+    }),
+    // A third tab dragged over an existing split's right pane: replace preview.
+    ("split-drop-replace", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
         s.preview_t = 1.0;
     }),
     // Half way through the page's move aside.
     ("split-drop-moving", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
         s.preview_t = 0.55;
     }),

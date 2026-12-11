@@ -79,6 +79,21 @@ pub fn pane_at(sp: Split, x: f32, y: f32, w: f32, h: f32, gap: f32) -> Side {
     }
 }
 
+/// Which edge or pane a pointer at (`x`, `y`) on a `w` by `h` card targets: for an existing
+/// split, the pane under the pointer; for a single page, the nearest split edge. Both hover
+/// preview and drop call this so a drop always lands where the preview showed.
+pub fn target_side(split: Option<Split>, x: f32, y: f32, w: f32, h: f32, gap: f32) -> Side {
+    match split {
+        Some(sp) => pane_at(sp, x, y, w, h, gap),
+        None => side_at(x, y, w, h),
+    }
+}
+
+/// Whether `id` already occupies the `side` pane of `sp`.
+fn same_pane(sp: Split, id: TabId, side: Side) -> bool {
+    if side.first() { sp.a == id } else { sp.b == id }
+}
+
 /// How long the page takes to move aside for a dragged tab.
 const PREVIEW_SECS: f64 = 0.16;
 
@@ -177,7 +192,17 @@ impl State {
     /// A tab dropped on the card's `side`.
     pub fn drop_beside(&mut self, id: TabId, side: Side) {
         self.drop_preview = None;
+        self.preview_start = None;
+        self.preview_t = 0.0;
         if let Some(sp) = self.b.active_split() {
+            if sp.has(id) {
+                // Dragging a split's own tab onto the opposite pane swaps them; onto its own pane
+                // changes nothing.
+                if !same_pane(sp, id, side) {
+                    self.swap_split();
+                }
+                return;
+            }
             // On a split, it takes the place of the page it lands on.
             let keep = if side.first() { sp.b } else { sp.a };
             if self.b.replace_in_split(keep, id).is_ok() {
@@ -242,10 +267,22 @@ impl State {
         let Some(&id) = h.downcast_ref::<TabId>() else { return };
         let g = self.theme.layout.gutter;
         let split = self.b.active_split();
-        let next = h.point().filter(|_| h.over()).map(|p| match split {
-            // Over a split: the page under the pointer is the one it would replace.
-            Some(sp) => (id, pane_at(sp, p.x, p.y, p.w, p.h, g)),
-            None => (id, side_at(p.x, p.y, p.w, p.h)),
+        if h.over()
+            && let Some(d) = &mut self.drag
+        {
+            if let Some(p) = h.point() {
+                d.at = Some([p.window_x, p.window_y]);
+            }
+            d.over = None;
+            d.last = None;
+        }
+        let next = h.point().filter(|_| h.over()).and_then(|p| {
+            let side = target_side(split, p.x, p.y, p.w, p.h, g);
+            // Hovering a split's own tab over the pane it already occupies previews nothing.
+            if split.is_some_and(|sp| same_pane(sp, id, side)) {
+                return None;
+            }
+            Some((id, side))
         });
         if next != self.drop_preview {
             // The tab just came over the card: the page starts moving aside (a side change
@@ -281,9 +318,16 @@ impl State {
     }
 }
 
-/// Whether a dragged tab can land on the card: any tab of this space but the one on screen.
+/// Whether a dragged tab can land on the card: any tab of this space except the active tab on
+/// a single page (over a split, even either partner is accepted so it can swap onto the other pane).
 fn accepts(s: &State, id: &TabId) -> bool {
-    s.b.current().active.is_some_and(|a| a != *id) && s.b.current().contains(*id)
+    if !s.b.current().contains(*id) {
+        return false;
+    }
+    if s.b.active_split().is_some() {
+        return true;
+    }
+    s.b.current().active.is_some_and(|a| a != *id)
 }
 
 /// The card area: one card, a split's two, or a drag's preview; always a drop target for tabs.
@@ -302,7 +346,14 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             }
         }
         Layout::Replace { sp, dragged, first } => {
-            let zone = drop_zone(s, l, dragged, sp.axis).grow(if first { sp.share } else { 1000 - sp.share } as f32);
+            let side = match (sp.axis, first) {
+                (Axis::Row, true) => Side::Left,
+                (Axis::Row, false) => Side::Right,
+                (Axis::Column, true) => Side::Top,
+                (Axis::Column, false) => Side::Bottom,
+            };
+            let kind = if sp.has(dragged) { DropKind::Swap } else { DropKind::Replace };
+            let zone = drop_zone(s, l, dragged, side, kind).grow(if first { sp.share } else { 1000 - sp.share } as f32);
             let page = pane(s, l, PANE_A, true, sp.axis).grow(if first { 1000 - sp.share } else { sp.share } as f32);
             let (a, b) = if first { (zone, page) } else { (page, zone) };
             match sp.axis {
@@ -314,7 +365,7 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             // The same shares as the page window's (see `place`), so the card moves with it.
             let page_share = preview_share(s.preview_t, true) as f32;
             let page = pane(s, l, PANE_A, true, side.axis()).grow(page_share);
-            let zone = drop_zone(s, l, dragged, side.axis()).grow((1000.0 - page_share).max(0.001));
+            let zone = drop_zone(s, l, dragged, side, DropKind::New).grow((1000.0 - page_share).max(0.001));
             let (first, second) = if side.first() { (zone, page) } else { (page, zone) };
             match side.axis() {
                 Axis::Row => row().grow(1.0).w_full().gap(g).child(first).child(second),
@@ -332,7 +383,8 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
         .on_payload_hover(|s: &mut State, h: &PayloadHover, tx: &mut Tx| s.on_drag_hover(h, tx))
         .on_payload_drop(|s: &mut State, p: &rune::DragPayload, at: PointerEvent, tx: &mut Tx| {
             if let Some(&id) = p.downcast_ref::<TabId>() {
-                s.drop_beside(id, side_at(at.x, at.y, at.w, at.h));
+                let side = target_side(s.b.active_split(), at.x, at.y, at.w, at.h, s.theme.layout.gutter);
+                s.drop_beside(id, side);
                 tx.animated();
             }
         })
@@ -402,23 +454,94 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
         })
 }
 
-/// The empty half a dragged tab will fill: its name, on the space's colour.
-fn drop_zone(s: &State, l: &Look, dragged: TabId, axis: Axis) -> El {
-    let name = s.b.tab(dragged).map(|t| t.label()).unwrap_or_default();
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DropKind {
+    New,
+    Replace,
+    Swap,
+}
+
+fn drop_label(side: Side, kind: DropKind) -> &'static str {
+    match (kind, side) {
+        (DropKind::New, Side::Left) => "Split left",
+        (DropKind::New, Side::Right) => "Split right",
+        (DropKind::New, Side::Top) => "Split top",
+        (DropKind::New, Side::Bottom) => "Split bottom",
+        (DropKind::Replace, Side::Left) => "Replace left",
+        (DropKind::Replace, Side::Right) => "Replace right",
+        (DropKind::Replace, Side::Top) => "Replace top",
+        (DropKind::Replace, Side::Bottom) => "Replace bottom",
+        (DropKind::Swap, Side::Left) => "Swap to left",
+        (DropKind::Swap, Side::Right) => "Swap to right",
+        (DropKind::Swap, Side::Top) => "Swap to top",
+        (DropKind::Swap, Side::Bottom) => "Swap to bottom",
+    }
+}
+
+/// A small two-pane diagram showing where the dropped tab will land.
+fn mini_layout(l: &Look, side: Side) -> El {
+    let active_pane = el().radius(3.0).fill(l.space.alpha(0.85));
+    let other_pane = el().radius(3.0).fill(l.wash(0.14)).border(1.0, l.line);
+    let (a, b) = if side.first() { (active_pane, other_pane) } else { (other_pane, active_pane) };
+    let inner = match side.axis() {
+        Axis::Row => row().w_full().h_full().gap(3.0).child(a.w(0.0).grow(1.0).h_full()).child(b.w(0.0).grow(1.0).h_full()),
+        Axis::Column => col().w_full().h_full().gap(3.0).child(a.h(0.0).grow(1.0).w_full()).child(b.h(0.0).grow(1.0).w_full()),
+    };
+    el().size(52.0, 36.0).padding(3.0).radius(6.0).fill(l.surface.alpha(0.85)).border(1.0, l.space.alpha(0.45)).child(inner)
+}
+
+/// The empty half a dragged tab will fill: a directional layout indicator, the tab's icon, title
+/// and host, and what dropping here will do.
+fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind) -> El {
+    let tab = s.b.tab(dragged);
+    let name = tab.map(|t| t.label()).unwrap_or_default();
+    let host = tab.map(|t| crate::view::address_of(s, &t.url)).unwrap_or_default();
+    let badge = row()
+        .h(24.0)
+        .px(10.0)
+        .gap(6.0)
+        .center_y()
+        .radius(12.0)
+        .fill(l.space.alpha(if l.dark { 0.24 } else { 0.16 }))
+        .border(1.0, l.space.alpha(0.45))
+        .child(text(drop_label(side, kind)).font(l.font(12.0, 650.0)).color(if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.52) }));
+    let mut tab_card = row()
+        .px(14.0)
+        .py(10.0)
+        .gap(10.0)
+        .center_y()
+        .max_w(320.0)
+        .radius(s.theme.radius.control + 2.0)
+        .fill(l.surface.alpha(if l.dark { 0.88 } else { 0.94 }))
+        .edge((1.0, l.space.alpha(0.35)))
+        .shade(l.shadow_tab)
+        .child(crate::view::favicon(s, l, dragged, 20.0));
+    let mut meta = col().gap(2.0).min_w(0.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(250.0));
+    if !host.is_empty() {
+        meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(250.0));
+    }
+    tab_card = tab_card.child(meta);
+    let hint = match (kind, side.axis()) {
+        (DropKind::New, Axis::Row) => "Drop to open here · Drag near top or bottom to stack",
+        (DropKind::New, Axis::Column) => "Drop to stack here · Drag left or right for side by side",
+        (DropKind::Replace, _) => "Drop to replace this pane",
+        (DropKind::Swap, _) => "Drop to swap panes",
+    };
     let zone = col()
         .key(DROP)
         .radius(s.theme.radius.page)
         .clip_rounded(s.theme.radius.page)
-        .fill(l.space.alpha(0.12))
-        .border(1.5, l.space.alpha(0.65))
+        .fill(l.space.alpha(if l.dark { 0.16 } else { 0.11 }))
+        .border(1.5, l.space.alpha(0.68))
         .items_center()
         .justify_center()
-        .gap(10.0)
+        .gap(14.0)
         .transition(Transition::opacity())
-        .child(icon(&icons::SPLIT, 26.0).color(l.space))
-        .child(text(name).font(l.strong()).color(l.ink).truncate().max_w(260.0))
-        .child(text("Drop to open it here").font(l.small()).color(l.muted));
-    half(zone, axis)
+        .child(mini_layout(l, side))
+        .child(badge)
+        .child(tab_card)
+        .child(text(hint).font(l.small()).color(l.muted));
+    half(zone, side.axis())
 }
 
 

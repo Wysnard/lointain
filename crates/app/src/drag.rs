@@ -74,6 +74,9 @@ pub fn source(e: El, id: TabId) -> El {
         })
         .on_payload_drag_end(move |s: &mut State, _o, tx: &mut Tx| {
             s.drag = None;
+            s.drop_preview = None;
+            s.preview_start = None;
+            s.preview_t = 0.0;
             tx.animated();
         })
 }

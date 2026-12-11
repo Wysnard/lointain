@@ -109,7 +109,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     page_area = page_area.child(page_card(s, &l));
-    root.child(page_area)
+    root = root.child(page_area);
+    // The lifted tab card lives on root (outside the sidebar's clip), so dragging horizontally
+    // pulls it freely out of the sidebar toward the page. Only read `cx.active_app_drag()` while
+    // a drag is active so idle frames never rebuild.
+    if s.drag.is_some() {
+        let live_at = cx.active_app_drag().and_then(|d| d.pointer());
+        if let Some(card) = lifted(s, &l, live_at) {
+            root = root.child(card);
+        }
+        root = root.cursor(Cursor::Grabbing);
+    }
+    root
 }
 
 /// The middle of the top strip while the sidebar is hidden: the page's name, or a message the
@@ -439,10 +450,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     if let Some(panel) = crate::appearance::panel(s, l, reduced_transparency) {
         c = c.child(panel);
     }
-    let mut c = c.child(dots);
-    if let Some(card) = lifted(s, l) {
-        c = c.child(card);
-    }
+    let c = c.child(dots);
     let c = if s.drag.is_some() { c.cursor(Cursor::Grabbing) } else { c };
     drag::fallback(s, c)
 }
@@ -467,7 +475,7 @@ fn space_title(s: &State, l: &Look) -> El {
 }
 
 /// A favicon, or the host's first letter on the space colour when the page gave none.
-fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
+pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);
     }
@@ -494,7 +502,7 @@ fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
 
 /// What the address pill says: the site's host, Chromium's own pages in full
 /// ("chrome://version"), and an extension's pages by the extension's name.
-fn address_of(s: &State, u: &str) -> String {
+pub(crate) fn address_of(s: &State, u: &str) -> String {
     if let Some(rest) = u.strip_prefix("chrome-extension://") {
         let id = rest.split('/').next().unwrap_or("");
         return s.extensions.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
@@ -858,17 +866,30 @@ fn pin_slot(s: &State, l: &Look, tab: TabId) -> El {
     el().key("pin-slot").grow(1.0).min_w(drag::PIN_CELL).padding(3.0).transition(Transition::none()).child(slot)
 }
 
-/// The lifted tab, drawn by the sidebar while it is dragged: a row's card keeps the rows' left
-/// edge and follows the pointer up and down; a pin's tile follows it both ways. Both stay inside
-/// the sidebar (the page's window would cover anything over the page). It stays under the hand
-/// at the point the hand took hold of the row or tile. Inert: drops go to what is under it.
-fn lifted(s: &State, l: &Look) -> Option<El> {
+/// Horizontal position of the lifted tab card (window points): tracks the pointer freely out
+/// of the sidebar instead of locking to a vertical rail, clamped only at the window's left edge.
+pub(crate) fn lifted_left(x: f32, grab_x: f32, card_w: f32, pinned: bool, from_tile: bool) -> f32 {
+    let gx = if pinned == from_tile { grab_x.clamp(0.0, card_w) } else { card_w / 2.0 };
+    (x - gx).max(6.0)
+}
+
+/// The lifted tab, drawn at the window root while it is dragged so it moves freely out of the
+/// sidebar toward the page. Once the page's drop preview takes over (`drop_preview.is_some()`),
+/// the card hands off to the drop zone instead of freezing in the sidebar or clipping under the
+/// native CEF page window. Inert: drops go to what is under it.
+fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
     let d = s.drag?;
-    let [x, y] = d.at?;
+    // Hand off cleanly to the page's directional drop preview once it is active.
+    if s.drop_preview.is_some() {
+        return None;
+    }
+    let [x, y] = live_at.or(d.at)?;
     let t = s.b.tab(d.tab)?;
     let w = s.theme.layout.sidebar_width;
+    let pulling_out = x > w - 36.0 && d.over.is_none();
     // The card takes the shape of where it would land: a pin tile over the pins (or the pin
-    // zone), a row over the list, and its own shape elsewhere, so the slot it fills reads at once.
+    // zone), a row over the list, a compact split badge when pulling across the sidebar edge,
+    // and its own shape elsewhere.
     let pinned = match d.over {
         Some(Spot::Gap { pinned, .. }) => pinned,
         _ => s.b.current().pinned.contains(&d.tab),
@@ -885,29 +906,8 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
             .h(h)
             .radius(s.theme.radius.control + 1.0)
             .fill(l.surface)
-            .edge((1.0, l.accent.alpha(0.6)))
-            .shadow(0.0, 18.0, Color::BLACK.alpha(0.35))
-    };
-    let (h, left, el) = if pinned {
-        let h = 42.0;
-        // Held where the hand took the tile; a row that turns into a tile is held by its middle.
-        let gx = if from_tile { d.grab[0].clamp(0.0, 54.0) } else { 27.0 };
-        let left = (x - gx).clamp(10.0, w - 10.0 - 54.0);
-        (h, left, card(h).w(54.0).center().child(favicon(s, l, d.tab, 20.0)))
-    } else {
-        let h = s.theme.layout.row_height;
-        (
-            h,
-            10.0,
-            card(h)
-                .w(w - 20.0)
-                .pl(10.0)
-                .pr(12.0)
-                .gap(10.0)
-                .center_y()
-                .child(favicon(s, l, d.tab, 16.0))
-                .child(text(t.label()).font(l.strong()).color(l.ink).truncate().grow(1.0)),
-        )
+            .edge((1.5, if pulling_out { l.space.alpha(0.85) } else { l.accent.alpha(0.6) }))
+            .shadow(0.0, 18.0, Color::BLACK.alpha(0.32))
     };
     // Over a space it shrinks to its icon, held by the middle, so the chip under it can say
     // where it goes.
@@ -916,9 +916,49 @@ fn lifted(s: &State, l: &Look) -> Option<El> {
         let chip = card(sq).w(sq).center().child(favicon(s, l, d.tab, 16.0));
         return Some(chip.pin(Some((x - sq / 2.0).clamp(10.0, w - 10.0 - sq)), Some(y - sq / 2.0), None, None));
     }
-    let gy = if pinned == from_tile { d.grab[1].clamp(0.0, h) } else { h / 2.0 };
-    let top = y - gy;
-    Some(el.pin(Some(left), Some(top.max(0.0)), None, None))
+    let (h, card_w, el) = if pulling_out {
+        let h = 36.0;
+        let cw = 200.0;
+        (
+            h,
+            cw,
+            card(h)
+                .w(cw)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .child(favicon(s, l, d.tab, 16.0))
+                .child(text(t.label()).font(l.strong()).color(l.ink).truncate().grow(1.0))
+                .child(icon(&icons::SPLIT, 14.0).color(l.space)),
+        )
+    } else if pinned {
+        let h = 42.0;
+        let cw = 54.0;
+        (h, cw, card(h).w(cw).center().child(favicon(s, l, d.tab, 20.0)))
+    } else {
+        let h = s.theme.layout.row_height;
+        let cw = w - 20.0;
+        (
+            h,
+            cw,
+            card(h)
+                .w(cw)
+                .pl(10.0)
+                .pr(12.0)
+                .gap(10.0)
+                .center_y()
+                .child(favicon(s, l, d.tab, 16.0))
+                .child(text(t.label()).font(l.strong()).color(l.ink).truncate().grow(1.0)),
+        )
+    };
+    let left = if pulling_out {
+        (x - card_w / 2.0).max(6.0)
+    } else {
+        lifted_left(x, d.grab[0], card_w, pinned, from_tile)
+    };
+    let gy = if !pulling_out && pinned == from_tile { d.grab[1].clamp(0.0, h) } else { h / 2.0 };
+    let top = (y - gy).max(0.0);
+    Some(el.pin(Some(left), Some(top), None, None))
 }
 
 /// A split with a pinned tab: one wide tile, its two tabs side by side as on screen.
