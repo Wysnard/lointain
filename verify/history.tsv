@@ -1407,3 +1407,35 @@ ts	id	event	commit	hash	note	result
 2026-12-11T02:52:07Z	split-flows	sync	c7e97ec	d832ff09286757aa	Read split.rs, view.rs, drag.rs, lib.rs: unclipped root lifted card, unified target_side hover/drop, cohesive drop_zone preview, clean drag teardown; all 33 lib, 126 engine_replay, and 9 perf_gate tests pass	holds
 2026-12-11T02:52:07Z	drag-flows	run	c7e97ec	fda66fef40332cdb	exit 0, 0.6 s	holds
 2026-12-11T02:52:07Z	drag-flows	sync	c7e97ec	fda66fef40332cdb	Read split.rs, view.rs, drag.rs, lib.rs: unclipped root lifted card, unified target_side hover/drop, cohesive drop_zone preview, clean drag teardown; all 33 lib, 126 engine_replay, and 9 perf_gate tests pass	holds
+2026-12-11T03:04:12Z	seam-replay	run	a0d8c77	b3816341518bf7b4	exit 0, 21.8 s	holds
+2026-12-11T03:04:34Z	seam-replay	sync	a0d8c77	b3816341518bf7b4	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:34Z	seam-open-page	run	a0d8c77	075eadd36ac7e8c5	exit 0, 1.1 s	holds
+2026-12-11T03:04:36Z	seam-open-page	sync	a0d8c77	075eadd36ac7e8c5	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:36Z	seam-check	run	a0d8c77	b3816341518bf7b4	exit 0, 0.3 s	holds
+2026-12-11T03:04:36Z	seam-check	sync	a0d8c77	b3816341518bf7b4	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:36Z	seam-flows	run	a0d8c77	c85e856cd3a035e0	exit 0, 0.3 s	holds
+2026-12-11T03:04:36Z	seam-flows	sync	a0d8c77	c85e856cd3a035e0	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:36Z	seam-app-side	run	a0d8c77	f2ec758177d0b27d	exit 0, 0.3 s	holds
+2026-12-11T03:04:37Z	seam-app-side	sync	a0d8c77	f2ec758177d0b27d	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:37Z	seam-host	run	a0d8c77	8d3c0a93d04e8a1b	exit 0, 0.2 s	holds
+2026-12-11T03:04:37Z	seam-host	sync	a0d8c77	8d3c0a93d04e8a1b	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:37Z	seam-events	run	a0d8c77	ed062e0789717101	exit 0, 0.3 s	holds
+2026-12-11T03:04:38Z	seam-events	sync	a0d8c77	ed062e0789717101	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:38Z	seam-sweep	run	a0d8c77	5f126a4fa88412c3	exit 0, 1 s	holds
+2026-12-11T03:04:39Z	seam-sweep	sync	a0d8c77	5f126a4fa88412c3	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:39Z	seam-events-sweep	run	a0d8c77	54fcdea552e5212d	exit 0, 0.9 s	holds
+2026-12-11T03:04:40Z	seam-events-sweep	sync	a0d8c77	54fcdea552e5212d	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:40Z	ui-idle-no-work	run	a0d8c77	a7eba41651d6f5af	exit 0, 0.7 s	holds
+2026-12-11T03:04:41Z	ui-idle-no-work	sync	a0d8c77	a7eba41651d6f5af	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:41Z	split-layout	run	a0d8c77	a7fd125066db080c	exit 0, 0.3 s	holds
+2026-12-11T03:04:41Z	split-layout	sync	a0d8c77	a7fd125066db080c	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:41Z	split-flows	run	a0d8c77	aa78b98ca8ae49b5	exit 0, 0.3 s	holds
+2026-12-11T03:04:42Z	split-flows	sync	a0d8c77	aa78b98ca8ae49b5	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:42Z	drag-flows	run	a0d8c77	4380668a47e4c879	exit 0, 0.6 s	holds
+2026-12-11T03:04:42Z	drag-flows	sync	a0d8c77	4380668a47e4c879	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:42Z	private-no-leak	run	a0d8c77	9fa02bd958509852	exit 0, 14.2 s	holds
+2026-12-11T03:04:57Z	private-no-leak	sync	a0d8c77	9fa02bd958509852	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:04:57Z	private-flow	run	a0d8c77	dad125e5afbc602f	exit 0, 0.3 s	holds
+2026-12-11T03:04:57Z	private-flow	sync	a0d8c77	dad125e5afbc602f	Review R1 commit a0d8c77: added Host::DragOverlay click-through overlay, edge-only pull-out, 720x480 compact preview; all 169 tests pass	holds
+2026-12-11T03:05:23Z	private-jars	run	a0d8c77	cb06ad2a5f56e62f	exit 0, 6.6 s	holds
+2026-12-11T03:05:30Z	private-jars	sync	a0d8c77	cb06ad2a5f56e62f	Review R1 commit a0d8c77: Host::DragOverlay does not affect private cookie jars; check-traces passed	holds
