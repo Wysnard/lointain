@@ -423,7 +423,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.drag_overlay_shown = want_drag_overlay;
         s.drag_overlay_attached = false;
         if let Some(w) = &s.drag_window {
-            s.drag_overlay_attached = overlay::show_drag(s.engine.as_mut(), w, want_drag_overlay); // sweep: allow, needs the drag overlay window, which a headless run has none of
+            let called = overlay::show_drag(s.engine.as_mut(), w, want_drag_overlay); // sweep: allow, needs the drag overlay window, which a headless run has none of
+            s.drag_overlay_attached = want_drag_overlay && called;
         }
     } else if s.drag_overlay_shown
         && !s.drag_overlay_attached

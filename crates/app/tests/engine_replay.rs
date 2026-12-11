@@ -3890,3 +3890,31 @@ fn divider_held_during_space_switch_or_end_split_restores_mouse_ignore() {
     rt.pointer_up(div.0, div.1);
     settle(&mut rt);
 }
+
+/// Nudging a tab up one row to open a slot and then moving slightly back down while still inside
+/// the open slot's drawn rect keeps the slot open (no premature snap-back hiding the neighbour).
+#[test]
+fn nudging_tab_up_one_row_and_back_keeps_open_slot() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, three_tabs());
+    settle(&mut rt);
+    // Lift the last tab (tab-5) and drag up into tab-4's top half to open slot at index 1.
+    let row4 = rect_of(&rt, "tab-4");
+    lift(&mut rt, "tab-5");
+    let up_y = row4[1] + 6.0;
+    rt.pointer_move(120.0, up_y);
+    settle_held(&mut rt);
+    let slot = rect_of(&rt, "slot");
+    assert_eq!(rt.state.drag.unwrap().over, Some(lointain::drag::Spot::Gap { pinned: false, gap: 1 }));
+    // Now nudge back down 10pt — still inside the open slot's drawn rect: slot MUST stay open.
+    let back_y = (up_y + 10.0).min(slot[1] + slot[3] - 4.0);
+    rt.pointer_move(120.0, back_y);
+    settle_held(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("slot") && !e.exiting), "slot must stay open while pointer is inside its drawn rect");
+    assert_eq!(rt.state.drag.unwrap().over, Some(lointain::drag::Spot::Gap { pinned: false, gap: 1 }));
+    let moved_row4 = rect_of(&rt, "tab-4");
+    assert!(moved_row4[1] >= slot[1] + slot[3] - 1.0, "neighbour row stays cleanly below the open slot");
+    rt.pointer_up(120.0, back_y);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(5), TabId(4)]);
+}

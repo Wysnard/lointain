@@ -326,6 +326,29 @@ pub enum DragInterrupt {
     SplitEnded,
 }
 
+/// Vertical padding of sidebar today-list cells, shared between `view.rs` and `drag.rs` so
+/// hit-testing and slot hysteresis never drift from layout.
+pub const ROW_TOP_FIRST: f32 = 6.0;
+pub const ROW_PAD_Y: f32 = 1.0;
+
+/// Total height of a sidebar today-list cell (`first` has extra top padding for the first row).
+pub fn row_cell_h(row_h: f32, first: bool) -> f32 {
+    (if first { ROW_TOP_FIRST } else { ROW_PAD_Y }) + row_h + ROW_PAD_Y
+}
+
+/// Content-space vertical range `(top, bottom)` of the open slot drawn at visual row index
+/// `vis_slot` inside `tab-list`.
+pub fn row_slot_y_range(vis_slot: usize, row_h: f32) -> (f32, f32) {
+    let first_h = row_cell_h(row_h, true);
+    let step_h = row_cell_h(row_h, false);
+    if vis_slot == 0 {
+        (0.0, first_h)
+    } else {
+        let top = first_h + (vis_slot - 1) as f32 * step_h;
+        (top, top + step_h)
+    }
+}
+
 /// Computes the drop gap in a scrolled sidebar today-list from `y_in_list` (content-space y =
 /// `pointer_y - list_top + scroll_y`), matching `tab_row` / `split_row` geometry exactly.
 /// Returns `None` when the dragged tab is hovering its own `split_row`.
@@ -340,8 +363,8 @@ pub fn list_gap_at(
     if rendered_rows.is_empty() {
         return Some(n);
     }
-    let first_h = row_h + 7.0; // pt(6.0) + row_h + pb(1.0)
-    let step_h = row_h + 2.0; // pt(1.0) + row_h + pb(1.0)
+    let first_h = row_cell_h(row_h, true);
+    let step_h = row_cell_h(row_h, false);
     let (vis, y_in_row, cell_h) = if y_in_list < first_h {
         (0, y_in_list.max(0.0), first_h)
     } else {
@@ -359,6 +382,32 @@ pub fn list_gap_at(
     let top_gap = if vis == 0 { 0 } else { raw };
     let bottom_gap = rendered_rows.get(vis + 1).map(|&(next_raw, _)| next_raw).unwrap_or(n);
     Some(if y_in_row < cell_h / 2.0 { top_gap } else { bottom_gap })
+}
+
+/// Like [`list_gap_at`], but keeps `current_gap` stable while `y_in_list` stays inside the open
+/// slot's drawn rect (hysteresis), so nudging a tab up one row and slightly back down never makes
+/// the slot jump away from under the hand.
+pub fn list_gap_with_hysteresis(
+    sp: &lointain_core::Space,
+    rendered_rows: &[(usize, TabId)],
+    dragged: TabId,
+    row_h: f32,
+    y_in_list: f32,
+    current_gap: Option<usize>,
+) -> Option<usize> {
+    if let Some(g) = current_gap {
+        let vg = rendered_rows.iter().position(|&(raw, _)| raw >= g).unwrap_or(rendered_rows.len());
+        let own_row = (sp.split_of(dragged).is_none()).then(|| rendered_rows.iter().position(|&(_, id)| id == dragged)).flatten();
+        let vis_slot = match own_row {
+            Some(j) if j < vg => vg.saturating_sub(1),
+            _ => vg,
+        };
+        let (top, bot) = row_slot_y_range(vis_slot, row_h);
+        if y_in_list >= top && y_in_list <= bot {
+            return Some(g);
+        }
+    }
+    list_gap_at(sp, rendered_rows, dragged, row_h, y_in_list)
 }
 
 /// Which tabs in `sp.tabs` render their own sidebar row (the first tab of a non-pinned split, plus

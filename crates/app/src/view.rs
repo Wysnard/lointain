@@ -416,7 +416,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             let sp = s.b.current();
             let rows = drag::rendered_tab_rows(sp);
             let y_in_list = p.y + s.tab_list_scroll.get();
-            drag::list_gap_at(sp, &rows, t, s.theme.layout.row_height, y_in_list)
+            drag::list_gap_with_hysteresis(sp, &rows, t, s.theme.layout.row_height, y_in_list, landing(s, false))
                 .map(|gap| Spot::Gap { pinned: false, gap })
         },
     );
@@ -593,7 +593,13 @@ fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId
         .child(el().w(1.0).h(18.0).fill(l.line))
         .child(tab_half(s, l, sp.b, active == Some(sp.b)));
     // No cross-fade transition so merging two tab rows into a split row never overlaps their labels.
-    el().key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes().w_full().pt(if is_first { 6.0 } else { 1.0 }).pb(1.0).child(group)
+    el().key(format!("tab-cell-{}", sp.a.0))
+        .transition(Transition::none())
+        .instant_changes()
+        .w_full()
+        .pt(if is_first { drag::ROW_TOP_FIRST } else { drag::ROW_PAD_Y })
+        .pb(drag::ROW_PAD_Y)
+        .child(group)
 }
 
 /// One tab's half of a split row.
@@ -720,8 +726,8 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool) -> El {
     let cell = el()
         .key(format!("tab-cell-{}", id.0))
         .w_full()
-        .pt(if is_first { 6.0 } else { 1.0 })
-        .pb(1.0)
+        .pt(if is_first { drag::ROW_TOP_FIRST } else { drag::ROW_PAD_Y })
+        .pb(drag::ROW_PAD_Y)
         .child(r);
     // Only the tab a drop just landed slides in: a space switch or split merge snaps cleanly
     // without cross-fading overlapping labels.
@@ -786,7 +792,12 @@ fn row_slot(s: &State, l: &Look, is_first: bool) -> El {
         .fill(l.space.alpha(if l.dark { 0.20 } else { 0.14 }))
         .border(1.5, c.alpha(0.85))
         .transition(Transition::none());
-    el().key("row-slot").w_full().pt(if is_first { 6.0 } else { 1.0 }).pb(1.0).transition(Transition::none()).child(box_el)
+    el().key("row-slot")
+        .w_full()
+        .pt(if is_first { drag::ROW_TOP_FIRST } else { drag::ROW_PAD_Y })
+        .pb(drag::ROW_PAD_Y)
+        .transition(Transition::none())
+        .child(box_el)
 }
 
 /// The pin zone's height: the space title (22), the gap and divider under it (10 + 1 + 10),
@@ -1092,13 +1103,14 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
         let top = (y - sq - 18.0).clamp(6.0, (win_h - sq - 6.0).max(6.0));
         return Some(chip.pin(Some(left), Some(top), None, None));
     }
-    // Over an empty space's "Drop here to pin" zone, float the pin token cleanly BELOW the zone
-    // so "Drop here to pin" stays 100% legible under the pointer.
+    // Over an empty space's "Drop here to pin" zone, tuck the compact pin token at the zone's
+    // right edge at hand height so "Drop here to pin" in the centre and "New tab" below both stay
+    // 100% legible.
     if d.over == Some(Spot::Gap { pinned: true, gap: 0 }) && s.b.current().pinned.is_empty() {
-        let (h, cw) = (42.0, 54.0);
-        let chip = card(h).w(cw).center().child(favicon(s, l, d.tab, 20.0));
-        let left = (x - cw / 2.0).clamp(10.0, (w - 10.0 - cw).max(10.0));
-        let top = (y + 24.0).clamp(6.0, (win_h - h - 6.0).max(6.0));
+        let sq = 32.0;
+        let chip = card(sq).w(sq).center().child(favicon(s, l, d.tab, 18.0));
+        let left = (w - 16.0 - sq).clamp(10.0, (w - 10.0 - sq).max(10.0));
+        let top = (y - sq / 2.0).clamp(6.0, (win_h - sq - 6.0).max(6.0));
         return Some(chip.pin(Some(left), Some(top), None, None));
     }
     let (h, card_w, el) = if already_open {
