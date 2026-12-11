@@ -356,6 +356,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             let _ = s.b.select_tab(id);
         }
     }),
+    ("settings-downloads", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::General;
+        s.settings.search = rune::TextEdit::new("downloads");
+    }),
     ("bar-keys", |s| {
         s.bar.open = true;
         s.bar_inline = true;

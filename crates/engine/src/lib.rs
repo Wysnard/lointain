@@ -538,12 +538,16 @@ static READY: AtomicBool = AtomicBool::new(false);
 static PDF_PREVIEW: AtomicBool = AtomicBool::new(true);
 
 fn apply_pdf_pref(ctx: &RequestContext, preview: bool) {
+    let name = CefString::from("plugins.always_open_pdf_externally");
+    if ctx.has_preference(Some(&name)) == 0 || ctx.can_set_preference(Some(&name)) == 0 {
+        return;
+    }
     let Some(mut val) = value_create() else { return };
     val.set_bool(if preview { 0 } else { 1 });
     let mut err = CefString::default();
-    let ok = ctx.set_preference(Some(&CefString::from("plugins.always_open_pdf_externally")), Some(&mut val), Some(&mut err));
+    let ok = ctx.set_preference(Some(&name), Some(&mut val), Some(&mut err));
     if ok == 0 && debug() {
-        eprintln!("[pdf] set plugins.always_open_pdf_externally failed: {err}");
+        eprintln!("[pdf] set plugins.always_open_pdf_externally={} failed: {err}", !preview);
     }
 }
 
@@ -1678,6 +1682,9 @@ wrap_life_span_handler! {
             1
         }
         fn on_after_created(&self, browser: Option<&mut Browser>) {
+            if let Some(ctx) = browser.as_deref().and_then(|b| b.host()).and_then(|h| h.request_context()) {
+                apply_pdf_pref(&ctx, PDF_PREVIEW.load(Ordering::SeqCst));
+            }
             // A private page's popup window (a sign-in) closes when private browsing ends.
             if self.key == POPUP
                 && let Some(b) = browser.as_deref()

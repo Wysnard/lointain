@@ -432,7 +432,17 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             // is the second row (or ⌘↵).
             let same = |t: &str| url::display(t).trim_end_matches('/') == url::display(&u).trim_end_matches('/');
             let open_tab = same_side(b).filter(|t| same(&t.url)).max_by_key(|t| (t.space == b.active_space, t.last_active)).map(|t| t.id);
-            let open = Item { kind: Kind::Open, title: url::display(&u), subtitle: "Open in a new tab".into(), target: Target::Open(u), score: i64::MAX, hits: vec![] };
+            let (title, open_sub, open_new_sub) = if url::is_file(&u) {
+                let name = url::decode_file_name(&u).unwrap_or_else(|| url::display(&u));
+                if url::is_pdf_url(&u) {
+                    (name, "Preview PDF", "Preview PDF in a new tab")
+                } else {
+                    (name, "Open file", "Open file in a new tab")
+                }
+            } else {
+                (url::display(&u), "Open", "Open in a new tab")
+            };
+            let open = Item { kind: Kind::Open, title, subtitle: open_new_sub.into(), target: Target::Open(u), score: i64::MAX, hits: vec![] };
             match open_tab {
                 Some(id) => {
                     let tab = match out.iter().position(|i| i.target == Target::Tab(id)) {
@@ -445,7 +455,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                     out.insert(0, tab);
                     out.insert(1, open);
                 }
-                None => out.insert(0, Item { subtitle: "Open".into(), ..open }),
+                None => out.insert(0, Item { subtitle: open_sub.into(), ..open }),
             }
         }
         Some(Typed::Search(words)) => {
