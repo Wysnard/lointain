@@ -160,6 +160,9 @@ fn main() {
         lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
         h.wake();
     });
+    let h = app.handle();
+    lointain::SUGGESTER.with(|c| *c.borrow_mut() = Some(lointain::suggest::Suggester::new(move || h.wake())));
+    lointain::HAS_SUGGESTER.store(true, std::sync::atomic::Ordering::Release);
     app.run();
     engine::shutdown();
 }

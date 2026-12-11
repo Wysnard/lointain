@@ -3514,3 +3514,96 @@ fn cmd_n_makes_a_new_space() {
     assert!(hint.contains("⌘N"), "the bar shows the key: {hint:?}");
     played_to_the_end(&replay, "cmd-n");
 }
+
+/// Quick new tab with search: multi-word queries put Search on top even over matching tabs,
+/// single-word prefix matches keep the tab on top with Search second, inline completion opens
+/// the completed host, and debounced suggestions appear under the search row without shifting
+/// what Enter runs.
+#[test]
+fn quick_new_tab_search_completion_and_suggestions() {
+    use std::time::{Duration, Instant};
+
+    let search_url = lointain_core::url::search_url(&Config::default().search.url, "rust async");
+    let suggestion_url = lointain_core::url::search_url(&Config::default().search.url, "rust async trait");
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://rust-lang.github.io/async-book/".into() }),
+        // Multi-word search "rust async" opens search URL even with matching tab and history.
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: 4, url: search_url }),
+        Step::Sent(Command::FocusPage(4)),
+        // Single-word "rust" matches the open tab first and switches to it.
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::FocusPage(3)),
+        // Inline completion "gi" -> Enter opens https://github.com.
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: 5, url: "https://github.com".into() }),
+        Step::Sent(Command::FocusPage(5)),
+        // Typing "rust async", waiting for suggestions, pressing Down + Enter opens the suggestion search.
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::CreateTab { tab: 6, url: suggestion_url }),
+        Step::Sent(Command::FocusPage(6)),
+    ];
+
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
+        let sp = s.b.active_space;
+        let id = s.b.new_tab(sp, "https://rust-lang.github.io/async-book/").unwrap();
+        s.b.tab_mut(id).unwrap().title = "Rust async book — Asynchronous Programming".into();
+        for i in 0..5 {
+            lointain_core::session::visit(&mut s.history, "https://github.com/anomalyco/rune", "rune", 10 + i, 1000);
+        }
+        lointain_core::session::visit(&mut s.history, "https://docs.rs/tokio", "Rust async tutorial — Tokio", 20, 1000);
+        s.suggester = Some(lointain::suggest::Suggester::with_fetcher(Duration::from_millis(15), || {}, |_url, q| {
+            vec![format!("{q} trait"), format!("{q} await")]
+        }));
+    });
+    settle(&mut rt);
+
+    // 1. Multi-word search goes first.
+    run_from_bar(&mut rt, "rust async");
+
+    // 2. Single-word prefix matches the open tab first (and Search is second).
+    key(&mut rt, Key::Command('t'), true);
+    for c in "rust".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    let rows = rt.state.results();
+    assert_eq!(rows[0].kind, lointain_core::commands::Kind::Tab);
+    assert_eq!(rows[1].kind, lointain_core::commands::Kind::Search);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+
+    // 3. Inline completion "gi" completes github.com and Enter opens https://github.com.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "gi".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    assert_eq!(rt.state.inline_completion().map(|c| c.suffix), Some("thub.com".into()));
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+
+    // 4. Suggestions arrive after debounce under the search row; Down + Enter opens the suggestion.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "rust async".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(2) && rt.state.bar.suggestions.is_empty() {
+        std::thread::sleep(Duration::from_millis(5));
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.bar.suggestions, vec!["rust async trait", "rust async await"]);
+    let bar_texts = texts_in(&rt, "bar");
+    assert!(bar_texts.iter().any(|t| t == "rust async trait"), "suggestion rendered in bar: {bar_texts:?}");
+    key(&mut rt, Key::Down, false);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+
+    played_to_the_end(&replay, "quick-new-tab-search");
+}

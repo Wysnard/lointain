@@ -2,7 +2,7 @@
 //! system material blurs the live page behind it.
 
 use lointain_core::commands::{Item, Kind, Target};
-use rune::{Cursor, Cx, El, Key, KeyEvent, Spring, Transition, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Span, Spring, Transition, Tx, col, el, icon, rich, row, text, text_input};
 
 use crate::icons;
 use crate::look::Edges;
@@ -24,9 +24,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let items = s.results();
     let sel = s.bar.sel.min(items.len().saturating_sub(1));
+    let completion = (sel == 0).then(|| s.inline_completion()).flatten();
+    let input_font = l.font(19.0, 450.0).tracking(-0.2);
 
-    let field = text_input(&s.bar.query, l.font(19.0, 450.0).tracking(-0.2))
+    let field = text_input(&s.bar.query, input_font.clone())
         .key(INPUT)
+        .single_line()
         .label("Search or enter address")
         .placeholder(
             match (s.bar.mode, s.b.in_private()) {
@@ -41,19 +44,44 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         )
         .color(l.ink)
         .caret(l.accent, l.accent.alpha(0.3))
-        .grow(1.0)
+        .w_full()
         .h(58.0)
         .align_y(rune::Align::Center)
         .autofocus()
         .on_edit(|s: &mut State| &mut s.bar.query)
         .on_input_change(|s: &mut State, tx| {
+            let len = s.bar.query.text.len();
+            // Typing forward re-enables inline completion; deleting keeps it dismissed.
+            s.bar.completion_dismissed = len < s.bar.last_len;
+            s.bar.last_len = len;
             s.bar.sel = 0;
+            crate::suggest::sync(s);
             tx.instant();
         })
         .on_input_key(field_key);
 
+    let input_slot = if let Some(comp) = &completion {
+        let typed = &s.bar.query.text;
+        let full = format!("{typed}{}", comp.suffix);
+        let ghost = rich(
+            full,
+            vec![
+                Span::new(0, typed.len()).color(Color::TRANSPARENT),
+                Span::new(typed.len(), typed.len() + comp.suffix.len()).color(l.muted),
+            ],
+        )
+        .key("bar-completion")
+        .font(input_font)
+        .w_full()
+        .h(58.0)
+        .align_y(rune::Align::Center);
+        el().grow(1.0).min_w(0.0).h(58.0).child(ghost.absolute(0.0, 0.0)).child(field)
+    } else {
+        field.grow(1.0)
+    };
+
     let glyph = if s.b.in_private() { &icons::MASK } else { &icons::SEARCH };
-    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(glyph, 20.0).color(l.accent)).child(field);
+    let mut head = row().w_full().px(18.0).gap(12.0).center_y().child(icon(glyph, 20.0).color(l.accent)).child(input_slot);
     // Only editing the address needs saying: each row already names what Enter does.
     let badge = match s.bar.mode {
         BarMode::Edit => Some("This tab"),
@@ -96,6 +124,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if !s.b.in_private() {
             foot = foot.child(hint(&l, "⇧⌘↵", "private"));
         }
+    }
+    if completion.is_some() {
+        foot = foot.child(hint(&l, "→", "complete"));
     }
     let foot = foot.child(hint(&l, "esc", "close"));
 
@@ -249,14 +280,42 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     r
 }
 
-/// Keys while the field has focus: arrows move, Return opens, Escape closes.
+/// Keys while the field has focus: arrows move, Return opens, Right/Tab accept inline completion,
+/// Backspace dismisses inline completion first, Escape closes.
 fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let n = s.results().len();
+    let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
     match ev.key {
-        Key::Down => s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + 1) % n },
-        Key::Up => s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + n - 1) % n },
+        Key::Down => {
+            let n = s.results().len();
+            s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + 1) % n };
+        }
+        Key::Up => {
+            let n = s.results().len();
+            s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + n - 1) % n };
+        }
+        Key::Right | Key::Tab if plain => {
+            if s.bar.sel != 0 {
+                return false;
+            }
+            let Some(comp) = s.inline_completion() else { return false };
+            let mut q = rune::TextEdit::new(&comp.host);
+            q.focused = true;
+            s.bar.query = q;
+            s.bar.last_len = comp.host.len();
+            s.bar.completion_dismissed = false;
+            s.bar.sel = 0;
+            crate::suggest::sync(s);
+        }
+        Key::Backspace if plain => {
+            if s.bar.sel != 0 || s.inline_completion().is_none() {
+                return false;
+            }
+            s.bar.completion_dismissed = true;
+            s.bar.sel = 0;
+        }
         Key::Enter => {
             let items = s.results();
+            let n = items.len();
             let pick = items.get(s.bar.sel.min(n.saturating_sub(1))).cloned();
             if ev.mods.cmd && ev.mods.shift {
                 s.choose_private(pick, tx);
@@ -354,5 +413,94 @@ mod tests {
             let f = focused_after_open(mode);
             assert!(f.as_deref().is_some_and(|p| p.contains(INPUT)), "{mode:?}: focus on {f:?}");
         }
+    }
+
+    fn press(rt: &mut Runtime<State>, key: Key) {
+        rt.key(KeyEvent { key, mods: rune::Mods::default() });
+        rt.frame(1.0 / 60.0);
+    }
+
+    fn bar_with_github_history() -> Runtime<State> {
+        let mut s = State::demo();
+        for i in 0..6 {
+            lointain_core::session::visit(&mut s.history, "https://github.com/anomalyco/rune", "rune", 20 + i, 1000);
+        }
+        let mut rt = Runtime::new(s, view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0);
+        rt
+    }
+
+    #[test]
+    fn inline_completion_accepts_on_right_and_tab_and_dismisses_before_deleting_on_backspace() {
+        let mut rt = bar_with_github_history();
+        press(&mut rt, Key::Text("g".into()));
+        press(&mut rt, Key::Text("i".into()));
+        assert_eq!(rt.state.bar.query.text, "gi");
+        assert_eq!(rt.state.inline_completion().map(|c| c.suffix), Some("thub.com".into()));
+        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("bar-completion")));
+
+        // First Backspace removes the completion without removing 'i'.
+        press(&mut rt, Key::Backspace);
+        assert_eq!(rt.state.bar.query.text, "gi");
+        assert_eq!(rt.state.inline_completion(), None);
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("bar-completion")));
+
+        // Second Backspace removes the typed letter 'i' and keeps completion dismissed.
+        press(&mut rt, Key::Backspace);
+        assert_eq!(rt.state.bar.query.text, "g");
+        assert_eq!(rt.state.inline_completion(), None);
+
+        // Typing forward again restores inline completion.
+        press(&mut rt, Key::Text("i".into()));
+        assert_eq!(rt.state.bar.query.text, "gi");
+        assert_eq!(rt.state.inline_completion().map(|c| c.host), Some("github.com".into()));
+
+        // Right arrow accepts the completion.
+        press(&mut rt, Key::Right);
+        assert_eq!(rt.state.bar.query.text, "github.com");
+        assert_eq!(rt.state.inline_completion(), None);
+
+        // Tab also accepts inline completion.
+        let mut rt2 = bar_with_github_history();
+        press(&mut rt2, Key::Text("g".into()));
+        press(&mut rt2, Key::Text("i".into()));
+        assert_eq!(rt2.state.inline_completion().map(|c| c.host), Some("github.com".into()));
+        press(&mut rt2, Key::Tab);
+        assert_eq!(rt2.state.bar.query.text, "github.com");
+
+        // Pressing Enter directly while inline completion is shown opens the completed URL.
+        let mut rt3 = bar_with_github_history();
+        press(&mut rt3, Key::Text("g".into()));
+        press(&mut rt3, Key::Text("i".into()));
+        press(&mut rt3, Key::Enter);
+        assert!(!rt3.state.bar.open);
+        assert_eq!(rt3.state.b.active_tab().map(|t| t.url.as_str()), Some("https://github.com"));
+    }
+
+    #[test]
+    fn inline_completion_never_triggers_with_space_or_while_row_down() {
+        let mut rt = bar_with_github_history();
+        press(&mut rt, Key::Text("g".into()));
+        press(&mut rt, Key::Text("i".into()));
+        assert!(rt.state.inline_completion().is_some());
+
+        // Moving selection down keeps rows stable (no list jump) and hides the ghost suffix,
+        // so Down selects row 1 (anomalyco/rune tab) and Down again selects row 2 (Search "gi").
+        press(&mut rt, Key::Down);
+        assert_eq!(rt.state.bar.sel, 1);
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("bar-completion")));
+        press(&mut rt, Key::Down);
+        assert_eq!(rt.state.bar.sel, 2);
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.b.active_tab().unwrap().url.starts_with("https://duckduckgo.com/?q=gi"));
+
+        // Typing a space turns off inline completion.
+        let mut rt2 = bar_with_github_history();
+        press(&mut rt2, Key::Text("g".into()));
+        press(&mut rt2, Key::Text("i".into()));
+        press(&mut rt2, Key::Text(" ".into()));
+        assert_eq!(rt2.state.inline_completion(), None);
     }
 }

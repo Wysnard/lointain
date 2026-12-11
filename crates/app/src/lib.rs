@@ -15,6 +15,7 @@ pub mod poke;
 pub mod private;
 pub mod split;
 pub mod state;
+pub mod suggest;
 pub mod appearance;
 pub mod view;
 
@@ -34,7 +35,11 @@ thread_local! {
     pub static INITIAL: RefCell<Option<State>> = const { RefCell::new(None) };
     pub static BAR_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static DRAG_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static SUGGESTER: RefCell<Option<suggest::Suggester>> = const { RefCell::new(None) };
 }
+
+/// Set from `main` once the live suggest worker is ready to be attached to `State`.
+pub static HAS_SUGGESTER: AtomicBool = AtomicBool::new(false);
 
 /// Set from the watcher thread when a config file changed.
 pub static FILES_CHANGED: AtomicBool = AtomicBool::new(false);
@@ -50,6 +55,41 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.open = true;
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("wik");
+    }),
+    // Multi-word search: search row leads even with a tab and history sharing the words.
+    ("bar-search", |s| {
+        let sp = s.b.active_space;
+        let id = s.b.new_tab(sp, "https://rust-lang.github.io/async-book/").unwrap();
+        let tab = s.b.tab_mut(id).unwrap();
+        tab.title = "Rust async book — Asynchronous Programming".into();
+        tab.loading = false;
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("rust async");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Inline host completion from visited history ("gi" -> "github.com" with "thub.com" muted).
+    ("bar-complete", |s| {
+        for i in 0..8 {
+            lointain_core::session::visit(&mut s.history, "https://github.com/anomalyco/rune", "anomalyco/rune: a GPU UI framework", 20 + i, 1000);
+        }
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("gi");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Multi-word search with canned suggestion rows directly under the search row.
+    ("bar-suggest", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("rust async");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.suggestions = vec![
+            "rust async trait".into(),
+            "rust async await".into(),
+            "rust async runtime".into(),
+            "rust async book".into(),
+        ];
     }),
     // A tab held over a drop slot, with the pointer where the lifted card shows.
     ("drag-reorder", |s| {
@@ -413,6 +453,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.engine.host(Host::DragOverlay(n, true)); // sweep: allow, needs the drag overlay window, which a headless run has none of
         s.drag_overlay_attached = true;
     }
+    if HAS_SUGGESTER.swap(false, Ordering::Acquire) {
+        s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
+    }
     for e in s.engine.take_events() {
         kinds.push(event_kind(&e));
         changed |= s.on_engine(e, tx);
@@ -424,6 +467,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= bar::settle_focus(s, clock, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
+    changed |= suggest::poll(s);
     changed |= keychain_hint(s, tx);
     // With more tabs than fit, the one you are on is always in sight.
     let active = s.b.current().active;

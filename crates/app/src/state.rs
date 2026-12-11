@@ -48,6 +48,17 @@ pub struct Bar {
     /// When the bar lost focus, on the app clock (seconds); NaN until the next poll stamps it,
     /// as callers that blur it have no clock. Settled in `bar::settle_focus`.
     pub blurred: Option<f64>,
+    /// True after Backspace dismissed an inline host completion (or while deleting), until the
+    /// user types forward again.
+    pub completion_dismissed: bool,
+    /// Byte length of `query.text` after the last edit, to distinguish typing from deleting.
+    pub last_len: usize,
+    /// Current search suggestions for the typed query (never shown in private browsing).
+    pub suggestions: Vec<String>,
+    /// Last suggest request URL sent to the background worker (avoids duplicate fetches).
+    pub suggest_url: Option<String>,
+    /// Generation id of the latest suggest request or cancel.
+    pub suggest_gen: u64,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -126,6 +137,7 @@ pub struct State {
     pub sidebar_anim: Option<(f64, f32)>,
     pub tick: u64,
     pub saver: Option<files::Saver>,
+    pub suggester: Option<crate::suggest::Suggester>,
     pub dirty: bool,
     /// Lointain's Quit ran (⌘Q, the bar): the app is ending.
     pub quitting: bool,
@@ -241,7 +253,20 @@ impl State {
             divider_held: false,
             preview_t: 0.0,
             preview_start: None,
-            bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
+            bar: Bar {
+                open: false,
+                mode: BarMode::NewTab,
+                query: TextEdit::new(""),
+                sel: 0,
+                opened_at: None,
+                first_frame_ms: None,
+                blurred: None,
+                completion_dismissed: false,
+                last_len: 0,
+                suggestions: vec![],
+                suggest_url: None,
+                suggest_gen: 0,
+            },
             hovered: None,
             drag: None,
             landed: None,
@@ -262,6 +287,7 @@ impl State {
             // History's order goes on from the last launch, so today's pages are the newest.
             tick: last_visit,
             saver: None,
+            suggester: None,
             dirty: false,
             quitting: false,
             reload_files: false,
@@ -334,6 +360,23 @@ impl State {
     }
 
     // ---- command bar ------------------------------------------------------------------------
+
+    /// The active inline host completion from visited history, if any.
+    /// Active when typing at the end of the input with no selection, not dismissed by Backspace,
+    /// and in a bar mode that opens pages/searches.
+    pub fn inline_completion(&self) -> Option<commands::Completion> {
+        if !self.bar.open
+            || self.bar.completion_dismissed
+            || !matches!(self.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit)
+        {
+            return None;
+        }
+        let q = &self.bar.query;
+        if q.anchor != q.text.len() || q.focus != q.text.len() {
+            return None;
+        }
+        commands::inline_completion(&q.text, &self.history)
+    }
 
     pub fn results(&self) -> Vec<Item> {
         let mut mods = self.mod_commands.clone();
@@ -417,6 +460,37 @@ impl State {
                 items.push(Item { kind: commands::Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: 0, hits: vec![] });
             }
             items.truncate(9);
+        } else {
+            if !self.bar.suggestions.is_empty() && !self.b.in_private() {
+                commands::insert_suggestions(&mut items, &self.bar.suggestions, &self.config.search.url, &self.config.search.name);
+            }
+            if let Some(comp) = self.inline_completion() {
+                let same = |t: &str| url::display(t).trim_end_matches('/').eq_ignore_ascii_case(&comp.host);
+                let private = self.b.private_space();
+                let inside = private.is_some_and(|p| p == self.b.active_space);
+                let open_tab = self
+                    .b
+                    .tabs
+                    .values()
+                    .filter(|t| (Some(t.space) == private) == inside && same(&t.url))
+                    .max_by_key(|t| (t.space == self.b.active_space, t.last_active))
+                    .map(|t| t.id);
+                let row0 = match open_tab {
+                    Some(id) => match items.iter().position(|it| it.target == Target::Tab(id)) {
+                        Some(idx) => items.remove(idx),
+                        None => {
+                            let t = self.b.tab(id).expect("listed tab exists");
+                            Item { kind: commands::Kind::Tab, title: t.label(), subtitle: url::display(&t.url), target: Target::Tab(id), score: i64::MAX, hits: vec![] }
+                        }
+                    },
+                    None => {
+                        items.retain(|it| !matches!(&it.target, Target::Open(u) if same(u)));
+                        Item { kind: commands::Kind::Open, title: comp.host, subtitle: "Open".into(), target: Target::Open(comp.url), score: i64::MAX, hits: vec![] }
+                    }
+                };
+                items.insert(0, row0);
+                items.truncate(9);
+            }
         }
         items
     }
@@ -447,7 +521,21 @@ impl State {
         self.engine.send(Command::ClosePopover);
         let mut q = TextEdit::new(&start);
         q.set_selection(0, start.len());
-        self.bar = Bar { open: true, mode, query: q, sel: 0, opened_at: Some(std::time::Instant::now()), first_frame_ms: None, blurred: None };
+        crate::suggest::clear(self);
+        self.bar = Bar {
+            open: true,
+            mode,
+            query: q,
+            sel: 0,
+            opened_at: Some(std::time::Instant::now()),
+            first_frame_ms: None,
+            blurred: None,
+            completion_dismissed: false,
+            last_len: start.len(),
+            suggestions: vec![],
+            suggest_url: None,
+            suggest_gen: self.bar.suggest_gen,
+        };
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
         }
@@ -459,6 +547,7 @@ impl State {
             return;
         }
         self.bar.open = false;
+        crate::suggest::clear(self);
         if std::mem::take(&mut self.return_to_appearance) {
             self.appearance_open = true;
         } else if std::mem::take(&mut self.appearance_revealed_sidebar) {
@@ -610,6 +699,7 @@ impl State {
             return;
         }
         // The empty private space says what it is on its own: no notice over it.
+        crate::suggest::clear(self);
         self.b.open_private("Private");
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t); // sweep: allow, defensive: a private tab gets its page when it opens (open_tab, OpenTab)
@@ -667,6 +757,7 @@ impl State {
         // Words typed into find on a private page are not kept for the next ⌘F.
         self.find = Default::default();
         // The bar may show a private address (⌘L on a private page): it closes, emptied.
+        crate::suggest::clear(self);
         if self.bar.open {
             self.bar.open = false;
             if let Some(w) = &self.bar_window {
