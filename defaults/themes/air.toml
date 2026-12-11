@@ -17,6 +17,9 @@ line = "#1717171A"
 accent = "#171717"
 page = "#FFFFFF"
 scrim = "#17171724"
+query = "#8FB3E6"
+command = "#B9A3E3"
+danger = "#E7A3B1"
 
 [radius]
 page = 10.0

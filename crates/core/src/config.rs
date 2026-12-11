@@ -70,12 +70,68 @@ impl Default for Downloads {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Suggest {
+    /// Use the built-in suggest URL for known engines (DuckDuckGo, Google, Kagi); off for others.
+    #[default]
+    Auto,
+    /// Suggestions disabled (`suggest = false` or `suggest = ""`).
+    Off,
+    /// Custom suggest URL template with `{}` where the encoded query goes.
+    Url(String),
+}
+
+impl<'de> Deserialize<'de> for Suggest {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = Suggest;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a suggest URL template string or a boolean")
+            }
+            fn visit_bool<E>(self, v: bool) -> Result<Suggest, E> {
+                Ok(if v { Suggest::Auto } else { Suggest::Off })
+            }
+            fn visit_str<E>(self, v: &str) -> Result<Suggest, E> {
+                let s = v.trim();
+                Ok(if s.is_empty() { Suggest::Off } else { Suggest::Url(s.to_string()) })
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
+impl Serialize for Suggest {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Suggest::Auto => serializer.serialize_bool(true),
+            Suggest::Off => serializer.serialize_bool(false),
+            Suggest::Url(u) => serializer.serialize_str(u),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Search {
     pub name: String,
     /// The search URL with `{}` where the words go.
     pub url: String,
+    /// Search suggestions endpoint: omitted or `true` uses the default for known engines
+    /// (DuckDuckGo, Google, Kagi); a URL with `{}` sets a custom one; `false` or `""` turns
+    /// suggestions off.
+    pub suggest: Suggest,
+}
+
+impl Search {
+    /// The resolved suggest URL template (`{}` where the words go), or `None` when off or unknown.
+    pub fn suggest_template(&self) -> Option<&str> {
+        match &self.suggest {
+            Suggest::Off => None,
+            Suggest::Url(u) => (!u.trim().is_empty()).then_some(u.as_str()),
+            Suggest::Auto => crate::suggest::known_url(&self.url),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -115,7 +171,7 @@ impl Default for Config {
 }
 impl Default for Search {
     fn default() -> Self {
-        Search { name: "DuckDuckGo".into(), url: "https://duckduckgo.com/?q={}".into() }
+        Search { name: "DuckDuckGo".into(), url: "https://duckduckgo.com/?q={}".into(), suggest: Suggest::Auto }
     }
 }
 impl Default for Sidebar {
@@ -179,5 +235,40 @@ mod tests {
     fn a_file_from_before_the_colour_picker_still_loads() {
         let c = Config::parse("theme = \"paper\"\ntheme_cycle = [\"dusk\"]\n").unwrap();
         assert_eq!(c, Config::default());
+    }
+
+    #[test]
+    fn search_suggest_settings_and_engine_defaults() {
+        // Default: DuckDuckGo auto-resolves its suggest URL.
+        let def = Config::default();
+        assert_eq!(def.search.suggest_template(), Some("https://duckduckgo.com/ac/?q={}&type=list"));
+
+        // Google and Kagi auto-resolve from [search] url.
+        let g = Config::parse("[search]\nname = \"Google\"\nurl = \"https://www.google.com/search?q={}\"\n").unwrap();
+        assert_eq!(g.search.suggest_template(), Some("https://suggestqueries.google.com/complete/search?client=firefox&q={}"));
+        let k = Config::parse("[search]\nname = \"Kagi\"\nurl = \"https://kagi.com/search?q={}\"\n").unwrap();
+        assert_eq!(k.search.suggest_template(), Some("https://kagi.com/api/autosuggest?q={}"));
+
+        // Unknown engine gets no suggestions by default.
+        let u = Config::parse("[search]\nname = \"Custom\"\nurl = \"https://search.example/?q={}\"\n").unwrap();
+        assert_eq!(u.search.suggest_template(), None);
+
+        // Explicit custom suggest URL works even on an unknown engine.
+        let custom = Config::parse("[search]\nurl = \"https://search.example/?q={}\"\nsuggest = \"https://search.example/ac?q={}\"\n").unwrap();
+        assert_eq!(custom.search.suggest_template(), Some("https://search.example/ac?q={}"));
+
+        // Turning suggestions off via false or empty string.
+        let off_bool = Config::parse("[search]\nsuggest = false\n").unwrap();
+        assert_eq!(off_bool.search.suggest, Suggest::Off);
+        assert_eq!(off_bool.search.suggest_template(), None);
+        let off_empty = Config::parse("[search]\nsuggest = \"\"\n").unwrap();
+        assert_eq!(off_empty.search.suggest, Suggest::Off);
+        assert_eq!(off_empty.search.suggest_template(), None);
+        let on_bool = Config::parse("[search]\nsuggest = true\n").unwrap();
+        assert_eq!(on_bool.search.suggest, Suggest::Auto);
+        assert!(on_bool.search.suggest_template().is_some());
+
+        // Bad type is reported.
+        assert!(Config::parse("[search]\nsuggest = 123\n").is_err());
     }
 }

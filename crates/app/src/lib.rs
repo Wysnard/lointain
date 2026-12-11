@@ -16,6 +16,7 @@ pub mod private;
 pub mod settings;
 pub mod split;
 pub mod state;
+pub mod suggest;
 pub mod appearance;
 pub mod view;
 
@@ -35,7 +36,11 @@ thread_local! {
     pub static INITIAL: RefCell<Option<State>> = const { RefCell::new(None) };
     pub static BAR_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static DRAG_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static SUGGESTER: RefCell<Option<suggest::Suggester>> = const { RefCell::new(None) };
 }
+
+/// Set from `main` once the live suggest worker is ready to be attached to `State`.
+pub static HAS_SUGGESTER: AtomicBool = AtomicBool::new(false);
 
 /// Set from the watcher thread when a config file changed.
 pub static FILES_CHANGED: AtomicBool = AtomicBool::new(false);
@@ -51,6 +56,125 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.open = true;
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("wik");
+    }),
+    // Multi-word search: search row leads even with a tab and history sharing the words.
+    ("bar-search", |s| {
+        let sp = s.b.active_space;
+        let id = s.b.new_tab(sp, "https://rust-lang.github.io/async-book/").unwrap();
+        let tab = s.b.tab_mut(id).unwrap();
+        tab.title = "Rust async book — Asynchronous Programming".into();
+        tab.loading = false;
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("rust async");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Inline host completion from visited history ("gi" -> "github.com" with "thub.com" muted).
+    ("bar-complete", |s| {
+        for i in 0..8 {
+            lointain_core::session::visit(&mut s.history, "https://github.com/anomalyco/rune", "anomalyco/rune: a GPU UI framework", 20 + i, 1000);
+        }
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("gi");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Multi-word search with canned suggestion rows directly under the search row.
+    ("bar-suggest", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("rust async");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.suggestions = vec![
+            "rust async trait".into(),
+            "rust async await".into(),
+            "rust async runtime".into(),
+            "rust async book".into(),
+        ];
+    }),
+    // Unscoped command bar with a Command as row 0 (distinct lilac Command badge & Tab cue).
+    ("bar-command", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("new space");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Search target picker after pressing Tab on an empty bar (engines, split, private).
+    ("bar-scope-search", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::SearchPicker);
+        s.bar.saved_query = String::new();
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Search target picker after pressing Esc from Wikipedia with "rust async" typed (carried query).
+    ("bar-scope-search-carried", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::SearchPicker);
+        s.bar.saved_query = "rust async".into();
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 2; // Wikipedia stays highlighted
+    }),
+    // Search query chip after picking Wikipedia from the empty-bar Tab search picker.
+    ("bar-scope-search-query", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::SearchQuery { target: lointain_core::scope::SearchTarget::Site("Wikipedia") });
+        s.bar.saved_query = String::new();
+        s.bar.query = rune::TextEdit::new("rust async");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Command follow-up after pressing Tab on "New space" (name input).
+    ("bar-scope-new-space", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::NewSpace));
+        s.bar.saved_query = "new space".into();
+        s.bar.query = rune::TextEdit::new("Design");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Command follow-up after pressing Tab on "Colour and transparency".
+    ("bar-scope-colour", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Appearance));
+        s.bar.saved_query = "colour".into();
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 2;
+    }),
+    // Command follow-up after pressing Tab on "Delete this space" (rose danger confirmation).
+    ("bar-scope-delete", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::DeleteSpace));
+        s.bar.saved_query = "delete this space".into();
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Private Night dark mode with a Command as row 0 (verifies dark lilac contrast).
+    ("bar-private-command", |s| {
+        demo_private(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("reload");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Private Night dark mode with a Search query as row 0 (verifies distinct dark blue vs lilac).
+    ("bar-private-search", |s| {
+        demo_private(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("rust async");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Long query inside a scoped SearchQuery chip (verifies horizontal scroll & Back button stay inside card).
+    ("bar-long-scoped", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::SearchQuery { target: lointain_core::scope::SearchTarget::Site("Google") });
+        s.bar.saved_query = String::new();
+        s.bar.query = rune::TextEdit::new("a very long query that should scroll cleanly inside the bar without hiding the back button");
+        s.bar.last_len = s.bar.query.text.len();
     }),
     // A tab held directly over its drop slot (honest real-drag alignment, not staged apart).
     ("drag-reorder", |s| {
@@ -464,6 +588,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.engine.host(Host::DragOverlay(n, true)); // sweep: allow, needs the drag overlay window, which a headless run has none of
         s.drag_overlay_attached = true;
     }
+    if HAS_SUGGESTER.swap(false, Ordering::Acquire) {
+        s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
+    }
     for e in s.engine.take_events() {
         kinds.push(event_kind(&e));
         changed |= s.on_engine(e, tx);
@@ -475,6 +602,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= bar::settle_focus(s, clock, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
+    changed |= suggest::poll(s);
     changed |= keychain_hint(s, tx);
     // With more tabs than fit, the one you are on is always in sight.
     let active = s.b.current().active;

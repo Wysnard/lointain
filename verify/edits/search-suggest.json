@@ -1,0 +1,26 @@
+[
+  {
+    "file": "crates/core/src/suggest.rs",
+    "find": "    if private {\n        return None;\n    }",
+    "replace": "    let _ = private;",
+    "why": "leaks search suggestions during private browsing"
+  },
+  {
+    "file": "crates/core/src/suggest.rs",
+    "find": "        Typed::Url(_) => None,",
+    "replace": "        Typed::Url(u) => Some((url::search_url(template, &u), u)),",
+    "why": "fetches suggestions for typed URLs"
+  },
+  {
+    "file": "crates/core/src/suggest.rs",
+    "find": "        if lower == ql || seen.iter().any(|p| p == &lower) {\n            continue;\n        }",
+    "replace": "        if lower.is_empty() {\n            continue;\n        }",
+    "why": "parser stops deduplicating repeats of the query"
+  },
+  {
+    "file": "crates/core/src/suggest.rs",
+    "find": "    } else if host == \"kagi.com\" || host.ends_with(\".kagi.com\") {\n        Some(\"https://kagi.com/api/autosuggest?q={}\")",
+    "replace": "    } else if host == \"kagi.com\" || host.ends_with(\".kagi.com\") {\n        None",
+    "why": "drops built-in Kagi suggest URL default"
+  }
+]

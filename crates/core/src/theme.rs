@@ -118,6 +118,14 @@ pub struct Colors {
     /// What shows in the page card before a page paints.
     pub page: String,
     pub scrim: String,
+    /// Semantic mode tones for the command bar (optional in older/custom themes; missing keys
+    /// fall back to the bundled Air theme in `parse`).
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub danger: String,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -191,6 +199,22 @@ pub fn parse(src: &str) -> Result<Theme, ThemeError> {
     merge(&mut merged, user);
     let (has_borders, has_shadows) = (merged.contains_key("borders"), merged.contains_key("shadows"));
     let mut theme: Theme = toml::Value::Table(merged).try_into().map_err(|e: toml::de::Error| ThemeError::Toml(e.message().to_string()))?;
+    // Fill any missing semantic bar tones from the bundled Air theme rather than hardcoded hexes.
+    if theme.colors.query.is_empty() || theme.colors.command.is_empty() || theme.colors.danger.is_empty() {
+        let air = bundled_table("air", 0)?;
+        if let Some(c) = air.get("colors").and_then(|v| v.as_table()) {
+            let pick = |k: &str| c.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            if theme.colors.query.is_empty() {
+                theme.colors.query = pick("query");
+            }
+            if theme.colors.command.is_empty() {
+                theme.colors.command = pick("command");
+            }
+            if theme.colors.danger.is_empty() {
+                theme.colors.danger = pick("danger");
+            }
+        }
+    }
     // A light theme written before these tables existed keeps the light edges and shadows it had.
     if !theme.dark() {
         if !has_borders {
@@ -274,7 +298,7 @@ fn merge(into: &mut toml::Table, from: toml::Table) {
 }
 
 impl Colors {
-    pub fn named(&self) -> [(&'static str, &str); 8] {
+    pub fn named(&self) -> [(&'static str, &str); 11] {
         [
             ("frame", &self.frame),
             ("surface", &self.surface),
@@ -284,6 +308,9 @@ impl Colors {
             ("accent", &self.accent),
             ("page", &self.page),
             ("scrim", &self.scrim),
+            ("query", &self.query),
+            ("command", &self.command),
+            ("danger", &self.danger),
         ]
     }
 }

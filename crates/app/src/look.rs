@@ -56,6 +56,16 @@ fn shade(s: &lointain_core::theme::Shade) -> Option<(f32, f32, Color)> {
     (c.a > 0.0 && (s.blur > 0.0 || s.y != 0.0)).then_some((s.y, s.blur, c))
 }
 
+/// Semantic tint tokens for the command bar's Query, Command and Danger modes, derived from
+/// Air's palette in OKLab so text/icons stay >= 4.5:1 WCAG AA on both Air light and Private Night.
+#[derive(Clone, Copy)]
+pub struct ModeTone {
+    pub ink: Color,
+    pub fill: Color,
+    pub border: Color,
+    pub row_fill: Color,
+}
+
 impl Look {
     /// The look with `space` (a checked `#…` colour) as the active space's colour.
     pub fn new(t: &Theme, space: &str) -> Look {
@@ -144,6 +154,41 @@ impl Look {
     pub fn on_space(&self) -> Color {
         if self.space.luminance() > 0.45 { color("#121016") } else { Color::WHITE }
     }
+
+    /// Semantic blue tone for Query (Search) mode in the command bar.
+    pub fn query_tone(&self) -> ModeTone {
+        self.semantic_tone(&self.t.colors.query)
+    }
+
+    /// Semantic lilac/violet tone for Command mode in the command bar.
+    pub fn command_tone(&self) -> ModeTone {
+        self.semantic_tone(&self.t.colors.command)
+    }
+
+    /// Semantic rose tone for destructive confirmations (Delete space) in the command bar.
+    pub fn danger_tone(&self) -> ModeTone {
+        self.semantic_tone(&self.t.colors.danger)
+    }
+
+    fn semantic_tone(&self, hex: &str) -> ModeTone {
+        let base = color(hex);
+        let mut lab = base.to_oklab();
+        // Boost chroma slightly from the pastel swatch so the semantic cue reads unmistakably
+        // while staying harmonious with Air's palette, then pin lightness for >= 4.5:1 contrast.
+        let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+        let target_chroma = if self.dark { 0.115 } else { 0.155 };
+        if chroma > 1e-4 {
+            let s = target_chroma / chroma;
+            lab[1] *= s;
+            lab[2] *= s;
+        }
+        lab[0] = if self.dark { 0.87 } else { 0.42 };
+        let ink = Color::from_oklab(lab);
+        let fill = ink.alpha(if self.dark { 0.13 } else { 0.10 });
+        let border = ink.alpha(if self.dark { 0.36 } else { 0.26 });
+        let row_fill = ink.alpha(if self.dark { 0.10 } else { 0.095 });
+        ModeTone { ink, fill, border, row_fill }
+    }
 }
 
 /// A named family for Rune, which keeps family names for the life of the app: each distinct name
@@ -220,6 +265,52 @@ mod tests {
                 let cr = wcag_contrast(l.muted, tint);
                 assert!(cr >= 4.5, "{hex} @ glass={g}: muted contrast {cr:.2} < 4.5");
             }
+        }
+    }
+
+    #[test]
+    fn query_command_and_danger_tones_keep_wcag_aa_on_light_and_dark() {
+        let air = Theme::default_theme();
+        // Test against the REAL Private Night theme used in private browsing, plus a 1-colour
+        // custom theme to prove tones never collapse when spaces[] has a single colour.
+        let night = crate::private::night(&air);
+        let mut single_red = air.clone();
+        single_red.spaces = vec!["#E04040".into()];
+
+        let blend = |fg: Color, bg: Color| Color {
+            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
+            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
+            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
+            a: 1.0,
+        };
+
+        for (label, theme) in [("air", &air), ("private-night", &night), ("single-space-colour", &single_red)] {
+            let l = Look::new(theme, theme.space_color(0));
+            let qt = l.query_tone();
+            let ct = l.command_tone();
+            let dt = l.danger_tone();
+            for (name, tone) in [("query", qt), ("command", ct), ("danger", dt)] {
+                let cr_surface = wcag_contrast(tone.ink, l.surface);
+                let pill_bg = blend(tone.fill, l.surface);
+                let cr_pill = wcag_contrast(tone.ink, pill_bg);
+                let row_bg = blend(tone.row_fill, l.surface);
+                let cr_sub = wcag_contrast(l.muted, row_bg);
+                assert!(cr_surface >= 4.5, "{label}/{name}: ink vs surface contrast {cr_surface:.2} < 4.5");
+                assert!(cr_pill >= 4.5, "{label}/{name}: ink vs pill fill contrast {cr_pill:.2} < 4.5");
+                assert!(cr_sub >= 4.5, "{label}/{name}: muted subtitle on selected row contrast {cr_sub:.2} < 4.5");
+            }
+            // Also verify muted text on Back button fill and footer fill meets >= 4.5:1.
+            let back_bg = blend(l.ink.alpha(0.06), l.surface);
+            let foot_bg = blend(l.ink.alpha(0.035), l.surface);
+            assert!(wcag_contrast(l.muted, back_bg) >= 4.5, "{label}: Back button contrast < 4.5");
+            assert!(wcag_contrast(l.muted, foot_bg) >= 4.5, "{label}: Footer hint contrast < 4.5");
+            // All three modes must be visually distinct hues (pairwise OKLab chroma distance).
+            let lab = |t: ModeTone| t.ink.to_oklab();
+            let dist = |a: [f32; 4], b: [f32; 4]| ((a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+            let (q, c, d) = (lab(qt), lab(ct), lab(dt));
+            assert!(dist(q, c) > 0.08, "{label}: query vs command hues too close ({:.3})", dist(q, c));
+            assert!(dist(q, d) > 0.08, "{label}: query vs danger hues too close ({:.3})", dist(q, d));
+            assert!(dist(c, d) > 0.08, "{label}: command vs danger hues too close ({:.3})", dist(c, d));
         }
     }
 }

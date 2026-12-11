@@ -20,6 +20,10 @@ restore_session = true
 [search]
 name = "DuckDuckGo"
 url = "https://duckduckgo.com/?q={}"
+# Search suggestions as you type (off in private browsing). Known engines (DuckDuckGo, Google,
+# Kagi) fill in a default automatically; other engines show none unless you set a URL template
+# with `{}` here. Set to false (or "") to turn suggestions off.
+# suggest = false
 
 [sidebar]
 visible = true

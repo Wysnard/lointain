@@ -53,6 +53,18 @@ Other scripts:
 
 `run.sh`, `live.sh` and `check-live-focus.sh` open the real app in front, which takes focus, so they refuse to start from an agent's shell unless `LOINTAIN_E2E=1` is set. Agents check UI headlessly instead: see `AGENTS.md`.
 
+## Command bar
+
+Press **⌘T** to open the bar, **⌘L** to edit the current address.
+
+- **Search first, addresses and tabs when they match.** Queries with no strong match—and multi-word queries that do not match the start of a command or tab—put the search row first; a word or phrase that starts the name of an open tab, visited page, or command keeps that match on top with search second. Typing the start of a visited host (like `gi` → `github.com`) completes inline: **→** or **Tab** accepts it, **Backspace** drops the completion before deleting a letter, and **Enter** opens it directly. Search suggestions from `[search] suggest` appear under the search row without replacing row 0 (never fetched in private browsing).
+- **Query vs command at a glance.** Search queries take a calm Air Blue hairline, round search badge, and blue selection (with no extra pill when just typing). Commands take Air Lilac (amber-gold in Private Night, rose for *Delete this space*) with a squared command badge and a right-hand **Command** badge (plus a separate **⇥** cue when that command has a follow-up). URLs, tabs, and the empty bar stay neutral Air.
+- **Tab follow-ups.**
+  - **Empty bar + Tab** opens the search target picker: pick another engine or site (Google, Kagi, Wikipedia, GitHub, or DuckDuckGo when another engine is default) or **Search in a split** / **Search privately**, then type your query and press **Enter** (or **⇧⌘↵** for private search on any engine target). Pressing **Esc** while typing returns to the picker with your query carried in the chip and the prior engine highlighted; pressing **Esc** again keeps your words in the plain bar.
+  - **Selected command + Tab** (at any row) locks a command chip for commands that take a second step: name a **New space**, pick a **Colour and transparency** swatch/`#hex`/glass level with live preview, pick a **Split with** partner tab, open a **New tab in split**, **Move tab** to another space or reorder it, review **Delete this space** (with Cancel), step **Zoom**, switch **Spaces**, or manage **Extensions**. One-step commands (such as *Reload page*) run directly on **Enter**.
+  - **Backspace** on an empty follow-up input (or **Esc**) pops one level cleanly; another **Esc** closes the bar.
+  - Limit: the built-in search target picker offers Google, Kagi, Wikipedia, GitHub, DuckDuckGo (when not the default), Split, and Private; custom extra picker engines are not yet configurable in `config.toml`.
+
 ## Drag tabs
 
 In the sidebar, drag a tab to move it: up or down the list, into the pinned tiles at the top (or the *Drop here to pin* place when nothing is pinned) to pin it, out of them to unpin it. While a tab is held, the other spaces show as named chips at the bottom: drop it on one to move the tab there (a pin stays pinned), and the note that follows has an *Undo*. A line or a slot shows where it will land. Dropping another tab onto the page's left, right, top or bottom edge opens it in a split. Esc, or letting go on the toolbar or the address, puts it back. A click that moves less than 6 points is still a click.
@@ -127,6 +139,7 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `spaces` | `["Personal", "Work"]` | The spaces made on first run |
 | `restore_session` | `true` | Bring back tabs and spaces at start |
 | `[search] name, url` | DuckDuckGo | Search engine; `{}` is replaced by the words |
+| `[search] suggest` | engine default | Search suggestions as you type (OpenSearch JSON `[query, [suggestions...]]`). Defaults are built in for DuckDuckGo, Google and Kagi; unknown engines show none unless you give a URL template with `{}`. Set to `false` or `""` to turn off. Fetched directly by Lointain (outside Chromium's proxy settings) only when typing a search—never in private browsing, for addresses, when a command is on top, or when an inline host completion is active |
 | `[sidebar] visible` | `true` | Whether the sidebar shows at start |
 | `[mods] enabled` | `true` | Load `mods/*.luau` |
 | `[sidebar] extensions` | `true` | Show extension buttons at the end of the address |

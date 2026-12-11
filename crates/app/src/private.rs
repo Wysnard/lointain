@@ -28,11 +28,14 @@ frame = "#0B0A10"
 tint = 0.06
 surface = "#1A1724"
 ink = "#ECE8F6"
-muted = "#8C85A3"
+muted = "#C4BED9"
 line = "#B8A6FF1F"
 accent = "#B8A6FF"
 page = "#12101A"
 scrim = "#05040866"
+query = "#7BB8FF"
+command = "#E5B869"
+danger = "#F28BA8"
 
 [borders]
 page = { width = 1.0, color = "#B8A6FF40" }
@@ -47,7 +50,7 @@ active_tab = { y = 1.0, blur = 4.0, color = "#00000059" }
 notice = { y = 0.0, blur = 0.0, color = "#00000000" }
 "##;
 
-fn night(base: &Theme) -> Theme {
+pub(crate) fn night(base: &Theme) -> Theme {
     static T: OnceLock<Theme> = OnceLock::new();
     let mut t = T.get_or_init(|| lointain_core::theme::parse(NIGHT).expect("the night look parses")).clone();
     // The person's layout, type and motion stay: only the colours go dark.
