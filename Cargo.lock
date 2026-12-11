@@ -2150,6 +2150,7 @@ dependencies = [
  "mlua",
  "png",
  "rune",
+ "serde",
  "serde_json",
  "sha2",
  "ureq",

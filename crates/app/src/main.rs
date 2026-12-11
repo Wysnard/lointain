@@ -14,6 +14,28 @@ fn main() {
         App::new(lointain::spec()).run();
         return;
     }
+    // CLI commands: fast commands (live IPC, config, theme, extensions, mods, session client)
+    // finish in <10ms without booting Chromium; `--headless` / `--headless-daemon` boot hidden Chromium.
+    let cli_args: Vec<String> = std::env::args().skip(1).collect();
+    if lointain_core::cli::is_cli_invocation(&cli_args) {
+        let parsed = match lointain_core::cli::parse_args(&cli_args) {
+            Ok(p) => p,
+            Err(e) => {
+                if cli_args.iter().any(|a| a == "--json") {
+                    println!("{}", serde_json::to_string(&lointain_core::cli::IpcResponse::err(&e)).unwrap_or_default());
+                } else {
+                    eprintln!("error: {e}");
+                }
+                std::process::exit(2);
+            }
+        };
+        if !lointain::cli::needs_chromium(&parsed) {
+            std::process::exit(lointain::cli::run_fast(parsed));
+        }
+        let _lib = engine::boot();
+        #[cfg(target_os = "macos")]
+        std::process::exit(lointain::cli::run_with_chromium(parsed));
+    }
     let _lib = engine::boot();
     // `--check-trace FILE`: the Chromium side of a replay test. No UI, no window, no focus.
     let args: Vec<String> = std::env::args().collect();
@@ -156,10 +178,13 @@ fn main() {
     let h = app.handle();
     engine::set_waker(move || h.wake());
     let h = app.handle();
+    let ipc_sock = lointain::ipc::live_socket_path(&dir);
     files::watch(dir, move || {
         lointain::FILES_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
         h.wake();
     });
+    let h = app.handle();
+    lointain::ipc::start_server(ipc_sock, move || h.wake());
     let h = app.handle();
     lointain::SUGGESTER.with(|c| *c.borrow_mut() = Some(lointain::suggest::Suggester::new(move || h.wake())));
     lointain::HAS_SUGGESTER.store(true, std::sync::atomic::Ordering::Release);

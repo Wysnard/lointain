@@ -67,6 +67,9 @@ pub enum Command {
     /// An extension's popup over a tab's page. [`Engine::open_popover`] sends it and says if it opened.
     OpenPopover { tab: TabKey, url: String },
     ClosePopover,
+    /// A Chrome DevTools Protocol command for page automation (`Runtime.evaluate`, `Input.*`,
+    /// `Page.captureScreenshot`, …). Answered by [`Event::CdpResult`].
+    Cdp { id: u64, tab: TabKey, method: String, params: String },
 }
 
 /// The windows and settings around the pages: where the page window sits, the bar's overlay,
@@ -159,6 +162,7 @@ impl Engine for Cef {
                 crate::open_popover(tab, &url);
             }
             Command::ClosePopover => crate::close_popover(),
+            Command::Cdp { id, tab, method, params } => crate::send_cdp(id, tab, &method, &params),
         }
     }
 
@@ -593,7 +597,7 @@ impl Command {
     /// Chromium answers this command with no event (focus, zoom, the colour scheme, a favicon,
     /// whose pixels a trace leaves out, ...): a trace check can send it but not check it.
     pub fn has_no_answer(&self) -> bool {
-        !matches!(self, Command::CreateTab { .. } | Command::CreatePrivateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_))
+        !matches!(self, Command::CreateTab { .. } | Command::CreatePrivateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_) | Command::Cdp { .. })
     }
 }
 
