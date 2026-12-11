@@ -115,13 +115,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // window above the native CEF page windows. Only read `cx.active_app_drag()` while a drag is
     // active so idle frames never rebuild.
     if s.drag.is_some() {
-        if s.drag_window.is_none() {
-            let live_at = cx.active_app_drag().and_then(|d| d.pointer());
-            if let Some(card) = lifted(s, &l, live_at) {
-                root = root.child(card);
-            }
+        let live_at = cx.active_app_drag().and_then(|d| d.pointer());
+        let not_allowed = s.drop_preview.is_none()
+            && s.drag.is_some_and(|d| {
+                let d_live = drag::Drag { at: live_at.or(d.at), ..d };
+                is_pulling_out(d_live, sidebar_edge(s)) && !crate::split::can_accept(s, d.tab)
+            });
+        if s.drag_window.is_none()
+            && let Some(card) = lifted(s, &l, live_at)
+        {
+            root = root.child(card);
         }
-        root = root.cursor(Cursor::Grabbing);
+        root = root.cursor(if not_allowed { Cursor::NotAllowed } else { Cursor::Grabbing });
     }
     root
 }
@@ -189,13 +194,7 @@ fn single_card(s: &State, l: &Look) -> El {
         .radius(s.theme.radius.page)
         .fill(l.page)
         .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
-        .edge(if s.b.in_private() {
-            crate::private::page_edge(l)
-        } else if crate::split::pull_out_ready(s) {
-            (l.border_page.0.max(2.0), l.space.alpha(0.70))
-        } else {
-            l.border_page
-        });
+        .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page });
     if s.b.current().active.is_some() {
         return card;
     }
@@ -563,7 +562,8 @@ fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId
         .edge(if active.is_some_and(|a| sp.has(a)) { (1.0, l.space.alpha(0.45)) } else { (1.0, l.line) });
     let group = group.child(tab_half(s, l, sp.a, active == Some(sp.a))).child(el().w(1.0).h(18.0).fill(l.line)).child(tab_half(s, l, sp.b, active == Some(sp.b)));
     // In a cell like a tab row's, a drop target for the list as they are.
-    let cell = el().key(format!("tab-cell-{}", sp.a.0)).w_full().pt(if i == 0 { 6.0 } else { 1.0 }).pb(1.0).child(group);
+    // No cross-fade transition so merging two tab rows into a split row never overlaps their labels.
+    let cell = el().key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes().w_full().pt(if i == 0 { 6.0 } else { 1.0 }).pb(1.0).child(group);
     drag::target(s, cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
 }
 
@@ -706,8 +706,9 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize) -> El {
         .pt(if i == 0 { 6.0 } else { 1.0 })
         .pb(1.0)
         .child(r);
-    // Only the tab a drop just landed slides in: a space switch redraws every row.
-    let cell = if s.landed == Some(id) { cell.transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())) } else { cell };
+    // Only the tab a drop just landed slides in: a space switch or split merge snaps cleanly
+    // without cross-fading overlapping labels.
+    let cell = if s.landed == Some(id) { cell.transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())) } else { cell.transition(Transition::none()) };
     drag::target(s, cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
 }
 
@@ -978,18 +979,25 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
         return Some(chip.pin(Some((x - sq / 2.0).clamp(10.0, w - 10.0 - sq)), Some(y - sq / 2.0), None, None));
     }
     let (h, card_w, el) = if already_open {
-        let h = PULL_OUT_CARD_H;
-        let cw = PULL_OUT_CARD_W;
+        let h = 48.0;
+        let cw = 256.0;
         (
             h,
             cw,
             card(h)
                 .w(cw)
                 .px(10.0)
-                .gap(8.0)
+                .gap(9.0)
                 .center_y()
-                .child(favicon(s, l, d.tab, 16.0).opacity(0.65))
-                .child(text("Already open here").font(l.small()).color(l.muted).truncate().grow(1.0)),
+                .child(favicon(s, l, d.tab, 16.0))
+                .child(
+                    col()
+                        .gap(1.0)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(text(t.label()).font(l.strong()).color(l.ink).truncate())
+                        .child(text("Already on screen · drag another tab").font(l.font(11.0, 500.0)).color(l.muted).truncate()),
+                ),
         )
     } else if pulling_out {
         let h = PULL_OUT_CARD_H;
@@ -1089,7 +1097,9 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         }
         // While a tab is held, every other space becomes a named chip sharing the row (the
         // buttons step aside): a big target, and it says where a drop goes.
-        for sp in &s.b.spaces {
+        r = r.transition(Transition::none()).instant_changes();
+        r = r.transition(Transition::none()).instant_changes();
+    for sp in &s.b.spaces {
             let id: SpaceId = sp.id;
             let c = theirs.space_of(sp);
             if sp.private && id != s.b.active_space {
@@ -1131,6 +1141,7 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         }
         return r;
     }
+    r = r.transition(Transition::none()).instant_changes();
     for sp in &s.b.spaces {
         let id: SpaceId = sp.id;
         let c = theirs.space_of(sp);

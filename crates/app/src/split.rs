@@ -357,8 +357,9 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
                 (Axis::Column, false) => Side::Bottom,
             };
             let kind = if sp.has(dragged) { DropKind::Swap } else { DropKind::Replace };
+            let other = Some(if first { sp.a } else { sp.b });
             let zone_share = if first { sp.share } else { 1000 - sp.share } as f32;
-            let zone = drop_zone(s, l, dragged, side, kind, zone_share).grow(zone_share);
+            let zone = drop_zone(s, l, dragged, side, kind, zone_share, other).grow(zone_share);
             let page = pane(s, l, PANE_A, true, sp.axis).grow(if first { 1000 - sp.share } else { sp.share } as f32);
             let (a, b) = if first { (zone, page) } else { (page, zone) };
             match sp.axis {
@@ -371,7 +372,7 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
             let page_share = preview_share(s.preview_t, true) as f32;
             let zone_share = (1000.0 - page_share).max(0.001);
             let page = pane(s, l, PANE_A, true, side.axis()).grow(page_share);
-            let zone = drop_zone(s, l, dragged, side, DropKind::New, zone_share).grow(zone_share);
+            let zone = drop_zone(s, l, dragged, side, DropKind::New, zone_share, None).grow(zone_share);
             let (first, second) = if side.first() { (zone, page) } else { (page, zone) };
             match side.axis() {
                 Axis::Row => row().grow(1.0).w_full().gap(g).child(first).child(second),
@@ -484,81 +485,14 @@ fn drop_label(side: Side, kind: DropKind) -> &'static str {
     }
 }
 
-/// Seam: show the 4-way edge compass inside new-split drop previews.
-const SHOW_EDGE_COMPASS: bool = true;
-/// Seam: highlight the page card's outer border when a tab is being pulled out of the sidebar.
-const SHOW_PULL_OUT_GLOW: bool = true;
-
-/// Whether a dragged tab is currently being pulled out of the sidebar toward an eligible page.
-pub fn pull_out_ready(s: &State) -> bool {
-    if !SHOW_PULL_OUT_GLOW || s.drop_preview.is_some() {
-        return false;
-    }
-    let Some(d) = s.drag else { return false };
-    crate::view::is_pulling_out(d, crate::view::sidebar_edge(s)) && can_accept(s, d.tab)
-}
-
-/// A small two-pane diagram showing where the dropped tab will land (with a 4-way edge compass
-/// for new splits so top/bottom stacking is immediately discoverable).
-fn mini_layout(l: &Look, side: Side, kind: DropKind) -> El {
-    let active_pane = el().radius(3.0).fill(l.space.alpha(0.88));
-    let other_pane = el().radius(3.0).fill(l.wash(0.14)).border(1.0, l.line);
-    let (a, b) = if side.first() { (active_pane, other_pane) } else { (other_pane, active_pane) };
-    let inner = match side.axis() {
-        Axis::Row => row().w_full().h_full().gap(3.0).child(a.w(0.0).grow(1.0).h_full()).child(b.w(0.0).grow(1.0).h_full()),
-        Axis::Column => col().w_full().h_full().gap(3.0).child(a.h(0.0).grow(1.0).w_full()).child(b.h(0.0).grow(1.0).w_full()),
-    };
-    let mut frame = el().size(56.0, 38.0).padding(3.0).radius(7.0).fill(l.surface.alpha(0.90)).border(1.0, l.space.alpha(0.50)).child(inner);
-    if kind == DropKind::Swap {
-        frame = frame.child(
-            row()
-                .size(18.0, 18.0)
-                .center()
-                .radius(9.0)
-                .fill(l.surface)
-                .border(1.0, l.space.alpha(0.65))
-                .pin(Some(19.0), Some(10.0), None, None)
-                .child(icon(&icons::SWAP, 11.0).color(l.space)),
-        );
-    }
-    if SHOW_EDGE_COMPASS && kind == DropKind::New {
-        edge_compass(l, side, frame)
-    } else {
-        frame
-    }
-}
-
-/// Four subtle edge ticks around the mini layout (top, bottom, left, right), lighting up the
-/// active landing edge in the space's colour so all four drop directions read at a glance.
-fn edge_compass(l: &Look, side: Side, center: El) -> El {
-    let bar = |active: bool, w: f32, h: f32| {
-        el().size(w, h)
-            .radius(1.5)
-            .fill(if active { l.space } else { l.muted.alpha(0.26) })
-    };
-    col()
-        .items_center()
-        .gap(4.0)
-        .child(bar(side == Side::Top, 22.0, 3.0))
-        .child(
-            row()
-                .center_y()
-                .gap(4.0)
-                .child(bar(side == Side::Left, 3.0, 18.0))
-                .child(center)
-                .child(bar(side == Side::Right, 3.0, 18.0)),
-        )
-        .child(bar(side == Side::Bottom, 22.0, 3.0))
-}
-
+/// Minimum horizontal room for the wide full-pane ghost preview (header strip + large emblem).
+const WIDE_PANE_MIN_W: f32 = 280.0;
+/// Live pane width at which the inner ghost content starts fading in during the 160ms slide
+/// (prevents ever clipping content against the growing pane's edges in the first ~60ms).
+const FADE_IN_START_W: f32 = 210.0;
+const FADE_IN_SPAN_W: f32 = 90.0;
 /// Default card width before layout has run (1320pt window minus sidebar and gutters).
 const DEFAULT_CARD_W: f32 = 1040.0;
-/// Minimum horizontal room for the wide side-by-side preview card (diagram + text + hint).
-const WIDE_CARD_MIN_W: f32 = 300.0;
-/// Horizontal breathing room kept on both sides of the preview card inside its pane.
-const CARD_SIDE_MARGIN: f32 = 14.0;
-/// Minimum live pane width before the preview card appears during the opening slide.
-const MIN_LIVE_SHOW_W: f32 = 80.0;
 
 /// Available width of the drop-zone pane in window points (used to keep inner preview content
 /// padded cleanly inside narrow panes without inflating the flex item's 0 min-width).
@@ -571,103 +505,188 @@ fn drop_pane_width(s: &State, side: Side, share: f32) -> f32 {
     }
 }
 
-/// The empty half a dragged tab will fill: a single cohesive preview card holding the 4-way
-/// mini-layout diagram, the tab's favicon/title/host, the directional action badge, and a concise
-/// hint. Sized from the settled pane width so it fits every supported window size (including
-/// 720×480) with zero overflow and never switches branches or reflows mid-slide.
-fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zone_share: f32) -> El {
+/// Short directional headline for the incoming page ghost.
+fn drop_headline(side: Side, kind: DropKind, other_title: Option<&str>) -> String {
+    match (kind, side) {
+        (DropKind::New, Side::Left) => "Opens in left half".into(),
+        (DropKind::New, Side::Right) => "Opens in right half".into(),
+        (DropKind::New, Side::Top) => "Stacks on top".into(),
+        (DropKind::New, Side::Bottom) => "Stacks on bottom".into(),
+        (DropKind::Replace, _) => match other_title {
+            Some(t) if !t.is_empty() => format!("Replaces {t}"),
+            _ => "Replaces this pane".into(),
+        },
+        (DropKind::Swap, s) => {
+            let dest = match s {
+                Side::Left => "right",
+                Side::Right => "left",
+                Side::Top => "bottom",
+                Side::Bottom => "top",
+            };
+            match other_title {
+                Some(t) if !t.is_empty() => format!("{t} moves {dest}"),
+                _ => format!("Other pane moves {dest}"),
+            }
+        }
+    }
+}
+
+/// A compact two-pane diagram showing where the dropped tab will land.
+fn mini_layout(l: &Look, side: Side, kind: DropKind) -> El {
+    let active_pane = el().radius(3.0).fill(l.space.alpha(0.88));
+    let other_pane = el().radius(3.0).fill(l.wash(0.14)).border(1.0, l.line);
+    let (a, b) = if side.first() { (active_pane, other_pane) } else { (other_pane, active_pane) };
+    let inner = match side.axis() {
+        Axis::Row => row().w_full().h_full().gap(3.0).child(a.w(0.0).grow(1.0).h_full()).child(b.w(0.0).grow(1.0).h_full()),
+        Axis::Column => col().w_full().h_full().gap(3.0).child(a.h(0.0).grow(1.0).w_full()).child(b.h(0.0).grow(1.0).w_full()),
+    };
+    let mut frame = el().size(52.0, 34.0).padding(3.0).radius(6.0).fill(l.surface.alpha(0.92)).border(1.0, l.space.alpha(0.50)).child(inner);
+    if kind == DropKind::Swap {
+        frame = frame.child(
+            row()
+                .size(18.0, 18.0)
+                .center()
+                .radius(9.0)
+                .fill(l.surface)
+                .border(1.0, l.space.alpha(0.65))
+                .pin(Some(17.0), Some(8.0), None, None)
+                .child(icon(&icons::SWAP, 11.0).color(l.space)),
+        );
+    }
+    frame
+}
+
+/// The empty half a dragged tab will fill: a full-pane incoming-page ghost with a top header
+/// strip (favicon, title, host, directional badge) and a scaled center emblem + headline so the
+/// whole pane reads as the arriving page at every window size (720×480 to 1920×1200).
+fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zone_share: f32, other: Option<TabId>) -> El {
     let tab = s.b.tab(dragged);
     let name = tab.map(|t| t.label()).unwrap_or_default();
     let host = tab.map(|t| crate::view::address_of(s, &t.url)).unwrap_or_default();
+    let other_title = other.and_then(|id| s.b.tab(id)).map(|t| t.label());
+
     let final_share = match layout(s) {
         Layout::Preview { .. } => 500.0,
         _ => zone_share,
     };
     let settled_w = drop_pane_width(s, side, final_share);
     let live_w = drop_pane_width(s, side, zone_share);
-    let avail = (settled_w - 2.0 * CARD_SIDE_MARGIN).max(0.0);
+    let wide = settled_w >= WIDE_PANE_MIN_W;
+    // Fade inner content in smoothly only once the growing pane is wide enough to hold it cleanly
+    // (never clipping a half-width card during the first ~60ms of the slide).
+    let fade_start = if wide { FADE_IN_START_W } else { 150.0 };
+    let content_alpha = ((live_w - fade_start) / FADE_IN_SPAN_W).clamp(0.0, 1.0);
 
     let badge_fg = if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.58) };
     let badge = row()
-        .h(22.0)
-        .px(9.0)
+        .h(24.0)
+        .px(10.0)
         .center_y()
-        .radius(11.0)
-        .fill(l.space.alpha(if l.dark { 0.28 } else { 0.16 }))
+        .radius(12.0)
+        .fill(l.space.alpha(if l.dark { 0.30 } else { 0.16 }))
         .border(1.0, l.space.alpha(0.45))
-        .child(text(drop_label(side, kind)).font(l.font(11.5, 650.0)).color(badge_fg));
+        .child(text(drop_label(side, kind)).font(l.font(12.0, 650.0)).color(badge_fg));
 
-    let hint_text = match (kind, side.axis()) {
-        (DropKind::New, Axis::Row) => "Top or bottom to stack",
-        (DropKind::New, Axis::Column) => "Left or right for side by side",
-        (DropKind::Replace, _) => "Replaces this pane",
-        (DropKind::Swap, _) => "Swaps both panes",
-    };
-
-    let card = if avail >= WIDE_CARD_MIN_W {
-        let text_max = (avail - 134.0).clamp(90.0, 280.0);
-        let mut meta = col().gap(2.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(text_max));
-        if !host.is_empty() {
-            meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(text_max));
-        }
-        let top_row = row().gap(10.0).center_y().child(crate::view::favicon(s, l, dragged, 22.0)).child(meta);
-        let mut bottom_row = row().gap(8.0).center_y().child(badge);
-        if avail >= 330.0 {
-            bottom_row = bottom_row.child(text(hint_text).font(l.small()).color(l.muted).truncate().max_w((avail - 190.0).max(60.0)));
-        }
-        row()
-            .key("drop-preview-card")
-            .transition(Transition::none())
-            .px(16.0)
-            .py(14.0)
-            .gap(14.0)
-            .center_y()
-            .radius(s.theme.radius.control + 4.0)
-            .fill(l.surface.alpha(if l.dark { 0.92 } else { 0.96 }))
-            .edge((1.0, l.space.alpha(if l.dark { 0.45 } else { 0.35 })))
-            .shade(l.shadow_tab)
-            .child(mini_layout(l, side, kind))
-            .child(col().gap(8.0).child(top_row).child(bottom_row))
-    } else {
-        // Compact vertical card for narrow panes (e.g. 720×480 left/right split where avail ≈ 198pt):
-        // stays strictly inside `avail` with zero border overflow.
-        let compact_w = avail.min(240.0).max(100.0);
-        let text_max = (compact_w - 56.0).max(40.0);
-        let mut meta = col().gap(2.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(text_max));
-        if !host.is_empty() {
-            meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(text_max));
-        }
-        let tab_row = row().gap(8.0).center_y().child(crate::view::favicon(s, l, dragged, 18.0)).child(meta);
-        let mut c = col()
-            .key("drop-preview-card")
-            .transition(Transition::none())
-            .w(compact_w)
-            .px(12.0)
-            .py(12.0)
-            .gap(8.0)
-            .items_center()
-            .radius(s.theme.radius.control + 4.0)
-            .fill(l.surface.alpha(if l.dark { 0.92 } else { 0.96 }))
-            .edge((1.0, l.space.alpha(if l.dark { 0.45 } else { 0.35 })))
-            .shade(l.shadow_tab);
-        if compact_w >= 160.0 {
-            c = c.child(mini_layout(l, side, kind));
-        }
-        c.child(badge).child(tab_row)
+    let headline = drop_headline(side, kind, other_title.as_deref());
+    let sub_hint = match (kind, side.axis()) {
+        (DropKind::New, Axis::Row) => Some("Drag near top or bottom to stack"),
+        (DropKind::New, Axis::Column) => Some("Drag left or right for side by side"),
+        _ => None,
     };
 
     let mut zone = col()
         .key(DROP)
         .radius(s.theme.radius.page)
         .clip_rounded(s.theme.radius.page)
-        .fill(l.space.alpha(if l.dark { 0.16 } else { 0.11 }))
+        .fill(l.space.alpha(if l.dark { 0.14 } else { 0.09 }))
         .border(1.5, l.space.alpha(0.68))
-        .items_center()
-        .justify_center()
         .transition(Transition::none());
 
-    if live_w >= MIN_LIVE_SHOW_W {
-        zone = zone.child(card);
+    if content_alpha > 0.01 {
+        let header_text_max = (settled_w - if wide { 170.0 } else { 64.0 }).max(70.0);
+        let mut header = row()
+            .key("drop-ghost-header")
+            .transition(Transition::none())
+            .w_full()
+            .h(40.0)
+            .px(14.0)
+            .gap(10.0)
+            .center_y()
+            .fill(l.surface.alpha(if l.dark { 0.72 } else { 0.78 }))
+            .child(crate::view::favicon(s, l, dragged, 16.0))
+            .child(text(name.clone()).font(l.strong()).color(l.ink).truncate().max_w(header_text_max));
+        if wide && !host.is_empty() && settled_w >= 420.0 {
+            header = header.child(text(host.clone()).font(l.small()).color(l.muted).truncate().max_w(160.0));
+        }
+        if wide {
+            header = header.child(rune::spacer()).child(badge.clone());
+        }
+
+        let emblem_size = if wide { 56.0 } else { 42.0 };
+        let icon_size = if wide { 30.0 } else { 22.0 };
+        let emblem = row()
+            .size(emblem_size, emblem_size)
+            .center()
+            .radius(if wide { 14.0 } else { 11.0 })
+            .fill(l.surface.alpha(if l.dark { 0.90 } else { 0.96 }))
+            .edge((1.0, l.space.alpha(0.38)))
+            .shade(l.shadow_tab)
+            .child(crate::view::favicon(s, l, dragged, icon_size));
+
+        let body_text_max = (live_w.min(settled_w) - 40.0).clamp(100.0, 460.0);
+        let title_font = if wide { l.font(18.0, 600.0) } else { l.strong() };
+        let mut body = col()
+            .key("drop-ghost-body")
+            .transition(Transition::none())
+            .w_full()
+            .grow(1.0)
+            .items_center()
+            .justify_center()
+            .gap(if wide { 12.0 } else { 8.0 })
+            .child(emblem)
+            .child(text(name).font(title_font).color(l.ink).truncate().max_w(body_text_max));
+
+        if !host.is_empty() {
+            body = body.child(text(host).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
+        }
+        if !wide {
+            body = body.child(badge);
+        }
+
+        let mut footer = col()
+            .key("drop-ghost-footer")
+            .transition(Transition::none())
+            .w_full()
+            .pb(if wide { 24.0 } else { 14.0 })
+            .items_center()
+            .gap(6.0);
+        if wide {
+            footer = footer.child(
+                row()
+                    .gap(10.0)
+                    .center_y()
+                    .child(mini_layout(l, side, kind))
+                    .child(text(headline).font(l.font(14.0, 600.0)).color(l.ink.alpha(0.88)).truncate().max_w((settled_w - 110.0).max(100.0))),
+            );
+            if let Some(hint) = sub_hint {
+                footer = footer.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
+            }
+        } else {
+            footer = footer.child(text(headline).font(l.small()).color(l.ink.alpha(0.82)).truncate().max_w(body_text_max));
+        }
+
+        let ghost = col()
+            .key("drop-ghost")
+            .transition(Transition::none())
+            .w_full()
+            .grow(1.0)
+            .opacity(content_alpha)
+            .child(header)
+            .child(el().w_full().h(1.0).fill(l.space.alpha(0.22)))
+            .child(body)
+            .child(footer);
+
+        zone = zone.child(ghost);
     }
     half(zone, side.axis())
 }
@@ -705,6 +724,7 @@ pub fn controls(s: &State, l: &Look) -> Option<El> {
     Some(
         row()
             .key(CONTROLS)
+            .transition(Transition::none())
             .w_full()
             .h(34.0)
             .pl(10.0)
