@@ -22,7 +22,7 @@ None of this is in the app yet:
 
 ## What it does today
 
-Press ⌘T for the bar, ⌘L to edit the address. Click an extension's icon at the end of the address and its own popup drops from the page's corner, pointed at the page under it (see the limits below for what it cannot see). PDFs preview inside a tab — web PDFs, downloaded PDFs from the sidebar card, local paths typed in the bar, or files opened from Finder while Lointain is running — with find, zoom, and print. Downloads show up in the sidebar, the window opens where you left it, and tabs live in spaces you switch with ⌥⌘← and ⌥⌘→.
+Press ⌘T for the bar, ⌘L to edit the address. Click an extension's icon at the end of the address and its own popup drops from the page's corner, pointed at the page under it (see the limits below for what it cannot see). PDFs preview inside a tab — web PDFs, downloaded PDFs from the sidebar card, local paths typed in the bar, or files opened from Finder — with find, zoom, and print. Downloads show up in the sidebar, the window opens where you left it, and tabs live in spaces you switch with ⌥⌘← and ⌥⌘→.
 
 ## Run it
 

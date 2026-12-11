@@ -84,6 +84,55 @@ pub struct LointainApplicationIvars {
     handling_send_event: Cell<Bool>,
 }
 
+/// Objective-C method `-[delegate application:openURLs:]` added to the app delegate class before
+/// `-[NSApplication finishLaunching]` so cold-start Finder "Open With" (`odoc`) and launch-time
+/// URL events reach Lointain instead of being dropped by AppKit.
+extern "C" fn app_open_urls(
+    _this: *mut objc2::runtime::AnyObject,
+    _cmd: objc2::runtime::Sel,
+    _app: *mut objc2::runtime::AnyObject,
+    urls: *mut objc2_foundation::NSArray<objc2_foundation::NSURL>,
+) {
+    if urls.is_null() {
+        return;
+    }
+    let urls = unsafe { &*urls };
+    for url in urls.iter() {
+        if let Some(s) = url.absoluteString() {
+            crate::opened_url(s.to_string());
+        }
+    }
+}
+
+/// Attaches `application:openURLs:` to whatever `NSApplicationDelegate` is installed on `app`
+/// (typically winit's delegate) if it does not already implement it.
+fn install_open_urls_on_delegate(app: &NSApplication) {
+    unsafe extern "C" {
+        fn object_getClass(obj: *const objc2::runtime::AnyObject) -> *mut objc2::runtime::AnyClass;
+        fn class_addMethod(
+            cls: *mut objc2::runtime::AnyClass,
+            name: objc2::runtime::Sel,
+            imp: *const c_void,
+            types: *const std::ffi::c_char,
+        ) -> Bool;
+    }
+    let delegate: *const objc2::runtime::AnyObject = unsafe { msg_send![app, delegate] };
+    if delegate.is_null() {
+        return;
+    }
+    unsafe {
+        let cls = object_getClass(delegate);
+        if !cls.is_null() {
+            let _ = class_addMethod(
+                cls,
+                objc2::sel!(application:openURLs:),
+                app_open_urls as *const c_void,
+                c"v@:@@".as_ptr(),
+            );
+        }
+    }
+}
+
 define_class!(
     /// `NSApplication` with the protocols Chromium checks for. winit (inside Rune) uses whatever
     /// class `sharedApplication` already returns and swizzles `sendEvent:` on it, so creating this
@@ -93,6 +142,16 @@ define_class!(
     pub struct LointainApplication;
 
     impl LointainApplication {
+        #[unsafe(method(finishLaunching))]
+        unsafe fn finish_launching(&self) {
+            // Attach `application:openURLs:` to the app delegate before AppKit dispatches
+            // launch-time `odoc`/`GURL` AppleEvents (Finder "Open With" on cold start), then
+            // re-install our AppleEvent handlers after `finishLaunching` for warm opens.
+            install_open_urls_on_delegate(self);
+            let _: () = unsafe { msg_send![super(self), finishLaunching] };
+            listen_for_urls();
+        }
+
         #[unsafe(method(sendEvent:))]
         unsafe fn send_event(&self, event: &NSEvent) {
             {
@@ -387,6 +446,7 @@ pub fn install_application() {
     let app = NSApp(mtm);
     let is_ours: bool = unsafe { msg_send![&*app, isKindOfClass: LointainApplication::class()] };
     assert!(is_ours, "NSApp was created before Lointain could install its class");
+    listen_for_urls();
 }
 
 // libdispatch: run work on the main queue, now or after a delay.

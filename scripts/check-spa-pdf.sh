@@ -209,4 +209,24 @@ if ! printf '%s\n' "$href3" | grep -q "http://127.0.0.1:$port1/sb.pdf"; then
   exit 1
 fi
 
-echo "ok   spa-pdf: blob PDF adopted; named target untouched ($out2); same-origin, cross-origin, and sandboxed PDF clicks all succeeded with Referer and zero crashes"
+# 6. Cold-start Finder "Open With" (`open -n -g -W -a dist/Lointain.app <pdf>` in background mode):
+#    must open the PDF in a tab without taking focus.
+cp crates/app/tests/pages/sample.pdf "$tmp/Cold Start Report.pdf"
+cold_err="$tmp/cold.err"
+LOINTAIN_BACKGROUND=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_MUTE=1 LOINTAIN_FRESH=1 \
+  LOINTAIN_HOME="$tmp/cold-home" LOINTAIN_EXTENSIONS="" \
+  LOINTAIN_POKE="6:dump,7:quit" \
+  open -n -g -W -a "$PWD/dist/Lointain.app" "$tmp/Cold Start Report.pdf" \
+  --stderr "$cold_err" --stdout /dev/null
+
+if ! grep -q 'tabs=1 ' "$cold_err" || ! grep -q 'Lointain Sample Document' "$cold_err"; then
+  echo "FAIL spa-pdf: cold-start Finder Open With did not open PDF tab" >&2
+  grep -E 'poke|link from another app|background' "$cold_err" >&2
+  exit 1
+fi
+if ! grep -q 'background: took_focus=false' "$cold_err"; then
+  echo "FAIL spa-pdf: cold-start background check unexpectedly took focus" >&2
+  exit 1
+fi
+
+echo "ok   spa-pdf: blob PDF adopted; named target untouched ($out2); same-origin, cross-origin, sandboxed, and cold-start Finder PDF opens all succeeded with zero crashes"
