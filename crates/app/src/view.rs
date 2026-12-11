@@ -577,19 +577,16 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
             .fill(bg)
             .child(icon(&icons::DOCUMENT, (size * 0.78).max(12.0)).color(glyph));
     }
-    let letter = s
-        .b
-        .tab(id)
-        .and_then(|t| url::host(&t.url))
-        .and_then(|h| site_name(&h).chars().next())
-        .map(|c| c.to_ascii_uppercase().to_string())
-        .unwrap_or_else(|| "·".into());
+    let host = s.b.tab(id).and_then(|t| url::host(&t.url));
+    if let Some(px) = host.as_deref().and_then(icons::host_pixels) {
+        return icons::brand_el(px, size, (size * 0.22).max(3.0));
+    }
     row()
         .size(size, size)
         .center()
         .radius(size * 0.28)
         .fill(bg)
-        .child(text(letter).font(l.font(size * 0.62, 700.0)).color(glyph))
+        .child(icon(&icons::GLOBE, (size * 0.72).max(11.0)).color(glyph))
 }
 
 /// What the address pill says: the site's host, Chromium's own pages in full
@@ -606,17 +603,6 @@ pub(crate) fn address_of(s: &State, u: &str) -> String {
         return u.trim_end_matches('/').to_string();
     }
     url::host(u).unwrap_or_else(|| url::display(u))
-}
-
-/// The name part of a host: "wikipedia" for en.wikipedia.org, "ycombinator" for
-/// news.ycombinator.com (the label before the last one).
-fn site_name(host: &str) -> String {
-    let labels: Vec<&str> = host.split('.').filter(|l| !l.is_empty()).collect();
-    match labels.len() {
-        0 => String::new(),
-        1 => labels[0].to_string(),
-        n => labels[n - 2].to_string(),
-    }
 }
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
