@@ -6,6 +6,7 @@ pub mod config;
 pub mod keys;
 pub mod model;
 pub mod session;
+pub mod suggest;
 pub mod theme;
 pub mod url;
 pub mod window;
