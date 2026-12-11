@@ -64,6 +64,11 @@ stroke!(ROTATE_CCW, "reset", r#"<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><
 stroke!(SUN, "sun", r#"<circle cx="12" cy="12" r="4"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/>"#);
 stroke!(MOON, "moon", r#"<path d="M19.2 14.5A7.5 7.5 0 1 1 9.5 4.8a6 6 0 0 0 9.7 9.7z"/>"#);
 stroke!(CONTRAST, "contrast", r#"<circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>"#);
+stroke!(AIR_LOOK, "air-look", r#"<rect x="3.5" y="5" width="17" height="14" rx="3.2"/><path d="M8.5 5v14"/><path d="M12 9.5h5M12 13h3.5"/>"#);
+stroke!(GLASS_NONE, "glass-none", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="currentColor"/>"#);
+stroke!(GLASS_LOW, "glass-low", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M5.5 14.5l9-9M8.5 18.5l10-10" opacity="0.45"/><rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="currentColor" fill-opacity="0.55" stroke="none"/>"#);
+stroke!(GLASS_MEDIUM, "glass-medium", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M5.5 11.5l6-6M5.5 17.5l12-12M11.5 18.5l7-7" opacity="0.65"/><rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="currentColor" fill-opacity="0.22" stroke="none"/>"#);
+stroke!(GLASS_HIGH, "glass-high", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3" stroke-dasharray="2.6 2.2"/><path d="M8 10.5l4-4M8 15.5l8-8M13 16.5l3-3"/>"#);
 stroke!(TRASH, "trash", r#"<path d="M4.5 7h15"/><path d="M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7"/><path d="M6.5 7l1 11.8A1.8 1.8 0 0 0 9.3 20.5h5.4a1.8 1.8 0 0 0 1.8-1.7L17.5 7"/>"#);
 stroke!(ZOOM_IN, "zoom-in", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/><path d="M8.5 11h5M11 8.5v5"/>"#);
 stroke!(ZOOM_OUT, "zoom-out", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/><path d="M8.5 11h5"/>"#);
@@ -82,17 +87,17 @@ stroke!(CHROME, "browser-chrome", r#"<circle cx="12" cy="12" r="8.5"/><circle cx
 stroke!(ARC, "browser-arc", r#"<path d="M5.5 19.5C6.8 11.8 9.2 5 12 5s5.2 6.8 6.5 14.5"/><path d="M8.8 19.5c.7-4.5 1.8-8.2 3.2-8.2s2.5 3.7 3.2 8.2"/><path d="M6.8 15c3.2-1.5 7.2-1.5 10.4 0"/>"#);
 stroke!(SAFARI, "browser-safari", r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v1.3M12 19.2v1.3M3.5 12h1.3M19.2 12h1.3"/><path d="M16.3 7.7l-2.6 6-6 2.6 2.6-6z"/><path d="M16.3 7.7l-2.6 6-3.4-3.4z" fill="currentColor" stroke="none"/>"#);
 stroke!(BRAVE, "browser-brave", r#"<path d="M12 3.5l6.5 2.4-1.1 3.8 1.1 2.2-2.2 5.3L12 20.5l-4.3-3.3-2.2-5.3 1.1-2.2L5.5 5.9z"/><path d="M8.5 9.8l3.5 1.6 3.5-1.6"/><path d="M12 11.4v4.6M10.1 14.4L12 16l1.9-1.6"/>"#);
-stroke!(FIREFOX, "browser-firefox", r#"<path d="M18.6 8.2A8 8 0 1 1 8.4 4.8c-1.8 2.4-1.5 5.8.9 7.6 1.9 1.4 4.4 1.2 6-.3 1.1-1.1 1.4-2.8.8-4.2"/><path d="M8.4 4.8l1.6 2.6 2.7-.8"/><circle cx="12.6" cy="11.8" r="2.6"/>"#);
+stroke!(FIREFOX, "browser-firefox", r#"<path d="M19.2 9.4A8.2 8.2 0 1 1 8.8 4.4c-1.4 1.4-2 3.4-1.4 5.2.5 1.5 1.9 2.6 3.6 2.8 1.9.2 3.4-.9 4-2.5"/><path d="M7.5 5.6L9 3.6l1.5 2.4 2.4-.7-1 2.5"/><path d="M14.5 14.2c1.6-.6 2.8-1.9 3.2-3.6"/>"#);
 
 // ---- Search engines & reference sites -----------------------------------------------------------
 
 stroke!(WIKIPEDIA, "site-wikipedia", r#"<path d="M3.2 6.5h3.2M10.4 6.5h3.2M17.6 6.5h3.2"/><path d="M4.8 6.5l4.2 11.2 3.6-9.2"/><path d="M11.6 6.5l4.2 11.2 3.4-11.2"/>"#);
 stroke!(GITHUB, "site-github", r#"<path d="M9.5 19.5c-3.5 1.1-3.5-1.8-5-2.2"/><path d="M15 20.5v-3.1a2.7 2.7 0 0 0-.8-2.1c2.6-.3 5.3-1.3 5.3-5.8a4.5 4.5 0 0 0-1.2-3.1 4.2 4.2 0 0 0-.1-3.1s-1-.3-3.2 1.2a11 11 0 0 0-6 0C6.8 3.1 5.8 3.4 5.8 3.4a4.2 4.2 0 0 0-.1 3.1 4.5 4.5 0 0 0-1.2 3.1c0 4.5 2.7 5.5 5.3 5.8a2.7 2.7 0 0 0-.8 2.1v3.1"/>"#);
 stroke!(GOOGLE, "site-google", r#"<path d="M19.5 12.2H12"/><path d="M18.4 7.6A7.8 7.8 0 1 0 19.5 12.2"/>"#);
-stroke!(DUCKDUCKGO, "site-duckduckgo", r#"<path d="M8 18.8c-1.8-1-2.6-2.7-2.6-5 0-4.3 2.5-8.3 6.4-8.3 2.8 0 4.8 1.9 5.2 4.5"/><path d="M15.6 10.6c2.2-.1 4.6.6 4.8 1.8.2 1.3-2.2 2.2-5.1 1.9"/><circle cx="13.2" cy="9" r="1.1" fill="currentColor" stroke="none"/><path d="M7.2 19.6l3.2-1.5 3.2 1.5"/>"#);
-stroke!(KAGI, "site-kagi", r#"<path d="M12 4l4.2 4.2L12 12.4 7.8 8.2z"/><path d="M12 12.4V20"/><path d="M12 16.5h3.2M12 19h2.2"/>"#);
+stroke!(DUCKDUCKGO, "site-duckduckgo", r#"<path d="M6 19.5c.3-2.6 1.5-4.3 2.2-5.4-.9-1.2-1.4-2.8-1.4-4.5 0-3.2 2.4-5.6 5.4-5.6 2.5 0 4.5 1.7 4.9 4.2"/><path d="M16.5 9.2c2.2 0 4.4.8 4.5 2.1.1 1.4-2.1 2.3-4.8 2.1"/><circle cx="13.2" cy="8.2" r="1.1" fill="currentColor" stroke="none"/><path d="M13.5 13.6c.4 2.1 1.2 4 1.8 5.9"/>"#);
+stroke!(KAGI, "site-kagi", r#"<path d="M7.5 4.5v15"/><path d="M17 4.5L9.2 12 17 19.5"/><circle cx="17.5" cy="12" r="1.4" fill="currentColor" stroke="none"/>"#);
 stroke!(PERPLEXITY, "site-perplexity", r#"<path d="M12 3.5v17"/><path d="M5.5 7.5L12 12l6.5-4.5"/><path d="M5.5 16.5L12 12l6.5 4.5"/><path d="M5.5 7.5v9M18.5 7.5v9"/><path d="M8 5l4 3 4-3"/>"#);
-stroke!(STARTPAGE, "site-startpage", r#"<circle cx="11.5" cy="11.5" r="7.2"/><path d="M16.8 16.8L20 20"/><path d="M11.5 7.8l1 2.7 2.7 1-2.7 1-1 2.7-1-2.7-2.7-1 2.7-1z"/>"#);
+stroke!(STARTPAGE, "site-startpage", r#"<path d="M16.5 6.8a5 5 0 0 0-8.2 1.6c-.7 2 1 3.3 3.7 3.8s4.4 1.8 3.7 3.8a5 5 0 0 1-8.2 1.6"/><path d="M18.5 4.5l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" fill="currentColor" stroke="none"/>"#);
 
 // ---- AI provider silhouettes --------------------------------------------------------------------
 
@@ -165,7 +170,7 @@ pub fn for_host(host: &str) -> Option<&'static Icon> {
     let h = host.trim().to_ascii_lowercase();
     if h == "wikipedia.org" || h.ends_with(".wikipedia.org") {
         Some(&WIKIPEDIA)
-    } else if h == "github.com" || h.ends_with(".github.com") || h.ends_with(".github.io") {
+    } else if h == "github.com" || h.ends_with(".github.com") {
         Some(&GITHUB)
     } else if h == "google.com" || h.ends_with(".google.com") {
         Some(&GOOGLE)
@@ -199,6 +204,16 @@ pub fn for_scheme(scheme: &str) -> &'static Icon {
         "light" => &SUN,
         "dark" => &MOON,
         _ => &CONTRAST,
+    }
+}
+
+/// Semantic icon for a transparency / glass level (`"none"`, `"low"`, `"medium"`, `"high"`).
+pub fn for_glass(level: &str) -> &'static Icon {
+    match level.to_ascii_lowercase().as_str() {
+        "none" => &GLASS_NONE,
+        "low" => &GLASS_LOW,
+        "high" => &GLASS_HIGH,
+        _ => &GLASS_MEDIUM,
     }
 }
 

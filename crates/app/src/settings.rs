@@ -1362,11 +1362,12 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         } else {
             "How much of the desktop shows through the window frame across all spaces."
         };
+        let effective_level = if solid_private || reduced_transparency { "none" } else { s.config.transparency.as_str() };
         let seg = glass_segmented(
             l,
             r,
             "settings-glass",
-            &s.config.transparency,
+            effective_level,
             disabled,
             compact || narrow,
             |s, val, tx| {
@@ -1374,7 +1375,13 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 tx.animated();
             },
         );
-        let label = format!("Window transparency · {}", cap_title(&s.config.transparency));
+        let label = if solid_private {
+            "Window transparency · Solid".to_string()
+        } else if reduced_transparency {
+            "Window transparency · Solid".to_string()
+        } else {
+            format!("Window transparency · {}", cap_title(&s.config.transparency))
+        };
         rows.push(setting_row(s, l, &label, note, seg, compact || narrow));
     }
 
@@ -1408,7 +1415,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             l,
             r,
             "settings-private",
-            &[("night", "Night", &icons::MASK), ("theme", "Air theme", &icons::SUN)],
+            &[("night", "Night", &icons::MASK), ("theme", "Air theme", &icons::AIR_LOOK)],
             &s.config.private.look,
             false,
             compact || narrow,
@@ -1434,7 +1441,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             s,
             l,
             "Show labels on icon pickers",
-            "Keep icon pickers minimalist by default, or show short captions alongside icons.",
+            "Minimalist icons by default, or add short captions.",
             toggle_switch(l, "settings-toggle-icon-labels", "Show labels on icon pickers", s.settings.show_icon_labels, |s, tx| {
                 s.settings.show_icon_labels = !s.settings.show_icon_labels;
                 tx.animated();
@@ -2680,10 +2687,9 @@ fn glass_segmented(
         bar = bar.w_full().min_w(0.0);
     }
     let vals: Vec<&'static str> = TRANSPARENCY.iter().map(|&(v, _)| v).collect();
-    for (idx, &(val, g)) in TRANSPARENCY.iter().enumerate() {
-        let on = current.eq_ignore_ascii_case(val) && !disabled;
-        let stroke = if on { l.ink } else { muted_fg(l) };
-        let fill_alpha = (1.0 - g * 1.32).clamp(0.10, 1.0);
+    for (idx, &(val, _)) in TRANSPARENCY.iter().enumerate() {
+        let on = current.eq_ignore_ascii_case(val);
+        let stroke = if on && !disabled { l.ink } else { muted_fg(l) };
         let mut b = row()
             .key(format!("{key_prefix}-{val}"))
             .role("radio")
@@ -2696,7 +2702,7 @@ fn glass_segmented(
             .px(if stretch { 6.0 } else { 11.0 })
             .center()
             .radius((r - 2.0).max(3.0))
-            .child(el().size(14.0, 14.0).radius(3.5).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke));
+            .child(icon(icons::for_glass(val), 15.0).color(stroke));
         if stretch {
             b = b.grow(1.0).w(0.0).min_w(0.0);
         }

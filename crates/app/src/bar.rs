@@ -402,18 +402,21 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
     }
 }
 
-/// Dual-icon pill tile (`🔍 + target`) for minimalist search composition in the command bar.
+/// Fixed-width leading tile width so single-icon and dual-icon rows align to the exact same column.
+const ROW_TILE_W: f32 = 42.0;
+
+/// Dual-icon pill tile (`🔍 | target`) for minimalist search composition in the command bar.
 fn dual_search_tile(_l: &Look, target_icon: &'static rune::Icon, tint: Color, fill: Color) -> El {
     row()
+        .w(ROW_TILE_W)
         .h(30.0)
-        .px(8.0)
-        .gap(5.0)
-        .center_y()
+        .center()
+        .gap(4.0)
         .radius(15.0)
         .fill(fill)
-        .child(icon(&icons::SEARCH, 13.0).color(tint.alpha(0.82)))
-        .child(el().w(1.0).h(11.0).fill(tint.alpha(0.24)))
-        .child(icon(target_icon, 14.0).color(tint))
+        .child(icon(&icons::SEARCH, 12.0).color(tint.alpha(0.82)))
+        .child(el().w(1.0).h(10.0).fill(tint.alpha(0.24)))
+        .child(icon(target_icon, 13.5).color(tint))
 }
 
 fn mode_pill(l: &Look, tone: ModeTone, show_tab: bool) -> El {
@@ -553,16 +556,15 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
             Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
             Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
             Target::Mod(m) if crate::appearance::glass_level(m).is_some() => {
-                let g = crate::appearance::glass_level(m).unwrap();
                 let stroke = if selected { active_tint } else { l.muted };
-                let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
-                el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
+                let level = m.strip_prefix("look:glass:").unwrap_or("medium");
+                icon(icons::for_glass(level), 16.0).color(stroke)
             }
             Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(icon_color),
             Target::Action(action) => icon(icons::for_action(*action), 17.0).color(icon_color),
             _ => icon(icons::for_kind(item.kind), 17.0).color(icon_color),
         };
-        row().size(30.0, 30.0).center().radius(tile_radius).fill(tile_fill).child(fav)
+        row().w(ROW_TILE_W).h(30.0).center().radius(tile_radius).fill(tile_fill).child(fav)
     };
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let hint_row = matches!(&item.target, Target::Mod(m) if crate::appearance::is_hint(m));
@@ -667,9 +669,8 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
     };
     let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
     let dual_target_icon: Option<&'static rune::Icon> = match &item.target {
-        FollowupTarget::PickSearch(SearchTarget::Site(name)) => icons::for_site(name),
-        FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) => Some(&icons::SPLIT),
-        FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => Some(&icons::MASK),
+        FollowupTarget::SearchSplit(_) => Some(&icons::SPLIT),
+        FollowupTarget::SearchPrivate(_) => Some(&icons::MASK),
         FollowupTarget::Search(_) => match s.bar.scope.as_ref() {
             Some(BarScope::SearchQuery { target: SearchTarget::Site(name) }) => icons::for_site(name),
             _ => icons::for_site(&s.config.search.name),
@@ -682,14 +683,24 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         dual_search_tile(l, target_ic, tint, tile_fill)
     } else {
         let fav = match &item.target {
+            FollowupTarget::PickSearch(SearchTarget::Site(name)) => {
+                let qt = l.query_tone();
+                let tint = if selected { qt.ink } else { qt.ink.alpha(0.84) };
+                if let Some(ic) = icons::for_site(name) {
+                    icon(ic, 18.0).color(tint)
+                } else {
+                    icon(&icons::SEARCH, 17.0).color(tint)
+                }
+            }
+            FollowupTarget::PickSearch(SearchTarget::Split) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
+            FollowupTarget::PickSearch(SearchTarget::Private) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
             FollowupTarget::SplitWithTab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
             FollowupTarget::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
             FollowupTarget::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
             FollowupTarget::Mod(m) if crate::appearance::glass_level(m).is_some() => {
-                let g = crate::appearance::glass_level(m).unwrap();
                 let stroke = if selected { active_tint } else { l.muted };
-                let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
-                el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
+                let level = m.strip_prefix("look:glass:").unwrap_or("medium");
+                icon(icons::for_glass(level), 16.0).color(stroke)
             }
             FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
             FollowupTarget::Action(action) => icon(icons::for_action(*action), 17.0).color(if selected { active_tint } else { l.muted }),
@@ -700,7 +711,8 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
             FollowupTarget::CreateSpace(_) => icon(&icons::PLUS, 17.0).color(if selected { active_tint } else { l.muted }),
             _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { l.muted }),
         };
-        row().size(30.0, 30.0).center().radius(tile_radius).fill(tile_fill).child(fav)
+        let tile_w = if matches!(s.bar.scope, Some(BarScope::SearchPicker)) { 32.0 } else { ROW_TILE_W };
+        row().w(tile_w).h(30.0).center().radius(tile_radius).fill(tile_fill).child(fav)
     };
     let it = item.clone();
     let mut text_col = col()

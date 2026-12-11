@@ -114,6 +114,7 @@ pub struct WelcomeState {
     pub default_browser: DefaultBrowserStatus,
     pub checked_default_browser: bool,
     pub default_feedback: Option<(String, bool)>,
+    pub hovered_browser: Option<BrowserKind>,
     bg_rx: Option<Receiver<BgMessage>>,
 }
 
@@ -135,6 +136,7 @@ impl Default for WelcomeState {
             default_browser: DefaultBrowserStatus::Checking,
             checked_default_browser: false,
             default_feedback: None,
+            hovered_browser: None,
             bg_rx: None,
         }
     }
@@ -578,9 +580,11 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
 
     let card = col()
         .key("welcome-card")
-        .w(740.0)
-        .h(600.0)
+        .w_full()
         .max_w(740.0)
+        .grow(1.0)
+        .min_h(0.0)
+        .max_h(600.0)
         .radius(16.0)
         .fill(l.surface)
         .border(1.0, l.line)
@@ -593,7 +597,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .px(32.0)
-                .py(26.0)
+                .py(22.0)
                 .scroll(ScrollSpec::default())
                 .child(match s.welcome.step {
                     Step::Welcome => step_welcome(s, l),
@@ -607,7 +611,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .child(step_footer(s, l));
 
     root.child(titlebar)
-        .child(col().w_full().grow(1.0).px(24.0).pb(28.0).center().child(card))
+        .child(col().w_full().grow(1.0).min_h(0.0).px(20.0).pb(20.0).center().child(card))
 }
 
 fn step_header(s: &State, l: &Look) -> El {
@@ -877,43 +881,54 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                 .color(l.muted),
         );
 
-    // 1. Search engine icon picker (minimalist brand silhouettes; active name in header)
+    // 1. Search engine icon picker (matches Settings Air tint + corner check; never competes with Continue CTA)
     let mut engines = row().w_full().gap(10.0);
     for preset in SEARCH_PRESETS.iter().take(4) {
         let active = s.config.search.name.eq_ignore_ascii_case(preset.name);
         let name = preset.name;
         let url = preset.url;
         let glyph = icons::for_site(name).unwrap_or(&icons::SEARCH);
+        let fg = if active { mix_oklab(l.space, l.ink, 0.55) } else { l.ink.alpha(0.80) };
         let tile_inner = if s.settings.show_icon_labels {
             col()
                 .items_center()
                 .gap(3.0)
-                .child(icon(glyph, 20.0).color(if active { Color::WHITE } else { l.ink.alpha(0.84) }))
-                .child(text(name.to_string()).font(l.font(10.5, 600.0)).color(if active { Color::WHITE.alpha(0.88) } else { l.muted }))
+                .child(icon(glyph, 20.0).color(fg))
+                .child(text(name.to_string()).font(l.font(10.5, if active { 650.0 } else { 550.0 })).color(if active { l.ink } else { l.muted }))
         } else {
-            icon(glyph, 22.0).color(if active { Color::WHITE } else { l.ink.alpha(0.84) })
+            icon(glyph, 22.0).color(fg)
         };
-        engines = engines.child(
-            row()
-                .key(format!("welcome-search-{}", name.to_ascii_lowercase()))
-                .w(0.0)
-                .grow(1.0)
-                .h(54.0)
-                .center()
-                .radius(11.0)
-                .fill(if active { l.ink } else { l.wash(0.04) })
-                .hover_fill(if active { l.ink } else { l.wash(0.08) })
-                .border(1.0, if active { l.ink } else { l.line })
-                .cursor(Cursor::Pointer)
-                .role("radio")
-                .checked(active)
-                .label(name)
-                .on_press_tx(move |s: &mut State, tx| {
-                    crate::settings::select_search_preset(s, name, url);
-                    tx.animated();
-                })
-                .child(tile_inner),
-        );
+        let mut tile = row()
+            .key(format!("welcome-search-{}", name.to_ascii_lowercase()))
+            .w(0.0)
+            .grow(1.0)
+            .h(54.0)
+            .center()
+            .radius(11.0)
+            .fill(if active { l.space.alpha(0.18) } else { l.wash(0.035) })
+            .hover_fill(if active { l.space.alpha(0.22) } else { l.wash(0.075) })
+            .border(if active { 1.5 } else { 1.0 }, if active { l.space.alpha(0.75) } else { l.line })
+            .cursor(Cursor::Pointer)
+            .role("radio")
+            .checked(active)
+            .label(name)
+            .on_press_tx(move |s: &mut State, tx| {
+                crate::settings::select_search_preset(s, name, url);
+                tx.animated();
+            })
+            .child(tile_inner);
+        if active {
+            tile = tile.child(
+                row()
+                    .size(15.0, 15.0)
+                    .center()
+                    .radius(7.5)
+                    .fill(mix_oklab(l.space, l.ink, 0.45))
+                    .pin(None, Some(5.0), Some(5.0), None)
+                    .child(icon(&icons::CHECK, 9.0).color(Color::WHITE)),
+            );
+        }
+        engines = engines.child(tile);
     }
     let search_title = format!("SEARCH ENGINE · {}", s.config.search.name);
     let search_card = section_card(l, &search_title, "Used when you type in the command bar.", engines);
@@ -959,10 +974,9 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
     }
 
     let mut glass_seg = row().w_full().padding(3.0).gap(3.0).radius(9.0).fill(l.wash(0.06));
-    for (level, g) in TRANSPARENCY {
+    for (level, _) in TRANSPARENCY {
         let active = s.config.transparency.eq_ignore_ascii_case(level);
         let stroke = if active { l.ink } else { l.muted };
-        let fill_alpha = (1.0 - g * 1.32).clamp(0.10, 1.0);
         glass_seg = glass_seg.child(
             row()
                 .key(format!("welcome-glass-{level}"))
@@ -981,7 +995,7 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                     crate::settings::set_transparency(s, level);
                     tx.animated();
                 })
-                .child(el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)),
+                .child(icon(icons::for_glass(level), 17.0).color(stroke)),
         );
     }
 
@@ -1173,15 +1187,14 @@ fn step_migrate(s: &State, l: &Look) -> El {
         } else if det.installed {
             mix_oklab(swatch, l.ink, 0.55)
         } else {
-            l.muted.alpha(0.38)
+            l.muted.alpha(0.50)
         };
-
         let tile_content = if s.settings.show_icon_labels {
             col()
                 .items_center()
                 .gap(6.0)
                 .child(icon(icons::for_browser(kind), 28.0).color(glyph_color))
-                .child(text(kind.short().to_string()).font(l.font(11.0, 550.0)).color(if det.installed { l.ink } else { l.muted.alpha(0.55) }))
+                .child(text(kind.short().to_string()).font(l.font(11.0, 550.0)).color(if det.installed { l.ink } else { l.muted.alpha(0.60) }))
         } else {
             icon(icons::for_browser(kind), 32.0).color(glyph_color)
         };
@@ -1202,9 +1215,17 @@ fn step_migrate(s: &State, l: &Look) -> El {
             } else {
                 format!("{} (not installed)", kind.name())
             })
+            .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
+                if inside {
+                    s.welcome.hovered_browser = Some(kind);
+                } else if s.welcome.hovered_browser == Some(kind) {
+                    s.welcome.hovered_browser = None;
+                }
+                tx.instant();
+            })
             .child(tile_content);
 
-        // Subtle corner indicator dot: green check when imported, tiny pastel dot when ready.
+        // Corner badge only when imported or actively running (no unexplained idle dots).
         if done {
             tile = tile.child(
                 row()
@@ -1222,13 +1243,6 @@ fn step_migrate(s: &State, l: &Look) -> El {
                     .fill(l.ink)
                     .pin(None, Some(10.0), Some(10.0), None),
             );
-        } else if det.installed {
-            tile = tile.child(
-                el().size(7.0, 7.0)
-                    .radius(3.5)
-                    .fill(mix_oklab(swatch, l.ink, 0.45))
-                    .pin(None, Some(10.0), Some(10.0), None),
-            );
         }
 
         if det.installed && !done && !running {
@@ -1244,7 +1258,13 @@ fn step_migrate(s: &State, l: &Look) -> El {
         dock = dock.child(tile);
     }
 
-    let (status_line, status_col) = status_summary.unwrap_or_else(|| {
+    let hover_summary = s.welcome.hovered_browser.and_then(|hk| {
+        list_items.iter().find(|d| d.kind == hk).map(|d| {
+            let col = if d.installed { l.ink } else { l.muted };
+            (format!("{} — {}", d.kind.name(), d.note), col)
+        })
+    });
+    let (status_line, status_col) = hover_summary.or(status_summary).unwrap_or_else(|| {
         if installed_names.is_empty() {
             (
                 if s.welcome.scanned_browsers {
@@ -1255,7 +1275,7 @@ fn step_migrate(s: &State, l: &Look) -> El {
                 l.muted,
             )
         } else {
-            (format!("Detected: {} — click an icon to import.", installed_names.join(", ")), l.muted)
+            (format!("Ready to import: {} — click an icon to import.", installed_names.join(", ")), l.muted)
         }
     });
 
@@ -1684,26 +1704,26 @@ fn step_default_browser(s: &State, l: &Look) -> El {
     };
     let emblem = if let Some(prev_ic) = current_browser_icon {
         row()
-            .gap(12.0)
+            .gap(14.0)
             .center_y()
             .child(
                 row()
-                    .size(52.0, 52.0)
+                    .size(56.0, 56.0)
                     .center()
-                    .radius(15.0)
+                    .radius(16.0)
                     .fill(l.wash(0.04))
                     .border(1.0, l.line)
-                    .child(icon(prev_ic, 24.0).color(l.muted)),
+                    .child(icon(prev_ic, 26.0).color(l.muted)),
             )
             .child(icon(&icons::FORWARD, 16.0).color(l.muted.alpha(0.65)))
             .child(
                 row()
-                    .size(60.0, 60.0)
+                    .size(56.0, 56.0)
                     .center()
-                    .radius(18.0)
+                    .radius(16.0)
                     .fill(emblem_bg)
                     .border(1.0, emblem_border)
-                    .child(icon(&icons::SPARK, 28.0).color(emblem_fg)),
+                    .child(icon(&icons::SPARK, 26.0).color(emblem_fg)),
             )
     } else {
         row()

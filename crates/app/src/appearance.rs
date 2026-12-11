@@ -356,11 +356,10 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
     let solid_private = s.b.in_private() && crate::private::is_night(s);
     let glass_disabled = solid_private || reduced_transparency;
     let mut levels = row().key("levels").role("radiogroup").label("Transparency for all spaces").w_full().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
-    for (name, g) in TRANSPARENCY {
+    for (name, _) in TRANSPARENCY {
         let on = s.config.transparency.eq_ignore_ascii_case(name);
         let shown_on = on && !glass_disabled;
         let stroke = if shown_on { l.ink } else { l.muted };
-        let fill_alpha = (1.0 - g * 1.32).clamp(0.10, 1.0);
         let mut b = row()
             .key(format!("glass-{name}"))
             .role("radio")
@@ -372,7 +371,7 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
             .h(24.0)
             .center()
             .radius(r - 2.0)
-            .child(rune::el().size(13.0, 13.0).radius(3.5).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke));
+            .child(rune::icon(crate::icons::for_glass(name), 15.0).color(stroke));
         if !glass_disabled {
             b = b.cursor(Cursor::Pointer).on_press(move |s: &mut State| set_transparency(s, name));
         }
