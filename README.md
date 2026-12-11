@@ -53,6 +53,18 @@ Other scripts:
 
 `run.sh`, `live.sh` and `check-live-focus.sh` open the real app in front, which takes focus, so they refuse to start from an agent's shell unless `LOINTAIN_E2E=1` is set. Agents check UI headlessly instead: see `AGENTS.md`.
 
+## Command bar
+
+Press **⌘T** to open the bar, **⌘L** to edit the current address.
+
+- **Search first, addresses and tabs when they match.** Multiple words or queries with no strong match put the search row first; a single word matching the start of an open tab, visited page, or command keeps that match on top with search second. Typing the start of a visited host (like `gi` → `github.com`) completes inline: **→** or **Tab** accepts it, **Backspace** drops the completion before deleting a letter, and **Enter** opens it directly. Search suggestions from `[search] suggest` appear under the search row without replacing row 0 (never fetched in private browsing).
+- **Query vs command at a glance.** Search queries take a calm Air Blue hairline, round search badge, and blue selection (with no extra pill when just typing). Commands take Air Lilac (or Air Rose for *Delete this space*) with a squared command badge and a **Command Tab** cue on the right. URLs, tabs, and the empty bar stay neutral Air.
+- **Tab follow-ups.**
+  - **Empty bar + Tab** opens the search target picker: pick another engine or site (Google, Kagi, Wikipedia, GitHub, or DuckDuckGo when another engine is default) or **Search in a split** / **Search privately**, then type your query and press **Enter**. Pressing **Esc** while typing returns to the picker without discarding what you typed.
+  - **Command at row 0 + Tab** locks a command chip for a tailored follow-up: name a **New space**, pick a **Colour and transparency** swatch/`#hex`/glass level with live preview, pick a **Split with** partner tab, **Move tab** to another space or reorder it, confirm **Delete this space** (with Cancel), pick **Zoom**, switch **Spaces**, manage **Extensions**, or review a single-step command.
+  - **Backspace** on an empty follow-up input (or **Esc**) pops one level cleanly; another **Esc** closes the bar.
+  - Limit: the built-in search target picker offers Google, Kagi, Wikipedia, GitHub, DuckDuckGo (when not the default), Split, and Private; custom extra picker engines are not yet configurable in `config.toml`.
+
 ## Drag tabs
 
 In the sidebar, drag a tab to move it: up or down the list, into the pinned tiles at the top (or the *Drop here to pin* place when nothing is pinned) to pin it, out of them to unpin it. While a tab is held, the other spaces show as named chips at the bottom: drop it on one to move the tab there (a pin stays pinned), and the note that follows has an *Undo*. A line or a slot shows where it will land. Dropping another tab onto the page's left, right, top or bottom edge opens it in a split. Esc, or letting go on the toolbar or the address, puts it back. A click that moves less than 6 points is still a click.

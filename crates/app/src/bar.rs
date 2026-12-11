@@ -40,8 +40,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         l.font(19.0, 450.0).tracking(-0.2)
     };
 
-    let placeholder = match scoped {
-        Some(sc) => scope::placeholder(sc),
+    let placeholder: String = match scoped {
+        Some(BarScope::SearchPicker) if !s.bar.saved_query.trim().is_empty() => {
+            let kept = s.bar.saved_query.trim();
+            let shown = if kept.chars().count() > 22 {
+                let head: String = kept.chars().take(21).collect();
+                format!("{head}…")
+            } else {
+                kept.to_string()
+            };
+            format!("Search “{shown}” on…")
+        }
+        Some(sc) => scope::placeholder(sc).into(),
         None => match (s.bar.mode, s.b.in_private()) {
             (BarMode::Edit, _) => "Enter an address",
             (BarMode::SplitWith, _) => "Which tab goes beside this one?",
@@ -49,7 +59,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             (BarMode::NewSplit, false) => "Open beside this tab: search or type an address",
             (_, true) => "Search or open a page, privately",
             _ => "Search, open a tab, or run a command",
-        },
+        }
+        .into(),
     };
 
     let field = text_input(&s.bar.query, input_font.clone())
@@ -91,11 +102,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h(58.0)
         .align_y(rune::Align::Center);
-        el().grow(1.0).shrink().h(58.0).child(ghost.absolute(0.0, 0.0)).child(field)
+        el().key("input-slot").grow(1.0).shrink().h(58.0).child(ghost.absolute(0.0, 0.0)).child(field)
     } else {
         // Wrap in a flex-shrinking slot (min-width: 0) so long text scrolls horizontally inside the
         // remaining space instead of pushing the Back / Command badge off the right edge.
-        el().grow(1.0).shrink().h(58.0).child(field)
+        el().key("input-slot").grow(1.0).shrink().h(58.0).child(field)
     };
 
     let mut head = row().w_full().px(18.0).gap(12.0).center_y();
@@ -142,7 +153,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         _ => None,
     };
     if let Some(b) = badge {
-        head = head.child(row().shrink_by(0.0).h(22.0).px(8.0).gap(6.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(icon(&icons::SPLIT, 12.0).color(l.accent)).child(text(b).font(l.font(11.0, 650.0)).color(l.accent)));
+        head = head.child(row().key("mode-badge").shrink_by(0.0).h(22.0).px(8.0).gap(6.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(icon(&icons::SPLIT, 12.0).color(l.accent)).child(text(b).font(l.font(11.0, 650.0)).color(l.accent)));
     }
 
     // The bar sits a little below the card's top; in a short window the rows scroll instead of
@@ -157,10 +168,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         for (i, item) in followups.iter().enumerate() {
             if unfiltered && item.group != last_group && let Some(g) = item.group {
                 if last_group.is_some() {
-                    list = list.child(el().w_full().h(1.0).mt(4.0).mb(2.0).fill(l.line));
+                    list = list.child(el().key(format!("group-div-{g}")).w_full().h(1.0).mt(4.0).mb(2.0).fill(l.line));
                 }
                 list = list.child(
                     row()
+                        .key(format!("group-{g}"))
                         .w_full()
                         .px(10.0)
                         .pt(if last_group.is_some() { 4.0 } else { 2.0 })
@@ -172,14 +184,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             list = list.child(followup_row(s, &l, item, i, i == sel, tone));
         }
         if followups.is_empty() {
-            list = list.child(row().h(ROW).px(14.0).center_y().child(text("No matching options — press Backspace to clear filter").font(l.body()).color(l.muted)));
+            list = list.child(row().key("empty-followups").h(ROW).px(14.0).center_y().child(text("No matching options — press Backspace to clear filter").font(l.body()).color(l.muted)));
         }
     } else {
         for (i, item) in items.iter().enumerate() {
             list = list.child(result_row(s, &l, item, i, i == sel));
         }
         if items.is_empty() {
-            list = list.child(row().h(ROW).px(14.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
+            list = list.child(row().key("empty-results").h(ROW).px(14.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
         }
     }
 
@@ -254,7 +266,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(t) = tone {
         content = content.child(el().key("mode-stripe").w_full().h(2.5).fill(t.ink.alpha(if l.dark { 0.85 } else { 0.78 })));
     }
-    let content = content.child(head).child(el().w_full().h(1.0).fill(l.line)).child(list).child(foot);
+    let content = content
+        .child(head.key("bar-head"))
+        .child(el().key("bar-sep").w_full().h(1.0).fill(l.line))
+        .child(list.key("bar-list"))
+        .child(foot.key("bar-foot"));
     let mut glass_layer = col()
         .w_full()
         .radius(r)
@@ -263,11 +279,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if blur {
         glass_layer = glass_layer.system_material(rune::SystemMaterial::Popover);
     }
+    let bar_w = s
+        .slot
+        .map(|slot| (slot[0] + slot[2] - 32.0).min(s.theme.layout.bar_width).max(360.0))
+        .unwrap_or(s.theme.layout.bar_width);
     let mut panel = col()
         .key("bar")
         .role("dialog")
         .label("Command bar")
-        .w(s.theme.layout.bar_width)
+        .w(bar_w)
         .radius(r)
         .shade(l.shadow_bar)
         .on_press(|_s: &mut State| {})
@@ -301,6 +321,7 @@ pub fn key_cap(l: &crate::look::Look, keys: &str) -> El {
 
 fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {
     row()
+        .key(format!("foot-{keys}"))
         .gap(6.0)
         .center_y()
         .child(text(keys.to_string()).font(l.font(11.0, 700.0)).color(l.ink.alpha(0.7)))
@@ -346,7 +367,7 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
             .border(1.0, t.border)
             .child(icon(glyph, 16.0).color(t.ink))
     } else {
-        icon(glyph, 20.0).color(l.accent).shrink_by(0.0)
+        icon(glyph, 20.0).color(l.accent).key("mode-glyph").shrink_by(0.0)
     }
 }
 
@@ -988,6 +1009,23 @@ mod tests {
         let input_r2 = elems2.iter().find(|e| e.key.as_deref() == Some(INPUT)).unwrap().rect;
         assert!(input_r2[0] >= glyph_r2[0] + glyph_r2[2], "unscoped input starts after glyph");
         assert!(input_r2[0] + input_r2[2] <= bar_r2[0] + bar_r2[2] - 16.0, "unscoped input respects right padding: input={input_r2:?} bar={bar_r2:?}");
+
+        // 3. Narrow 720x480 window with a long scoped command chip ("Colour & transparency"):
+        //    everything stays inside the window with zero clipping.
+        let mut s = State::demo();
+        s.slot = Some([252.0, 12.0, 456.0, 456.0]);
+        let mut rt3 = Runtime::new(s, view, (720.0, 480.0), Env::new(true, 1.0));
+        rt3.frame(0.0);
+        rt3.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt3.frame(1.0);
+        type_text(&mut rt3, "colour");
+        press(&mut rt3, Key::Tab);
+        type_text(&mut rt3, long);
+        let elems3 = rt3.elements();
+        let bar_r3 = elems3.iter().find(|e| e.key.as_deref() == Some("bar")).unwrap().rect;
+        let back_r3 = elems3.iter().find(|e| e.key.as_deref() == Some("scope-back")).unwrap().rect;
+        assert!(bar_r3[0] >= 0.0 && bar_r3[0] + bar_r3[2] <= 720.0, "bar fits inside 720px window: {bar_r3:?}");
+        assert!(back_r3[0] + back_r3[2] <= bar_r3[0] + bar_r3[2] - 16.0, "Back stays inside narrow bar: {back_r3:?} vs {bar_r3:?}");
     }
 
     #[test]
