@@ -1453,3 +1453,19 @@ ts	id	event	commit	hash	note	result
 2026-12-11T03:12:53Z	split-flows	sync	75f886b	d891c26e40888c0e	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
 2026-12-11T03:12:53Z	drag-flows	run	75f886b	0ddfda3514de3d3a	exit 0, 0.5 s	holds
 2026-12-11T03:12:54Z	drag-flows	sync	75f886b	0ddfda3514de3d3a	Review R2 fixes: full-pane incoming-page ghost preview, Transition::none on drop merges, specific replace/swap copy; all 169 tests pass	holds
+2026-12-11T03:19:51Z	seam-flows	run	aac6a34	2b160edd2aec956a	exit 0, 0.3 s	holds
+2026-12-11T03:19:51Z	seam-flows	sync	aac6a34	2b160edd2aec956a	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T03:19:51Z	seam-app-side	run	aac6a34	d8f6561333a4559c	exit 0, 0.3 s	holds
+2026-12-11T03:19:52Z	seam-app-side	sync	aac6a34	d8f6561333a4559c	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T03:19:52Z	seam-host	run	aac6a34	fc540043bd2da023	exit 0, 0.3 s	holds
+2026-12-11T03:19:52Z	seam-host	sync	aac6a34	fc540043bd2da023	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T03:19:52Z	seam-sweep	run	aac6a34	2940dd7048d8714f	exit 0, 1 s	holds
+2026-12-11T03:19:53Z	seam-sweep	sync	aac6a34	2940dd7048d8714f	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T03:19:53Z	ui-idle-no-work	run	aac6a34	53ef28bc1f759636	exit 0, 0.7 s	holds
+2026-12-11T03:19:54Z	ui-idle-no-work	sync	aac6a34	53ef28bc1f759636	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T03:19:54Z	split-layout	run	aac6a34	1dc8aef78fc5aece	exit 0, 0.2 s	holds
+2026-12-11T03:19:54Z	split-layout	sync	aac6a34	1dc8aef78fc5aece	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T03:19:54Z	split-flows	run	aac6a34	1cec1ae120331bd4	exit 0, 0.3 s	holds
+2026-12-11T03:19:55Z	split-flows	sync	aac6a34	1cec1ae120331bd4	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T03:19:55Z	drag-flows	run	aac6a34	dcbd811cd0ca3384	exit 0, 0.5 s	holds
+2026-12-11T03:19:55Z	drag-flows	sync	aac6a34	dcbd811cd0ca3384	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
