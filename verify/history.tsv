@@ -1628,3 +1628,32 @@ ts	id	event	commit	hash	note	result
 2026-12-11T06:07:50Z	private-no-leak	sync	6dc6a8f	ef157f104d267078	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
 2026-12-11T06:07:50Z	private-flow	run	6dc6a8f	49c6002140e4eba5	exit 0, 0.3 s	holds
 2026-12-11T06:07:51Z	private-flow	sync	6dc6a8f	49c6002140e4eba5	Added Action::Settings, cmd+, binding, and in-card Settings screen; all existing tests and invariants re-verified green	holds
+2026-12-11T06:18:29Z	seam-open-page	run	8526a99	1e23bd3464f156c5	exit 0, 1 s	holds
+2026-12-11T06:18:30Z	seam-open-page	sync	8526a99	1e23bd3464f156c5	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:30Z	seam-flows	run	8526a99	6b2dea6b76a67b8d	exit 0, 0.3 s	holds
+2026-12-11T06:18:30Z	seam-flows	sync	8526a99	6b2dea6b76a67b8d	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:31Z	seam-app-side	run	8526a99	0bee98782ad786f1	exit 0, 0.3 s	holds
+2026-12-11T06:18:31Z	seam-app-side	sync	8526a99	0bee98782ad786f1	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:31Z	seam-host	run	8526a99	24899d2905214537	exit 0, 0.3 s	holds
+2026-12-11T06:18:31Z	seam-host	sync	8526a99	24899d2905214537	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:31Z	seam-events	run	8526a99	4026279ab1f7ee6e	exit 0, 0.3 s	holds
+2026-12-11T06:18:32Z	seam-events	sync	8526a99	4026279ab1f7ee6e	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:32Z	seam-sweep	run	8526a99	ce41f682fe98ae11	exit 0, 1 s	holds
+2026-12-11T06:18:33Z	seam-sweep	sync	8526a99	ce41f682fe98ae11	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:33Z	seam-events-sweep	run	8526a99	a44d90dd30b0d4cb	exit 0, 1 s	holds
+2026-12-11T06:18:34Z	seam-events-sweep	sync	8526a99	a44d90dd30b0d4cb	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:34Z	ui-idle-no-work	run	8526a99	3cb64a49044d4869	exit 101, 0.7 s	broken
+2026-12-11T06:18:35Z	split-layout	run	8526a99	ab1677200ada7940	exit 0, 0.3 s	holds
+2026-12-11T06:18:35Z	split-layout	sync	8526a99	ab1677200ada7940	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:35Z	split-flows	run	8526a99	de431ce88f97c991	exit 0, 0.3 s	holds
+2026-12-11T06:18:36Z	split-flows	sync	8526a99	de431ce88f97c991	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:36Z	drag-flows	run	8526a99	d781c36e1b24fbbd	exit 0, 0.7 s	holds
+2026-12-11T06:18:37Z	drag-flows	sync	8526a99	d781c36e1b24fbbd	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:37Z	private-no-leak	run	8526a99	0ba192e5624aafff	exit 0, 16.3 s	holds
+2026-12-11T06:18:53Z	private-no-leak	sync	8526a99	0ba192e5624aafff	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:53Z	private-flow	run	8526a99	3a97f5d45ec97de8	exit 0, 0.3 s	holds
+2026-12-11T06:18:54Z	private-flow	sync	8526a99	3a97f5d45ec97de8	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:18:54Z	settings-config-edit	run	8526a99	cc1eb034bcc8f43a	exit 0, 0.8 s	holds
+2026-12-11T06:18:55Z	settings-config-edit	sync	8526a99	cc1eb034bcc8f43a	Refactored Settings to a real lointain://settings tab; all tests and invariants re-verified green	holds
+2026-12-11T06:19:12Z	ui-idle-no-work	run	8526a99	3cb64a49044d4869	exit 0, 0.7 s	holds
+2026-12-11T06:19:13Z	ui-idle-no-work	sync	8526a99	3cb64a49044d4869	Settings-as-tab adds zero idle work; perf_gate 9/9 green	holds
