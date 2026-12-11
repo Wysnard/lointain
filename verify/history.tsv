@@ -2157,3 +2157,5 @@ ts	id	event	commit	hash	note	result
 2026-12-11T19:20:52Z	pdf-preview	sync	7585140	233ab9f4849ab795	Verified after 7585140 (on_before_browse #navpanes=0 rewrite for in-page PDF links, strip_pdf_navpanes for clean Tab.url/history/CopyUrl, full size on PDF download cards); check passes.	holds
 2026-12-11T19:32:10Z	private-jars	run	a87e33b	9a18f77b69b9235e	exit 0, 4.8 s	holds
 2026-12-11T19:32:14Z	private-jars	sync	a87e33b	9a18f77b69b9235e	Verified after Referer-preserving on_before_browse fix and check-spa-pdf.sh Referer test; check passes.	holds
+2026-12-11T19:42:37Z	private-jars	run	3ec7931	2064cf829e3fbe68	exit 0, 4.8 s	holds
+2026-12-11T19:42:41Z	private-jars	sync	3ec7931	2064cf829e3fbe68	Verified after same-origin guard in on_before_browse and cross-origin check in scripts/check-spa-pdf.sh; check passes.	holds
