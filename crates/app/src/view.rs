@@ -1021,6 +1021,39 @@ pub(crate) fn is_pulling_out(d: drag::Drag, edge_x: f32) -> bool {
     x >= edge_x - PULL_OUT_MARGIN
 }
 
+/// Effective horizontal grab offset within a full-width row card: converts a `split_row` half's
+/// local grab offset into full-row coordinates so lifting either half of a split row keeps the
+/// card aligned with the sidebar instead of jumping sideways over the page.
+fn row_grab_x(s: &State, tab: TabId, grab_x: f32, card_w: f32) -> f32 {
+    let sp = s.b.current();
+    if let Some(split) = sp.split_of(tab)
+        && !sp.pinned.contains(&split.a)
+        && !sp.pinned.contains(&split.b)
+    {
+        // `split_row` has 2pt outer padding, two equal halves, a 1pt divider, and 2pt gaps.
+        let half_w = ((card_w - 9.0) / 2.0).max(1.0);
+        let local = grab_x.clamp(0.0, half_w);
+        let offset = if tab == split.b { 2.0 + half_w + 5.0 } else { 2.0 };
+        return (offset + local).clamp(0.0, card_w);
+    }
+    grab_x.clamp(0.0, card_w)
+}
+
+/// Shared horizontal placement for `lifted` and `lifted_crosses_sidebar` so overlay activation
+/// and card rendering always agree.
+fn lifted_card_left(s: &State, d: drag::Drag, x: f32, card_w: f32, pinned: bool, from_tile: bool, pulling_out: bool) -> f32 {
+    if pulling_out {
+        return x - card_w / 2.0;
+    }
+    // Unpinning a pin tile into today's list snaps the full-width row card flush with `row_slot`
+    // at x=10 so it aligns edge-to-edge and never hangs over the page.
+    if from_tile && !pinned && matches!(d.over, Some(Spot::Gap { pinned: false, .. })) {
+        return 10.0;
+    }
+    let gx = if !pinned && !from_tile { row_grab_x(s, d.tab, d.grab[0], card_w) } else { d.grab[0] };
+    lifted_left(x, gx, card_w, pinned, from_tile)
+}
+
 /// True when the lifted card's right edge reaches or crosses the sidebar boundary (so it would
 /// clip behind the native CEF page window unless drawn in the click-through drag overlay).
 pub(crate) fn lifted_crosses_sidebar(s: &State, d: drag::Drag) -> bool {
@@ -1038,7 +1071,7 @@ pub(crate) fn lifted_crosses_sidebar(s: &State, d: drag::Drag) -> bool {
         _ => from_tile,
     };
     let card_w = if pinned { 54.0 } else { s.theme.layout.sidebar_width - 20.0 };
-    lifted_left(x, d.grab[0], card_w, pinned, from_tile) + card_w > edge - 2.0
+    lifted_card_left(s, d, x, card_w, pinned, from_tile, false) + card_w > edge - 2.0
 }
 
 /// Window bounds (width, height) in points, derived from the laid-out page slot when known.
@@ -1180,11 +1213,7 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
                 .child(text(t.label()).font(l.strong()).color(l.ink).truncate().grow(1.0)),
         )
     };
-    let raw_left = if pulling_out {
-        x - card_w / 2.0
-    } else {
-        lifted_left(x, d.grab[0], card_w, pinned, from_tile)
-    };
+    let raw_left = lifted_card_left(s, d_live, x, card_w, pinned, from_tile, pulling_out);
     let left = raw_left.clamp(6.0, (win_w - card_w - 6.0).max(6.0));
     let gy = if !pulling_out && pinned == from_tile { d.grab[1].clamp(0.0, h) } else { h / 2.0 };
     let top = (y - gy).clamp(6.0, (win_h - h - 6.0).max(6.0));

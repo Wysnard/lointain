@@ -4009,7 +4009,7 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)]);
 
     // 3. Drag UP over a split row in 3pt steps.
-    let (mut rt, _replay) = app_with(started(6, THIRD), world, |s| {
+    let (mut rt, _replay) = app_with(started(6, THIRD), world.clone(), |s| {
         session(&[HOME, NEXT, THIRD, HOME])(s);
         s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
         s.b.select_tab(TabId(6)).unwrap();
@@ -4029,4 +4029,39 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     rt.pointer_up(120.0, top_y);
     settle(&mut rt);
     assert_eq!(rt.state.b.current().tabs, vec![TabId(6), TabId(3), TabId(4), TabId(5)]);
+
+    // 4. Dragging the right-hand tab of a split row down into today's list keeps the lifted card
+    // aligned with the sidebar slot (never jumping sideways over the page).
+    let (mut rt, _replay) = app_with(started(6, THIRD), world, |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(4)).unwrap();
+    });
+    settle(&mut rt);
+    let sidebar_w = rt.state.theme.layout.sidebar_width;
+    let right_half = rect_of(&rt, "tab-4");
+    let target_row = rect_of(&rt, "tab-6");
+    let (x0, y0) = (right_half[0] + right_half[2] / 2.0, right_half[1] + right_half[3] / 2.0);
+    let y1 = target_row[1] + target_row[3] + 10.0;
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    for i in 1..=6 {
+        let t = i as f32 / 6.0;
+        rt.pointer_move(x0, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    let slot = rect_of(&rt, "slot");
+    assert!(
+        card[0] + card[2] <= sidebar_w,
+        "dragging right split half into today's list must not overhang page (card={card:?}, sidebar_w={sidebar_w})"
+    );
+    assert!(
+        (card[0] - slot[0]).abs() <= 2.0,
+        "lifted card from right split half must align with slot x (card={card:?}, slot={slot:?})"
+    );
+    rt.pointer_up(x0, y1);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "dropping right split half in today's list unsplits it");
 }
