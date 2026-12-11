@@ -172,7 +172,13 @@ fn single_card(s: &State, l: &Look) -> El {
         .radius(s.theme.radius.page)
         .fill(l.page)
         .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
-        .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page });
+        .edge(if s.b.in_private() {
+            crate::private::page_edge(l)
+        } else if crate::split::pull_out_ready(s) {
+            (l.border_page.0.max(2.0), l.space.alpha(0.70))
+        } else {
+            l.border_page
+        });
     if s.b.current().active.is_some() {
         return card;
     }

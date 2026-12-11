@@ -478,16 +478,72 @@ fn drop_label(side: Side, kind: DropKind) -> &'static str {
     }
 }
 
-/// A small two-pane diagram showing where the dropped tab will land.
-fn mini_layout(l: &Look, side: Side) -> El {
-    let active_pane = el().radius(3.0).fill(l.space.alpha(0.85));
+/// Seam: show the 4-way edge compass inside new-split drop previews.
+const SHOW_EDGE_COMPASS: bool = true;
+/// Seam: highlight the page card's outer border when a tab is being pulled out of the sidebar.
+const SHOW_PULL_OUT_GLOW: bool = true;
+
+/// Whether a dragged tab is currently being pulled out of the sidebar toward an eligible page.
+pub fn pull_out_ready(s: &State) -> bool {
+    if !SHOW_PULL_OUT_GLOW || s.drop_preview.is_some() {
+        return false;
+    }
+    let Some(d) = s.drag else { return false };
+    let from_tile = s.b.current().pinned.contains(&d.tab);
+    crate::view::is_pulling_out(d, s.theme.layout.sidebar_width, from_tile) && accepts(s, &d.tab)
+}
+
+/// A small two-pane diagram showing where the dropped tab will land (with a 4-way edge compass
+/// for new splits so top/bottom stacking is immediately discoverable).
+fn mini_layout(l: &Look, side: Side, kind: DropKind) -> El {
+    let active_pane = el().radius(3.0).fill(l.space.alpha(0.88));
     let other_pane = el().radius(3.0).fill(l.wash(0.14)).border(1.0, l.line);
     let (a, b) = if side.first() { (active_pane, other_pane) } else { (other_pane, active_pane) };
     let inner = match side.axis() {
         Axis::Row => row().w_full().h_full().gap(3.0).child(a.w(0.0).grow(1.0).h_full()).child(b.w(0.0).grow(1.0).h_full()),
         Axis::Column => col().w_full().h_full().gap(3.0).child(a.h(0.0).grow(1.0).w_full()).child(b.h(0.0).grow(1.0).w_full()),
     };
-    el().size(52.0, 36.0).padding(3.0).radius(6.0).fill(l.surface.alpha(0.85)).border(1.0, l.space.alpha(0.45)).child(inner)
+    let mut frame = el().size(56.0, 38.0).padding(3.0).radius(7.0).fill(l.surface.alpha(0.90)).border(1.0, l.space.alpha(0.50)).child(inner);
+    if kind == DropKind::Swap {
+        frame = frame.child(
+            row()
+                .size(18.0, 18.0)
+                .center()
+                .radius(9.0)
+                .fill(l.surface)
+                .border(1.0, l.space.alpha(0.65))
+                .pin(Some(19.0), Some(10.0), None, None)
+                .child(icon(&icons::SWAP, 11.0).color(l.space)),
+        );
+    }
+    if SHOW_EDGE_COMPASS && kind == DropKind::New {
+        edge_compass(l, side, frame)
+    } else {
+        frame
+    }
+}
+
+/// Four subtle edge ticks around the mini layout (top, bottom, left, right), lighting up the
+/// active landing edge in the space's colour so all four drop directions read at a glance.
+fn edge_compass(l: &Look, side: Side, center: El) -> El {
+    let bar = |active: bool, w: f32, h: f32| {
+        el().size(w, h)
+            .radius(1.5)
+            .fill(if active { l.space } else { l.muted.alpha(0.26) })
+    };
+    col()
+        .items_center()
+        .gap(4.0)
+        .child(bar(side == Side::Top, 22.0, 3.0))
+        .child(
+            row()
+                .center_y()
+                .gap(4.0)
+                .child(bar(side == Side::Left, 3.0, 18.0))
+                .child(center)
+                .child(bar(side == Side::Right, 3.0, 18.0)),
+        )
+        .child(bar(side == Side::Bottom, 22.0, 3.0))
 }
 
 /// The empty half a dragged tab will fill: a directional layout indicator, the tab's icon, title
@@ -537,7 +593,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind) ->
         .justify_center()
         .gap(14.0)
         .transition(Transition::opacity())
-        .child(mini_layout(l, side))
+        .child(mini_layout(l, side, kind))
         .child(badge)
         .child(tab_card)
         .child(text(hint).font(l.small()).color(l.muted));

@@ -116,6 +116,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
         s.preview_t = 1.0;
     }),
+    // A split's own partner dragged onto the opposite pane: swap preview.
+    ("split-drop-swap", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        s.drag = Some(drag::Drag { tab: tabs[1], over: None, last: None, at: Some([440.0, 420.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[1], lointain_core::Side::Left));
+        s.preview_t = 1.0;
+    }),
+    // Private dark night look split drop preview (verifies contrast on dark surfaces).
+    ("split-drop-private", |s| {
+        demo_private(s);
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
+        s.preview_t = 1.0;
+    }),
     // Half way through the page's move aside.
     ("split-drop-moving", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
