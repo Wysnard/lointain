@@ -197,9 +197,12 @@ impl State {
         if let Some(sp) = self.b.active_split() {
             if sp.has(id) {
                 // Dragging a split's own tab onto the opposite pane swaps them; onto its own pane
-                // changes nothing.
+                // changes nothing. Either way, return keyboard focus to the active page.
                 if !same_pane(sp, id, side) {
                     self.swap_split();
+                }
+                if let Some(a) = self.b.current().active {
+                    self.engine.send(Command::FocusPage(a.0));
                 }
                 return;
             }
@@ -243,6 +246,9 @@ impl State {
     pub fn end_split(&mut self) {
         match self.b.current().active.map(|t| self.b.unsplit(t)) {
             Some(Ok(())) => {
+                if self.divider_held {
+                    self.cancel_drag();
+                }
                 // The page with the keys stays, full size; its partner waits in the sidebar.
                 if let Some(t) = self.b.current().active {
                     self.engine.send(Command::FocusPage(t.0));
@@ -286,11 +292,14 @@ impl State {
         });
         if next != self.drop_preview {
             // The tab just came over the card: the page starts moving aside (a side change
-            // keeps its place in that move).
+            // keeps its place in that move). Leaving clears the preview state at once.
             if self.drop_preview.is_none() && next.is_some() {
                 self.preview_t = 0.0;
                 self.preview_start = Some(f64::NAN);
                 tx.wake_after(std::time::Duration::ZERO);
+            } else if next.is_none() {
+                self.preview_start = None;
+                self.preview_t = 0.0;
             }
             self.drop_preview = next;
             tx.animated();

@@ -121,10 +121,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 let d_live = drag::Drag { at: live_at.or(d.at), ..d };
                 is_pulling_out(d_live, sidebar_edge(s)) && !crate::split::can_accept(s, d.tab)
             });
-        // Draw inline in headless mode (no drag_window) and for vertical sidebar drags while the
-        // click-through overlay is hidden; once the overlay window is shown above CEF, it owns the
-        // floating card so it is never drawn twice.
-        if (s.drag_window.is_none() || !s.drag_overlay_shown)
+        // Draw inline in headless mode (no drag_window) and until the click-through overlay window
+        // is actually attached above CEF, so the floating card never flashes blank on handoff or
+        // gets drawn twice.
+        if (s.drag_window.is_none() || !s.drag_overlay_attached)
             && let Some(card) = lifted(s, &l, live_at)
         {
             root = root.child(card);
@@ -378,26 +378,27 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             None => true,
         }
     };
-    let last_row = sp.tabs.iter().enumerate().rev().find(|(_, id)| renders_row(**id)).map(|(i, _)| i);
+    let rendered_rows: Vec<(usize, TabId)> = sp.tabs.iter().copied().enumerate().filter(|(_, id)| renders_row(*id)).collect();
+    let n = sp.tabs.len();
     let mut list = col().w_full();
-    for (i, &id) in sp.tabs.iter().enumerate() {
+    for (vis, &(raw, id)) in rendered_rows.iter().enumerate() {
         // A split's two tabs share one row, in the cell of the first of them; a split with a
-        // pinned tab is a tile among the pins instead.
-        if !renders_row(id) {
-            continue;
-        }
-        let is_last = last_row == Some(i);
+        // pinned tab is a tile among the pins instead. Top/bottom gaps follow the rendered rows
+        // so every seam between visible rows draws an insert line and lands cleanly between them.
+        let is_first = vis == 0;
+        let is_last = vis + 1 == rendered_rows.len();
+        let top_gap = if is_first { 0 } else { raw };
+        let bottom_gap = rendered_rows.get(vis + 1).map(|&(next_raw, _)| next_raw).unwrap_or(n);
         match sp.split_of(id) {
-            Some(x) => list = list.child(split_row(s, l, *x, active, i, is_last)),
-            None => list = list.child(tab_row(s, l, id, active == Some(id), i, is_last)),
+            Some(x) => list = list.child(split_row(s, l, *x, active, top_gap, bottom_gap, is_first, is_last)),
+            None => list = list.child(tab_row(s, l, id, active == Some(id), top_gap, bottom_gap, is_first, is_last)),
         }
     }
-    // With no rows to draw it on, the slot of an empty list is a line at its top.
-    if sp.tabs.is_empty() && landing(s, false) == Some(0) {
+    // With no visible rows to draw it on, the slot of an empty list is a line at its top.
+    if rendered_rows.is_empty() && landing(s, false).is_some() {
         list = list.child(el().w_full().h(8.0).child(insert_line(l, 4.0)));
     }
     // The room under the rows takes a drop at the end of the list.
-    let n = sp.tabs.len();
     let rest = drag::target(
         s,
         col().key("tab-list").w_full().grow(1.0).scroll(rune::ScrollSpec::default()).child(list),
@@ -560,7 +561,8 @@ fn site_name(host: &str) -> String {
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
-fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, i: usize, is_last: bool) -> El {
+#[allow(clippy::too_many_arguments)]
+fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, top_gap: usize, bottom_gap: usize, is_first: bool, is_last: bool) -> El {
     let mut group = row()
         .key(format!("split-{}-{}", sp.a.0, sp.b.0))
         .role("group")
@@ -577,7 +579,7 @@ fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId
         .child(tab_half(s, l, sp.b, active == Some(sp.b)));
     let n = s.b.current().tabs.len();
     if let Some(g) = landing(s, false) {
-        if g == i {
+        if g == top_gap {
             group = group.child(insert_line(l, -2.5));
         } else if g == n && is_last {
             group = group.child(insert_line(l, s.theme.layout.row_height - 0.5));
@@ -587,12 +589,13 @@ fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId
     // Releasing one of the split's own tabs back onto its own split row keeps the split;
     // dragging it out to any other slot in the sidebar unsplits it.
     // No cross-fade transition so merging two tab rows into a split row never overlaps their labels.
-    let cell = el().key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes().w_full().pt(if i == 0 { 6.0 } else { 1.0 }).pb(1.0).child(group);
+    let cell = el().key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes().w_full().pt(if is_first { 6.0 } else { 1.0 }).pb(1.0).child(group);
     drag::target(s, cell, |_, _| true, move |_, t, p| {
         if sp.has(t) {
             return None;
         }
-        Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) })
+        let gap = if p.y < p.h / 2.0 { top_gap } else { bottom_gap };
+        Some(Spot::Gap { pinned: false, gap })
     })
 }
 
@@ -652,7 +655,8 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     drag::source(r, id)
 }
 
-fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize, is_last: bool) -> El {
+#[allow(clippy::too_many_arguments)]
+fn tab_row(s: &State, l: &Look, id: TabId, active: bool, top_gap: usize, bottom_gap: usize, is_first: bool, is_last: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
     let dragging = s.dragging();
     let hovered = s.hovered == Some(id) && dragging.is_none();
@@ -719,7 +723,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize, is_last: bool
     // Where a drop would land: a line in the gap above this row (and below it, for the last).
     let n = s.b.current().tabs.len();
     if let Some(g) = landing(s, false) {
-        if g == i {
+        if g == top_gap {
             r = r.child(insert_line(l, -2.5));
         } else if g == n && is_last {
             r = r.child(insert_line(l, s.theme.layout.row_height - 0.5));
@@ -732,13 +736,16 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, i: usize, is_last: bool
     let cell = el()
         .key(format!("tab-cell-{}", id.0))
         .w_full()
-        .pt(if i == 0 { 6.0 } else { 1.0 })
+        .pt(if is_first { 6.0 } else { 1.0 })
         .pb(1.0)
         .child(r);
     // Only the tab a drop just landed slides in: a space switch or split merge snaps cleanly
     // without cross-fading overlapping labels.
     let cell = if s.landed == Some(id) { cell.transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())) } else { cell.transition(Transition::none()) };
-    drag::target(s, cell, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: false, gap: drag::gap_at(i, p.y, p.h) }))
+    drag::target(s, cell, |_, _| true, move |_, _, p| {
+        let gap = if p.y < p.h / 2.0 { top_gap } else { bottom_gap };
+        Some(Spot::Gap { pinned: false, gap })
+    })
 }
 
 /// The closed hand while a tab is held, over anything in the sidebar; `normal` otherwise.
@@ -747,8 +754,9 @@ fn hand(s: &State, normal: Cursor) -> Cursor {
 }
 
 /// Distance before the sidebar's right edge at which a horizontal drag transitions into split
-/// pull-out mode. Tight to the edge so vertical sidebar reorders never accidentally enter it.
-pub(crate) const PULL_OUT_MARGIN: f32 = 14.0;
+/// pull-out mode. Strictly inside the 10pt outer padding so tab rows, pins, and space chips have
+/// no dead zone at their right edge.
+pub(crate) const PULL_OUT_MARGIN: f32 = 8.0;
 const PULL_OUT_CARD_W: f32 = 224.0;
 const PULL_OUT_CARD_H: f32 = 38.0;
 
@@ -768,6 +776,9 @@ fn landing(s: &State, pinned: bool) -> Option<usize> {
     }
     match d.over? {
         Spot::Gap { pinned: p, gap } if p == pinned => {
+            if s.b.is_private(d.tab) != s.b.in_private() {
+                return None;
+            }
             let cur = s.b.current();
             let list = if pinned { &cur.pinned } else { &cur.tabs };
             let in_split = cur.split_of(d.tab).is_some();
@@ -798,7 +809,7 @@ const PIN_ZONE_H: f32 = 22.0 + 10.0 + 1.0 + 10.0 - 2.0;
 /// the list moves under the pointer when the drag begins.
 fn pin_zone(s: &State, l: &Look, h: f32) -> Option<El> {
     let d = s.drag?;
-    if s.drop_preview.is_some() || !s.b.current().pinned.is_empty() {
+    if s.drop_preview.is_some() || !s.b.current().pinned.is_empty() || s.b.is_private(d.tab) != s.b.in_private() {
         return None;
     }
     let over = d.over == Some(Spot::Gap { pinned: true, gap: 0 });
@@ -836,41 +847,62 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     // The grid, as wide as the sidebar's content plus the cells' own padding on both sides.
     let width = s.theme.layout.sidebar_width - 20.0 + 6.0;
     let per = drag::pins_per_row(width);
+    #[derive(Clone, Copy)]
+    enum PinCell {
+        Single(TabId),
+        Pair(lointain_core::Split),
+    }
     // A pinned tab in a split holds its partner in its own cell; with both pinned, the first
-    // one's cell holds the pair and the second has none.
-    let mut cells: Vec<El> = sp
-        .pinned
-        .iter()
-        .filter_map(|&id| match sp.split_of(id) {
+    // one's cell holds the pair and the second has none. Keep each rendered cell's raw index in
+    // `sp.pinned` so hit-testing and slot drawing match the visual grid 1:1.
+    let mut cell_meta: Vec<(usize, PinCell)> = Vec::with_capacity(n);
+    let mut cells: Vec<El> = Vec::with_capacity(n);
+    for (raw, &id) in sp.pinned.iter().enumerate() {
+        match sp.split_of(id) {
             // Only skip the second pinned tab when BOTH tabs of the split are pinned; when the
             // partner is not pinned (`position` is `None`), `None < Some(_)` would falsely skip it.
-            Some(x) if x.partner(id).is_some_and(|o| sp.pinned.iter().position(|p| *p == o).is_some_and(|oi| Some(oi) < sp.pinned.iter().position(|p| *p == id))) => None,
-            Some(x) => Some(pin_pair(s, l, *x, active)),
-            None => Some(pin_tile(s, l, id, active == Some(id), false)),
-        })
-        .collect();
+            Some(x) if x.partner(id).is_some_and(|o| sp.pinned.iter().position(|p| *p == o).is_some_and(|oi| oi < raw)) => {}
+            Some(x) => {
+                cell_meta.push((raw, PinCell::Pair(*x)));
+                cells.push(pin_pair(s, l, *x, active));
+            }
+            None => {
+                cell_meta.push((raw, PinCell::Single(id)));
+                cells.push(pin_tile(s, l, id, active == Some(id), false));
+            }
+        }
+    }
+    let cell_count = cells.len();
     // Where the dragged tab would land, the tiles part for it: a slot shaped like the tile it
     // will become. When the rows are full a slot would start a new row and push the list down
     // under the pointer, so a bar marks the place instead.
-    let own = s.dragging().filter(|t| sp.split_of(*t).is_none()).and_then(|t| sp.pinned.iter().position(|p| *p == t));
+    let own_cell = s.dragging().and_then(|t| cell_meta.iter().position(|(_, c)| matches!(c, PinCell::Single(id) if *id == t)));
     let over_pins = matches!(s.drag.and_then(|d| d.over), Some(Spot::Gap { pinned: true, .. }));
-    if let (Some(j), true, Some(t)) = (own, over_pins, s.dragging())
+    let vis_gap_of = |g: usize| cell_meta.iter().position(|(raw, _)| *raw >= g).unwrap_or(cell_count);
+    if let (Some(j), true, Some(t)) = (own_cell, over_pins, s.dragging())
         && j < cells.len()
     {
         // A pin moved among the pins: its own cell leaves and the slot takes the place it will
         // land, so the row shows the result (same count of cells, so the grid does not change).
-        let to = landing(s, true).and_then(|g| drag::index_for(&sp.pinned, t, g)).unwrap_or(j).min(cells.len() - 1);
+        let to = landing(s, true)
+            .map(|g| {
+                let vg = vis_gap_of(g);
+                if j < vg { vg.saturating_sub(1) } else { vg }
+            })
+            .unwrap_or(j)
+            .min(cells.len() - 1);
         cells.remove(j);
         cells.insert(to, pin_slot(s, l, t));
     } else if let Some(g) = landing(s, true)
         && let Some(t) = s.dragging()
     {
-        if n % per != 0 {
-            cells.insert(g.min(cells.len()), pin_slot(s, l, t));
+        let vg = vis_gap_of(g);
+        if cell_count % per != 0 {
+            cells.insert(vg.min(cells.len()), pin_slot(s, l, t));
         } else if !cells.is_empty() {
             let bar = |left: Option<f32>, right: Option<f32>| el().key("slot").transition(Transition::none()).pin(left, Some(5.0), right, None).size(4.0, 38.0).radius(2.0).fill(l.accent);
-            if g < cells.len() {
-                cells[g] = std::mem::replace(&mut cells[g], el()).child(bar(Some(-2.0), None));
+            if vg < cells.len() {
+                cells[vg] = std::mem::replace(&mut cells[vg], el()).child(bar(Some(-2.0), None));
             } else {
                 let last = cells.len() - 1;
                 cells[last] = std::mem::replace(&mut cells[last], el()).child(bar(None, Some(-2.0)));
@@ -889,7 +921,27 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     if s.b.active_split().is_some() {
         zone = zone.instant_changes().transition(Transition::none());
     }
-    Some(drag::target(s, zone, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: true, gap: drag::pin_gap(n, per, width, 48.0, p.x + 3.0, p.y + 3.0) })))
+    let cell_starts: Vec<usize> = cell_meta.iter().map(|(raw, _)| *raw).collect();
+    let pair_cells: Vec<(usize, lointain_core::Split)> = cell_meta
+        .iter()
+        .enumerate()
+        .filter_map(|(ci, (_, c))| match c {
+            PinCell::Pair(sp) => Some((ci, *sp)),
+            PinCell::Single(_) => None,
+        })
+        .collect();
+    Some(drag::target(s, zone, |_, _| true, move |_, t, p| {
+        // Releasing one of a pinned split's own tabs back onto its own pin_pair cell keeps the
+        // split intact (matching split_row's behavior).
+        if let Some(ci) = drag::pin_cell_at(cell_count, per, width, 48.0, p.x + 3.0, p.y + 3.0)
+            && pair_cells.iter().any(|&(idx, sp)| idx == ci && sp.has(t))
+        {
+            return None;
+        }
+        let cg = drag::pin_gap(cell_count, per, width, 48.0, p.x + 3.0, p.y + 3.0);
+        let gap = if cg == 0 { 0 } else if cg < cell_starts.len() { cell_starts[cg] } else { n };
+        Some(Spot::Gap { pinned: true, gap })
+    }))
 }
 
 /// A pinned tab's tile in its grid cell, or (`half`) its half of a split's tile.
@@ -964,6 +1016,35 @@ pub(crate) fn is_pulling_out(d: drag::Drag, edge_x: f32) -> bool {
     x >= edge_x - PULL_OUT_MARGIN
 }
 
+/// True when the lifted card's right edge reaches or crosses the sidebar boundary (so it would
+/// clip behind the native CEF page window unless drawn in the click-through drag overlay).
+pub(crate) fn lifted_crosses_sidebar(s: &State, d: drag::Drag) -> bool {
+    let edge = sidebar_edge(s);
+    if is_pulling_out(d, edge) {
+        return true;
+    }
+    if matches!(d.over, Some(Spot::Space(_))) {
+        return false;
+    }
+    let Some([x, _]) = d.at else { return false };
+    let from_tile = s.b.current().pinned.contains(&d.tab);
+    let pinned = match d.over {
+        Some(Spot::Gap { pinned, .. }) => pinned,
+        _ => from_tile,
+    };
+    let card_w = if pinned { 54.0 } else { s.theme.layout.sidebar_width - 20.0 };
+    lifted_left(x, d.grab[0], card_w, pinned, from_tile) + card_w > edge - 2.0
+}
+
+/// Window bounds (width, height) in points, derived from the laid-out page slot when known.
+fn window_bounds(s: &State) -> (f32, f32) {
+    let g = s.theme.layout.gutter;
+    match s.slot {
+        Some([x, y, w, h]) => (x + w + g, y + h + g),
+        None => crate::WINDOW,
+    }
+}
+
 /// The lifted tab, drawn in the click-through drag overlay above live pages (or at root headlessly)
 /// while it is dragged so it moves freely out of the sidebar toward the page. Once the page's drop
 /// preview takes over (`drop_preview.is_some()`), it hands off instantaneously to the drop zone.
@@ -977,6 +1058,7 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
     let t = s.b.tab(d.tab)?;
     let w = s.theme.layout.sidebar_width;
     let edge_x = sidebar_edge(s);
+    let (win_w, win_h) = window_bounds(s);
     let from_tile = s.b.current().pinned.contains(&d.tab);
     let d_live = drag::Drag { at: Some([x, y]), ..d };
     let pulling_out = is_pulling_out(d_live, edge_x);
@@ -1016,7 +1098,9 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
     if matches!(d.over, Some(Spot::Space(_))) {
         let sq = 30.0;
         let chip = card(sq).w(sq).center().child(favicon(s, l, d.tab, 16.0));
-        return Some(chip.pin(Some((x - sq / 2.0).clamp(10.0, w - 10.0 - sq)), Some(y - sq / 2.0), None, None));
+        let left = (x - sq / 2.0).clamp(10.0, (w - 10.0 - sq).max(10.0));
+        let top = (y - sq / 2.0).clamp(6.0, (win_h - sq - 6.0).max(6.0));
+        return Some(chip.pin(Some(left), Some(top), None, None));
     }
     let (h, card_w, el) = if already_open {
         let h = 48.0;
@@ -1081,13 +1165,14 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
                 .child(text(t.label()).font(l.strong()).color(l.ink).truncate().grow(1.0)),
         )
     };
-    let left = if pulling_out {
-        (x - card_w / 2.0).max(6.0)
+    let raw_left = if pulling_out {
+        x - card_w / 2.0
     } else {
         lifted_left(x, d.grab[0], card_w, pinned, from_tile)
     };
+    let left = raw_left.clamp(6.0, (win_w - card_w - 6.0).max(6.0));
     let gy = if !pulling_out && pinned == from_tile { d.grab[1].clamp(0.0, h) } else { h / 2.0 };
-    let top = (y - gy).max(0.0);
+    let top = (y - gy).clamp(6.0, (win_h - h - 6.0).max(6.0));
     Some(el.pin(Some(left), Some(top), None, None))
 }
 
@@ -1138,8 +1223,7 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         // While a tab is held, every other space becomes a named chip sharing the row (the
         // buttons step aside): a big target, and it says where a drop goes.
         r = r.transition(Transition::none()).instant_changes();
-        r = r.transition(Transition::none()).instant_changes();
-    for sp in &s.b.spaces {
+        for sp in &s.b.spaces {
             let id: SpaceId = sp.id;
             let c = theirs.space_of(sp);
             if sp.private && id != s.b.active_space {
@@ -1234,5 +1318,18 @@ mod tests {
         assert!(!is_pulling_out(drifted, 252.0));
         let at_edge = drag::Drag { at: Some([244.0, 220.0]), ..drifted };
         assert!(is_pulling_out(at_edge, 252.0));
+    }
+
+    #[test]
+    fn lifted_crosses_sidebar_activates_overlay_before_cef_clip() {
+        let s = State::demo();
+        let tab = s.b.current().tabs[0];
+        // Centered vertical reorder: card spans [10..242], strictly inside 252pt sidebar.
+        let vertical = drag::Drag { tab, over: Some(Spot::Gap { pinned: false, gap: 0 }), last: None, at: Some([126.0, 220.0]), grab: [116.0, 17.0] };
+        assert!(!lifted_crosses_sidebar(&s, vertical));
+        // Grabbed near left edge (grab_x=20) and moved to x=180: card spans [160..392], crossing
+        // the 252pt sidebar edge even though pointer x=180 < 244 (PULL_OUT_MARGIN).
+        let wide_drift = drag::Drag { at: Some([180.0, 220.0]), grab: [20.0, 17.0], ..vertical };
+        assert!(lifted_crosses_sidebar(&s, wide_drift));
     }
 }

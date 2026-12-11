@@ -439,6 +439,9 @@ impl State {
 
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
         self.close_appearance();
+        if self.drag.is_some() || self.divider_held {
+            self.cancel_drag();
+        }
         self.return_to_appearance = false;
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
@@ -562,6 +565,9 @@ impl State {
             self.closed.push((t.space, t.url.clone()));
         }
         if self.b.close_tab(id).is_ok() {
+            if self.drag.is_some_and(|d| d.tab == id) || (self.divider_held && self.b.active_split().is_none()) {
+                self.cancel_drag();
+            }
             self.engine.send(Command::CloseTab(id.0));
             self.created.remove(&id);
             self.favicons.remove(&id);
@@ -653,6 +659,9 @@ impl State {
     pub fn end_private(&mut self) {
         let Some(pid) = self.b.private_space() else { return };
         let Ok(closed) = self.b.end_private() else { return };
+        if self.drag.is_some() || self.divider_held {
+            self.cancel_drag();
+        }
         for t in &closed {
             if self.created.remove(t) {
                 self.engine.send(Command::CloseTab(t.0));
@@ -745,6 +754,17 @@ impl State {
 
     pub fn switch_space(&mut self, id: SpaceId) {
         if self.b.switch_space(id).is_ok() {
+            if self.divider_held {
+                self.cancel_drag();
+            } else if let Some(d) = &mut self.drag {
+                // Switching space by key while holding a tab lets you drop it in the new space;
+                // clear the old space's hover slot and drop preview so nothing bleeds across.
+                d.over = None;
+                d.last = None;
+                self.drop_preview = None;
+                self.preview_start = None;
+                self.preview_t = 0.0;
+            }
             self.landed = None;
             // The keys go with the space: to its page, or to the browser when it has none
             // (they stayed with the last space's page, so typing went nowhere you could see).
@@ -790,6 +810,9 @@ impl State {
                 let urls: Vec<String> = self.b.current().ordered().filter_map(|t| self.b.tab(t)).map(|t| t.url.clone()).collect();
                 match self.b.close_space(id) {
                     Ok(closed) => {
+                        if self.drag.is_some() || self.divider_held {
+                            self.cancel_drag();
+                        }
                         self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
                         closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
                         self.created.retain(|t| !closed.contains(t));
@@ -812,6 +835,9 @@ impl State {
             Action::ToggleSidebar => {
                 self.landed = None;
                 self.sidebar = !self.sidebar;
+                if !self.sidebar && self.drag.is_some() {
+                    self.cancel_drag();
+                }
                 self.sidebar_anim = None;
                 self.appearance_revealed_sidebar = false;
             }

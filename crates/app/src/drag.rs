@@ -74,11 +74,7 @@ pub fn source(e: El, id: TabId) -> El {
             tx.animated();
         })
         .on_payload_drag_end(move |s: &mut State, _o, tx: &mut Tx| {
-            s.drag = None;
-            s.drop_preview = None;
-            s.preview_start = None;
-            s.preview_t = 0.0;
-            s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
+            s.cancel_drag();
             tx.animated();
         })
 }
@@ -105,7 +101,7 @@ pub fn target(
         let Some(t) = tab_of(h.payload()) else { return };
         let at_edge = h.point().is_some_and(|p| p.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN);
         let next = match h.point() {
-            Some(p) if h.over() && !at_edge => hover(s, t, p),
+            Some(p) if h.over() => hover(s, t, p).filter(|spot| !at_edge || matches!(spot, Spot::Space(_))),
             _ => None,
         };
         if let Some(d) = &mut s.drag {
@@ -128,16 +124,17 @@ pub fn target(
         }
     })
     .on_payload_drop(move |s: &mut State, p: &DragPayload, at: PointerEvent, tx: &mut Tx| {
-        // When the pointer is in the pull-out boundary (no reorder line shown), releasing here
-        // never silently reorders the list.
-        if at.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN {
-            tx.animated();
-            return;
-        }
+        let at_edge = at.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN;
         if let Some(t) = tab_of(p)
-            && let Some(at) = spot(s, t, at)
+            && let Some(dest) = spot(s, t, at)
         {
-            s.drop_tab(t, at);
+            // When the pointer is in the pull-out boundary (no reorder line shown), releasing here
+            // never silently reorders the list; space chips at the bottom still accept drops.
+            if at_edge && matches!(dest, Spot::Gap { .. }) {
+                tx.animated();
+                return;
+            }
+            s.drop_tab(t, dest);
         }
         tx.animated();
     })
@@ -160,6 +157,23 @@ pub fn nowhere(s: &State, e: El) -> El {
 pub const PIN_CELL: f32 = 54.0;
 pub fn pins_per_row(width: f32) -> usize {
     ((width / PIN_CELL).floor() as usize).max(1)
+}
+
+/// Which cell (`0..n`) of the pins grid at rest contains `(x, y)`, or `None` when empty or out
+/// of the grid's vertical bounds.
+pub fn pin_cell_at(n: usize, per: usize, width: f32, row_h: f32, x: f32, y: f32) -> Option<usize> {
+    if n == 0 || y < 0.0 {
+        return None;
+    }
+    let rows = n.div_ceil(per);
+    let row = (y / row_h).floor() as usize;
+    if row >= rows {
+        return None;
+    }
+    let k = (n - row * per).min(per);
+    let w = width / k as f32;
+    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);
+    Some(row * per + col)
 }
 
 /// The gap in the pinned list a point picks, from the grid as it is at rest (`n` tiles, `per`
@@ -302,6 +316,19 @@ impl State {
     pub fn dragging(&self) -> Option<TabId> {
         self.drag.map(|d| d.tab)
     }
+
+    /// Tears down any active tab drag or split-divider drag and restores page mouse events.
+    pub fn cancel_drag(&mut self) {
+        let had_mouse_ignore = self.drag.is_some() || self.divider_held;
+        self.drag = None;
+        self.drop_preview = None;
+        self.preview_start = None;
+        self.preview_t = 0.0;
+        self.divider_held = false;
+        if had_mouse_ignore {
+            self.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -337,6 +364,17 @@ mod tests {
         assert_eq!(pin_gap(0, 3, 240.0, 48.0, 100.0, 10.0), 0);
         // Right of the last tile clamps to the end of the list, never past it.
         assert_eq!(pin_gap(3, 3, 240.0, 48.0, 300.0, 10.0), 3);
+    }
+
+    #[test]
+    fn pin_cell_at_identifies_each_cell_in_grid() {
+        assert_eq!(pin_cell_at(0, 4, 240.0, 48.0, 10.0, 10.0), None);
+        assert_eq!(pin_cell_at(2, 4, 240.0, 48.0, 10.0, -1.0), None);
+        assert_eq!(pin_cell_at(2, 4, 240.0, 48.0, 60.0, 20.0), Some(0));
+        assert_eq!(pin_cell_at(2, 4, 240.0, 48.0, 180.0, 20.0), Some(1));
+        assert_eq!(pin_cell_at(2, 4, 240.0, 48.0, 60.0, 50.0), None);
+        // Two rows (5 cells, 4 per row): row 1 has 1 full-width cell (index 4).
+        assert_eq!(pin_cell_at(5, 4, 240.0, 48.0, 200.0, 60.0), Some(4));
     }
 
     #[test]

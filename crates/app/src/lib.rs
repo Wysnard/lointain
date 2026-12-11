@@ -390,6 +390,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the drag overlay window, which a headless run has none of
         }
     }
+    if s.drag.is_some_and(|d| s.b.tab(d.tab).is_none()) {
+        s.cancel_drag();
+        changed = true;
+    }
     if let Some(d) = &mut s.drag
         && let Some(at) = tx.active_app_drag().and_then(|info| info.pointer())
         && d.at != Some(at)
@@ -397,7 +401,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         d.at = Some(at);
         changed = true;
     }
-    let want_drag_overlay = s.drag.is_some_and(|d| view::is_pulling_out(d, view::sidebar_edge(s))) && s.drop_preview.is_none();
+    let want_drag_overlay = s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none();
     if want_drag_overlay != s.drag_overlay_shown {
         s.drag_overlay_shown = want_drag_overlay;
         s.drag_overlay_attached = false;
