@@ -1527,3 +1527,29 @@ ts	id	event	commit	hash	note	result
 2026-12-11T04:39:11Z	private-no-leak	sync	c03fe7d	17a287d79d5900c0	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
 2026-12-11T04:39:11Z	private-flow	run	c03fe7d	b1e39d6de3c7bd24	exit 0, 0.3 s	holds
 2026-12-11T04:39:11Z	private-flow	sync	c03fe7d	b1e39d6de3c7bd24	Synced after Round 1 fixes (c03fe7d): cancelled-drag guard, scroll-sync, divider Escape restore, central interrupt_drag	holds
+2026-12-11T04:47:29Z	seam-open-page	run	a17ead2	0c42789cc6b831e7	exit 0, 1 s	holds
+2026-12-11T04:47:30Z	seam-open-page	sync	a17ead2	0c42789cc6b831e7	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:30Z	seam-flows	run	a17ead2	43e57f90e1402f50	exit 0, 0.3 s	holds
+2026-12-11T04:47:30Z	seam-flows	sync	a17ead2	43e57f90e1402f50	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:30Z	seam-app-side	run	a17ead2	1379ea07f2170e63	exit 0, 0.3 s	holds
+2026-12-11T04:47:31Z	seam-app-side	sync	a17ead2	1379ea07f2170e63	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:31Z	seam-host	run	a17ead2	9a7a2ee6a2f55276	exit 0, 0.2 s	holds
+2026-12-11T04:47:31Z	seam-host	sync	a17ead2	9a7a2ee6a2f55276	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:31Z	seam-events	run	a17ead2	307243678d668fb0	exit 0, 0.3 s	holds
+2026-12-11T04:47:32Z	seam-events	sync	a17ead2	307243678d668fb0	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:32Z	seam-sweep	run	a17ead2	0eb7b31aba3e4cc6	exit 0, 1 s	holds
+2026-12-11T04:47:33Z	seam-sweep	sync	a17ead2	0eb7b31aba3e4cc6	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:33Z	seam-events-sweep	run	a17ead2	0e46728e4e6fe887	exit 0, 1 s	holds
+2026-12-11T04:47:34Z	seam-events-sweep	sync	a17ead2	0e46728e4e6fe887	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:34Z	ui-idle-no-work	run	a17ead2	b32df7f07a277209	exit 0, 0.7 s	holds
+2026-12-11T04:47:35Z	ui-idle-no-work	sync	a17ead2	b32df7f07a277209	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:35Z	split-layout	run	a17ead2	3039392c101def69	exit 0, 0.2 s	holds
+2026-12-11T04:47:35Z	split-layout	sync	a17ead2	3039392c101def69	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:35Z	split-flows	run	a17ead2	55fef89555c7b8d4	exit 0, 0.3 s	holds
+2026-12-11T04:47:36Z	split-flows	sync	a17ead2	55fef89555c7b8d4	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:36Z	drag-flows	run	a17ead2	b6ff62bcdb78df45	exit 0, 0.6 s	holds
+2026-12-11T04:47:36Z	drag-flows	sync	a17ead2	b6ff62bcdb78df45	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:36Z	private-no-leak	run	a17ead2	59b8e2706c38762f	exit 0, 13.2 s	holds
+2026-12-11T04:47:50Z	private-no-leak	sync	a17ead2	59b8e2706c38762f	Synced after Round 2 UI/UX fixes	holds
+2026-12-11T04:47:50Z	private-flow	run	a17ead2	11fbafea8bbc6e4d	exit 0, 0.3 s	holds
+2026-12-11T04:47:50Z	private-flow	sync	a17ead2	11fbafea8bbc6e4d	Synced after Round 2 UI/UX fixes	holds
