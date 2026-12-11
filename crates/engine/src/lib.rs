@@ -82,6 +82,9 @@ thread_local! {
     /// The size a page asked for in `window.open`, from `on_before_popup` to the popup window's
     /// first bounds (both run on Chromium's UI thread, one right after the other).
     static NEXT_POPUP_SIZE: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) };
+    /// True when the next popup created by `on_popup_browser_view_created` is a hidden `STRAY`
+    /// placeholder (`about:blank`, `loading.html`) waiting to be adopted into a tab.
+    static NEXT_POPUP_STRAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -1651,6 +1654,7 @@ wrap_life_span_handler! {
                 && unnamed_blank
                 && target_disposition != WindowOpenDisposition::NEW_POPUP
             {
+                NEXT_POPUP_STRAY.with(|s| s.set(true));
                 if let Some(c) = client {
                     *c = Some(LointainClient::new(STRAY));
                 }
@@ -1660,6 +1664,7 @@ wrap_life_span_handler! {
             // windows) opens as its own small window and keeps `window.opener`, so it can report
             // back to the page and close itself. Links and plain window.open become tabs.
             if target_disposition == WindowOpenDisposition::NEW_POPUP {
+                NEXT_POPUP_STRAY.with(|s| s.set(false));
                 let size = popup_features.map(|f| {
                     let w = if f.width_set != 0 { f.width } else { 0 };
                     let h = if f.height_set != 0 { f.height } else { 0 };
@@ -1889,8 +1894,11 @@ wrap_browser_view_delegate! {
             }
         }
         fn on_popup_browser_view_created(&self, _bv: Option<&mut BrowserView>, popup: Option<&mut BrowserView>, _is_devtools: i32) -> i32 {
-            // Sign-in popups, DevTools and extension windows get their own framed window.
-            let mut wdel = LointainWindowDelegate::new(POPUP, RefCell::new(popup.cloned()));
+            // Sign-in popups, DevTools and extension windows get their own framed window;
+            // temporary `STRAY` placeholders (`about:blank`, `loading.html`) stay hidden off-screen
+            // until `adopt_stray` opens their real target URL in a Lointain tab.
+            let key = if NEXT_POPUP_STRAY.with(|s| s.replace(false)) { STRAY } else { POPUP };
+            let mut wdel = LointainWindowDelegate::new(key, RefCell::new(popup.cloned()));
             window_create_top_level(Some(&mut wdel));
             1
         }
@@ -1909,7 +1917,7 @@ wrap_window_delegate! {
             let (Some(window), Some(view)) = (window, self.view.borrow().clone()) else { return };
             let mut v = View::from(&view);
             window.add_child_view(Some(&mut v));
-            if !HIDDEN.load(Ordering::SeqCst) {
+            if !HIDDEN.load(Ordering::SeqCst) && self.key != STRAY {
                 window.show();
             }
         }
