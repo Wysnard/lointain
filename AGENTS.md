@@ -41,6 +41,17 @@ The repo is about 12k lines of Rust. An audit of past sessions found that agents
 - Mutation sweeps (`100x verify mutate`, minutes each; the full `seam-sweep` is 128 edits). While iterating, run a sample (`--max 20`) or only what you touched (`--file`, `--lines`). Run the full sweep once, at the end, in the background.
 - Run long commands with the Bash tool's `run_in_background` and wait with `t3_background_wait`, not `sleep`/`until pgrep` loops.
 
+## Design source of truth: Stitch
+
+Lointain's design systems and reference screens live in Stitch project **`Lointain`** (`projects/17396770438875356456`):
+- **Lointain — Air** (`assets/4279366770207130151`) — light mode, pastel Space washes, Liquid Glass translucency, OKLab semantic bar tones, Settings & core chrome.
+- **Lointain — Private Night** (`assets/15401783372810614723`) — dark mode, solid `#0B0A10` frame, `#B8A6FF` lavender mark & exact inline incognito SVG (`icons::MASK`).
+
+- **Base UI work on Stitch:** before implementing or modifying UI, check the design system (`list_design_systems`) and matching screen (`get_project` / `get_screen`) in Stitch. Follow each design system's `designMd` spec (exact hexes, radii, spacing, typography, real copy, and inline SVGs) alongside `defaults/themes/air.toml`, `crates/app/src/look.rs`, and `crates/app/src/private.rs`. Where Stitch's auto-generated Material palette differs from `designMd`, `designMd` and the Rust tokens win.
+- **Mirror every visual change back into Stitch:** whenever you change colours, tokens, typography, spacing, icons, copy, or add/change a UI view in code, update Stitch in the same task:
+  - Token, copy, or component-spec changes → call `update_design_system` on Air and/or Private Night.
+  - Screen changes → update the affected screen (`edit_screens`), or regenerate it with `generate_screen_from_text` and replace the old canvas entry in place via `update_project` (`updateMask: ["screen_instances"]`) so no duplicate or stale screens are left on the canvas.
+
 ## Default: headless Rune
 
 Rune draws the whole browser UI (sidebar, spaces, command bar, find, downloads) from `State`. A debug build runs it headlessly, with demo data, the real renderer and layout, and a virtual clock. It opens no window and loads no Chromium, so it never takes focus.
