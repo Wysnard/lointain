@@ -1,5 +1,6 @@
-// Draws Lointain's app icon into an .iconset folder: a dusk sky over a far horizon, the sun
-// half set, in the Dusk theme's colours. Usage: swift scripts/icon.swift <out.iconset>
+// Draws Lointain's app icon into an .iconset folder: Beacon — an off-white horizon command
+// bar with an inset cursor, a quiet horizon echo below, and a single distant coral-ember
+// beacon on deep obsidian. Usage: swift scripts/icon.swift <out.iconset>
 import AppKit
 
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "Lointain.iconset"
@@ -15,59 +16,58 @@ func draw(_ px: Int) -> NSBitmapImageRep {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     let s = CGFloat(px)
-    // macOS icon grid: the tile is 824 of 1024, centred, with a continuous-corner radius.
-    let inset = s * 100 / 1024
-    let tile = NSRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
-    let r = tile.width * 0.225
+    let u = s / 1024
+
+    // macOS icon grid: 824×824 tile centred at (100, 100), corner radius 185.
+    let tile = NSRect(x: 100 * u, y: 100 * u, width: 824 * u, height: 824 * u)
+    let r = 185 * u
     let shape = NSBezierPath(roundedRect: tile, xRadius: r, yRadius: r)
 
     // Soft drop shadow under the tile.
     NSGraphicsContext.saveGraphicsState()
     let shadow = NSShadow()
-    shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
-    shadow.shadowBlurRadius = s * 0.025
-    shadow.shadowOffset = NSSize(width: 0, height: -s * 0.012)
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.34)
+    shadow.shadowBlurRadius = 24 * u
+    shadow.shadowOffset = NSSize(width: 0, height: -16 * u)
     shadow.set()
-    hex(0x17151C).setFill()
+    hex(0x0D0D10).setFill()
     shape.fill()
     NSGraphicsContext.restoreGraphicsState()
 
+    // Deep obsidian tile fill.
     NSGraphicsContext.saveGraphicsState()
     shape.addClip()
-    // Sky: violet charcoal at the top warming to amber at the horizon.
-    let sky = NSGradient(colors: [hex(0x17151C), hex(0x3A2E4F), hex(0xA85F5A), hex(0xF2A65A)], atLocations: [0, 0.42, 0.78, 1], colorSpace: .sRGB)!
-    let horizon = tile.minY + tile.height * 0.36
-    sky.draw(in: NSRect(x: tile.minX, y: horizon, width: tile.width, height: tile.maxY - horizon), angle: -90)
-    // The sun, half below the horizon.
-    let sun = tile.width * 0.30
-    let sunRect = NSRect(x: tile.midX - sun / 2, y: horizon - sun / 2, width: sun, height: sun)
-    NSGraphicsContext.saveGraphicsState()
-    NSBezierPath(rect: NSRect(x: tile.minX, y: horizon, width: tile.width, height: tile.height)).addClip()
-    let glow = NSGradient(colors: [hex(0xFFE2B0), hex(0xF2A65A)])!
-    glow.draw(in: NSBezierPath(ovalIn: sunRect), relativeCenterPosition: NSPoint(x: 0, y: 0.3))
-    NSGraphicsContext.restoreGraphicsState()
-    // Far ground: two bands of hills fading into the distance.
-    let ground = NSGradient(colors: [hex(0x2A2236), hex(0x17151C)])!
-    ground.draw(in: NSRect(x: tile.minX, y: tile.minY, width: tile.width, height: horizon - tile.minY), angle: -90)
-    let hills = NSBezierPath()
-    hills.move(to: NSPoint(x: tile.minX, y: horizon - tile.height * 0.05))
-    hills.curve(to: NSPoint(x: tile.maxX, y: horizon - tile.height * 0.11),
-                controlPoint1: NSPoint(x: tile.minX + tile.width * 0.35, y: horizon + tile.height * 0.02),
-                controlPoint2: NSPoint(x: tile.minX + tile.width * 0.6, y: horizon - tile.height * 0.18))
-    hills.line(to: NSPoint(x: tile.maxX, y: tile.minY))
-    hills.line(to: NSPoint(x: tile.minX, y: tile.minY))
-    hills.close()
-    hex(0x221C2C).setFill()
-    hills.fill()
-    // The horizon line, a thin bright edge.
-    hex(0xFFD9A0, 0.85).setFill()
-    NSRect(x: tile.minX, y: horizon - s * 0.003, width: tile.width, height: max(1, s * 0.006)).fill()
+    let bg = NSGradient(colors: [hex(0x16161B), hex(0x0D0D10)], atLocations: [0, 1], colorSpace: .sRGB)!
+    bg.draw(in: tile, angle: -90)
+
+    // Single distant coral-ember beacon (upper right).
+    let beaconR = 46 * u
+    let beaconRect = NSRect(x: 682 * u - beaconR, y: 660 * u - beaconR, width: beaconR * 2, height: beaconR * 2)
+    hex(0xF06449).setFill()
+    NSBezierPath(ovalIn: beaconRect).fill()
+
+    // Horizon command bar.
+    let barRect = NSRect(x: 212 * u, y: 438 * u, width: 600 * u, height: 100 * u)
+    hex(0xF4F4F1).setFill()
+    NSBezierPath(roundedRect: barRect, xRadius: 50 * u, yRadius: 50 * u).fill()
+
+    // Inset obsidian cursor.
+    let cursorRect = NSRect(x: 266 * u, y: 462 * u, width: 22 * u, height: 52 * u)
+    hex(0x111115).setFill()
+    NSBezierPath(roundedRect: cursorRect, xRadius: 11 * u, yRadius: 11 * u).fill()
+
+    // Quiet horizon echo below the bar.
+    let echoRect = NSRect(x: 286 * u, y: 362 * u, width: 452 * u, height: 24 * u)
+    hex(0x54545E).setFill()
+    NSBezierPath(roundedRect: echoRect, xRadius: 12 * u, yRadius: 12 * u).fill()
     NSGraphicsContext.restoreGraphicsState()
 
-    // A hairline rim so the tile reads on dark Docks.
-    NSColor.white.withAlphaComponent(0.10).setStroke()
-    shape.lineWidth = max(1, s * 0.004)
-    shape.stroke()
+    // Hairline rim so the dark tile reads cleanly on dark Docks.
+    let rim = NSBezierPath(roundedRect: tile.insetBy(dx: 1 * u, dy: 1 * u), xRadius: 184 * u, yRadius: 184 * u)
+    hex(0xFFFFFF, 0.12).setStroke()
+    rim.lineWidth = max(1, 2 * u)
+    rim.stroke()
+
     NSGraphicsContext.restoreGraphicsState()
     return rep
 }

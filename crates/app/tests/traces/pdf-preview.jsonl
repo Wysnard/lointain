@@ -1,0 +1,47 @@
+# Inline PDF preview in a normal tab: open sample.pdf from the bar, ⌘F "ALPHA", Esc, zoom in/reset.
+# RECORDED from real Chromium, hidden (no window, no focus taken), against crates/app/tests/pages/sample.pdf,
+# with: scripts/check-traces.sh --record <script> crates/app/tests/traces/pdf-preview.jsonl
+{"format":1}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":false}}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/sample.pdf#navpanes=0"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"127.0.0.1:47183/sample.pdf#navpanes=0"]}}
+{"got":{"Title":[3,"Lointain Sample Document"]}}
+{"sent":{"FocusPage":3}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":"ClosePopover"}
+{"sent":{"Find":{"tab":3,"text":"A","forward":true,"next":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":13,"active":0,"last":true}}}
+{"sent":{"Find":{"tab":3,"text":"AL","forward":true,"next":false}}}
+{"got":{"Found":{"tab":3,"count":0,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":true}}}
+{"sent":{"Find":{"tab":3,"text":"ALP","forward":true,"next":false}}}
+{"got":{"Found":{"tab":3,"count":0,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":true}}}
+{"sent":{"Find":{"tab":3,"text":"ALPH","forward":true,"next":false}}}
+{"got":{"Found":{"tab":3,"count":0,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":true}}}
+{"sent":{"Find":{"tab":3,"text":"ALPHA","forward":true,"next":false}}}
+{"got":{"Found":{"tab":3,"count":0,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":false}}}
+{"got":{"Found":{"tab":3,"count":1,"active":0,"last":true}}}
+{"sent":{"StopFinding":3}}
+{"sent":{"FocusPage":3}}
+{"sent":{"Zoom":{"tab":3,"dir":1}}}
+{"sent":{"Zoom":{"tab":3,"dir":0}}}

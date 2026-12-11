@@ -86,6 +86,40 @@ pub fn open(path: &str) {
     let _ = std::process::Command::new("open").arg(path).spawn();
 }
 
+/// Returns the `file://` URL to preview `path` in a Lointain tab when it is a PDF and
+/// `[downloads] preview_pdfs` is enabled, else `None` (open externally).
+/// Appends `#navpanes=0` so Chromium's dark thumbnail sidebar starts collapsed beside Lointain's sidebar.
+pub fn preview_url(path: &str, preview_pdfs: bool) -> Option<String> {
+    if !preview_pdfs || !lointain_core::url::is_pdf_path(path) {
+        return None;
+    }
+    lointain_core::url::file_url_from_path(path).map(|u| lointain_core::url::with_pdf_navpanes_hidden(&u))
+}
+
+/// Opens a finished download: PDFs preview in a Lointain tab when enabled (reusing an existing
+/// tab in the current space if already open), other files (or PDFs when disabled) open with
+/// macOS's default app.
+pub fn open_download(s: &mut State, path: &str) {
+    if let Some(url) = preview_url(path, s.config.downloads.preview_pdfs) {
+        let base = url.split('#').next().unwrap_or(&url);
+        let existing = {
+            let sp = s.b.current();
+            sp.pinned
+                .iter()
+                .chain(sp.tabs.iter())
+                .copied()
+                .find(|id| s.b.tab(*id).is_some_and(|t| t.url.split('#').next().unwrap_or(&t.url) == base))
+        };
+        if let Some(id) = existing {
+            s.select(id);
+        } else {
+            s.open_tab(&url);
+        }
+    } else {
+        open(path);
+    }
+}
+
 /// "8.1 MB", "640 KB", "12 bytes".
 pub fn size(bytes: i64) -> String {
     let b = bytes.max(0) as f64;
@@ -224,6 +258,7 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     let going = i.state == DownloadState::Going;
     let bad = matches!(i.state, DownloadState::Failed | DownloadState::Canceled);
     let tint = if bad { l.muted } else { l.space };
+    let previews_pdf = done && preview_url(&i.path, s.config.downloads.preview_pdfs).is_some();
     let tile = col()
         .size(32.0, 32.0)
         .center()
@@ -258,7 +293,10 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
         .center_y()
         .child(text(short_name(&i.name, 20)).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate().grow(1.0).min_w(0.0))
         .child(close);
-    let mut line = row().w_full().gap(8.0).center_y().child(text(status(i)).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
+    // On finished PDF cards the check icon already indicates Done; showing just the file size
+    // leaves room for both "Preview" and "Finder" without truncating the size.
+    let sub_text = if previews_pdf { size(i.received.max(i.total)) } else { status(i) };
+    let mut line = row().w_full().gap(8.0).center_y().child(text(sub_text).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
     if bad && !i.url.is_empty() {
         let u = i.url.clone();
         line = line.child(
@@ -272,17 +310,47 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     }
     if done {
         let p = path.clone();
-        line = line.child(
-            row()
-                .gap(4.0)
-                .center_y()
-                .cursor(Cursor::Pointer)
-                .role("button")
-                .label("Show in Finder")
-                .on_press(move |_s: &mut State| reveal(&p))
-                .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
-                .child(text("Show in Finder").font(l.font(l.size - 2.5, 650.0)).color(if l.dark { l.accent } else { l.ink.alpha(0.75) })),
-        );
+        let action_color = if l.dark { l.accent } else { l.ink.alpha(0.75) };
+        if previews_pdf {
+            let p_prev = path.clone();
+            line = line
+                .child(
+                    text("Preview")
+                        .font(l.font(l.size - 2.5, 650.0))
+                        .color(action_color)
+                        .role("button")
+                        .label(format!("Preview {}", i.name))
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut State| open_download(s, &p_prev)),
+                )
+                .child(
+                    row()
+                        .gap(3.0)
+                        .px(4.0)
+                        .h(18.0)
+                        .center_y()
+                        .radius(4.0)
+                        .hover_fill(l.wash(0.10))
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label("Show in Finder")
+                        .on_press(move |_s: &mut State| reveal(&p))
+                        .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
+                        .child(text("Finder").font(l.font(l.size - 2.5, 600.0)).color(if l.dark { l.accent } else { l.ink.alpha(0.7) })),
+                );
+        } else {
+            line = line.child(
+                row()
+                    .gap(4.0)
+                    .center_y()
+                    .cursor(Cursor::Pointer)
+                    .role("button")
+                    .label("Show in Finder")
+                    .on_press(move |_s: &mut State| reveal(&p))
+                    .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
+                    .child(text("Show in Finder").font(l.font(l.size - 2.5, 650.0)).color(action_color)),
+            );
+        }
     }
     let mut body = col().grow(1.0).min_w(0.0).gap(3.0).child(name).child(line);
     if going {
@@ -306,8 +374,10 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     // A finished or failed download steps back: a quieter edge, no shadow.
     c = if bad { c.edge((l.border_notice.0, l.line)) } else { c.edge(l.border_notice).shade(l.shadow_notice) };
     if done {
-        // The card itself opens the file.
-        c = c.cursor(Cursor::Pointer).label(format!("Open {}", i.name)).on_press(move |_s: &mut State| open(&path));
+        // The card itself previews a PDF in a tab (when enabled) or opens the file externally.
+        let previews = preview_url(&path, s.config.downloads.preview_pdfs).is_some();
+        let label = if previews { format!("Preview {}", i.name) } else { format!("Open {}", i.name) };
+        c = c.cursor(Cursor::Pointer).label(label).on_press(move |s: &mut State| open_download(s, &path));
     }
     c
 }
@@ -338,5 +408,10 @@ mod tests {
         let s = short_name("Quarterly report for the board meeting 2026.zip", 30);
         assert_eq!(s.chars().count(), 30);
         assert!(s.ends_with("2026.zip") && s.starts_with("Quarterly report"), "{s}");
+        assert_eq!(preview_url("/tmp/My Report.pdf", true), Some("file:///tmp/My%20Report.pdf#navpanes=0".into()));
+        assert_eq!(preview_url("/tmp/My Report.PDF", true), Some("file:///tmp/My%20Report.PDF#navpanes=0".into()));
+        assert_eq!(preview_url("/tmp/My Report.pdf", false), None);
+        assert_eq!(preview_url("/tmp/archive.zip", true), None);
+        assert_eq!(preview_url("relative.pdf", true), None);
     }
 }

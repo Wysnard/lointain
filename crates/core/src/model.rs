@@ -26,8 +26,20 @@ pub struct Tab {
 impl Tab {
     /// What the sidebar shows: the title when the page gave one, else the host.
     pub fn label(&self) -> String {
+        // PDFs often carry junk internal metadata ("Microsoft Word - draft.docx") or raw URLs;
+        // always show the clean decoded filename as the tab label when available.
+        if crate::url::is_pdf_url(&self.url)
+            && let Some(name) = crate::url::decode_file_name(&self.url)
+        {
+            return name;
+        }
         if !self.title.trim().is_empty() {
             return self.title.clone();
+        }
+        if crate::url::is_file(&self.url)
+            && let Some(name) = crate::url::decode_file_name(&self.url)
+        {
+            return name;
         }
         crate::url::host(&self.url).unwrap_or_else(|| self.url.clone())
     }

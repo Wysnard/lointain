@@ -338,6 +338,50 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_extensions(s);
         demo_downloads(s);
     }),
+    ("pdf-tab", |s| {
+        let sp = s.b.active_space;
+        if let Ok(id) = s.b.new_tab(sp, "file:///Users/you/Downloads/Quarterly%20Report.pdf") {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.title = "Microsoft Word - Q4_Draft_FINAL.docx".into();
+                t.loading = false;
+            }
+            let _ = s.b.select_tab(id);
+        }
+        demo_downloads(s);
+        s.downloads.push(downloads::Item {
+            id: 4,
+            name: "Q4-Invoice.pdf".into(),
+            path: "/Users/you/Downloads/Q4-Invoice.pdf".into(),
+            received: 2_400_000,
+            total: 2_400_000,
+            speed: 0,
+            state: lointain_engine::DownloadState::Done,
+            started: std::time::Instant::now(),
+            url: "https://example.com/Q4-Invoice.pdf".into(),
+        });
+    }),
+    ("pdf-tab-private", |s| {
+        demo_private(s);
+        let sp = s.b.active_space;
+        if let Ok(id) = s.b.new_tab(sp, "https://example.com/confidential-brief.pdf") {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.title = "confidential-brief.pdf".into();
+                t.loading = false;
+            }
+            s.secure.insert(id, true);
+            let _ = s.b.select_tab(id);
+        }
+    }),
+    ("bar-pdf", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("~/Documents/Quarterly Report 2026.pdf");
+    }),
+    ("settings-downloads", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::General;
+        s.settings.search = rune::TextEdit::new("downloads");
+    }),
     ("bar-keys", |s| {
         s.bar.open = true;
         s.bar_inline = true;

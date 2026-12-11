@@ -359,6 +359,7 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
     for (name, _) in TRANSPARENCY {
         let on = s.config.transparency.eq_ignore_ascii_case(name);
         let shown_on = on && !glass_disabled;
+        let stroke = if shown_on { l.ink } else { l.muted };
         let mut b = row()
             .key(format!("glass-{name}"))
             .role("radio")
@@ -370,7 +371,7 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
             .h(24.0)
             .center()
             .radius(r - 2.0)
-            .child(text(title(name)).font(l.font(11.5, if shown_on { 650.0 } else { 500.0 })).color(if shown_on { l.ink } else { l.muted }));
+            .child(rune::icon(crate::icons::for_glass(name), 15.0).color(stroke));
         if !glass_disabled {
             b = b.cursor(Cursor::Pointer).on_press(move |s: &mut State| set_transparency(s, name));
         }
@@ -384,7 +385,12 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool) -> Option<El> {
     if glass_disabled {
         levels = levels.opacity(0.55);
     }
-    let glass_head = row().w_full().center_y().child(heading("TRANSPARENCY · ALL SPACES".into()));
+    let glass_head = row()
+        .w_full()
+        .gap(6.0)
+        .center_y()
+        .child(heading("TRANSPARENCY".into()).truncate().grow(1.0).min_w(0.0))
+        .child(text(title(&s.config.transparency)).font(l.small()).color(l.muted));
     let mut glass_group = col().w_full().gap(5.0).child(glass_head).child(levels);
     if solid_private {
         glass_group = glass_group.child(text("Private browsing stays dark and solid. Change transparency from a normal space.").font(l.font(10.5, 450.0)).color(l.muted).wrap());

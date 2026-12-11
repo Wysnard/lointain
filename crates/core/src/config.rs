@@ -21,6 +21,8 @@ pub struct Config {
     pub spaces: Vec<String>,
     /// Restore tabs and spaces from the last session.
     pub restore_session: bool,
+    /// Show short text captions on icon-first pickers in Settings and Welcome (default false).
+    pub icon_labels: bool,
     pub mods: Mods,
     pub downloads: Downloads,
     pub pages: Pages,
@@ -75,11 +77,13 @@ pub struct Downloads {
     pub folder: String,
     /// Show downloads as cards in the sidebar (else only chrome://downloads lists them).
     pub sidebar: bool,
+    /// Preview web and downloaded PDFs inside Lointain tabs instead of opening Preview.app.
+    pub preview_pdfs: bool,
 }
 
 impl Default for Downloads {
     fn default() -> Self {
-        Downloads { folder: "~/Downloads".into(), sidebar: true }
+        Downloads { folder: "~/Downloads".into(), sidebar: true, preview_pdfs: true }
     }
 }
 
@@ -175,6 +179,7 @@ impl Default for Config {
             sidebar: Sidebar::default(),
             spaces: vec!["Personal".into(), "Work".into()],
             restore_session: true,
+            icon_labels: false,
             mods: Mods { enabled: true },
             downloads: Downloads::default(),
             pages: Pages::default(),

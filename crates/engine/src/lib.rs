@@ -43,9 +43,25 @@ thread_local! {
     static ADOPTED: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
 }
 
+/// True when `url` is a blank or SPA loading-spinner placeholder (`about:blank`, `loading.html`,
+/// etc.) that a site opens synchronously via `window.open(...)` while fetching a PDF or blob URL
+/// to navigate the new window to once the fetch finishes.
+fn is_spa_placeholder_url(url: &str) -> bool {
+    let t = url.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("about:blank") {
+        return true;
+    }
+    let path = t.split(['?', '#']).next().unwrap_or(t);
+    let last = path.rsplit('/').next().unwrap_or("");
+    matches!(
+        last.to_ascii_lowercase().as_str(),
+        "loading.html" | "loading.htm" | "loading" | "spinner.html" | "wait.html" | "blank.html"
+    )
+}
+
 /// Hands a stray browser's page to the app as a tab, once, and closes the stock window.
 fn adopt_stray(browser: &mut Browser, url: &str) {
-    if url.is_empty() || url == "about:blank" || url.starts_with("chrome-error:") {
+    if is_spa_placeholder_url(url) || url.starts_with("chrome-error:") {
         return;
     }
     let id = browser.identifier();
@@ -53,6 +69,9 @@ fn adopt_stray(browser: &mut Browser, url: &str) {
         return;
     }
     let private = in_private(browser);
+    if debug() {
+        eprintln!("[stray] adopt id={id} private={private} url={url}");
+    }
     emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true, private });
     if let Some(h) = browser.host() {
         h.close_browser(1);
@@ -63,6 +82,9 @@ thread_local! {
     /// The size a page asked for in `window.open`, from `on_before_popup` to the popup window's
     /// first bounds (both run on Chromium's UI thread, one right after the other).
     static NEXT_POPUP_SIZE: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) };
+    /// True when the next popup created by `on_popup_browser_view_created` is a hidden `STRAY`
+    /// placeholder (`about:blank`, `loading.html`) waiting to be adopted into a tab.
+    static NEXT_POPUP_STRAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -1607,7 +1629,7 @@ wrap_life_span_handler! {
             _frame: Option<&mut Frame>,
             _popup_id: i32,
             target_url: Option<&CefString>,
-            _target_frame_name: Option<&CefString>,
+            target_frame_name: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
             _user_gesture: i32,
             popup_features: Option<&PopupFeatures>,
@@ -1618,13 +1640,31 @@ wrap_life_span_handler! {
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
-            if url.is_empty() {
+            let frame_name = target_frame_name.map(|n| n.to_string()).unwrap_or_default();
+            let unnamed_blank = frame_name.is_empty() || frame_name.eq_ignore_ascii_case("_blank");
+            // SPAs (e.g. ticket and invoice portals) open an unnamed blank tab synchronously in a
+            // click handler (`window.open("", "_blank")` or `window.open("about:blank", "_blank")`),
+            // fetch a PDF with auth headers, and then navigate `w.location.href = blobUrl`.
+            // Cancelling `about:blank` makes `window.open` return `null` and breaks that flow.
+            // Let Chromium create the window under `STRAY` so `window.open` returns a real handle;
+            // once the page navigates it off `about:blank`, `adopt_stray` opens it as a Lointain
+            // tab and closes the temporary window. Named targets (e.g. form POSTs to `pay`) stay
+            // untouched.
+            if is_spa_placeholder_url(&url)
+                && unnamed_blank
+                && target_disposition != WindowOpenDisposition::NEW_POPUP
+            {
+                NEXT_POPUP_STRAY.with(|s| s.set(true));
+                if let Some(c) = client {
+                    *c = Some(LointainClient::new(STRAY));
+                }
                 return 0;
             }
             // A real popup (window.open with a size: "Sign in with Google", payment and OAuth
             // windows) opens as its own small window and keeps `window.opener`, so it can report
             // back to the page and close itself. Links and plain window.open become tabs.
             if target_disposition == WindowOpenDisposition::NEW_POPUP {
+                NEXT_POPUP_STRAY.with(|s| s.set(false));
                 let size = popup_features.map(|f| {
                     let w = if f.width_set != 0 { f.width } else { 0 };
                     let h = if f.height_set != 0 { f.height } else { 0 };
@@ -1662,6 +1702,9 @@ wrap_life_span_handler! {
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             if self.key == POPOVER {
                 popover_gone();
+                return;
+            }
+            if self.key == STRAY || self.key == POPUP {
                 return;
             }
             emit(Event::Closed(self.key));
@@ -1851,8 +1894,11 @@ wrap_browser_view_delegate! {
             }
         }
         fn on_popup_browser_view_created(&self, _bv: Option<&mut BrowserView>, popup: Option<&mut BrowserView>, _is_devtools: i32) -> i32 {
-            // Sign-in popups, DevTools and extension windows get their own framed window.
-            let mut wdel = LointainWindowDelegate::new(POPUP, RefCell::new(popup.cloned()));
+            // Sign-in popups, DevTools and extension windows get their own framed window;
+            // temporary `STRAY` placeholders (`about:blank`, `loading.html`) stay hidden off-screen
+            // until `adopt_stray` opens their real target URL in a Lointain tab.
+            let key = if NEXT_POPUP_STRAY.with(|s| s.replace(false)) { STRAY } else { POPUP };
+            let mut wdel = LointainWindowDelegate::new(key, RefCell::new(popup.cloned()));
             window_create_top_level(Some(&mut wdel));
             1
         }
@@ -1871,7 +1917,7 @@ wrap_window_delegate! {
             let (Some(window), Some(view)) = (window, self.view.borrow().clone()) else { return };
             let mut v = View::from(&view);
             window.add_child_view(Some(&mut v));
-            if !HIDDEN.load(Ordering::SeqCst) {
+            if !HIDDEN.load(Ordering::SeqCst) && self.key != STRAY {
                 window.show();
             }
         }
@@ -1940,6 +1986,17 @@ mod tests {
         assert_eq!(shortcut_for('T' as i32, CMD | SHIFT).as_deref(), Some("tab.reopen"));
         assert_eq!(shortcut_for('T' as i32, CMD | ALT), None);
         assert_eq!(shortcut_for('T' as i32, 0), None);
+    }
+
+    #[test]
+    fn spa_placeholder_urls_are_recognized() {
+        assert!(is_spa_placeholder_url(""));
+        assert!(is_spa_placeholder_url("about:blank"));
+        assert!(is_spa_placeholder_url("https://shop.sbb.ch/customer/fr/alw/loading.html"));
+        assert!(is_spa_placeholder_url("https://example.com/spinner.html?t=1"));
+        assert!(!is_spa_placeholder_url("https://shop.sbb.ch/customer/fr/alw/order?orderId=123"));
+        assert!(!is_spa_placeholder_url("blob:https://shop.sbb.ch/6c143fa4-057c-4f9c-aeb9-34abccb1b95e"));
+        assert!(!is_spa_placeholder_url("https://example.com/report.pdf"));
     }
 
     #[test]
