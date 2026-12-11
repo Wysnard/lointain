@@ -1708,6 +1708,21 @@ fn pdf_navpanes_url(url: &str) -> Option<String> {
     }
 }
 
+/// True when `a` and `b` share the exact same `scheme://host[:port]` origin.
+/// `CefFrame::load_request` fails with `INVALID_INITIATOR_ORIGIN` (bad IPC message 213) for
+/// cross-origin requests, so `on_before_browse` only rewrites same-origin navigations.
+fn same_origin(a: &str, b: &str) -> bool {
+    fn origin(u: &str) -> Option<(&str, &str)> {
+        let (scheme, rest) = u.trim().split_once("://")?;
+        let auth = rest.split(['/', '?', '#']).next().filter(|s| !s.is_empty())?;
+        Some((scheme, auth))
+    }
+    match (origin(a), origin(b)) {
+        (Some((sa, aa)), Some((sb, ab))) => sa.eq_ignore_ascii_case(sb) && aa.eq_ignore_ascii_case(ab),
+        _ => false,
+    }
+}
+
 wrap_request_handler! {
     struct LointainRequests {
         key: TabKey,
@@ -1721,8 +1736,10 @@ wrap_request_handler! {
             user_gesture: i32,
             is_redirect: i32,
         ) -> i32 {
-            // Only rewrite user-initiated main-frame GET navigations (never script redirects like
-            // `location.replace`, which would otherwise push an extra history entry).
+            // Only rewrite user-initiated, same-origin main-frame GET navigations:
+            // - skipping `user_gesture == 0` preserves script redirects (`location.replace`).
+            // - requiring `same_origin` avoids CEF's `INVALID_INITIATOR_ORIGIN` (reason 213)
+            //   renderer termination on cross-origin `CefFrame::load_request`.
             if self.key == POPOVER || self.key == POPUP || self.key == STRAY || is_redirect != 0 || user_gesture == 0 {
                 return 0;
             }
@@ -1734,7 +1751,11 @@ wrap_request_handler! {
             if !method.eq_ignore_ascii_case("GET") {
                 return 0;
             }
+            let frame_url = CefString::from(&frame.url()).to_string();
             let url = CefString::from(&req.url()).to_string();
+            if !same_origin(&frame_url, &url) {
+                return 0;
+            }
             if let Some(rewritten) = pdf_navpanes_url(&url)
                 && let Some(mut new_req) = cef::request_create()
             {
@@ -2014,6 +2035,16 @@ mod tests {
         assert_eq!(shortcut_for('T' as i32, CMD | SHIFT).as_deref(), Some("tab.reopen"));
         assert_eq!(shortcut_for('T' as i32, CMD | ALT), None);
         assert_eq!(shortcut_for('T' as i32, 0), None);
+    }
+
+    #[test]
+    fn pdf_same_origin_guard() {
+        assert!(same_origin("http://127.0.0.1:47189/spa.html", "http://127.0.0.1:47189/guarded.pdf"));
+        assert!(same_origin("HTTPS://Example.COM/docs/index.html", "https://example.com/report.pdf"));
+        assert!(!same_origin("http://127.0.0.1:47189/spa.html", "http://127.0.0.1:47190/sample.pdf"));
+        assert!(!same_origin("http://127.0.0.1:47189/spa.html", "http://localhost:47189/sample.pdf"));
+        assert!(!same_origin("https://example.com/a", "http://example.com/a.pdf"));
+        assert!(!same_origin("about:blank", "https://example.com/a.pdf"));
     }
 
     #[test]
