@@ -106,12 +106,12 @@ pub fn overlay_rect(card: [f32; 4], measured: Option<[f32; 2]>) -> [f64; 4] {
 /// headless inline layer (`inline: true`). Shrink-wraps its true content width up to `max_w` so
 /// neither wide/CJK text nor narrow Latin text clips or leaves dead trailing space.
 pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32) -> Option<El> {
-    let t = s.toast.active()?;
+    let t = s.visible_toast()?;
     let pal = palette(is_dark(s));
     let persistent = t.is_persistent();
     let active_action = t.action.as_ref().filter(|a| match a {
         ToastAction::Undo => s.undo.is_some(),
-        ToastAction::RetryDownload(id) => s.downloads.iter().any(|i| i.id == *id && !i.url.is_empty()),
+        ToastAction::RetryDownload(id) => s.downloads.iter().any(|i| i.id == *id && !i.url.is_empty() && (!i.private || s.b.in_private())),
         _ => true,
     });
     let pad_right = if active_action.is_some() || persistent { 10.0 } else { 14.0 };

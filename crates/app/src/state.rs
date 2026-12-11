@@ -453,6 +453,12 @@ impl State {
         self.push_toast(lointain_core::toast::Toast::error(text).with_action(action).with_private(priv_mode));
     }
 
+    /// The toast currently visible in the active space (hides private-session toasts while
+    /// viewing a normal space so private file names never shoulder-surf or offer dead Retry).
+    pub fn visible_toast(&self) -> Option<&lointain_core::toast::Toast> {
+        self.toast.active().filter(|t| !t.private || self.b.in_private())
+    }
+
     /// Dismisses the active toast (restoring any held error if the dismissed toast was transient).
     pub fn dismiss_toast(&mut self) -> bool {
         let changed = self.toast.dismiss();
@@ -765,7 +771,7 @@ impl State {
         let mut items = commands::rank(&self.bar.query.text, &src);
         // Hide toast commands when no toast (or no toast action) is active, and title the action
         // row after the live toast (e.g. "Retry report.pdf", "Undo: Moved to Work").
-        let active_toast = self.toast.active().cloned();
+        let active_toast = self.visible_toast().cloned();
         items.retain(|it| match &it.target {
             Target::Action(Action::DismissToast) => active_toast.is_some(),
             Target::Action(Action::ToastAction) => active_toast.as_ref().and_then(|t| t.action.as_ref()).is_some(),
@@ -1514,7 +1520,7 @@ impl State {
                 self.dismiss_toast();
             }
             Action::ToastAction => {
-                if let Some(act) = self.toast.active().and_then(|t| t.action.clone()) {
+                if let Some(act) = self.visible_toast().and_then(|t| t.action.clone()) {
                     self.run_toast_action(&act, tx);
                 }
             }

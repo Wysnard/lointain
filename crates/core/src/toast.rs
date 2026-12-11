@@ -110,6 +110,20 @@ impl Toast {
         }
     }
 
+    /// A neutral informational toast that stays visible until its source clears or it is dismissed
+    /// (e.g., waiting on macOS Keychain before the first page loads).
+    pub fn persistent_info(message: impl Into<String>) -> Toast {
+        Toast {
+            kind: ToastKind::Info,
+            message: message.into(),
+            action: None,
+            source: ToastSource::General,
+            private: false,
+            remaining_ms: None,
+            hovered: false,
+        }
+    }
+
     /// A persistent failure toast that never auto-dismisses.
     pub fn error(message: impl Into<String>) -> Toast {
         Toast {
@@ -189,9 +203,11 @@ impl ToastQueue {
             self.held_error = None;
             self.active = Some(toast);
         } else {
-            let default_ms = if toast.action.is_some() { ACTION_MS } else { PLAIN_MS };
-            let ms = toast.remaining_ms.filter(|&ms| ms > 0).unwrap_or(default_ms);
-            toast.remaining_ms = Some(ms);
+            if !(toast.kind == ToastKind::Info && toast.remaining_ms.is_none()) {
+                let default_ms = if toast.action.is_some() { ACTION_MS } else { PLAIN_MS };
+                let ms = toast.remaining_ms.filter(|&ms| ms > 0).unwrap_or(default_ms);
+                toast.remaining_ms = Some(ms);
+            }
             if let Some(prev) = self.active.take_if(|t| t.kind == ToastKind::Error) {
                 self.held_error = Some(prev);
             }

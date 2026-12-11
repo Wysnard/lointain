@@ -517,7 +517,7 @@ fn demo_downloads(s: &mut State) {
 fn root(s: &State, cx: &mut Cx<State>) -> El {
     let main = view::view(s, cx).key("main-layer");
     let want_bar = s.bar_inline && s.bar.open;
-    let want_toast = s.bar_inline && s.toast.active().is_some();
+    let want_toast = s.bar_inline && s.visible_toast().is_some();
     if want_bar || want_toast {
         let mut stack = rune::el().w_full().h_full().child(main);
         if want_toast {
@@ -829,8 +829,10 @@ fn keychain_hint(s: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     s.first_load = None;
-    let hint = lointain_core::toast::Toast::info("Waiting on macOS Keychain: choose Always Allow")
-        .with_source(lointain_core::toast::ToastSource::Keychain);
+    let hint = lointain_core::toast::Toast::persistent_info(
+        "Waiting on macOS Keychain: choose Always Allow (the prompt may be on another display)",
+    )
+    .with_source(lointain_core::toast::ToastSource::Keychain);
     s.push_toast(hint);
     eprintln!("lointain: no page loaded {}s after the first started: keychain prompt hint shown", WAIT.as_secs());
     true
@@ -870,7 +872,7 @@ fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
 }
 
 fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
-    let active_want = if s.toast.active().is_some() && !s.bar_inline && !s.welcome.open {
+    let active_want = if s.visible_toast().is_some() && !s.bar_inline && !s.welcome.open {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let card = card_rect(s, laid);
         Some(toast::overlay_rect(card, s.toast_measured_size))
@@ -1022,7 +1024,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.animated();
         return true;
     }
-    if ev.key == rune::Key::Escape && s.toast.active().is_some() {
+    if ev.key == rune::Key::Escape && s.visible_toast().is_some() {
         s.dismiss_toast();
         tx.animated();
         return true;
@@ -1080,4 +1082,38 @@ pub fn toast_window() -> rune::SharedWindowSpec<State> {
                     .shadow(true),
             ),
         )
+}
+
+#[cfg(test)]
+mod toast_overlay_tests {
+    use super::*;
+
+    #[test]
+    fn place_page_reraises_toast_only_on_real_page_switch() {
+        let mut s = State::demo();
+        s.engine_live = true;
+        s.slot = Some([252.0, 10.0, 1058.0, 840.0]);
+        let tabs: Vec<lointain_core::TabId> = s.b.current().tabs.clone();
+        assert!(tabs.len() >= 2, "demo state has at least two tabs");
+        let t1 = tabs[0];
+        let t2 = tabs[1];
+        s.created.insert(t1);
+        s.created.insert(t2);
+        s.b.select_tab(t1).unwrap();
+
+        // First placement establishes shown tab t1.
+        place_page(&mut s);
+        s.toast_overlay_rect = Some([500.0, 790.0, 260.0, 40.0]);
+        s.toast_overlay_attached = true;
+
+        // Sidebar slide changes rect while staying on t1: must NOT mark toast for re-parenting (M3).
+        s.sidebar_shown = 0.5;
+        place_page(&mut s);
+        assert!(s.toast_overlay_attached, "sidebar slide must not re-parent toast overlay");
+
+        // Switching to a different page tab t2 MUST mark toast for re-raising above the new page (M2).
+        s.b.select_tab(t2).unwrap();
+        place_page(&mut s);
+        assert!(!s.toast_overlay_attached, "switching page tab must mark toast overlay to re-raise");
+    }
 }

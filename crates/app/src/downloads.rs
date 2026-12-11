@@ -64,7 +64,12 @@ pub fn on_event(s: &mut State, d: Download) {
                 return;
             }
             eprintln!("lointain: download started: {}", d.name);
-            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url, private: s.b.in_private() });
+            let dl_host = lointain_core::url::host(&d.url);
+            let matches_only_private = dl_host.is_some()
+                && s.b.tabs.iter().any(|(&tid, t)| s.b.is_private(tid) && lointain_core::url::host(&t.url) == dl_host)
+                && !s.b.tabs.iter().any(|(&tid, t)| !s.b.is_private(tid) && lointain_core::url::host(&t.url) == dl_host);
+            let private = d.private || s.b.in_private() || matches_only_private;
+            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url, private });
         }
     }
     let now = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
@@ -337,7 +342,7 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     if bad && !i.url.is_empty() {
         let dl_id = i.id;
         line = line.child(
-            text("Try again")
+            text("Retry")
                 .font(l.font(l.size - 2.5, 650.0))
                 .color(if l.dark { l.accent } else { l.ink.alpha(0.75) })
                 .role("button")

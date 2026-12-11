@@ -92,7 +92,7 @@ Not there yet: dragging a tab out to a window of its own, or while the sidebar i
 | ⌥⌘\ | Split side by side or stacked (*Swap split sides* and *Separate split tabs* are in the bar). Closing either tab ends the split; splits are saved with the session |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⇧⌘C | Copy the page URL |
-| ⌃⌘. | Dismiss the active notification pill (`Esc` also works when the sidebar has focus; **⌘T** offers *Dismiss notification* and contextual pill actions like *Retry* or *Undo*) |
+| ⌃⌘. | Dismiss the notification (`Esc` when the sidebar has the keys) |
 
 Every key above can be changed or turned off in Settings (**⌘,** → Shortcuts) or directly in `keys.toml` (see below). The command bar shows each command's current key beside its name.
 

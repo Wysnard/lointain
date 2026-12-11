@@ -1975,3 +1975,25 @@ ts	id	event	commit	hash	note	result
 2026-12-11T21:08:50Z	seam-events-sweep	run	ba32290	8658d73eb9ee12e6	exit 0, 1 s	holds
 2026-12-11T21:08:51Z	seam-sweep	sync	ba32290	0c570587c6685a55	Regenerated 273 edits via verify/sweep.py; all 152 engine_replay tests pass (100x verify mutate blocked by symlinked .claude/skills/deep-research)	holds
 2026-12-11T21:08:51Z	seam-events-sweep	sync	ba32290	8658d73eb9ee12e6	Regenerated 43 edits via verify/sweep.py --events; all 152 engine_replay tests pass (100x verify mutate blocked by symlinked .claude/skills/deep-research)	holds
+2026-12-11T21:22:25Z	seam-open-page	run	2df263b	33dad3da2a508475	exit 0, 1 s	holds
+2026-12-11T21:22:26Z	seam-open-page	sync	2df263b	33dad3da2a508475	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:26Z	seam-flows	run	2df263b	930c5f2f4f63586c	exit 0, 0.3 s	holds
+2026-12-11T21:22:26Z	seam-flows	sync	2df263b	930c5f2f4f63586c	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:26Z	seam-app-side	run	2df263b	47080d162d3dbbde	exit 0, 0.3 s	holds
+2026-12-11T21:22:27Z	seam-app-side	sync	2df263b	47080d162d3dbbde	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:27Z	seam-host	run	2df263b	16a3e7a0dfcdf450	exit 0, 0.2 s	holds
+2026-12-11T21:22:27Z	seam-host	sync	2df263b	16a3e7a0dfcdf450	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:27Z	seam-events	run	2df263b	50ff655e426fdb1c	exit 0, 0.3 s	holds
+2026-12-11T21:22:27Z	seam-events	sync	2df263b	50ff655e426fdb1c	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:28Z	downloads-text	run	2df263b	9e493801c32c61c2	exit 0, 3.3 s	holds
+2026-12-11T21:22:31Z	downloads-text	sync	2df263b	9e493801c32c61c2	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:31Z	private-no-leak	run	2df263b	93c078eef551a2e1	exit 0, 10.9 s	holds
+2026-12-11T21:22:42Z	private-no-leak	sync	2df263b	93c078eef551a2e1	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:42Z	private-flow	run	2df263b	6f995e6bf7527cfc	exit 0, 0.3 s	holds
+2026-12-11T21:22:42Z	private-flow	sync	2df263b	6f995e6bf7527cfc	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:43Z	bar-scope	run	2df263b	8e6e7e2fd04b3a3d	exit 0, 0.8 s	holds
+2026-12-11T21:22:43Z	bar-scope	sync	2df263b	8e6e7e2fd04b3a3d	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:43Z	split-flows	run	2df263b	5f8781319aa3afcc	exit 0, 0.3 s	holds
+2026-12-11T21:22:44Z	split-flows	sync	2df263b	5f8781319aa3afcc	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
+2026-12-11T21:22:44Z	toast-notifications	run	2df263b	a0d2f4abf0751d97	exit 0, 1.3 s	holds
+2026-12-11T21:22:45Z	toast-notifications	sync	2df263b	a0d2f4abf0751d97	Round 6 judge fixes: engine::Download.private, visible_toast space isolation, persistent_info keychain hint, active-tab Retry parity & switched_page unit test	holds
