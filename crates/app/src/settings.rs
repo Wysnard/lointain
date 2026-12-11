@@ -88,8 +88,11 @@ pub enum FeedbackField {
     CustomHex,
     SearchName,
     SearchUrl,
+    SearchSuggest,
+    HomeUrl,
     NewSpace,
     Downloads,
+    AiEndpoint,
     Shortcut(String),
 }
 
@@ -122,8 +125,12 @@ pub struct SettingsState {
     /// Draft buffers for free-text config fields (committed explicitly or on Enter).
     pub search_name: TextEdit,
     pub search_url: TextEdit,
+    pub search_suggest: TextEdit,
+    pub home_url: TextEdit,
     pub downloads_folder: TextEdit,
     pub new_space_name: TextEdit,
+    pub ai_model: TextEdit,
+    pub ai_endpoint: TextEdit,
     /// Inline validation / status feedback shown inside Settings.
     pub feedback: Option<Feedback>,
     /// Command id currently waiting for a keyboard chord press.
@@ -145,8 +152,12 @@ impl Default for SettingsState {
             custom_hex: TextEdit::new(""),
             search_name: TextEdit::new(""),
             search_url: TextEdit::new(""),
+            search_suggest: TextEdit::new(""),
+            home_url: TextEdit::new(""),
             downloads_folder: TextEdit::new(""),
             new_space_name: TextEdit::new(""),
+            ai_model: TextEdit::new(""),
+            ai_endpoint: TextEdit::new(""),
             feedback: None,
             recording_key: None,
             pending_conflict: None,
@@ -161,7 +172,14 @@ impl SettingsState {
     pub fn sync_from(&mut self, cfg: &Config, space_hex: Option<&str>) {
         self.search_name = TextEdit::new(&cfg.search.name);
         self.search_url = TextEdit::new(&cfg.search.url);
+        self.search_suggest = TextEdit::new(match &cfg.search.suggest {
+            lointain_core::config::Suggest::Url(u) => u.as_str(),
+            _ => "",
+        });
+        self.home_url = TextEdit::new(&cfg.home);
         self.downloads_folder = TextEdit::new(&cfg.downloads.folder);
+        self.ai_model = TextEdit::new(&cfg.ai.model);
+        self.ai_endpoint = TextEdit::new(&cfg.ai.endpoint);
         self.custom_hex = TextEdit::new(space_hex.unwrap_or(""));
     }
 
@@ -174,8 +192,28 @@ impl SettingsState {
         if self.search_url.text == old.search.url {
             self.search_url = TextEdit::new(&new.search.url);
         }
+        let old_sug = match &old.search.suggest {
+            lointain_core::config::Suggest::Url(u) => u.as_str(),
+            _ => "",
+        };
+        if self.search_suggest.text == old_sug {
+            let new_sug = match &new.search.suggest {
+                lointain_core::config::Suggest::Url(u) => u.as_str(),
+                _ => "",
+            };
+            self.search_suggest = TextEdit::new(new_sug);
+        }
+        if self.home_url.text == old.home {
+            self.home_url = TextEdit::new(&new.home);
+        }
         if self.downloads_folder.text == old.downloads.folder {
             self.downloads_folder = TextEdit::new(&new.downloads.folder);
+        }
+        if self.ai_model.text == old.ai.model {
+            self.ai_model = TextEdit::new(&new.ai.model);
+        }
+        if self.ai_endpoint.text == old.ai.endpoint {
+            self.ai_endpoint = TextEdit::new(&new.ai.endpoint);
         }
         if self.custom_hex.text.is_empty() {
             self.custom_hex = TextEdit::new(space_hex.unwrap_or(""));
@@ -392,6 +430,85 @@ pub fn apply_custom_search(s: &mut State) {
         s,
         &[(Some("search"), "name", TomlValue::Str(name.clone())), (Some("search"), "url", TomlValue::Str(url))],
         &format!("Search engine saved: {name}"),
+    );
+}
+
+pub fn set_search_suggest_mode(s: &mut State, mode: &str) {
+    match mode {
+        "auto" => {
+            s.config.search.suggest = lointain_core::config::Suggest::Auto;
+            s.settings.search_suggest = TextEdit::new("");
+            persist_config(s, Some("search"), "suggest", &TomlValue::Bool(true), "Search suggestions: Auto");
+        }
+        "off" => {
+            s.config.search.suggest = lointain_core::config::Suggest::Off;
+            s.settings.search_suggest = TextEdit::new("");
+            persist_config(s, Some("search"), "suggest", &TomlValue::Bool(false), "Search suggestions: Off");
+        }
+        _ => {}
+    }
+}
+
+pub fn apply_custom_search_suggest(s: &mut State) {
+    let raw = s.settings.search_suggest.text.trim().to_string();
+    if raw.is_empty() {
+        set_search_suggest_mode(s, "auto");
+        return;
+    }
+    if let Err(err) = validate_search_url(&raw) {
+        set_feedback(s, FeedbackField::SearchSuggest, err, true);
+        return;
+    }
+    s.config.search.suggest = lointain_core::config::Suggest::Url(raw.clone());
+    s.settings.search_suggest = TextEdit::new(&raw);
+    persist_config(s, Some("search"), "suggest", &TomlValue::Str(raw), "Custom search suggest URL saved");
+}
+
+pub fn apply_home_url(s: &mut State) {
+    let url = s.settings.home_url.text.trim().to_string();
+    s.config.home = url.clone();
+    s.settings.home_url = TextEdit::new(&url);
+    let msg = if url.is_empty() { "Home page cleared (command bar only)" } else { "Home page saved" };
+    persist_config(s, None, "home", &TomlValue::Str(url), msg);
+}
+
+pub fn set_sidebar_side(s: &mut State, side: &str) {
+    let canon = if side.eq_ignore_ascii_case("right") { "right" } else { "left" };
+    s.config.sidebar.side = canon.to_string();
+    let label = if canon == "right" { "Right" } else { "Left" };
+    persist_config(s, Some("sidebar"), "side", &TomlValue::Str(canon.into()), &format!("Sidebar side: {label}"));
+}
+
+pub fn set_ai_provider(s: &mut State, provider: &str) {
+    let canon = if provider.eq_ignore_ascii_case("none") { "" } else { provider };
+    s.config.ai.provider = canon.to_string();
+    let label = match canon {
+        "openrouter" => "OpenRouter",
+        "chatgpt" => "ChatGPT",
+        "ollama" => "Ollama",
+        _ => "None",
+    };
+    persist_config(s, Some("ai"), "provider", &TomlValue::Str(canon.into()), &format!("AI provider: {label}"));
+}
+
+pub fn apply_ai_details(s: &mut State) {
+    let model = s.settings.ai_model.text.trim().to_string();
+    let endpoint = s.settings.ai_endpoint.text.trim().to_string();
+    if let Err(err) = lointain_core::settings::parse_assignment("ai.endpoint", &endpoint) {
+        set_feedback(s, FeedbackField::AiEndpoint, err, true);
+        return;
+    }
+    s.config.ai.model = model.clone();
+    s.config.ai.endpoint = endpoint.clone();
+    s.settings.ai_model = TextEdit::new(&model);
+    s.settings.ai_endpoint = TextEdit::new(&endpoint);
+    persist_config_batch(
+        s,
+        &[
+            (Some("ai"), "model", TomlValue::Str(model)),
+            (Some("ai"), "endpoint", TomlValue::Str(endpoint)),
+        ],
+        "AI model and endpoint saved",
     );
 }
 
@@ -2173,7 +2290,96 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
 
         let shown_engine = s.settings.hovered_engine.unwrap_or(s.config.search.name.as_str());
         let card_title = format!("Search engine · {shown_engine}");
-        out.push(group_card(s, l, Some(&card_title), vec![grid, el().w_full().h(1.0).fill(l.line), custom]));
+
+        // Search suggestions mode (Auto / Off / Custom URL)
+        let sug_mode = match &s.config.search.suggest {
+            lointain_core::config::Suggest::Auto => "auto",
+            lointain_core::config::Suggest::Off => "off",
+            lointain_core::config::Suggest::Url(_) => "custom",
+        };
+        let sug_seg = segmented(
+            l,
+            r,
+            "settings-search-suggest-mode",
+            &[("auto", "Auto".into()), ("off", "Off".into())],
+            sug_mode,
+            false,
+            compact || narrow,
+            |s, val, tx| {
+                set_search_suggest_mode(s, val);
+                tx.animated();
+            },
+        );
+        let sug_err = field_has_err(s, &FeedbackField::SearchSuggest);
+        let current_sug_url = match &s.config.search.suggest {
+            lointain_core::config::Suggest::Url(u) => u.as_str(),
+            _ => "",
+        };
+        let sug_dirty = s.settings.search_suggest.text.trim() != current_sug_url;
+        let sug_input = row()
+            .grow(1.0)
+            .min_w(0.0)
+            .h(32.0)
+            .px(10.0)
+            .center_y()
+            .radius(r)
+            .fill(l.wash(0.05))
+            .border(1.0, if sug_err.is_some() { err_border(l) } else { l.line })
+            .child(
+                text_input(&s.settings.search_suggest, l.small())
+                    .key("settings-search-suggest-url")
+                    .single_line()
+                    .label("Custom suggest URL template")
+                    .placeholder("Custom suggest URL with {} (optional)", muted_fg(l))
+                    .color(l.ink)
+                    .caret(l.accent, l.accent.alpha(0.3))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h(28.0)
+                    .align_y(rune::Align::Center)
+                    .on_edit(|s: &mut State| &mut s.settings.search_suggest)
+                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.key == Key::Enter {
+                            apply_custom_search_suggest(s);
+                            tx.animated();
+                            return true;
+                        }
+                        false
+                    }),
+            );
+        let sug_save = action_button(l, r, "Save", sug_dirty, |s, tx| {
+            apply_custom_search_suggest(s);
+            tx.animated();
+        });
+        let mut suggest_block = col()
+            .w_full()
+            .min_w(0.0)
+            .gap(8.0)
+            .child(setting_row(
+                s,
+                l,
+                "Search suggestions",
+                "Autocomplete suggestions in the command bar (always off in private browsing).",
+                sug_seg,
+                compact || narrow,
+            ))
+            .child(row().w_full().min_w(0.0).gap(8.0).center_y().child(sug_input).child(sug_save));
+        if let Some(msg) = sug_err {
+            suggest_block = suggest_block.child(inline_err_text(l, msg));
+        }
+
+        out.push(group_card(
+            s,
+            l,
+            Some(&card_title),
+            vec![
+                grid,
+                el().w_full().h(1.0).fill(l.line),
+                custom,
+                el().w_full().h(1.0).fill(l.line),
+                suggest_block,
+            ],
+        ));
     }
 
     // 2. Startup, Spaces & Sidebar
@@ -2190,6 +2396,54 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             }),
             false,
         ));
+    }
+
+    if matches_query(query, "home page homepage start url new tab general") {
+        let home_dirty = s.settings.home_url.text.trim() != s.config.home;
+        let home_input = row()
+            .grow(1.0)
+            .min_w(0.0)
+            .h(32.0)
+            .px(10.0)
+            .center_y()
+            .radius(r)
+            .fill(l.wash(0.05))
+            .border(1.0, l.line)
+            .child(
+                text_input(&s.settings.home_url, l.small())
+                    .key("settings-home-url")
+                    .single_line()
+                    .label("Home page URL")
+                    .placeholder("Leave empty for command bar only", muted_fg(l))
+                    .color(l.ink)
+                    .caret(l.accent, l.accent.alpha(0.3))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h(28.0)
+                    .align_y(rune::Align::Center)
+                    .on_edit(|s: &mut State| &mut s.settings.home_url)
+                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.key == Key::Enter {
+                            apply_home_url(s);
+                            tx.animated();
+                            return true;
+                        }
+                        false
+                    }),
+            );
+        let home_save = action_button(l, r, "Save", home_dirty, |s, tx| {
+            apply_home_url(s);
+            tx.animated();
+        });
+        startup_rows.push(
+            col()
+                .w_full()
+                .min_w(0.0)
+                .gap(6.0)
+                .child(text("Home page URL").font(l.strong()).color(l.ink))
+                .child(text("Optional address opened in a new tab. Leave empty to open the command bar.").font(l.small()).color(muted_fg(l)).wrap())
+                .child(row().w_full().min_w(0.0).gap(8.0).center_y().child(home_input).child(home_save)),
+        );
     }
 
     if matches_query(query, "sidebar visible show hide launch default general") {
@@ -2209,6 +2463,30 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 tx.animated();
             }),
             false,
+        ));
+    }
+
+    if matches_query(query, "sidebar side position left right edge layout general") {
+        let side_seg = segmented(
+            l,
+            r,
+            "settings-sidebar-side",
+            &[("left", "Left".into()), ("right", "Right".into())],
+            &s.config.sidebar.side,
+            false,
+            compact || narrow,
+            |s, val, tx| {
+                set_sidebar_side(s, val);
+                tx.animated();
+            },
+        );
+        startup_rows.push(setting_row(
+            s,
+            l,
+            "Sidebar side",
+            "Place the sidebar along the left or right edge of the window.",
+            side_seg,
+            compact || narrow,
         ));
     }
 
@@ -2416,7 +2694,142 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         out.push(group_card(s, l, Some("Downloads"), dl_rows));
     }
 
-    // 4. Privacy & site data (explicitly names passwords, cookies, and site permissions)
+    // 4. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml)
+    if matches_query(query, "ai assistant provider model endpoint openrouter chatgpt ollama llm general") {
+        let current_provider = if s.config.ai.provider.is_empty() { "none" } else { s.config.ai.provider.as_str() };
+        let prov_seg = segmented(
+            l,
+            r,
+            "settings-ai-provider",
+            &[
+                ("none", "None".into()),
+                ("openrouter", "OpenRouter".into()),
+                ("chatgpt", "ChatGPT".into()),
+                ("ollama", "Ollama".into()),
+            ],
+            current_provider,
+            false,
+            compact || narrow,
+            |s, val, tx| {
+                set_ai_provider(s, val);
+                tx.animated();
+            },
+        );
+        let ep_err = field_has_err(s, &FeedbackField::AiEndpoint);
+        let ai_dirty = s.settings.ai_model.text.trim() != s.config.ai.model
+            || s.settings.ai_endpoint.text.trim() != s.config.ai.endpoint;
+        let model_box = row()
+            .w(if compact { 120.0 } else { 170.0 })
+            .min_w(0.0)
+            .h(32.0)
+            .px(10.0)
+            .center_y()
+            .radius(r)
+            .fill(l.wash(0.05))
+            .border(1.0, l.line)
+            .child(
+                text_input(&s.settings.ai_model, l.small())
+                    .key("settings-ai-model")
+                    .single_line()
+                    .label("AI model")
+                    .placeholder("e.g. gpt-4o or llama3.2", muted_fg(l))
+                    .color(l.ink)
+                    .caret(l.accent, l.accent.alpha(0.3))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h(28.0)
+                    .align_y(rune::Align::Center)
+                    .on_edit(|s: &mut State| &mut s.settings.ai_model)
+                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.key == Key::Enter {
+                            apply_ai_details(s);
+                            tx.animated();
+                            return true;
+                        }
+                        false
+                    }),
+            );
+        let endpoint_box = row()
+            .grow(1.0)
+            .min_w(0.0)
+            .h(32.0)
+            .px(10.0)
+            .center_y()
+            .radius(r)
+            .fill(l.wash(0.05))
+            .border(1.0, if ep_err.is_some() { err_border(l) } else { l.line })
+            .child(
+                text_input(&s.settings.ai_endpoint, l.small())
+                    .key("settings-ai-endpoint")
+                    .single_line()
+                    .label("AI endpoint URL")
+                    .placeholder("http://127.0.0.1:11434 (optional)", muted_fg(l))
+                    .color(l.ink)
+                    .caret(l.accent, l.accent.alpha(0.3))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h(28.0)
+                    .align_y(rune::Align::Center)
+                    .on_edit(|s: &mut State| &mut s.settings.ai_endpoint)
+                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.key == Key::Enter {
+                            apply_ai_details(s);
+                            tx.animated();
+                            return true;
+                        }
+                        false
+                    }),
+            );
+        let ai_save = action_button(l, r, "Save", ai_dirty, |s, tx| {
+            apply_ai_details(s);
+            tx.animated();
+        });
+        let ai_inputs = if compact {
+            col()
+                .w_full()
+                .min_w(0.0)
+                .gap(8.0)
+                .child(row().w_full().min_w(0.0).gap(8.0).center_y().child(model_box.grow(1.0)).child(ai_save))
+                .child(endpoint_box.w_full())
+        } else {
+            row()
+                .w_full()
+                .min_w(0.0)
+                .gap(8.0)
+                .center_y()
+                .child(model_box)
+                .child(endpoint_box)
+                .child(ai_save)
+        };
+        let mut ai_detail_block = col()
+            .w_full()
+            .min_w(0.0)
+            .gap(6.0)
+            .child(text("Model & local endpoint").font(l.strong()).color(l.ink))
+            .child(text("API keys and OAuth tokens stay in your keychain, never in config.toml.").font(l.small()).color(muted_fg(l)).wrap())
+            .child(ai_inputs);
+        if let Some(msg) = ep_err {
+            ai_detail_block = ai_detail_block.child(inline_err_text(l, msg));
+        }
+        out.push(group_card(
+            s,
+            l,
+            Some("AI Assistant"),
+            vec![
+                setting_row(
+                    s,
+                    l,
+                    "AI provider",
+                    "Choose the active provider for Lointain AI features.",
+                    prov_seg,
+                    compact || narrow,
+                ),
+                ai_detail_block,
+            ],
+        ));
+    }
+
+    // 5. Privacy & site data (explicitly names passwords, cookies, and site permissions)
     if matches_query(query, "privacy passwords cookies site permissions security history cache chromium chrome://settings general") {
         let mut actions = row()
             .gap(8.0)
@@ -3601,6 +4014,71 @@ mod tests {
         let reset_cfg = Config::parse(&reset_toml).expect("reset config.toml parses");
         assert_eq!(reset_cfg.extensions, vec!["/tmp/ext-1"], "extensions preserved on reset");
         assert_eq!(Config { extensions: vec![], ..reset_cfg }, Config::default(), "every other key reset on disk");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn native_settings_edits_remaining_six_fields_and_sidebar_right_places_page_left() {
+        let dir = std::env::temp_dir().join(format!("lointain-native-settings-6-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.toml"), lointain_core::config::DEFAULT_FILE).unwrap();
+
+        let mut st = State::with(
+            dir.clone(),
+            Config::default(),
+            lointain_core::theme::Theme::default_theme(),
+            lointain_core::Browser::new("Personal"),
+            vec![],
+            Mods::default(),
+            Box::new(lointain_engine::seam::Replay::new(vec![])),
+        );
+        st.open_settings_section(Section::General);
+        let mut rt = Runtime::new(st, crate::view::view, (1280.0, 800.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+
+        // Page sits to the right of the left sidebar by default.
+        let left_rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("settings-root")).expect("settings-root laid out").rect;
+        assert!(left_rect[0] >= 240.0, "default left sidebar pushes page right: {left_rect:?}");
+
+        // Edit all 6 newly surfaced native Settings controls.
+        rt.update(|s, _tx| {
+            s.settings.home_url = TextEdit::new("https://lointain.app");
+            apply_home_url(s);
+            s.settings.search_suggest = TextEdit::new("https://kagi.com/api/autosuggest?q={}");
+            apply_custom_search_suggest(s);
+            set_sidebar_side(s, "right");
+            set_ai_provider(s, "ollama");
+            s.settings.ai_model = TextEdit::new("llama3.2");
+            s.settings.ai_endpoint = TextEdit::new("http://127.0.0.1:11434");
+            apply_ai_details(s);
+        });
+        rt.frame(2.0);
+
+        // With sidebar on the right, the page card sits at the left gutter (g = 10pt) and the
+        // sidebar sits on the right edge.
+        let right_rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("settings-root")).expect("settings-root laid out with right sidebar").rect;
+        assert!(right_rect[0] <= 16.0, "right sidebar places page card at left gutter: {right_rect:?}");
+        assert!(right_rect[0] + right_rect[2] < 1100.0, "right sidebar reserves width on right: {right_rect:?}");
+
+        // All 6 values persisted cleanly to config.toml preserving comments.
+        let raw = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+        assert!(raw.starts_with("# Lointain settings."));
+        let parsed = Config::parse(&raw).expect("config.toml parses");
+        assert_eq!(parsed.home, "https://lointain.app");
+        assert_eq!(parsed.search.suggest, lointain_core::config::Suggest::Url("https://kagi.com/api/autosuggest?q={}".into()));
+        assert_eq!(parsed.sidebar.side, "right");
+        assert_eq!(parsed.ai.provider, "ollama");
+        assert_eq!(parsed.ai.model, "llama3.2");
+        assert_eq!(parsed.ai.endpoint, "http://127.0.0.1:11434");
+
+        // Invalid AI endpoint is refused and keeps previous value.
+        rt.update(|s, _tx| {
+            s.settings.ai_endpoint = TextEdit::new("not-a-url");
+            apply_ai_details(s);
+        });
+        assert_eq!(rt.state.config.ai.endpoint, "http://127.0.0.1:11434");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

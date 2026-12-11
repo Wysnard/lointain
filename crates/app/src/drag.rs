@@ -100,7 +100,7 @@ pub fn target(
     e.accepts_payload(move |s: &State, p: &DragPayload| tab_of(p).is_some_and(|t| takes(s, t)))
     .on_payload_hover(move |s: &mut State, h: &PayloadHover, tx: &mut Tx| {
         let Some(t) = tab_of(h.payload()) else { return };
-        let at_edge = h.point().is_some_and(|p| p.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN);
+        let at_edge = h.point().is_some_and(|p| crate::view::pointer_at_sidebar_edge(s, p.window_x));
         let next = match h.point() {
             Some(p) if h.over() => hover(s, t, p).filter(|spot| !at_edge || matches!(spot, Spot::Space(_))),
             _ => None,
@@ -125,7 +125,7 @@ pub fn target(
         }
     })
     .on_payload_drop(move |s: &mut State, p: &DragPayload, at: PointerEvent, tx: &mut Tx| {
-        let at_edge = at.window_x >= crate::view::sidebar_edge(s) - crate::view::PULL_OUT_MARGIN;
+        let at_edge = crate::view::pointer_at_sidebar_edge(s, at.window_x);
         if let Some(t) = tab_of(p)
             && let Some(dest) = spot(s, t, at)
         {
@@ -539,7 +539,7 @@ impl State {
         if px < lx || px > lx + lw || py < ly || py > ly + lh {
             return false;
         }
-        let at_edge = px >= crate::view::sidebar_edge(self) - crate::view::PULL_OUT_MARGIN;
+        let at_edge = crate::view::pointer_at_sidebar_edge(self, px);
         let sp = self.b.current();
         let rows = rendered_tab_rows(sp);
         let current_gap = match d.over {

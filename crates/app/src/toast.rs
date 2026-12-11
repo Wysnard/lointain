@@ -233,9 +233,14 @@ pub fn inline_layer(s: &State, l: &Look) -> Option<El> {
     }
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
-    let left = s.theme.layout.sidebar_width * v + g * (1.0 - v);
-    let win_w = s.slot.map(|r| r[0] + r[2] + g).unwrap_or(crate::WINDOW.0);
-    let card_w = (win_w - left - g).max(160.0);
+    let on_right = crate::view::sidebar_on_right(s);
+    let (left, right) = if on_right {
+        (g, s.theme.layout.sidebar_width * v + g * (1.0 - v))
+    } else {
+        (s.theme.layout.sidebar_width * v + g * (1.0 - v), g)
+    };
+    let win_w = s.slot.map(|r| r[0] + r[2] + right).unwrap_or(crate::WINDOW.0);
+    let card_w = (win_w - left - right).max(160.0);
     let p = pill(s, l, true, max_pill_width(card_w))?;
     let bottom = g + BOTTOM_INSET;
     Some(
@@ -244,7 +249,7 @@ pub fn inline_layer(s: &State, l: &Look) -> Option<El> {
             .w_full()
             .h_full()
             .pl(left + SIDE_MARGIN)
-            .pr(g + SIDE_MARGIN)
+            .pr(right + SIDE_MARGIN)
             .pb(bottom)
             .justify_end()
             .items_center()

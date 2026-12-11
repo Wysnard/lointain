@@ -2313,3 +2313,7 @@ ts	id	event	commit	hash	note	result
 2026-12-11T22:49:19Z	bar-scope	sync	3f6ed93	f9639788acde742a	Added per-setting Reset to default and ResetAllShortcuts rows	holds
 2026-12-11T22:49:19Z	settings-config-edit	run	3f6ed93	a8e273e3350bfccb	exit 0, 0.8 s	holds
 2026-12-11T22:49:20Z	settings-config-edit	sync	3f6ed93	a8e273e3350bfccb	Updated reset_all_defaults to use SETTINGS registry and verified all 21 keys reset on disk	holds
+2026-12-11T22:55:30Z	settings-parity	run	aeb7c91	ee3455057a4aaad6	exit 0, 0.7 s	holds
+2026-12-11T22:55:31Z	settings-parity	sync	aeb7c91	ee3455057a4aaad6	Added remaining 6 native Settings controls (home, search.suggest, sidebar.side, ai.*) and wired sidebar.side into view/lib/toast/drag	holds
+2026-12-11T22:55:31Z	settings-config-edit	run	aeb7c91	cf4cbc7ab6336f4a	exit 0, 0.8 s	holds
+2026-12-11T22:55:32Z	settings-config-edit	sync	aeb7c91	cf4cbc7ab6336f4a	Added native Settings UI handlers and tests for home, search.suggest, sidebar.side, ai.provider, ai.model, ai.endpoint	holds

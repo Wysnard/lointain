@@ -12,6 +12,21 @@ use crate::state::{BarMode, State};
 
 pub const PAGE: &str = "page";
 
+/// True when the sidebar is configured on the right edge of the window (`[sidebar] side = "right"`).
+pub(crate) fn sidebar_on_right(s: &State) -> bool {
+    s.config.sidebar.side.eq_ignore_ascii_case("right")
+}
+
+/// True when `window_x` is at or past the boundary between the sidebar and the page card.
+pub(crate) fn pointer_at_sidebar_edge(s: &State, window_x: f32) -> bool {
+    let edge = sidebar_edge(s);
+    if sidebar_on_right(s) {
+        window_x <= edge + PULL_OUT_MARGIN
+    } else {
+        window_x >= edge - PULL_OUT_MARGIN
+    }
+}
+
 pub fn look(s: &State) -> Look {
     if s.b.in_private() {
         return crate::private::look(s);
@@ -68,16 +83,25 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
         .absolute(0.0, 0.0),
     );
-    if v > 0.001 {
+    let on_right = sidebar_on_right(s);
+    let sidebar_slot = (v > 0.001).then(|| {
         // The sidebar keeps its full width inside a clip that grows and shrinks, sliding
-        // out to the left, so nothing in it reflows while it moves.
+        // out toward its window edge, so nothing in it reflows while it moves.
         let w = s.theme.layout.sidebar_width;
-        root = root.child(
-            el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l, reduced_transparency).absolute(-w * (1.0 - v), 0.0).opacity(v.powf(2.0))),
-        );
+        let offset_x = if on_right { w * (1.0 - v) } else { -w * (1.0 - v) };
+        el().w(w * v).h_full().clip_rounded(0.0).child(sidebar(s, &l, reduced_transparency).absolute(offset_x, 0.0).opacity(v.powf(2.0)))
+    });
+    // Hidden (or when the sidebar is on the right, leaving top-left for macOS traffic lights),
+    // the page drops below the traffic lights and takes the outer gutter on its free edge.
+    let mut page_area = if on_right {
+        col().w(0.0).min_w(0.0).grow(1.0).h_full().pt(38.0).pb(g).pl(g).pr(lerp(g, 0.0))
+    } else {
+        col().w(0.0).min_w(0.0).grow(1.0).h_full().pt(lerp(38.0, g)).pb(g).pr(g).pl(lerp(g, 0.0))
+    };
+    if on_right && v >= 0.999 {
+        // Keep the top-left titlebar area draggable while the sidebar sits on the right.
+        root = root.child(row().key("right-drag-strip").absolute(0.0, 0.0).w_full().h(36.0).window_drag());
     }
-    // Hidden, the page drops below the traffic lights and takes the gutter on its left.
-    let mut page_area = col().w(0.0).min_w(0.0).grow(1.0).h_full().pt(lerp(38.0, g)).pb(g).pr(g).pl(lerp(g, 0.0));
     if v < 0.999 {
         // The traffic lights still need a home and something to drag.
         // And the active page's name, so a hidden sidebar still says where you are.
@@ -112,7 +136,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     page_area = page_area.child(page_card(s, &l, reduced_transparency));
-    root = root.child(page_area);
+    if on_right {
+        root = root.child(page_area);
+        if let Some(sb) = sidebar_slot {
+            root = root.child(sb);
+        }
+    } else {
+        if let Some(sb) = sidebar_slot {
+            root = root.child(sb);
+        }
+        root = root.child(page_area);
+    }
     // In headless runs (no live drag_window), draw the lifted card on root so snapshots and
     // replay tests see it; in the live app, `drag_overlay` draws it in a click-through child
     // window above the native CEF page windows. Only read `cx.active_app_drag()` while a drag is
@@ -122,7 +156,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         let not_allowed = s.drop_preview.is_none()
             && s.drag.is_some_and(|d| {
                 let d_live = drag::Drag { at: live_at.or(d.at), ..d };
-                is_pulling_out(d_live, sidebar_edge(s)) && !crate::split::can_accept(s, d.tab)
+                is_pulling_out_for(s, d_live) && !crate::split::can_accept(s, d.tab)
             });
         // Draw inline in headless mode (no drag_window) and until the click-through overlay window
         // is actually attached above CEF, so the floating card never flashes blank on handoff or
@@ -271,13 +305,16 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
     let loading = s.b.active_tab().is_some_and(|t| t.loading);
 
-    let top = row()
+    let mut top = row()
         .w_full()
         .h(38.0)
         .center_y()
         .gap(2.0)
-        .window_drag()
-        .child(el().w(74.0))
+        .window_drag();
+    if !sidebar_on_right(s) {
+        top = top.child(el().w(74.0));
+    }
+    let top = top
         .child(spacer())
         .child(icon_button(l, &icons::SIDEBAR, "Hide sidebar", true, |s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx)))
         .child(icon_button(l, &icons::BACK, "Back", nav.back, |s, tx| s.run(lointain_core::commands::Action::Back, tx)))
@@ -709,10 +746,15 @@ pub(crate) const PULL_OUT_MARGIN: f32 = 8.0;
 const PULL_OUT_CARD_W: f32 = 224.0;
 const PULL_OUT_CARD_H: f32 = 38.0;
 
-/// The x-coordinate where the sidebar ends and the page area begins, derived from the laid-out
-/// page slot when available.
+/// The x-coordinate where the sidebar meets the page area, derived from the laid-out page slot
+/// when available (left edge of the page when sidebar is on the left; right edge of the page when
+/// sidebar is on the right).
 pub(crate) fn sidebar_edge(s: &State) -> f32 {
-    s.slot.map(|r| r[0]).unwrap_or(s.theme.layout.sidebar_width)
+    if sidebar_on_right(s) {
+        s.slot.map(|r| r[0] + r[2]).unwrap_or(crate::WINDOW.0 - s.theme.layout.sidebar_width)
+    } else {
+        s.slot.map(|r| r[0]).unwrap_or(s.theme.layout.sidebar_width)
+    }
 }
 
 /// The gap of the pinned or today list where the dragged tab would land, when a drop there
@@ -720,7 +762,7 @@ pub(crate) fn sidebar_edge(s: &State) -> f32 {
 /// reorder line — matching `drag::target`, which also ignores the drop there).
 fn landing(s: &State, pinned: bool) -> Option<usize> {
     let d = s.drag?;
-    if is_pulling_out(d, sidebar_edge(s)) {
+    if is_pulling_out_for(s, d) {
         return None;
     }
     match d.over? {
@@ -974,12 +1016,21 @@ pub(crate) fn lifted_left(x: f32, grab_x: f32, card_w: f32, pinned: bool, from_t
 /// True when the pointer has reached the sidebar's right boundary to pull a tab out toward the
 /// page. Only activates near or past the boundary so normal horizontal drift during a sidebar
 /// reorder never hides the reorder line or swaps into the split pill.
+#[cfg(test)]
 pub(crate) fn is_pulling_out(d: drag::Drag, edge_x: f32) -> bool {
     let Some([x, _]) = d.at else { return false };
     if matches!(d.over, Some(Spot::Space(_))) {
         return false;
     }
     x >= edge_x - PULL_OUT_MARGIN
+}
+
+pub(crate) fn is_pulling_out_for(s: &State, d: drag::Drag) -> bool {
+    let Some([x, _]) = d.at else { return false };
+    if matches!(d.over, Some(Spot::Space(_))) {
+        return false;
+    }
+    pointer_at_sidebar_edge(s, x)
 }
 
 /// Effective horizontal grab offset within a full-width row card: converts a `split_row` half's
@@ -1031,7 +1082,7 @@ fn lifted_card_left(s: &State, d: drag::Drag, x: f32, card_w: f32, pinned: bool,
 /// clip behind the native CEF page window unless drawn in the click-through drag overlay).
 pub(crate) fn lifted_crosses_sidebar(s: &State, d: drag::Drag) -> bool {
     let edge = sidebar_edge(s);
-    if is_pulling_out(d, edge) {
+    if is_pulling_out_for(s, d) {
         return true;
     }
     if matches!(d.over, Some(Spot::Space(_))) {
@@ -1044,14 +1095,21 @@ pub(crate) fn lifted_crosses_sidebar(s: &State, d: drag::Drag) -> bool {
         _ => from_tile,
     };
     let card_w = if pinned { 54.0 } else { s.theme.layout.sidebar_width - 20.0 };
-    lifted_card_left(s, d, x, card_w, pinned, from_tile, false) + card_w > edge - 2.0
+    let left = lifted_card_left(s, d, x, card_w, pinned, from_tile, false);
+    if sidebar_on_right(s) {
+        left < edge + 2.0
+    } else {
+        left + card_w > edge - 2.0
+    }
 }
 
 /// Window bounds (width, height) in points, derived from the laid-out page slot when known.
 fn window_bounds(s: &State) -> (f32, f32) {
     let g = s.theme.layout.gutter;
+    let v = s.sidebar_shown.clamp(0.0, 1.0);
+    let right_pad = if sidebar_on_right(s) { s.theme.layout.sidebar_width * v + g * (1.0 - v) } else { g };
     match s.slot {
-        Some([x, y, w, h]) => (x + w + g, y + h + g),
+        Some([x, y, w, h]) => (x + w + right_pad, y + h + g),
         None => crate::WINDOW,
     }
 }
@@ -1068,11 +1126,10 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
     let [x, y] = live_at.or(d.at)?;
     let t = s.b.tab(d.tab)?;
     let w = s.theme.layout.sidebar_width;
-    let edge_x = sidebar_edge(s);
     let (win_w, win_h) = window_bounds(s);
     let from_tile = in_pins_grid(s.b.current(), d.tab);
     let d_live = drag::Drag { at: Some([x, y]), ..d };
-    let pulling_out = is_pulling_out(d_live, edge_x);
+    let pulling_out = is_pulling_out_for(s, d_live);
     let already_open = pulling_out && !crate::split::can_accept(s, d.tab);
     // The card takes the shape of where it would land: a pin tile over the pins (or the pin
     // zone), a row over the list, a compact split badge when pulling across the sidebar edge,
