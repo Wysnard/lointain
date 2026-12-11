@@ -89,7 +89,7 @@ stroke!(FIREFOX, "browser-firefox", r#"<path d="M18.6 8.2A8 8 0 1 1 8.4 4.8c-1.8
 stroke!(WIKIPEDIA, "site-wikipedia", r#"<path d="M3.2 6.5h3.2M10.4 6.5h3.2M17.6 6.5h3.2"/><path d="M4.8 6.5l4.2 11.2 3.6-9.2"/><path d="M11.6 6.5l4.2 11.2 3.4-11.2"/>"#);
 stroke!(GITHUB, "site-github", r#"<path d="M9.5 19.5c-3.5 1.1-3.5-1.8-5-2.2"/><path d="M15 20.5v-3.1a2.7 2.7 0 0 0-.8-2.1c2.6-.3 5.3-1.3 5.3-5.8a4.5 4.5 0 0 0-1.2-3.1 4.2 4.2 0 0 0-.1-3.1s-1-.3-3.2 1.2a11 11 0 0 0-6 0C6.8 3.1 5.8 3.4 5.8 3.4a4.2 4.2 0 0 0-.1 3.1 4.5 4.5 0 0 0-1.2 3.1c0 4.5 2.7 5.5 5.3 5.8a2.7 2.7 0 0 0-.8 2.1v3.1"/>"#);
 stroke!(GOOGLE, "site-google", r#"<path d="M19.5 12.2H12"/><path d="M18.4 7.6A7.8 7.8 0 1 0 19.5 12.2"/>"#);
-stroke!(DUCKDUCKGO, "site-duckduckgo", r#"<path d="M8.5 18.5c-1.8-1-2.5-2.6-2.5-4.8 0-4.2 2.4-8.2 6.2-8.2 2.9 0 5 2 5.3 4.8"/><path d="M15.8 11.4c1.6.1 3.5.7 3.7 1.8.2 1.2-1.8 2-4.2 1.8"/><circle cx="13.4" cy="9.4" r="1" fill="currentColor" stroke="none"/><path d="M7.5 19.5l3-1.4 3 1.4"/>"#);
+stroke!(DUCKDUCKGO, "site-duckduckgo", r#"<path d="M8 18.8c-1.8-1-2.6-2.7-2.6-5 0-4.3 2.5-8.3 6.4-8.3 2.8 0 4.8 1.9 5.2 4.5"/><path d="M15.6 10.6c2.2-.1 4.6.6 4.8 1.8.2 1.3-2.2 2.2-5.1 1.9"/><circle cx="13.2" cy="9" r="1.1" fill="currentColor" stroke="none"/><path d="M7.2 19.6l3.2-1.5 3.2 1.5"/>"#);
 stroke!(KAGI, "site-kagi", r#"<path d="M12 4l4.2 4.2L12 12.4 7.8 8.2z"/><path d="M12 12.4V20"/><path d="M12 16.5h3.2M12 19h2.2"/>"#);
 stroke!(PERPLEXITY, "site-perplexity", r#"<path d="M12 3.5v17"/><path d="M5.5 7.5L12 12l6.5-4.5"/><path d="M5.5 16.5L12 12l6.5 4.5"/><path d="M5.5 7.5v9M18.5 7.5v9"/><path d="M8 5l4 3 4-3"/>"#);
 stroke!(STARTPAGE, "site-startpage", r#"<circle cx="11.5" cy="11.5" r="7.2"/><path d="M16.8 16.8L20 20"/><path d="M11.5 7.8l1 2.7 2.7 1-2.7 1-1 2.7-1-2.7-2.7-1 2.7-1z"/>"#);
@@ -97,7 +97,7 @@ stroke!(STARTPAGE, "site-startpage", r#"<circle cx="11.5" cy="11.5" r="7.2"/><pa
 // ---- AI provider silhouettes --------------------------------------------------------------------
 
 stroke!(OPENROUTER, "ai-openrouter", r#"<circle cx="5.5" cy="12" r="2"/><circle cx="18.5" cy="6.5" r="2"/><circle cx="18.5" cy="17.5" r="2"/><path d="M7.5 12h3.5l5.5-5.5M11 12l5.5 5.5"/>"#);
-stroke!(OPENAI, "ai-openai", r#"<path d="M12 4.2a3.8 3.8 0 0 1 3.4 2.1l3 1.7a3.8 3.8 0 0 1 1.4 5.2l-.3.5a3.8 3.8 0 0 1-1.6 4.7l-3 1.7a3.8 3.8 0 0 1-5.8-1l-.5-.3a3.8 3.8 0 0 1-4.8-1.5l-1.5-2.6a3.8 3.8 0 0 1 1.4-5.2l.3-.5A3.8 3.8 0 0 1 8.6 4.3z"/><circle cx="12" cy="12" r="2.4"/>"#);
+stroke!(OPENAI, "ai-openai", r#"<path d="M12 8.2L15.3 10.1v3.8L12 15.8 8.7 13.9v-3.8z"/><path d="M12 8.2V4.5a3 3 0 0 1 5.1 1.5L15.3 10.1"/><path d="M15.3 10.1l3.2-1.9a3 3 0 0 1 1.5 5.2l-4.7 0.5"/><path d="M15.3 13.9l1.8 3.2a3 3 0 0 1-5.1 2.4V15.8"/><path d="M12 15.8l-3.3 1.9a3 3 0 0 1-3.6-4.1l3.6-1.5"/><path d="M8.7 13.9l-3.2-1.9a3 3 0 0 1 1.5-5.2l3.6 1.5"/><path d="M8.7 10.1L6.9 6.9A3 3 0 0 1 12 4.5"/>"#);
 stroke!(OLLAMA, "ai-ollama", r#"<path d="M8.5 10.5V5.2a1.5 1.5 0 0 1 3 0v3.3h1V5.2a1.5 1.5 0 0 1 3 0v5.3"/><path d="M7 10.5h10a2.5 2.5 0 0 1 2.5 2.5v2.2a4.8 4.8 0 0 1-4.8 4.8H9.3a4.8 4.8 0 0 1-4.8-4.8V13A2.5 2.5 0 0 1 7 10.5z"/><circle cx="9.8" cy="14" r=".9" fill="currentColor" stroke="none"/><circle cx="14.2" cy="14" r=".9" fill="currentColor" stroke="none"/><path d="M10.5 17c.9.6 2.1.6 3 0"/>"#);
 
 // ---- Pure lookup helpers ------------------------------------------------------------------------

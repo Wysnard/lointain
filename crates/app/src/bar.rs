@@ -403,7 +403,7 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
 }
 
 /// Dual-icon pill tile (`🔍 + target`) for minimalist search composition in the command bar.
-fn dual_search_tile(l: &Look, target_icon: &'static rune::Icon, tint: Color, fill: Color) -> El {
+fn dual_search_tile(_l: &Look, target_icon: &'static rune::Icon, tint: Color, fill: Color) -> El {
     row()
         .h(30.0)
         .px(8.0)
@@ -501,7 +501,7 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         BarScope::Command(CommandScope::NewSpace) => (&icons::PLUS, 8.0),
         BarScope::Command(_) => (&icons::COMMAND, 8.0),
     };
-    let mut chip = row()
+    let chip = row()
         .key("scope-chip")
         .label(format!("Scope: {label}"))
         .shrink_by(0.0)
