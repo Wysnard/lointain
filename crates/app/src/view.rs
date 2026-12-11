@@ -129,6 +129,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         {
             root = root.child(card);
         }
+        // Paint the active reorder insert line above the lifted card so the drop seam stays 100%
+        // visible even when the pointer (and lifted card) sits directly on top of the seam.
+        if landing(s, false).is_some()
+            && let Some([sx, sy, sw, sh]) = s.slot_rect
+        {
+            root = root.child(insert_line_overlay(&l, sx, sy, sw, sh));
+        }
         root = root.cursor(if not_allowed { Cursor::NotAllowed } else { Cursor::Grabbing });
     }
     root
@@ -788,16 +795,45 @@ fn landing(s: &State, pinned: bool) -> Option<usize> {
     }
 }
 
-/// The accent line that marks a drop slot between two rows.
+/// High-contrast colour for the drop-slot insert line: vivid space ink in light mode, bright
+/// space colour in dark mode.
+fn slot_color(l: &Look) -> Color {
+    if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.45) }
+}
+
+/// The accent line that marks a drop slot between two rows: spans slightly into the sidebar's
+/// outer padding with solid circle caps on both ends. Records its laid-out rect so `view()` can
+/// also paint it above the lifted card when the card sits directly over the seam.
 fn insert_line(l: &Look, y: f32) -> El {
+    let c = slot_color(l);
+    let cap = || el().size(7.0, 7.0).radius(3.5).fill(c);
     row()
         .key("slot")
         .transition(Transition::none())
-        .pin(Some(4.0), Some(y - 3.0), Some(4.0), None)
-        .h(6.0)
+        .pin(Some(-5.0), Some(y - 4.0), Some(-5.0), None)
+        .h(8.0)
         .center_y()
-        .child(el().size(6.0, 6.0).radius(3.0).border(1.5, l.accent))
-        .child(el().grow(1.0).h(2.0).radius(1.0).fill(l.accent))
+        .on_layout(|s: &mut State, r: [f32; 4]| s.slot_rect = Some(r))
+        .child(cap())
+        .child(el().grow(1.0).h(2.5).radius(1.25).fill(c))
+        .child(cap())
+}
+
+/// Inert top-layer copy of `insert_line` painted above the lifted card at its exact laid-out rect.
+fn insert_line_overlay(l: &Look, x: f32, y: f32, w: f32, h: f32) -> El {
+    let c = slot_color(l);
+    let cap = || el().size(7.0, 7.0).radius(3.5).fill(c);
+    row()
+        .key("slot-overlay")
+        .inert()
+        .instant_changes()
+        .transition(Transition::none())
+        .pin(Some(x), Some(y), None, None)
+        .size(w, h)
+        .center_y()
+        .child(cap())
+        .child(el().grow(1.0).h(2.5).radius(1.25).fill(c))
+        .child(cap())
 }
 
 /// The pin zone's height: the space title (22), the gap and divider under it (10 + 1 + 10),
@@ -1032,7 +1068,7 @@ pub(crate) fn lifted_crosses_sidebar(s: &State, d: drag::Drag) -> bool {
         Some(Spot::Gap { pinned, .. }) => pinned,
         _ => from_tile,
     };
-    let card_w = if pinned { 54.0 } else { s.theme.layout.sidebar_width - 20.0 };
+    let card_w = if pinned { 54.0 } else { s.theme.layout.sidebar_width - 28.0 };
     lifted_left(x, d.grab[0], card_w, pinned, from_tile) + card_w > edge - 2.0
 }
 
@@ -1071,7 +1107,7 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
         _ => from_tile,
     };
     let card = |h: f32| {
-        row()
+        let mut r = row()
             .key("lifted")
             .inert()
             // Every move lands at once: on the layout spring the card trailed the hand by ~50 pt.
@@ -1080,7 +1116,7 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
             .transition(Transition::none())
             .h(h)
             .radius(s.theme.radius.control + 1.0)
-            .fill(l.surface)
+            .fill(if pulling_out || already_open { l.surface } else { l.surface.alpha(0.86) })
             .edge((
                 1.5,
                 if already_open {
@@ -1088,10 +1124,16 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
                 } else if pulling_out {
                     l.space.alpha(0.85)
                 } else {
-                    l.accent.alpha(0.6)
+                    l.space.alpha(0.75)
                 },
             ))
-            .shadow(0.0, 18.0, Color::BLACK.alpha(0.32))
+            .shadow(0.0, 18.0, Color::BLACK.alpha(0.24));
+        // During a sidebar reorder, keep the ghost slightly translucent so the space-coloured drop
+        // seam and end caps underneath remain clearly visible while keeping the card text crisp.
+        if !pulling_out && !already_open {
+            r = r.opacity(0.82);
+        }
+        r
     };
     // Over a space it shrinks to its icon, held by the middle, so the chip under it can say
     // where it goes.
@@ -1151,7 +1193,9 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
         (h, cw, card(h).w(cw).center().child(favicon(s, l, d.tab, 20.0)))
     } else {
         let h = s.theme.layout.row_height;
-        let cw = w - 20.0;
+        // Slightly inset from the row width so the insert line's end caps peek out cleanly on
+        // both sides even when the card is directly over the drop seam.
+        let cw = w - 28.0;
         (
             h,
             cw,
@@ -1209,7 +1253,9 @@ fn spaces_bar(s: &State, l: &Look) -> El {
     } else {
         l
     };
-    if s.drag.is_some() || s.chips {
+    // Only expand other spaces into drop chips when a tab can actually move to them (not in
+    // private browsing, where keeping the normal dot bar prevents the footer from reflowing).
+    if s.chips || (s.drag.is_some() && !s.b.in_private()) {
         if s.drag.is_none() {
             // Kept after a drop on a chip, so the pointer is not suddenly on another space's dot:
             // they go back to dots when the pointer leaves the row, and a press follows the tab.

@@ -98,6 +98,9 @@ pub struct State {
     pub hovered: Option<TabId>,
     /// A tab being dragged in the sidebar, and where it would land (`drag.rs`).
     pub drag: Option<crate::drag::Drag>,
+    /// Laid-out rect of the active sidebar reorder insert line so it can be painted cleanly above
+    /// the lifted card when the pointer sits directly on the drop seam.
+    pub slot_rect: Option<[f32; 4]>,
     /// The tab the last drop landed, which alone animates in (a space switch redraws every
     /// row, and they must not slide or fade then).
     pub landed: Option<TabId>,
@@ -244,6 +247,7 @@ impl State {
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
             hovered: None,
             drag: None,
+            slot_rect: None,
             landed: None,
             undo: None,
             chips: false,

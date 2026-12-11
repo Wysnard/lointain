@@ -51,14 +51,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("wik");
     }),
-    // A tab held over a drop slot, with the pointer where the lifted card shows.
+    // A tab held directly over its drop slot (honest real-drag alignment, not staged apart).
     ("drag-reorder", |s| {
         let t = s.b.current().tabs[2];
-        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
+        s.drag = Some(drag::Drag { at: Some([128.0, 260.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
     }),
     ("drag-pin", |s| {
         let t = s.b.current().tabs[0];
-        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }) });
+        s.drag = Some(drag::Drag { at: Some([126.0, 148.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }) });
+    }),
+    // A tab dragged over the bottom seam of a split row in today's list (landing after both split tabs).
+    ("drag-split-row", |s| {
+        let sp = s.b.active_space;
+        let extra = s.b.new_tab(sp, "https://docs.rs/").unwrap();
+        s.b.tab_mut(extra).unwrap().title = "Docs.rs — Rust docs".into();
+        s.b.tab_mut(extra).unwrap().loading = false;
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        s.b.split(tabs[0], tabs[1], lointain_core::Side::Right).unwrap();
+        // Drag the last tab (index 3) up to gap 2 (right below the split row).
+        s.drag = Some(drag::Drag { at: Some([128.0, 326.0]), ..drag::Drag::at(tabs[3], drag::Spot::Gap { pinned: false, gap: 2 }) });
+    }),
+    // A pinned tab dragged over a pinned split pair (`pin_pair`), opening a slot beside it.
+    ("drag-pin-pair", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.pin(tabs[2]).unwrap();
+        s.b.split(tabs[0], tabs[1], lointain_core::Side::Right).unwrap();
+        s.drag = Some(drag::Drag { at: Some([68.0, 186.0]), ..drag::Drag::at(tabs[2], drag::Spot::Gap { pinned: true, gap: 0 }) });
     }),
     ("drag-pin-empty", |s| {
         let w = s.b.spaces[1].id;

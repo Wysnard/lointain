@@ -116,6 +116,9 @@ pub fn target(
             };
             let at = h.point().map(|p| [p.window_x, p.window_y]).or(d.at);
             if d.over != next || d.last != last || d.at != at {
+                if d.over != next {
+                    s.slot_rect = None;
+                }
                 d.over = next;
                 d.last = last;
                 d.at = at;
@@ -321,6 +324,7 @@ impl State {
     pub fn cancel_drag(&mut self) {
         let had_mouse_ignore = self.drag.is_some() || self.divider_held;
         self.drag = None;
+        self.slot_rect = None;
         self.drop_preview = None;
         self.preview_start = None;
         self.preview_t = 0.0;
