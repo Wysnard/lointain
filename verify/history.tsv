@@ -2163,3 +2163,5 @@ ts	id	event	commit	hash	note	result
 2026-12-11T19:55:56Z	private-jars	sync	e8a90c7	568f44701838a1b3	Verified after removing on_before_browse rewrite and adding sandboxed CSP PDF check in scripts/check-spa-pdf.sh; check passes.	holds
 2026-12-11T20:11:44Z	private-jars	run	c999589	ebada112a589b2b2	exit 0, 4.3 s	holds
 2026-12-11T20:11:48Z	private-jars	sync	c999589	ebada112a589b2b2	Verified after SPA loading.html placeholder fix in crates/engine/src/lib.rs and check-spa-pdf.sh step 7; check passes.	holds
+2026-12-11T20:14:56Z	private-jars	run	e3bfd7c	ae6ad3b0d9184655	exit 0, 4.3 s	holds
+2026-12-11T20:15:00Z	private-jars	sync	e3bfd7c	ae6ad3b0d9184655	Verified after hiding temporary STRAY placeholder popup windows in crates/engine/src/lib.rs; check passes.	holds
