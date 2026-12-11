@@ -782,7 +782,7 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
     if searching {
         let mut any = false;
         for sec in Section::ALL {
-            let cards = section_cards(s, l, sec, reduced_transparency, Some(query));
+            let cards = section_cards(s, l, sec, reduced_transparency, Some(query), compact);
             if !cards.is_empty() {
                 any = true;
                 inner = inner.child(text(sec.title().to_uppercase()).font(l.label()).color(l.muted));
@@ -817,7 +817,7 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
                 .child(text(sec.title().to_string()).font(l.font(21.0, 620.0).tracking(-0.3)).color(l.ink))
                 .child(text(sec.subtitle().to_string()).font(l.small()).color(l.muted)),
         );
-        for card in section_cards(s, l, sec, reduced_transparency, None) {
+        for card in section_cards(s, l, sec, reduced_transparency, None, compact) {
             inner = inner.child(card);
         }
     }
@@ -840,11 +840,11 @@ fn matches_query(query: Option<&str>, haystack: &str) -> bool {
     q.split_whitespace().all(|w| h.contains(w))
 }
 
-fn section_cards(s: &State, l: &Look, sec: Section, reduced_transparency: bool, query: Option<&str>) -> Vec<El> {
+fn section_cards(s: &State, l: &Look, sec: Section, reduced_transparency: bool, query: Option<&str>, compact: bool) -> Vec<El> {
     match sec {
-        Section::Appearance => appearance_cards(s, l, reduced_transparency, query),
-        Section::General => general_cards(s, l, query),
-        Section::Sidebar => sidebar_cards(s, l, query),
+        Section::Appearance => appearance_cards(s, l, reduced_transparency, query, compact),
+        Section::General => general_cards(s, l, query, compact),
+        Section::Sidebar => sidebar_cards(s, l, query, compact),
         Section::Downloads => downloads_cards(s, l, query),
         Section::Shortcuts => shortcuts_cards(s, l, query),
         Section::Extensions => extensions_cards(s, l, query),
@@ -853,7 +853,7 @@ fn section_cards(s: &State, l: &Look, sec: Section, reduced_transparency: bool, 
 
 // ---- Appearance section -------------------------------------------------------------------------
 
-fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Option<&str>) -> Vec<El> {
+fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Option<&str>, compact: bool) -> Vec<El> {
     let mut out = vec![];
     let r = s.theme.radius.control;
 
@@ -1031,7 +1031,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 tx.animated();
             },
         );
-        rows.push(setting_row(s, l, "Window transparency", note, seg));
+        rows.push(setting_row(s, l, "Window transparency", note, seg, compact));
     }
 
     if matches_query(query, "page colour color scheme light dark system websites appearance") {
@@ -1053,6 +1053,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             "Page colour scheme",
             "Light is the default; System follows macOS (unstyled pages may render dark-on-dark in Chromium).",
             seg,
+            compact,
         ));
     }
 
@@ -1075,6 +1076,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             "Private browsing look",
             "Night uses a solid dark frame so private sessions are unmistakable; Air keeps your light look.",
             seg,
+            compact,
         ));
     }
 
@@ -1095,7 +1097,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 tx.animated();
             },
         );
-        rows.push(setting_row(s, l, "Settings density", "Adjust row spacing inside this Settings screen.", seg));
+        rows.push(setting_row(s, l, "Settings density", "Adjust row spacing inside this Settings screen.", seg, compact));
     }
 
     if !rows.is_empty() {
@@ -1106,7 +1108,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
 
 // ---- General & Search section -------------------------------------------------------------------
 
-fn general_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
+fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec<El> {
     let mut out = vec![];
     let r = s.theme.radius.control;
 
@@ -1152,80 +1154,76 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
             grid = grid.child(tile);
         }
 
+        let name_box = row()
+            .w(if compact { 120.0 } else { 150.0 })
+            .h(32.0)
+            .px(10.0)
+            .center_y()
+            .radius(r)
+            .fill(l.wash(0.05))
+            .border(1.0, l.line)
+            .child(
+                text_input(&s.settings.search_name, l.small())
+                    .key("settings-search-name")
+                    .label("Search engine name")
+                    .placeholder("Engine name", l.muted)
+                    .color(l.ink)
+                    .caret(l.accent, l.accent.alpha(0.3))
+                    .grow(1.0)
+                    .h(28.0)
+                    .align_y(rune::Align::Center)
+                    .on_edit(|s: &mut State| &mut s.settings.search_name)
+                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.key == Key::Enter {
+                            apply_custom_search(s);
+                            tx.animated();
+                            return true;
+                        }
+                        false
+                    }),
+            );
+        let url_box = row()
+            .grow(1.0)
+            .min_w(0.0)
+            .h(32.0)
+            .px(10.0)
+            .center_y()
+            .radius(r)
+            .fill(l.wash(0.05))
+            .border(1.0, l.line)
+            .child(
+                text_input(&s.settings.search_url, l.small())
+                    .key("settings-search-url")
+                    .label("Search URL template")
+                    .placeholder("https://example.com/?q={}", l.muted)
+                    .color(l.ink)
+                    .caret(l.accent, l.accent.alpha(0.3))
+                    .grow(1.0)
+                    .h(28.0)
+                    .align_y(rune::Align::Center)
+                    .on_edit(|s: &mut State| &mut s.settings.search_url)
+                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                        if ev.key == Key::Enter {
+                            apply_custom_search(s);
+                            tx.animated();
+                            return true;
+                        }
+                        false
+                    }),
+            );
+        let save_btn = action_button(l, r, "Save", true, |s, tx| {
+            apply_custom_search(s);
+            tx.animated();
+        });
+        let custom_inputs = if compact {
+            col().w_full().gap(8.0).child(row().w_full().gap(8.0).center_y().child(name_box.grow(1.0)).child(save_btn)).child(url_box.w_full())
+        } else {
+            row().w_full().gap(8.0).center_y().child(name_box).child(url_box).child(save_btn)
+        };
         let custom = col()
             .w_full()
             .gap(8.0)
-            .child(
-                row()
-                    .w_full()
-                    .gap(8.0)
-                    .center_y()
-                    .child(
-                        row()
-                            .w(150.0)
-                            .h(32.0)
-                            .px(10.0)
-                            .center_y()
-                            .radius(r)
-                            .fill(l.wash(0.05))
-                            .border(1.0, l.line)
-                            .child(
-                                text_input(&s.settings.search_name, l.small())
-                                    .key("settings-search-name")
-                                    .label("Search engine name")
-                                    .placeholder("Engine name", l.muted)
-                                    .color(l.ink)
-                                    .caret(l.accent, l.accent.alpha(0.3))
-                                    .grow(1.0)
-                                    .h(28.0)
-                                    .align_y(rune::Align::Center)
-                                    .on_edit(|s: &mut State| &mut s.settings.search_name)
-                                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                                        if ev.key == Key::Enter {
-                                            apply_custom_search(s);
-                                            tx.animated();
-                                            return true;
-                                        }
-                                        false
-                                    }),
-                            ),
-                    )
-                    .child(
-                        row()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .h(32.0)
-                            .px(10.0)
-                            .center_y()
-                            .radius(r)
-                            .fill(l.wash(0.05))
-                            .border(1.0, l.line)
-                            .child(
-                                text_input(&s.settings.search_url, l.small())
-                                    .key("settings-search-url")
-                                    .label("Search URL template")
-                                    .placeholder("https://example.com/?q={}", l.muted)
-                                    .color(l.ink)
-                                    .caret(l.accent, l.accent.alpha(0.3))
-                                    .grow(1.0)
-                                    .h(28.0)
-                                    .align_y(rune::Align::Center)
-                                    .on_edit(|s: &mut State| &mut s.settings.search_url)
-                                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                                        if ev.key == Key::Enter {
-                                            apply_custom_search(s);
-                                            tx.animated();
-                                            return true;
-                                        }
-                                        false
-                                    }),
-                            ),
-                    )
-                    .child(action_button(l, r, "Save", true, |s, tx| {
-                        apply_custom_search(s);
-                        tx.animated();
-                    })),
-            )
+            .child(custom_inputs)
             .child(text("Use {} where your search words go.").font(l.font(11.0, 450.0)).color(l.muted));
 
         out.push(group_card(s, l, "Search engine", vec![grid, el().w_full().h(1.0).fill(l.line), custom]));
@@ -1285,6 +1283,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
                 toggle_restore_session(s);
                 tx.animated();
             }),
+            false,
         ));
     }
 
@@ -1378,7 +1377,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
 
 // ---- Sidebar section ----------------------------------------------------------------------------
 
-fn sidebar_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
+fn sidebar_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec<El> {
     let mut rows = vec![];
     let r = s.theme.radius.control;
 
@@ -1392,6 +1391,7 @@ fn sidebar_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
                 toggle_sidebar_visible(s);
                 tx.animated();
             }),
+            false,
         ));
     }
     if matches_query(query, "sidebar extensions buttons address pill toolbar") {
@@ -1404,6 +1404,7 @@ fn sidebar_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
                 toggle_sidebar_extensions(s);
                 tx.animated();
             }),
+            false,
         ));
     }
     if matches_query(query, "sidebar extension popup corner left right position") {
@@ -1425,6 +1426,7 @@ fn sidebar_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
             "Extension popup placement",
             "Which corner of the page an extension popup opens from.",
             seg,
+            compact,
         ));
     }
 
@@ -1501,6 +1503,7 @@ fn downloads_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
                 toggle_downloads_sidebar(s);
                 tx.animated();
             }),
+            false,
         ));
     }
 
@@ -1515,10 +1518,11 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
     let mut rows = vec![];
 
     for &(id, title, _) in BINDINGS {
-        if !matches_query(query, &format!("shortcuts keys keybindings {id} {title}")) {
+        let current = s.keymap.chords(id);
+        let glyphs: String = current.iter().map(Chord::glyphs).collect::<Vec<_>>().join(" ");
+        if !matches_query(query, &format!("shortcuts keys keybindings {id} {title} {glyphs}")) {
             continue;
         }
-        let current = s.keymap.chords(id);
         let default_chords = defaults.chords(id);
         let modified = current != default_chords;
         let recording = s.settings.recording_key.as_deref() == Some(id);
@@ -1591,6 +1595,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
             .center_y()
             .radius(r)
             .fill(if recording { l.space.alpha(if l.dark { 0.16 } else { 0.10 }) } else { Color::TRANSPARENT })
+            .hover_fill(if recording { l.space.alpha(if l.dark { 0.18 } else { 0.12 }) } else { l.wash(0.04) })
             .child(
                 col()
                     .grow(1.0)
@@ -1601,6 +1606,9 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
             )
             .child(keys_view)
             .child(actions_row);
+        if !rows.is_empty() {
+            rows.push(el().w_full().h(1.0).fill(l.line));
+        }
         rows.push(r_el);
     }
 
@@ -1638,6 +1646,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
                 toggle_mods_enabled(s);
                 tx.animated();
             }),
+            false,
         )];
         if s.mod_commands.is_empty() {
             mod_rows.push(text("No mod commands loaded. Add .luau files in mods/ to register custom commands.").font(l.small()).color(l.muted).wrap());
@@ -1785,21 +1794,17 @@ fn group_card(s: &State, l: &Look, heading: &str, children: Vec<El>) -> El {
     c
 }
 
-fn setting_row(s: &State, l: &Look, title: &str, desc: &str, control: El) -> El {
+fn setting_row(s: &State, l: &Look, title: &str, desc: &str, control: El, stack: bool) -> El {
     let _ = s;
-    row()
-        .w_full()
-        .gap(16.0)
-        .center_y()
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(text(title.to_string()).font(l.strong()).color(l.ink))
-                .child(text(desc.to_string()).font(l.small()).color(l.muted).wrap()),
-        )
-        .child(control)
+    let info = col()
+        .gap(2.0)
+        .child(text(title.to_string()).font(l.strong()).color(l.ink))
+        .child(text(desc.to_string()).font(l.small()).color(l.muted).wrap());
+    if stack {
+        col().w_full().gap(8.0).child(info.w_full()).child(control)
+    } else {
+        row().w_full().gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(control)
+    }
 }
 
 fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {

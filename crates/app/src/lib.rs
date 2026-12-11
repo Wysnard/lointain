@@ -283,6 +283,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings();
         s.settings.section = settings::Section::Shortcuts;
     }),
+    ("settings-extensions", |s| {
+        demo_extensions(s);
+        s.open_settings();
+        s.settings.section = settings::Section::Extensions;
+    }),
     ("settings-private", |s| {
         demo_private(s);
         s.open_settings();
