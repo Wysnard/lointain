@@ -1,0 +1,32 @@
+[
+  {
+    "file": "crates/core/src/scope.rs",
+    "find": "    if query.trim().is_empty() {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
+    "replace": "    if query.trim().is_empty() || row0.is_some_and(|r| r.kind == Kind::Search) {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
+    "why": "entering search picker on a typed search query violates empty-bar-only precondition"
+  },
+  {
+    "file": "crates/core/src/scope.rs",
+    "find": "    if current_scope.is_some() || has_completion || sel != 0 {\n        return None;\n    }",
+    "replace": "    if current_scope.is_some() || sel != 0 {\n        return None;\n    }",
+    "why": "ignoring inline completion lets Tab scope steal completion acceptance"
+  },
+  {
+    "file": "crates/core/src/scope.rs",
+    "find": "        BarScope::SearchQuery { .. } => {\n            let kept = if !active_input.trim().is_empty() {\n                active_input.to_string()\n            } else {\n                saved_query.to_string()\n            };\n            Some((Some(BarScope::SearchPicker), String::new(), kept))\n        }",
+    "replace": "        BarScope::SearchQuery { .. } => Some((Some(BarScope::SearchPicker), String::new(), String::new())),",
+    "why": "pop_scope discards typed words when backing out to SearchPicker"
+  },
+  {
+    "file": "crates/core/src/scope.rs",
+    "find": "    if !in_private {\n        let subtitle = if kept.is_empty() {",
+    "replace": "    if true {\n        let subtitle = if kept.is_empty() {",
+    "why": "offers Search privately inside private browsing"
+  },
+  {
+    "file": "crates/core/src/scope.rs",
+    "find": "    rows.push(cancel_row());\n    let filtered = filter_followups(rows.clone(), filter);",
+    "replace": "    let filtered = filter_followups(rows.clone(), filter);",
+    "why": "DeleteSpace loses its non-destructive Cancel row"
+  }
+]

@@ -1469,3 +1469,45 @@ ts	id	event	commit	hash	note	result
 2026-12-11T03:19:55Z	split-flows	sync	aac6a34	1cec1ae120331bd4	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
 2026-12-11T03:19:55Z	drag-flows	run	aac6a34	dcbd811cd0ca3384	exit 0, 0.5 s	holds
 2026-12-11T03:19:55Z	drag-flows	sync	aac6a34	dcbd811cd0ca3384	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T05:41:06Z	bar-scope	add	cb9c830	6d3b40188c603260	Tab enters SearchPicker only on an empty bar (never on a typed search query) and Command scope only on a Command at row 0 without inline completion; pop_scope unwinds SearchQuery->SearchPicker->None preserving typed words and restores saved_query verbatim for Command; SearchPicker omits the default engine and respects private/split boundaries; DeleteSpace always keeps Cancel; Query/Command/Danger tones keep >= 4.5:1 WCAG AA contrast on light and dark	unchecked
+2026-12-11T05:41:06Z	search-suggest	add	cb9c830	384054f4b29c516b	known_url resolves DuckDuckGo, Google, and Kagi and returns None for unknown engines; request never fires in private browsing, for addresses, or when off; parse_opensearch deduplicates case-insensitively and drops malformed JSON; the off-thread worker debounces rapid typing, drops in-flight results on new keystrokes, and suggestions never replace row 0	unchecked
+2026-12-11T05:42:46Z	bar-scope	run	cb9c830	6d3b40188c603260	exit 0, 5.1 s	holds
+2026-12-11T05:42:52Z	search-suggest	run	cb9c830	384054f4b29c516b	exit 0, 0.5 s	holds
+2026-12-11T05:42:52Z	rank-prefix	run	cb9c830	be533c8f15358566	exit 0, 0.1 s	holds
+2026-12-11T05:42:52Z	seam-replay	run	cb9c830	99ec8a39520016bb	exit 0, 5.7 s	holds
+2026-12-11T05:42:58Z	seam-open-page	run	cb9c830	f6238b1176200a08	exit 0, 1.4 s	holds
+2026-12-11T05:42:59Z	seam-check	run	cb9c830	99ec8a39520016bb	exit 0, 0.3 s	holds
+2026-12-11T05:43:00Z	seam-flows	run	cb9c830	3b88b54262af9e35	exit 0, 0.3 s	holds
+2026-12-11T05:43:00Z	seam-app-side	run	cb9c830	ad1e286147e46a1e	exit 0, 0.3 s	holds
+2026-12-11T05:43:01Z	seam-host	run	cb9c830	33306af239387cfe	exit 0, 0.3 s	holds
+2026-12-11T05:43:01Z	seam-events	run	cb9c830	13278118e5ae7466	exit 0, 0.3 s	holds
+2026-12-11T05:43:01Z	seam-sweep	run	cb9c830	d089f4ad30226c12	exit 0, 1 s	holds
+2026-12-11T05:43:02Z	seam-events-sweep	run	cb9c830	dc999752045f3848	exit 0, 1 s	holds
+2026-12-11T05:43:04Z	ui-idle-no-work	run	cb9c830	3a3f6247dfca62c5	exit 0, 1 s	holds
+2026-12-11T05:43:05Z	split-layout	run	cb9c830	8f3d5224603a6634	exit 0, 0.3 s	holds
+2026-12-11T05:43:05Z	split-flows	run	cb9c830	77ef8bb7eecf2b48	exit 0, 0.3 s	holds
+2026-12-11T05:43:05Z	drag-flows	run	cb9c830	f3eb25c0e2713ef6	exit 0, 0.6 s	holds
+2026-12-11T05:43:06Z	private-no-leak	run	cb9c830	ed47a8232b681d30	exit 0, 12.1 s	holds
+2026-12-11T05:43:18Z	private-flow	run	cb9c830	af259b5f55593d3f	exit 0, 0.3 s	holds
+2026-12-11T05:43:19Z	appearance-controls	run	cb9c830	46087b09771c4e82	exit 0, 3.7 s	holds
+2026-12-11T05:43:22Z	rank-prefix	sync	cb9c830	be533c8f15358566	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-replay	sync	cb9c830	99ec8a39520016bb	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-open-page	sync	cb9c830	f6238b1176200a08	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-check	sync	cb9c830	99ec8a39520016bb	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-flows	sync	cb9c830	3b88b54262af9e35	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-app-side	sync	cb9c830	ad1e286147e46a1e	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-host	sync	cb9c830	33306af239387cfe	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-events	sync	cb9c830	13278118e5ae7466	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-sweep	sync	cb9c830	d089f4ad30226c12	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	seam-events-sweep	sync	cb9c830	dc999752045f3848	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	ui-idle-no-work	sync	cb9c830	3a3f6247dfca62c5	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	split-layout	sync	cb9c830	8f3d5224603a6634	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	split-flows	sync	cb9c830	77ef8bb7eecf2b48	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:23Z	drag-flows	sync	cb9c830	f3eb25c0e2713ef6	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:24Z	private-no-leak	sync	cb9c830	ed47a8232b681d30	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:24Z	private-flow	sync	cb9c830	af259b5f55593d3f	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:24Z	appearance-controls	sync	cb9c830	46087b09771c4e82	Re-verified after quick-new-tab-search & bar-scope changes; all tests green	holds
+2026-12-11T05:43:24Z	bar-scope	run	cb9c830	6d3b40188c603260	exit 0, 0.5 s	holds
+2026-12-11T05:43:24Z	search-suggest	run	cb9c830	384054f4b29c516b	exit 0, 0.5 s	holds
+2026-12-11T05:44:11Z	private-jars	run	cb9c830	7c2684ff2951d086	exit 0, 5.8 s	holds
+2026-12-11T05:44:17Z	private-jars	sync	cb9c830	7c2684ff2951d086	Re-verified hidden Chromium trace check; crates/engine unchanged by this branch	holds
