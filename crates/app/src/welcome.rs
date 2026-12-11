@@ -115,6 +115,7 @@ pub struct WelcomeState {
     pub checked_default_browser: bool,
     pub default_feedback: Option<(String, bool)>,
     pub hovered_browser: Option<BrowserKind>,
+    pub hovered_engine: Option<&'static str>,
     bg_rx: Option<Receiver<BgMessage>>,
 }
 
@@ -137,6 +138,7 @@ impl Default for WelcomeState {
             checked_default_browser: false,
             default_feedback: None,
             hovered_browser: None,
+            hovered_engine: None,
             bg_rx: None,
         }
     }
@@ -881,17 +883,18 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                 .color(l.muted),
         );
 
-    // 1. Search engine official full-colour favicon picker (all 6 presets, matching Settings)
+    // 1. Search engine official full-colour favicon picker (all 6 presets, hover names engine without clicking)
+    let show_labels = s.config.icon_labels;
     let mut engines = row().w_full().gap(8.0);
     for preset in SEARCH_PRESETS.iter() {
         let active = s.config.search.name.eq_ignore_ascii_case(preset.name);
         let name = preset.name;
         let url = preset.url;
         let mark = match icons::site_pixels(name) {
-            Some(px) => icons::brand_el(px, if s.settings.show_icon_labels { 20.0 } else { 24.0 }, 6.0),
-            None => icon(icons::for_site(name).unwrap_or(&icons::SEARCH), 22.0).color(l.ink),
+            Some(px) => icons::brand_el(px, if show_labels { 20.0 } else { 24.0 }, 6.0),
+            None => icon(&icons::SEARCH, 22.0).color(l.ink),
         };
-        let tile_inner = if s.settings.show_icon_labels {
+        let tile_inner = if show_labels {
             col()
                 .items_center()
                 .gap(3.0)
@@ -912,8 +915,18 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
             .border(if active { 1.5 } else { 1.0 }, if active { l.space.alpha(0.75) } else { l.line })
             .cursor(Cursor::Pointer)
             .role("radio")
+            .focusable(true)
+            .focus_selected(active)
             .checked(active)
             .label(name)
+            .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
+                if inside {
+                    s.welcome.hovered_engine = Some(name);
+                } else if s.welcome.hovered_engine == Some(name) {
+                    s.welcome.hovered_engine = None;
+                }
+                tx.instant();
+            })
             .on_press_tx(move |s: &mut State, tx| {
                 crate::settings::select_search_preset(s, name, url);
                 tx.animated();
@@ -932,7 +945,8 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
         }
         engines = engines.child(tile);
     }
-    let search_title = format!("SEARCH ENGINE · {}", s.config.search.name);
+    let shown_engine = s.welcome.hovered_engine.unwrap_or(s.config.search.name.as_str());
+    let search_title = format!("SEARCH ENGINE · {shown_engine}");
     let search_card = section_card(l, &search_title, "Used when you type in the command bar.", engines);
 
     // 2. Space colour (pure swatch circles) + Transparency (progressive glass icons)
@@ -1132,16 +1146,20 @@ fn step_migrate(s: &State, l: &Look) -> El {
     };
 
     // Minimalist horizontal icon-only browser dock (Chrome, Arc, Safari, Brave, Firefox).
+    // Neutral fill for all installed browsers; green is reserved strictly for Imported.
+    let show_labels = s.config.icon_labels;
     let mut dock = row().key("welcome-browser-dock").w_full().gap(12.0).py(14.0);
     let mut status_summary: Option<(String, Color)> = None;
     let mut installed_names: Vec<&'static str> = Vec::new();
+    let mut missing_names: Vec<&'static str> = Vec::new();
     for det in &list_items {
         let kind = det.kind;
         if det.installed {
             installed_names.push(kind.short());
+        } else {
+            missing_names.push(kind.short());
         }
         let state = s.welcome.import_state.get(&kind).cloned().unwrap_or(ImportState::Idle);
-        let swatch = color(kind.swatch());
         let done = matches!(state, ImportState::Done(_));
         let running = matches!(state, ImportState::Running);
         let failed = matches!(state, ImportState::Failed(_));
@@ -1171,29 +1189,32 @@ fn step_migrate(s: &State, l: &Look) -> El {
         let tile_bg = if done {
             mix_oklab(l.surface, color("#8CCB9B"), 0.22)
         } else if det.installed {
-            mix_oklab(l.surface, swatch, 0.22)
+            l.wash(0.035)
         } else {
-            l.wash(0.025)
+            l.wash(0.015)
         };
         let tile_border = if done {
             mix_oklab(color("#8CCB9B"), l.ink, 0.30).alpha(0.55)
         } else if failed {
             l.danger_tone().border
         } else if det.installed {
-            mix_oklab(swatch, l.ink, 0.26).alpha(0.45)
+            l.line
         } else {
-            l.line.alpha(0.6)
+            l.line.alpha(0.55)
         };
-        let mut icon_el = icons::brand_el(icons::browser_pixels(kind), if s.settings.show_icon_labels { 32.0 } else { 38.0 }, 9.0);
-        if !det.installed && !done {
-            icon_el = icon_el.opacity(0.42);
-        }
-        let tile_content = if s.settings.show_icon_labels {
+        let icon_el = icons::brand_el(icons::browser_pixels(kind), if show_labels || !det.installed { 32.0 } else { 38.0 }, 9.0);
+        let tile_content = if !det.installed && !done {
+            col()
+                .items_center()
+                .gap(5.0)
+                .child(icon_el.opacity(0.55))
+                .child(text("Not installed").font(l.font(10.0, 500.0)).color(l.muted.alpha(0.75)))
+        } else if show_labels {
             col()
                 .items_center()
                 .gap(6.0)
                 .child(icon_el)
-                .child(text(kind.short().to_string()).font(l.font(11.0, 550.0)).color(if det.installed { l.ink } else { l.muted.alpha(0.60) }))
+                .child(text(kind.short().to_string()).font(l.font(11.0, 550.0)).color(l.ink))
         } else {
             icon_el
         };
@@ -1205,8 +1226,10 @@ fn step_migrate(s: &State, l: &Look) -> El {
             .center()
             .radius(16.0)
             .fill(tile_bg)
-            .border(if done || det.installed { 1.5 } else { 1.0 }, tile_border)
+            .border(if done { 1.5 } else { 1.0 }, tile_border)
             .role("button")
+            .focusable(det.installed)
+            .aria_disabled(!det.installed)
             .label(if done {
                 format!("Imported from {}", kind.name())
             } else if det.installed {
@@ -1224,7 +1247,7 @@ fn step_migrate(s: &State, l: &Look) -> El {
             })
             .child(tile_content);
 
-        // Corner badge only when imported or actively running (no unexplained idle dots).
+        // Corner badge only when imported or actively running.
         if done {
             tile = tile.child(
                 row()
@@ -1246,7 +1269,7 @@ fn step_migrate(s: &State, l: &Look) -> El {
 
         if det.installed && !done && !running {
             tile = tile
-                .hover_fill(mix_oklab(l.surface, swatch, 0.34))
+                .hover_fill(l.wash(0.08))
                 .cursor(Cursor::Pointer)
                 .on_press_tx(move |s: &mut State, tx| {
                     start_import(s, kind);
@@ -1260,7 +1283,12 @@ fn step_migrate(s: &State, l: &Look) -> El {
     let hover_summary = s.welcome.hovered_browser.and_then(|hk| {
         list_items.iter().find(|d| d.kind == hk).map(|d| {
             let col = if d.installed { l.ink } else { l.muted };
-            (format!("{} — {}", d.kind.name(), d.note), col)
+            let detail = if d.installed && d.needs_permission {
+                "Click to choose a Bookmarks.plist file"
+            } else {
+                d.note.as_str()
+            };
+            (format!("{} — {detail}", d.kind.name()), col)
         })
     });
     let (status_line, status_col) = hover_summary.or(status_summary).unwrap_or_else(|| {
@@ -1273,8 +1301,17 @@ fn step_migrate(s: &State, l: &Look) -> El {
                 },
                 l.muted,
             )
-        } else {
+        } else if missing_names.is_empty() {
             (format!("Ready to import: {} — click an icon to import.", installed_names.join(", ")), l.muted)
+        } else {
+            (
+                format!(
+                    "Ready to import: {} · Not installed: {}",
+                    installed_names.join(", "),
+                    missing_names.join(", ")
+                ),
+                l.muted,
+            )
         }
     });
 

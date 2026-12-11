@@ -485,8 +485,6 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
             SearchTarget::Site(name) => {
                 if let Some(px) = icons::site_pixels(name) {
                     chip.child(icons::brand_el(px, 16.0, 4.0))
-                } else if let Some(ic) = icons::for_site(name) {
-                    chip.child(icon(ic, 15.0).color(tone.ink))
                 } else {
                     chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
                 }
@@ -553,10 +551,6 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         && let Some(px) = icons::site_pixels(&s.config.search.name)
     {
         dual_search_tile(icons::brand_el(px, 15.0, 4.0), icon_color, tile_fill)
-    } else if item.kind == Kind::Search
-        && let Some(engine_icon) = icons::for_site(&s.config.search.name)
-    {
-        dual_search_tile(icon(engine_icon, 13.5).color(icon_color), icon_color, tile_fill)
     } else {
         let fav = match &item.target {
             Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
@@ -685,9 +679,7 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
                 Some(BarScope::SearchQuery { target: SearchTarget::Site(name) }) => *name,
                 _ => s.config.search.name.as_str(),
             };
-            icons::site_pixels(site_name)
-                .map(|px| icons::brand_el(px, 15.0, 4.0))
-                .or_else(|| icons::for_site(site_name).map(|ic| icon(ic, 13.5).color(q_tint)))
+            icons::site_pixels(site_name).map(|px| icons::brand_el(px, 15.0, 4.0))
         }
         _ => None,
     };
@@ -701,7 +693,7 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
                 } else if let Some(px) = icons::site_pixels(name) {
                     icons::brand_el(px, 18.0, 4.0)
                 } else {
-                    icon(icons::for_site(name).unwrap_or(&icons::SEARCH), 18.0).color(q_tint)
+                    icon(&icons::SEARCH, 18.0).color(q_tint)
                 }
             }
             FollowupTarget::PickSearch(SearchTarget::Split) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),

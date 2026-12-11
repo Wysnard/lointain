@@ -132,9 +132,8 @@ pub struct SettingsState {
     pub pending_conflict: Option<ShortcutConflict>,
     /// Two-step confirmation for "Reset settings to defaults".
     pub reset_armed: bool,
-    /// Taste-fork switch: minimalist icon-only pickers by default (`false`); set `true` to show
-    /// compact text captions alongside icon pickers in Settings and Welcome.
-    pub show_icon_labels: bool,
+    /// Search engine preset currently hovered (shown live in the card header without changing config).
+    pub hovered_engine: Option<&'static str>,
 }
 
 impl Default for SettingsState {
@@ -152,7 +151,7 @@ impl Default for SettingsState {
             recording_key: None,
             pending_conflict: None,
             reset_armed: false,
-            show_icon_labels: false,
+            hovered_engine: None,
         }
     }
 }
@@ -372,6 +371,12 @@ pub fn toggle_restore_session(s: &mut State) {
     s.config.restore_session = !s.config.restore_session;
     let on = s.config.restore_session;
     persist_config(s, None, "restore_session", &TomlValue::Bool(on), if on { "Session restore enabled" } else { "Session restore disabled" });
+}
+
+pub fn toggle_icon_labels(s: &mut State) {
+    s.config.icon_labels = !s.config.icon_labels;
+    let on = s.config.icon_labels;
+    persist_config(s, None, "icon_labels", &TomlValue::Bool(on), if on { "Icon labels shown" } else { "Icon labels hidden" });
 }
 
 pub fn add_default_space(s: &mut State) {
@@ -632,6 +637,7 @@ pub fn reset_all_defaults(s: &mut State) {
     let edits = [
         (None, "transparency", TomlValue::Str(def.transparency)),
         (None, "restore_session", TomlValue::Bool(def.restore_session)),
+        (None, "icon_labels", TomlValue::Bool(def.icon_labels)),
         (None, "spaces", TomlValue::StrArray(def.spaces)),
         (Some("search"), "name", TomlValue::Str(def.search.name)),
         (Some("search"), "url", TomlValue::Str(def.search.url)),
@@ -1262,33 +1268,63 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 card_items.push(picker);
             }
 
-            let mut swatches = row().key("settings-swatches").role("radiogroup").focus_group().label(format!("Colour for {}", sp.name)).w_full().min_w(0.0).gap(10.0).center_y().flex_wrap();
+            let show_labels = s.config.icon_labels;
+            let mut swatches = row().key("settings-swatches").role("radiogroup").focus_group().label(format!("Colour for {}", sp.name)).w_full().min_w(0.0).gap(if show_labels { 6.0 } else { 10.0 }).center_y().flex_wrap();
             for (i, name) in SWATCHES.iter().enumerate() {
                 let c = color(s.theme.space_color(i));
                 let on = sp.color.is_none() && sp.hue % SWATCHES.len() == i;
                 let ring = if on { l.ink } else { mix_oklab(c, l.ink, 0.34).alpha(0.55) };
-                swatches = swatches.child(
-                    row()
-                        .key(format!("settings-swatch-{i}"))
-                        .role("radio")
-                        .checked(on)
-                        .focusable(true)
-                        .focus_selected(on)
-                        .label(format!("Colour {name}"))
-                        .size(30.0, 30.0)
-                        .center()
-                        .radius(15.0)
-                        .cursor(Cursor::Pointer)
-                        .fill(c)
-                        .border(if on { 2.0 } else { 1.0 }, ring)
-                        .hover_fill(mix_oklab(c, l.ink, 0.08))
-                        .on_press_tx(move |s: &mut State, tx| {
-                            set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
-                            s.settings.custom_hex = TextEdit::new("");
-                            tx.animated();
-                        })
-                        .child(if on { icon(&icons::CHECK, 13.0).color(l.ink) } else { el() }),
-                );
+                if show_labels {
+                    swatches = swatches.child(
+                        row()
+                            .key(format!("settings-swatch-{i}"))
+                            .role("radio")
+                            .checked(on)
+                            .focusable(true)
+                            .focus_selected(on)
+                            .label(format!("Colour {name}"))
+                            .h(30.0)
+                            .pl(6.0)
+                            .pr(10.0)
+                            .gap(6.0)
+                            .center_y()
+                            .radius(15.0)
+                            .cursor(Cursor::Pointer)
+                            .fill(if on { c.alpha(0.24) } else { l.wash(0.04) })
+                            .border(if on { 1.5 } else { 1.0 }, if on { ring } else { l.line })
+                            .hover_fill(c.alpha(0.18))
+                            .on_press_tx(move |s: &mut State, tx| {
+                                set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
+                                s.settings.custom_hex = TextEdit::new("");
+                                tx.animated();
+                            })
+                            .child(el().size(14.0, 14.0).radius(7.0).fill(c).border(1.0, l.line))
+                            .child(text(name.to_string()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.ink)),
+                    );
+                } else {
+                    swatches = swatches.child(
+                        row()
+                            .key(format!("settings-swatch-{i}"))
+                            .role("radio")
+                            .checked(on)
+                            .focusable(true)
+                            .focus_selected(on)
+                            .label(format!("Colour {name}"))
+                            .size(30.0, 30.0)
+                            .center()
+                            .radius(15.0)
+                            .cursor(Cursor::Pointer)
+                            .fill(c)
+                            .border(if on { 2.0 } else { 1.0 }, ring)
+                            .hover_fill(mix_oklab(c, l.ink, 0.08))
+                            .on_press_tx(move |s: &mut State, tx| {
+                                set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
+                                s.settings.custom_hex = TextEdit::new("");
+                                tx.animated();
+                            })
+                            .child(if on { icon(&icons::CHECK, 13.0).color(l.ink) } else { el() }),
+                    );
+                }
             }
             card_items.push(swatches);
 
@@ -1370,14 +1406,13 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             effective_level,
             disabled,
             compact || narrow,
+            s.config.icon_labels,
             |s, val, tx| {
                 set_transparency(s, val);
                 tx.animated();
             },
         );
-        let label = if solid_private {
-            "Window transparency · Solid".to_string()
-        } else if reduced_transparency {
+        let label = if solid_private || reduced_transparency {
             "Window transparency · Solid".to_string()
         } else {
             format!("Window transparency · {}", cap_title(&s.config.transparency))
@@ -1394,6 +1429,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             &s.config.pages.scheme,
             false,
             compact || narrow,
+            s.config.icon_labels,
             |s, val, tx| {
                 set_page_scheme(s, val);
                 tx.animated();
@@ -1415,10 +1451,11 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             l,
             r,
             "settings-private",
-            &[("night", "Night", &icons::MASK), ("theme", "Air theme", &icons::AIR_LOOK)],
+            &[("night", "Night", &icons::MASK), ("theme", "Air", &icons::AIR_LOOK)],
             &s.config.private.look,
             false,
             compact || narrow,
+            s.config.icon_labels,
             |s, val, tx| {
                 set_private_look(s, val);
                 tx.animated();
@@ -1442,8 +1479,8 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             l,
             "Show labels on icon pickers",
             "Minimalist icons by default, or add short captions.",
-            toggle_switch(l, "settings-toggle-icon-labels", "Show labels on icon pickers", s.settings.show_icon_labels, |s, tx| {
-                s.settings.show_icon_labels = !s.settings.show_icon_labels;
+            toggle_switch(l, "settings-toggle-icon-labels", "Show labels on icon pickers", s.config.icon_labels, |s, tx| {
+                toggle_icon_labels(s);
                 tx.animated();
             }),
             false,
@@ -1639,6 +1676,14 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 .center()
                 .radius(r + 2.0)
                 .cursor(Cursor::Pointer)
+                .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
+                    if inside {
+                        s.settings.hovered_engine = Some(name);
+                    } else if s.settings.hovered_engine == Some(name) {
+                        s.settings.hovered_engine = None;
+                    }
+                    tx.instant();
+                })
                 .on_press_tx(move |s: &mut State, tx| {
                     select_search_preset(s, name, url);
                     tx.animated();
@@ -1649,10 +1694,10 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 tile.fill(l.wash(0.035)).hover_fill(l.wash(0.075)).border(1.0, l.line)
             };
             let mark = match icons::site_pixels(name) {
-                Some(px) => icons::brand_el(px, if s.settings.show_icon_labels { 20.0 } else { 24.0 }, 6.0),
-                None => icon(icons::for_site(name).unwrap_or(&icons::SEARCH), 21.0).color(fg),
+                Some(px) => icons::brand_el(px, if s.config.icon_labels { 20.0 } else { 24.0 }, 6.0),
+                None => icon(&icons::SEARCH, 21.0).color(fg),
             };
-            let tile_inner = if s.settings.show_icon_labels {
+            let tile_inner = if s.config.icon_labels {
                 col()
                     .items_center()
                     .gap(3.0)
@@ -1796,7 +1841,8 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             custom = custom.child(inline_err_text(l, msg));
         }
 
-        let card_title = format!("Search engine · {}", s.config.search.name);
+        let shown_engine = s.settings.hovered_engine.unwrap_or(s.config.search.name.as_str());
+        let card_title = format!("Search engine · {shown_engine}");
         out.push(group_card(s, l, Some(&card_title), vec![grid, el().w_full().h(1.0).fill(l.line), custom]));
     }
 
@@ -2620,6 +2666,7 @@ fn icon_segmented(
     current: &str,
     disabled: bool,
     stretch: bool,
+    show_labels: bool,
     on_pick: fn(&mut State, &'static str, &mut Tx),
 ) -> El {
     let mut bar = row().role("radiogroup").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
@@ -2629,6 +2676,7 @@ fn icon_segmented(
     let vals: Vec<&'static str> = options.iter().map(|&(v, _, _)| v).collect();
     for (idx, &(val, label, glyph)) in options.iter().enumerate() {
         let on = current.eq_ignore_ascii_case(val) && !disabled;
+        let fg = if on { l.ink } else { muted_fg(l) };
         let mut b = row()
             .key(format!("{key_prefix}-{val}"))
             .role("radio")
@@ -2638,10 +2686,14 @@ fn icon_segmented(
             .focus_selected(on)
             .label(label.to_string())
             .h(28.0)
-            .px(if stretch { 6.0 } else { 12.0 })
+            .px(if stretch { 6.0 } else if show_labels { 9.0 } else { 12.0 })
+            .gap(5.0)
             .center()
             .radius((r - 2.0).max(3.0))
-            .child(icon(glyph, 15.0).color(if on { l.ink } else { muted_fg(l) }));
+            .child(icon(glyph, if show_labels { 13.5 } else { 15.0 }).color(fg));
+        if show_labels {
+            b = b.child(text(label.to_string()).font(l.font(11.5, if on { 650.0 } else { 500.0 })).color(fg).truncate());
+        }
         if stretch {
             b = b.grow(1.0).w(0.0).min_w(0.0);
         }
@@ -2683,6 +2735,7 @@ fn glass_segmented(
     current: &str,
     disabled: bool,
     stretch: bool,
+    show_labels: bool,
     on_pick: fn(&mut State, &'static str, &mut Tx),
 ) -> El {
     let mut bar = row().role("radiogroup").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
@@ -2702,10 +2755,14 @@ fn glass_segmented(
             .focus_selected(on)
             .label(cap_title(val))
             .h(28.0)
-            .px(if stretch { 6.0 } else { 11.0 })
+            .px(if stretch { 6.0 } else if show_labels { 8.0 } else { 11.0 })
+            .gap(4.0)
             .center()
             .radius((r - 2.0).max(3.0))
-            .child(icon(icons::for_glass(val), 15.0).color(stroke));
+            .child(icon(icons::for_glass(val), if show_labels { 13.5 } else { 15.0 }).color(stroke));
+        if show_labels {
+            b = b.child(text(cap_title(val)).font(l.font(11.0, if on { 650.0 } else { 500.0 })).color(stroke).truncate());
+        }
         if stretch {
             b = b.grow(1.0).w(0.0).min_w(0.0);
         }

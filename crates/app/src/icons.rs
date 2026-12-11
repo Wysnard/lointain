@@ -83,30 +83,6 @@ stroke!(ARROW_DOWN, "arrow-down", r#"<path d="M12 5v13.5M6.5 13L12 18.5 17.5 13"
 stroke!(POWER, "power", r#"<path d="M12 4v7"/><path d="M7.2 6.8a7.5 7.5 0 1 0 9.6 0"/>"#);
 stroke!(BACKSPACE, "backspace", r#"<path d="M9.5 6.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9l-5.5-5.5z"/><path d="M12.5 10l4 4M16.5 10l-4 4"/>"#);
 
-// ---- Browser brand silhouettes ------------------------------------------------------------------
-
-stroke!(CHROME, "browser-chrome", r#"<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.3"/><path d="M12 8.7h8.2"/><path d="M9.1 13.6L5 6.6"/><path d="M14.9 13.6L10.8 20.4"/>"#);
-stroke!(ARC, "browser-arc", r#"<path d="M5.5 19.5C6.8 11.8 9.2 5 12 5s5.2 6.8 6.5 14.5"/><path d="M8.8 19.5c.7-4.5 1.8-8.2 3.2-8.2s2.5 3.7 3.2 8.2"/><path d="M6.8 15c3.2-1.5 7.2-1.5 10.4 0"/>"#);
-stroke!(SAFARI, "browser-safari", r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v1.3M12 19.2v1.3M3.5 12h1.3M19.2 12h1.3"/><path d="M16.3 7.7l-2.6 6-6 2.6 2.6-6z"/><path d="M16.3 7.7l-2.6 6-3.4-3.4z" fill="currentColor" stroke="none"/>"#);
-stroke!(BRAVE, "browser-brave", r#"<path d="M12 3.5l6.5 2.4-1.1 3.8 1.1 2.2-2.2 5.3L12 20.5l-4.3-3.3-2.2-5.3 1.1-2.2L5.5 5.9z"/><path d="M8.5 9.8l3.5 1.6 3.5-1.6"/><path d="M12 11.4v4.6M10.1 14.4L12 16l1.9-1.6"/>"#);
-stroke!(FIREFOX, "browser-firefox", r#"<path d="M19.2 9.4A8.2 8.2 0 1 1 8.8 4.4c-1.4 1.4-2 3.4-1.4 5.2.5 1.5 1.9 2.6 3.6 2.8 1.9.2 3.4-.9 4-2.5"/><path d="M7.5 5.6L9 3.6l1.5 2.4 2.4-.7-1 2.5"/><path d="M14.5 14.2c1.6-.6 2.8-1.9 3.2-3.6"/>"#);
-
-// ---- Search engines & reference sites -----------------------------------------------------------
-
-stroke!(WIKIPEDIA, "site-wikipedia", r#"<path d="M3.2 6.5h3.2M10.4 6.5h3.2M17.6 6.5h3.2"/><path d="M4.8 6.5l4.2 11.2 3.6-9.2"/><path d="M11.6 6.5l4.2 11.2 3.4-11.2"/>"#);
-stroke!(GITHUB, "site-github", r#"<path d="M9.5 19.5c-3.5 1.1-3.5-1.8-5-2.2"/><path d="M15 20.5v-3.1a2.7 2.7 0 0 0-.8-2.1c2.6-.3 5.3-1.3 5.3-5.8a4.5 4.5 0 0 0-1.2-3.1 4.2 4.2 0 0 0-.1-3.1s-1-.3-3.2 1.2a11 11 0 0 0-6 0C6.8 3.1 5.8 3.4 5.8 3.4a4.2 4.2 0 0 0-.1 3.1 4.5 4.5 0 0 0-1.2 3.1c0 4.5 2.7 5.5 5.3 5.8a2.7 2.7 0 0 0-.8 2.1v3.1"/>"#);
-stroke!(GOOGLE, "site-google", r#"<path d="M19.5 12.2H12"/><path d="M18.4 7.6A7.8 7.8 0 1 0 19.5 12.2"/>"#);
-stroke!(DUCKDUCKGO, "site-duckduckgo", r#"<path d="M6 19.5c.3-2.6 1.5-4.3 2.2-5.4-.9-1.2-1.4-2.8-1.4-4.5 0-3.2 2.4-5.6 5.4-5.6 2.5 0 4.5 1.7 4.9 4.2"/><path d="M16.5 9.2c2.2 0 4.4.8 4.5 2.1.1 1.4-2.1 2.3-4.8 2.1"/><circle cx="13.2" cy="8.2" r="1.1" fill="currentColor" stroke="none"/><path d="M13.5 13.6c.4 2.1 1.2 4 1.8 5.9"/>"#);
-stroke!(KAGI, "site-kagi", r#"<path d="M7.5 4.5v15"/><path d="M17 4.5L9.2 12 17 19.5"/><circle cx="17.5" cy="12" r="1.4" fill="currentColor" stroke="none"/>"#);
-stroke!(PERPLEXITY, "site-perplexity", r#"<path d="M12 3.5v17"/><path d="M5.5 7.5L12 12l6.5-4.5"/><path d="M5.5 16.5L12 12l6.5 4.5"/><path d="M5.5 7.5v9M18.5 7.5v9"/><path d="M8 5l4 3 4-3"/>"#);
-stroke!(STARTPAGE, "site-startpage", r#"<path d="M16.5 6.8a5 5 0 0 0-8.2 1.6c-.7 2 1 3.3 3.7 3.8s4.4 1.8 3.7 3.8a5 5 0 0 1-8.2 1.6"/><path d="M18.5 4.5l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" fill="currentColor" stroke="none"/>"#);
-
-// ---- AI provider silhouettes --------------------------------------------------------------------
-
-stroke!(OPENROUTER, "ai-openrouter", r#"<circle cx="5.5" cy="12" r="2"/><circle cx="18.5" cy="6.5" r="2"/><circle cx="18.5" cy="17.5" r="2"/><path d="M7.5 12h3.5l5.5-5.5M11 12l5.5 5.5"/>"#);
-stroke!(OPENAI, "ai-openai", r#"<path d="M12 8.2L15.3 10.1v3.8L12 15.8 8.7 13.9v-3.8z"/><path d="M12 8.2V4.5a3 3 0 0 1 5.1 1.5L15.3 10.1"/><path d="M15.3 10.1l3.2-1.9a3 3 0 0 1 1.5 5.2l-4.7 0.5"/><path d="M15.3 13.9l1.8 3.2a3 3 0 0 1-5.1 2.4V15.8"/><path d="M12 15.8l-3.3 1.9a3 3 0 0 1-3.6-4.1l3.6-1.5"/><path d="M8.7 13.9l-3.2-1.9a3 3 0 0 1 1.5-5.2l3.6 1.5"/><path d="M8.7 10.1L6.9 6.9A3 3 0 0 1 12 4.5"/>"#);
-stroke!(OLLAMA, "ai-ollama", r#"<path d="M8.5 10.5V5.2a1.5 1.5 0 0 1 3 0v3.3h1V5.2a1.5 1.5 0 0 1 3 0v5.3"/><path d="M7 10.5h10a2.5 2.5 0 0 1 2.5 2.5v2.2a4.8 4.8 0 0 1-4.8 4.8H9.3a4.8 4.8 0 0 1-4.8-4.8V13A2.5 2.5 0 0 1 7 10.5z"/><circle cx="9.8" cy="14" r=".9" fill="currentColor" stroke="none"/><circle cx="14.2" cy="14" r=".9" fill="currentColor" stroke="none"/><path d="M10.5 17c.9.6 2.1.6 3 0"/>"#);
-
 // ---- Official full-colour brand favicons (embedded 128x128 PNGs) --------------------------------
 
 fn decode_embedded_png(bytes: &[u8]) -> Pixels {
@@ -257,85 +233,6 @@ pub fn for_kind(kind: Kind) -> &'static Icon {
     }
 }
 
-/// Brand silhouette for each supported migration browser.
-pub fn for_browser(kind: BrowserKind) -> &'static Icon {
-    match kind {
-        BrowserKind::Chrome => &CHROME,
-        BrowserKind::Arc => &ARC,
-        BrowserKind::Safari => &SAFARI,
-        BrowserKind::Brave => &BRAVE,
-        BrowserKind::Firefox => &FIREFOX,
-    }
-}
-
-/// Best-effort browser icon from a macOS application name (e.g. `"Safari"`, `"Google Chrome"`).
-pub fn for_browser_name(name: &str) -> Option<&'static Icon> {
-    let lower = name.to_ascii_lowercase();
-    if lower.contains("chrome") {
-        Some(&CHROME)
-    } else if lower.contains("arc") {
-        Some(&ARC)
-    } else if lower.contains("safari") {
-        Some(&SAFARI)
-    } else if lower.contains("brave") {
-        Some(&BRAVE)
-    } else if lower.contains("firefox") {
-        Some(&FIREFOX)
-    } else {
-        None
-    }
-}
-
-/// Brand silhouette for a known search engine or reference site name.
-pub fn for_site(name: &str) -> Option<&'static Icon> {
-    let lower = name.trim().to_ascii_lowercase();
-    match lower.as_str() {
-        "wikipedia" | "wiki" => Some(&WIKIPEDIA),
-        "github" | "gh" => Some(&GITHUB),
-        "google" => Some(&GOOGLE),
-        "duckduckgo" | "ddg" => Some(&DUCKDUCKGO),
-        "kagi" => Some(&KAGI),
-        "brave" | "brave search" => Some(&BRAVE),
-        "perplexity" => Some(&PERPLEXITY),
-        "startpage" => Some(&STARTPAGE),
-        _ => None,
-    }
-}
-
-/// Brand silhouette for a known host (e.g. `"en.wikipedia.org"`, `"github.com"`), used as a crisp
-/// vector fallback in the sidebar before a page's raster favicon arrives.
-pub fn for_host(host: &str) -> Option<&'static Icon> {
-    let h = host.trim().to_ascii_lowercase();
-    if h == "wikipedia.org" || h.ends_with(".wikipedia.org") {
-        Some(&WIKIPEDIA)
-    } else if h == "github.com" || h.ends_with(".github.com") {
-        Some(&GITHUB)
-    } else if h == "google.com" || h.ends_with(".google.com") {
-        Some(&GOOGLE)
-    } else if h == "duckduckgo.com" || h.ends_with(".duckduckgo.com") {
-        Some(&DUCKDUCKGO)
-    } else if h == "kagi.com" || h.ends_with(".kagi.com") {
-        Some(&KAGI)
-    } else if h == "search.brave.com" || h == "brave.com" {
-        Some(&BRAVE)
-    } else if h == "perplexity.ai" || h.ends_with(".perplexity.ai") {
-        Some(&PERPLEXITY)
-    } else if h == "startpage.com" || h.ends_with(".startpage.com") {
-        Some(&STARTPAGE)
-    } else {
-        None
-    }
-}
-
-/// Brand silhouette for an AI provider in onboarding and settings.
-pub fn for_ai(provider: AiProvider) -> &'static Icon {
-    match provider {
-        AiProvider::OpenRouter => &OPENROUTER,
-        AiProvider::ChatGpt => &OPENAI,
-        AiProvider::Ollama => &OLLAMA,
-    }
-}
-
 /// Semantic icon for a web page colour scheme (`"light"`, `"system"`, `"dark"`).
 pub fn for_scheme(scheme: &str) -> &'static Icon {
     match scheme.to_ascii_lowercase().as_str() {
@@ -414,30 +311,19 @@ mod tests {
 
     #[test]
     fn every_browser_preset_site_ai_and_action_resolves_to_valid_svg() {
-        for kind in BrowserKind::ALL {
-            assert_valid_svg(for_browser(kind), kind.id());
-            assert!(for_browser_name(kind.name()).is_some(), "name lookup failed for {}", kind.name());
-        }
-        for preset in SEARCH_PRESETS {
-            let ic = for_site(preset.name).unwrap_or_else(|| panic!("missing icon for search preset {}", preset.name));
-            assert_valid_svg(ic, preset.name);
-        }
-        for site in ["DuckDuckGo", "Google", "Kagi", "Wikipedia", "GitHub"] {
-            let ic = for_site(site).unwrap_or_else(|| panic!("missing icon for search target {site}"));
-            assert_valid_svg(ic, site);
-        }
-        for ai in [AiProvider::OpenRouter, AiProvider::ChatGpt, AiProvider::Ollama] {
-            assert_valid_svg(for_ai(ai), ai.id());
-        }
         for action in Action::ALL {
             assert_valid_svg(for_action(action), action.id());
         }
         for scheme in ["light", "system", "dark"] {
             assert_valid_svg(for_scheme(scheme), scheme);
         }
+        for level in ["none", "low", "medium", "high"] {
+            assert_valid_svg(for_glass(level), level);
+        }
         for side in ["left", "right"] {
             assert_valid_svg(for_sidebar_side(side), side);
         }
+        assert_valid_svg(&AIR_LOOK, "air-look");
         // Official full-colour embedded PNG favicons decode cleanly for every browser, preset, site, and AI.
         for kind in BrowserKind::ALL {
             let _ = browser_pixels(kind);
