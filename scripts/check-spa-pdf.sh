@@ -78,6 +78,28 @@ function openNamed() {
 </html>
 HTML
 
+cat > "$tmp/site1/loading.html" <<'HTML'
+<!doctype html><html><body>Loading PDF…</body></html>
+HTML
+
+cat > "$tmp/site1/sbb-flow.html" <<'HTML'
+<!doctype html>
+<html><body>
+<button id="btn">Billets en PDF</button>
+<script>
+document.getElementById('btn').onclick = () => {
+  const w = window.open('loading.html');
+  if (!w) return;
+  fetch('/sample.pdf').then(r => r.blob()).then(b => {
+    const u = URL.createObjectURL(b);
+    w.location.href = u;
+  });
+};
+setTimeout(() => document.getElementById('btn').click(), 1200);
+</script>
+</body></html>
+HTML
+
 cat > "$tmp/site1/sandbox.html" <<'HTML'
 <!doctype html>
 <html>
@@ -229,4 +251,23 @@ if ! grep -q 'background: took_focus=false' "$cold_err"; then
   exit 1
 fi
 
-echo "ok   spa-pdf: blob PDF adopted; named target untouched ($out2); same-origin, cross-origin, sandboxed, and cold-start Finder PDF opens all succeeded with zero crashes"
+# 7. Full background-app SBB flow (`window.open('loading.html')` -> fetch PDF -> `w.location.href = blobUrl`):
+#    must adopt into a real Lointain tab (`tabs=2`) and render the PDF (`Lointain Sample Document`)
+#    without taking focus.
+sbb_err="$tmp/sbb.err"
+LOINTAIN_DEBUG=1 LOINTAIN_BACKGROUND=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_MUTE=1 LOINTAIN_FRESH=1 \
+  LOINTAIN_TEST_POPUPS=1 LOINTAIN_HOME="$tmp/sbb-home" LOINTAIN_EXTENSIONS="" \
+  LOINTAIN_POKE="1:open=http://127.0.0.1:$port1/sbb-flow.html,7:dump,8:quit" \
+  "$bin" 2>"$sbb_err"
+
+if ! grep -q 'tabs=2 ' "$sbb_err" || ! grep -q 'Lointain Sample Document' "$sbb_err"; then
+  echo "FAIL spa-pdf: loading.html -> blob PDF did not render in a Lointain tab" >&2
+  grep -E '\[stray\]|\[poke\]|background:' "$sbb_err" >&2
+  exit 1
+fi
+if ! grep -q 'background: took_focus=false' "$sbb_err"; then
+  echo "FAIL spa-pdf: sbb-flow background check unexpectedly took focus" >&2
+  exit 1
+fi
+
+echo "ok   spa-pdf: blob PDF adopted; named target untouched ($out2); same-origin, cross-origin, sandboxed, cold-start Finder, and SBB loading.html -> blob PDF tab opens all succeeded with zero crashes"

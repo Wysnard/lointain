@@ -43,9 +43,25 @@ thread_local! {
     static ADOPTED: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
 }
 
+/// True when `url` is a blank or SPA loading-spinner placeholder (`about:blank`, `loading.html`,
+/// etc.) that a site opens synchronously via `window.open(...)` while fetching a PDF or blob URL
+/// to navigate the new window to once the fetch finishes.
+fn is_spa_placeholder_url(url: &str) -> bool {
+    let t = url.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("about:blank") {
+        return true;
+    }
+    let path = t.split(['?', '#']).next().unwrap_or(t);
+    let last = path.rsplit('/').next().unwrap_or("");
+    matches!(
+        last.to_ascii_lowercase().as_str(),
+        "loading.html" | "loading.htm" | "loading" | "spinner.html" | "wait.html" | "blank.html"
+    )
+}
+
 /// Hands a stray browser's page to the app as a tab, once, and closes the stock window.
 fn adopt_stray(browser: &mut Browser, url: &str) {
-    if url.is_empty() || url == "about:blank" || url.starts_with("chrome-error:") {
+    if is_spa_placeholder_url(url) || url.starts_with("chrome-error:") {
         return;
     }
     let id = browser.identifier();
@@ -1631,7 +1647,7 @@ wrap_life_span_handler! {
             // once the page navigates it off `about:blank`, `adopt_stray` opens it as a Lointain
             // tab and closes the temporary window. Named targets (e.g. form POSTs to `pay`) stay
             // untouched.
-            if (url.is_empty() || url == "about:blank")
+            if is_spa_placeholder_url(&url)
                 && unnamed_blank
                 && target_disposition != WindowOpenDisposition::NEW_POPUP
             {
@@ -1962,6 +1978,17 @@ mod tests {
         assert_eq!(shortcut_for('T' as i32, CMD | SHIFT).as_deref(), Some("tab.reopen"));
         assert_eq!(shortcut_for('T' as i32, CMD | ALT), None);
         assert_eq!(shortcut_for('T' as i32, 0), None);
+    }
+
+    #[test]
+    fn spa_placeholder_urls_are_recognized() {
+        assert!(is_spa_placeholder_url(""));
+        assert!(is_spa_placeholder_url("about:blank"));
+        assert!(is_spa_placeholder_url("https://shop.sbb.ch/customer/fr/alw/loading.html"));
+        assert!(is_spa_placeholder_url("https://example.com/spinner.html?t=1"));
+        assert!(!is_spa_placeholder_url("https://shop.sbb.ch/customer/fr/alw/order?orderId=123"));
+        assert!(!is_spa_placeholder_url("blob:https://shop.sbb.ch/6c143fa4-057c-4f9c-aeb9-34abccb1b95e"));
+        assert!(!is_spa_placeholder_url("https://example.com/report.pdf"));
     }
 
     #[test]
