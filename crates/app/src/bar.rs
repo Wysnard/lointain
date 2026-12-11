@@ -634,12 +634,15 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     }
     if selected {
         // Query and Command rows carry their semantic tone; neutral rows keep Air's ink wash.
+        // Minimalist right-hand cue: crisp return/check icon (text kept only on destructive rows).
         let action_ink = rt.map_or_else(|| if l.dark { l.accent } else { l.ink.alpha(0.72) }, |t| t.ink);
         let fill = rt.map_or_else(|| l.accent.alpha(if l.dark { 0.16 } else { 0.13 }), |t| t.row_fill);
-        r = r
-            .fill(fill)
-            .child(text(if current { "Current" } else { action }).font(l.font(11.5, 600.0)).color(action_ink))
-            .child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
+        let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate));
+        r = r.fill(fill);
+        if danger {
+            r = r.child(text(action).font(l.font(11.5, 600.0)).color(action_ink));
+        }
+        r = r.child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
     }
     r
 }
@@ -755,9 +758,10 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         let fill = tone.map_or_else(|| l.accent.alpha(if l.dark { 0.16 } else { 0.13 }), |t| t.row_fill);
         r = r.fill(fill);
         if !current {
-            r = r
-                .child(text(item.action_label).font(l.font(11.5, 600.0)).color(action_ink))
-                .child(icon(&icons::RETURN, 14.0).color(action_ink));
+            if item.danger {
+                r = r.child(text(item.action_label).font(l.font(11.5, 600.0)).color(action_ink));
+            }
+            r = r.child(icon(&icons::RETURN, 14.0).color(action_ink));
         }
     }
     r

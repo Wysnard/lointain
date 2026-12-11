@@ -884,6 +884,15 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
         let name = preset.name;
         let url = preset.url;
         let glyph = icons::for_site(name).unwrap_or(&icons::SEARCH);
+        let tile_inner = if s.settings.show_icon_labels {
+            col()
+                .items_center()
+                .gap(3.0)
+                .child(icon(glyph, 20.0).color(if active { Color::WHITE } else { l.ink.alpha(0.84) }))
+                .child(text(name.to_string()).font(l.font(10.5, 600.0)).color(if active { Color::WHITE.alpha(0.88) } else { l.muted }))
+        } else {
+            icon(glyph, 22.0).color(if active { Color::WHITE } else { l.ink.alpha(0.84) })
+        };
         engines = engines.child(
             row()
                 .key(format!("welcome-search-{}", name.to_ascii_lowercase()))
@@ -903,7 +912,7 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                     crate::settings::select_search_preset(s, name, url);
                     tx.animated();
                 })
-                .child(icon(glyph, 22.0).color(if active { Color::WHITE } else { l.ink.alpha(0.84) })),
+                .child(tile_inner),
         );
     }
     let search_title = format!("SEARCH ENGINE · {}", s.config.search.name);
@@ -919,7 +928,7 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
         .color
         .clone()
         .unwrap_or_else(|| SWATCHES[cur_hue % SWATCHES.len()].to_string());
-    let mut swatches = row().gap(10.0).center_y();
+    let mut swatches = row().h(40.0).gap(10.0).center_y();
     for (i, &name) in SWATCHES.iter().enumerate() {
         let hex = s.theme.space_color(i);
         let c = color(hex);
@@ -1167,6 +1176,15 @@ fn step_migrate(s: &State, l: &Look) -> El {
             l.muted.alpha(0.38)
         };
 
+        let tile_content = if s.settings.show_icon_labels {
+            col()
+                .items_center()
+                .gap(6.0)
+                .child(icon(icons::for_browser(kind), 28.0).color(glyph_color))
+                .child(text(kind.short().to_string()).font(l.font(11.0, 550.0)).color(if det.installed { l.ink } else { l.muted.alpha(0.55) }))
+        } else {
+            icon(icons::for_browser(kind), 32.0).color(glyph_color)
+        };
         let mut tile = row()
             .key(format!("welcome-browser-{}", kind.id()))
             .w(0.0)
@@ -1184,7 +1202,7 @@ fn step_migrate(s: &State, l: &Look) -> El {
             } else {
                 format!("{} (not installed)", kind.name())
             })
-            .child(icon(icons::for_browser(kind), 32.0).color(glyph_color));
+            .child(tile_content);
 
         // Subtle corner indicator dot: green check when imported, tiny pastel dot when ready.
         if done {
