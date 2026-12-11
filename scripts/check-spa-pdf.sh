@@ -3,10 +3,11 @@
 #   1. SPA popup: `window.open("about:blank", "_blank")` -> fetch PDF -> `blob:` URL -> `w.location.href`
 #      returns a real window handle and `adopt_stray` adopts the `blob:` URL as a Lointain tab.
 #   2. Named blank target (`window.open("about:blank", "pay")`, used by form POSTs) is NOT routed to `STRAY`.
-#   3. Same-origin in-page `<a href="/guarded.pdf">` click rewrites to `#navpanes=0` AND preserves `Referer`
-#      (the server returns 403 Forbidden if `Referer` is missing).
-#   4. Cross-origin in-page `<a href="http://127.0.0.1:<port2>/xorigin.pdf">` click does NOT crash the
-#      renderer (no `INVALID_INITIATOR_ORIGIN` / reason 213) and arrives at server 2 with `Referer`.
+#   3. Same-origin in-page `<a href="/guarded.pdf">` click preserves `Referer` (no 403) and loads cleanly.
+#   4. Cross-origin in-page `<a href="http://127.0.0.1:<port2>/xorigin.pdf">` click preserves `Referer`
+#      and loads cleanly with zero renderer crash.
+#   5. Sandboxed page (`Content-Security-Policy: sandbox allow-scripts allow-top-navigation`) clicking
+#      a same-origin `<a href="/sample.pdf">` loads cleanly with zero renderer crash (no reason 213).
 # Runs Chromium hidden in an isolated scratch `LOINTAIN_HOME` (no window shown, no focus taken,
 # no leftover daemon or session directories).
 set -uo pipefail
@@ -25,12 +26,15 @@ port2=47190
 sess="spa-pdf-$$"
 
 cleanup() {
-  "$bin" session stop "$sess" >/dev/null 2>&1 || true
-  for _ in $(seq 1 20); do
-    pgrep -f "headless-daemon $sess" >/dev/null 2>&1 || break
-    sleep 0.1
+  for s in "$sess" "${sess2:-}"; do
+    [ -n "$s" ] || continue
+    "$bin" session stop "$s" >/dev/null 2>&1 || true
+    for _ in $(seq 1 20); do
+      pgrep -f "headless-daemon $s" >/dev/null 2>&1 || break
+      sleep 0.1
+    done
+    pkill -f "headless-daemon $s" 2>/dev/null || true
   done
-  pkill -f "headless-daemon $sess" 2>/dev/null || true
   [ -n "${server1:-}" ] && kill "$server1" 2>/dev/null || true
   [ -n "${server2:-}" ] && kill "$server2" 2>/dev/null || true
   rm -rf "$tmp"
@@ -40,6 +44,7 @@ trap cleanup EXIT
 mkdir -p "$tmp/site1" "$tmp/site2"
 cp crates/app/tests/pages/sample.pdf "$tmp/site1/sample.pdf"
 cp crates/app/tests/pages/sample.pdf "$tmp/site1/guarded.pdf"
+cp crates/app/tests/pages/sample.pdf "$tmp/site1/sb.pdf"
 cp crates/app/tests/pages/sample.pdf "$tmp/site2/xorigin.pdf"
 
 cat > "$tmp/site1/spa.html" <<HTML
@@ -73,14 +78,27 @@ function openNamed() {
 </html>
 HTML
 
+cat > "$tmp/site1/sandbox.html" <<'HTML'
+<!doctype html>
+<html>
+<body>
+<a id="sbpdf" href="/sb.pdf">Sandboxed PDF link</a>
+</body>
+</html>
+HTML
+
 cat > "$tmp/serve.py" <<'PY'
 import sys, os
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 port, root, log_path = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 os.chdir(root)
 
 class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        if self.path.split("?")[0] == "/sandbox.html":
+            self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-top-navigation")
+        super().end_headers()
     def do_GET(self):
         ref = self.headers.get("Referer")
         with open(log_path, "a") as f:
@@ -95,7 +113,7 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 PY
 
 python3 -I "$tmp/serve.py" "$port1" "$tmp/site1" "$srv1_log" >/dev/null 2>&1 &
@@ -138,7 +156,7 @@ if grep -q '\[stray\] adopt' "$log"; then
 fi
 
 # 3. Same-origin user click on <a href="/guarded.pdf"> in a headless session:
-#    must arrive with Referer (no 403) AND rewrite to #navpanes=0.
+#    must arrive with Referer (no 403) and navigate cleanly.
 : > "$srv1_log"
 "$bin" --headless --session "$sess" goto "http://127.0.0.1:$port1/spa.html" >/dev/null 2>"$log"
 "$bin" --headless --session "$sess" click "#inpage" >/dev/null 2>>"$log"
@@ -150,19 +168,18 @@ if ! grep -q "GET /guarded.pdf referer=http://127.0.0.1:$port1/spa.html" "$srv1_
   tail -20 "$log" >&2
   exit 1
 fi
-if ! printf '%s\n' "$href" | grep -q "/guarded.pdf#navpanes=0"; then
-  echo "FAIL spa-pdf: same-origin click on /guarded.pdf did not rewrite to #navpanes=0 (href=$href)" >&2
+if ! printf '%s\n' "$href" | grep -q "/guarded.pdf"; then
+  echo "FAIL spa-pdf: same-origin click on /guarded.pdf did not navigate cleanly (href=$href)" >&2
   exit 1
 fi
 
 # 4. Cross-origin user click on <a href="http://127.0.0.1:$port2/xorigin.pdf">:
-#    must NOT crash renderer (no reason 213) and must reach server 2 with Referer.
+#    must arrive at server 2 with Referer and navigate cleanly with no crash.
 : > "$srv2_log"
 "$bin" --headless --session "$sess" goto "http://127.0.0.1:$port1/spa.html" >/dev/null 2>>"$log"
 "$bin" --headless --session "$sess" click "#xorigin" >/dev/null 2>>"$log"
 sleep 1.2
 href2=$("$bin" --headless --session "$sess" eval "location.href" 2>>"$log" || true)
-"$bin" session stop "$sess" >/dev/null 2>&1 || true
 
 if ! grep -q "GET /xorigin.pdf referer=http://127.0.0.1:$port1/" "$srv2_log"; then
   echo "FAIL spa-pdf: cross-origin click on /xorigin.pdf did not reach server 2 with Referer (server2 log: $(cat "$srv2_log"))" >&2
@@ -173,4 +190,23 @@ if ! printf '%s\n' "$href2" | grep -q "http://127.0.0.1:$port2/xorigin.pdf"; the
   exit 1
 fi
 
-echo "ok   spa-pdf: blob PDF adopted; named target untouched ($out2); same-origin click kept Referer + #navpanes=0; cross-origin click kept Referer with no crash"
+# 5. Sandboxed page clicking a same-origin PDF link: must load cleanly with no reason 213 crash.
+: > "$srv1_log"
+sess2="spa-pdf-sb-$$"
+"$bin" --headless --session "$sess2" goto "http://127.0.0.1:$port1/sandbox.html" >/dev/null 2>>"$log"
+"$bin" --headless --session "$sess2" click "#sbpdf" >/dev/null 2>>"$log"
+sleep 1.2
+href3=$("$bin" --headless --session "$sess2" eval "location.href" 2>>"$log" || true)
+"$bin" session stop "$sess2" >/dev/null 2>&1 || true
+
+if ! grep -q "GET /sb.pdf " "$srv1_log"; then
+  echo "FAIL spa-pdf: sandboxed click on /sb.pdf did not reach server (href3=$href3, server log: $(cat "$srv1_log"))" >&2
+  tail -20 "$log" >&2
+  exit 1
+fi
+if ! printf '%s\n' "$href3" | grep -q "http://127.0.0.1:$port1/sb.pdf"; then
+  echo "FAIL spa-pdf: sandboxed click on /sb.pdf did not navigate cleanly (href3=$href3)" >&2
+  exit 1
+fi
+
+echo "ok   spa-pdf: blob PDF adopted; named target untouched ($out2); same-origin, cross-origin, and sandboxed PDF clicks all succeeded with Referer and zero crashes"

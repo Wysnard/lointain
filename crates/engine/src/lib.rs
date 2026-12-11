@@ -1691,84 +1691,11 @@ wrap_life_span_handler! {
     }
 }
 
-/// Returns `Some(url#navpanes=0)` for a `.pdf` URL that has no fragment yet, so in-page
-/// link clicks (`<a href="paper.pdf">`) also open with Chromium's dark thumbnail rail
-/// collapsed beside Lointain's sidebar. Preserves any existing `#page=N` fragment.
-fn pdf_navpanes_url(url: &str) -> Option<String> {
-    let t = url.trim();
-    if t.contains('#') {
-        return None;
-    }
-    let path = t.split('?').next().unwrap_or(t);
-    let last = path.rsplit('/').next().unwrap_or("");
-    if last.len() > 4 && last[last.len() - 4..].eq_ignore_ascii_case(".pdf") {
-        Some(format!("{t}#navpanes=0"))
-    } else {
-        None
-    }
-}
-
-/// True when `a` and `b` share the exact same `scheme://host[:port]` origin.
-/// `CefFrame::load_request` fails with `INVALID_INITIATOR_ORIGIN` (bad IPC message 213) for
-/// cross-origin requests, so `on_before_browse` only rewrites same-origin navigations.
-fn same_origin(a: &str, b: &str) -> bool {
-    fn origin(u: &str) -> Option<(&str, &str)> {
-        let (scheme, rest) = u.trim().split_once("://")?;
-        let auth = rest.split(['/', '?', '#']).next().filter(|s| !s.is_empty())?;
-        Some((scheme, auth))
-    }
-    match (origin(a), origin(b)) {
-        (Some((sa, aa)), Some((sb, ab))) => sa.eq_ignore_ascii_case(sb) && aa.eq_ignore_ascii_case(ab),
-        _ => false,
-    }
-}
-
 wrap_request_handler! {
     struct LointainRequests {
         key: TabKey,
     }
     impl RequestHandler {
-        fn on_before_browse(
-            &self,
-            _browser: Option<&mut Browser>,
-            frame: Option<&mut Frame>,
-            request: Option<&mut Request>,
-            user_gesture: i32,
-            is_redirect: i32,
-        ) -> i32 {
-            // Only rewrite user-initiated, same-origin main-frame GET navigations:
-            // - skipping `user_gesture == 0` preserves script redirects (`location.replace`).
-            // - requiring `same_origin` avoids CEF's `INVALID_INITIATOR_ORIGIN` (reason 213)
-            //   renderer termination on cross-origin `CefFrame::load_request`.
-            if self.key == POPOVER || self.key == POPUP || self.key == STRAY || is_redirect != 0 || user_gesture == 0 {
-                return 0;
-            }
-            let (Some(frame), Some(req)) = (frame, request) else { return 0 };
-            if frame.is_main() == 0 {
-                return 0;
-            }
-            let method = CefString::from(&req.method()).to_string();
-            if !method.eq_ignore_ascii_case("GET") {
-                return 0;
-            }
-            let frame_url = CefString::from(&frame.url()).to_string();
-            let url = CefString::from(&req.url()).to_string();
-            if !same_origin(&frame_url, &url) {
-                return 0;
-            }
-            if let Some(rewritten) = pdf_navpanes_url(&url)
-                && let Some(mut new_req) = cef::request_create()
-            {
-                new_req.set_url(Some(&CefString::from(rewritten.as_str())));
-                let ref_url = CefString::from(&req.referrer_url());
-                if !ref_url.to_string().is_empty() {
-                    new_req.set_referrer(Some(&ref_url), req.referrer_policy());
-                }
-                frame.load_request(Some(&mut new_req));
-                return 1;
-            }
-            0
-        }
         fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, _status: TerminationStatus, _error_code: i32, _error_string: Option<&CefString>) {
             if self.key == POPOVER {
                 close_popover();
@@ -2035,16 +1962,6 @@ mod tests {
         assert_eq!(shortcut_for('T' as i32, CMD | SHIFT).as_deref(), Some("tab.reopen"));
         assert_eq!(shortcut_for('T' as i32, CMD | ALT), None);
         assert_eq!(shortcut_for('T' as i32, 0), None);
-    }
-
-    #[test]
-    fn pdf_same_origin_guard() {
-        assert!(same_origin("http://127.0.0.1:47189/spa.html", "http://127.0.0.1:47189/guarded.pdf"));
-        assert!(same_origin("HTTPS://Example.COM/docs/index.html", "https://example.com/report.pdf"));
-        assert!(!same_origin("http://127.0.0.1:47189/spa.html", "http://127.0.0.1:47190/sample.pdf"));
-        assert!(!same_origin("http://127.0.0.1:47189/spa.html", "http://localhost:47189/sample.pdf"));
-        assert!(!same_origin("https://example.com/a", "http://example.com/a.pdf"));
-        assert!(!same_origin("about:blank", "https://example.com/a.pdf"));
     }
 
     #[test]
