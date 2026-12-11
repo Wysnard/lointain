@@ -241,7 +241,19 @@ impl State {
             Spot::Gap { pinned, gap } => {
                 let cur = self.b.current();
                 let list = if pinned { &cur.pinned } else { &cur.tabs };
-                let Some(i) = place_index(list, tab, gap, in_split) else { return };
+                let Some(mut i) = place_index(list, tab, gap, in_split) else { return };
+                // When dragging the pinned half of a mixed pin pair into today's list, its
+                // unpinned partner is hidden in `cur.tabs` until `unsplit` runs below. If that
+                // hidden partner sits immediately before `gap`, inserting at `gap` would let the
+                // unhidden partner appear ahead of `tab` (pushing `tab` one row below the slot).
+                if !pinned
+                    && was_pinned
+                    && let Some(partner) = cur.split_of(tab).and_then(|x| x.partner(tab))
+                    && let Some(pi) = cur.tabs.iter().position(|t| *t == partner)
+                    && pi + 1 == i
+                {
+                    i = pi;
+                }
                 (cur.id, pinned, i)
             }
             Spot::Space(id) => {

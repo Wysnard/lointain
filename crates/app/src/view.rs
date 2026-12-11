@@ -1039,19 +1039,31 @@ fn row_grab_x(s: &State, tab: TabId, grab_x: f32, card_w: f32) -> f32 {
     grab_x.clamp(0.0, card_w)
 }
 
+/// True when `tab` is drawn inside the pins grid (either pinned itself, or the unpinned partner
+/// of a pinned tab in a mixed pin pair).
+fn in_pins_grid(sp: &lointain_core::Space, tab: TabId) -> bool {
+    sp.pinned.contains(&tab) || sp.split_of(tab).is_some_and(|x| sp.pinned.contains(&x.a) || sp.pinned.contains(&x.b))
+}
+
 /// Shared horizontal placement for `lifted` and `lifted_crosses_sidebar` so overlay activation
 /// and card rendering always agree.
 fn lifted_card_left(s: &State, d: drag::Drag, x: f32, card_w: f32, pinned: bool, from_tile: bool, pulling_out: bool) -> f32 {
     if pulling_out {
         return x - card_w / 2.0;
     }
-    // Unpinning a pin tile into today's list snaps the full-width row card flush with `row_slot`
-    // at x=10 so it aligns edge-to-edge and never hangs over the page.
+    // Unpinning a pin tile (or pulling either half of a mixed pin pair) into today's list snaps
+    // the full-width row card flush with `row_slot` at x=10 so it never overhangs the page.
     if from_tile && !pinned && matches!(d.over, Some(Spot::Gap { pinned: false, .. })) {
         return 10.0;
     }
     let gx = if !pinned && !from_tile { row_grab_x(s, d.tab, d.grab[0], card_w) } else { d.grab[0] };
-    lifted_left(x, gx, card_w, pinned, from_tile)
+    let left = lifted_left(x, gx, card_w, pinned, from_tile);
+    // Absorb minor sideways trackpad drift (<= 20pt) during a vertical today-list reorder so the
+    // card stays flush with its open slot and does not trigger the native overlay prematurely.
+    if !pinned && matches!(d.over, Some(Spot::Gap { pinned: false, .. })) && (left - 10.0).abs() <= 20.0 {
+        return 10.0;
+    }
+    left
 }
 
 /// True when the lifted card's right edge reaches or crosses the sidebar boundary (so it would
@@ -1065,7 +1077,7 @@ pub(crate) fn lifted_crosses_sidebar(s: &State, d: drag::Drag) -> bool {
         return false;
     }
     let Some([x, _]) = d.at else { return false };
-    let from_tile = s.b.current().pinned.contains(&d.tab);
+    let from_tile = in_pins_grid(s.b.current(), d.tab);
     let pinned = match d.over {
         Some(Spot::Gap { pinned, .. }) => pinned,
         _ => from_tile,
@@ -1097,7 +1109,7 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
     let w = s.theme.layout.sidebar_width;
     let edge_x = sidebar_edge(s);
     let (win_w, win_h) = window_bounds(s);
-    let from_tile = s.b.current().pinned.contains(&d.tab);
+    let from_tile = in_pins_grid(s.b.current(), d.tab);
     let d_live = drag::Drag { at: Some([x, y]), ..d };
     let pulling_out = is_pulling_out(d_live, edge_x);
     let already_open = pulling_out && !crate::split::can_accept(s, d.tab);

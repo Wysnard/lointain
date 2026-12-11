@@ -4032,7 +4032,7 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
 
     // 4. Dragging the right-hand tab of a split row down into today's list keeps the lifted card
     // aligned with the sidebar slot (never jumping sideways over the page).
-    let (mut rt, _replay) = app_with(started(6, THIRD), world, |s| {
+    let (mut rt, _replay) = app_with(started(6, THIRD), world.clone(), |s| {
         session(&[HOME, NEXT, THIRD, HOME])(s);
         s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
         s.b.select_tab(TabId(4)).unwrap();
@@ -4064,4 +4064,73 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     rt.pointer_up(x0, y1);
     settle(&mut rt);
     assert!(rt.state.b.active_split().is_none(), "dropping right split half in today's list unsplits it");
+
+    // 5. Mixed pin pair (pinned tab split with an unpinned today-list tab):
+    //    (a) Pulling the pinned half into today's list between two visible rows lands it at the
+    //        exact slot shown (ahead of its newly unhidden partner).
+    //    (b) Pulling the unpinned half out of the mixed pin pair aligns the lifted card flush with
+    //        `row_slot` at x=10 with zero overhang over the page.
+    let (mut rt, _replay) = app_with(started(6, THIRD), world.clone(), |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        // tabs = [3, 4, 5, 6]; pin 6 and split (4, 6) so 4 is hidden from today's list (visible: 3, 5).
+        s.b.pin(TabId(6)).unwrap();
+        s.b.split(TabId(4), TabId(6), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(4)).unwrap();
+    });
+    settle(&mut rt);
+    let pin6 = rect_of(&rt, "pin-6");
+    let row5 = rect_of(&rt, "tab-5");
+    let (x0, y0) = (pin6[0] + pin6[2] / 2.0, pin6[1] + pin6[3] / 2.0);
+    let (x1, y1) = (row5[0] + 60.0, row5[1] + 6.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    for i in 1..=6 {
+        let t = i as f32 / 6.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    let slot = rect_of(&rt, "slot");
+    assert!((card[0] - slot[0]).abs() <= 1.0, "pinned half card aligns with slot (card={card:?}, slot={slot:?})");
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "dragging pinned half into today's list unsplits");
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(6), TabId(4), TabId(5)], "pinned half lands at the exact slot shown (index 1, right after tab-3)");
+
+    // (b) Now test pulling the unpinned half (tab-4) out of the mixed pin pair.
+    let (mut rt, _replay) = app_with(started(6, THIRD), world, |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.pin(TabId(6)).unwrap();
+        s.b.split(TabId(4), TabId(6), lointain_core::Side::Right).unwrap();
+        s.b.select_tab(TabId(4)).unwrap();
+    });
+    settle(&mut rt);
+    let sidebar_w = rt.state.theme.layout.sidebar_width;
+    let pin4 = rect_of(&rt, "pin-4");
+    let row5 = rect_of(&rt, "tab-5");
+    let (x0, y0) = (pin4[0] + pin4[2] / 2.0, pin4[1] + pin4[3] / 2.0);
+    let (x1, y1) = (row5[0] + 60.0, row5[1] + 6.0);
+    rt.pointer_move(x0, y0);
+    rt.pointer_down(x0, y0);
+    for i in 1..=6 {
+        let t = i as f32 / 6.0;
+        rt.pointer_move(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        rt.frame(1.0 / 60.0);
+    }
+    settle_held(&mut rt);
+    let card = rect_of(&rt, "lifted");
+    let slot = rect_of(&rt, "slot");
+    assert!(
+        card[0] + card[2] <= sidebar_w,
+        "dragging unpinned half of mixed pin pair must not overhang page (card={card:?}, sidebar_w={sidebar_w})"
+    );
+    assert!(
+        (card[0] - slot[0]).abs() <= 1.0,
+        "lifted card from unpinned half of mixed pin pair must align flush with slot (card={card:?}, slot={slot:?})"
+    );
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "dragging unpinned half into today's list unsplits");
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)], "unpinned half lands cleanly between tab-3 and tab-5");
 }
