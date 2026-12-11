@@ -1573,3 +1573,11 @@ ts	id	event	commit	hash	note	result
 2026-12-11T04:57:11Z	split-flows	sync	939ef51	076d9e419de38289	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
 2026-12-11T04:57:11Z	drag-flows	run	939ef51	6a0eb9250d00e789	exit 0, 2 s	holds
 2026-12-11T04:57:13Z	drag-flows	sync	939ef51	6a0eb9250d00e789	Synced after Round 3 fixes (hysteresis, shared padding, live overlay detach fix)	holds
+2026-12-11T05:09:36Z	drag-flows	run	0fd3f18	d93b81621b0b87d2	exit 0, 0.6 s	holds
+2026-12-11T05:09:42Z	drag-flows	sync	0fd3f18	d93b81621b0b87d2	Unified list_gap_for_drag (direct visual-cell mapping for own_row, shared with scroll sync) and verified 143 replay + 35 app lib tests including dragging_in_small_steps_never_hides_a_neighbour_row	holds
+2026-12-11T05:09:55Z	seam-flows	run	0fd3f18	c4f5d44ba5f8d8f4	exit 0, 0.5 s	holds
+2026-12-11T05:09:55Z	seam-app-side	run	0fd3f18	f4f83db2f1387ace	exit 0, 0.3 s	holds
+2026-12-11T05:09:56Z	seam-flows	sync	0fd3f18	c4f5d44ba5f8d8f4	Drag hit-test and view slot fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:09:56Z	seam-app-side	sync	0fd3f18	f4f83db2f1387ace	Drag hit-test and view slot fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:10:06Z	seam-sweep	run	0fd3f18	8b57b7b2ceea954d	exit 0, 1 s	holds
+2026-12-11T05:10:08Z	seam-sweep	sync	0fd3f18	8b57b7b2ceea954d	No engine::Command call sites added or removed in drag.rs/view.rs; all 143 engine_replay tests pass	holds
