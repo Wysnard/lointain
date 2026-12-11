@@ -1618,7 +1618,17 @@ wrap_life_span_handler! {
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
-            if url.is_empty() {
+            // SPAs (e.g. ticket and invoice portals) open a blank tab synchronously in a click
+            // handler (`window.open("", "_blank")` or `window.open("about:blank", "_blank")`),
+            // fetch a PDF with auth headers, and then navigate `w.location.href = blobUrl`.
+            // Cancelling `about:blank` makes `window.open` return `null` and breaks that flow.
+            // Let Chromium create the window under `STRAY` so `window.open` returns a real handle;
+            // once the page navigates it off `about:blank`, `adopt_stray` opens it as a Lointain
+            // tab and closes the temporary window.
+            if (url.is_empty() || url == "about:blank") && target_disposition != WindowOpenDisposition::NEW_POPUP {
+                if let Some(c) = client {
+                    *c = Some(LointainClient::new(STRAY));
+                }
                 return 0;
             }
             // A real popup (window.open with a size: "Sign in with Google", payment and OAuth
@@ -1662,6 +1672,9 @@ wrap_life_span_handler! {
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             if self.key == POPOVER {
                 popover_gone();
+                return;
+            }
+            if self.key == STRAY || self.key == POPUP {
                 return;
             }
             emit(Event::Closed(self.key));

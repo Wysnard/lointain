@@ -4741,3 +4741,29 @@ fn pdf_private_preview_stays_out_of_history() {
     assert!(!rt.state.b.in_private());
     played_to_the_end(&replay, "pdf-private.jsonl");
 }
+
+/// An SPA that calls `window.open("about:blank", "_blank")` and then navigates the window to a
+/// `blob:` PDF URL is adopted via `STRAY` into a real Lointain tab.
+#[test]
+fn stray_popup_navigating_to_blob_pdf_opens_in_tab() {
+    use lointain_engine::{Command as C, Event as E, STRAY};
+    let blob = "blob:https://shop.sbb.ch/1bc82cbd-f0eb-4156-8732-342e91e3d738";
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: TAB, url: blob.into() }),
+        Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: true }),
+        Step::Got(E::Url(TAB, blob.into())),
+        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true }),
+        Step::Got(E::Title(TAB, "Billet CFF.pdf".into())),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    replay.borrow_mut().deliver(E::OpenTab { from: STRAY, url: blob.into(), foreground: true, private: false });
+    settle(&mut rt);
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "Billet CFF.pdf"), "adopted blob PDF tab shows title; got {row:?}");
+    let addr = texts_in(&rt, "address");
+    assert!(addr.iter().any(|t| t == "shop.sbb.ch"), "address pill shows origin host; got {addr:?}");
+    played_to_the_end(&replay, "stray-blob-pdf");
+}

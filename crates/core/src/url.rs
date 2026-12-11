@@ -177,7 +177,7 @@ pub fn interpret_with_home(input: &str, home: Option<&str>) -> Option<Typed> {
         return None;
     }
     let lower = s.to_ascii_lowercase();
-    for scheme in ["http://", "https://", "chrome://", "lointain://", "file://", "chrome-extension://", "view-source:"] {
+    for scheme in ["http://", "https://", "chrome://", "lointain://", "file://", "chrome-extension://", "view-source:", "blob:"] {
         if lower.starts_with(scheme) {
             return Some(Typed::Url(s.into()));
         }
@@ -301,6 +301,7 @@ mod tests {
         assert_eq!(interpret("localhost:3000"), Some(Typed::Url("http://localhost:3000".into())));
         assert_eq!(interpret("192.168.1.1"), Some(Typed::Url("http://192.168.1.1".into())));
         assert_eq!(interpret("chrome://version"), Some(Typed::Url("chrome://version".into())));
+        assert_eq!(interpret("blob:https://shop.sbb.ch/1234-5678"), Some(Typed::Url("blob:https://shop.sbb.ch/1234-5678".into())));
         assert_eq!(interpret("lointain://settings"), Some(Typed::Url("lointain://settings".into())));
         assert!(is_settings("lointain://settings"));
         assert!(is_settings("lointain://settings/"));
