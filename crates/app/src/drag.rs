@@ -116,9 +116,6 @@ pub fn target(
             };
             let at = h.point().map(|p| [p.window_x, p.window_y]).or(d.at);
             if d.over != next || d.last != last || d.at != at {
-                if d.over != next {
-                    s.slot_rect = None;
-                }
                 d.over = next;
                 d.last = last;
                 d.at = at;
@@ -414,7 +411,6 @@ impl State {
                     // clear the old space's hover slot and drop preview so nothing bleeds across.
                     d.over = None;
                     d.last = None;
-                    self.slot_rect = None;
                     self.drop_preview = None;
                     self.preview_start = None;
                     self.preview_t = 0.0;
@@ -451,7 +447,6 @@ impl State {
         {
             d.over = next;
             d.last = next;
-            self.slot_rect = None;
             return true;
         }
         false
@@ -461,7 +456,6 @@ impl State {
     pub fn cancel_drag(&mut self) {
         let had_mouse_ignore = self.drag.is_some() || self.divider_held;
         self.drag = None;
-        self.slot_rect = None;
         self.tab_list_rect = None;
         self.drop_preview = None;
         self.preview_start = None;

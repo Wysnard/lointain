@@ -129,13 +129,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         {
             root = root.child(card);
         }
-        // Paint the active reorder insert line above the lifted card so the drop seam stays 100%
-        // visible even when the pointer (and lifted card) sits directly on top of the seam.
-        if landing(s, false).is_some()
-            && let Some([sx, sy, sw, sh]) = s.slot_rect
-        {
-            root = root.child(insert_line_overlay(&l, sx, sy, sw, sh));
-        }
         root = root.cursor(if not_allowed { Cursor::NotAllowed } else { Cursor::Grabbing });
     }
     root
@@ -376,27 +369,38 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     );
 
     let rendered_rows = drag::rendered_tab_rows(sp);
-    let n = sp.tabs.len();
-    let mut list = col().w_full();
-    for (vis, &(raw, id)) in rendered_rows.iter().enumerate() {
+    let mut row_els: Vec<El> = Vec::with_capacity(rendered_rows.len() + 1);
+    for (vis, &(_raw, id)) in rendered_rows.iter().enumerate() {
         // A split's two tabs share one row, in the cell of the first of them; a split with a
-        // pinned tab is a tile among the pins instead. Top/bottom gaps follow the rendered rows
-        // so every seam between visible rows draws an insert line and lands cleanly between them.
+        // pinned tab is a tile among the pins instead.
         let is_first = vis == 0;
-        let is_last = vis + 1 == rendered_rows.len();
-        let top_gap = if is_first { 0 } else { raw };
-        let bottom_gap = rendered_rows.get(vis + 1).map(|&(next_raw, _)| next_raw).unwrap_or(n);
         match sp.split_of(id) {
-            Some(x) => list = list.child(split_row(s, l, *x, active, top_gap, bottom_gap, is_first, is_last)),
-            None => list = list.child(tab_row(s, l, id, active == Some(id), top_gap, bottom_gap, is_first, is_last)),
+            Some(x) => row_els.push(split_row(s, l, *x, active, is_first)),
+            None => row_els.push(tab_row(s, l, id, active == Some(id), is_first)),
         }
     }
-    // With no visible rows to draw it on, the slot of an empty list is a line at its top.
-    if rendered_rows.is_empty() && landing(s, false).is_some() {
-        list = list.child(el().w_full().h(8.0).child(insert_line(l, 4.0)));
+    // Open a real row-height slot where the dragged tab will land (mirroring `pins()`), so
+    // neighbouring row titles part cleanly around the lifted card and are never covered.
+    // Hit-testing stays against the rest-grid (`drag::list_gap_at`) on `tab-list`, so parted rows
+    // never oscillate under a stationary pointer.
+    let own_row = s.dragging().filter(|t| sp.split_of(*t).is_none()).and_then(|t| rendered_rows.iter().position(|&(_, id)| id == t));
+    let vis_gap_of = |g: usize| rendered_rows.iter().position(|&(raw, _)| raw >= g).unwrap_or(rendered_rows.len());
+    if let Some(g) = landing(s, false) {
+        let vg = vis_gap_of(g);
+        if let Some(j) = own_row
+            && j < row_els.len()
+        {
+            let to = (if j < vg { vg.saturating_sub(1) } else { vg }).min(row_els.len() - 1);
+            row_els.remove(j);
+            row_els.insert(to, row_slot(s, l, to == 0));
+        } else {
+            let at = vg.min(row_els.len());
+            row_els.insert(at, row_slot(s, l, at == 0));
+        }
     }
-    // The room under the rows takes a drop at the end of the list. While dragging, track the
-    // list's rect and scroll offset so wheel/trackpad scrolling updates `drag.over` in lockstep.
+    let list = col().w_full().children(row_els);
+    // Hit-test the entire today-list against the rest-grid (`drag::list_gap_at`), accounting for
+    // scroll offset, so parted rows never jitter and scrolling while holding stays exact.
     let mut tab_list = col().key("tab-list").w_full().grow(1.0).scroll(rune::ScrollSpec::default()).child(list);
     if s.drag.is_some() {
         let scroll = s.tab_list_scroll.clone();
@@ -408,7 +412,13 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         s,
         tab_list,
         |_, _| true,
-        move |_, _, _| Some(Spot::Gap { pinned: false, gap: n }),
+        move |s, t, p| {
+            let sp = s.b.current();
+            let rows = drag::rendered_tab_rows(sp);
+            let y_in_list = p.y + s.tab_list_scroll.get();
+            drag::list_gap_at(sp, &rows, t, s.theme.layout.row_height, y_in_list)
+                .map(|gap| Spot::Gap { pinned: false, gap })
+        },
     );
 
     let mut c = col()
@@ -446,6 +456,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         let mut n = row()
             .key("notice")
             .w_full()
+            .center_y()
             .padding(10.0)
             .gap(8.0)
             .radius(s.theme.radius.control)
@@ -566,9 +577,8 @@ fn site_name(host: &str) -> String {
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
-#[allow(clippy::too_many_arguments)]
-fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, top_gap: usize, bottom_gap: usize, is_first: bool, is_last: bool) -> El {
-    let mut group = row()
+fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, is_first: bool) -> El {
+    let group = row()
         .key(format!("split-{}-{}", sp.a.0, sp.b.0))
         .role("group")
         .label("Split view")
@@ -582,26 +592,8 @@ fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId
         .child(tab_half(s, l, sp.a, active == Some(sp.a)))
         .child(el().w(1.0).h(18.0).fill(l.line))
         .child(tab_half(s, l, sp.b, active == Some(sp.b)));
-    let n = s.b.current().tabs.len();
-    if let Some(g) = landing(s, false) {
-        if g == top_gap {
-            group = group.child(insert_line(l, -2.5));
-        } else if g == n && is_last {
-            group = group.child(insert_line(l, s.theme.layout.row_height - 0.5));
-        }
-    }
-    // In a cell like a tab row's, a drop target for the list as they are.
-    // Releasing one of the split's own tabs back onto its own split row keeps the split;
-    // dragging it out to any other slot in the sidebar unsplits it.
     // No cross-fade transition so merging two tab rows into a split row never overlaps their labels.
-    let cell = el().key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes().w_full().pt(if is_first { 6.0 } else { 1.0 }).pb(1.0).child(group);
-    drag::target(s, cell, |_, _| true, move |_, t, p| {
-        if sp.has(t) {
-            return None;
-        }
-        let gap = if p.y < p.h / 2.0 { top_gap } else { bottom_gap };
-        Some(Spot::Gap { pinned: false, gap })
-    })
+    el().key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes().w_full().pt(if is_first { 6.0 } else { 1.0 }).pb(1.0).child(group)
 }
 
 /// One tab's half of a split row.
@@ -660,8 +652,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     drag::source(r, id)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn tab_row(s: &State, l: &Look, id: TabId, active: bool, top_gap: usize, bottom_gap: usize, is_first: bool, is_last: bool) -> El {
+fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
     let dragging = s.dragging();
     let hovered = s.hovered == Some(id) && dragging.is_none();
@@ -725,19 +716,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, top_gap: usize, bottom_
         // Its place stays, faint, so the list does not jump while the tab is lifted.
         r = r.opacity(0.4).fill(l.wash(0.04));
     }
-    // Where a drop would land: a line in the gap above this row (and below it, for the last).
-    let n = s.b.current().tabs.len();
-    if let Some(g) = landing(s, false) {
-        if g == top_gap {
-            r = r.child(insert_line(l, -2.5));
-        } else if g == n && is_last {
-            r = r.child(insert_line(l, s.theme.layout.row_height - 0.5));
-        }
-    }
     let r = drag::source(r, id);
-    // The row sits in a cell with no gap to the next, so the pointer is always over a row and
-    // the slot never falls through to the end of the list between two of them.
-    // The first cell also holds the room above the list, where the top slot's line draws.
     let cell = el()
         .key(format!("tab-cell-{}", id.0))
         .w_full()
@@ -746,11 +725,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, top_gap: usize, bottom_
         .child(r);
     // Only the tab a drop just landed slides in: a space switch or split merge snaps cleanly
     // without cross-fading overlapping labels.
-    let cell = if s.landed == Some(id) { cell.transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())) } else { cell.transition(Transition::none()) };
-    drag::target(s, cell, |_, _| true, move |_, _, p| {
-        let gap = if p.y < p.h / 2.0 { top_gap } else { bottom_gap };
-        Some(Spot::Gap { pinned: false, gap })
-    })
+    if s.landed == Some(id) { cell.transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())) } else { cell.transition(Transition::none()) }
 }
 
 /// The closed hand while a tab is held, over anything in the sidebar; `normal` otherwise.
@@ -793,47 +768,25 @@ fn landing(s: &State, pinned: bool) -> Option<usize> {
     }
 }
 
-/// Vivid, high-contrast space colour for drop slots (insert lines and pin slots): rich space hue
+/// Vivid, high-contrast space colour for drop slots (row slots and pin slots): rich space hue
 /// in light mode (slightly deepened for legibility, never muddy slate), bright space hue in dark.
 fn slot_color(l: &Look) -> Color {
     if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.18) }
 }
 
-/// The accent line that marks a drop slot between two rows: spans slightly into the sidebar's
-/// outer padding with solid circle caps on both ends. Records its laid-out rect so `view()` can
-/// paint the two outer end-caps above the opaque lifted card without striking through its text.
-fn insert_line(l: &Look, y: f32) -> El {
+/// The open row-height slot where a dragged tab will land in today's list (mirroring `pin_slot`),
+/// parting neighbouring rows cleanly so both neighbours and the target slot stay visible.
+fn row_slot(s: &State, l: &Look, is_first: bool) -> El {
     let c = slot_color(l);
-    let cap = || el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.surface);
-    row()
+    let box_el = row()
         .key("slot")
-        .transition(Transition::none())
-        .pin(Some(-6.0), Some(y - 4.0), Some(-6.0), None)
-        .h(8.0)
-        .center_y()
-        .on_layout(|s: &mut State, r: [f32; 4]| s.slot_rect = Some(r))
-        .child(cap())
-        .child(el().grow(1.0).h(2.5).radius(1.25).fill(c))
-        .child(cap())
-}
-
-/// Inert top-layer end-caps for `insert_line` painted above the opaque lifted card at the left and
-/// right edges of the drop seam — pointing cleanly at the exact landing gap without ever striking
-/// through the lifted card's title.
-fn insert_line_overlay(l: &Look, x: f32, y: f32, w: f32, h: f32) -> El {
-    let c = slot_color(l);
-    let cap = || el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.surface);
-    row()
-        .key("slot-overlay")
-        .inert()
-        .instant_changes()
-        .transition(Transition::none())
-        .pin(Some(x), Some(y), None, None)
-        .size(w, h)
-        .center_y()
-        .child(cap())
-        .child(spacer())
-        .child(cap())
+        .w_full()
+        .h(s.theme.layout.row_height)
+        .radius(s.theme.radius.control)
+        .fill(l.space.alpha(if l.dark { 0.20 } else { 0.14 }))
+        .border(1.5, c.alpha(0.85))
+        .transition(Transition::none());
+    el().key("row-slot").w_full().pt(if is_first { 6.0 } else { 1.0 }).pb(1.0).transition(Transition::none()).child(box_el)
 }
 
 /// The pin zone's height: the space title (22), the gap and divider under it (10 + 1 + 10),
@@ -1130,13 +1083,22 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
             ))
             .shadow(0.0, 18.0, Color::BLACK.alpha(0.26))
     };
-    // Over a space it shrinks to its icon, held by the middle, so the chip under it can say
-    // where it goes.
+    // Over a space chip, shrink to a compact icon floating cleanly ABOVE the chip so the
+    // "Move to <Space>" label directly under the pointer stays 100% legible.
     if matches!(d.over, Some(Spot::Space(_))) {
         let sq = 30.0;
         let chip = card(sq).w(sq).center().child(favicon(s, l, d.tab, 16.0));
         let left = (x - sq / 2.0).clamp(10.0, (w - 10.0 - sq).max(10.0));
-        let top = (y - sq / 2.0).clamp(6.0, (win_h - sq - 6.0).max(6.0));
+        let top = (y - sq - 18.0).clamp(6.0, (win_h - sq - 6.0).max(6.0));
+        return Some(chip.pin(Some(left), Some(top), None, None));
+    }
+    // Over an empty space's "Drop here to pin" zone, float the pin token cleanly BELOW the zone
+    // so "Drop here to pin" stays 100% legible under the pointer.
+    if d.over == Some(Spot::Gap { pinned: true, gap: 0 }) && s.b.current().pinned.is_empty() {
+        let (h, cw) = (42.0, 54.0);
+        let chip = card(h).w(cw).center().child(favicon(s, l, d.tab, 20.0));
+        let left = (x - cw / 2.0).clamp(10.0, (w - 10.0 - cw).max(10.0));
+        let top = (y + 24.0).clamp(6.0, (win_h - h - 6.0).max(6.0));
         return Some(chip.pin(Some(left), Some(top), None, None));
     }
     let (h, card_w, el) = if already_open {
@@ -1280,7 +1242,7 @@ fn spaces_bar(s: &State, l: &Look) -> El {
             let chip = row()
                 .key(format!("space-{}", id.0))
                 .role("button")
-                .label(format!("Space {}", sp.name))
+                .label(if s.drag.is_some() { format!("Move to {}", sp.name) } else { format!("Space {}", sp.name) })
                 .cursor(hand(s, Cursor::Pointer))
                 .on_press(move |s: &mut State| {
                     s.chips = false;

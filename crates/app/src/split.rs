@@ -683,22 +683,24 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             body = body.child(emblem);
         }
 
-        if wide {
-            body = body
-                .child(
-                    row()
-                        .gap(10.0)
-                        .center_y()
-                        .child(mini_layout(l, side, kind))
-                        .child(text(headline).font(l.font(16.0, 600.0)).color(l.ink).truncate().max_w((body_text_max - 64.0).max(80.0))),
-                );
-            if let Some(hint) = sub_hint {
-                body = body.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
-            }
+        // Consistent structure at every window width: verb pill (+ mini-layout when wide),
+        // consequence line, and axis hint for new splits (even at 720x480).
+        let cue = if wide {
+            row().gap(10.0).center_y().child(mini_layout(l, side, kind)).child(badge)
         } else {
-            body = body
-                .child(badge)
-                .child(text(headline).font(l.small()).color(l.ink.alpha(0.84)).truncate().max_w(body_text_max));
+            badge
+        };
+        body = body
+            .child(cue)
+            .child(
+                text(headline)
+                    .font(if wide { l.font(15.0, 600.0) } else { l.small() })
+                    .color(if wide { l.ink } else { l.ink.alpha(0.86) })
+                    .truncate()
+                    .max_w(body_text_max),
+            );
+        if let Some(hint) = sub_hint {
+            body = body.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
         }
 
         let ghost = col()

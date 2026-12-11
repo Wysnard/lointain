@@ -82,12 +82,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let w = s.b.spaces[1].id;
         s.b.switch_space(w).unwrap();
         let t = s.b.current().tabs[1];
-        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 0 }) });
+        s.drag = Some(drag::Drag { at: Some([126.0, 108.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 0 }) });
     }),
     ("drag-space", |s| {
         let t = s.b.current().tabs[1];
         let w = s.b.spaces[1].id;
-        s.drag = Some(drag::Drag { at: Some([128.0, 300.0]), ..drag::Drag::at(t, drag::Spot::Space(w)) });
+        s.drag = Some(drag::Drag { at: Some([78.0, 834.0]), ..drag::Drag::at(t, drag::Spot::Space(w)) });
     }),
     ("bar-empty", |s| {
         s.bar.open = true;
