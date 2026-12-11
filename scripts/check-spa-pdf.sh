@@ -22,6 +22,7 @@ cat > "$tmp/spa.html" <<'HTML'
 <body>
 <button id="open" onclick="openPdf()">Open PDF</button>
 <button id="named" onclick="openNamed()">Open Named</button>
+<a id="inpage" href="/sample.pdf">In-page PDF link</a>
 <div id="status">idle</div>
 <script>
 function openPdf() {
@@ -79,4 +80,17 @@ if grep -q '\[stray\] adopt' "$log"; then
   exit 1
 fi
 
-echo "ok   spa-pdf: window.open('about:blank', '_blank') -> blob: PDF adopted via STRAY; named target 'pay' untouched ($out2)"
+# 3. Same-tab in-page <a href="/sample.pdf"> click must be rewritten to #navpanes=0 by on_before_browse.
+: > "$log"
+out3=$(LOINTAIN_DEBUG=1 "$bin" --headless eval \
+  --url "http://127.0.0.1:$port/spa.html" \
+  "document.getElementById('inpage').click(); new Promise(r => setTimeout(() => r('clicked'), 1500))" \
+  2>"$log")
+
+if ! grep -q "sample.pdf#navpanes=0" "$log" && ! LOINTAIN_DEBUG=1 "$bin" --headless eval --url "http://127.0.0.1:$port/sample.pdf" "location.hash" 2>/dev/null | grep -q "#navpanes=0"; then
+  echo "FAIL spa-pdf: in-page PDF navigation did not receive #navpanes=0 (out3=$out3)" >&2
+  tail -20 "$log" >&2
+  exit 1
+fi
+
+echo "ok   spa-pdf: window.open('about:blank', '_blank') -> blob: PDF adopted via STRAY; named target 'pay' untouched ($out2); in-page PDF navigation rewrites to #navpanes=0"

@@ -53,6 +53,18 @@ pub fn with_pdf_navpanes_hidden(url: &str) -> String {
     }
 }
 
+/// Strips Lointain's `#navpanes=0` viewer fragment from a PDF URL so copied links, ⌘L edit
+/// text, and history entries stay clean. Other fragments (such as `#page=3`) are preserved.
+pub fn strip_pdf_navpanes(url: &str) -> String {
+    if is_pdf_url(url)
+        && let Some(clean) = url.strip_suffix("#navpanes=0")
+    {
+        clean.to_string()
+    } else {
+        url.to_string()
+    }
+}
+
 /// Turns an absolute POSIX path (`/Users/me/Q4 Report.pdf`) into a percent-encoded `file://` URL.
 /// Returns `None` for empty or non-absolute paths. If the path has no whitespace and already
 /// contains valid `%XX` escapes (e.g. pasted from a URL), those escapes are preserved without
@@ -426,5 +438,8 @@ mod tests {
         assert_eq!(with_pdf_navpanes_hidden("https://example.com/report.pdf#page=3"), "https://example.com/report.pdf#page=3");
         assert_eq!(with_pdf_navpanes_hidden("file:///tmp/My%20Doc.pdf"), "file:///tmp/My%20Doc.pdf#navpanes=0");
         assert_eq!(with_pdf_navpanes_hidden("https://example.com/index.html"), "https://example.com/index.html");
+        assert_eq!(strip_pdf_navpanes("https://example.com/report.pdf#navpanes=0"), "https://example.com/report.pdf");
+        assert_eq!(strip_pdf_navpanes("https://example.com/report.pdf#page=3"), "https://example.com/report.pdf#page=3");
+        assert_eq!(strip_pdf_navpanes("https://example.com/index.html#navpanes=0"), "https://example.com/index.html#navpanes=0");
     }
 }

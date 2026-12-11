@@ -4721,6 +4721,8 @@ fn typing_local_pdf_path_in_bar_opens_file_url_tab() {
     open_from_bar(&mut rt, "/tmp/My Doc.pdf");
     let row = tab_row_texts(&rt, TAB);
     assert!(row.iter().any(|t| t == "My Doc.pdf"), "local file PDF tab shows decoded filename; got {row:?}");
+    assert_eq!(rt.state.b.tab(TabId(TAB)).unwrap().url, "file:///tmp/My%20Doc.pdf", "Tab.url stays clean without #navpanes=0");
+    assert!(rt.state.history.iter().all(|h| !h.url.contains("#navpanes=0")), "history never stores #navpanes=0");
     played_to_the_end(&replay, "local-pdf-path");
 }
 

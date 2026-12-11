@@ -1691,11 +1691,54 @@ wrap_life_span_handler! {
     }
 }
 
+/// Returns `Some(url#navpanes=0)` for a `.pdf` URL that has no fragment yet, so in-page
+/// link clicks (`<a href="paper.pdf">`) also open with Chromium's dark thumbnail rail
+/// collapsed beside Lointain's sidebar. Preserves any existing `#page=N` fragment.
+fn pdf_navpanes_url(url: &str) -> Option<String> {
+    let t = url.trim();
+    if t.contains('#') {
+        return None;
+    }
+    let path = t.split('?').next().unwrap_or(t);
+    let last = path.rsplit('/').next().unwrap_or("");
+    if last.len() > 4 && last[last.len() - 4..].eq_ignore_ascii_case(".pdf") {
+        Some(format!("{t}#navpanes=0"))
+    } else {
+        None
+    }
+}
+
 wrap_request_handler! {
     struct LointainRequests {
         key: TabKey,
     }
     impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: i32,
+            is_redirect: i32,
+        ) -> i32 {
+            if self.key == POPOVER || self.key == POPUP || self.key == STRAY || is_redirect != 0 {
+                return 0;
+            }
+            let (Some(frame), Some(req)) = (frame, request) else { return 0 };
+            if frame.is_main() == 0 {
+                return 0;
+            }
+            let method = CefString::from(&req.method()).to_string();
+            if !method.eq_ignore_ascii_case("GET") {
+                return 0;
+            }
+            let url = CefString::from(&req.url()).to_string();
+            if let Some(rewritten) = pdf_navpanes_url(&url) {
+                frame.load_url(Some(&CefString::from(rewritten.as_str())));
+                return 1;
+            }
+            0
+        }
         fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, _status: TerminationStatus, _error_code: i32, _error_string: Option<&CefString>) {
             if self.key == POPOVER {
                 close_popover();

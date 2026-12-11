@@ -914,14 +914,14 @@ impl State {
             self.dirty = true;
             return Some(id);
         }
-        let url = url::with_pdf_navpanes_hidden(url);
-        let id = self.b.new_tab(space, &url).ok()?;
+        let clean = url::strip_pdf_navpanes(url);
+        let id = self.b.new_tab(space, &clean).ok()?;
         self.settings.recording_key = None;
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
         if !self.b.is_private(id) {
             self.tick += 1;
-            session::visit(&mut self.history, &url, "", self.tick, 5000);
+            session::visit(&mut self.history, &clean, "", self.tick, 5000);
         }
         self.ensure_engine_tab(id);
         self.engine.send(Command::FocusPage(id.0));
@@ -934,17 +934,18 @@ impl State {
             self.open_settings();
             return;
         }
-        let url = url::with_pdf_navpanes_hidden(url);
+        let clean = url::strip_pdf_navpanes(url);
+        let engine_url = url::with_pdf_navpanes_hidden(&clean);
         match self.b.current().active {
             Some(id) if self.is_settings_tab(id) => {
                 if let Some(t) = self.b.tab_mut(id) {
-                    t.url = url.clone();
+                    t.url = clean.clone();
                     t.title = String::new();
                     t.loading = true;
                 }
                 if !self.b.is_private(id) {
                     self.tick += 1;
-                    session::visit(&mut self.history, &url, "", self.tick, 5000);
+                    session::visit(&mut self.history, &clean, "", self.tick, 5000);
                 }
                 self.ensure_engine_tab(id);
                 self.engine.send(Command::FocusPage(id.0));
@@ -952,18 +953,18 @@ impl State {
             }
             Some(id) => {
                 self.ensure_engine_tab(id); // sweep: allow, defensive: the active tab has its page once Chromium is ready (Ready, select, open, close, switch, delete make it)
-                self.engine.send(Command::Navigate { tab: id.0, url: url.clone() });
+                self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
                 // The tab's address changes when Chromium reports the page took it (that is
                 // also when it counts as a visit). A download link or a refused load leaves the
                 // page and its address as they were; the pill shows the typed one meanwhile.
-                self.pending.insert(id, url);
+                self.pending.insert(id, clean);
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = true;
                 }
                 self.engine.send(Command::FocusPage(id.0));
                 self.dirty = true;
             }
-            None => self.open_tab(&url),
+            None => self.open_tab(&clean),
         }
     }
 
@@ -1173,7 +1174,7 @@ impl State {
             return;
         }
         if let Some(t) = self.b.tab(id) {
-            let url = t.url.clone();
+            let url = url::with_pdf_navpanes_hidden(&t.url);
             if self.b.is_private(id) {
                 self.private_pages += 1;
                 self.engine.send(Command::CreatePrivateTab { tab: id.0, url });
@@ -1533,6 +1534,7 @@ impl State {
             }
             E::Url(k, u) => {
                 let id = TabId(k);
+                let u = url::strip_pdf_navpanes(&u);
                 if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only
                     eprintln!("[url] tab={k} {u}");
                 }
@@ -1641,9 +1643,9 @@ impl State {
                     eprintln!("lointain: a private page asked for a tab after private browsing ended; dropped");
                     return false;
                 };
-                let url = url::with_pdf_navpanes_hidden(&url);
+                let clean = url::strip_pdf_navpanes(&url);
                 let before = self.b.current().active;
-                if let Ok(id) = self.b.new_tab(space, &url) {
+                if let Ok(id) = self.b.new_tab(space, &clean) {
                     self.ensure_engine_tab(id);
                     if !foreground && let Some(b) = before {
                         let _ = self.b.select_tab(b);

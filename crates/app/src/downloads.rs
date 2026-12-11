@@ -293,7 +293,10 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
         .center_y()
         .child(text(short_name(&i.name, 20)).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate().grow(1.0).min_w(0.0))
         .child(close);
-    let mut line = row().w_full().gap(8.0).center_y().child(text(status(i)).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
+    // On finished PDF cards the check icon already indicates Done; showing just the file size
+    // leaves room for both "Preview" and "Finder" without truncating the size.
+    let sub_text = if previews_pdf { size(i.received.max(i.total)) } else { status(i) };
+    let mut line = row().w_full().gap(8.0).center_y().child(text(sub_text).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
     if bad && !i.url.is_empty() {
         let u = i.url.clone();
         line = line.child(
