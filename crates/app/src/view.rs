@@ -398,7 +398,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     }
     c = c.child(pins.unwrap_or_else(el));
     // The divider hides under the pin zone while it shows (it would draw over it).
-    let zone_up = s.drag.is_some() && sp.pinned.is_empty();
+    let zone_up = s.drag.is_some() && s.drop_preview.is_none() && sp.pinned.is_empty();
     let divider = el().key("divider").w_full().h(1.0).fill(if zone_up { l.line.alpha(0.0) } else { l.line }).mx(4.0);
     let divider = drag::target(s, divider, |_, _| true, |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }));
     c = c.child(divider).child(new_tab).child(rest);
@@ -739,7 +739,7 @@ const PIN_ZONE_H: f32 = 22.0 + 10.0 + 1.0 + 10.0 - 2.0;
 /// the list moves under the pointer when the drag begins.
 fn pin_zone(s: &State, l: &Look, h: f32) -> Option<El> {
     let d = s.drag?;
-    if !s.b.current().pinned.is_empty() {
+    if s.drop_preview.is_some() || !s.b.current().pinned.is_empty() {
         return None;
     }
     let over = d.over == Some(Spot::Gap { pinned: true, gap: 0 });

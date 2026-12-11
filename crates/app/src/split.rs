@@ -558,23 +558,24 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind) ->
         .gap(6.0)
         .center_y()
         .radius(12.0)
-        .fill(l.space.alpha(if l.dark { 0.24 } else { 0.16 }))
-        .border(1.0, l.space.alpha(0.45))
-        .child(text(drop_label(side, kind)).font(l.font(12.0, 650.0)).color(if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.52) }));
+        .fill(l.space.alpha(if l.dark { 0.26 } else { 0.16 }))
+        .border(1.0, l.space.alpha(0.48))
+        .child(text(drop_label(side, kind)).font(l.font(12.0, 650.0)).color(if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.58) }));
+    let header = col().items_center().gap(8.0).child(mini_layout(l, side, kind)).child(badge);
     let mut tab_card = row()
-        .px(14.0)
-        .py(10.0)
+        .px(12.0)
+        .py(9.0)
         .gap(10.0)
         .center_y()
-        .max_w(320.0)
+        .max_w(280.0)
         .radius(s.theme.radius.control + 2.0)
-        .fill(l.surface.alpha(if l.dark { 0.88 } else { 0.94 }))
-        .edge((1.0, l.space.alpha(0.35)))
+        .fill(l.surface.alpha(if l.dark { 0.90 } else { 0.95 }))
+        .edge((1.0, l.space.alpha(if l.dark { 0.45 } else { 0.35 })))
         .shade(l.shadow_tab)
         .child(crate::view::favicon(s, l, dragged, 20.0));
-    let mut meta = col().gap(2.0).min_w(0.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(250.0));
+    let mut meta = col().gap(2.0).min_w(0.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(216.0));
     if !host.is_empty() {
-        meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(250.0));
+        meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(216.0));
     }
     tab_card = tab_card.child(meta);
     let hint = match (kind, side.axis()) {
@@ -583,6 +584,11 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind) ->
         (DropKind::Replace, _) => "Drop to replace this pane",
         (DropKind::Swap, _) => "Drop to swap panes",
     };
+    let footer = col()
+        .items_center()
+        .gap(10.0)
+        .child(tab_card)
+        .child(text(hint).font(l.small()).color(l.muted).truncate().max_w(340.0));
     let zone = col()
         .key(DROP)
         .radius(s.theme.radius.page)
@@ -591,12 +597,10 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind) ->
         .border(1.5, l.space.alpha(0.68))
         .items_center()
         .justify_center()
-        .gap(14.0)
+        .gap(16.0)
         .transition(Transition::opacity())
-        .child(mini_layout(l, side, kind))
-        .child(badge)
-        .child(tab_card)
-        .child(text(hint).font(l.small()).color(l.muted));
+        .child(header)
+        .child(footer);
     half(zone, side.axis())
 }
 
