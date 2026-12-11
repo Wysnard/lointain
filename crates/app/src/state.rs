@@ -18,7 +18,7 @@ use rune::{TextEdit, Tx};
 use crate::files;
 use crate::mods::{self, Mods};
 
-/// The bar's "Keyboard shortcuts" command (opens keys.toml).
+/// The bar's "Keyboard shortcuts" command (opens Settings → Shortcuts).
 const KEYS_COMMAND: &str = "lointain:keys";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1012,7 +1012,10 @@ impl State {
                 }
             }
             Target::Action(a) => self.run(a, tx),
-            Target::Mod(id) if id == KEYS_COMMAND => self.open_keys(),
+            Target::Mod(id) if id == KEYS_COMMAND => {
+                self.open_settings_section(crate::settings::Section::Shortcuts);
+                tx.focus_when_shown("settings-search", false);
+            }
             Target::Mod(id) => {
                 if !crate::appearance::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
                     self.run_mod(&id, tx)
@@ -1918,7 +1921,13 @@ impl State {
                     crate::extensions::toggle_popup(self, &e);
                 }
             }
-            "keys.open" => self.open_keys(),
+            "keys.open" => {
+                if self.bar.open && self.bar.mode == BarMode::Find {
+                    crate::find::close(self, tx);
+                }
+                self.open_settings_section(crate::settings::Section::Shortcuts);
+                tx.focus_when_shown("settings-search", false);
+            }
             n if n.starts_with("tab.") && n[4..].parse::<u8>().is_ok_and(|n| (1..=9).contains(&n)) => self.nth_tab(n[4..].parse().unwrap()), // sweep: allow, the argument's type comes from the call, so it cannot be planted; three_tabs_next_previous_and_last checks ⌘1 and ⌘9
             other => match Action::from_id(other) {
                 Some(a) => self.run(a, tx),

@@ -56,6 +56,11 @@ Lointain's design systems and reference screens live in Stitch project **`Lointa
   - **Retire superseded screens with `"hidden": true`, never by omitting them.** Omitting an existing screen from `screenInstances` causes Stitch to auto-re-link it visibly at the bottom of the canvas.
   - **Keep the horizontal workflow swimlanes intact:** rows `00` Design Systems, `01` First-Run Onboarding, `02` Core Browsing Flow, `03` Command Bar Modes & Guardrails, `04` Spatial Multitasking, `05` Private Browsing & Statuses, and `06` Native Settings (left → right in user-journey order, updating the row's `TEXT_INSTANCE` header when adding a step). Keep each `TEXT_INSTANCE` header at least **220 px above** its row's screens (`header_y = screen_y - 220`) so it doesn't overlap Stitch's built-in screen labels.
 
+## Settings parity: Native Settings, Command Bar, and CLI
+
+- **Every settings parameter must be changeable from all three surfaces:** the native Settings screen (`lointain://settings`, `crates/app/src/settings.rs`), the command bar (`crates/app/src/state.rs` / `crates/core/src/commands.rs` / `crates/core/src/scope.rs`), and the CLI (`crates/core/src/cli.rs` / `crates/app/src/cli.rs`).
+- Whenever you add, rename, or change a settings parameter, wire it through all three surfaces (and persist it to `config.toml` / `keys.toml` consistently) in the same task.
+
 ## Default: headless Rune
 
 Rune draws the whole browser UI (sidebar, spaces, command bar, find, downloads) from `State`. A debug build runs it headlessly, with demo data, the real renderer and layout, and a virtual clock. It opens no window and loads no Chromium, so it never takes focus.
