@@ -243,6 +243,11 @@ fn local_path_to_file_url(s: &str, home: Option<&str>) -> Option<String> {
     if !has_ext {
         return None;
     }
+    // A single leading slash followed by prose ending in a dotted word ("/what is node.js") is a
+    // search, not a root-level file; paths with spaces must sit inside a folder (/dir/My Doc.pdf).
+    if expanded.contains(char::is_whitespace) && expanded.matches('/').count() < 2 {
+        return None;
+    }
     file_url_from_path(&expanded)
 }
 
@@ -379,6 +384,10 @@ mod tests {
         assert_eq!(
             interpret_with_home("/r/rust", Some("/Users/me")),
             Some(Typed::Search("/r/rust".into()))
+        );
+        assert_eq!(
+            interpret_with_home("/what is node.js", Some("/Users/me")),
+            Some(Typed::Search("/what is node.js".into()))
         );
         assert_eq!(
             interpret_with_home("~/Downloads/report.pdf", None),

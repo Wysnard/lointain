@@ -330,6 +330,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         if let Ok(id) = s.b.new_tab(sp, "file:///Users/you/Downloads/Quarterly%20Report.pdf") {
             if let Some(t) = s.b.tab_mut(id) {
                 t.title = "Microsoft Word - Q4_Draft_FINAL.docx".into();
+                t.loading = false;
             }
             let _ = s.b.select_tab(id);
         }
@@ -352,6 +353,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         if let Ok(id) = s.b.new_tab(sp, "https://example.com/confidential-brief.pdf") {
             if let Some(t) = s.b.tab_mut(id) {
                 t.title = "confidential-brief.pdf".into();
+                t.loading = false;
             }
             s.secure.insert(id, true);
             let _ = s.b.select_tab(id);

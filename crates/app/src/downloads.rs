@@ -88,11 +88,12 @@ pub fn open(path: &str) {
 
 /// Returns the `file://` URL to preview `path` in a Lointain tab when it is a PDF and
 /// `[downloads] preview_pdfs` is enabled, else `None` (open externally).
+/// Appends `#navpanes=0` so Chromium's dark thumbnail sidebar starts collapsed beside Lointain's sidebar.
 pub fn preview_url(path: &str, preview_pdfs: bool) -> Option<String> {
     if !preview_pdfs || !lointain_core::url::is_pdf_path(path) {
         return None;
     }
-    lointain_core::url::file_url_from_path(path)
+    lointain_core::url::file_url_from_path(path).map(|u| format!("{u}#navpanes=0"))
 }
 
 /// Opens a finished download: PDFs preview in a Lointain tab when enabled (reusing an existing
@@ -401,8 +402,8 @@ mod tests {
         let s = short_name("Quarterly report for the board meeting 2026.zip", 30);
         assert_eq!(s.chars().count(), 30);
         assert!(s.ends_with("2026.zip") && s.starts_with("Quarterly report"), "{s}");
-        assert_eq!(preview_url("/tmp/My Report.pdf", true), Some("file:///tmp/My%20Report.pdf".into()));
-        assert_eq!(preview_url("/tmp/My Report.PDF", true), Some("file:///tmp/My%20Report.PDF".into()));
+        assert_eq!(preview_url("/tmp/My Report.pdf", true), Some("file:///tmp/My%20Report.pdf#navpanes=0".into()));
+        assert_eq!(preview_url("/tmp/My Report.PDF", true), Some("file:///tmp/My%20Report.PDF#navpanes=0".into()));
         assert_eq!(preview_url("/tmp/My Report.pdf", false), None);
         assert_eq!(preview_url("/tmp/archive.zip", true), None);
         assert_eq!(preview_url("relative.pdf", true), None);

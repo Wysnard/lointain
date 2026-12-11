@@ -4604,9 +4604,9 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     let steps = vec![
         Step::Got(E::Ready),
         Step::Sent(C::SetColorScheme(Some(false))),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/Quarterly%20Report.pdf".into() }),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into() }),
         Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false }),
-        Step::Got(E::Url(TAB, "file:///tmp/Quarterly%20Report.pdf".into())),
+        Step::Got(E::Url(TAB, "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
         Step::Got(E::Title(TAB, "Microsoft Word - Q4_Draft.docx".into())),
         Step::Sent(C::FocusPage(TAB)),
