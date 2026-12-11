@@ -246,9 +246,7 @@ impl State {
     pub fn end_split(&mut self) {
         match self.b.current().active.map(|t| self.b.unsplit(t)) {
             Some(Ok(())) => {
-                if self.divider_held {
-                    self.cancel_drag();
-                }
+                self.interrupt_drag(crate::drag::DragInterrupt::SplitEnded);
                 // The page with the keys stays, full size; its partner waits in the sidebar.
                 if let Some(t) = self.b.current().active {
                     self.engine.send(Command::FocusPage(t.0));
@@ -271,6 +269,9 @@ impl State {
 
     fn on_drag_hover(&mut self, h: &PayloadHover, tx: &mut Tx) {
         let Some(&id) = h.downcast_ref::<TabId>() else { return };
+        if !self.drag.is_some_and(|d| d.tab == id) {
+            return;
+        }
         let g = self.theme.layout.gutter;
         let split = self.b.active_split();
         if h.over()
@@ -395,10 +396,14 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
     let base = if single { base } else { base.instant_changes() };
     base.key(crate::view::PAGE)
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r))
-        .accepts_payload(|s: &State, p: &rune::DragPayload| p.downcast_ref::<TabId>().is_some_and(|id| accepts(s, id)))
+        .accepts_payload(|s: &State, p: &rune::DragPayload| {
+            p.downcast_ref::<TabId>().is_some_and(|id| s.drag.is_some_and(|d| d.tab == *id) && accepts(s, id))
+        })
         .on_payload_hover(|s: &mut State, h: &PayloadHover, tx: &mut Tx| s.on_drag_hover(h, tx))
         .on_payload_drop(|s: &mut State, p: &rune::DragPayload, at: PointerEvent, tx: &mut Tx| {
-            if let Some(&id) = p.downcast_ref::<TabId>() {
+            if let Some(&id) = p.downcast_ref::<TabId>()
+                && s.drag.is_some_and(|d| d.tab == id)
+            {
                 let side = target_side(s.b.active_split(), at.x, at.y, at.w, at.h, s.theme.layout.gutter);
                 s.drop_beside(id, side);
                 tx.animated();
@@ -455,9 +460,14 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
             if d.phase == rune::Phase::Down {
                 // Where the divider's middle was when grabbed, from the card's start.
                 d.data = (len - g).max(1.0) * now.share as f32 / 1000.0 + g / 2.0;
+                s.divider_start_share = Some(now.share);
                 s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
             }
-            if d.clicks >= 2 {
+            if d.phase == rune::Phase::Up && d.cancelled() {
+                if let Some(orig) = s.divider_start_share.take() {
+                    let _ = s.b.resize_split(me, orig);
+                }
+            } else if d.clicks >= 2 {
                 // A double click: even again.
                 let _ = s.b.resize_split(me, Split::EVEN);
             } else if d.phase != rune::Phase::Down {
@@ -466,10 +476,13 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
             let was_held = s.divider_held;
             s.divider_held = d.phase != rune::Phase::Up;
             if !s.divider_held {
+                s.divider_start_share = None;
                 if was_held {
                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
                 }
-                s.dirty = true;
+                if !d.cancelled() {
+                    s.dirty = true;
+                }
             }
             tx.animated();
         })

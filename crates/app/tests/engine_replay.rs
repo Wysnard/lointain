@@ -3739,3 +3739,154 @@ fn non_drop_strips_are_nowhere_and_private_hides_normal_space_chips() {
     rt.pointer_up(100.0, 100.0);
     settle(&mut rt);
 }
+
+/// Cancelling a drag by hiding the sidebar (`⌘S`) prevents the page card from previewing or
+/// creating a split when the pointer later moves over the page and releases.
+#[test]
+fn cancelling_drag_with_sidebar_hide_never_splits_page_on_release() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, three_tabs());
+    settle(&mut rt);
+    let card = rt.state.slot.unwrap();
+    lift(&mut rt, "tab-4");
+    key(&mut rt, Key::Command('s'), true);
+    settle(&mut rt);
+    assert!(rt.state.drag.is_none());
+    let (px, py) = (card[0] + card[2] * 0.8, card[1] + card[3] / 2.0);
+    rt.pointer_move(px, py);
+    settle_held(&mut rt);
+    assert!(rt.state.drop_preview.is_none(), "cancelled drag must not preview a split on the page card");
+    rt.pointer_up(px, py);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_none(), "cancelled drag must not split the page on release");
+}
+
+/// Scrolling a long tab list with the wheel while holding a tab updates `drag.over` (and the
+/// insert line) in lockstep with the scrolled rows so preview always matches drop.
+#[test]
+fn scrolling_list_while_holding_a_tab_updates_preview_to_match_drop() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(42, HOME), world, |s| {
+        let urls: Vec<&str> = (0..40).map(|_| HOME).collect();
+        session(&urls)(s);
+    });
+    settle(&mut rt);
+    // Scroll down to the bottom of the 40-tab list and lift the last tab.
+    let list_mid = at(&rt, "tab-list", 0.5, 0.5);
+    for _ in 0..10 {
+        rt.pointer_move(list_mid.0, list_mid.1);
+        rt.wheel(list_mid.0, list_mid.1, -120.0);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    let last = *rt.state.b.current().tabs.last().unwrap();
+    lift(&mut rt, &format!("tab-{}", last.0));
+    let hold_at = at(&rt, "tab-list", 0.5, 0.45);
+    rt.pointer_move(hold_at.0, hold_at.1);
+    settle_held(&mut rt);
+    let before_spot = rt.state.drag.unwrap().over;
+    // Wheel-scroll upward by 60pt without moving the pointer.
+    rt.wheel(hold_at.0, hold_at.1, 60.0);
+    settle_held(&mut rt);
+    let after_spot = rt.state.drag.unwrap().over;
+    assert_ne!(after_spot, before_spot, "scrolling while holding a tab must update the previewed gap");
+    let expected_gap = match after_spot {
+        Some(lointain::drag::Spot::Gap { pinned: false, gap }) => gap,
+        other => panic!("expected a list gap after scroll, got {other:?}"),
+    };
+    let expected_idx = lointain::drag::place_index(&rt.state.b.current().tabs, last, expected_gap, false).unwrap();
+    rt.pointer_up(hold_at.0, hold_at.1);
+    settle(&mut rt);
+    let actual_idx = rt.state.b.current().tabs.iter().position(|t| *t == last).unwrap();
+    assert_eq!(actual_idx, expected_idx, "dropped tab must land at the exact gap shown after scrolling");
+}
+
+/// Pressing Escape while dragging the split divider restores the original split share and
+/// re-enables page mouse events.
+#[test]
+fn escape_while_dragging_divider_restores_original_share() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(Some(false))),
+            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        ],
+        world,
+        |s| {
+            two_restored(s);
+            s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        },
+    );
+    settle(&mut rt);
+    let orig = rt.state.b.active_split().unwrap().share;
+    let div = at(&rt, lointain::split::DIVIDER, 0.5, 0.5);
+    rt.pointer_move(div.0, div.1);
+    rt.pointer_down(div.0, div.1);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(div.0 - 180.0, div.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.divider_held);
+    assert_ne!(rt.state.b.active_split().unwrap().share, orig, "divider moved the split");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.divider_held, "Escape ends divider drag");
+    assert_eq!(rt.state.b.active_split().unwrap().share, orig, "Escape restores original share");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+}
+
+/// Switching spaces or ending a split while the split divider is held clears `divider_held` and
+/// restores `PagesIgnoreMouse(false)`.
+#[test]
+fn divider_held_during_space_switch_or_end_split_restores_mouse_ignore() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(
+        vec![
+            Step::Got(Event::Ready),
+            Step::Sent(Command::SetColorScheme(Some(false))),
+            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        ],
+        world,
+        |s| {
+            two_restored(s);
+            s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+        },
+    );
+    settle(&mut rt);
+
+    // 1. Switch space while holding divider.
+    let div = at(&rt, lointain::split::DIVIDER, 0.5, 0.5);
+    rt.pointer_move(div.0, div.1);
+    rt.pointer_down(div.0, div.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.divider_held);
+    shortcut(&mut rt, &replay, "space.next");
+    assert!(!rt.state.divider_held, "space switch clears divider_held");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.pointer_up(div.0, div.1);
+    shortcut(&mut rt, &replay, "space.prev");
+    settle(&mut rt);
+
+    // 2. End split while holding divider.
+    let div = at(&rt, lointain::split::DIVIDER, 0.5, 0.5);
+    rt.pointer_move(div.0, div.1);
+    rt.pointer_down(div.0, div.1);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.divider_held);
+    shortcut(&mut rt, &replay, "split.end");
+    assert!(!rt.state.divider_held, "end_split clears divider_held");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+    );
+    rt.pointer_up(div.0, div.1);
+    settle(&mut rt);
+}

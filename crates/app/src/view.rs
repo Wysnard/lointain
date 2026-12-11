@@ -375,17 +375,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }),
     );
 
-    let renders_row = |id: TabId| -> bool {
-        match sp.split_of(id) {
-            Some(x) if sp.pinned.contains(&x.a) || sp.pinned.contains(&x.b) => false,
-            Some(x) => {
-                let place = |t: TabId| sp.tabs.iter().position(|p| *p == t);
-                id == if place(x.a) < place(x.b) { x.a } else { x.b }
-            }
-            None => true,
-        }
-    };
-    let rendered_rows: Vec<(usize, TabId)> = sp.tabs.iter().copied().enumerate().filter(|(_, id)| renders_row(*id)).collect();
+    let rendered_rows = drag::rendered_tab_rows(sp);
     let n = sp.tabs.len();
     let mut list = col().w_full();
     for (vis, &(raw, id)) in rendered_rows.iter().enumerate() {
@@ -405,10 +395,18 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     if rendered_rows.is_empty() && landing(s, false).is_some() {
         list = list.child(el().w_full().h(8.0).child(insert_line(l, 4.0)));
     }
-    // The room under the rows takes a drop at the end of the list.
+    // The room under the rows takes a drop at the end of the list. While dragging, track the
+    // list's rect and scroll offset so wheel/trackpad scrolling updates `drag.over` in lockstep.
+    let mut tab_list = col().key("tab-list").w_full().grow(1.0).scroll(rune::ScrollSpec::default()).child(list);
+    if s.drag.is_some() {
+        let scroll = s.tab_list_scroll.clone();
+        tab_list = tab_list
+            .on_layout(|s: &mut State, r: [f32; 4]| s.tab_list_rect = Some(r))
+            .on_scroll_offset(move |pos| scroll.set(pos.offset[1]));
+    }
     let rest = drag::target(
         s,
-        col().key("tab-list").w_full().grow(1.0).scroll(rune::ScrollSpec::default()).child(list),
+        tab_list,
         |_, _| true,
         move |_, _, _| Some(Spot::Gap { pinned: false, gap: n }),
     );
@@ -918,7 +916,8 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     let own_cell = s.dragging().and_then(|t| cell_meta.iter().position(|(_, c)| matches!(c, PinCell::Single(id) if *id == t)));
     let over_pins = matches!(s.drag.and_then(|d| d.over), Some(Spot::Gap { pinned: true, .. }));
     let vis_gap_of = |g: usize| cell_meta.iter().position(|(raw, _)| *raw >= g).unwrap_or(cell_count);
-    if let (Some(j), true, Some(t)) = (own_cell, over_pins, s.dragging())
+    if let (Some(j), true) = (own_cell, over_pins)
+        && s.dragging().is_some()
         && j < cells.len()
     {
         // A pin moved among the pins: its own cell leaves and the slot takes the place it will
@@ -931,13 +930,13 @@ fn pins(s: &State, l: &Look) -> Option<El> {
             .unwrap_or(j)
             .min(cells.len() - 1);
         cells.remove(j);
-        cells.insert(to, pin_slot(s, l, t));
+        cells.insert(to, pin_slot(s, l));
     } else if let Some(g) = landing(s, true)
-        && let Some(t) = s.dragging()
+        && s.dragging().is_some()
     {
         let vg = vis_gap_of(g);
         if cell_count % per != 0 {
-            cells.insert(vg.min(cells.len()), pin_slot(s, l, t));
+            cells.insert(vg.min(cells.len()), pin_slot(s, l));
         } else if !cells.is_empty() {
             let bar = |left: Option<f32>, right: Option<f32>| el().key("slot").transition(Transition::none()).pin(left, Some(5.0), right, None).size(4.0, 38.0).radius(2.0).fill(l.accent);
             if vg < cells.len() {
@@ -1024,7 +1023,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
 
 /// The room the pins open for a dragged tab at `gap`: a clean space-tinted tile slot (the lifted
 /// tile itself carries the favicon under the pointer, avoiding doubled letters).
-fn pin_slot(s: &State, l: &Look, _tab: TabId) -> El {
+fn pin_slot(s: &State, l: &Look) -> El {
     let c = slot_color(l);
     let slot = row()
         .key("slot")

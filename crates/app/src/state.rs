@@ -90,6 +90,13 @@ pub struct State {
     pub drop_preview: Option<(TabId, lointain_core::Side)>,
     /// The split's divider is being dragged.
     pub divider_held: bool,
+    /// The split's share when a divider drag began, restored if the drag is cancelled (Escape).
+    pub divider_start_share: Option<u16>,
+    /// Laid-out rect and scroll offset of the sidebar's scrollable tab list while dragging, so
+    /// wheel/trackpad scrolling updates `drag.over` and the insert line in lockstep.
+    pub tab_list_rect: Option<[f32; 4]>,
+    pub tab_list_scroll: std::rc::Rc<std::cell::Cell<f32>>,
+    pub tab_list_scroll_seen: f32,
     /// How far the page has moved aside for a dragged tab, 0 (whole card) to 1 (its half), and
     /// when that started (NaN until the next poll stamps it).
     pub preview_t: f32,
@@ -242,6 +249,10 @@ impl State {
             shown: None,
             drop_preview: None,
             divider_held: false,
+            divider_start_share: None,
+            tab_list_rect: None,
+            tab_list_scroll: std::rc::Rc::new(std::cell::Cell::new(0.0)),
+            tab_list_scroll_seen: 0.0,
             preview_t: 0.0,
             preview_start: None,
             bar: Bar { open: false, mode: BarMode::NewTab, query: TextEdit::new(""), sel: 0, opened_at: None, first_frame_ms: None, blurred: None },
@@ -443,9 +454,6 @@ impl State {
 
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
         self.close_appearance();
-        if self.drag.is_some() || self.divider_held {
-            self.cancel_drag();
-        }
         self.return_to_appearance = false;
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
@@ -569,9 +577,7 @@ impl State {
             self.closed.push((t.space, t.url.clone()));
         }
         if self.b.close_tab(id).is_ok() {
-            if self.drag.is_some_and(|d| d.tab == id) || (self.divider_held && self.b.active_split().is_none()) {
-                self.cancel_drag();
-            }
+            self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
             self.engine.send(Command::CloseTab(id.0));
             self.created.remove(&id);
             self.favicons.remove(&id);
@@ -663,9 +669,7 @@ impl State {
     pub fn end_private(&mut self) {
         let Some(pid) = self.b.private_space() else { return };
         let Ok(closed) = self.b.end_private() else { return };
-        if self.drag.is_some() || self.divider_held {
-            self.cancel_drag();
-        }
+        self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
         for t in &closed {
             if self.created.remove(t) {
                 self.engine.send(Command::CloseTab(t.0));
@@ -758,17 +762,7 @@ impl State {
 
     pub fn switch_space(&mut self, id: SpaceId) {
         if self.b.switch_space(id).is_ok() {
-            if self.divider_held {
-                self.cancel_drag();
-            } else if let Some(d) = &mut self.drag {
-                // Switching space by key while holding a tab lets you drop it in the new space;
-                // clear the old space's hover slot and drop preview so nothing bleeds across.
-                d.over = None;
-                d.last = None;
-                self.drop_preview = None;
-                self.preview_start = None;
-                self.preview_t = 0.0;
-            }
+            self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
             self.landed = None;
             // The keys go with the space: to its page, or to the browser when it has none
             // (they stayed with the last space's page, so typing went nowhere you could see).
@@ -814,9 +808,7 @@ impl State {
                 let urls: Vec<String> = self.b.current().ordered().filter_map(|t| self.b.tab(t)).map(|t| t.url.clone()).collect();
                 match self.b.close_space(id) {
                     Ok(closed) => {
-                        if self.drag.is_some() || self.divider_held {
-                            self.cancel_drag();
-                        }
+                        self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
                         self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
                         closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
                         self.created.retain(|t| !closed.contains(t));
@@ -839,8 +831,8 @@ impl State {
             Action::ToggleSidebar => {
                 self.landed = None;
                 self.sidebar = !self.sidebar;
-                if !self.sidebar && self.drag.is_some() {
-                    self.cancel_drag();
+                if !self.sidebar {
+                    self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
                 }
                 self.sidebar_anim = None;
                 self.appearance_revealed_sidebar = false;

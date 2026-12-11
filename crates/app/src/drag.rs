@@ -314,10 +314,147 @@ impl State {
             self.keys_to_page(had_page);
         }
     }
+}
 
-    /// The tab being dragged, if any.
+/// Why an active tab drag or divider drag was interrupted from outside the gesture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragInterrupt {
+    /// Cancel any active tab or divider drag (e.g. hiding sidebar, deleting space, ending private).
+    Cancel,
+    /// A tab closed: cancel if it was the dragged tab or if a held divider's split ended.
+    TabClosed(TabId),
+    /// Space switched by key: cancel a held divider, keep a tab drag alive with hover cleared.
+    SwitchSpace,
+    /// Active split ended: cancel a held divider.
+    SplitEnded,
+}
+
+/// Computes the drop gap in a scrolled sidebar today-list from `y_in_list` (content-space y =
+/// `pointer_y - list_top + scroll_y`), matching `tab_row` / `split_row` geometry exactly.
+/// Returns `None` when the dragged tab is hovering its own `split_row`.
+pub fn list_gap_at(
+    sp: &lointain_core::Space,
+    rendered_rows: &[(usize, TabId)],
+    dragged: TabId,
+    row_h: f32,
+    y_in_list: f32,
+) -> Option<usize> {
+    let n = sp.tabs.len();
+    if rendered_rows.is_empty() {
+        return Some(n);
+    }
+    let first_h = row_h + 7.0; // pt(6.0) + row_h + pb(1.0)
+    let step_h = row_h + 2.0; // pt(1.0) + row_h + pb(1.0)
+    let (vis, y_in_row, cell_h) = if y_in_list < first_h {
+        (0, y_in_list.max(0.0), first_h)
+    } else {
+        let rest = y_in_list - first_h;
+        let idx = 1 + (rest / step_h).floor() as usize;
+        if idx >= rendered_rows.len() {
+            return Some(n);
+        }
+        (idx, rest - (idx - 1) as f32 * step_h, step_h)
+    };
+    let (raw, id) = rendered_rows[vis];
+    if sp.split_of(id).is_some_and(|x| x.has(dragged)) {
+        return None;
+    }
+    let top_gap = if vis == 0 { 0 } else { raw };
+    let bottom_gap = rendered_rows.get(vis + 1).map(|&(next_raw, _)| next_raw).unwrap_or(n);
+    Some(if y_in_row < cell_h / 2.0 { top_gap } else { bottom_gap })
+}
+
+/// Which tabs in `sp.tabs` render their own sidebar row (the first tab of a non-pinned split, plus
+/// every unsplit tab), paired with their raw index in `sp.tabs`.
+pub fn rendered_tab_rows(sp: &lointain_core::Space) -> Vec<(usize, TabId)> {
+    sp.tabs
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|&(_, id)| match sp.split_of(id) {
+            Some(x) if sp.pinned.contains(&x.a) || sp.pinned.contains(&x.b) => false,
+            Some(x) => {
+                let place = |t: TabId| sp.tabs.iter().position(|p| *p == t);
+                id == if place(x.a) < place(x.b) { x.a } else { x.b }
+            }
+            None => true,
+        })
+        .collect()
+}
+
+/// The tab being dragged, if any.
+impl State {
     pub fn dragging(&self) -> Option<TabId> {
         self.drag.map(|d| d.tab)
+    }
+
+    /// One central path for every external interruption to a tab drag or split-divider drag.
+    pub fn interrupt_drag(&mut self, why: DragInterrupt) {
+        match why {
+            DragInterrupt::Cancel => {
+                if self.drag.is_some() || self.divider_held {
+                    self.cancel_drag();
+                }
+            }
+            DragInterrupt::TabClosed(id) => {
+                if self.drag.is_some_and(|d| d.tab == id) || (self.divider_held && self.b.active_split().is_none()) {
+                    self.cancel_drag();
+                }
+            }
+            DragInterrupt::SplitEnded => {
+                if self.divider_held {
+                    self.cancel_drag();
+                }
+            }
+            DragInterrupt::SwitchSpace => {
+                if self.divider_held {
+                    self.cancel_drag();
+                } else if let Some(d) = &mut self.drag {
+                    // Switching space by key while holding a tab lets you drop it in the new space;
+                    // clear the old space's hover slot and drop preview so nothing bleeds across.
+                    d.over = None;
+                    d.last = None;
+                    self.slot_rect = None;
+                    self.drop_preview = None;
+                    self.preview_start = None;
+                    self.preview_t = 0.0;
+                }
+            }
+        }
+    }
+
+    /// Recomputes `drag.over` when the sidebar tab list scrolls under a stationary pointer during
+    /// a drag so the insert line and the drop position never disagree.
+    pub fn sync_drag_after_scroll(&mut self) -> bool {
+        let scroll = self.tab_list_scroll.get();
+        if (scroll - self.tab_list_scroll_seen).abs() < 0.01 {
+            return false;
+        }
+        self.tab_list_scroll_seen = scroll;
+        let Some(d) = self.drag else { return false };
+        let Some([px, py]) = d.at else { return false };
+        let Some([lx, ly, lw, lh]) = self.tab_list_rect else { return false };
+        if px < lx || px > lx + lw || py < ly || py > ly + lh {
+            return false;
+        }
+        let at_edge = px >= crate::view::sidebar_edge(self) - crate::view::PULL_OUT_MARGIN;
+        let sp = self.b.current();
+        let rows = rendered_tab_rows(sp);
+        let next = if at_edge {
+            None
+        } else {
+            list_gap_at(sp, &rows, d.tab, self.theme.layout.row_height, (py - ly) + scroll)
+                .map(|gap| Spot::Gap { pinned: false, gap })
+        };
+        if let Some(d) = &mut self.drag
+            && d.over != next
+        {
+            d.over = next;
+            d.last = next;
+            self.slot_rect = None;
+            return true;
+        }
+        false
     }
 
     /// Tears down any active tab drag or split-divider drag and restores page mouse events.
@@ -325,10 +462,12 @@ impl State {
         let had_mouse_ignore = self.drag.is_some() || self.divider_held;
         self.drag = None;
         self.slot_rect = None;
+        self.tab_list_rect = None;
         self.drop_preview = None;
         self.preview_start = None;
         self.preview_t = 0.0;
         self.divider_held = false;
+        self.divider_start_share = None;
         if had_mouse_ignore {
             self.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
         }
