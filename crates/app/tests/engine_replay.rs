@@ -3608,9 +3608,9 @@ fn quick_new_tab_search_completion_and_suggestions() {
     played_to_the_end(&replay, "quick-new-tab-search");
 }
 
-/// Tab follow-ups for Query and Command rows through the full replay loop:
-/// - Query ("rust async") -> Tab -> "goog" -> Enter searches Google;
-/// - Query ("rust async") -> Tab -> "priv" -> Enter searches privately in a private tab;
+/// Tab follow-ups for Empty-bar Search and Command rows through the full replay loop:
+/// - Empty bar -> Tab -> "goog" -> Enter -> "rust async" -> Enter searches Google;
+/// - Empty bar -> Tab -> "priv" -> Enter -> "rust async" -> Enter searches privately in a private tab;
 /// - Command ("new space") -> Tab -> "Design" -> Enter creates and switches to "Design";
 /// - Command ("delete this space") -> Tab -> Enter deletes "Design" and returns to Personal.
 #[test]
@@ -3618,12 +3618,12 @@ fn tab_followups_for_query_and_commands() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(Some(false))),
-        // 1. Query -> Tab -> Google
+        // 1. Empty bar -> Tab -> Google -> "rust async"
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::CreateTab { tab: 3, url: "https://www.google.com/search?q=rust+async".into() }),
         Step::Sent(Command::FocusPage(3)),
-        // 2. Query -> Tab -> Private
+        // 2. Empty bar -> Tab -> Private -> "rust async"
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::CreatePrivateTab { tab: 5, url: "https://duckduckgo.com/?q=rust+async".into() }),
@@ -3640,25 +3640,27 @@ fn tab_followups_for_query_and_commands() {
     let (mut rt, replay) = app(steps);
     settle(&mut rt);
 
-    // 1. Search follow-up -> Google.
+    // 1. Empty bar -> Tab -> Google -> type "rust async" -> Enter.
     key(&mut rt, Key::Command('t'), true);
-    for c in "rust async".chars() {
-        key(&mut rt, Key::Text(c.to_string()), false);
-    }
     key(&mut rt, Key::Tab, false);
     for c in "goog".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     key(&mut rt, Key::Enter, false);
-    settle(&mut rt);
-
-    // 2. Search follow-up -> Private.
-    key(&mut rt, Key::Command('t'), true);
     for c in "rust async".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+
+    // 2. Empty bar -> Tab -> Private -> type "rust async" -> Enter.
+    key(&mut rt, Key::Command('t'), true);
     key(&mut rt, Key::Tab, false);
     for c in "priv".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    for c in "rust async".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     key(&mut rt, Key::Enter, false);

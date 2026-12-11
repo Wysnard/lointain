@@ -98,13 +98,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("new space");
         s.bar.last_len = s.bar.query.text.len();
     }),
-    // Query follow-up after pressing Tab on "rust async" (engine/split/private options).
+    // Search target picker after pressing Tab on an empty bar (engines, split, private).
     ("bar-scope-search", |s| {
         s.bar.open = true;
         s.bar_inline = true;
-        s.bar.scope = Some(lointain_core::scope::BarScope::Search { query: "rust async".into() });
-        s.bar.saved_query = "rust async".into();
+        s.bar.scope = Some(lointain_core::scope::BarScope::SearchPicker);
+        s.bar.saved_query = String::new();
         s.bar.query = rune::TextEdit::new("");
+    }),
+    // Search query chip after picking Wikipedia from the empty-bar Tab search picker.
+    ("bar-scope-search-query", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::SearchQuery { target: lointain_core::scope::SearchTarget::Site("Wikipedia") });
+        s.bar.saved_query = String::new();
+        s.bar.query = rune::TextEdit::new("rust async");
+        s.bar.last_len = s.bar.query.text.len();
     }),
     // Command follow-up after pressing Tab on "New space" (name input).
     ("bar-scope-new-space", |s| {

@@ -2,7 +2,7 @@
 //! system material blurs the live page behind it.
 
 use lointain_core::commands::{Action, Item, Kind, Target};
-use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, VisualMode};
+use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, SearchTarget, VisualMode};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Span, Spring, Transition, Tx, col, el, icon, rich, row, text, text_input};
 
 use crate::icons;
@@ -98,12 +98,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let mut head = row().w_full().px(18.0).gap(12.0).center_y();
     if let Some(sc) = scoped {
-        head = head.child(scope_chip(&l, sc, tone.unwrap_or_else(|| l.command_tone()))).child(input_slot);
+        head = head.child(scope_chip(s, &l, sc, tone.unwrap_or_else(|| l.command_tone()))).child(input_slot);
     } else {
         head = head.child(leading_glyph(s, &l, vmode, items.get(sel), tone)).child(input_slot);
     }
 
-    // Right-hand header indicator: mode badge (Query / Command + Tab affordance) or scope back cue.
+    let can_scope_mode = matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit);
+    // Right-hand header indicator: scope back cue while scoped, or Command badge when a Command is
+    // active. Typing a plain search query shows no right-hand pill so the bar stays calm.
     if scoped.is_some() {
         head = head.child(
             row()
@@ -122,8 +124,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(text("⌫").font(l.font(11.0, 700.0)).color(l.muted))
                 .child(text("Back").font(l.font(11.0, 600.0)).color(l.muted)),
         );
-    } else if let Some(t) = tone {
-        let can_tab = sel == 0 && completion.is_none() && scope::tab_hint(items.first(), false).is_some();
+    } else if matches!(vmode, VisualMode::Command | VisualMode::Danger)
+        && let Some(t) = tone
+    {
+        let can_tab = can_scope_mode && sel == 0 && completion.is_none() && scope::tab_hint(items.first(), &s.bar.query.text, false).is_some();
         head = head.child(mode_pill(&l, vmode, t, can_tab));
     }
 
@@ -215,7 +219,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 foot = foot.child(hint(&l, "⇧⌘↵", "private"));
             }
         }
-        if let Some(verb) = (sel == 0).then(|| scope::tab_hint(items.first(), completion.is_some())).flatten() {
+        if let Some(verb) = (sel == 0)
+            .then(|| {
+                if completion.is_some() {
+                    Some("complete")
+                } else if can_scope_mode {
+                    scope::tab_hint(items.first(), &s.bar.query.text, false)
+                } else {
+                    None
+                }
+            })
+            .flatten()
+        {
             foot = foot.child(hint(&l, "⇥", verb));
         }
         foot = foot.child(hint(&l, "esc", "close"));
@@ -366,19 +381,20 @@ fn mode_pill(l: &Look, mode: VisualMode, tone: ModeTone, show_tab: bool) -> El {
     p
 }
 
-fn scope_chip(l: &Look, scope: &BarScope, tone: ModeTone) -> El {
+fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
     let (glyph, radius) = match scope {
-        BarScope::Search { .. } => (&icons::SEARCH, 999.0),
+        BarScope::SearchPicker => (&icons::SEARCH, 999.0),
+        BarScope::SearchQuery { target } => match target {
+            SearchTarget::Split => (&icons::SPLIT, 999.0),
+            SearchTarget::Private => (&icons::MASK, 999.0),
+            SearchTarget::Default | SearchTarget::Site(_) => (&icons::SEARCH, 999.0),
+        },
         BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
         BarScope::Command(CommandScope::SplitWith) => (&icons::SPLIT, 8.0),
         BarScope::Command(CommandScope::DeleteSpace) => (&icons::CLOSE, 8.0),
         BarScope::Command(_) => (&icons::COMMAND, 8.0),
     };
-    let prefix = match scope {
-        BarScope::Search { .. } => "Search",
-        BarScope::Command(_) => "Command",
-    };
-    let label = scope::chip_label(scope);
+    let label = scope::chip_label(scope, &s.config.search.name);
     let mut chip = row()
         .key("scope-chip")
         .h(30.0)
@@ -390,9 +406,9 @@ fn scope_chip(l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         .fill(tone.fill)
         .border(1.0, tone.border)
         .child(icon(glyph, 14.0).color(tone.ink));
-    if matches!(scope, BarScope::Search { .. }) {
+    if matches!(scope, BarScope::SearchQuery { .. }) {
         chip = chip
-            .child(text(prefix).font(l.font(11.0, 600.0)).color(tone.ink.alpha(0.75)))
+            .child(text("Search").font(l.font(11.0, 600.0)).color(tone.ink.alpha(0.75)))
             .child(el().w(1.0).h(12.0).fill(tone.border))
             .child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate());
     } else {
@@ -529,8 +545,8 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
             let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
             el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
         }
-        FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
-        FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
+        FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
+        FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
         FollowupTarget::ConfirmDeleteSpace => icon(&icons::CLOSE, 17.0).color(if selected { active_tint } else { l.danger_tone().ink }),
         FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(if selected { l.ink } else { l.muted }),
         FollowupTarget::CreateSpace(_) => icon(&icons::PLUS, 17.0).color(if selected { active_tint } else { l.muted }),
@@ -632,6 +648,13 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Tab if plain => {
             if scoped {
+                if matches!(s.bar.scope, Some(BarScope::SearchPicker)) {
+                    let items = s.scope_items();
+                    let pick = items.get(s.bar.sel.min(items.len().saturating_sub(1))).cloned();
+                    if matches!(pick.as_ref().map(|p| &p.target), Some(FollowupTarget::PickSearch(_))) {
+                        s.choose_followup(pick, false, false, tx);
+                    }
+                }
                 return true;
             }
             if s.bar.sel == 0
@@ -875,41 +898,56 @@ mod tests {
     }
 
     #[test]
-    fn tab_on_query_enters_search_followup_filters_and_pops_on_backspace_or_escape() {
+    fn tab_on_empty_bar_opens_search_picker_and_typed_search_has_no_pill_or_tab_scope() {
         let mut rt = bar_with_github_history();
+
+        // 1. Typing a plain search query shows blue mode-stripe + mode-glyph, NO right-hand pill,
+        //    and Tab does NOT open a search follow-up.
         type_text(&mut rt, "rust async");
-        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-pill")));
         assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-stripe")));
-
-        // Tab locks "rust async" into the Search scope chip.
+        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-glyph")));
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-pill")), "no pill when typing a plain search");
         press(&mut rt, Key::Tab);
-        assert_eq!(rt.state.bar.scope, Some(BarScope::Search { query: "rust async".into() }));
-        assert_eq!(rt.state.bar.query.text, "");
-        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("scope-chip")));
+        assert_eq!(rt.state.bar.scope, None, "Tab on typed search does not enter a search scope");
 
-        // Backspace on empty follow-up pops the chip and restores "rust async".
+        // 2. Empty bar + Tab opens SearchPicker; Backspace or Escape pops back to empty bar.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Tab);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::SearchPicker));
+        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("scope-chip")));
         press(&mut rt, Key::Backspace);
         assert_eq!(rt.state.bar.scope, None);
-        assert_eq!(rt.state.bar.query.text, "rust async");
         assert!(rt.state.bar.open);
 
-        // Tab again, type "goog" to pick Google, then Escape pops back; second Escape closes.
+        // 3. Empty bar -> Tab -> "wiki" -> Enter locks Wikipedia chip; Backspace pops to SearchPicker;
+        //    Escape pops to unscoped; second Escape closes.
         press(&mut rt, Key::Tab);
-        type_text(&mut rt, "goog");
-        assert_eq!(rt.state.scope_items()[0].title, "Search Google");
+        type_text(&mut rt, "wiki");
+        assert_eq!(rt.state.scope_items()[0].title, "Wikipedia");
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::SearchQuery { target: SearchTarget::Site("Wikipedia") }));
+        assert_eq!(rt.state.bar.query.text, "");
+        assert!(rt.state.bar.open);
+        // Enter on empty SearchQuery stays open instead of launching an empty search.
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.bar.open);
+        // Backspace on empty SearchQuery pops back to SearchPicker.
+        press(&mut rt, Key::Backspace);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::SearchPicker));
         press(&mut rt, Key::Escape);
         assert_eq!(rt.state.bar.scope, None);
-        assert_eq!(rt.state.bar.query.text, "rust async");
         assert!(rt.state.bar.open);
         press(&mut rt, Key::Escape);
         assert!(!rt.state.bar.open);
 
-        // Tab -> "goog" -> Enter opens Google search URL.
+        // 4. Full flow: Empty bar -> Tab -> "goog" -> Enter -> "rust async" -> Enter opens Google.
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
-        type_text(&mut rt, "rust async");
         press(&mut rt, Key::Tab);
         type_text(&mut rt, "goog");
+        press(&mut rt, Key::Enter);
+        type_text(&mut rt, "rust async");
         press(&mut rt, Key::Enter);
         assert!(!rt.state.bar.open);
         assert_eq!(rt.state.b.active_tab().unwrap().url, "https://www.google.com/search?q=rust+async");

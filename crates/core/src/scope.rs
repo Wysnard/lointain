@@ -1,20 +1,41 @@
 //! Command bar scope chips and Tab follow-ups: pure state machine and follow-up row builders.
 //!
-//! When row 0 in the command bar is a Search query (`Kind::Search`) or a Command (`Kind::Command`),
-//! pressing Tab locks it into a distinctive scope chip (`BarScope`) and turns the list into a
-//! tailored follow-up (choose search engine/split/private for a query; name a new space, pick a
-//! colour/transparency, pick a split tab, move a tab, confirm deleting a space, etc. for a command).
+//! Two Tab follow-up paths keep the bar calm and predictable:
+//! - **Empty bar + Tab**: opens a blue Search target picker (`BarScope::SearchPicker`) to choose an
+//!   engine, site, split search, or private search, then transitions to `BarScope::SearchQuery` so
+//!   you can type your query directly into that target.
+//! - **Command at row 0 + Tab**: locks a lilac (or rose for Delete space) Command chip
+//!   (`BarScope::Command`) with a tailored follow-up (name a new space, pick colour/transparency,
+//!   pick a split tab, move a tab, confirm deleting a space, etc.).
+//!
+//! Typing a normal search query (e.g. `"rust async"`) stays unscoped with no pill clutter and runs
+//! on Enter; inline host completion (`"gi"` -> `"github.com"`) keeps `Tab` / `→` to accept.
 
 use crate::commands::{self, Action, Item, Kind, Target};
 use crate::model::{Browser, SpaceId, TabId};
 use crate::url;
 
-/// A locked scope chip in the command bar, entered via Tab when row 0 is a Query or a Command.
+/// A search target chosen from `BarScope::SearchPicker`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchTarget {
+    /// Configured default search engine in `config.toml`.
+    Default,
+    /// Configured default engine, opened beside the active tab in a split.
+    Split,
+    /// Configured default engine, opened in private browsing.
+    Private,
+    /// A built-in engine or reference site (`"DuckDuckGo"`, `"Google"`, `"Kagi"`, `"Wikipedia"`, `"GitHub"`).
+    Site(&'static str),
+}
+
+/// A locked scope chip in the command bar, entered via Tab on an empty bar or a Command at row 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BarScope {
-    /// Tab on a Search query: locked to `query`, offering engine, split, and private follow-ups.
-    Search { query: String },
-    /// Tab on a Command: locked to a command-specific follow-up flow.
+    /// Empty bar + Tab: pick a search engine, site, split search, or private search.
+    SearchPicker,
+    /// After picking a target from `SearchPicker`: type the query to search on `target`.
+    SearchQuery { target: SearchTarget },
+    /// Command at row 0 + Tab: locked to a command-specific follow-up flow.
     Command(CommandScope),
 }
 
@@ -46,6 +67,10 @@ pub enum CommandScope {
 /// What picking a follow-up row does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FollowupTarget {
+    /// Transition from `SearchPicker` into `SearchQuery { target }` so the user types their query.
+    PickSearch(SearchTarget),
+    /// Informational prompt row (e.g. while `SearchQuery` input is still empty); Enter stays open.
+    Prompt,
     /// Open a search URL in a new tab (or current tab in Edit mode).
     Search(String),
     /// Open a search URL beside the active tab in a split.
@@ -64,7 +89,7 @@ pub enum FollowupTarget {
     Mod(String),
     /// Switch to a space.
     Space(SpaceId),
-    /// Pop out of the follow-up back to the prior query without running anything.
+    /// Pop one scope level back (or restore the prior query) without running anything.
     Cancel,
 }
 
@@ -76,7 +101,7 @@ pub struct FollowupItem {
     pub subtitle: String,
     pub action_label: &'static str,
     pub target: FollowupTarget,
-    /// Short engine/command tag for filtering and visual hierarchy (e.g. `"Google"`, `"Split"`).
+    /// Short engine/command tag for filtering and visual hierarchy (e.g. `"Default"`, `"Split"`).
     pub badge: Option<&'static str>,
     /// Optional section header shown when a new group begins in the unfiltered follow-up list.
     pub group: Option<&'static str>,
@@ -97,7 +122,7 @@ pub enum VisualMode {
 pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &str) -> VisualMode {
     if let Some(sc) = scope {
         return match sc {
-            BarScope::Search { .. } => VisualMode::Query,
+            BarScope::SearchPicker | BarScope::SearchQuery { .. } => VisualMode::Query,
             BarScope::Command(CommandScope::DeleteSpace) => VisualMode::Danger,
             BarScope::Command(_) => VisualMode::Command,
         };
@@ -119,7 +144,11 @@ pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &st
 /// - Must not already be in a scope (`current_scope.is_none()`).
 /// - Must not have an active inline host completion (`!has_completion`, because `Tab` accepts it).
 /// - Must be on row 0 (`sel == 0`).
-/// - Row 0 must be a Query (`Kind::Search`) or a Command (`Kind::Command`).
+/// - Either the bar input is empty (`query.trim().is_empty()` -> `BarScope::SearchPicker`),
+///   or row 0 is a Command (`Kind::Command` -> `BarScope::Command`).
+///
+/// Typing a normal search query (`Kind::Search` with non-empty text) does NOT enter a scope on
+/// `Tab` — just press `Enter` to search.
 ///
 /// Returns `Some((new_scope, saved_query))` on success, `None` when refused.
 pub fn enter_scope(
@@ -132,16 +161,12 @@ pub fn enter_scope(
     if current_scope.is_some() || has_completion || sel != 0 {
         return None;
     }
+    if query.trim().is_empty() {
+        return Some((BarScope::SearchPicker, String::new()));
+    }
     let item = row0?;
     let saved = query.to_string();
     match (&item.kind, &item.target) {
-        (Kind::Search, _) => {
-            let q = item.title.trim();
-            if q.is_empty() {
-                return None;
-            }
-            Some((BarScope::Search { query: q.to_string() }, saved))
-        }
         (Kind::Command, Target::Action(a)) => {
             let cmd = command_scope_for_action(*a);
             Some((BarScope::Command(cmd), saved))
@@ -164,6 +189,20 @@ pub fn enter_scope(
     }
 }
 
+/// Pure transition: pops one scope level on Backspace (when input is empty) or Escape.
+///
+/// - `SearchQuery` pops back to `SearchPicker` (so you can switch target in one keystroke).
+/// - `SearchPicker` pops back to unscoped (`None`) with an empty bar.
+/// - `Command(_)` pops back to unscoped (`None`) and restores `saved_query` verbatim.
+/// - `None` returns `None` (refused).
+pub fn pop_scope(current_scope: Option<&BarScope>, saved_query: &str) -> Option<(Option<BarScope>, String)> {
+    match current_scope? {
+        BarScope::SearchQuery { .. } => Some((Some(BarScope::SearchPicker), String::new())),
+        BarScope::SearchPicker => Some((None, String::new())),
+        BarScope::Command(_) => Some((None, saved_query.to_string())),
+    }
+}
+
 fn command_scope_for_action(a: Action) -> CommandScope {
     match a {
         Action::NewSpace => CommandScope::NewSpace,
@@ -178,19 +217,30 @@ fn command_scope_for_action(a: Action) -> CommandScope {
     }
 }
 
+/// Built-in alternative search targets offered in `SearchPicker` (never duplicating the configured
+/// default engine).
+const SEARCH_TARGETS: [(&str, &str, &str); 5] = [
+    ("DuckDuckGo", "https://duckduckgo.com/?q={}", "duckduckgo.com"),
+    ("Google", "https://www.google.com/search?q={}", "google.com"),
+    ("Kagi", "https://kagi.com/search?q={}", "kagi.com"),
+    ("Wikipedia", "https://en.wikipedia.org/w/index.php?search={}", "wikipedia.org"),
+    ("GitHub", "https://github.com/search?q={}", "github.com"),
+];
+
+fn site_info(name: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    SEARCH_TARGETS.into_iter().find(|(n, _, _)| n.eq_ignore_ascii_case(name))
+}
+
 /// Short label shown inside the locked scope chip in the bar header.
-pub fn chip_label(scope: &BarScope) -> String {
+pub fn chip_label(scope: &BarScope, default_name: &str) -> String {
     match scope {
-        BarScope::Search { query } => {
-            // Keep long queries tidy inside the chip while preserving the start.
-            let trimmed = query.trim();
-            if trimmed.chars().count() > 28 {
-                let head: String = trimmed.chars().take(27).collect();
-                format!("{head}…")
-            } else {
-                trimmed.to_string()
-            }
-        }
+        BarScope::SearchPicker => "Search".into(),
+        BarScope::SearchQuery { target } => match target {
+            SearchTarget::Default => default_name.to_string(),
+            SearchTarget::Split => "Split".into(),
+            SearchTarget::Private => "Private".into(),
+            SearchTarget::Site(name) => (*name).to_string(),
+        },
         BarScope::Command(cmd) => match cmd {
             CommandScope::NewSpace => "New space".into(),
             CommandScope::Appearance => "Colour & transparency".into(),
@@ -209,7 +259,12 @@ pub fn chip_label(scope: &BarScope) -> String {
 /// Placeholder text inside the follow-up input field for `scope`.
 pub fn placeholder(scope: &BarScope) -> &'static str {
     match scope {
-        BarScope::Search { .. } => "Filter engines or add words…",
+        BarScope::SearchPicker => "Choose where to search…",
+        BarScope::SearchQuery { target } => match target {
+            SearchTarget::Split => "Type a search to open beside…",
+            SearchTarget::Private => "Type a private search…",
+            SearchTarget::Default | SearchTarget::Site(_) => "Type your search…",
+        },
         BarScope::Command(cmd) => match cmd {
             CommandScope::NewSpace => "Name this space…",
             CommandScope::Appearance => "Colour, #hex, or transparency…",
@@ -224,14 +279,16 @@ pub fn placeholder(scope: &BarScope) -> &'static str {
     }
 }
 
-/// Footer hint verb shown for Tab when unscoped and row 0 can enter a scope.
-pub fn tab_hint(row0: Option<&Item>, has_completion: bool) -> Option<&'static str> {
+/// Footer hint verb shown for Tab when unscoped and row 0 can enter a scope or accept completion.
+pub fn tab_hint(row0: Option<&Item>, query: &str, has_completion: bool) -> Option<&'static str> {
     if has_completion {
         return Some("complete");
     }
+    if query.trim().is_empty() {
+        return Some("search in…");
+    }
     let item = row0?;
     match (&item.kind, &item.target) {
-        (Kind::Search, _) => Some("engines"),
         (Kind::Command, Target::Action(Action::NewSpace)) => Some("name"),
         (Kind::Command, Target::Action(Action::Appearance)) => Some("pick"),
         (Kind::Command, Target::Mod(id)) if id.starts_with("look:") => Some("pick"),
@@ -243,21 +300,10 @@ pub fn tab_hint(row0: Option<&Item>, has_completion: bool) -> Option<&'static st
     }
 }
 
-/// Built-in alternative search targets offered in a Search follow-up (never duplicating the
-/// configured default engine).
-const SEARCH_TARGETS: [(&str, &str, &str); 5] = [
-    ("DuckDuckGo", "https://duckduckgo.com/?q={}", "duckduckgo.com"),
-    ("Google", "https://www.google.com/search?q={}", "google.com"),
-    ("Kagi", "https://kagi.com/search?q={}", "kagi.com"),
-    ("Wikipedia", "https://en.wikipedia.org/w/index.php?search={}", "wikipedia.org"),
-    ("GitHub", "https://github.com/search?q={}", "github.com"),
-];
-
-/// Builds the follow-up rows for `BarScope::Search { query }`, filtered by `filter`.
+/// Builds the search target rows for `BarScope::SearchPicker` (entered via Tab on an empty bar).
 /// Never duplicates the configured search engine and never offers "Search privately" when already
 /// in private browsing.
-pub fn search_followups(
-    query: &str,
+pub fn search_picker_followups(
     filter: &str,
     default_name: &str,
     default_template: &str,
@@ -265,16 +311,19 @@ pub fn search_followups(
     has_active_tab: bool,
 ) -> Vec<FollowupItem> {
     let default_host = url::host(default_template).unwrap_or_default().to_ascii_lowercase();
-    let default_url = url::search_url(default_template, query);
     let mut rows = Vec::with_capacity(8);
 
     // 1. Default configured engine leads.
     rows.push(FollowupItem {
         kind: Kind::Search,
-        title: format!("Search {default_name}"),
-        subtitle: format!("“{query}”"),
-        action_label: "Search",
-        target: FollowupTarget::Search(default_url.clone()),
+        title: default_name.to_string(),
+        subtitle: if default_host.is_empty() {
+            format!("Search with {default_name}")
+        } else {
+            format!("{default_host} · default search engine")
+        },
+        action_label: "Select",
+        target: FollowupTarget::PickSearch(SearchTarget::Default),
         badge: Some("Default"),
         group: Some("SEARCH WITH DEFAULT"),
         danger: false,
@@ -284,10 +333,10 @@ pub fn search_followups(
     if has_active_tab {
         rows.push(FollowupItem {
             kind: Kind::Search,
-            title: format!("Search {default_name} in a split"),
-            subtitle: format!("Open “{query}” beside this tab"),
-            action_label: "Open beside",
-            target: FollowupTarget::SearchSplit(default_url.clone()),
+            title: "Search in a split".into(),
+            subtitle: format!("Open {default_name} results beside this tab"),
+            action_label: "Select",
+            target: FollowupTarget::PickSearch(SearchTarget::Split),
             badge: Some("Split"),
             group: Some("SEARCH WITH DEFAULT"),
             danger: false,
@@ -298,10 +347,10 @@ pub fn search_followups(
     if !in_private {
         rows.push(FollowupItem {
             kind: Kind::Search,
-            title: format!("Search {default_name} privately"),
-            subtitle: format!("Open “{query}” in a private tab"),
-            action_label: "Private",
-            target: FollowupTarget::SearchPrivate(default_url),
+            title: "Search privately".into(),
+            subtitle: format!("Open {default_name} results in a private tab"),
+            action_label: "Select",
+            target: FollowupTarget::PickSearch(SearchTarget::Private),
             badge: Some("Private"),
             group: Some("SEARCH WITH DEFAULT"),
             danger: false,
@@ -309,17 +358,17 @@ pub fn search_followups(
     }
 
     // 4. Other engines & reference sites (skip the configured default engine).
-    for (name, tpl, host) in SEARCH_TARGETS {
+    for (name, _tpl, host) in SEARCH_TARGETS {
         if name.eq_ignore_ascii_case(default_name) || (!default_host.is_empty() && (default_host == host || default_host.ends_with(&format!(".{host}")))) {
             continue;
         }
         rows.push(FollowupItem {
             kind: Kind::Search,
-            title: format!("Search {name}"),
-            subtitle: format!("{host} · “{query}”"),
-            action_label: "Search",
-            target: FollowupTarget::Search(url::search_url(tpl, query)),
-            badge: Some(name),
+            title: name.to_string(),
+            subtitle: host.to_string(),
+            action_label: "Select",
+            target: FollowupTarget::PickSearch(SearchTarget::Site(name)),
+            badge: None,
             group: Some("OTHER ENGINES & SITES"),
             danger: false,
         });
@@ -328,26 +377,24 @@ pub fn search_followups(
     let filtered = filter_followups(rows, filter);
     let extra = filter.trim();
     if filtered.is_empty() && !extra.is_empty() {
-        // Depth: zero-dead-end search refinement — if the typed text doesn't match an engine/target
-        // name, treat it as extra search words appended to the locked query.
-        let refined = format!("{query} {extra}");
+        // Zero-dead-end fallback: if the typed words don't match an engine name, search them directly.
         let mut out = vec![FollowupItem {
             kind: Kind::Search,
-            title: format!("Search {default_name} for “{refined}”"),
-            subtitle: "Refined query".into(),
+            title: format!("Search {default_name} for “{extra}”"),
+            subtitle: "Search directly".into(),
             action_label: "Search",
-            target: FollowupTarget::Search(url::search_url(default_template, &refined)),
-            badge: Some("Refine"),
+            target: FollowupTarget::Search(url::search_url(default_template, extra)),
+            badge: Some("Default"),
             group: None,
             danger: false,
         }];
         if !in_private {
             out.push(FollowupItem {
                 kind: Kind::Search,
-                title: format!("Search {default_name} privately for “{refined}”"),
-                subtitle: "Open refined query in a private tab".into(),
+                title: format!("Search {default_name} privately for “{extra}”"),
+                subtitle: "Open in a private tab".into(),
                 action_label: "Private",
-                target: FollowupTarget::SearchPrivate(url::search_url(default_template, &refined)),
+                target: FollowupTarget::SearchPrivate(url::search_url(default_template, extra)),
                 badge: Some("Private"),
                 group: None,
                 danger: false,
@@ -356,6 +403,90 @@ pub fn search_followups(
         return out;
     }
     filtered
+}
+
+/// Builds the follow-up rows for `BarScope::SearchQuery { target }` as the user types their query.
+pub fn search_query_followups(
+    target: SearchTarget,
+    query: &str,
+    default_name: &str,
+    default_template: &str,
+) -> Vec<FollowupItem> {
+    let q = query.trim();
+    let (label, template, host, action_label) = match target {
+        SearchTarget::Default => (
+            default_name,
+            default_template,
+            url::host(default_template).unwrap_or_else(|| default_name.to_string()),
+            "Search",
+        ),
+        SearchTarget::Split => (
+            default_name,
+            default_template,
+            format!("Open beside this tab · {default_name}"),
+            "Open beside",
+        ),
+        SearchTarget::Private => (
+            default_name,
+            default_template,
+            format!("Open in a private tab · {default_name}"),
+            "Private",
+        ),
+        SearchTarget::Site(name) => {
+            if let Some((n, tpl, h)) = site_info(name) {
+                (n, tpl, h.to_string(), "Search")
+            } else {
+                (default_name, default_template, default_name.to_string(), "Search")
+            }
+        }
+    };
+
+    if q.is_empty() {
+        let prompt_title = match target {
+            SearchTarget::Split => format!("Type a search to open beside ({label})"),
+            SearchTarget::Private => format!("Type a private search ({label})"),
+            SearchTarget::Default | SearchTarget::Site(_) => format!("Type what to search on {label}"),
+        };
+        return vec![
+            FollowupItem {
+                kind: Kind::Search,
+                title: prompt_title,
+                subtitle: host,
+                action_label: "Type above",
+                target: FollowupTarget::Prompt,
+                badge: None,
+                group: None,
+                danger: false,
+            },
+            FollowupItem {
+                kind: Kind::Command,
+                title: "Change search target".into(),
+                subtitle: "Back to engines and sites (or press Backspace)".into(),
+                action_label: "Back",
+                target: FollowupTarget::Cancel,
+                badge: None,
+                group: None,
+                danger: false,
+            },
+        ];
+    }
+
+    let built = url::search_url(template, q);
+    let (title, ft) = match target {
+        SearchTarget::Split => (format!("Search {label} in a split for “{q}”"), FollowupTarget::SearchSplit(built)),
+        SearchTarget::Private => (format!("Search {label} privately for “{q}”"), FollowupTarget::SearchPrivate(built)),
+        SearchTarget::Default | SearchTarget::Site(_) => (format!("Search {label} for “{q}”"), FollowupTarget::Search(built)),
+    };
+    vec![FollowupItem {
+        kind: Kind::Search,
+        title,
+        subtitle: host,
+        action_label,
+        target: ft,
+        badge: None,
+        group: None,
+        danger: false,
+    }]
 }
 
 /// Builds the follow-up rows for `CommandScope::NewSpace`, using `filter` as the space name.
@@ -673,15 +804,20 @@ mod tests {
     }
 
     #[test]
-    fn enter_scope_accepts_only_query_and_command_row0_without_completion() {
+    fn enter_scope_allows_empty_bar_and_command_row0_only() {
         let b = sample_browser();
 
-        // Query row 0 -> enters Search scope.
+        // Empty bar -> enters SearchPicker (choose engine/site/split/private).
+        let empty_rows = rank_one(&b, "");
+        let (sc, saved) = enter_scope(None, empty_rows.first(), "", 0, false).expect("empty bar enters search picker");
+        assert_eq!(sc, BarScope::SearchPicker);
+        assert_eq!(saved, "");
+
+        // Typed search query -> refused on Tab (just press Enter to search, no search follow-up).
         let rows = rank_one(&b, "rust async");
         assert_eq!(rows[0].kind, Kind::Search);
-        let (sc, saved) = enter_scope(None, rows.first(), "rust async", 0, false).expect("search enters scope");
-        assert_eq!(sc, BarScope::Search { query: "rust async".into() });
-        assert_eq!(saved, "rust async");
+        assert_eq!(enter_scope(None, rows.first(), "rust async", 0, false), None);
+        assert_eq!(tab_hint(rows.first(), "rust async", false), None);
 
         // Command row 0 -> enters Command scope.
         let rows = rank_one(&b, "new space");
@@ -689,6 +825,7 @@ mod tests {
         let (sc, saved) = enter_scope(None, rows.first(), "new space", 0, false).expect("command enters scope");
         assert_eq!(sc, BarScope::Command(CommandScope::NewSpace));
         assert_eq!(saved, "new space");
+        assert_eq!(tab_hint(rows.first(), "new space", false), Some("name"));
 
         // Refused when inline completion is active (Tab accepts completion instead).
         assert_eq!(enter_scope(None, rows.first(), "gi", 0, true), None);
@@ -696,7 +833,8 @@ mod tests {
         // Refused when already scoped (no nested scopes).
         assert_eq!(enter_scope(Some(&sc), rows.first(), "x", 0, false), None);
 
-        // Refused when sel != 0.
+        // Refused when sel != 0 (including on empty bar).
+        assert_eq!(enter_scope(None, empty_rows.first(), "", 1, false), None);
         assert_eq!(enter_scope(None, rows.first(), "new space", 1, false), None);
 
         // Refused for URL (Kind::Open) or Tab (Kind::Tab).
@@ -709,38 +847,54 @@ mod tests {
     }
 
     #[test]
-    fn search_followups_dedup_default_engine_and_respect_private_mode() {
+    fn search_picker_and_query_followups_dedup_default_and_respect_private_mode() {
         // DuckDuckGo configured, normal mode, active tab open.
-        let rows = search_followups("rust async", "", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
-        assert_eq!(rows[0].title, "Search DuckDuckGo");
-        assert_eq!(rows.iter().filter(|r| r.title == "Search DuckDuckGo").count(), 1, "no duplicate DDG");
-        assert!(rows.iter().any(|r| matches!(r.target, FollowupTarget::SearchSplit(_))));
-        assert!(rows.iter().any(|r| matches!(r.target, FollowupTarget::SearchPrivate(_))));
-        assert!(rows.iter().any(|r| r.title == "Search Google"));
-        assert!(rows.iter().any(|r| r.title == "Search Kagi"));
-        assert!(rows.iter().any(|r| r.title == "Search Wikipedia"));
-        assert!(rows.iter().any(|r| r.title == "Search GitHub"));
+        let rows = search_picker_followups("", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
+        assert_eq!(rows[0].title, "DuckDuckGo");
+        assert_eq!(rows.iter().filter(|r| r.title == "DuckDuckGo").count(), 1, "no duplicate DDG");
+        assert!(rows.iter().any(|r| r.target == FollowupTarget::PickSearch(SearchTarget::Split)));
+        assert!(rows.iter().any(|r| r.target == FollowupTarget::PickSearch(SearchTarget::Private)));
+        assert!(rows.iter().any(|r| r.target == FollowupTarget::PickSearch(SearchTarget::Site("Google"))));
+        assert!(rows.iter().any(|r| r.target == FollowupTarget::PickSearch(SearchTarget::Site("Kagi"))));
+        assert!(rows.iter().any(|r| r.target == FollowupTarget::PickSearch(SearchTarget::Site("Wikipedia"))));
+        assert!(rows.iter().any(|r| r.target == FollowupTarget::PickSearch(SearchTarget::Site("GitHub"))));
 
         // Private mode omits "Search privately".
-        let priv_rows = search_followups("secret", "", "DuckDuckGo", "https://duckduckgo.com/?q={}", true, true);
-        assert!(priv_rows.iter().all(|r| !matches!(r.target, FollowupTarget::SearchPrivate(_))));
+        let priv_rows = search_picker_followups("", "DuckDuckGo", "https://duckduckgo.com/?q={}", true, true);
+        assert!(priv_rows.iter().all(|r| r.target != FollowupTarget::PickSearch(SearchTarget::Private)));
 
-        // Filtering narrows to Google.
-        let filtered = search_followups("rust async", "goog", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
-        assert_eq!(filtered[0].title, "Search Google");
-        assert_eq!(filtered[0].target, FollowupTarget::Search("https://www.google.com/search?q=rust+async".into()));
+        // Filtering narrows to Wikipedia.
+        let filtered = search_picker_followups("wiki", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
+        assert_eq!(filtered[0].title, "Wikipedia");
+        assert_eq!(filtered[0].target, FollowupTarget::PickSearch(SearchTarget::Site("Wikipedia")));
 
         // Google configured -> no duplicate Google, DuckDuckGo appears as alternative.
-        let g_rows = search_followups("rust", "", "Google", "https://www.google.com/search?q={}", false, false);
-        assert_eq!(g_rows[0].title, "Search Google");
-        assert_eq!(g_rows.iter().filter(|r| r.title == "Search Google").count(), 1);
-        assert!(g_rows.iter().any(|r| r.title == "Search DuckDuckGo"));
-        assert!(g_rows.iter().all(|r| !matches!(r.target, FollowupTarget::SearchSplit(_))), "no split when no active tab");
+        let g_rows = search_picker_followups("", "Google", "https://www.google.com/search?q={}", false, false);
+        assert_eq!(g_rows[0].title, "Google");
+        assert_eq!(g_rows.iter().filter(|r| r.title == "Google").count(), 1);
+        assert!(g_rows.iter().any(|r| r.title == "DuckDuckGo"));
+        assert!(g_rows.iter().all(|r| r.target != FollowupTarget::PickSearch(SearchTarget::Split)), "no split when no active tab");
 
-        // Unmatched filter words refine the query instead of hitting an empty dead end.
-        let refined = search_followups("rust async", "tokio", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
-        assert_eq!(refined[0].target, FollowupTarget::Search("https://duckduckgo.com/?q=rust+async+tokio".into()));
-        assert_eq!(refined[0].badge, Some("Refine"));
+        // Unmatched filter text searches directly instead of hitting an empty dead end.
+        let direct = search_picker_followups("rust async", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
+        assert_eq!(direct[0].target, FollowupTarget::Search("https://duckduckgo.com/?q=rust+async".into()));
+
+        // SearchQuery with empty input prompts without launching an empty search, and offers Back.
+        let empty_q = search_query_followups(SearchTarget::Site("Wikipedia"), "", "DuckDuckGo", "https://duckduckgo.com/?q={}");
+        assert_eq!(empty_q[0].target, FollowupTarget::Prompt);
+        assert_eq!(empty_q[1].target, FollowupTarget::Cancel);
+
+        // SearchQuery with typed text builds the target URL.
+        let typed_q = search_query_followups(SearchTarget::Site("Wikipedia"), "rust async", "DuckDuckGo", "https://duckduckgo.com/?q={}");
+        assert_eq!(typed_q[0].target, FollowupTarget::Search("https://en.wikipedia.org/w/index.php?search=rust+async".into()));
+
+        // Pop transitions unwind cleanly: SearchQuery -> SearchPicker -> None.
+        let (next, q) = pop_scope(Some(&BarScope::SearchQuery { target: SearchTarget::Site("Wikipedia") }), "").unwrap();
+        assert_eq!(next, Some(BarScope::SearchPicker));
+        assert_eq!(q, "");
+        let (next2, q2) = pop_scope(next.as_ref(), "").unwrap();
+        assert_eq!(next2, None);
+        assert_eq!(q2, "");
     }
 
     #[test]
@@ -796,20 +950,23 @@ mod tests {
         assert_eq!(visual_mode(None, search.first(), "   "), VisualMode::Neutral);
 
         // Locked scopes keep their visual mode even when the follow-up input is empty.
-        assert_eq!(visual_mode(Some(&BarScope::Search { query: "rust".into() }), None, ""), VisualMode::Query);
+        assert_eq!(visual_mode(Some(&BarScope::SearchPicker), None, ""), VisualMode::Query);
+        assert_eq!(visual_mode(Some(&BarScope::SearchQuery { target: SearchTarget::Default }), None, ""), VisualMode::Query);
         assert_eq!(visual_mode(Some(&BarScope::Command(CommandScope::NewSpace)), None, ""), VisualMode::Command);
         assert_eq!(visual_mode(Some(&BarScope::Command(CommandScope::DeleteSpace)), None, ""), VisualMode::Danger);
     }
 
     proptest! {
-        /// Property check across arbitrary queries, privacy modes, and engine choices:
-        /// - enter_scope succeeds iff unscoped, no completion, sel == 0, and row0 is Search or Command;
-        /// - Search follow-ups never duplicate the configured engine, never offer private search
-        ///   inside private browsing, and always offer at least one row when unfiltered;
-        /// - DeleteSpace always keeps a non-destructive Cancel path.
+        /// Property check across arbitrary queries (including empty), privacy modes, and engines:
+        /// - enter_scope succeeds iff unscoped, no completion, sel == 0, and either query is empty
+        ///   (SearchPicker) or row0 is a Command; never on a non-empty typed search query;
+        /// - pop_scope restores saved_query verbatim for Command scopes and unwinds any Search
+        ///   scope back to None in at most 2 pops;
+        /// - SearchPicker never duplicates the configured engine, never offers private search
+        ///   inside private browsing, and never offers split search without an active tab.
         #[test]
         fn scope_state_machine_properties(
-            query in "[a-z0-9 ]{1,24}",
+            query in "[a-z0-9 ]{0,24}",
             sel in 0usize..4,
             has_completion in any::<bool>(),
             in_private in any::<bool>(),
@@ -827,29 +984,48 @@ mod tests {
             let items = rank(&query, &src);
             let row0 = items.first();
             let entered = enter_scope(None, row0, &query, sel, has_completion);
+            let empty = query.trim().is_empty();
             let allowed = !has_completion
                 && sel == 0
-                && row0.is_some_and(|r| {
-                    (r.kind == Kind::Search && !r.title.trim().is_empty()) || r.kind == Kind::Command
-                });
+                && (empty || row0.is_some_and(|r| r.kind == Kind::Command));
             prop_assert_eq!(entered.is_some(), allowed);
 
             if let Some((scope, saved)) = entered {
-                // Saved query always matches input verbatim, and nesting is always refused.
-                prop_assert_eq!(saved, query);
+                // Nesting is always refused.
                 prop_assert_eq!(enter_scope(Some(&scope), row0, "follow", 0, false), None);
 
-                if let BarScope::Search { query: sq } = &scope {
-                    let fups = search_followups(sq, "", ename, etpl, in_private, has_active_tab);
-                    prop_assert!(!fups.is_empty());
-                    let default_title = format!("Search {ename}");
-                    prop_assert_eq!(fups.iter().filter(|r| r.title == default_title).count(), 1);
-                    if in_private {
-                        prop_assert!(fups.iter().all(|r| !matches!(r.target, FollowupTarget::SearchPrivate(_))));
+                match &scope {
+                    BarScope::SearchPicker => {
+                        prop_assert!(empty);
+                        let fups = search_picker_followups("", ename, etpl, in_private, has_active_tab);
+                        prop_assert!(!fups.is_empty());
+                        prop_assert_eq!(fups.iter().filter(|r| r.title == ename).count(), 1);
+                        if in_private {
+                            prop_assert!(fups.iter().all(|r| r.target != FollowupTarget::PickSearch(SearchTarget::Private)));
+                        }
+                        if !has_active_tab {
+                            prop_assert!(fups.iter().all(|r| r.target != FollowupTarget::PickSearch(SearchTarget::Split)));
+                        }
+                        // Pop from SearchPicker returns straight to None.
+                        let (next, restored) = pop_scope(Some(&scope), &saved).unwrap();
+                        prop_assert_eq!(next, None);
+                        prop_assert_eq!(restored, "");
+                        // Picking any target then popping twice returns to None.
+                        if let FollowupTarget::PickSearch(target) = fups[0].target {
+                            let sq = BarScope::SearchQuery { target };
+                            let (p1, _) = pop_scope(Some(&sq), "").unwrap();
+                            prop_assert_eq!(p1.as_ref(), Some(&BarScope::SearchPicker));
+                            let (p2, _) = pop_scope(p1.as_ref(), "").unwrap();
+                            prop_assert_eq!(p2, None);
+                        }
                     }
-                    if !has_active_tab {
-                        prop_assert!(fups.iter().all(|r| !matches!(r.target, FollowupTarget::SearchSplit(_))));
+                    BarScope::Command(_) => {
+                        prop_assert_eq!(&saved, &query);
+                        let (next, restored) = pop_scope(Some(&scope), &saved).unwrap();
+                        prop_assert_eq!(next, None);
+                        prop_assert_eq!(restored, query);
                     }
+                    BarScope::SearchQuery { .. } => prop_assert!(false, "enter_scope never jumps straight to SearchQuery"),
                 }
             }
         }

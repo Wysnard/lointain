@@ -391,13 +391,18 @@ impl State {
         let Some(sc) = &self.bar.scope else { return vec![] };
         let filter = &self.bar.query.text;
         match sc {
-            BarScope::Search { query } => scope::search_followups(
-                query,
+            BarScope::SearchPicker => scope::search_picker_followups(
                 filter,
                 &self.config.search.name,
                 &self.config.search.url,
                 self.b.in_private(),
                 self.b.current().active.is_some(),
+            ),
+            BarScope::SearchQuery { target } => scope::search_query_followups(
+                *target,
+                filter,
+                &self.config.search.name,
+                &self.config.search.url,
             ),
             BarScope::Command(CommandScope::NewSpace) => scope::new_space_followups(&self.b, filter),
             BarScope::Command(CommandScope::Appearance) => crate::appearance::scope_items(self),
@@ -497,16 +502,19 @@ impl State {
         true
     }
 
-    /// Pops the active Tab scope chip and restores the prior unscoped query. Returns `true` if a
-    /// scope was popped.
+    /// Pops one Tab scope level (or returns to unscoped and restores the prior query).
+    /// Returns `true` if a scope was popped.
     pub fn pop_bar_scope(&mut self) -> bool {
-        if self.bar.scope.take().is_none() {
+        let Some((next, restored)) = scope::pop_scope(self.bar.scope.as_ref(), &self.bar.saved_query) else {
             return false;
+        };
+        self.bar.scope = next;
+        if self.bar.scope.is_none() {
+            self.bar.saved_query.clear();
         }
-        let prev = std::mem::take(&mut self.bar.saved_query);
-        let mut q = TextEdit::new(&prev);
+        let mut q = TextEdit::new(&restored);
         q.focused = true;
-        self.bar.last_len = prev.len();
+        self.bar.last_len = restored.len();
         self.bar.query = q;
         self.bar.sel = 0;
         self.bar.completion_dismissed = false;
@@ -517,15 +525,31 @@ impl State {
     /// Executes a picked follow-up row from inside a locked `BarScope`.
     pub fn choose_followup(&mut self, item: Option<FollowupItem>, alt: bool, private: bool, tx: &mut Tx) {
         let Some(item) = item else { return };
-        if item.target == FollowupTarget::Cancel {
-            self.pop_bar_scope();
-            tx.instant();
-            return;
+        match item.target {
+            FollowupTarget::Prompt => return,
+            FollowupTarget::Cancel => {
+                self.pop_bar_scope();
+                tx.instant();
+                return;
+            }
+            FollowupTarget::PickSearch(target) => {
+                self.bar.scope = Some(BarScope::SearchQuery { target });
+                let mut q = TextEdit::new("");
+                q.focused = true;
+                self.bar.query = q;
+                self.bar.last_len = 0;
+                self.bar.sel = 0;
+                self.bar.completion_dismissed = false;
+                crate::suggest::clear(self);
+                tx.instant();
+                return;
+            }
+            _ => {}
         }
         let mode = self.bar.mode;
         self.close_bar(tx);
         match item.target {
-            FollowupTarget::Cancel => {}
+            FollowupTarget::Prompt | FollowupTarget::Cancel | FollowupTarget::PickSearch(_) => {}
             FollowupTarget::Search(u) => {
                 if private {
                     if !self.b.in_private() {
