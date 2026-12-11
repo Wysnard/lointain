@@ -5,6 +5,7 @@ pub mod cli;
 pub mod commands;
 pub mod config;
 pub mod config_edit;
+pub mod import;
 pub mod keys;
 pub mod model;
 pub mod scope;

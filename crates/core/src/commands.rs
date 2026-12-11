@@ -17,6 +17,8 @@ pub enum Action {
     Appearance,
     /// The full native Settings screen inside the page card.
     Settings,
+    /// First-run welcome and setup flow (reopenable anytime).
+    Welcome,
     CloseTab,
     PinTab,
     MoveTabUp,
@@ -45,7 +47,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 34] = [
+    pub const ALL: [Action; 35] = [
         Action::NewSpace,
         Action::NewPrivate,
         Action::EndPrivate,
@@ -55,6 +57,7 @@ impl Action {
         Action::ToggleSidebar,
         Action::Appearance,
         Action::Settings,
+        Action::Welcome,
         Action::CloseTab,
         Action::PinTab,
         Action::MoveTabUp,
@@ -92,6 +95,7 @@ impl Action {
             Action::ToggleSidebar => "sidebar.toggle",
             Action::Appearance => "appearance.open",
             Action::Settings => "settings.open",
+            Action::Welcome => "welcome.open",
             Action::CloseTab => "tab.close",
             Action::PinTab => "tab.pin",
             Action::MoveTabUp => "tab.move_up",
@@ -133,6 +137,7 @@ impl Action {
             Action::ToggleSidebar => "Toggle sidebar",
             Action::Appearance => "Colour and transparency",
             Action::Settings => "Settings",
+            Action::Welcome => "Welcome and setup",
             Action::CloseTab => "Close tab",
             Action::PinTab => "Pin or unpin tab",
             Action::MoveTabUp => "Move tab up",
@@ -170,6 +175,7 @@ impl Action {
             Action::ToggleSidebar => "hide show collapse",
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
             Action::Settings => "preferences customize options config shortcuts search",
+            Action::Welcome => "onboarding setup migrate import browser ai openrouter chatgpt ollama",
             Action::CloseTab => "remove",
             Action::PinTab => "favorite keep",
             Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",

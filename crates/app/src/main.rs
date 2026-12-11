@@ -150,6 +150,12 @@ fn main() {
     } else if state.b.tabs.is_empty() {
         state.notify("Press ⌘T to go anywhere. ⌘L edits the address, ⌘S hides the sidebar.");
     }
+    let automated = background
+        || std::env::var_os("LOINTAIN_POKE").is_some()
+        || std::env::var_os("LOINTAIN_OPEN").is_some_and(|v| !v.is_empty());
+    if !automated && state.b.tabs.is_empty() && !dir.join(".welcome-done").exists() && !dir.join("session.json").exists() {
+        state.open_welcome();
+    }
     if let Ok(u) = std::env::var("LOINTAIN_OPEN")
         && !u.is_empty()
     {
