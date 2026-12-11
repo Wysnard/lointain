@@ -2076,3 +2076,21 @@ ts	id	event	commit	hash	note	result
 2026-12-11T18:41:33Z	split-flows	sync	3fe4365	c1ba367755c3ecc4	Round 3 ship-test fixes (3fe4365) verified green	holds
 2026-12-11T18:41:33Z	pdf-preview	run	3fe4365	3e9724f95a11471e	exit 0, 2.7 s	holds
 2026-12-11T18:41:36Z	pdf-preview	sync	3fe4365	3e9724f95a11471e	Round 3 ship-test fixes (3fe4365) verified green	holds
+2026-12-11T18:51:02Z	seam-flows	run	dd74383	c7b03b94d559039f	exit 0, 0.3 s	holds
+2026-12-11T18:51:02Z	seam-flows	sync	dd74383	c7b03b94d559039f	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:51:02Z	seam-app-side	run	dd74383	2f700ed4a1d84a48	exit 0, 0.3 s	holds
+2026-12-11T18:51:03Z	seam-app-side	sync	dd74383	2f700ed4a1d84a48	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:51:03Z	seam-sweep	run	dd74383	29761467eec5e915	exit 0, 1.1 s	holds
+2026-12-11T18:51:04Z	seam-sweep	sync	dd74383	29761467eec5e915	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:51:04Z	drag-flows	run	dd74383	20fdcc409537f443	exit 0, 0.7 s	holds
+2026-12-11T18:51:05Z	drag-flows	sync	dd74383	20fdcc409537f443	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:51:05Z	private-flow	run	dd74383	79fffb7303e60a59	exit 0, 0.3 s	holds
+2026-12-11T18:51:05Z	private-flow	sync	dd74383	79fffb7303e60a59	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:51:05Z	appearance-controls	run	dd74383	27863c19cf181bb1	exit 0, 3.8 s	holds
+2026-12-11T18:51:09Z	appearance-controls	sync	dd74383	27863c19cf181bb1	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:51:09Z	bar-scope	run	dd74383	e8e279442a381d8b	exit 0, 0.8 s	holds
+2026-12-11T18:51:10Z	bar-scope	sync	dd74383	e8e279442a381d8b	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:51:10Z	settings-config-edit	run	dd74383	f869634af2844df3	exit 0, 0.8 s	holds
+2026-12-11T18:51:11Z	settings-config-edit	sync	dd74383	f869634af2844df3	Post-merge with main (7cd9414) verified green	holds
+2026-12-11T18:51:11Z	minimal-icons	run	dd74383	7438bda0a07e7ae7	exit 0, 0.3 s	holds
+2026-12-11T18:51:12Z	minimal-icons	sync	dd74383	7438bda0a07e7ae7	Post-merge with main (7cd9414) verified green	holds
