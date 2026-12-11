@@ -353,8 +353,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             if let Some(t) = s.b.tab_mut(id) {
                 t.title = "confidential-brief.pdf".into();
             }
+            s.secure.insert(id, true);
             let _ = s.b.select_tab(id);
         }
+    }),
+    ("bar-pdf", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("~/Documents/Quarterly Report 2026.pdf");
     }),
     ("settings-downloads", |s| {
         s.open_settings();

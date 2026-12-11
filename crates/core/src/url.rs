@@ -73,6 +73,25 @@ pub fn decode_file_name(url: &str) -> Option<String> {
     (!decoded.is_empty()).then_some(decoded)
 }
 
+/// Extracts and percent-decodes the immediate parent folder name of a `file://` URL, e.g.
+/// `file:///Users/me/Documents/Q4%20Report.pdf` → `Some("Documents")`.
+pub fn decode_parent_dir(url: &str) -> Option<String> {
+    let t = url.trim();
+    let without_qf = t.split(['?', '#']).next().unwrap_or(t);
+    let (scheme, rest) = without_qf.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("file") {
+        return None;
+    }
+    let trimmed = rest.trim_end_matches('/');
+    let (parent_path, _) = trimmed.rsplit_once('/')?;
+    let dir = parent_path.rsplit('/').next()?;
+    if dir.is_empty() {
+        return None;
+    }
+    let decoded = percent_decode(dir);
+    (!decoded.is_empty()).then_some(decoded)
+}
+
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

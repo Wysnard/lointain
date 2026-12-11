@@ -16,7 +16,7 @@ fn browser() -> Browser {
 }
 
 fn src<'a>(b: &'a Browser, h: &'a [HistoryEntry]) -> Sources<'a> {
-    Sources { browser: b, history: h, mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo" }
+    Sources { browser: b, history: h, mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo", preview_pdfs: true }
 }
 
 #[test]

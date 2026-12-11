@@ -659,6 +659,7 @@ impl State {
             mods: &mods,
             search_template: &self.config.search.url,
             search_name: &self.config.search.name,
+            preview_pdfs: self.config.downloads.preview_pdfs,
         };
         if self.bar.mode == BarMode::SplitWith {
             return self.split_candidates(&src);

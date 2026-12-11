@@ -243,12 +243,15 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
     let going = i.state == DownloadState::Going;
     let bad = matches!(i.state, DownloadState::Failed | DownloadState::Canceled);
     let tint = if bad { l.muted } else { l.space };
+    let previews_pdf = done && preview_url(&i.path, s.config.downloads.preview_pdfs).is_some();
     let tile = col()
         .size(32.0, 32.0)
         .center()
         .radius(8.0)
         .fill(tint.alpha(0.16))
-        .child(if done {
+        .child(if previews_pdf {
+            icon(&icons::DOCUMENT, 14.0).color(tint)
+        } else if done {
             icon(&icons::CHECK, 14.0).color(tint)
         } else if going {
             icon(&icons::DOWNLOAD, 14.0).color(tint)

@@ -453,7 +453,7 @@ pub fn toggle_preview_pdfs(s: &mut State) {
         Some("downloads"),
         "preview_pdfs",
         &TomlValue::Bool(on),
-        if on { "PDFs preview in Lointain" } else { "PDFs open in Preview" },
+        if on { "PDFs preview in Lointain" } else { "PDFs download instead of previewing" },
     );
 }
 
@@ -1999,7 +1999,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             s,
             l,
             "Preview PDFs in Lointain",
-            "Open web and downloaded PDFs inside a tab instead of Preview.",
+            "View web and downloaded PDFs in a tab. When off, web PDFs download and saved PDFs open in your system app.",
             toggle_switch(l, "settings-toggle-preview-pdfs", "Preview PDFs in Lointain", s.config.downloads.preview_pdfs, |s, tx| {
                 toggle_preview_pdfs(s);
                 tx.animated();

@@ -514,6 +514,9 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         Target::Action(Action::Settings) => icon(&icons::SETTINGS, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
         Target::Action(Action::Welcome) => icon(&icons::SPARK, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
         Target::Action(Action::NewPrivate | Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
+        Target::Open(u) if lointain_core::url::is_pdf_url(u) || lointain_core::url::is_file(u) => {
+            icon(&icons::DOCUMENT, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) })
+        }
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
     };
     let tile_fill = if selected {
@@ -537,6 +540,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     let action = match item.kind {
         Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
         Kind::Tab => "Switch to tab",
+        Kind::Open if s.config.downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
         Kind::Open => "Open",
         Kind::Search => "Search",
         Kind::History => "Open",
