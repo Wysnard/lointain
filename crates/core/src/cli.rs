@@ -51,6 +51,7 @@ pub enum Cmd {
     // ---- App & config management ----
     Launch { urls: Vec<String>, background: bool, fresh: bool },
     Config(ConfigCmd),
+    Keys(KeysCmd),
     Theme(ThemeCmd),
     Extensions(ExtCmd),
     Mods(ModCmd),
@@ -72,8 +73,20 @@ pub enum SpaceCmd {
 pub enum ConfigCmd {
     Path,
     Show,
+    List,
     Get(String),
     Set(String, String),
+    Reset(Option<String>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum KeysCmd {
+    Path,
+    List,
+    Get(String),
+    Set { id: String, chords: Vec<String>, replace: bool },
+    Unbind(String),
+    Reset(Option<String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -81,6 +94,7 @@ pub enum ThemeCmd {
     Show,
     Transparency(String),
     Scheme(String),
+    PrivateLook(String),
     SpaceColor(String),
 }
 
@@ -254,6 +268,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "wait" => Cmd::Wait(parse_wait(tail)?),
         "launch" => parse_launch(tail)?,
         "config" => Cmd::Config(parse_config(tail)?),
+        "keys" | "shortcuts" | "keybindings" => Cmd::Keys(parse_keys(tail)?),
         "theme" | "appearance" => Cmd::Theme(parse_theme(tail)?),
         "extensions" | "ext" => Cmd::Extensions(parse_extensions(tail)?),
         "mods" | "mod" => Cmd::Mods(parse_mods(tail)?),
@@ -580,13 +595,42 @@ fn parse_config(args: &[String]) -> Result<ConfigCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("show") => Ok(ConfigCmd::Show),
         Some("path") => Ok(ConfigCmd::Path),
+        Some("list") | Some("keys") => Ok(ConfigCmd::List),
         Some("get") => Ok(ConfigCmd::Get(args.get(1).ok_or("usage: lointain config get <key>")?.clone())),
         Some("set") => {
             let k = args.get(1).ok_or("usage: lointain config set <key> <value>")?;
             let v = args.get(2).ok_or("usage: lointain config set <key> <value>")?;
             Ok(ConfigCmd::Set(k.clone(), v.clone()))
         }
-        Some(other) => Err(format!("unknown config subcommand '{other}' (expected path, show, get, set)")),
+        Some("reset") => Ok(ConfigCmd::Reset(args.get(1).cloned())),
+        Some(other) => Err(format!("unknown config subcommand '{other}' (expected path, show, list, get, set, reset)")),
+    }
+}
+
+fn parse_keys(args: &[String]) -> Result<KeysCmd, String> {
+    match args.first().map(String::as_str) {
+        None | Some("list") => Ok(KeysCmd::List),
+        Some("path") => Ok(KeysCmd::Path),
+        Some("get") => Ok(KeysCmd::Get(args.get(1).ok_or("usage: lointain keys get <command>")?.clone())),
+        Some("set") => {
+            let mut replace = false;
+            let mut pos = Vec::new();
+            for a in &args[1..] {
+                match a.as_str() {
+                    "--replace" | "-f" | "--force" => replace = true,
+                    s if s.starts_with('-') => return Err(format!("unknown flag for keys set: {s}")),
+                    s => pos.push(s.to_string()),
+                }
+            }
+            if pos.len() < 2 {
+                return Err("usage: lointain keys set <command> <chord...> [--replace]".into());
+            }
+            let id = pos.remove(0);
+            Ok(KeysCmd::Set { id, chords: pos, replace })
+        }
+        Some("unbind") | Some("clear") => Ok(KeysCmd::Unbind(args.get(1).ok_or("usage: lointain keys unbind <command>")?.clone())),
+        Some("reset") => Ok(KeysCmd::Reset(args.get(1).cloned())),
+        Some(other) => Err(format!("unknown keys subcommand '{other}' (expected path, list, get, set, unbind, reset)")),
     }
 }
 
@@ -595,8 +639,9 @@ fn parse_theme(args: &[String]) -> Result<ThemeCmd, String> {
         None | Some("show") => Ok(ThemeCmd::Show),
         Some("transparency") | Some("glass") => Ok(ThemeCmd::Transparency(args.get(1).ok_or("usage: lointain theme transparency <none|low|medium|high>")?.clone())),
         Some("scheme") | Some("pages") => Ok(ThemeCmd::Scheme(args.get(1).ok_or("usage: lointain theme scheme <light|dark|system|theme>")?.clone())),
+        Some("private-look") | Some("private") => Ok(ThemeCmd::PrivateLook(args.get(1).ok_or("usage: lointain theme private-look <night|theme>")?.clone())),
         Some("space-color") | Some("color") | Some("colour") => Ok(ThemeCmd::SpaceColor(args.get(1).ok_or("usage: lointain theme color <#rrggbb|none>")?.clone())),
-        Some(other) => Err(format!("unknown theme subcommand '{other}' (expected show, transparency, scheme, color)")),
+        Some(other) => Err(format!("unknown theme subcommand '{other}' (expected show, transparency, scheme, private-look, color)")),
     }
 }
 
@@ -664,8 +709,9 @@ PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
 
 APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
-  config [cmd]         path | show | get <key> | set <key> <value>
-  theme [cmd]          show | transparency <level> | scheme <mode> | color <hex|none>
+  config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
+  keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
+  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <hex|none>
   extensions [cmd]     list | add <folder> | remove <folder>
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
@@ -1264,5 +1310,44 @@ mod tests {
         assert!(text.contains("Example Domain (https://example.com/)"));
         assert!(text.contains("heading \"Example Domain\""));
         assert!(text.contains("  link \"More info\" -> https://iana.org [@e1]"));
+    }
+
+    #[test]
+    fn parses_config_and_keys_commands() {
+        assert_eq!(parse_args(&s(&["config", "list"])).unwrap().cmd, Cmd::Config(ConfigCmd::List));
+        assert_eq!(parse_args(&s(&["config", "keys"])).unwrap().cmd, Cmd::Config(ConfigCmd::List));
+        assert_eq!(parse_args(&s(&["config", "reset"])).unwrap().cmd, Cmd::Config(ConfigCmd::Reset(None)));
+        assert_eq!(
+            parse_args(&s(&["config", "reset", "pages.scheme"])).unwrap().cmd,
+            Cmd::Config(ConfigCmd::Reset(Some("pages.scheme".into())))
+        );
+        assert_eq!(
+            parse_args(&s(&["theme", "private-look", "theme"])).unwrap().cmd,
+            Cmd::Theme(ThemeCmd::PrivateLook("theme".into()))
+        );
+        assert_eq!(parse_args(&s(&["keys"])).unwrap().cmd, Cmd::Keys(KeysCmd::List));
+        assert_eq!(parse_args(&s(&["shortcuts", "path"])).unwrap().cmd, Cmd::Keys(KeysCmd::Path));
+        assert_eq!(
+            parse_args(&s(&["keys", "get", "sidebar.toggle"])).unwrap().cmd,
+            Cmd::Keys(KeysCmd::Get("sidebar.toggle".into()))
+        );
+        assert_eq!(
+            parse_args(&s(&["keys", "set", "sidebar.toggle", "cmd+b", "cmd+shift+b", "--replace"])).unwrap().cmd,
+            Cmd::Keys(KeysCmd::Set {
+                id: "sidebar.toggle".into(),
+                chords: vec!["cmd+b".into(), "cmd+shift+b".into()],
+                replace: true,
+            })
+        );
+        assert_eq!(
+            parse_args(&s(&["keys", "unbind", "sidebar.toggle"])).unwrap().cmd,
+            Cmd::Keys(KeysCmd::Unbind("sidebar.toggle".into()))
+        );
+        assert_eq!(
+            parse_args(&s(&["keys", "reset", "sidebar.toggle"])).unwrap().cmd,
+            Cmd::Keys(KeysCmd::Reset(Some("sidebar.toggle".into())))
+        );
+        assert_eq!(parse_args(&s(&["keys", "reset"])).unwrap().cmd, Cmd::Keys(KeysCmd::Reset(None)));
+        assert!(parse_args(&s(&["keys", "set", "sidebar.toggle"])).is_err());
     }
 }

@@ -1,0 +1,22 @@
+[
+  {
+    "file": "crates/core/src/settings.rs",
+    "find": "\"icon_labels\" => TomlValue::Bool(cfg.icon_labels),",
+    "replace": "\"icon_labels\" => TomlValue::Bool(!cfg.icon_labels),"
+  },
+  {
+    "file": "crates/core/src/settings.rs",
+    "find": "if items.len() < min_items {",
+    "replace": "if false && items.len() < min_items {"
+  },
+  {
+    "file": "crates/core/src/settings.rs",
+    "find": "&& matches!(chord.key, Key::Char('q' | 'h' | 'm' | 'c' | 'v' | 'x' | 'a' | 'z'))",
+    "replace": "&& false"
+  },
+  {
+    "file": "crates/core/src/cli.rs",
+    "find": "\"keys\" | \"shortcuts\" | \"keybindings\" => Cmd::Keys(parse_keys(tail)?),",
+    "replace": "\"shortcuts_disabled\" => Cmd::Keys(parse_keys(tail)?),"
+  }
+]

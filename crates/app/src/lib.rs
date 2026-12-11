@@ -107,6 +107,27 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("new space");
         s.bar.last_len = s.bar.query.text.len();
     }),
+    // Settings Tab follow-up scope in the command bar: browse & toggle/edit every config key.
+    ("bar-settings", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Settings));
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Nested SettingEdit scope for an enum setting (Page colour scheme).
+    ("bar-setting-edit", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::SettingEdit("pages.scheme")));
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Shortcuts Tab follow-up scope in the command bar.
+    ("bar-shortcuts", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Shortcuts));
+        s.bar.query = rune::TextEdit::new("");
+    }),
     // Mixed results under section headings: a tab, commands with their keys, history, search.
     ("bar-new", |s| {
         let sp = s.b.active_space;

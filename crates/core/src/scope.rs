@@ -15,7 +15,11 @@
 //! on Enter; inline host completion (`"gi"` -> `"github.com"`) keeps `Tab` / `→` to accept.
 
 use crate::commands::{self, Action, Item, Kind, Target};
+use crate::config::Config;
+use crate::config_edit::{SEARCH_PRESETS, TomlValue};
+use crate::keys::{Chord, Keymap};
 use crate::model::{Browser, SpaceId, TabId};
+use crate::settings::{self, SettingKind};
 use crate::url::{self, Typed};
 
 /// Maximum length (in Unicode scalar values) of a new space name entered from the bar.
@@ -73,6 +77,16 @@ pub enum CommandScope {
     Spaces,
     /// Open or manage extensions.
     Extensions,
+    /// Browse and toggle/edit every Lointain setting, shortcut, or reset defaults.
+    Settings,
+    /// Edit a specific `Config` parameter by its canonical dot-key.
+    SettingEdit(&'static str),
+    /// Browse every bindable keyboard shortcut (`keys.toml`).
+    Shortcuts,
+    /// Rebind, unbind, or reset a specific keyboard shortcut command id.
+    ShortcutEdit(&'static str),
+    /// Explicit confirmation before resetting all settings to defaults.
+    ResetSettings,
 }
 
 /// What picking a follow-up row does.
@@ -100,6 +114,18 @@ pub enum FollowupTarget {
     Mod(String),
     /// Switch to a space.
     Space(SpaceId),
+    /// Transition into a nested `CommandScope` without closing the command bar.
+    EnterScope(CommandScope),
+    /// Apply and persist a single `Config` parameter change.
+    SetConfig { key: &'static str, raw: String },
+    /// Apply and persist a search engine preset (`search.name` + `search.url`).
+    SetSearchPreset { name: &'static str, url: &'static str },
+    /// Apply and persist a `keys.toml` shortcut change (`None` = reset to default, `Some([])` = unbind).
+    SetShortcut { id: &'static str, chords: Option<Vec<String>>, replace: bool },
+    /// Confirmed reset of all settings to defaults (preserving extensions).
+    ConfirmResetSettings,
+    /// Reset all keyboard shortcuts in `keys.toml` to defaults.
+    ResetAllShortcuts,
     /// Pop one scope level back (or restore the prior query) without running anything.
     Cancel,
 }
@@ -134,7 +160,7 @@ pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &st
     if let Some(sc) = scope {
         return match sc {
             BarScope::SearchPicker | BarScope::SearchQuery { .. } => VisualMode::Query,
-            BarScope::Command(CommandScope::DeleteSpace) => VisualMode::Danger,
+            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings) => VisualMode::Danger,
             BarScope::Command(_) => VisualMode::Command,
         };
     }
@@ -166,6 +192,7 @@ pub fn command_scope_for_item(item: &Item) -> Option<CommandScope> {
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => Some(CommandScope::Zoom),
             Action::NextSpace | Action::PrevSpace => Some(CommandScope::Spaces),
             Action::Extensions | Action::LoadExtension => Some(CommandScope::Extensions),
+            Action::Settings => Some(CommandScope::Settings),
             _ => None,
         },
         Target::Mod(id) => {
@@ -173,6 +200,10 @@ pub fn command_scope_for_item(item: &Item) -> Option<CommandScope> {
                 Some(CommandScope::Appearance)
             } else if id.starts_with("move-tab:") {
                 Some(CommandScope::MoveTab)
+            } else if id == "lointain:keys" {
+                Some(CommandScope::Shortcuts)
+            } else if let Some(key) = id.strip_prefix("setting:open:") {
+                settings::find(key).map(|s| CommandScope::SettingEdit(s.key))
             } else {
                 None
             }
@@ -249,6 +280,12 @@ pub fn pop_scope(
                 active_input.to_string()
             };
             Some((None, restored, String::new()))
+        }
+        BarScope::Command(CommandScope::SettingEdit(_) | CommandScope::ResetSettings) => {
+            Some((Some(BarScope::Command(CommandScope::Settings)), String::new(), saved_query.to_string()))
+        }
+        BarScope::Command(CommandScope::ShortcutEdit(_)) => {
+            Some((Some(BarScope::Command(CommandScope::Shortcuts)), String::new(), saved_query.to_string()))
         }
         BarScope::Command(_) => Some((None, saved_query.to_string(), String::new())),
     }
@@ -345,6 +382,11 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> Stri
             CommandScope::Zoom => "Zoom".into(),
             CommandScope::Spaces => "Switch space".into(),
             CommandScope::Extensions => "Extensions".into(),
+            CommandScope::Settings => "Settings".into(),
+            CommandScope::SettingEdit(key) => settings::find(key).map(|s| s.title).unwrap_or(key).into(),
+            CommandScope::Shortcuts => "Shortcuts".into(),
+            CommandScope::ShortcutEdit(id) => settings::shortcut_title(id).into(),
+            CommandScope::ResetSettings => "Reset settings".into(),
         },
     }
 }
@@ -373,6 +415,11 @@ pub fn field_label(scope: Option<&BarScope>, in_private: bool) -> String {
             CommandScope::Zoom => "Filter zoom options".into(),
             CommandScope::Spaces => "Filter spaces".into(),
             CommandScope::Extensions => "Filter extensions".into(),
+            CommandScope::Settings => "Filter settings".into(),
+            CommandScope::SettingEdit(key) => format!("Edit {}", settings::find(key).map(|s| s.title).unwrap_or(key)),
+            CommandScope::Shortcuts => "Filter keyboard shortcuts".into(),
+            CommandScope::ShortcutEdit(id) => format!("Edit shortcut for {}", settings::shortcut_title(id)),
+            CommandScope::ResetSettings => "Confirm resetting all settings to defaults".into(),
         },
     }
 }
@@ -397,6 +444,19 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
             CommandScope::Zoom => "Zoom in, out, or actual size…",
             CommandScope::Spaces => "Filter spaces…",
             CommandScope::Extensions => "Pick an extension or manage…",
+            CommandScope::Settings => "Filter any setting or key…",
+            CommandScope::SettingEdit(key) => match settings::find(key).map(|s| s.kind) {
+                Some(SettingKind::Enum(_)) => "Choose an option…",
+                Some(SettingKind::StringList { .. }) => "Type a new item to add, or pick one to remove…",
+                Some(SettingKind::SearchUrl) => "Pick a preset or type a URL with {}…",
+                Some(SettingKind::Suggest) => "Type auto, off, or a suggest URL with {}…",
+                Some(SettingKind::DownloadsFolder) => "Type a folder path, e.g. ~/Downloads…",
+                Some(SettingKind::EndpointUrl) => "Type http://… or leave empty to clear…",
+                _ => "Type a new value…",
+            },
+            CommandScope::Shortcuts => "Filter commands or keys…",
+            CommandScope::ShortcutEdit(_) => "Type a chord (e.g. cmd+b), or choose unbind / reset…",
+            CommandScope::ResetSettings => "Press Enter to reset, or Esc to cancel",
         },
     }
 }
@@ -429,6 +489,9 @@ pub fn tab_hint(selected: Option<&Item>, query: &str, sel: usize) -> Option<&'st
             CommandScope::Appearance => "pick",
             CommandScope::DeleteSpace => "review",
             CommandScope::NewTabInSplit => "open beside",
+            CommandScope::Settings | CommandScope::SettingEdit(_) => "edit",
+            CommandScope::Shortcuts | CommandScope::ShortcutEdit(_) => "rebind",
+            CommandScope::ResetSettings => "review",
             CommandScope::SplitWith | CommandScope::MoveTab | CommandScope::Zoom | CommandScope::Spaces | CommandScope::Extensions => "options",
         });
     }
@@ -926,6 +989,586 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
     filter_followups(rows, filter)
 }
 
+/// Builds follow-up rows for `CommandScope::Settings`: every `Config` parameter grouped by
+/// section, plus Keyboard shortcuts and Reset settings to defaults.
+pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
+    let mut rows: Vec<(String, FollowupItem)> = Vec::with_capacity(settings::SETTINGS.len() + 2);
+    for spec in settings::SETTINGS {
+        let disp = settings::display_value(cfg, spec);
+        let (action_label, target) = match spec.kind {
+            SettingKind::Bool => {
+                let on = matches!(settings::value_of(cfg, spec), TomlValue::Bool(true));
+                (
+                    if on { "Turn off" } else { "Turn on" },
+                    FollowupTarget::SetConfig {
+                        key: spec.key,
+                        raw: if on { "false".into() } else { "true".into() },
+                    },
+                )
+            }
+            SettingKind::Enum(_) => ("Choose", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
+            _ => ("Edit", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
+        };
+        let search_blob = format!("{} {} {} {} {}", spec.title, spec.key, disp, spec.keywords, spec.description);
+        rows.push((
+            search_blob,
+            FollowupItem {
+                kind: Kind::Command,
+                title: spec.title.to_string(),
+                subtitle: format!("{} · {disp}", spec.key),
+                action_label,
+                target,
+                badge: match spec.kind {
+                    SettingKind::Bool => Some(if matches!(settings::value_of(cfg, spec), TomlValue::Bool(true)) { "On" } else { "Off" }),
+                    _ => None,
+                },
+                group: Some(spec.section.group_label()),
+                danger: false,
+            },
+        ));
+    }
+    rows.push((
+        "keyboard shortcuts keys.toml rebind hotkeys keybindings".into(),
+        FollowupItem {
+            kind: Kind::Command,
+            title: "Keyboard shortcuts".into(),
+            subtitle: "keys.toml · Rebind, unbind, or reset any shortcut".into(),
+            action_label: "Browse",
+            target: FollowupTarget::EnterScope(CommandScope::Shortcuts),
+            badge: None,
+            group: Some("SHORTCUTS"),
+            danger: false,
+        },
+    ));
+    rows.push((
+        "reset settings defaults restore factory".into(),
+        FollowupItem {
+            kind: Kind::Command,
+            title: "Reset settings to defaults".into(),
+            subtitle: "Restore all config.toml settings (keeps extensions)".into(),
+            action_label: "Review",
+            target: FollowupTarget::EnterScope(CommandScope::ResetSettings),
+            badge: None,
+            group: Some("RESET"),
+            danger: true,
+        },
+    ));
+    filter_followups_with_blob(rows, filter, 64)
+}
+
+/// Builds follow-up rows for `CommandScope::SettingEdit(key)`.
+pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> Vec<FollowupItem> {
+    let Some(spec) = settings::find(key) else {
+        return vec![];
+    };
+    let q = filter.trim();
+    let default_reset_row = || -> Option<FollowupItem> {
+        let def = settings::default_value(spec);
+        if settings::value_of(cfg, spec) == def {
+            return None;
+        }
+        let def_raw = match &def {
+            TomlValue::Str(s) => s.clone(),
+            TomlValue::Bool(b) => b.to_string(),
+            TomlValue::StrArray(v) => serde_json::to_string(v).unwrap_or_default(),
+        };
+        let cur_disp = settings::display_value(cfg, spec);
+        Some(FollowupItem {
+            kind: Kind::Command,
+            title: format!("Reset {} to default", spec.title),
+            subtitle: format!("Currently {cur_disp}"),
+            action_label: "Reset",
+            target: FollowupTarget::SetConfig { key: spec.key, raw: def_raw },
+            badge: None,
+            group: Some("ACTIONS"),
+            danger: false,
+        })
+    };
+    match spec.kind {
+        SettingKind::Bool => {
+            let on = matches!(settings::value_of(cfg, spec), TomlValue::Bool(true));
+            let mut rows = vec![
+                FollowupItem {
+                    kind: Kind::Command,
+                    title: "On".into(),
+                    subtitle: format!("{} = true", spec.key),
+                    action_label: if on { "Current" } else { "Apply" },
+                    target: FollowupTarget::SetConfig { key: spec.key, raw: "true".into() },
+                    badge: if on { Some("Current") } else { None },
+                    group: None,
+                    danger: false,
+                },
+                FollowupItem {
+                    kind: Kind::Command,
+                    title: "Off".into(),
+                    subtitle: format!("{} = false", spec.key),
+                    action_label: if !on { "Current" } else { "Apply" },
+                    target: FollowupTarget::SetConfig { key: spec.key, raw: "false".into() },
+                    badge: if !on { Some("Current") } else { None },
+                    group: None,
+                    danger: false,
+                },
+            ];
+            if let Some(reset) = default_reset_row() {
+                rows.push(reset);
+            }
+            filter_followups(rows, q)
+        }
+        SettingKind::Enum(choices) => {
+            let current = match settings::value_of(cfg, spec) {
+                TomlValue::Str(s) => s,
+                _ => String::new(),
+            };
+            let mut rows: Vec<FollowupItem> = choices
+                .iter()
+                .map(|(canon, label)| {
+                    let active = current.eq_ignore_ascii_case(canon);
+                    let raw = if canon.is_empty() { "none".to_string() } else { (*canon).to_string() };
+                    FollowupItem {
+                        kind: Kind::Command,
+                        title: (*label).to_string(),
+                        subtitle: if canon.is_empty() { format!("{} = \"\"", spec.key) } else { format!("{} = \"{canon}\"", spec.key) },
+                        action_label: if active { "Current" } else { "Apply" },
+                        target: FollowupTarget::SetConfig { key: spec.key, raw },
+                        badge: if active { Some("Current") } else { None },
+                        group: None,
+                        danger: false,
+                    }
+                })
+                .collect();
+            if let Some(reset) = default_reset_row() {
+                rows.push(reset);
+            }
+            filter_followups(rows, q)
+        }
+        SettingKind::Suggest => {
+            let mut rows = Vec::new();
+            let current = settings::value_of(cfg, spec);
+            if !q.is_empty()
+                && !matches!(q.to_ascii_lowercase().as_str(), "auto" | "true" | "on" | "off" | "false")
+            {
+                match settings::parse_value(spec, q) {
+                    Ok(_) => rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Use custom suggest URL “{q}”"),
+                        subtitle: format!("{} = \"{q}\"", spec.key),
+                        action_label: "Save",
+                        target: FollowupTarget::SetConfig { key: spec.key, raw: q.to_string() },
+                        badge: Some("Custom"),
+                        group: Some("CUSTOM"),
+                        danger: false,
+                    }),
+                    Err(err) => rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Invalid suggest value “{q}”"),
+                        subtitle: err,
+                        action_label: "Keep typing",
+                        target: FollowupTarget::Prompt,
+                        badge: Some("Invalid"),
+                        group: Some("CUSTOM"),
+                        danger: false,
+                    }),
+                }
+            }
+            let is_auto = current == TomlValue::Bool(true);
+            let is_off = current == TomlValue::Bool(false);
+            let presets = vec![
+                FollowupItem {
+                    kind: Kind::Command,
+                    title: "Auto (built-in for DuckDuckGo, Google, Kagi)".into(),
+                    subtitle: "search.suggest = true".into(),
+                    action_label: if is_auto { "Current" } else { "Apply" },
+                    target: FollowupTarget::SetConfig { key: spec.key, raw: "auto".into() },
+                    badge: if is_auto { Some("Current") } else { None },
+                    group: Some("MODES"),
+                    danger: false,
+                },
+                FollowupItem {
+                    kind: Kind::Command,
+                    title: "Off".into(),
+                    subtitle: "search.suggest = false".into(),
+                    action_label: if is_off { "Current" } else { "Apply" },
+                    target: FollowupTarget::SetConfig { key: spec.key, raw: "off".into() },
+                    badge: if is_off { Some("Current") } else { None },
+                    group: Some("MODES"),
+                    danger: false,
+                },
+            ];
+            if q.is_empty() || matches!(q.to_ascii_lowercase().as_str(), "auto" | "true" | "on" | "off" | "false") {
+                rows.extend(filter_followups(presets, q));
+            } else {
+                rows.extend(presets);
+            }
+            rows
+        }
+        SettingKind::StringList { min_items, item_noun, .. } => {
+            let current = match settings::value_of(cfg, spec) {
+                TomlValue::StrArray(v) => v,
+                _ => vec![],
+            };
+            let mut rows = Vec::new();
+            if !q.is_empty() {
+                let mut candidate = current.clone();
+                candidate.push(q.to_string());
+                let json_list = serde_json::to_string(&candidate).unwrap_or_default();
+                match settings::parse_value(spec, &json_list) {
+                    Ok(_) => rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Add {item_noun} “{q}”"),
+                        subtitle: format!("{} ({} total)", spec.key, candidate.len()),
+                        action_label: "Add",
+                        target: FollowupTarget::SetConfig { key: spec.key, raw: json_list },
+                        badge: Some("Add"),
+                        group: Some("ADD NEW"),
+                        danger: false,
+                    }),
+                    Err(err) => rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Cannot add “{q}”"),
+                        subtitle: err,
+                        action_label: "Fix input",
+                        target: FollowupTarget::Prompt,
+                        badge: Some("Invalid"),
+                        group: Some("ADD NEW"),
+                        danger: false,
+                    }),
+                }
+            }
+            for (idx, item) in current.iter().enumerate() {
+                if current.len() <= min_items {
+                    rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: item.clone(),
+                        subtitle: format!("At least {min_items} {item_noun} required"),
+                        action_label: "Keep",
+                        target: FollowupTarget::Prompt,
+                        badge: Some("Protected"),
+                        group: Some("CURRENT ITEMS"),
+                        danger: false,
+                    });
+                } else {
+                    let mut without = current.clone();
+                    without.remove(idx);
+                    let json_list = serde_json::to_string(&without).unwrap_or_default();
+                    rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Remove “{item}”"),
+                        subtitle: format!("From {}", spec.key),
+                        action_label: "Remove",
+                        target: FollowupTarget::SetConfig { key: spec.key, raw: json_list },
+                        badge: None,
+                        group: Some("CURRENT ITEMS"),
+                        danger: true,
+                    });
+                }
+            }
+            if current.is_empty() && q.is_empty() {
+                rows.push(FollowupItem {
+                    kind: Kind::Command,
+                    title: format!("No {item_noun}s configured"),
+                    subtitle: format!("Type a {item_noun} above and press Enter to add it"),
+                    action_label: "Keep typing",
+                    target: FollowupTarget::Prompt,
+                    badge: None,
+                    group: None,
+                    danger: false,
+                });
+            }
+            if q.is_empty()
+                && let Some(reset) = default_reset_row()
+            {
+                rows.push(reset);
+            }
+            rows
+        }
+        SettingKind::Text { .. }
+        | SettingKind::NonEmptyText { .. }
+        | SettingKind::SearchUrl
+        | SettingKind::DownloadsFolder
+        | SettingKind::EndpointUrl => {
+            let mut rows = Vec::new();
+            let cur_disp = settings::display_value(cfg, spec);
+            if !q.is_empty() {
+                match settings::parse_value(spec, q) {
+                    Ok(_) => rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Set {} to “{q}”", spec.title),
+                        subtitle: format!("{} · currently {cur_disp}", spec.key),
+                        action_label: "Save",
+                        target: FollowupTarget::SetConfig { key: spec.key, raw: q.to_string() },
+                        badge: None,
+                        group: Some("NEW VALUE"),
+                        danger: false,
+                    }),
+                    Err(err) => rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Invalid value for {}", spec.key),
+                        subtitle: err,
+                        action_label: "Fix input",
+                        target: FollowupTarget::Prompt,
+                        badge: Some("Invalid"),
+                        group: Some("NEW VALUE"),
+                        danger: false,
+                    }),
+                }
+            } else if matches!(spec.kind, SettingKind::Text { .. } | SettingKind::EndpointUrl) {
+                rows.push(FollowupItem {
+                    kind: Kind::Command,
+                    title: format!("Clear {}", spec.title),
+                    subtitle: format!("{} = \"\" (currently {cur_disp})", spec.key),
+                    action_label: "Clear",
+                    target: FollowupTarget::SetConfig { key: spec.key, raw: String::new() },
+                    badge: None,
+                    group: Some("ACTIONS"),
+                    danger: false,
+                });
+            }
+
+            // Offer curated search presets directly when editing search.name or search.url.
+            if matches!(spec.key, "search.name" | "search.url") {
+                for p in SEARCH_PRESETS {
+                    let active = cfg.search.url.eq_ignore_ascii_case(p.url);
+                    if !q.is_empty()
+                        && !p.name.to_ascii_lowercase().contains(&q.to_ascii_lowercase())
+                        && !p.host.to_ascii_lowercase().contains(&q.to_ascii_lowercase())
+                    {
+                        continue;
+                    }
+                    rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: p.name.to_string(),
+                        subtitle: p.url.to_string(),
+                        action_label: if active { "Current" } else { "Use preset" },
+                        target: FollowupTarget::SetSearchPreset { name: p.name, url: p.url },
+                        badge: if active { Some("Current") } else { Some("Preset") },
+                        group: Some("SEARCH PRESETS"),
+                        danger: false,
+                    });
+                }
+            }
+
+            let def = settings::default_value(spec);
+            if settings::value_of(cfg, spec) != def {
+                let def_raw = match &def {
+                    TomlValue::Str(s) => s.clone(),
+                    TomlValue::Bool(b) => b.to_string(),
+                    TomlValue::StrArray(v) => serde_json::to_string(v).unwrap_or_default(),
+                };
+                rows.push(FollowupItem {
+                    kind: Kind::Command,
+                    title: format!("Reset {} to default", spec.title),
+                    subtitle: format!("Currently {cur_disp}"),
+                    action_label: "Reset",
+                    target: FollowupTarget::SetConfig { key: spec.key, raw: def_raw },
+                    badge: None,
+                    group: Some("ACTIONS"),
+                    danger: false,
+                });
+            }
+            if rows.is_empty() {
+                rows.push(FollowupItem {
+                    kind: Kind::Command,
+                    title: format!("Current: {cur_disp}"),
+                    subtitle: spec.description.to_string(),
+                    action_label: "Keep typing",
+                    target: FollowupTarget::Prompt,
+                    badge: None,
+                    group: None,
+                    danger: false,
+                });
+            }
+            rows
+        }
+    }
+}
+
+/// Builds follow-up rows for `CommandScope::Shortcuts`: every bindable command and its current chord.
+pub fn shortcuts_followups(keymap: &Keymap, filter: &str) -> Vec<FollowupItem> {
+    let mut rows: Vec<(String, FollowupItem)> = Vec::new();
+    for (id, title) in settings::all_shortcut_commands() {
+        let glyphs = keymap.hint(id);
+        let chords_text: Vec<String> = keymap.chords(id).into_iter().map(|c| c.text()).collect();
+        let shown = if glyphs.is_empty() { "Unbound".to_string() } else { glyphs };
+        let blob = format!("{title} {id} {shown} {}", chords_text.join(" "));
+        rows.push((
+            blob,
+            FollowupItem {
+                kind: Kind::Command,
+                title: title.to_string(),
+                subtitle: format!("{id} · {shown}"),
+                action_label: "Rebind",
+                target: FollowupTarget::EnterScope(CommandScope::ShortcutEdit(id)),
+                badge: None,
+                group: Some("KEYBOARD SHORTCUTS"),
+                danger: false,
+            },
+        ));
+    }
+    rows.push((
+        "reset all shortcuts defaults restore keys".into(),
+        FollowupItem {
+            kind: Kind::Command,
+            title: "Reset all shortcuts to defaults".into(),
+            subtitle: "Removes all custom overrides from keys.toml".into(),
+            action_label: "Reset all",
+            target: FollowupTarget::ResetAllShortcuts,
+            badge: None,
+            group: Some("RESET"),
+            danger: true,
+        },
+    ));
+    filter_followups_with_blob(rows, filter, 80)
+}
+
+/// Builds follow-up rows for `CommandScope::ShortcutEdit(id)`.
+pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) -> Vec<FollowupItem> {
+    let title = settings::shortcut_title(id);
+    let q = filter.trim();
+    let mut rows = Vec::new();
+    if !q.is_empty() && !matches!(q.to_ascii_lowercase().as_str(), "unbind" | "clear" | "reset") {
+        let parts: Vec<&str> = q.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+        let mut parsed: Result<Vec<Chord>, String> = Ok(Vec::with_capacity(parts.len()));
+        for p in &parts {
+            match Chord::parse(p) {
+                Ok(c) if settings::is_macos_reserved_chord(&c) => {
+                    parsed = Err(format!("{} is reserved by macOS", c.glyphs()));
+                    break;
+                }
+                Ok(c) => {
+                    if let Ok(ref mut list) = parsed {
+                        list.push(c);
+                    }
+                }
+                Err(e) => {
+                    parsed = Err(e);
+                    break;
+                }
+            }
+        }
+        match parsed {
+            Ok(chords) if !chords.is_empty() => {
+                let glyphs: Vec<String> = chords.iter().map(|c| c.glyphs()).collect();
+                let texts: Vec<String> = chords.iter().map(|c| c.text()).collect();
+                let conflict = chords.iter().find_map(|c| {
+                    keymap.lookup(c).filter(|other| *other != id).map(|other| (c.glyphs(), other))
+                });
+                if let Some((cg, other)) = conflict {
+                    let other_title = settings::shortcut_title(other);
+                    rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Replace {other_title} and bind {title} to {}", glyphs.join(" / ")),
+                        subtitle: format!("{cg} is currently used by {other_title}"),
+                        action_label: "Replace",
+                        target: FollowupTarget::SetShortcut { id, chords: Some(texts), replace: true },
+                        badge: Some("Conflict"),
+                        group: Some("NEW SHORTCUT"),
+                        danger: true,
+                    });
+                } else {
+                    rows.push(FollowupItem {
+                        kind: Kind::Command,
+                        title: format!("Bind {title} to {}", glyphs.join(" / ")),
+                        subtitle: format!("{id} = {}", texts.join(", ")),
+                        action_label: "Save",
+                        target: FollowupTarget::SetShortcut { id, chords: Some(texts), replace: false },
+                        badge: None,
+                        group: Some("NEW SHORTCUT"),
+                        danger: false,
+                    });
+                }
+            }
+            Ok(_) => {}
+            Err(err) => {
+                rows.push(FollowupItem {
+                    kind: Kind::Command,
+                    title: format!("Invalid chord “{q}”"),
+                    subtitle: format!("{err} (example: cmd+b, ctrl+shift+k, f5)"),
+                    action_label: "Keep typing",
+                    target: FollowupTarget::Prompt,
+                    badge: Some("Invalid"),
+                    group: Some("NEW SHORTCUT"),
+                    danger: false,
+                });
+            }
+        }
+    }
+    let current = keymap.hint(id);
+    if q.is_empty() || "unbind".starts_with(&q.to_ascii_lowercase()) || "clear".starts_with(&q.to_ascii_lowercase()) {
+        rows.push(FollowupItem {
+            kind: Kind::Command,
+            title: format!("Unbind {title}"),
+            subtitle: if current.is_empty() { "Already unbound".into() } else { format!("Clears {current}") },
+            action_label: "Unbind",
+            target: FollowupTarget::SetShortcut { id, chords: Some(vec![]), replace: false },
+            badge: None,
+            group: Some("ACTIONS"),
+            danger: false,
+        });
+    }
+    if q.is_empty() || "reset".starts_with(&q.to_ascii_lowercase()) {
+        rows.push(FollowupItem {
+            kind: Kind::Command,
+            title: format!("Reset {title} to default"),
+            subtitle: format!("Removes custom override for {id}"),
+            action_label: "Reset",
+            target: FollowupTarget::SetShortcut { id, chords: None, replace: false },
+            badge: None,
+            group: Some("ACTIONS"),
+            danger: false,
+        });
+    }
+    rows
+}
+
+/// Builds confirmation rows for `CommandScope::ResetSettings`.
+/// Safety invariant: Cancel is always present, and typing anything other than `""` or `"reset"`
+/// puts Cancel on row 0 so pressing Enter never resets accidentally.
+pub fn reset_settings_followups(filter: &str) -> Vec<FollowupItem> {
+    let reset_row = FollowupItem {
+        kind: Kind::Command,
+        title: "Reset all settings to defaults".into(),
+        subtitle: "Restores every config.toml parameter (keeps extensions)".into(),
+        action_label: "Reset",
+        target: FollowupTarget::ConfirmResetSettings,
+        badge: None,
+        group: None,
+        danger: true,
+    };
+    let cancel = FollowupItem {
+        kind: Kind::Command,
+        title: "Cancel".into(),
+        subtitle: "Keep your current settings".into(),
+        action_label: "Back",
+        target: FollowupTarget::Cancel,
+        badge: None,
+        group: None,
+        danger: false,
+    };
+    let q = filter.trim();
+    if q.is_empty() || q.eq_ignore_ascii_case("reset") {
+        vec![reset_row, cancel]
+    } else {
+        vec![cancel, reset_row]
+    }
+}
+
+fn filter_followups_with_blob(rows: Vec<(String, FollowupItem)>, filter: &str, limit: usize) -> Vec<FollowupItem> {
+    let q = filter.trim();
+    if q.is_empty() {
+        return rows.into_iter().take(limit).map(|(_, it)| it).collect();
+    }
+    let mut scored: Vec<(i64, usize, FollowupItem)> = rows
+        .into_iter()
+        .enumerate()
+        .filter_map(|(idx, (blob, it))| {
+            let (s, _) = commands::score(q, &blob)?;
+            Some((s, idx, it))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    scored.into_iter().take(limit).map(|(_, _, it)| it).collect()
+}
+
 fn cancel_row(in_private: bool) -> FollowupItem {
     FollowupItem {
         kind: Kind::Command,
@@ -1118,6 +1761,66 @@ mod tests {
         assert!(new_tab_in_split_followups("", "DuckDuckGo", "https://duckduckgo.com/?q={}").is_empty());
         let nts_url = new_tab_in_split_followups("example.com", "DuckDuckGo", "https://duckduckgo.com/?q={}");
         assert_eq!(nts_url[0].target, FollowupTarget::SearchSplit("https://example.com".into()));
+    }
+
+    #[test]
+    fn settings_and_shortcuts_scopes_cover_all_parameters_and_pop_cleanly() {
+        let cfg = Config::default();
+        let km = Keymap::default();
+
+        // Settings scope lists all 22 Config keys + Shortcuts + Reset.
+        let rows = settings_followups(&cfg, "");
+        assert_eq!(rows.len(), settings::SETTINGS.len() + 2);
+        for spec in settings::SETTINGS {
+            assert!(
+                rows.iter().any(|r| r.title == spec.title),
+                "Settings scope missing {}",
+                spec.key
+            );
+        }
+
+        // Filtering by canonical dot-key finds the exact setting.
+        let filtered = settings_followups(&cfg, "downloads.preview_pdfs");
+        assert_eq!(filtered[0].title, "Preview PDFs in Lointain");
+        assert_eq!(
+            filtered[0].target,
+            FollowupTarget::SetConfig { key: "downloads.preview_pdfs", raw: "false".into() }
+        );
+
+        // Nested SettingEdit -> Settings -> unscoped in exactly 2 pops, preserving saved_query.
+        let edit_sc = BarScope::Command(CommandScope::SettingEdit("pages.scheme"));
+        let (p1, i1, k1) = pop_scope(Some(&edit_sc), "da", "settings").unwrap();
+        assert_eq!(p1, Some(BarScope::Command(CommandScope::Settings)));
+        assert_eq!(i1, "");
+        assert_eq!(k1, "settings");
+        let (p2, i2, k2) = pop_scope(p1.as_ref(), "", &k1).unwrap();
+        assert_eq!(p2, None);
+        assert_eq!(i2, "settings");
+        assert_eq!(k2, "");
+
+        // ShortcutEdit -> Shortcuts -> unscoped in 2 pops.
+        let sk_sc = BarScope::Command(CommandScope::ShortcutEdit("sidebar.toggle"));
+        let (s1, _, sk1) = pop_scope(Some(&sk_sc), "cmd+b", "keys").unwrap();
+        assert_eq!(s1, Some(BarScope::Command(CommandScope::Shortcuts)));
+        let (s2, si2, _) = pop_scope(s1.as_ref(), "", &sk1).unwrap();
+        assert_eq!(s2, None);
+        assert_eq!(si2, "keys");
+
+        // ShortcutEdit refuses macOS-reserved chords and warns on conflicts.
+        let reserved = shortcut_edit_followups(&km, "sidebar.toggle", "cmd+q");
+        assert_eq!(reserved[0].target, FollowupTarget::Prompt);
+        assert!(reserved[0].subtitle.contains("reserved by macOS"));
+
+        let conflict = shortcut_edit_followups(&km, "sidebar.toggle", "cmd+t");
+        assert!(matches!(conflict[0].target, FollowupTarget::SetShortcut { replace: true, .. }));
+        assert!(conflict[0].danger);
+
+        // ResetSettings guardrail never puts ConfirmResetSettings at row 0 for "no" / "cancel".
+        for safe in ["no", "cancel", "stop", "nope"] {
+            let r = reset_settings_followups(safe);
+            assert_eq!(r[0].target, FollowupTarget::Cancel);
+            assert!(r.iter().any(|x| x.target == FollowupTarget::Cancel));
+        }
     }
 
     proptest! {

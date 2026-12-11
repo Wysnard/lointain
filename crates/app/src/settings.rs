@@ -506,11 +506,7 @@ pub fn toggle_mods_enabled(s: &mut State) {
 }
 
 fn is_macos_reserved(chord: &Chord) -> bool {
-    chord.cmd
-        && !chord.ctrl
-        && !chord.alt
-        && !chord.shift
-        && matches!(chord.key, lointain_core::keys::Key::Char('q' | 'h' | 'm' | 'c' | 'v' | 'x' | 'a' | 'z'))
+    lointain_core::settings::is_macos_reserved_chord(chord)
 }
 
 fn commit_chord(s: &mut State, id: &str, chord: Chord) {
@@ -672,26 +668,319 @@ pub fn reset_all_defaults(s: &mut State) {
     let hex = s.b.space(target_space_id(s)).and_then(|sp| sp.color.clone());
     s.settings.sync_from(&s.config, hex.as_deref());
     s.settings.reset_armed = false;
+    if s.config.mods.enabled {
+        s.mods = Mods::load(&s.dir.join("mods"));
+    } else {
+        s.mods = Mods::default();
+    }
+    s.mod_commands = s.mods.commands();
     s.apply_config();
     s.apply_theme();
-    let edits = [
-        (None, "transparency", TomlValue::Str(def.transparency)),
-        (None, "restore_session", TomlValue::Bool(def.restore_session)),
-        (None, "icon_labels", TomlValue::Bool(def.icon_labels)),
-        (None, "spaces", TomlValue::StrArray(def.spaces)),
-        (Some("search"), "name", TomlValue::Str(def.search.name)),
-        (Some("search"), "url", TomlValue::Str(def.search.url)),
-        (Some("sidebar"), "visible", TomlValue::Bool(def.sidebar.visible)),
-        (Some("sidebar"), "extensions", TomlValue::Bool(def.sidebar.extensions)),
-        (Some("sidebar"), "popup", TomlValue::Str(def.sidebar.popup)),
-        (Some("pages"), "scheme", TomlValue::Str(def.pages.scheme)),
-        (Some("private"), "look", TomlValue::Str(def.private.look)),
-        (Some("downloads"), "folder", TomlValue::Str(def.downloads.folder)),
-        (Some("downloads"), "sidebar", TomlValue::Bool(def.downloads.sidebar)),
-        (Some("downloads"), "preview_pdfs", TomlValue::Bool(def.downloads.preview_pdfs)),
-        (Some("mods"), "enabled", TomlValue::Bool(def.mods.enabled)),
-    ];
+    s.apply_scheme();
+    let edits: Vec<(Option<&str>, &str, TomlValue)> = lointain_core::settings::SETTINGS
+        .iter()
+        .filter(|spec| spec.key != "extensions")
+        .map(|spec| (spec.table, spec.field, lointain_core::settings::default_value(spec)))
+        .collect();
     persist_config_batch(s, &edits, "Settings reset to defaults");
+}
+
+// ---- command bar settings parity ----------------------------------------------------------------
+
+/// Applies and persists a `Config` parameter edited from the command bar, running any live side
+/// effects (`pages.scheme`, `sidebar.popup`, `downloads.folder`, `mods.enabled`, and Settings UI
+/// draft sync) and showing a confirmation or error toast.
+pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<String, String> {
+    let (spec, tv) = lointain_core::settings::parse_assignment(key, raw)?;
+    // If changing downloads.folder on a real config dir, check the folder exists just like Settings UI.
+    if spec.key == "downloads.folder"
+        && let TomlValue::Str(ref folder) = tv
+        && s.dir.as_os_str() != "/nonexistent"
+        && !files::resolve(&s.dir, folder).exists()
+    {
+        let msg = "That folder does not exist".to_string();
+        s.warn(&msg);
+        return Err(msg);
+    }
+    let prev = s.config.clone();
+    lointain_core::settings::apply_to_config(&mut s.config, spec, &tv)?;
+    match spec.key {
+        "pages.scheme" => {
+            s.apply_theme();
+            s.apply_scheme();
+        }
+        "sidebar.popup" | "downloads.folder" => {
+            s.apply_config();
+        }
+        "mods.enabled" => {
+            if s.config.mods.enabled {
+                s.mods = Mods::load(&s.dir.join("mods"));
+            } else {
+                s.mods = Mods::default();
+            }
+            s.mod_commands = s.mods.commands();
+        }
+        _ => {}
+    }
+    let hex = s.b.space(target_space_id(s)).and_then(|sp| sp.color.clone());
+    s.settings.sync_preserving_drafts(&prev, &s.config, hex.as_deref());
+
+    let disp = lointain_core::settings::display_value(&s.config, spec);
+    let ok_msg = if spec.key == "extensions" {
+        format!("{}: {disp} (applies on next launch)", spec.title)
+    } else {
+        format!("{}: {disp}", spec.title)
+    };
+    if s.dir.as_os_str() != "/nonexistent" {
+        let path = s.dir.join("config.toml");
+        if let Err(reason) = save_config_key(&path, spec.table, spec.field, &tv) {
+            let err = format!("Applied live, but couldn't save config.toml ({reason})");
+            s.warn(&err);
+            return Err(err);
+        }
+    }
+    s.notify_success(&ok_msg);
+    Ok(ok_msg)
+}
+
+/// Applies and persists a `keys.toml` shortcut change from the command bar (`None` = reset to
+/// default, `Some([])` = unbind, `Some(chords)` = rebind).
+pub fn apply_shortcut_from_bar(
+    s: &mut State,
+    id: &str,
+    chords: Option<Vec<String>>,
+    replace: bool,
+) -> Result<String, String> {
+    lointain_core::settings::validate_shortcut_id(id)?;
+    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+    let title = lointain_core::settings::shortcut_title(id).to_string();
+
+    let mut parsed_chords = Vec::new();
+    if let Some(ref list) = chords {
+        for raw in list {
+            let chord = Chord::parse(raw).map_err(|e| format!("Invalid chord '{raw}': {e}"))?;
+            if lointain_core::settings::is_macos_reserved_chord(&chord) {
+                let err = format!("{} is reserved by macOS", chord.glyphs());
+                s.warn(&err);
+                return Err(err);
+            }
+            parsed_chords.push(chord);
+        }
+    }
+
+    let mut cleared_owners: Vec<String> = Vec::new();
+    for chord in &parsed_chords {
+        if let Some(other) = s.keymap.lookup(chord)
+            && other != id
+        {
+            if !replace {
+                let other_title = lointain_core::settings::shortcut_title(other);
+                let err = format!("{} is already used by {other_title}", chord.glyphs());
+                s.warn(&err);
+                return Err(err);
+            }
+            if !cleared_owners.iter().any(|o| o == other) {
+                cleared_owners.push(other.to_string());
+            }
+        }
+    }
+
+    let chord_texts_opt: Option<Vec<String>> = chords.map(|_| parsed_chords.iter().map(|c| c.text()).collect());
+    let km = if s.dir.as_os_str() == "/nonexistent" {
+        let mut src = String::new();
+        for owner in &cleared_owners {
+            let remaining: Vec<String> = s
+                .keymap
+                .chords(owner)
+                .into_iter()
+                .filter(|c| !parsed_chords.contains(c))
+                .map(|c| c.text())
+                .collect();
+            src = lointain_core::config_edit::set_key_binding(&src, owner, Some(&remaining));
+        }
+        let next = lointain_core::config_edit::set_key_binding(&src, id, chord_texts_opt.as_deref());
+        Keymap::parse(&next, &actions)?
+    } else {
+        let path = s.dir.join("keys.toml");
+        for owner in &cleared_owners {
+            let remaining: Vec<String> = s
+                .keymap
+                .chords(owner)
+                .into_iter()
+                .filter(|c| !parsed_chords.contains(c))
+                .map(|c| c.text())
+                .collect();
+            save_key_binding(&path, owner, Some(&remaining), &actions)?;
+        }
+        save_key_binding(&path, id, chord_texts_opt.as_deref(), &actions)?
+    };
+    s.set_keymap(km);
+    let glyphs = s.keymap.hint(id);
+    let msg = match chord_texts_opt {
+        None => format!("Reset {title} shortcut to default"),
+        Some(ref v) if v.is_empty() => format!("Unbound shortcut for {title}"),
+        Some(_) => format!("{title}: {glyphs}"),
+    };
+    s.notify_success(&msg);
+    Ok(msg)
+}
+
+/// Resets every shortcut override in `keys.toml` to Lointain's defaults and updates `State.keymap`.
+pub fn reset_all_shortcuts_from_bar(s: &mut State) -> Result<String, String> {
+    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+    if s.dir.as_os_str() != "/nonexistent" {
+        let path = s.dir.join("keys.toml");
+        let src = lointain_core::config_edit::read_existing(&path)?;
+        if !src.trim().is_empty() {
+            Keymap::parse(&src, &actions).map_err(|e| format!("keys.toml has an error ({e})"))?;
+        }
+        let mut updated = src;
+        for (id, _) in lointain_core::settings::all_shortcut_commands() {
+            updated = lointain_core::config_edit::set_key_binding(&updated, id, None);
+        }
+        let km = Keymap::parse(&updated, &actions)?;
+        lointain_core::config_edit::write_preserving_symlink(&path, &updated)
+            .map_err(|e| format!("Couldn't save keys.toml ({e})"))?;
+        s.set_keymap(km);
+    } else {
+        s.set_keymap(Keymap::default());
+    }
+    let msg = "All shortcuts reset to defaults".to_string();
+    s.notify_success(&msg);
+    Ok(msg)
+}
+
+const SETTING_SET_PREFIX: &str = "setting:set:";
+const SETTING_TOGGLE_PREFIX: &str = "setting:toggle:";
+const SETTING_OPEN_PREFIX: &str = "setting:open:";
+const SETTING_ERR_PREFIX: &str = "setting:err:";
+
+/// Dynamic setting rows injected into the unscoped command bar:
+/// - Inline `set <key> <value>` shorthand (e.g. `set pages.scheme dark`)
+/// - Explicit `setting …` / `config …` queries or multi-word matches on a setting title/key
+/// Everyday single-word queries (`"green"`, `"rust"`, `"medium"`, `"dark"`) return nothing so web
+/// searches stay completely untouched.
+pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
+    use lointain_core::commands::ModCommand;
+    use lointain_core::settings::{SETTINGS, SettingKind, display_value, find, parse_value, value_of};
+
+    let q = s.bar.query.text.trim();
+    if q.is_empty() {
+        return vec![];
+    }
+    let ql = q.to_ascii_lowercase();
+    let mut out = Vec::new();
+
+    // 1. Inline `set <key> <value>` shorthand.
+    if let Some(rest) = ql.strip_prefix("set ") {
+        let orig_rest = q[4..].trim();
+        let mut parts = orig_rest.splitn(2, char::is_whitespace);
+        if let (Some(key_tok), Some(val_tok)) = (parts.next(), parts.next())
+            && let Some(spec) = find(key_tok)
+        {
+            let val_trimmed = val_tok.trim();
+            match parse_value(spec, val_trimmed) {
+                Ok(_) => {
+                    out.push(ModCommand {
+                        id: format!("{SETTING_SET_PREFIX}{}={val_trimmed}", spec.key),
+                        title: format!("Set {}: {val_trimmed}", spec.title),
+                        keywords: format!("set {} {} {q}", spec.key, spec.keywords),
+                    });
+                }
+                Err(err) => {
+                    out.push(ModCommand {
+                        id: format!("{SETTING_ERR_PREFIX}{err}"),
+                        title: format!("Invalid {}: {err}", spec.key),
+                        keywords: format!("set {} {q}", spec.key),
+                    });
+                }
+            }
+            return out;
+        }
+        let _ = rest;
+    }
+
+    // 2. Direct setting matches when explicitly asking for a setting/config OR typing a
+    //    multi-word phrase / dot-key (e.g. "pages.scheme", "preview pdf", "icon labels").
+    let explicit_prefix = ql.starts_with("setting ") || ql.starts_with("settings ") || ql.starts_with("config ");
+    let has_dot = ql.contains('.');
+    let word_count = ql.split_whitespace().count();
+    if !explicit_prefix && !has_dot && word_count < 2 {
+        return out;
+    }
+
+    let filter = ql
+        .strip_prefix("settings ")
+        .or_else(|| ql.strip_prefix("setting "))
+        .or_else(|| ql.strip_prefix("config "))
+        .unwrap_or(&ql)
+        .trim();
+    if filter.is_empty() {
+        return out;
+    }
+
+    for spec in SETTINGS {
+        let haystack = format!("{} {} {}", spec.title, spec.key, spec.keywords).to_ascii_lowercase();
+        let matches = filter.split_whitespace().all(|w| haystack.contains(w));
+        if !matches {
+            continue;
+        }
+        let cur = display_value(&s.config, spec);
+        match spec.kind {
+            // Only offer immediate one-press toggles when the user explicitly prefixed with
+            // `setting` / `config`; free-text phrases like "show sidebar" open the edit view safely.
+            SettingKind::Bool if explicit_prefix => {
+                let on = matches!(value_of(&s.config, spec), TomlValue::Bool(true));
+                let next = if on { "Off" } else { "On" };
+                out.push(ModCommand {
+                    id: format!("{SETTING_TOGGLE_PREFIX}{}", spec.key),
+                    title: format!("{}: {next}", spec.title),
+                    keywords: format!("setting settings config {} {} {}", spec.key, spec.keywords, cur),
+                });
+            }
+            _ => {
+                out.push(ModCommand {
+                    id: format!("{SETTING_OPEN_PREFIX}{}", spec.key),
+                    title: format!("{}: {cur}", spec.title),
+                    keywords: format!("setting settings config {} {} {}", spec.key, spec.keywords, cur),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// True when `id` is a non-destructive validation hint from `set <key> <bad-value>`.
+pub fn is_bar_error_row(id: &str) -> bool {
+    id.starts_with(SETTING_ERR_PREFIX)
+}
+
+/// If `id` is a `setting:open:<key>` command, returns the canonical key to open in `SettingEdit`.
+pub fn bar_open_key(id: &str) -> Option<&'static str> {
+    let k = id.strip_prefix(SETTING_OPEN_PREFIX)?;
+    lointain_core::settings::find(k).map(|s| s.key)
+}
+
+/// Runs a `setting:set:` / `setting:toggle:` / `setting:err:` command from the bar.
+pub fn run_bar_command(s: &mut State, id: &str) -> bool {
+    if let Some(rest) = id.strip_prefix(SETTING_SET_PREFIX) {
+        if let Some((key, raw)) = rest.split_once('=') {
+            let _ = apply_config_from_bar(s, key, raw);
+        }
+        return true;
+    }
+    if let Some(key) = id.strip_prefix(SETTING_TOGGLE_PREFIX) {
+        if let Some(spec) = lointain_core::settings::find(key) {
+            let on = matches!(lointain_core::settings::value_of(&s.config, spec), TomlValue::Bool(true));
+            let _ = apply_config_from_bar(s, spec.key, if on { "false" } else { "true" });
+        }
+        return true;
+    }
+    if let Some(err) = id.strip_prefix(SETTING_ERR_PREFIX) {
+        s.warn(err);
+        return true;
+    }
+    false
 }
 
 /// Handles keyboard events while the Settings tab is active or a shortcut row is armed for
@@ -3145,5 +3434,174 @@ mod tests {
         });
         assert!(rt.state.settings_active(), "keys.open shortcut should focus Settings");
         assert_eq!(rt.state.settings.section, Section::Shortcuts);
+    }
+
+    #[test]
+    fn command_bar_modifies_every_config_parameter_and_shortcut_preserving_comments() {
+        let dir = std::env::temp_dir().join(format!("lointain-bar-settings-parity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let downloads_dir = dir.join("custom-dl");
+        std::fs::create_dir_all(&downloads_dir).unwrap();
+        let downloads_str = downloads_dir.display().to_string();
+        std::fs::write(dir.join("config.toml"), lointain_core::config::DEFAULT_FILE).unwrap();
+        std::fs::write(dir.join("keys.toml"), lointain_core::keys::DEFAULT_FILE).unwrap();
+
+        let mut st = State::with(
+            dir.clone(),
+            Config::default(),
+            lointain_core::theme::Theme::default_theme(),
+            lointain_core::Browser::new("Personal"),
+            vec![],
+            Mods::default(),
+            Box::new(lointain_engine::seam::Replay::new(vec![])),
+        );
+        st.bar_inline = true;
+        let mut rt = Runtime::new(st, crate::view::view, (1280.0, 800.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+
+        // 1. Everyday single-word queries are NEVER hijacked by settings rows.
+        for word in ["green", "rust", "medium", "dark", "home"] {
+            rt.update(|s, tx| {
+                s.open_bar(crate::state::BarMode::NewTab, tx);
+                s.bar.query = TextEdit::new(word);
+                let items = s.results();
+                assert!(
+                    !items.iter().any(|i| matches!(&i.target, lointain_core::commands::Target::Mod(m) if m.starts_with("setting:"))),
+                    "word {word:?} must not surface setting: rows"
+                );
+            });
+        }
+
+        // 2. Every single one of the 22 Config keys can be modified via the command bar (`set <key> <value>`).
+        let updates: Vec<(&str, String)> = vec![
+            ("transparency", "high".into()),
+            ("home", "https://example.com".into()),
+            ("extensions", "/tmp/ext-1".into()),
+            ("spaces", "Personal, Work, Lab".into()),
+            ("restore_session", "false".into()),
+            ("icon_labels", "true".into()),
+            ("search.name", "Kagi".into()),
+            ("search.url", "https://kagi.com/search?q={}".into()),
+            ("search.suggest", "off".into()),
+            ("sidebar.side", "right".into()),
+            ("sidebar.visible", "false".into()),
+            ("sidebar.extensions", "false".into()),
+            ("sidebar.popup", "left".into()),
+            ("pages.scheme", "dark".into()),
+            ("private.look", "theme".into()),
+            ("downloads.folder", downloads_str.clone()),
+            ("downloads.sidebar", "false".into()),
+            ("downloads.preview_pdfs", "false".into()),
+            ("mods.enabled", "false".into()),
+            ("ai.provider", "ollama".into()),
+            ("ai.model", "llama3.2".into()),
+            ("ai.endpoint", "http://127.0.0.1:11434".into()),
+        ];
+        assert_eq!(updates.len(), lointain_core::settings::SETTINGS.len());
+
+        for (key, val) in &updates {
+            rt.update(|s, tx| {
+                s.open_bar(crate::state::BarMode::NewTab, tx);
+                s.bar.query = TextEdit::new(&format!("set {key} {val}"));
+                let items = s.results();
+                assert!(
+                    matches!(&items[0].target, lointain_core::commands::Target::Mod(m) if m.starts_with("setting:set:")),
+                    "top row for `set {key} {val}` must be setting:set (not Search), got {:?}",
+                    items[0]
+                );
+                let pick = items.into_iter().next();
+                s.choose(pick, false, tx);
+            });
+        }
+
+        let raw_toml = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+        assert!(raw_toml.starts_with("# Lointain settings."), "comments preserved");
+        let parsed = Config::parse(&raw_toml).expect("persisted config.toml parses");
+        assert_eq!(parsed, rt.state.config);
+        assert_eq!(parsed.transparency, "high");
+        assert_eq!(parsed.home, "https://example.com");
+        assert_eq!(parsed.extensions, vec!["/tmp/ext-1"]);
+        assert_eq!(parsed.spaces, vec!["Personal", "Work", "Lab"]);
+        assert!(!parsed.restore_session);
+        assert!(parsed.icon_labels);
+        assert_eq!(parsed.search.name, "Kagi");
+        assert_eq!(parsed.search.url, "https://kagi.com/search?q={}");
+        assert_eq!(parsed.search.suggest, lointain_core::config::Suggest::Off);
+        assert_eq!(parsed.sidebar.side, "right");
+        assert!(!parsed.sidebar.visible);
+        assert!(!parsed.sidebar.extensions);
+        assert_eq!(parsed.sidebar.popup, "left");
+        assert_eq!(parsed.pages.scheme, "dark");
+        assert_eq!(parsed.private.look, "theme");
+        assert_eq!(parsed.downloads.folder, downloads_str);
+        assert!(!parsed.downloads.sidebar);
+        assert!(!parsed.downloads.preview_pdfs);
+        assert!(!parsed.mods.enabled);
+        assert_eq!(parsed.ai.provider, "ollama");
+        assert_eq!(parsed.ai.model, "llama3.2");
+        assert_eq!(parsed.ai.endpoint, "http://127.0.0.1:11434");
+
+        // 3. Invalid inline `set` refuses cleanly without modifying config.toml.
+        rt.update(|s, tx| {
+            s.open_bar(crate::state::BarMode::NewTab, tx);
+            s.bar.query = TextEdit::new("set pages.scheme neon");
+            let items = s.results();
+            let err_row = items
+                .into_iter()
+                .find(|i| matches!(&i.target, lointain_core::commands::Target::Mod(m) if is_bar_error_row(m)))
+                .expect("invalid set should surface error hint row");
+            s.choose(Some(err_row), false, tx);
+        });
+        assert_eq!(rt.state.config.pages.scheme, "dark");
+
+        // 4. Settings Tab scope -> ShortcutEdit rebinds, unbinds, and resets in keys.toml.
+        rt.update(|s, tx| {
+            s.open_bar(crate::state::BarMode::NewTab, tx);
+            s.bar.query = TextEdit::new("settings");
+            assert!(s.enter_bar_scope());
+            assert_eq!(
+                s.bar.scope,
+                Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Settings))
+            );
+            let shortcuts_row = s
+                .scope_items()
+                .into_iter()
+                .find(|r| r.title == "Keyboard shortcuts")
+                .unwrap();
+            s.choose_followup(Some(shortcuts_row), false, false, tx);
+            assert_eq!(
+                s.bar.scope,
+                Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Shortcuts))
+            );
+            s.bar.query = TextEdit::new("sidebar.toggle");
+            let row = s.scope_items().into_iter().next().unwrap();
+            s.choose_followup(Some(row), false, false, tx);
+            assert_eq!(
+                s.bar.scope,
+                Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::ShortcutEdit("sidebar.toggle")))
+            );
+            s.bar.query = TextEdit::new("cmd+b");
+            let bind_row = s.scope_items().into_iter().next().unwrap();
+            s.choose_followup(Some(bind_row), false, false, tx);
+        });
+        assert_eq!(rt.state.keymap.hint("sidebar.toggle"), "⌘B");
+        let keys_toml = std::fs::read_to_string(dir.join("keys.toml")).unwrap();
+        assert!(keys_toml.contains("\"sidebar.toggle\" = \"cmd+b\""));
+
+        // 5. ConfirmResetSettings resets all 21 non-extension keys on disk (preserving extensions).
+        rt.update(|s, tx| {
+            s.open_bar(crate::state::BarMode::NewTab, tx);
+            s.enter_command_scope(lointain_core::scope::CommandScope::ResetSettings);
+            let confirm = s.scope_items().into_iter().next().unwrap();
+            assert_eq!(confirm.target, lointain_core::scope::FollowupTarget::ConfirmResetSettings);
+            s.choose_followup(Some(confirm), false, false, tx);
+        });
+        let reset_toml = std::fs::read_to_string(dir.join("config.toml")).unwrap();
+        let reset_cfg = Config::parse(&reset_toml).expect("reset config.toml parses");
+        assert_eq!(reset_cfg.extensions, vec!["/tmp/ext-1"], "extensions preserved on reset");
+        assert_eq!(Config { extensions: vec![], ..reset_cfg }, Config::default(), "every other key reset on disk");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

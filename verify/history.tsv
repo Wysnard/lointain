@@ -2299,3 +2299,17 @@ ts	id	event	commit	hash	note	result
 2026-12-11T20:11:48Z	private-jars	sync	c999589	ebada112a589b2b2	Verified after SPA loading.html placeholder fix in crates/engine/src/lib.rs and check-spa-pdf.sh step 7; check passes.	holds
 2026-12-11T20:14:56Z	private-jars	run	e3bfd7c	ae6ad3b0d9184655	exit 0, 4.3 s	holds
 2026-12-11T20:15:00Z	private-jars	sync	e3bfd7c	ae6ad3b0d9184655	Verified after hiding temporary STRAY placeholder popup windows in crates/engine/src/lib.rs; check passes.	holds
+2026-12-11T22:42:46Z	settings-parity	add	3f6ed93	f9dc9b9a66a70f82	SETTINGS covers every leaf field of Config (all 22 keys), every Config parameter and keys.toml shortcut can be read, validated, modified, and reset through both the CLI and the command bar preserving comments, and invalid values or macOS-reserved chords are refused before touching disk	unchecked
+2026-12-11T22:42:46Z	settings-parity	run	3f6ed93	f9dc9b9a66a70f82	exit 0, 0.8 s	holds
+2026-12-11T22:43:22Z	settings-parity	run	3f6ed93	f9dc9b9a66a70f82	exit 0, 0.7 s	holds
+2026-12-11T22:43:23Z	bar-scope	run	3f6ed93	61ece739bc5baa49	exit 0, 0.8 s	holds
+2026-12-11T22:43:24Z	bar-scope	sync	3f6ed93	61ece739bc5baa49	Added Settings, SettingEdit, Shortcuts, ShortcutEdit, and ResetSettings scopes with 2-pop liveness; all scope tests and proptest pass	holds
+2026-12-11T22:43:24Z	settings-config-edit	run	3f6ed93	ff9dfe748b424fcf	exit 0, 0.8 s	holds
+2026-12-11T22:43:25Z	settings-config-edit	sync	3f6ed93	ff9dfe748b424fcf	Added command bar settings parity helpers reusing config_edit; all settings and config_edit tests pass	holds
+2026-12-11T22:43:37Z	settings-parity	run	3f6ed93	f9dc9b9a66a70f82	exit 0, 5.3 s	holds
+2026-12-11T22:49:14Z	settings-parity	run	3f6ed93	1bd518930754c27f	exit 0, 3.6 s	holds
+2026-12-11T22:49:18Z	settings-parity	sync	3f6ed93	1bd518930754c27f	Fixed judge findings: inline set promoted to row 0, reset_all_defaults covers all 21 non-extension keys, free-text opens edit view, downloads.folder existence checked in CLI, draft-preserving sync	holds
+2026-12-11T22:49:18Z	bar-scope	run	3f6ed93	f9639788acde742a	exit 0, 0.8 s	holds
+2026-12-11T22:49:19Z	bar-scope	sync	3f6ed93	f9639788acde742a	Added per-setting Reset to default and ResetAllShortcuts rows	holds
+2026-12-11T22:49:19Z	settings-config-edit	run	3f6ed93	a8e273e3350bfccb	exit 0, 0.8 s	holds
+2026-12-11T22:49:20Z	settings-config-edit	sync	3f6ed93	a8e273e3350bfccb	Updated reset_all_defaults to use SETTINGS registry and verified all 21 keys reset on disk	holds
