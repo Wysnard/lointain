@@ -334,6 +334,27 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             let _ = s.b.select_tab(id);
         }
         demo_downloads(s);
+        s.downloads.push(downloads::Item {
+            id: 4,
+            name: "Q4-Invoice.pdf".into(),
+            path: "/Users/you/Downloads/Q4-Invoice.pdf".into(),
+            received: 2_400_000,
+            total: 2_400_000,
+            speed: 0,
+            state: lointain_engine::DownloadState::Done,
+            started: std::time::Instant::now(),
+            url: "https://example.com/Q4-Invoice.pdf".into(),
+        });
+    }),
+    ("pdf-tab-private", |s| {
+        demo_private(s);
+        let sp = s.b.active_space;
+        if let Ok(id) = s.b.new_tab(sp, "https://example.com/confidential-brief.pdf") {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.title = "confidential-brief.pdf".into();
+            }
+            let _ = s.b.select_tab(id);
+        }
     }),
     ("bar-keys", |s| {
         s.bar.open = true;

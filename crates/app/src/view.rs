@@ -315,7 +315,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             }
         }));
 
-    let (addr, secure, unsafe_page) = match s.b.active_tab() {
+    let (addr, secure, unsafe_page, is_doc) = match s.b.active_tab() {
         Some(t) => {
             // While a typed address loads, the pill shows it; the page's own once it lands.
             let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
@@ -323,9 +323,10 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             // An http page, or https whose certificate Chromium did not accept, says so.
             let web = shown.starts_with("http://") || shown.starts_with("https://");
             let not_secure = web && !t.loading && !secure && s.secure.contains_key(&t.id);
-            (address_of(s, shown), secure, not_secure)
+            let is_doc = url::is_file(shown) || url::is_pdf_url(shown);
+            (address_of(s, shown), secure, not_secure, is_doc)
         }
-        None => ("Search or type a URL".to_string(), false, false),
+        None => ("Search or type a URL".to_string(), false, false, false),
     };
     let address = row()
         .key("address")
@@ -341,7 +342,13 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .hover_fill(l.wash(0.10))
         .cursor(hand(s, Cursor::Text))
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
-        .child(if secure { icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection") } else { icon(&icons::SEARCH, 14.0).color(l.muted) })
+        .child(if secure {
+            icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection")
+        } else if is_doc {
+            icon(&icons::DOCUMENT, 14.0).color(l.muted).label("Document")
+        } else {
+            icon(&icons::SEARCH, 14.0).color(l.muted)
+        })
         .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
     let mut address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
     let ext = crate::extensions::buttons(s, l);

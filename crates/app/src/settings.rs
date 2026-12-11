@@ -444,6 +444,19 @@ pub fn toggle_downloads_sidebar(s: &mut State) {
     persist_config(s, Some("downloads"), "sidebar", &TomlValue::Bool(on), if on { "Downloads shown in sidebar" } else { "Downloads hidden in sidebar" });
 }
 
+pub fn toggle_preview_pdfs(s: &mut State) {
+    s.config.downloads.preview_pdfs = !s.config.downloads.preview_pdfs;
+    let on = s.config.downloads.preview_pdfs;
+    s.apply_config();
+    persist_config(
+        s,
+        Some("downloads"),
+        "preview_pdfs",
+        &TomlValue::Bool(on),
+        if on { "PDFs preview in Lointain" } else { "PDFs open in Preview" },
+    );
+}
+
 pub fn toggle_mods_enabled(s: &mut State) {
     s.config.mods.enabled = !s.config.mods.enabled;
     let on = s.config.mods.enabled;
@@ -638,6 +651,7 @@ pub fn reset_all_defaults(s: &mut State) {
         (Some("private"), "look", TomlValue::Str(def.private.look)),
         (Some("downloads"), "folder", TomlValue::Str(def.downloads.folder)),
         (Some("downloads"), "sidebar", TomlValue::Bool(def.downloads.sidebar)),
+        (Some("downloads"), "preview_pdfs", TomlValue::Bool(def.downloads.preview_pdfs)),
         (Some("mods"), "enabled", TomlValue::Bool(def.mods.enabled)),
     ];
     persist_config_batch(s, &edits, "Settings reset to defaults");
@@ -1980,6 +1994,20 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         ));
     }
 
+    if matches_query(query, "downloads pdf preview viewer tab browser external general") {
+        dl_rows.push(setting_row(
+            s,
+            l,
+            "Preview PDFs in Lointain",
+            "Open web and downloaded PDFs inside a tab instead of Preview.",
+            toggle_switch(l, "settings-toggle-preview-pdfs", "Preview PDFs in Lointain", s.config.downloads.preview_pdfs, |s, tx| {
+                toggle_preview_pdfs(s);
+                tx.animated();
+            }),
+            false,
+        ));
+    }
+
     if !dl_rows.is_empty() {
         out.push(group_card(s, l, Some("Downloads"), dl_rows));
     }
@@ -2763,6 +2791,7 @@ mod tests {
         toggle_sidebar_extensions(&mut s);
         set_sidebar_popup(&mut s, "left");
         toggle_downloads_sidebar(&mut s);
+        toggle_preview_pdfs(&mut s);
         toggle_mods_enabled(&mut s);
 
         let raw = std::fs::read_to_string(dir.join("config.toml")).unwrap();
@@ -2777,6 +2806,7 @@ mod tests {
         assert!(!parsed.sidebar.extensions);
         assert_eq!(parsed.sidebar.popup, "left");
         assert!(!parsed.downloads.sidebar);
+        assert!(!parsed.downloads.preview_pdfs);
         assert!(!parsed.mods.enabled);
         let _ = std::fs::remove_dir_all(&dir);
     }
