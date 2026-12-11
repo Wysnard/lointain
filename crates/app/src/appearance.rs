@@ -200,7 +200,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
                 title: "Colour: #rrggbb".into(),
                 subtitle: "Type 3 or 6 hex digits, e.g. #F2A65A".into(),
                 action_label: "Keep typing",
-                target: FollowupTarget::Mod(HINT.into()),
+                target: FollowupTarget::Prompt,
                 badge: Some("Hex"),
                 group: Some("THIS SPACE"),
                 danger: false,

@@ -7,8 +7,8 @@
   },
   {
     "file": "crates/core/src/scope.rs",
-    "find": "    if current_scope.is_some() || has_completion || sel != 0 {\n        return None;\n    }",
-    "replace": "    if current_scope.is_some() || sel != 0 {\n        return None;\n    }",
+    "find": "    if current_scope.is_some() || has_completion {\n        return None;\n    }",
+    "replace": "    if current_scope.is_some() {\n        return None;\n    }",
     "why": "ignoring inline completion lets Tab scope steal completion acceptance"
   },
   {
@@ -19,14 +19,20 @@
   },
   {
     "file": "crates/core/src/scope.rs",
-    "find": "    if !in_private {\n        let subtitle = if kept.is_empty() {",
-    "replace": "    if true {\n        let subtitle = if kept.is_empty() {",
-    "why": "offers Search privately inside private browsing"
+    "find": "    let confirmed_text = q.is_empty() || q.eq_ignore_ascii_case(\"delete\") || q.eq_ignore_ascii_case(&sp.name);\n    if confirmed_text {\n        vec![delete_row, cancel_row()]\n    } else {\n        vec![cancel_row(), delete_row]\n    }",
+    "replace": "    vec![delete_row, cancel_row()]",
+    "why": "typing 'no' in DeleteSpace keeps Delete on row 0 instead of Cancel"
   },
   {
     "file": "crates/core/src/scope.rs",
-    "find": "    rows.push(cancel_row());\n    let filtered = filter_followups(rows.clone(), filter);",
-    "replace": "    let filtered = filter_followups(rows.clone(), filter);",
-    "why": "DeleteSpace loses its non-destructive Cancel row"
+    "find": "    let matched: Vec<FollowupItem> = rows\n        .iter()\n        .filter(|it| target_title_matches(&q_lower, it))\n        .cloned()\n        .collect();",
+    "replace": "    let matched = filter_followups(rows.clone(), q);",
+    "why": "fuzzy-matching subtitles hijacks 'rust' onto Search privately"
+  },
+  {
+    "file": "crates/app/src/look.rs",
+    "find": "    pub fn query_tone(&self) -> ModeTone {\n        self.semantic_tone(&self.t.colors.query)\n    }",
+    "replace": "    pub fn query_tone(&self) -> ModeTone {\n        self.semantic_tone(self.t.space_color(0))\n    }",
+    "why": "deriving Query tone from space_color(0) collapses Query to lilac in Private Night"
   }
 ]

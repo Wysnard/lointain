@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use lointain_core::commands::{self, Action, HistoryEntry, Item, ModCommand, Sources, Target};
 use lointain_core::config::Config;
-use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget};
+use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, PickSearchOutcome};
 use lointain_core::session;
 use lointain_core::theme::Theme;
 use lointain_core::url::{self, Typed};
@@ -64,6 +64,9 @@ pub struct Bar {
     pub scope: Option<BarScope>,
     /// Prior unscoped query restored when popping `scope` via Backspace or Escape.
     pub saved_query: String,
+    /// Brief guard after popping a scope to non-empty text so holding Backspace never eats the
+    /// restored query.
+    pub pop_guard_until: Option<std::time::Instant>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -273,6 +276,7 @@ impl State {
                 suggest_gen: 0,
                 scope: None,
                 saved_query: String::new(),
+                pop_guard_until: None,
             },
             hovered: None,
             drag: None,
@@ -408,6 +412,7 @@ impl State {
             BarScope::Command(CommandScope::NewSpace) => scope::new_space_followups(&self.b, filter),
             BarScope::Command(CommandScope::Appearance) => crate::appearance::scope_items(self),
             BarScope::Command(CommandScope::SplitWith) => scope::split_with_followups(&self.b, filter),
+            BarScope::Command(CommandScope::NewTabInSplit) => scope::new_tab_in_split_followups(filter, &self.config.search.name, &self.config.search.url),
             BarScope::Command(CommandScope::MoveTab) => scope::move_tab_followups(&self.b, filter),
             BarScope::Command(CommandScope::DeleteSpace) => scope::delete_space_followups(&self.b, filter),
             BarScope::Command(CommandScope::Zoom) => scope::zoom_followups(filter),
@@ -463,8 +468,17 @@ impl State {
         }
     }
 
-    /// Locks row 0 into a Tab follow-up scope when row 0 is a Query or a Command and no inline
-    /// completion is active. Returns `true` if a scope was entered.
+    fn reset_bar_input(&mut self, text: &str, sel: usize) {
+        let mut q = TextEdit::new(text);
+        q.focused = true;
+        self.bar.last_len = text.len();
+        self.bar.query = q;
+        self.bar.sel = sel;
+        self.bar.completion_dismissed = false;
+    }
+
+    /// Enters a Tab follow-up scope when the bar is empty (`SearchPicker`) or when row 0 is a
+    /// Command (`Command(...)`) and no inline completion is active. Returns `true` if entered.
     pub fn enter_bar_scope(&mut self) -> bool {
         if !matches!(self.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit) {
             return false;
@@ -479,28 +493,24 @@ impl State {
         ) else {
             return false;
         };
-        // `New tab in split` flows straight into split-entry mode so the user can type a page or query.
-        if sc == BarScope::Command(CommandScope::SingleAction(Action::NewTabInSplit)) {
-            self.bar.mode = BarMode::NewSplit;
-            let mut q = TextEdit::new("");
-            q.focused = true;
-            self.bar.query = q;
-            self.bar.last_len = 0;
-            self.bar.sel = 0;
-            self.bar.completion_dismissed = false;
-            crate::suggest::clear(self);
-            return true;
-        }
-        self.bar.scope = Some(sc);
+        self.bar.scope = Some(sc.clone());
         self.bar.saved_query = saved;
-        let mut q = TextEdit::new("");
-        q.focused = true;
-        self.bar.query = q;
-        self.bar.last_len = 0;
-        self.bar.sel = 0;
-        self.bar.completion_dismissed = false;
+        self.bar.pop_guard_until = None;
+        self.reset_bar_input("", 0);
+        let followups = self.scope_items();
+        self.bar.sel = scope::initial_scope_sel(&sc, &followups);
         crate::suggest::clear(self);
         true
+    }
+
+    /// Enters `BarScope::SearchQuery { target }` for editing (used when pressing Tab on a
+    /// `SearchPicker` row, preserving any carried query in the field).
+    pub fn enter_search_query_edit(&mut self, target: lointain_core::scope::SearchTarget) {
+        self.bar.scope = Some(BarScope::SearchQuery { target });
+        let carry = std::mem::take(&mut self.bar.saved_query);
+        self.bar.pop_guard_until = None;
+        self.reset_bar_input(&carry, 0);
+        crate::suggest::clear(self);
     }
 
     /// Pops one Tab scope level (or returns to unscoped and restores the prior query).
@@ -520,21 +530,12 @@ impl State {
         };
         self.bar.scope = next;
         self.bar.saved_query = kept;
-        let mut q = TextEdit::new(&restored);
-        q.focused = true;
-        self.bar.last_len = restored.len();
-        self.bar.query = q;
-        self.bar.sel = if let Some(target) = prev_target
-            && self.bar.scope == Some(BarScope::SearchPicker)
-        {
-            self.scope_items()
-                .iter()
-                .position(|it| it.target == FollowupTarget::PickSearch(target))
-                .unwrap_or(0)
-        } else {
-            0
-        };
-        self.bar.completion_dismissed = false;
+        self.bar.pop_guard_until = (!restored.is_empty()).then(|| std::time::Instant::now() + std::time::Duration::from_millis(250));
+        self.reset_bar_input(&restored, 0);
+        if self.bar.scope == Some(BarScope::SearchPicker) {
+            let items = self.scope_items();
+            self.bar.sel = scope::restore_picker_sel(&items, prev_target);
+        }
         crate::suggest::sync(self);
         true
     }
@@ -542,7 +543,8 @@ impl State {
     /// Executes a picked follow-up row from inside a locked `BarScope`.
     pub fn choose_followup(&mut self, item: Option<FollowupItem>, alt: bool, private: bool, tx: &mut Tx) {
         let Some(item) = item else { return };
-        match item.target {
+        let in_zoom = self.bar.scope == Some(BarScope::Command(CommandScope::Zoom));
+        let target = match item.target {
             FollowupTarget::Prompt => return,
             FollowupTarget::Cancel => {
                 self.pop_bar_scope();
@@ -550,23 +552,30 @@ impl State {
                 return;
             }
             FollowupTarget::PickSearch(target) => {
-                self.bar.scope = Some(BarScope::SearchQuery { target });
-                let carry = std::mem::take(&mut self.bar.saved_query);
-                let mut q = TextEdit::new(&carry);
-                q.focused = true;
-                self.bar.last_len = carry.len();
-                self.bar.query = q;
-                self.bar.sel = 0;
-                self.bar.completion_dismissed = false;
-                crate::suggest::clear(self);
-                tx.instant();
-                return;
+                match scope::pick_search_step(target, &self.bar.saved_query, &self.config.search.name, &self.config.search.url) {
+                    PickSearchOutcome::EnterQuery(next_scope) => {
+                        self.bar.scope = Some(next_scope);
+                        self.bar.saved_query.clear();
+                        self.bar.pop_guard_until = None;
+                        self.reset_bar_input("", 0);
+                        crate::suggest::clear(self);
+                        tx.instant();
+                        return;
+                    }
+                    PickSearchOutcome::Execute(exec) => exec,
+                }
             }
-            _ => {}
+            other => other,
+        };
+        // Zoom follow-up stays open so you can step zoom several times without reopening the bar.
+        if in_zoom && let FollowupTarget::Action(a @ (Action::ZoomIn | Action::ZoomOut | Action::ZoomReset)) = target {
+            self.run(a, tx);
+            tx.instant();
+            return;
         }
         let mode = self.bar.mode;
         self.close_bar(tx);
-        match item.target {
+        match target {
             FollowupTarget::Prompt | FollowupTarget::Cancel | FollowupTarget::PickSearch(_) => {}
             FollowupTarget::Search(u) => {
                 if private {
@@ -765,6 +774,7 @@ impl State {
             suggest_gen: self.bar.suggest_gen,
             scope: None,
             saved_query: String::new(),
+            pop_guard_until: None,
         };
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
@@ -779,6 +789,7 @@ impl State {
         self.bar.open = false;
         self.bar.scope = None;
         self.bar.saved_query.clear();
+        self.bar.pop_guard_until = None;
         crate::suggest::clear(self);
         if std::mem::take(&mut self.return_to_appearance) {
             self.appearance_open = true;
@@ -992,6 +1003,7 @@ impl State {
         crate::suggest::clear(self);
         self.bar.scope = None;
         self.bar.saved_query.clear();
+        self.bar.pop_guard_until = None;
         if self.bar.open {
             self.bar.open = false;
             if let Some(w) = &self.bar_window {

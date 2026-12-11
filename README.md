@@ -132,7 +132,7 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `spaces` | `["Personal", "Work"]` | The spaces made on first run |
 | `restore_session` | `true` | Bring back tabs and spaces at start |
 | `[search] name, url` | DuckDuckGo | Search engine; `{}` is replaced by the words |
-| `[search] suggest` | engine default | Search suggestions as you type (OpenSearch JSON `[query, [suggestions...]]`). Defaults are built in for DuckDuckGo, Google and Kagi; unknown engines show none unless you give a URL template with `{}`. Set to `false` or `""` to turn off. Never sent in private browsing |
+| `[search] suggest` | engine default | Search suggestions as you type (OpenSearch JSON `[query, [suggestions...]]`). Defaults are built in for DuckDuckGo, Google and Kagi; unknown engines show none unless you give a URL template with `{}`. Set to `false` or `""` to turn off. Fetched directly by Lointain (outside Chromium's proxy settings) only for plain searches—never in private browsing, for addresses, commands, or inline host completions |
 | `[sidebar] visible` | `true` | Whether the sidebar shows at start |
 | `[mods] enabled` | `true` | Load `mods/*.luau` |
 | `[sidebar] extensions` | `true` | Show extension buttons at the end of the address |

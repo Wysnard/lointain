@@ -141,8 +141,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else if matches!(vmode, VisualMode::Command | VisualMode::Danger)
         && let Some(t) = tone
     {
-        let can_tab = can_scope_mode && sel == 0 && completion.is_none() && scope::tab_hint(items.first(), &s.bar.query.text, false).is_some();
-        head = head.child(mode_pill(&l, vmode, t, can_tab));
+        let can_tab = can_scope_mode && sel == 0 && completion.is_none() && scope::tab_hint(items.first(), &s.bar.query.text).is_some();
+        head = head.child(mode_pill(&l, t, can_tab));
     }
 
     // Only editing the address or split entry needs its extra mode tag.
@@ -156,11 +156,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         head = head.child(row().key("mode-badge").shrink_by(0.0).h(22.0).px(8.0).gap(6.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(icon(&icons::SPLIT, 12.0).color(l.accent)).child(text(b).font(l.font(11.0, 650.0)).color(l.accent)));
     }
 
-    // The bar sits a little below the card's top; in a short window (e.g. 720x480) lift it gently
-    // so full follow-up lists (like the 6-row search picker) fit above the footer without clipping.
-    let top = s.slot.map(|r| r[1] + (r[3] * 0.12).clamp(16.0, 140.0)).unwrap_or(110.0);
+    // The bar sits a little below the card's top; in a short window (e.g. 720x480) lift it so all
+    // 6 search-picker rows fit above the footer without clipping.
+    let top = s.slot.map(|r| r[1] + (r[3] * 0.08).clamp(8.0, 140.0)).unwrap_or(110.0);
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
-    let room = (bottom - top - 58.0 - 1.0 - 32.0 - 12.0).max(ROW * 2.0 + 12.0);
+    let room = (bottom - top - 58.0 - 1.0 - 32.0 - 10.0).max(ROW * 2.0 + 12.0);
     let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
     if scoped.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
@@ -226,7 +226,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if count > 1 {
         foot = foot.child(hint(&l, "↑↓", "move"));
     }
-    foot = foot.child(hint(&l, "↵", &enter_verb));
+    if count > 0 {
+        foot = foot.child(hint(&l, "↵", &enter_verb));
+    }
     if scoped.is_some() {
         foot = foot.child(hint(&l, "⌫ / esc", "back"));
     } else {
@@ -237,18 +239,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 foot = foot.child(hint(&l, "⇧⌘↵", "private"));
             }
         }
-        if let Some(verb) = (sel == 0)
-            .then(|| {
-                if completion.is_some() {
-                    Some("complete")
-                } else if can_scope_mode {
-                    scope::tab_hint(items.first(), &s.bar.query.text, false)
-                } else {
-                    None
-                }
-            })
-            .flatten()
-        {
+        let empty_query = s.bar.query.text.trim().is_empty();
+        if let Some(verb) = if completion.is_some() && sel == 0 {
+            Some("complete")
+        } else if can_scope_mode && (empty_query || sel == 0) {
+            scope::tab_hint(items.first(), &s.bar.query.text)
+        } else {
+            None
+        } {
             foot = foot.child(hint(&l, "⇥", verb));
         }
         foot = foot.child(hint(&l, "esc", "close"));
@@ -371,12 +369,7 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
     }
 }
 
-fn mode_pill(l: &Look, mode: VisualMode, tone: ModeTone, show_tab: bool) -> El {
-    let (glyph, label, radius) = match mode {
-        VisualMode::Query => (&icons::SEARCH, "Search", 999.0),
-        VisualMode::Danger => (&icons::COMMAND, "Command", 6.0),
-        _ => (&icons::COMMAND, "Command", 6.0),
-    };
+fn mode_pill(l: &Look, tone: ModeTone, show_tab: bool) -> El {
     let mut p = row()
         .key("mode-pill")
         .shrink_by(0.0)
@@ -384,11 +377,11 @@ fn mode_pill(l: &Look, mode: VisualMode, tone: ModeTone, show_tab: bool) -> El {
         .px(9.0)
         .gap(5.0)
         .center_y()
-        .radius(radius)
+        .radius(6.0)
         .fill(tone.fill)
         .border(1.0, tone.border)
-        .child(icon(glyph, 12.0).color(tone.ink))
-        .child(text(label).font(l.font(11.0, 650.0)).color(tone.ink));
+        .child(icon(&icons::COMMAND, 12.0).color(tone.ink))
+        .child(text("Command").font(l.font(11.0, 650.0)).color(tone.ink));
     if show_tab {
         p = p
             .cursor(Cursor::Pointer)
@@ -416,14 +409,14 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         BarScope::SearchQuery { target } => match target {
             SearchTarget::Split => (&icons::SPLIT, 999.0),
             SearchTarget::Private => (&icons::MASK, 999.0),
-            SearchTarget::Default | SearchTarget::Site(_) => (&icons::SEARCH, 999.0),
+            SearchTarget::Site(_) => (&icons::SEARCH, 999.0),
         },
         BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
-        BarScope::Command(CommandScope::SplitWith) => (&icons::SPLIT, 8.0),
+        BarScope::Command(CommandScope::SplitWith | CommandScope::NewTabInSplit) => (&icons::SPLIT, 8.0),
         BarScope::Command(CommandScope::DeleteSpace) => (&icons::CLOSE, 8.0),
         BarScope::Command(_) => (&icons::COMMAND, 8.0),
     };
-    let label = scope::chip_label(scope, &s.config.search.name, &s.bar.saved_query);
+    let label = scope::chip_label(scope, &s.bar.saved_query);
     let mut chip = row()
         .key("scope-chip")
         .shrink_by(0.0)
@@ -592,6 +585,8 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
         FollowupTarget::ConfirmDeleteSpace => icon(&icons::CLOSE, 17.0).color(if selected { active_tint } else { l.danger_tone().ink }),
         FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(if selected { l.ink } else { l.muted }),
+        FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Appearance))) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { l.muted }),
+        FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit))) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
         FollowupTarget::CreateSpace(_) => icon(&icons::PLUS, 17.0).color(if selected { active_tint } else { l.muted }),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { l.muted }),
     };
@@ -659,20 +654,30 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
     r
 }
 
-/// Keys while the field has focus: arrows move, Return opens, Right/Tab accept inline completion,
-/// Tab enters a Query/Command follow-up scope when row 0 is a Query or Command, Backspace dismisses
-/// inline completion or pops an empty scope, Escape pops a scope or closes the bar.
+/// Keys while the field has focus: arrows move (and scroll the active row into view), Return opens,
+/// Right/Tab accept inline completion, Tab enters `SearchPicker` on an empty bar or a Command
+/// follow-up when row 0 is a Command, Backspace dismisses inline completion or pops an empty scope,
+/// and Escape pops one scope level or closes the bar.
 fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
     let scoped = s.bar.scope.is_some();
+    if ev.key != Key::Backspace {
+        s.bar.pop_guard_until = None;
+    }
     match ev.key {
         Key::Down => {
             let n = if scoped { s.scope_items().len() } else { s.results().len() };
             s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + 1) % n };
+            if n > 0 {
+                tx.scroll_into_view(if scoped { format!("followup-{}", s.bar.sel) } else { format!("result-{}", s.bar.sel) });
+            }
         }
         Key::Up => {
             let n = if scoped { s.scope_items().len() } else { s.results().len() };
             s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + n - 1) % n };
+            if n > 0 {
+                tx.scroll_into_view(if scoped { format!("followup-{}", s.bar.sel) } else { format!("result-{}", s.bar.sel) });
+            }
         }
         Key::Right if plain => {
             if scoped || s.bar.sel != 0 {
@@ -686,8 +691,9 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 if matches!(s.bar.scope, Some(BarScope::SearchPicker)) {
                     let items = s.scope_items();
                     let pick = items.get(s.bar.sel.min(items.len().saturating_sub(1))).cloned();
-                    if matches!(pick.as_ref().map(|p| &p.target), Some(FollowupTarget::PickSearch(_))) {
-                        s.choose_followup(pick, false, false, tx);
+                    if let Some(FollowupTarget::PickSearch(target)) = pick.map(|p| p.target) {
+                        s.enter_search_query_edit(target);
+                        tx.instant();
                     }
                 }
                 return true;
@@ -703,11 +709,20 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Backspace if plain => {
             if scoped {
                 if s.bar.query.text.is_empty() && s.pop_bar_scope() {
+                    if s.bar.scope.is_some() {
+                        tx.scroll_into_view(format!("followup-{}", s.bar.sel));
+                    }
                     tx.instant();
                     return true;
                 }
                 return false;
             }
+            // Swallow key-repeat Backspaces right after popping a scope so holding Backspace to
+            // clear a follow-up never eats the restored unscoped query.
+            if s.bar.pop_guard_until.is_some_and(|until| std::time::Instant::now() < until) {
+                return true;
+            }
+            s.bar.pop_guard_until = None;
             if s.bar.sel != 0 || s.inline_completion().is_none() {
                 return false;
             }
@@ -734,6 +749,9 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Escape => {
             if scoped && s.pop_bar_scope() {
+                if s.bar.scope.is_some() {
+                    tx.scroll_into_view(format!("followup-{}", s.bar.sel));
+                }
                 tx.instant();
                 return true;
             }
@@ -978,7 +996,7 @@ mod tests {
 
         // 4. Full flow: Empty bar -> Tab -> "wiki" -> Enter -> type "hello" -> Esc preserves "hello"
         //    AND keeps Wikipedia highlighted (never silently switches to Google) -> type "goog" ->
-        //    Enter -> "hello" is still there -> Enter searches Google!
+        //    Enter runs Google search immediately in ONE keystroke (matching the "Search" label)!
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
         press(&mut rt, Key::Tab);
@@ -991,11 +1009,81 @@ mod tests {
         type_text(&mut rt, "goog");
         assert!(rt.state.scope_items()[0].subtitle.contains("hello"), "carried query stays visible while filtering");
         press(&mut rt, Key::Enter);
-        assert_eq!(rt.state.bar.scope, Some(BarScope::SearchQuery { target: SearchTarget::Site("Google") }));
-        assert_eq!(rt.state.bar.query.text, "hello", "Esc to change engine preserves typed query");
-        press(&mut rt, Key::Enter);
         assert!(!rt.state.bar.open);
         assert_eq!(rt.state.b.active_tab().unwrap().url, "https://www.google.com/search?q=hello");
+
+        // 5. Typing "rust" in SearchPicker searches directly (never hijacked by "Search privately").
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0 / 60.0);
+        press(&mut rt, Key::Tab);
+        type_text(&mut rt, "rust");
+        press(&mut rt, Key::Enter);
+        assert!(!rt.state.bar.open);
+        assert_eq!(rt.state.b.active_tab().unwrap().url, "https://duckduckgo.com/?q=rust");
+    }
+
+    #[test]
+    fn round1_regressions_delete_no_hold_backspace_hex_prompt_narrow_scroll_and_split() {
+        // 1. Delete space: typing "no" + Enter cancels safely instead of deleting; "del" keeps Cancel.
+        let mut rt = bar_with_github_history();
+        let before_spaces = rt.state.b.spaces.len();
+        type_text(&mut rt, "delete this space");
+        press(&mut rt, Key::Tab);
+        type_text(&mut rt, "del");
+        assert!(rt.state.scope_items().iter().any(|r| r.target == FollowupTarget::Cancel), "del never removes Cancel");
+        press(&mut rt, Key::Escape);
+        press(&mut rt, Key::Tab);
+        type_text(&mut rt, "no");
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.b.spaces.len(), before_spaces, "typing 'no' + Enter must NOT delete the space");
+
+        // 2. Holding Backspace through a scoped input pops back to exact prior query without eating it.
+        let mut rt2 = bar_with_github_history();
+        type_text(&mut rt2, "new space");
+        press(&mut rt2, Key::Tab);
+        type_text(&mut rt2, "ab");
+        for _ in 0..5 {
+            press(&mut rt2, Key::Backspace);
+        }
+        assert_eq!(rt2.state.bar.scope, None);
+        assert_eq!(rt2.state.bar.query.text, "new space", "held Backspace must not eat restored query");
+
+        // 3. Incomplete "#12" hex hint in Colour & transparency stays open on Enter.
+        let mut rt3 = bar_with_github_history();
+        type_text(&mut rt3, "colour");
+        press(&mut rt3, Key::Tab);
+        type_text(&mut rt3, "#12");
+        press(&mut rt3, Key::Enter);
+        assert!(rt3.state.bar.open && rt3.state.bar.scope == Some(BarScope::Command(CommandScope::Appearance)));
+        assert_eq!(rt3.state.bar.query.text, "#12");
+
+        // 4. New tab in split is a real reversible scope chip (Esc restores prior query).
+        let mut rt4 = bar_with_github_history();
+        type_text(&mut rt4, "new tab in split");
+        press(&mut rt4, Key::Tab);
+        assert_eq!(rt4.state.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit)));
+        press(&mut rt4, Key::Escape);
+        assert!(rt4.state.bar.open && rt4.state.bar.scope.is_none());
+        assert_eq!(rt4.state.bar.query.text, "new tab in split");
+
+        // 5. At 720x480, arrowing down to row 9 (Transparency: High) scrolls it into bar-list's rect.
+        let mut s = State::demo();
+        s.slot = Some([252.0, 12.0, 456.0, 456.0]);
+        let mut rt5 = Runtime::new(s, view, (720.0, 480.0), Env::new(true, 1.0));
+        rt5.frame(0.0);
+        rt5.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt5.frame(1.0);
+        type_text(&mut rt5, "colour");
+        press(&mut rt5, Key::Tab);
+        for _ in 0..9 {
+            press(&mut rt5, Key::Down);
+        }
+        rt5.frame(1.0 / 60.0);
+        let elems = rt5.elements();
+        let list_r = elems.iter().find(|e| e.key.as_deref() == Some("bar-list")).unwrap().rect;
+        let row9_r = elems.iter().find(|e| e.key.as_deref() == Some("followup-9")).unwrap().rect;
+        assert!(row9_r[1] >= list_r[1] - 1.0 && row9_r[1] + row9_r[3] <= list_r[1] + list_r[3] + 1.0,
+            "selected row 9 must be scrolled inside bar-list at 720x480: row9={row9_r:?} list={list_r:?}");
     }
 
     #[test]

@@ -155,23 +155,23 @@ impl Look {
         if self.space.luminance() > 0.45 { color("#121016") } else { Color::WHITE }
     }
 
-    /// Air-derived blue tone for Query (Search) mode in the command bar.
+    /// Semantic blue tone for Query (Search) mode in the command bar.
     pub fn query_tone(&self) -> ModeTone {
-        self.palette_tone(0)
+        self.semantic_tone(&self.t.colors.query)
     }
 
-    /// Air-derived lilac/violet tone for Command mode in the command bar.
+    /// Semantic lilac/violet tone for Command mode in the command bar.
     pub fn command_tone(&self) -> ModeTone {
-        self.palette_tone(4)
+        self.semantic_tone(&self.t.colors.command)
     }
 
-    /// Air-derived rose tone for destructive confirmations (Delete space) in the command bar.
+    /// Semantic rose tone for destructive confirmations (Delete space) in the command bar.
     pub fn danger_tone(&self) -> ModeTone {
-        self.palette_tone(1)
+        self.semantic_tone(&self.t.colors.danger)
     }
 
-    fn palette_tone(&self, slot: usize) -> ModeTone {
-        let base = color(self.t.space_color(slot));
+    fn semantic_tone(&self, hex: &str) -> ModeTone {
+        let base = color(hex);
         let mut lab = base.to_oklab();
         // Boost chroma slightly from the pastel swatch so the semantic cue reads unmistakably
         // while staying harmonious with Air's palette, then pin lightness for >= 4.5:1 contrast.
@@ -271,12 +271,11 @@ mod tests {
     #[test]
     fn query_command_and_danger_tones_keep_wcag_aa_on_light_and_dark() {
         let air = Theme::default_theme();
-        let mut night = air.clone();
-        night.appearance = "dark".into();
-        night.colors.surface = "#16161B".into();
-        night.colors.frame = "#111116".into();
-        night.colors.ink = "#F2F2F5".into();
-        night.colors.muted = "#A0A0AA".into();
+        // Test against the REAL Private Night theme used in private browsing, plus a 1-colour
+        // custom theme to prove tones never collapse when spaces[] has a single colour.
+        let night = crate::private::night(&air);
+        let mut single_red = air.clone();
+        single_red.spaces = vec!["#E04040".into()];
 
         let blend = |fg: Color, bg: Color| Color {
             r: fg.r * fg.a + bg.r * (1.0 - fg.a),
@@ -285,20 +284,25 @@ mod tests {
             a: 1.0,
         };
 
-        for (label, theme) in [("air", &air), ("night", &night)] {
+        for (label, theme) in [("air", &air), ("private-night", &night), ("single-space-colour", &single_red)] {
             let l = Look::new(theme, theme.space_color(0));
-            for (name, tone) in [("query", l.query_tone()), ("command", l.command_tone()), ("danger", l.danger_tone())] {
+            let qt = l.query_tone();
+            let ct = l.command_tone();
+            let dt = l.danger_tone();
+            for (name, tone) in [("query", qt), ("command", ct), ("danger", dt)] {
                 let cr_surface = wcag_contrast(tone.ink, l.surface);
                 let pill_bg = blend(tone.fill, l.surface);
                 let cr_pill = wcag_contrast(tone.ink, pill_bg);
                 assert!(cr_surface >= 4.5, "{label}/{name}: ink vs surface contrast {cr_surface:.2} < 4.5");
                 assert!(cr_pill >= 4.5, "{label}/{name}: ink vs pill fill contrast {cr_pill:.2} < 4.5");
             }
-            // Query and Command must also be visually distinct hues (not the same colour).
-            let q = l.query_tone().ink.to_oklab();
-            let c = l.command_tone().ink.to_oklab();
-            let dist = ((q[1] - c[1]).powi(2) + (q[2] - c[2]).powi(2)).sqrt();
-            assert!(dist > 0.08, "{label}: query and command hues too close ({dist:.3})");
+            // All three modes must be visually distinct hues (pairwise OKLab chroma distance).
+            let lab = |t: ModeTone| t.ink.to_oklab();
+            let dist = |a: [f32; 4], b: [f32; 4]| ((a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+            let (q, c, d) = (lab(qt), lab(ct), lab(dt));
+            assert!(dist(q, c) > 0.08, "{label}: query vs command hues too close ({:.3})", dist(q, c));
+            assert!(dist(q, d) > 0.08, "{label}: query vs danger hues too close ({:.3})", dist(q, d));
+            assert!(dist(c, d) > 0.08, "{label}: command vs danger hues too close ({:.3})", dist(c, d));
         }
     }
 }

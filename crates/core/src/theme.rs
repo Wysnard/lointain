@@ -118,6 +118,23 @@ pub struct Colors {
     /// What shows in the page card before a page paints.
     pub page: String,
     pub scrim: String,
+    /// Semantic mode tones for the command bar (optional in older/custom themes).
+    #[serde(default = "default_query_color")]
+    pub query: String,
+    #[serde(default = "default_command_color")]
+    pub command: String,
+    #[serde(default = "default_danger_color")]
+    pub danger: String,
+}
+
+fn default_query_color() -> String {
+    "#8FB3E6".into()
+}
+fn default_command_color() -> String {
+    "#B9A3E3".into()
+}
+fn default_danger_color() -> String {
+    "#E7A3B1".into()
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -274,7 +291,7 @@ fn merge(into: &mut toml::Table, from: toml::Table) {
 }
 
 impl Colors {
-    pub fn named(&self) -> [(&'static str, &str); 8] {
+    pub fn named(&self) -> [(&'static str, &str); 11] {
         [
             ("frame", &self.frame),
             ("surface", &self.surface),
@@ -284,6 +301,9 @@ impl Colors {
             ("accent", &self.accent),
             ("page", &self.page),
             ("scrim", &self.scrim),
+            ("query", &self.query),
+            ("command", &self.command),
+            ("danger", &self.danger),
         ]
     }
 }

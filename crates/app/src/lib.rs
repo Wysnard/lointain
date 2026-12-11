@@ -150,12 +150,29 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.saved_query = "delete this space".into();
         s.bar.query = rune::TextEdit::new("");
     }),
-    // Private Night dark mode with a Command as row 0 (verifies dark contrast & readability).
+    // Private Night dark mode with a Command as row 0 (verifies dark lilac contrast).
     ("bar-private-command", |s| {
         demo_private(s);
         s.bar.open = true;
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("reload");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Private Night dark mode with a Search query as row 0 (verifies distinct dark blue vs lilac).
+    ("bar-private-search", |s| {
+        demo_private(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("rust async");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Long query inside a scoped SearchQuery chip (verifies horizontal scroll & Back button stay inside card).
+    ("bar-long-scoped", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::SearchQuery { target: lointain_core::scope::SearchTarget::Site("Google") });
+        s.bar.saved_query = String::new();
+        s.bar.query = rune::TextEdit::new("a very long query that should scroll cleanly inside the bar without hiding the back button");
         s.bar.last_len = s.bar.query.text.len();
     }),
     // A tab held over a drop slot, with the pointer where the lifted card shows.

@@ -159,7 +159,11 @@ fn worker_loop(
 /// Clears stale suggestions and cancels in-flight requests whenever the query changes, becomes
 /// an address, empties, or enters private browsing.
 pub fn sync(s: &mut State) {
-    let eligible = s.bar.open && s.bar.scope.is_none() && matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit);
+    let eligible = s.bar.open
+        && s.bar.scope.is_none()
+        && matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit)
+        && s.inline_completion().is_none()
+        && s.results().first().is_none_or(|r| r.kind != lointain_core::commands::Kind::Command);
     let wanted = if eligible {
         suggest::request(&s.bar.query.text, s.b.in_private(), s.config.search.suggest_template())
     } else {
