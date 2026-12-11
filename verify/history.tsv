@@ -1581,3 +1581,11 @@ ts	id	event	commit	hash	note	result
 2026-12-11T05:09:56Z	seam-app-side	sync	0fd3f18	f4f83db2f1387ace	Drag hit-test and view slot fixes in drag.rs/view.rs; all 143 engine_replay tests pass	holds
 2026-12-11T05:10:06Z	seam-sweep	run	0fd3f18	8b57b7b2ceea954d	exit 0, 1 s	holds
 2026-12-11T05:10:08Z	seam-sweep	sync	0fd3f18	8b57b7b2ceea954d	No engine::Command call sites added or removed in drag.rs/view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:20:21Z	drag-flows	run	cbac71f	f2c60d2ddb2b0ff8	exit 0, 0.6 s	holds
+2026-12-11T05:20:22Z	drag-flows	sync	cbac71f	f2c60d2ddb2b0ff8	Fixed split-half grab_x mapping and unpin card alignment in view.rs; all 143 replay + 35 app lib tests pass	holds
+2026-12-11T05:20:22Z	seam-flows	run	cbac71f	6b2e142975706f82	exit 0, 0.3 s	holds
+2026-12-11T05:20:22Z	seam-flows	sync	cbac71f	6b2e142975706f82	Lifted card placement fix in view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:20:23Z	seam-app-side	run	cbac71f	04f06e1cfe419b4f	exit 0, 0.3 s	holds
+2026-12-11T05:20:23Z	seam-app-side	sync	cbac71f	04f06e1cfe419b4f	Lifted card placement fix in view.rs; all 143 engine_replay tests pass	holds
+2026-12-11T05:20:23Z	seam-sweep	run	cbac71f	dbedeab6066ce89b	exit 0, 1 s	holds
+2026-12-11T05:20:24Z	seam-sweep	sync	cbac71f	dbedeab6066ce89b	No engine::Command call sites changed in view.rs; all 143 engine_replay tests pass	holds
