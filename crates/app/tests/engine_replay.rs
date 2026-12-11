@@ -3607,3 +3607,86 @@ fn quick_new_tab_search_completion_and_suggestions() {
 
     played_to_the_end(&replay, "quick-new-tab-search");
 }
+
+/// Tab follow-ups for Query and Command rows through the full replay loop:
+/// - Query ("rust async") -> Tab -> "goog" -> Enter searches Google;
+/// - Query ("rust async") -> Tab -> "priv" -> Enter searches privately in a private tab;
+/// - Command ("new space") -> Tab -> "Design" -> Enter creates and switches to "Design";
+/// - Command ("delete this space") -> Tab -> Enter deletes "Design" and returns to Personal.
+#[test]
+fn tab_followups_for_query_and_commands() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        // 1. Query -> Tab -> Google
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.google.com/search?q=rust+async".into() }),
+        Step::Sent(Command::FocusPage(3)),
+        // 2. Query -> Tab -> Private
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreatePrivateTab { tab: 5, url: "https://duckduckgo.com/?q=rust+async".into() }),
+        Step::Sent(Command::FocusPage(5)),
+        // 3. Command -> New space "Design"
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::FocusUi),
+        // 4. Command -> Delete "Design" (confirmed via Tab follow-up)
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+    ];
+
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+
+    // 1. Search follow-up -> Google.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "rust async".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Tab, false);
+    for c in "goog".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+
+    // 2. Search follow-up -> Private.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "rust async".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Tab, false);
+    for c in "priv".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.in_private());
+
+    // 3. Command follow-up -> New space "Design".
+    key(&mut rt, Key::Command('t'), true);
+    for c in "new space".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Tab, false);
+    for c in "Design".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().name, "Design");
+
+    // 4. Command follow-up -> Delete "Design" confirmed.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "delete this space".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Tab, false);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_ne!(rt.state.b.current().name, "Design");
+
+    played_to_the_end(&replay, "tab-followups");
+}

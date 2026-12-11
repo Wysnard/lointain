@@ -207,17 +207,17 @@ pub fn chip_label(scope: &BarScope) -> String {
 /// Placeholder text inside the follow-up input field for `scope`.
 pub fn placeholder(scope: &BarScope) -> &'static str {
     match scope {
-        BarScope::Search { .. } => "Choose an engine or target…",
+        BarScope::Search { .. } => "Filter engines or add words…",
         BarScope::Command(cmd) => match cmd {
-            CommandScope::NewSpace => "Type a name for this space…",
-            CommandScope::Appearance => "Pick a colour, #hex, or transparency…",
-            CommandScope::SplitWith => "Pick a tab to open beside this one…",
+            CommandScope::NewSpace => "Name this space…",
+            CommandScope::Appearance => "Colour, #hex, or transparency…",
+            CommandScope::SplitWith => "Pick a tab to open beside…",
             CommandScope::MoveTab => "Choose a space or tab action…",
-            CommandScope::DeleteSpace => "Press Enter to delete, or Esc to cancel",
+            CommandScope::DeleteSpace => "Confirm or press Esc…",
             CommandScope::Zoom => "Zoom in, out, or actual size…",
             CommandScope::Spaces => "Filter spaces…",
             CommandScope::Extensions => "Pick an extension or manage…",
-            CommandScope::SingleAction(_) | CommandScope::SingleMod { .. } => "Press Enter to run, or Backspace to go back",
+            CommandScope::SingleAction(_) | CommandScope::SingleMod { .. } => "Press Enter to run, or Backspace",
         },
     }
 }
@@ -319,7 +319,35 @@ pub fn search_followups(
         });
     }
 
-    filter_followups(rows, filter)
+    let filtered = filter_followups(rows, filter);
+    let extra = filter.trim();
+    if filtered.is_empty() && !extra.is_empty() {
+        // Depth: zero-dead-end search refinement — if the typed text doesn't match an engine/target
+        // name, treat it as extra search words appended to the locked query.
+        let refined = format!("{query} {extra}");
+        let mut out = vec![FollowupItem {
+            kind: Kind::Search,
+            title: format!("Search {default_name} for “{refined}”"),
+            subtitle: "Refined query".into(),
+            action_label: "Search",
+            target: FollowupTarget::Search(url::search_url(default_template, &refined)),
+            badge: Some("Refine"),
+            danger: false,
+        }];
+        if !in_private {
+            out.push(FollowupItem {
+                kind: Kind::Search,
+                title: format!("Search {default_name} privately for “{refined}”"),
+                subtitle: "Open refined query in a private tab".into(),
+                action_label: "Private",
+                target: FollowupTarget::SearchPrivate(url::search_url(default_template, &refined)),
+                badge: Some("Private"),
+                danger: false,
+            });
+        }
+        return out;
+    }
+    filtered
 }
 
 /// Builds the follow-up rows for `CommandScope::NewSpace`, using `filter` as the space name.
@@ -578,7 +606,7 @@ fn cancel_row() -> FollowupItem {
 pub fn filter_followups(rows: Vec<FollowupItem>, filter: &str) -> Vec<FollowupItem> {
     let q = filter.trim();
     if q.is_empty() {
-        return rows.into_iter().take(9).collect();
+        return rows.into_iter().take(12).collect();
     }
     let mut scored: Vec<(i64, usize, FollowupItem)> = rows
         .into_iter()
@@ -590,7 +618,7 @@ pub fn filter_followups(rows: Vec<FollowupItem>, filter: &str) -> Vec<FollowupIt
         })
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    scored.into_iter().take(9).map(|(_, _, it)| it).collect()
+    scored.into_iter().take(12).map(|(_, _, it)| it).collect()
 }
 
 #[cfg(test)]
@@ -684,6 +712,11 @@ mod tests {
         assert_eq!(g_rows.iter().filter(|r| r.title == "Search Google").count(), 1);
         assert!(g_rows.iter().any(|r| r.title == "Search DuckDuckGo"));
         assert!(g_rows.iter().all(|r| !matches!(r.target, FollowupTarget::SearchSplit(_))), "no split when no active tab");
+
+        // Unmatched filter words refine the query instead of hitting an empty dead end.
+        let refined = search_followups("rust async", "tokio", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
+        assert_eq!(refined[0].target, FollowupTarget::Search("https://duckduckgo.com/?q=rust+async+tokio".into()));
+        assert_eq!(refined[0].badge, Some("Refine"));
     }
 
     #[test]

@@ -185,7 +185,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(hint(&l, "↑↓", "move"))
         .child(hint(&l, "↵", &enter_verb));
     if scoped.is_some() {
-        foot = foot.child(hint(&l, "⌫", "back")).child(hint(&l, "esc", "back"));
+        foot = foot.child(hint(&l, "⌫ / esc", "back"));
     } else {
         if !splitting && !appearance_sel {
             foot = foot.child(hint(&l, "⌘↵", "new tab"));
@@ -325,15 +325,22 @@ fn mode_pill(l: &Look, mode: VisualMode, tone: ModeTone, show_tab: bool) -> El {
         .child(icon(glyph, 12.0).color(tone.ink))
         .child(text(label).font(l.font(11.0, 650.0)).color(tone.ink));
     if show_tab {
-        p = p.child(
-            row()
-                .h(16.0)
-                .px(4.5)
-                .center_y()
-                .radius(4.0)
-                .fill(tone.ink.alpha(if l.dark { 0.18 } else { 0.10 }))
-                .child(text("Tab").font(l.font(9.5, 700.0)).color(tone.ink)),
-        );
+        p = p
+            .cursor(Cursor::Pointer)
+            .on_press_tx(|s: &mut State, tx| {
+                if s.enter_bar_scope() {
+                    tx.instant();
+                }
+            })
+            .child(
+                row()
+                    .h(16.0)
+                    .px(4.5)
+                    .center_y()
+                    .radius(4.0)
+                    .fill(tone.ink.alpha(if l.dark { 0.18 } else { 0.10 }))
+                    .child(text("Tab").font(l.font(9.5, 700.0)).color(tone.ink)),
+            );
     }
     p
 }
@@ -837,5 +844,94 @@ mod tests {
         press(&mut rt2, Key::Text("i".into()));
         press(&mut rt2, Key::Text(" ".into()));
         assert_eq!(rt2.state.inline_completion(), None);
+    }
+
+    fn type_text(rt: &mut Runtime<State>, s: &str) {
+        for c in s.chars() {
+            press(rt, Key::Text(c.to_string()));
+        }
+    }
+
+    #[test]
+    fn tab_on_query_enters_search_followup_filters_and_pops_on_backspace_or_escape() {
+        let mut rt = bar_with_github_history();
+        type_text(&mut rt, "rust async");
+        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-pill")));
+        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-stripe")));
+
+        // Tab locks "rust async" into the Search scope chip.
+        press(&mut rt, Key::Tab);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::Search { query: "rust async".into() }));
+        assert_eq!(rt.state.bar.query.text, "");
+        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("scope-chip")));
+
+        // Backspace on empty follow-up pops the chip and restores "rust async".
+        press(&mut rt, Key::Backspace);
+        assert_eq!(rt.state.bar.scope, None);
+        assert_eq!(rt.state.bar.query.text, "rust async");
+        assert!(rt.state.bar.open);
+
+        // Tab again, type "goog" to pick Google, then Escape pops back; second Escape closes.
+        press(&mut rt, Key::Tab);
+        type_text(&mut rt, "goog");
+        assert_eq!(rt.state.scope_items()[0].title, "Search Google");
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.bar.scope, None);
+        assert_eq!(rt.state.bar.query.text, "rust async");
+        assert!(rt.state.bar.open);
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.bar.open);
+
+        // Tab -> "goog" -> Enter opens Google search URL.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "rust async");
+        press(&mut rt, Key::Tab);
+        type_text(&mut rt, "goog");
+        press(&mut rt, Key::Enter);
+        assert!(!rt.state.bar.open);
+        assert_eq!(rt.state.b.active_tab().unwrap().url, "https://www.google.com/search?q=rust+async");
+    }
+
+    #[test]
+    fn tab_on_commands_runs_tailored_followups_and_clickable_mode_pill() {
+        // 1. New space: Tab -> type "Design" -> Enter creates a space named "Design".
+        let mut rt = bar_with_github_history();
+        type_text(&mut rt, "new space");
+        press(&mut rt, Key::Tab);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::NewSpace)));
+        type_text(&mut rt, "Design");
+        press(&mut rt, Key::Enter);
+        assert!(!rt.state.bar.open);
+        assert_eq!(rt.state.b.current().name, "Design");
+
+        // 2. Colour & transparency: Tab -> all 10 items (6 swatches + 4 glass) + live preview.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "colour");
+        // Clicking the mode-pill also enters the scope.
+        rt.click("mode-pill");
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Appearance)));
+        let rows = rt.state.scope_items();
+        assert_eq!(rows.len(), 10, "6 swatches + 4 transparency levels all reachable");
+        assert!(rows.iter().any(|r| r.title == "Transparency: High"));
+        press(&mut rt, Key::Down);
+        press(&mut rt, Key::Down);
+        assert_eq!(crate::appearance::preview_colour(&rt.state).as_deref(), Some(rt.state.theme.space_color(2)));
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.b.current().hue, 2);
+
+        // 3. Delete space: Tab -> Down to Cancel -> Enter pops without deleting.
+        let before_spaces = rt.state.b.spaces.len();
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "delete this space");
+        press(&mut rt, Key::Tab);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::DeleteSpace)));
+        press(&mut rt, Key::Down);
+        press(&mut rt, Key::Enter);
+        assert_eq!(rt.state.b.spaces.len(), before_spaces, "Cancel leaves space intact");
+        assert!(rt.state.bar.open && rt.state.bar.scope.is_none());
     }
 }
