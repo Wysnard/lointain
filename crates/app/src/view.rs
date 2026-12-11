@@ -943,19 +943,26 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
         return Some(chip.pin(Some((x - sq / 2.0).clamp(10.0, w - 10.0 - sq)), Some(y - sq / 2.0), None, None));
     }
     let (h, card_w, el) = if pulling_out {
-        let h = 36.0;
-        let cw = 200.0;
+        let h = 38.0;
+        let cw = 224.0;
+        let split_chip = row()
+            .size(22.0, 22.0)
+            .center()
+            .radius(6.0)
+            .fill(l.space.alpha(if l.dark { 0.24 } else { 0.15 }))
+            .child(icon(&icons::SPLIT, 13.0).color(l.space));
         (
             h,
             cw,
             card(h)
                 .w(cw)
-                .px(10.0)
+                .pl(10.0)
+                .pr(8.0)
                 .gap(8.0)
                 .center_y()
                 .child(favicon(s, l, d.tab, 16.0))
                 .child(text(t.label()).font(l.strong()).color(l.ink).truncate().grow(1.0))
-                .child(icon(&icons::SPLIT, 14.0).color(l.space)),
+                .child(split_chip),
         )
     } else if pinned {
         let h = 42.0;

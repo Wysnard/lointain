@@ -353,7 +353,8 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
                 (Axis::Column, false) => Side::Bottom,
             };
             let kind = if sp.has(dragged) { DropKind::Swap } else { DropKind::Replace };
-            let zone = drop_zone(s, l, dragged, side, kind).grow(if first { sp.share } else { 1000 - sp.share } as f32);
+            let zone_share = if first { sp.share } else { 1000 - sp.share } as f32;
+            let zone = drop_zone(s, l, dragged, side, kind, zone_share).grow(zone_share);
             let page = pane(s, l, PANE_A, true, sp.axis).grow(if first { 1000 - sp.share } else { sp.share } as f32);
             let (a, b) = if first { (zone, page) } else { (page, zone) };
             match sp.axis {
@@ -364,8 +365,9 @@ pub fn cards(s: &State, l: &Look, single: El) -> El {
         Layout::Preview { dragged, side } => {
             // The same shares as the page window's (see `place`), so the card moves with it.
             let page_share = preview_share(s.preview_t, true) as f32;
+            let zone_share = (1000.0 - page_share).max(0.001);
             let page = pane(s, l, PANE_A, true, side.axis()).grow(page_share);
-            let zone = drop_zone(s, l, dragged, side, DropKind::New).grow((1000.0 - page_share).max(0.001));
+            let zone = drop_zone(s, l, dragged, side, DropKind::New, zone_share).grow(zone_share);
             let (first, second) = if side.first() { (zone, page) } else { (page, zone) };
             match side.axis() {
                 Axis::Row => row().grow(1.0).w_full().gap(g).child(first).child(second),
@@ -546,50 +548,89 @@ fn edge_compass(l: &Look, side: Side, center: El) -> El {
         .child(bar(side == Side::Bottom, 22.0, 3.0))
 }
 
-/// The empty half a dragged tab will fill: a directional layout indicator, the tab's icon, title
-/// and host, and what dropping here will do.
-fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind) -> El {
+/// Available width of the drop-zone pane in window points (used to keep inner preview content
+/// padded cleanly inside narrow panes without inflating the flex item's 0 min-width).
+fn drop_pane_width(s: &State, side: Side, share: f32) -> f32 {
+    let card_w = s.slot.map(|r| r[2]).unwrap_or(1040.0);
+    let g = s.theme.layout.gutter;
+    match side.axis() {
+        Axis::Row => ((card_w - g).max(0.0) * (share / 1000.0)).max(0.0),
+        Axis::Column => card_w.max(0.0),
+    }
+}
+
+/// The empty half a dragged tab will fill: a single cohesive preview card holding the 4-way
+/// mini-layout diagram, the tab's favicon/title/host, the directional action badge, and a concise
+/// hint—safely bounded inside narrow panes with guaranteed side breathing room.
+fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zone_share: f32) -> El {
     let tab = s.b.tab(dragged);
     let name = tab.map(|t| t.label()).unwrap_or_default();
     let host = tab.map(|t| crate::view::address_of(s, &t.url)).unwrap_or_default();
+    let pane_w = drop_pane_width(s, side, zone_share);
+    let card_w = (pane_w - 40.0).clamp(0.0, 400.0);
+    let text_max = (card_w - 134.0).max(80.0);
+
+    let badge_fg = if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.58) };
     let badge = row()
-        .h(24.0)
-        .px(10.0)
-        .gap(6.0)
+        .h(22.0)
+        .px(9.0)
         .center_y()
-        .radius(12.0)
-        .fill(l.space.alpha(if l.dark { 0.26 } else { 0.16 }))
-        .border(1.0, l.space.alpha(0.48))
-        .child(text(drop_label(side, kind)).font(l.font(12.0, 650.0)).color(if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.58) }));
-    let header = col().items_center().gap(8.0).child(mini_layout(l, side, kind)).child(badge);
-    let mut tab_card = row()
-        .px(12.0)
-        .py(9.0)
-        .gap(10.0)
-        .center_y()
-        .max_w(280.0)
-        .radius(s.theme.radius.control + 2.0)
-        .fill(l.surface.alpha(if l.dark { 0.90 } else { 0.95 }))
-        .edge((1.0, l.space.alpha(if l.dark { 0.45 } else { 0.35 })))
-        .shade(l.shadow_tab)
-        .child(crate::view::favicon(s, l, dragged, 20.0));
-    let mut meta = col().gap(2.0).min_w(0.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(216.0));
-    if !host.is_empty() {
-        meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(216.0));
-    }
-    tab_card = tab_card.child(meta);
-    let hint = match (kind, side.axis()) {
-        (DropKind::New, Axis::Row) => "Drop to open here · Drag near top or bottom to stack",
-        (DropKind::New, Axis::Column) => "Drop to stack here · Drag left or right for side by side",
-        (DropKind::Replace, _) => "Drop to replace this pane",
-        (DropKind::Swap, _) => "Drop to swap panes",
+        .radius(11.0)
+        .fill(l.space.alpha(if l.dark { 0.28 } else { 0.16 }))
+        .border(1.0, l.space.alpha(0.45))
+        .child(text(drop_label(side, kind)).font(l.font(11.5, 650.0)).color(badge_fg));
+
+    let hint_text = match (kind, side.axis()) {
+        (DropKind::New, Axis::Row) => "Top or bottom to stack",
+        (DropKind::New, Axis::Column) => "Left or right for side by side",
+        (DropKind::Replace, _) => "Replaces this pane",
+        (DropKind::Swap, _) => "Swaps both panes",
     };
-    let footer = col()
-        .items_center()
+
+    let mut card = col()
+        .w(card_w.max(120.0))
+        .px(16.0)
+        .py(14.0)
         .gap(10.0)
-        .child(tab_card)
-        .child(text(hint).font(l.small()).color(l.muted).truncate().max_w(340.0));
-    let zone = col()
+        .radius(s.theme.radius.control + 4.0)
+        .fill(l.surface.alpha(if l.dark { 0.92 } else { 0.96 }))
+        .edge((1.0, l.space.alpha(if l.dark { 0.45 } else { 0.35 })))
+        .shade(l.shadow_tab);
+
+    if card_w >= 260.0 {
+        let mut meta = col().gap(2.0).min_w(0.0).grow(1.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(text_max));
+        if !host.is_empty() {
+            meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(text_max));
+        }
+        let top_row = row()
+            .w_full()
+            .gap(10.0)
+            .center_y()
+            .child(crate::view::favicon(s, l, dragged, 22.0))
+            .child(meta);
+        let mut bottom_row = row().w_full().gap(8.0).center_y().child(badge);
+        if card_w >= 310.0 {
+            bottom_row = bottom_row.child(text(hint_text).font(l.small()).color(l.muted).truncate().max_w((card_w - 190.0).max(60.0)));
+        }
+        card = card.child(
+            row()
+                .w_full()
+                .gap(14.0)
+                .center_y()
+                .child(mini_layout(l, side, kind))
+                .child(col().grow(1.0).min_w(0.0).gap(8.0).child(top_row).child(bottom_row)),
+        );
+    } else if card_w >= 170.0 {
+        card = card
+            .items_center()
+            .child(mini_layout(l, side, kind))
+            .child(badge)
+            .child(text(name).font(l.strong()).color(l.ink).truncate().max_w((card_w - 32.0).max(80.0)));
+    } else {
+        card = card.items_center().child(mini_layout(l, side, kind)).child(badge);
+    }
+
+    let mut zone = col()
         .key(DROP)
         .radius(s.theme.radius.page)
         .clip_rounded(s.theme.radius.page)
@@ -597,10 +638,11 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind) ->
         .border(1.5, l.space.alpha(0.68))
         .items_center()
         .justify_center()
-        .gap(16.0)
-        .transition(Transition::opacity())
-        .child(header)
-        .child(footer);
+        .transition(Transition::opacity());
+
+    if card_w >= 120.0 {
+        zone = zone.child(card);
+    }
     half(zone, side.axis())
 }
 

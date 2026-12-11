@@ -132,12 +132,20 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
         s.preview_t = 1.0;
     }),
-    // Half way through the page's move aside.
+    // Half way through the page's move aside (static mid-slide frame for snapshots.sh).
     ("split-drop-moving", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
         s.preview_t = 0.55;
+    }),
+    // Live animated slide from 0 to 1 over PREVIEW_SECS (sample at --at 0.04, 0.10, 0.20).
+    ("split-drop-slide", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
+        s.preview_t = 0.0;
+        s.preview_start = Some(f64::NAN);
     }),
     ("split-bar", |s| {
         s.bar.open = true;
