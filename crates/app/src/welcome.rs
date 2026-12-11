@@ -881,22 +881,24 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                 .color(l.muted),
         );
 
-    // 1. Search engine icon picker (matches Settings Air tint + corner check; never competes with Continue CTA)
-    let mut engines = row().w_full().gap(10.0);
-    for preset in SEARCH_PRESETS.iter().take(4) {
+    // 1. Search engine official full-colour favicon picker (all 6 presets, matching Settings)
+    let mut engines = row().w_full().gap(8.0);
+    for preset in SEARCH_PRESETS.iter() {
         let active = s.config.search.name.eq_ignore_ascii_case(preset.name);
         let name = preset.name;
         let url = preset.url;
-        let glyph = icons::for_site(name).unwrap_or(&icons::SEARCH);
-        let fg = if active { mix_oklab(l.space, l.ink, 0.55) } else { l.ink.alpha(0.80) };
+        let mark = match icons::site_pixels(name) {
+            Some(px) => icons::brand_el(px, if s.settings.show_icon_labels { 20.0 } else { 24.0 }, 6.0),
+            None => icon(icons::for_site(name).unwrap_or(&icons::SEARCH), 22.0).color(l.ink),
+        };
         let tile_inner = if s.settings.show_icon_labels {
             col()
                 .items_center()
                 .gap(3.0)
-                .child(icon(glyph, 20.0).color(fg))
+                .child(mark)
                 .child(text(name.to_string()).font(l.font(10.5, if active { 650.0 } else { 550.0 })).color(if active { l.ink } else { l.muted }))
         } else {
-            icon(glyph, 22.0).color(fg)
+            mark
         };
         let mut tile = row()
             .key(format!("welcome-search-{}", name.to_ascii_lowercase()))
@@ -1182,21 +1184,18 @@ fn step_migrate(s: &State, l: &Look) -> El {
         } else {
             l.line.alpha(0.6)
         };
-        let glyph_color = if done {
-            mix_oklab(color("#8CCB9B"), l.ink, 0.55)
-        } else if det.installed {
-            mix_oklab(swatch, l.ink, 0.55)
-        } else {
-            l.muted.alpha(0.50)
-        };
+        let mut icon_el = icons::brand_el(icons::browser_pixels(kind), if s.settings.show_icon_labels { 32.0 } else { 38.0 }, 9.0);
+        if !det.installed && !done {
+            icon_el = icon_el.opacity(0.42);
+        }
         let tile_content = if s.settings.show_icon_labels {
             col()
                 .items_center()
                 .gap(6.0)
-                .child(icon(icons::for_browser(kind), 28.0).color(glyph_color))
+                .child(icon_el)
                 .child(text(kind.short().to_string()).font(l.font(11.0, 550.0)).color(if det.installed { l.ink } else { l.muted.alpha(0.60) }))
         } else {
-            icon(icons::for_browser(kind), 32.0).color(glyph_color)
+            icon_el
         };
         let mut tile = row()
             .key(format!("welcome-browser-{}", kind.id()))
@@ -1405,9 +1404,7 @@ fn ai_provider_card(
     let connected = s.welcome.connected_ai == Some(provider);
     let busy = s.welcome.ai_busy == Some(provider);
     let editing_key = s.welcome.key_entry == Some(provider);
-    let swatch = color(swatch_hex);
-    let badge_bg = mix_oklab(l.surface, swatch, 0.30);
-    let badge_fg = mix_oklab(swatch, l.ink, 0.58);
+    let _ = swatch_hex;
 
     let mut title_row = row().gap(8.0).center_y().child(text(title.to_string()).font(l.strong()).color(l.ink));
     if let Some(p) = pill {
@@ -1495,11 +1492,12 @@ fn ai_provider_card(
                 .center_y()
                 .child(
                     row()
-                        .size(36.0, 36.0)
+                        .size(38.0, 38.0)
                         .center()
                         .radius(10.0)
-                        .fill(badge_bg)
-                        .child(icon(icons::for_ai(provider), 19.0).color(badge_fg)),
+                        .fill(l.surface)
+                        .border(1.0, l.line)
+                        .child(icons::brand_el(icons::ai_pixels(provider), 24.0, 6.0)),
                 )
                 .child(
                     col()
@@ -1579,9 +1577,6 @@ fn ai_provider_card(
 
 fn ollama_provider_card(s: &State, l: &Look) -> El {
     let connected = s.welcome.connected_ai == Some(AiProvider::Ollama);
-    let swatch = color("#8FB3E6");
-    let badge_bg = mix_oklab(l.surface, swatch, 0.30);
-    let badge_fg = mix_oklab(swatch, l.ink, 0.58);
 
     let (status_line, is_running) = match &s.welcome.ollama {
         OllamaStatus::Checking => ("Checking localhost:11434…".to_string(), false),
@@ -1657,11 +1652,12 @@ fn ollama_provider_card(s: &State, l: &Look) -> El {
         .border(1.0, if connected { mix_oklab(color("#8CCB9B"), l.ink, 0.25).alpha(0.45) } else { l.line })
         .child(
             row()
-                .size(36.0, 36.0)
+                .size(38.0, 38.0)
                 .center()
                 .radius(10.0)
-                .fill(badge_bg)
-                .child(icon(icons::for_ai(AiProvider::Ollama), 19.0).color(badge_fg)),
+                .fill(l.surface)
+                .border(1.0, l.line)
+                .child(icons::brand_el(icons::ai_pixels(AiProvider::Ollama), 24.0, 6.0)),
         )
         .child(
             col()
@@ -1698,11 +1694,11 @@ fn step_default_browser(s: &State, l: &Look) -> El {
     let emblem_border = mix_oklab(emblem_tint, l.ink, 0.25).alpha(0.45);
     let emblem_fg = mix_oklab(emblem_tint, l.ink, 0.55);
 
-    let current_browser_icon = match &s.welcome.default_browser {
-        DefaultBrowserStatus::Other { current_name: Some(name) } => icons::for_browser_name(name),
+    let current_browser_px = match &s.welcome.default_browser {
+        DefaultBrowserStatus::Other { current_name: Some(name) } => icons::browser_name_pixels(name),
         _ => None,
     };
-    let emblem = if let Some(prev_ic) = current_browser_icon {
+    let emblem = if let Some(prev_px) = current_browser_px {
         row()
             .gap(14.0)
             .center_y()
@@ -1713,7 +1709,7 @@ fn step_default_browser(s: &State, l: &Look) -> El {
                     .radius(16.0)
                     .fill(l.wash(0.04))
                     .border(1.0, l.line)
-                    .child(icon(prev_ic, 26.0).color(l.muted)),
+                    .child(icons::brand_el(prev_px, 32.0, 8.0)),
             )
             .child(icon(&icons::FORWARD, 16.0).color(l.muted.alpha(0.65)))
             .child(

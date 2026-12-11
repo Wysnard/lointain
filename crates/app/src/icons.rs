@@ -4,9 +4,11 @@
 //! providers), and semantic action icons so controls stay minimalist and immediately legible
 //! in both Air (light) and Private Night (dark).
 
+use std::sync::OnceLock;
+
 use lointain_core::commands::{Action, Kind};
 use lointain_core::import::BrowserKind;
-use rune::Icon;
+use rune::{El, Icon, Pixels, el};
 
 use crate::ai::AiProvider;
 
@@ -64,7 +66,7 @@ stroke!(ROTATE_CCW, "reset", r#"<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><
 stroke!(SUN, "sun", r#"<circle cx="12" cy="12" r="4"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/>"#);
 stroke!(MOON, "moon", r#"<path d="M19.2 14.5A7.5 7.5 0 1 1 9.5 4.8a6 6 0 0 0 9.7 9.7z"/>"#);
 stroke!(CONTRAST, "contrast", r#"<circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>"#);
-stroke!(AIR_LOOK, "air-look", r#"<rect x="3.5" y="5" width="17" height="14" rx="3.2"/><path d="M8.5 5v14"/><path d="M12 9.5h5M12 13h3.5"/>"#);
+stroke!(AIR_LOOK, "air-look", r#"<rect x="3.5" y="5" width="17" height="14" rx="3.5"/><path d="M8 15.5l6.5-6.5M12.5 16l4-4" opacity="0.75"/>"#);
 stroke!(GLASS_NONE, "glass-none", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="currentColor"/>"#);
 stroke!(GLASS_LOW, "glass-low", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M5.5 14.5l9-9M8.5 18.5l10-10" opacity="0.45"/><rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="currentColor" fill-opacity="0.55" stroke="none"/>"#);
 stroke!(GLASS_MEDIUM, "glass-medium", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M5.5 11.5l6-6M5.5 17.5l12-12M11.5 18.5l7-7" opacity="0.65"/><rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="currentColor" fill-opacity="0.22" stroke="none"/>"#);
@@ -104,6 +106,142 @@ stroke!(STARTPAGE, "site-startpage", r#"<path d="M16.5 6.8a5 5 0 0 0-8.2 1.6c-.7
 stroke!(OPENROUTER, "ai-openrouter", r#"<circle cx="5.5" cy="12" r="2"/><circle cx="18.5" cy="6.5" r="2"/><circle cx="18.5" cy="17.5" r="2"/><path d="M7.5 12h3.5l5.5-5.5M11 12l5.5 5.5"/>"#);
 stroke!(OPENAI, "ai-openai", r#"<path d="M12 8.2L15.3 10.1v3.8L12 15.8 8.7 13.9v-3.8z"/><path d="M12 8.2V4.5a3 3 0 0 1 5.1 1.5L15.3 10.1"/><path d="M15.3 10.1l3.2-1.9a3 3 0 0 1 1.5 5.2l-4.7 0.5"/><path d="M15.3 13.9l1.8 3.2a3 3 0 0 1-5.1 2.4V15.8"/><path d="M12 15.8l-3.3 1.9a3 3 0 0 1-3.6-4.1l3.6-1.5"/><path d="M8.7 13.9l-3.2-1.9a3 3 0 0 1 1.5-5.2l3.6 1.5"/><path d="M8.7 10.1L6.9 6.9A3 3 0 0 1 12 4.5"/>"#);
 stroke!(OLLAMA, "ai-ollama", r#"<path d="M8.5 10.5V5.2a1.5 1.5 0 0 1 3 0v3.3h1V5.2a1.5 1.5 0 0 1 3 0v5.3"/><path d="M7 10.5h10a2.5 2.5 0 0 1 2.5 2.5v2.2a4.8 4.8 0 0 1-4.8 4.8H9.3a4.8 4.8 0 0 1-4.8-4.8V13A2.5 2.5 0 0 1 7 10.5z"/><circle cx="9.8" cy="14" r=".9" fill="currentColor" stroke="none"/><circle cx="14.2" cy="14" r=".9" fill="currentColor" stroke="none"/><path d="M10.5 17c.9.6 2.1.6 3 0"/>"#);
+
+// ---- Official full-colour brand favicons (embedded 128x128 PNGs) --------------------------------
+
+fn decode_embedded_png(bytes: &[u8]) -> Pixels {
+    let mut d = png::Decoder::new(std::io::Cursor::new(bytes));
+    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA);
+    let mut r = d.read_info().expect("embedded icon PNG header");
+    let mut buf = vec![0; r.output_buffer_size().expect("embedded icon PNG size")];
+    let info = r.next_frame(&mut buf).expect("embedded icon PNG frame");
+    let (w, h) = (info.width, info.height);
+    let px = &buf[..info.buffer_size()];
+    let mut rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => px.to_vec(),
+        png::ColorType::GrayscaleAlpha => px.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Rgb => px.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::Grayscale => px.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        other => panic!("unsupported embedded PNG color type: {other:?}"),
+    };
+    // Rune takes premultiplied RGBA8 pixels.
+    for c in rgba.chunks_exact_mut(4) {
+        let a = c[3] as u16;
+        c[0] = ((c[0] as u16 * a + 127) / 255) as u8;
+        c[1] = ((c[1] as u16 * a + 127) / 255) as u8;
+        c[2] = ((c[2] as u16 * a + 127) / 255) as u8;
+    }
+    let out = Pixels::new();
+    out.set(w, h, rgba);
+    out
+}
+
+macro_rules! brand_png {
+    ($fn_name:ident, $path:literal) => {
+        pub fn $fn_name() -> &'static Pixels {
+            static CELL: OnceLock<Pixels> = OnceLock::new();
+            CELL.get_or_init(|| decode_embedded_png(include_bytes!($path)))
+        }
+    };
+}
+
+brand_png!(px_chrome, "../assets/icons/chrome.png");
+brand_png!(px_arc, "../assets/icons/arc.png");
+brand_png!(px_safari, "../assets/icons/safari.png");
+brand_png!(px_brave, "../assets/icons/brave.png");
+brand_png!(px_firefox, "../assets/icons/firefox.png");
+brand_png!(px_duckduckgo, "../assets/icons/duckduckgo.png");
+brand_png!(px_kagi, "../assets/icons/kagi.png");
+brand_png!(px_google, "../assets/icons/google.png");
+brand_png!(px_perplexity, "../assets/icons/perplexity.png");
+brand_png!(px_startpage, "../assets/icons/startpage.png");
+brand_png!(px_wikipedia, "../assets/icons/wikipedia.png");
+brand_png!(px_github, "../assets/icons/github.png");
+brand_png!(px_openrouter, "../assets/icons/openrouter.png");
+brand_png!(px_openai, "../assets/icons/openai.png");
+brand_png!(px_ollama, "../assets/icons/ollama.png");
+
+/// Renders an official full-colour brand icon at `size` pt with rounded corners.
+pub fn brand_el(px: &'static Pixels, size: f32, radius: f32) -> El {
+    el().size(size, size).radius(radius).pixels(px)
+}
+
+/// Official full-colour browser icon for migration and default-browser steps.
+pub fn browser_pixels(kind: BrowserKind) -> &'static Pixels {
+    match kind {
+        BrowserKind::Chrome => px_chrome(),
+        BrowserKind::Arc => px_arc(),
+        BrowserKind::Safari => px_safari(),
+        BrowserKind::Brave => px_brave(),
+        BrowserKind::Firefox => px_firefox(),
+    }
+}
+
+/// Best-effort official browser icon from a macOS application name (e.g. `"Safari"`).
+pub fn browser_name_pixels(name: &str) -> Option<&'static Pixels> {
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("chrome") {
+        Some(px_chrome())
+    } else if lower.contains("arc") {
+        Some(px_arc())
+    } else if lower.contains("safari") {
+        Some(px_safari())
+    } else if lower.contains("brave") {
+        Some(px_brave())
+    } else if lower.contains("firefox") {
+        Some(px_firefox())
+    } else {
+        None
+    }
+}
+
+/// Official full-colour favicon for a known search engine or reference site name.
+pub fn site_pixels(name: &str) -> Option<&'static Pixels> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "wikipedia" | "wiki" => Some(px_wikipedia()),
+        "github" | "gh" => Some(px_github()),
+        "google" => Some(px_google()),
+        "duckduckgo" | "ddg" => Some(px_duckduckgo()),
+        "kagi" => Some(px_kagi()),
+        "brave" | "brave search" => Some(px_brave()),
+        "perplexity" => Some(px_perplexity()),
+        "startpage" => Some(px_startpage()),
+        _ => None,
+    }
+}
+
+/// Official full-colour favicon for a known host (never matching unrelated `*.github.io` docs).
+pub fn host_pixels(host: &str) -> Option<&'static Pixels> {
+    let h = host.trim().to_ascii_lowercase();
+    if h == "wikipedia.org" || h.ends_with(".wikipedia.org") {
+        Some(px_wikipedia())
+    } else if h == "github.com" || h.ends_with(".github.com") {
+        Some(px_github())
+    } else if h == "google.com" || h.ends_with(".google.com") {
+        Some(px_google())
+    } else if h == "duckduckgo.com" || h.ends_with(".duckduckgo.com") {
+        Some(px_duckduckgo())
+    } else if h == "kagi.com" || h.ends_with(".kagi.com") {
+        Some(px_kagi())
+    } else if h == "search.brave.com" || h == "brave.com" {
+        Some(px_brave())
+    } else if h == "perplexity.ai" || h.ends_with(".perplexity.ai") {
+        Some(px_perplexity())
+    } else if h == "startpage.com" || h.ends_with(".startpage.com") {
+        Some(px_startpage())
+    } else {
+        None
+    }
+}
+
+/// Official full-colour icon for an AI provider.
+pub fn ai_pixels(provider: AiProvider) -> &'static Pixels {
+    match provider {
+        AiProvider::OpenRouter => px_openrouter(),
+        AiProvider::ChatGpt => px_openai(),
+        AiProvider::Ollama => px_ollama(),
+    }
+}
 
 // ---- Pure lookup helpers ------------------------------------------------------------------------
 
@@ -300,5 +438,21 @@ mod tests {
         for side in ["left", "right"] {
             assert_valid_svg(for_sidebar_side(side), side);
         }
+        // Official full-colour embedded PNG favicons decode cleanly for every browser, preset, site, and AI.
+        for kind in BrowserKind::ALL {
+            let _ = browser_pixels(kind);
+            assert!(browser_name_pixels(kind.name()).is_some());
+        }
+        for preset in SEARCH_PRESETS {
+            assert!(site_pixels(preset.name).is_some(), "missing official PNG for {}", preset.name);
+        }
+        for site in ["DuckDuckGo", "Google", "Kagi", "Wikipedia", "GitHub"] {
+            assert!(site_pixels(site).is_some(), "missing official PNG for {site}");
+        }
+        for ai in [AiProvider::OpenRouter, AiProvider::ChatGpt, AiProvider::Ollama] {
+            let _ = ai_pixels(ai);
+        }
+        assert!(host_pixels("github.com").is_some());
+        assert!(host_pixels("rust-lang.github.io").is_none(), "github.io docs must not get GitHub favicon");
     }
 }

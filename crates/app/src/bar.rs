@@ -403,10 +403,10 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
 }
 
 /// Fixed-width leading tile width so single-icon and dual-icon rows align to the exact same column.
-const ROW_TILE_W: f32 = 42.0;
+const ROW_TILE_W: f32 = 44.0;
 
-/// Dual-icon pill tile (`🔍 | target`) for minimalist search composition in the command bar.
-fn dual_search_tile(_l: &Look, target_icon: &'static rune::Icon, tint: Color, fill: Color) -> El {
+/// Dual-icon pill tile (`🔍 | official favicon or icon`) for minimalist search composition.
+fn dual_search_tile(target_el: El, tint: Color, fill: Color) -> El {
     row()
         .w(ROW_TILE_W)
         .h(30.0)
@@ -414,9 +414,9 @@ fn dual_search_tile(_l: &Look, target_icon: &'static rune::Icon, tint: Color, fi
         .gap(4.0)
         .radius(15.0)
         .fill(fill)
-        .child(icon(&icons::SEARCH, 12.0).color(tint.alpha(0.82)))
-        .child(el().w(1.0).h(10.0).fill(tint.alpha(0.24)))
-        .child(icon(target_icon, 13.5).color(tint))
+        .child(icon(&icons::SEARCH, 12.0).color(tint.alpha(0.84)))
+        .child(el().w(1.0).h(11.0).fill(tint.alpha(0.24)))
+        .child(target_el)
 }
 
 fn mode_pill(l: &Look, tone: ModeTone, show_tab: bool) -> El {
@@ -463,13 +463,8 @@ fn mode_pill(l: &Look, tone: ModeTone, show_tab: bool) -> El {
 
 fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
     let label = scope::chip_label(scope, &s.bar.saved_query, s.b.in_private());
-    // Minimalist icon composition for SearchQuery: magnifying glass + target icon (`🔍 | W`, `🔍 | G`, `🔍 | Split`, `🔍 | Mask`).
+    // Minimalist icon composition for SearchQuery: magnifying glass + official site favicon (or Split/Mask).
     if let BarScope::SearchQuery { target } = scope {
-        let target_icon = match target {
-            SearchTarget::Split => Some(&icons::SPLIT),
-            SearchTarget::Private => Some(&icons::MASK),
-            SearchTarget::Site(name) => icons::for_site(name),
-        };
         let mut chip = row()
             .key("scope-chip")
             .label(format!("Scope: Search {label}"))
@@ -482,13 +477,21 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
             .radius(999.0)
             .fill(tone.fill)
             .border(1.0, tone.border)
-            .child(icon(&icons::SEARCH, 14.0).color(tone.ink.alpha(0.82)))
+            .child(icon(&icons::SEARCH, 14.0).color(tone.ink.alpha(0.84)))
             .child(el().w(1.0).h(12.0).fill(tone.border));
-        if let Some(ic) = target_icon {
-            chip = chip.child(icon(ic, 15.0).color(tone.ink));
-        } else {
-            chip = chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate());
-        }
+        chip = match target {
+            SearchTarget::Split => chip.child(icon(&icons::SPLIT, 15.0).color(tone.ink)),
+            SearchTarget::Private => chip.child(icon(&icons::MASK, 15.0).color(tone.ink)),
+            SearchTarget::Site(name) => {
+                if let Some(px) = icons::site_pixels(name) {
+                    chip.child(icons::brand_el(px, 16.0, 4.0))
+                } else if let Some(ic) = icons::for_site(name) {
+                    chip.child(icon(ic, 15.0).color(tone.ink))
+                } else {
+                    chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
+                }
+            }
+        };
         return chip;
     }
 
@@ -547,9 +550,13 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
     let icon_color = if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) };
     let tile = if item.kind == Kind::Search
+        && let Some(px) = icons::site_pixels(&s.config.search.name)
+    {
+        dual_search_tile(icons::brand_el(px, 15.0, 4.0), icon_color, tile_fill)
+    } else if item.kind == Kind::Search
         && let Some(engine_icon) = icons::for_site(&s.config.search.name)
     {
-        dual_search_tile(l, engine_icon, icon_color, tile_fill)
+        dual_search_tile(icon(engine_icon, 13.5).color(icon_color), icon_color, tile_fill)
     } else {
         let fav = match &item.target {
             Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
@@ -668,28 +675,33 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         l.ink.alpha(0.05)
     };
     let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
-    let dual_target_icon: Option<&'static rune::Icon> = match &item.target {
-        FollowupTarget::SearchSplit(_) => Some(&icons::SPLIT),
-        FollowupTarget::SearchPrivate(_) => Some(&icons::MASK),
-        FollowupTarget::Search(_) => match s.bar.scope.as_ref() {
-            Some(BarScope::SearchQuery { target: SearchTarget::Site(name) }) => icons::for_site(name),
-            _ => icons::for_site(&s.config.search.name),
-        },
+    let qt = l.query_tone();
+    let q_tint = if selected { qt.ink } else { qt.ink.alpha(0.84) };
+    let dual_target_el: Option<El> = match &item.target {
+        FollowupTarget::SearchSplit(_) => Some(icon(&icons::SPLIT, 13.5).color(q_tint)),
+        FollowupTarget::SearchPrivate(_) => Some(icon(&icons::MASK, 13.5).color(q_tint)),
+        FollowupTarget::Search(_) => {
+            let site_name = match s.bar.scope.as_ref() {
+                Some(BarScope::SearchQuery { target: SearchTarget::Site(name) }) => *name,
+                _ => s.config.search.name.as_str(),
+            };
+            icons::site_pixels(site_name)
+                .map(|px| icons::brand_el(px, 15.0, 4.0))
+                .or_else(|| icons::for_site(site_name).map(|ic| icon(ic, 13.5).color(q_tint)))
+        }
         _ => None,
     };
-    let tile = if let Some(target_ic) = dual_target_icon {
-        let qt = l.query_tone();
-        let tint = if selected { qt.ink } else { qt.ink.alpha(0.84) };
-        dual_search_tile(l, target_ic, tint, tile_fill)
+    let tile = if let Some(target_el) = dual_target_el {
+        dual_search_tile(target_el, q_tint, tile_fill)
     } else {
         let fav = match &item.target {
             FollowupTarget::PickSearch(SearchTarget::Site(name)) => {
-                let qt = l.query_tone();
-                let tint = if selected { qt.ink } else { qt.ink.alpha(0.84) };
-                if let Some(ic) = icons::for_site(name) {
-                    icon(ic, 18.0).color(tint)
+                if let Some(px) = scope::site_host(name).and_then(|h| s.host_icons.get(h)) {
+                    el().size(18.0, 18.0).radius(4.0).pixels(px)
+                } else if let Some(px) = icons::site_pixels(name) {
+                    icons::brand_el(px, 18.0, 4.0)
                 } else {
-                    icon(&icons::SEARCH, 17.0).color(tint)
+                    icon(icons::for_site(name).unwrap_or(&icons::SEARCH), 18.0).color(q_tint)
                 }
             }
             FollowupTarget::PickSearch(SearchTarget::Split) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),

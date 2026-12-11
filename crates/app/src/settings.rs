@@ -1621,7 +1621,6 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             let active = s.config.search.url.eq_ignore_ascii_case(p.url);
             let name = p.name;
             let url = p.url;
-            let glyph = icons::for_site(name).unwrap_or(&icons::SEARCH);
             let fg = if active {
                 if l.dark { l.space } else { mix_oklab(l.space, l.ink, 0.55) }
             } else {
@@ -1649,14 +1648,18 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             } else {
                 tile.fill(l.wash(0.035)).hover_fill(l.wash(0.075)).border(1.0, l.line)
             };
+            let mark = match icons::site_pixels(name) {
+                Some(px) => icons::brand_el(px, if s.settings.show_icon_labels { 20.0 } else { 24.0 }, 6.0),
+                None => icon(icons::for_site(name).unwrap_or(&icons::SEARCH), 21.0).color(fg),
+            };
             let tile_inner = if s.settings.show_icon_labels {
                 col()
                     .items_center()
                     .gap(3.0)
-                    .child(icon(glyph, 18.0).color(fg))
+                    .child(mark)
                     .child(text(name.to_string()).font(l.font(10.5, if active { 650.0 } else { 500.0 })).color(if active { l.ink } else { muted_fg(l) }).truncate())
             } else {
-                icon(glyph, 21.0).color(fg)
+                mark
             };
             tile = tile.child(tile_inner);
             if active {
