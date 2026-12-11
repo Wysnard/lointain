@@ -10,13 +10,15 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use lointain_core::cli::{
-    Cmd, ConfigCmd, ExtCmd, HELP_OVERVIEW, IpcRequest, IpcResponse, ModCmd, ParsedCli, SessionCmd, SnapshotResult,
-    SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, focus_target_js,
+    Cmd, ConfigCmd, ExtCmd, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
+    SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, focus_target_js,
     format_snapshot_human, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
 };
 use lointain_core::commands::Action;
 use lointain_core::config::Config;
 use lointain_core::config_edit::{self, TomlValue};
+use lointain_core::keys::{Chord, Keymap};
+use lointain_core::settings as settings_schema;
 use lointain_engine::{Command, Engine, Event};
 
 use crate::{extensions, files, ipc, mods};
@@ -379,6 +381,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
         // ---- App & config management ----
         Cmd::Launch { urls, background, fresh } => run_launch(urls, *background, *fresh, json),
         Cmd::Config(cc) => run_config(dir, cc, json),
+        Cmd::Keys(kc) => run_keys(dir, kc, json),
         Cmd::Theme(tc) => run_theme(dir, parsed, tc, timeout, json),
         Cmd::Extensions(ec) => run_extensions(dir, ec, json),
         Cmd::Mods(mc) => run_mods(dir, mc, json),
@@ -508,14 +511,46 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
             }
             Ok(0)
         }
+        ConfigCmd::List => {
+            let loaded = files::load(dir);
+            if !loaded.config_ok {
+                return Err(loaded.problems.join("; "));
+            }
+            if json {
+                let rows: Vec<_> = settings_schema::SETTINGS
+                    .iter()
+                    .map(|spec| {
+                        let raw_val = get_config_field(&loaded.config, spec.key).unwrap_or(serde_json::Value::Null);
+                        serde_json::json!({
+                            "key": spec.key,
+                            "title": spec.title,
+                            "section": spec.section.group_label(),
+                            "type": settings_schema::type_summary(spec.kind),
+                            "value": raw_val,
+                            "display": settings_schema::display_value(&loaded.config, spec),
+                            "description": spec.description,
+                        })
+                    })
+                    .collect();
+                print_json(&rows);
+            } else {
+                for spec in settings_schema::SETTINGS {
+                    let disp = settings_schema::display_value(&loaded.config, spec);
+                    let ty = settings_schema::type_summary(spec.kind);
+                    println!("{:<24} {:<24} [{}]", spec.key, disp, ty);
+                }
+            }
+            Ok(0)
+        }
         ConfigCmd::Get(key) => {
             let loaded = files::load(dir);
             if !loaded.config_ok {
                 return Err(loaded.problems.join("; "));
             }
-            let val = get_config_field(&loaded.config, key)?;
+            let canon = settings_schema::find(key).map(|s| s.key).unwrap_or(key.as_str());
+            let val = get_config_field(&loaded.config, canon)?;
             if json {
-                print_json(&serde_json::json!({ "key": key, "value": val }));
+                print_json(&serde_json::json!({ "key": canon, "value": val }));
             } else if let Some(s) = val.as_str() {
                 println!("{s}");
             } else {
@@ -524,12 +559,53 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
             Ok(0)
         }
         ConfigCmd::Set(key, value) => {
-            let (table, field, tv) = parse_config_assignment(key, value)?;
-            let updated = config_edit::save_config_key(&path, table, field, &tv)?;
+            let (spec, tv) = settings_schema::parse_assignment(key, value)?;
+            if spec.key == "downloads.folder"
+                && let TomlValue::Str(ref folder) = tv
+                && !files::resolve(dir, folder).exists()
+            {
+                return Err(format!("download folder '{}' does not exist", folder));
+            }
+            let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
+            let new_val = get_config_field(&updated, spec.key).unwrap_or(serde_json::Value::Null);
             if json {
-                print_json(&serde_json::json!({ "key": key, "value": value, "config": updated }));
+                print_json(&serde_json::json!({ "key": spec.key, "value": new_val, "config": updated }));
             } else {
-                println!("{key} = {value}");
+                println!("{} = {}", spec.key, settings_schema::display_value(&updated, spec));
+                if spec.key == "extensions" {
+                    println!("(extension changes take effect on next launch)");
+                }
+            }
+            Ok(0)
+        }
+        ConfigCmd::Reset(opt_key) => {
+            if let Some(key) = opt_key {
+                let spec = settings_schema::find(key).ok_or_else(|| {
+                    format!(
+                        "unknown config key '{key}'. Run `lointain config list` to see all {} keys.",
+                        settings_schema::SETTINGS.len()
+                    )
+                })?;
+                let dv = settings_schema::default_value(spec);
+                let updated = config_edit::save_config_key(&path, spec.table, spec.field, &dv)?;
+                let new_val = get_config_field(&updated, spec.key).unwrap_or(serde_json::Value::Null);
+                if json {
+                    print_json(&serde_json::json!({ "reset": spec.key, "value": new_val, "config": updated }));
+                } else {
+                    println!("reset {} = {}", spec.key, settings_schema::display_value(&updated, spec));
+                }
+            } else {
+                let edits: Vec<(Option<&str>, &str, TomlValue)> = settings_schema::SETTINGS
+                    .iter()
+                    .filter(|s| s.key != "extensions")
+                    .map(|s| (s.table, s.field, settings_schema::default_value(s)))
+                    .collect();
+                let updated = config_edit::save_config_keys(&path, &edits)?;
+                if json {
+                    print_json(&serde_json::json!({ "reset": "all", "preserved": ["extensions"], "config": updated }));
+                } else {
+                    println!("reset all settings to defaults (extensions preserved)");
+                }
             }
             Ok(0)
         }
@@ -540,37 +616,176 @@ fn get_config_field(c: &Config, key: &str) -> Result<serde_json::Value, String> 
     let v = serde_json::to_value(c).map_err(|e| e.to_string())?;
     let mut cur = &v;
     for part in key.split('.') {
-        cur = cur.get(part).ok_or_else(|| format!("unknown config key '{key}'"))?;
+        cur = cur.get(part).ok_or_else(|| {
+            format!(
+                "unknown config key '{key}'. Run `lointain config list` to see all {} keys.",
+                settings_schema::SETTINGS.len()
+            )
+        })?;
     }
     Ok(cur.clone())
 }
 
-fn parse_config_assignment(key: &str, value: &str) -> Result<(Option<&'static str>, &'static str, TomlValue), String> {
-    let bool_val = |v: &str| match v.to_ascii_lowercase().as_str() {
-        "true" | "1" | "yes" | "on" => Ok(TomlValue::Bool(true)),
-        "false" | "0" | "no" | "off" => Ok(TomlValue::Bool(false)),
-        _ => Err(format!("expected boolean (true/false) for '{key}', got '{v}'")),
-    };
-    match key {
-        "transparency" => Ok((None, "transparency", TomlValue::Str(value.to_string()))),
-        "home" => Ok((None, "home", TomlValue::Str(value.to_string()))),
-        "restore_session" => Ok((None, "restore_session", bool_val(value)?)),
-        "search.name" => Ok((Some("search"), "name", TomlValue::Str(value.to_string()))),
-        "search.url" => {
-            config_edit::validate_search_url(value).map_err(|e| e.to_string())?;
-            Ok((Some("search"), "url", TomlValue::Str(value.to_string())))
+fn load_keymap(dir: &Path, actions: &[&str]) -> Result<Keymap, String> {
+    let path = dir.join("keys.toml");
+    let src = config_edit::read_existing(&path)?;
+    if src.trim().is_empty() {
+        return Ok(Keymap::default());
+    }
+    Keymap::parse(&src, actions)
+}
+
+fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
+    files::ensure_defaults(dir);
+    let path = dir.join("keys.toml");
+    let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+    match kc {
+        KeysCmd::Path => {
+            if json {
+                print_json(&serde_json::json!({ "path": path.display().to_string() }));
+            } else {
+                println!("{}", path.display());
+            }
+            Ok(0)
         }
-        "sidebar.side" => Ok((Some("sidebar"), "side", TomlValue::Str(value.to_string()))),
-        "sidebar.visible" => Ok((Some("sidebar"), "visible", bool_val(value)?)),
-        "sidebar.extensions" => Ok((Some("sidebar"), "extensions", bool_val(value)?)),
-        "sidebar.popup" => Ok((Some("sidebar"), "popup", TomlValue::Str(value.to_string()))),
-        "pages.scheme" => Ok((Some("pages"), "scheme", TomlValue::Str(value.to_string()))),
-        "private.look" => Ok((Some("private"), "look", TomlValue::Str(value.to_string()))),
-        "downloads.folder" => Ok((Some("downloads"), "folder", TomlValue::Str(value.to_string()))),
-        "downloads.sidebar" => Ok((Some("downloads"), "sidebar", bool_val(value)?)),
-        "downloads.preview_pdfs" => Ok((Some("downloads"), "preview_pdfs", bool_val(value)?)),
-        "mods.enabled" => Ok((Some("mods"), "enabled", bool_val(value)?)),
-        _ => Err(format!("unsupported config key '{key}'")),
+        KeysCmd::List => {
+            let km = load_keymap(dir, &actions)?;
+            let rows: Vec<_> = settings_schema::all_shortcut_commands()
+                .into_iter()
+                .map(|(id, title)| {
+                    let chords: Vec<String> = km.chords(id).into_iter().map(|c| c.text()).collect();
+                    let glyphs = km.hint(id);
+                    serde_json::json!({ "id": id, "title": title, "chords": chords, "glyphs": glyphs })
+                })
+                .collect();
+            if json {
+                print_json(&rows);
+            } else {
+                for r in &rows {
+                    let id = r["id"].as_str().unwrap_or("");
+                    let title = r["title"].as_str().unwrap_or("");
+                    let glyphs = r["glyphs"].as_str().unwrap_or("");
+                    let shown = if glyphs.is_empty() { "(unbound)" } else { glyphs };
+                    println!("{:<22} {:<14} {title}", id, shown);
+                }
+            }
+            Ok(0)
+        }
+        KeysCmd::Get(id) => {
+            settings_schema::validate_shortcut_id(id)?;
+            let km = load_keymap(dir, &actions)?;
+            let chords: Vec<String> = km.chords(id).into_iter().map(|c| c.text()).collect();
+            let glyphs = km.hint(id);
+            let title = settings_schema::shortcut_title(id);
+            if json {
+                print_json(&serde_json::json!({ "id": id, "title": title, "chords": chords, "glyphs": glyphs }));
+            } else if chords.is_empty() {
+                println!("(unbound)");
+            } else {
+                println!("{}  ({})", chords.join(", "), glyphs);
+            }
+            Ok(0)
+        }
+        KeysCmd::Set { id, chords, replace } => {
+            settings_schema::validate_shortcut_id(id)?;
+            let mut parsed_chords = Vec::with_capacity(chords.len());
+            for raw in chords {
+                let chord = Chord::parse(raw).map_err(|e| {
+                    format!("invalid shortcut chord '{raw}': {e} (use e.g. cmd+b, ctrl+shift+k, f5)")
+                })?;
+                if settings_schema::is_macos_reserved_chord(&chord) {
+                    return Err(format!("{} ({}) is reserved by macOS", chord.glyphs(), chord.text()));
+                }
+                parsed_chords.push(chord);
+            }
+            let current_km = load_keymap(dir, &actions)?;
+            let mut conflicts: Vec<(String, Chord)> = Vec::new();
+            for chord in &parsed_chords {
+                if let Some(other) = current_km.lookup(chord)
+                    && other != id
+                {
+                    if !*replace {
+                        let other_title = settings_schema::shortcut_title(other);
+                        return Err(format!(
+                            "{} ({}) is already used by {} ({other_title}); pass --replace to reassign",
+                            chord.glyphs(),
+                            chord.text(),
+                            other
+                        ));
+                    }
+                    conflicts.push((other.to_string(), *chord));
+                }
+            }
+            // Remove conflicting chords from previous owners before assigning to `id`.
+            let mut cleared_owners: Vec<String> = Vec::new();
+            for (other, _) in &conflicts {
+                if !cleared_owners.contains(other) {
+                    cleared_owners.push(other.clone());
+                }
+            }
+            for owner in &cleared_owners {
+                let remaining: Vec<String> = current_km
+                    .chords(owner)
+                    .into_iter()
+                    .filter(|c| !parsed_chords.contains(c))
+                    .map(|c| c.text())
+                    .collect();
+                config_edit::save_key_binding(&path, owner, Some(&remaining), &actions)?;
+            }
+            let chord_texts: Vec<String> = parsed_chords.iter().map(|c| c.text()).collect();
+            let km = config_edit::save_key_binding(&path, id, Some(&chord_texts), &actions)?;
+            let glyphs = km.hint(id);
+            if json {
+                print_json(&serde_json::json!({ "id": id, "chords": chord_texts, "glyphs": glyphs, "replaced": cleared_owners }));
+            } else {
+                println!("{id} = {} ({glyphs})", chord_texts.join(", "));
+            }
+            Ok(0)
+        }
+        KeysCmd::Unbind(id) => {
+            settings_schema::validate_shortcut_id(id)?;
+            let _ = config_edit::save_key_binding(&path, id, Some(&[]), &actions)?;
+            if json {
+                print_json(&serde_json::json!({ "id": id, "chords": Vec::<String>::new(), "unbound": true }));
+            } else {
+                println!("unbound {id}");
+            }
+            Ok(0)
+        }
+        KeysCmd::Reset(opt_id) => {
+            if let Some(id) = opt_id {
+                settings_schema::validate_shortcut_id(id)?;
+                let km = config_edit::save_key_binding(&path, id, None, &actions)?;
+                let chords: Vec<String> = km.chords(id).into_iter().map(|c| c.text()).collect();
+                let glyphs = km.hint(id);
+                if json {
+                    print_json(&serde_json::json!({ "reset": id, "chords": chords, "glyphs": glyphs }));
+                } else if glyphs.is_empty() {
+                    println!("reset {id} (unbound by default)");
+                } else {
+                    println!("reset {id} = {glyphs}");
+                }
+            } else {
+                let src = config_edit::read_existing(&path)?;
+                if !src.trim().is_empty() {
+                    Keymap::parse(&src, &actions)
+                        .map_err(|e| format!("keys.toml has an error ({e}); fix it before resetting"))?;
+                }
+                let mut updated = src;
+                for (id, _) in settings_schema::all_shortcut_commands() {
+                    updated = config_edit::set_key_binding(&updated, id, None);
+                }
+                let _ = Keymap::parse(&updated, &actions)?;
+                config_edit::write_preserving_symlink(&path, &updated)
+                    .map_err(|e| format!("write failed ({e})"))?;
+                if json {
+                    print_json(&serde_json::json!({ "reset": "all" }));
+                } else {
+                    println!("reset all shortcuts to defaults");
+                }
+            }
+            Ok(0)
+        }
     }
 }
 
@@ -595,24 +810,32 @@ fn run_theme(dir: &Path, parsed: &ParsedCli, tc: &ThemeCmd, timeout: Duration, j
             Ok(0)
         }
         ThemeCmd::Transparency(level) => {
-            config_edit::save_config_key(&path, None, "transparency", &TomlValue::Str(level.clone()))?;
+            let (spec, tv) = settings_schema::parse_assignment("transparency", level)?;
+            let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
             if json {
-                print_json(&serde_json::json!({ "transparency": level }));
+                print_json(&serde_json::json!({ "transparency": updated.transparency }));
             } else {
-                println!("transparency = {level}");
+                println!("transparency = {}", updated.transparency);
             }
             Ok(0)
         }
         ThemeCmd::Scheme(mode) => {
-            let m = mode.to_ascii_lowercase();
-            if !matches!(m.as_str(), "light" | "dark" | "system" | "theme") {
-                return Err(format!("invalid scheme '{mode}' (expected light, dark, system, or theme)"));
-            }
-            config_edit::save_config_key(&path, Some("pages"), "scheme", &TomlValue::Str(m.clone()))?;
+            let (spec, tv) = settings_schema::parse_assignment("pages.scheme", mode)?;
+            let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
             if json {
-                print_json(&serde_json::json!({ "pages_scheme": m }));
+                print_json(&serde_json::json!({ "pages_scheme": updated.pages.scheme }));
             } else {
-                println!("pages.scheme = {m}");
+                println!("pages.scheme = {}", updated.pages.scheme);
+            }
+            Ok(0)
+        }
+        ThemeCmd::PrivateLook(look) => {
+            let (spec, tv) = settings_schema::parse_assignment("private.look", look)?;
+            let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
+            if json {
+                print_json(&serde_json::json!({ "private_look": updated.private.look }));
+            } else {
+                println!("private.look = {}", updated.private.look);
             }
             Ok(0)
         }
@@ -1332,4 +1555,178 @@ fn run_headless_daemon(dir: &Path, name: &str) -> Result<(), String> {
     });
     let _ = std::fs::remove_file(&sock);
     result.and_then(|(inner, _)| inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lointain_core::cli::{ConfigCmd, KeysCmd, ThemeCmd};
+    use lointain_core::config::Config;
+    use lointain_core::settings::SETTINGS;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lointain-cli-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn cli_config_modifies_and_resets_every_setting_parameter() {
+        let dir = temp_dir("all-settings");
+        let updates: &[(&str, &str)] = &[
+            ("transparency", "high"),
+            ("home", "https://example.com"),
+            ("extensions", "/tmp/ext-a, /tmp/ext-b"),
+            ("spaces", "Home, Work, Reading"),
+            ("restore_session", "false"),
+            ("icon_labels", "true"),
+            ("search.name", "Kagi"),
+            ("search.url", "https://kagi.com/search?q={}"),
+            ("search.suggest", "off"),
+            ("sidebar.side", "right"),
+            ("sidebar.visible", "false"),
+            ("sidebar.extensions", "false"),
+            ("sidebar.popup", "left"),
+            ("pages.scheme", "dark"),
+            ("private.look", "theme"),
+            ("downloads.folder", "~/Desktop"),
+            ("downloads.sidebar", "false"),
+            ("downloads.preview_pdfs", "false"),
+            ("mods.enabled", "false"),
+            ("ai.provider", "ollama"),
+            ("ai.model", "llama3.2"),
+            ("ai.endpoint", "http://127.0.0.1:11434"),
+        ];
+        assert_eq!(updates.len(), SETTINGS.len(), "test must exercise every Config parameter");
+
+        // List works on default config.
+        assert_eq!(run_config(&dir, &ConfigCmd::List, true).unwrap(), 0);
+
+        for (k, v) in updates {
+            assert_eq!(
+                run_config(&dir, &ConfigCmd::Set((*k).into(), (*v).into()), true).unwrap(),
+                0,
+                "failed setting {k}={v}"
+            );
+            assert_eq!(run_config(&dir, &ConfigCmd::Get((*k).into()), true).unwrap(), 0);
+        }
+
+        let loaded = files::load(&dir);
+        assert!(loaded.config_ok, "problems: {:?}", loaded.problems);
+        assert_eq!(loaded.config.transparency, "high");
+        assert_eq!(loaded.config.home, "https://example.com");
+        assert_eq!(loaded.config.extensions, vec!["/tmp/ext-a", "/tmp/ext-b"]);
+        assert_eq!(loaded.config.spaces, vec!["Home", "Work", "Reading"]);
+        assert!(!loaded.config.restore_session);
+        assert!(loaded.config.icon_labels);
+        assert_eq!(loaded.config.search.name, "Kagi");
+        assert_eq!(loaded.config.search.url, "https://kagi.com/search?q={}");
+        assert_eq!(loaded.config.search.suggest, lointain_core::config::Suggest::Off);
+        assert_eq!(loaded.config.sidebar.side, "right");
+        assert!(!loaded.config.sidebar.visible);
+        assert!(!loaded.config.sidebar.extensions);
+        assert_eq!(loaded.config.sidebar.popup, "left");
+        assert_eq!(loaded.config.pages.scheme, "dark");
+        assert_eq!(loaded.config.private.look, "theme");
+        assert_eq!(loaded.config.downloads.folder, "~/Desktop");
+        assert!(!loaded.config.downloads.sidebar);
+        assert!(!loaded.config.downloads.preview_pdfs);
+        assert!(!loaded.config.mods.enabled);
+        assert_eq!(loaded.config.ai.provider, "ollama");
+        assert_eq!(loaded.config.ai.model, "llama3.2");
+        assert_eq!(loaded.config.ai.endpoint, "http://127.0.0.1:11434");
+
+        // Invalid values are refused without corrupting config.toml.
+        assert!(run_config(&dir, &ConfigCmd::Set("pages.scheme".into(), "bogus".into()), false).is_err());
+        assert!(run_config(&dir, &ConfigCmd::Set("spaces".into(), "".into()), false).is_err());
+        assert!(run_config(&dir, &ConfigCmd::Set("ai.provider".into(), "unknown".into()), false).is_err());
+        assert!(run_config(&dir, &ConfigCmd::Set("downloads.folder".into(), "/nonexistent/lointain/dl".into()), false).is_err());
+        assert!(run_config(&dir, &ConfigCmd::Set("does.not.exist".into(), "1".into()), false).is_err());
+
+        // Reset one key restores only that key.
+        assert_eq!(run_config(&dir, &ConfigCmd::Reset(Some("pages.scheme".into())), false).unwrap(), 0);
+        let after_one = files::load(&dir).config;
+        assert_eq!(after_one.pages.scheme, Config::default().pages.scheme);
+        assert_eq!(after_one.transparency, "high");
+
+        // Reset all restores everything except extensions.
+        assert_eq!(run_config(&dir, &ConfigCmd::Reset(None), false).unwrap(), 0);
+        let after_all = files::load(&dir).config;
+        assert_eq!(after_all.extensions, vec!["/tmp/ext-a", "/tmp/ext-b"]);
+        assert_eq!(Config { extensions: vec![], ..after_all }, Config::default());
+
+        // Theme private-look shortcut works and validates.
+        let parsed = lointain_core::cli::parse_args(&["theme".into(), "private-look".into(), "theme".into()]).unwrap();
+        assert_eq!(run_theme(&dir, &parsed, &ThemeCmd::PrivateLook("theme".into()), Duration::from_secs(1), true).unwrap(), 0);
+        assert_eq!(files::load(&dir).config.private.look, "theme");
+        assert!(run_theme(&dir, &parsed, &ThemeCmd::PrivateLook("invalid".into()), Duration::from_secs(1), true).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cli_keys_lists_sets_replaces_unbinds_and_resets_shortcuts() {
+        let dir = temp_dir("keys");
+        let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+        assert_eq!(run_keys(&dir, &KeysCmd::List, true).unwrap(), 0);
+        assert_eq!(run_keys(&dir, &KeysCmd::Get("sidebar.toggle".into()), true).unwrap(), 0);
+
+        // macOS-reserved chord is refused.
+        assert!(run_keys(
+            &dir,
+            &KeysCmd::Set { id: "sidebar.toggle".into(), chords: vec!["cmd+q".into()], replace: false },
+            false
+        ).is_err());
+
+        // Unknown command is refused.
+        assert!(run_keys(
+            &dir,
+            &KeysCmd::Set { id: "nope.cmd".into(), chords: vec!["cmd+b".into()], replace: false },
+            false
+        ).is_err());
+
+        // Rebind to a free chord succeeds.
+        assert_eq!(
+            run_keys(
+                &dir,
+                &KeysCmd::Set { id: "sidebar.toggle".into(), chords: vec!["cmd+b".into()], replace: false },
+                true
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(load_keymap(&dir, &actions).unwrap().hint("sidebar.toggle"), "⌘B");
+
+        // Conflict without --replace is refused; with --replace it reassigns cleanly.
+        assert!(run_keys(
+            &dir,
+            &KeysCmd::Set { id: "page.dev_tools".into(), chords: vec!["cmd+b".into()], replace: false },
+            false
+        ).is_err());
+        assert_eq!(
+            run_keys(
+                &dir,
+                &KeysCmd::Set { id: "page.dev_tools".into(), chords: vec!["cmd+b".into()], replace: true },
+                true
+            )
+            .unwrap(),
+            0
+        );
+        let km = load_keymap(&dir, &actions).unwrap();
+        assert_eq!(km.hint("page.dev_tools"), "⌘B");
+        assert_eq!(km.hint("sidebar.toggle"), "");
+
+        // Unbind and reset.
+        assert_eq!(run_keys(&dir, &KeysCmd::Unbind("page.dev_tools".into()), true).unwrap(), 0);
+        assert_eq!(load_keymap(&dir, &actions).unwrap().hint("page.dev_tools"), "");
+        assert_eq!(run_keys(&dir, &KeysCmd::Reset(Some("sidebar.toggle".into())), true).unwrap(), 0);
+        assert_eq!(load_keymap(&dir, &actions).unwrap().hint("sidebar.toggle"), "⌘S");
+
+        // Reset all restores full default keymap.
+        assert_eq!(run_keys(&dir, &KeysCmd::Reset(None), true).unwrap(), 0);
+        assert_eq!(load_keymap(&dir, &actions).unwrap().hint("sidebar.toggle"), "⌘S");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

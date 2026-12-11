@@ -10,6 +10,7 @@ pub mod keys;
 pub mod model;
 pub mod scope;
 pub mod session;
+pub mod settings;
 pub mod suggest;
 pub mod theme;
 pub mod toast;

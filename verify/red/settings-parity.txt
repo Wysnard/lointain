@@ -1,0 +1,27 @@
+# command: cargo test -q -p lointain-core settings::tests && cargo test -q -p lointain-core cli::tests && cargo test -q -p lointain --lib cli::tests && cargo test -q -p lointain --lib settings::tests::command_bar_modifies_every_config_parameter_and_shortcut_preserving_comments
+# defect: crates/core/src/settings.rs: inverted icon_labels value_of breaks defaults_round_trip_to_config_default
+# exit: 101
+FAIL  settings-parity. planted defect caught (inverted icon_labels value_of, exit 101)
+
+
+running 6 tests
+..... 5/6
+settings::tests::defaults_round_trip_to_config_default --- FAILED
+
+failures:
+
+---- settings::tests::defaults_round_trip_to_config_default stdout ----
+
+thread 'settings::tests::defaults_round_trip_to_config_default' (12681897) panicked at crates/core/src/settings.rs:742:9:
+assertion `left == right` failed
+  left: Config { transparency: "medium", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, home: "", extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, popup: "right" }, spaces: ["Personal", "Work"], restore_session: true, icon_labels: true, mods: Mods { enabled: true }, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "light" }, private: Private { look: "night" }, ai: Ai { provider: "", model: "", endpoint: "" } }
+ right: Config { transparency: "medium", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, home: "", extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, popup: "right" }, spaces: ["Personal", "Work"], restore_session: true, icon_labels: false, mods: Mods { enabled: true }, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "light" }, private: Private { look: "night" }, ai: Ai { provider: "", model: "", endpoint: "" } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    settings::tests::defaults_round_trip_to_config_default
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 114 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

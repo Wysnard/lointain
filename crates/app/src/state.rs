@@ -593,6 +593,11 @@ impl State {
                 });
                 scope::filter_followups(rows, filter)
             }
+            BarScope::Command(CommandScope::Settings) => scope::settings_followups(&self.config, filter),
+            BarScope::Command(CommandScope::SettingEdit(key)) => scope::setting_edit_followups(&self.config, *key, filter),
+            BarScope::Command(CommandScope::Shortcuts) => scope::shortcuts_followups(&self.keymap, filter),
+            BarScope::Command(CommandScope::ShortcutEdit(id)) => scope::shortcut_edit_followups(&self.keymap, *id, filter),
+            BarScope::Command(CommandScope::ResetSettings) => scope::reset_settings_followups(filter),
         }
     }
 
@@ -669,6 +674,15 @@ impl State {
         true
     }
 
+    /// Transitions directly into a `CommandScope` without closing the command bar, clearing input
+    /// and search suggestions cleanly.
+    pub fn enter_command_scope(&mut self, next_cmd: CommandScope) {
+        self.bar.scope = Some(BarScope::Command(next_cmd));
+        self.bar.pop_swallow_repeat = false;
+        self.reset_bar_input("", 0);
+        crate::suggest::clear(self);
+    }
+
     /// Executes a picked follow-up row from inside a locked `BarScope`.
     pub fn choose_followup(&mut self, item: Option<FollowupItem>, alt: bool, private: bool, tx: &mut Tx) {
         let Some(item) = item else { return };
@@ -694,6 +708,11 @@ impl State {
                     PickSearchOutcome::Execute(exec) => exec,
                 }
             }
+            FollowupTarget::EnterScope(next_cmd) => {
+                self.enter_command_scope(next_cmd);
+                tx.instant();
+                return;
+            }
             other => other,
         };
         // Zoom follow-up stays open so you can step zoom several times without reopening the bar.
@@ -705,7 +724,7 @@ impl State {
         let mode = self.bar.mode;
         self.close_bar(tx);
         match target {
-            FollowupTarget::Prompt | FollowupTarget::Cancel | FollowupTarget::PickSearch(_) => {}
+            FollowupTarget::Prompt | FollowupTarget::Cancel | FollowupTarget::PickSearch(_) | FollowupTarget::EnterScope(_) => {}
             FollowupTarget::Search(u) => {
                 if private {
                     if !self.b.in_private() {
@@ -745,11 +764,34 @@ impl State {
             FollowupTarget::SplitWithTab(id) => self.split_with(id, lointain_core::Side::Right),
             FollowupTarget::Action(a) => self.run(a, tx),
             FollowupTarget::Mod(id) => {
-                if !crate::appearance::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
+                if !crate::appearance::run(self, &id)
+                    && !crate::moves::run(self, &id)
+                    && !crate::extensions::run(self, &id)
+                    && !crate::settings::run_bar_command(self, &id)
+                {
                     self.run_mod(&id, tx);
                 }
             }
             FollowupTarget::Space(id) => self.switch_space(id),
+            FollowupTarget::SetConfig { key, raw } => {
+                let _ = crate::settings::apply_config_from_bar(self, key, &raw);
+            }
+            FollowupTarget::SetSearchPreset { name, url } => {
+                crate::settings::select_search_preset(self, name, url);
+                self.notify_success(format!("Search engine: {name}"));
+            }
+            FollowupTarget::SetShortcut { id, chords, replace } => {
+                let _ = crate::settings::apply_shortcut_from_bar(self, id, chords, replace);
+            }
+            FollowupTarget::ConfirmResetSettings => {
+                crate::settings::reset_all_defaults(self);
+                self.notify_success("Settings reset to defaults");
+            }
+            FollowupTarget::ResetAllShortcuts => {
+                if let Err(err) = crate::settings::reset_all_shortcuts_from_bar(self) {
+                    self.warn(err);
+                }
+            }
         }
     }
 
@@ -758,6 +800,7 @@ impl State {
         mods.extend(crate::appearance::commands(self));
         mods.extend(crate::moves::commands(self));
         mods.extend(crate::extensions::commands(self));
+        mods.extend(crate::settings::bar_commands(self));
         mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
         let src = Sources {
             browser: &self.b,
@@ -881,6 +924,16 @@ impl State {
                 items.truncate(9);
             }
         }
+        // Promote explicit inline `set <key> <value>` commands (and their validation hints) to
+        // row 0 so pressing Enter applies the setting instead of running a web search.
+        if let Some(pos) = items
+            .iter()
+            .position(|it| matches!(&it.target, Target::Mod(m) if m.starts_with("setting:set:") || m.starts_with("setting:err:")))
+            && pos > 0
+        {
+            let row = items.remove(pos);
+            items.insert(0, row);
+        }
         // One heading per kind in the bar: rows of a kind sit together, under the top hit.
         commands::group_by_kind(items, self.bar_top_hit())
     }
@@ -984,6 +1037,16 @@ impl State {
 
     pub fn choose(&mut self, item: Option<Item>, alt: bool, tx: &mut Tx) {
         let mode = self.bar.mode;
+        // Choosing a `setting:open:<key>` row enters that setting's edit scope in place without closing the bar.
+        if let Some(ref it) = item
+            && let Target::Mod(ref id) = it.target
+            && let Some(key) = crate::settings::bar_open_key(id)
+        {
+            self.bar.saved_query = self.bar.query.text.clone();
+            self.enter_command_scope(CommandScope::SettingEdit(key));
+            tx.instant();
+            return;
+        }
         let reopen_panel = self.return_to_appearance && item.as_ref().is_some_and(|it| matches!(&it.target, Target::Mod(id) if id.starts_with("look:own:")));
         if !reopen_panel {
             self.return_to_appearance = false;
@@ -1017,7 +1080,11 @@ impl State {
                 tx.focus_when_shown("settings-search", false);
             }
             Target::Mod(id) => {
-                if !crate::appearance::run(self, &id) && !crate::moves::run(self, &id) && !crate::extensions::run(self, &id) {
+                if !crate::appearance::run(self, &id)
+                    && !crate::moves::run(self, &id)
+                    && !crate::extensions::run(self, &id)
+                    && !crate::settings::run_bar_command(self, &id)
+                {
                     self.run_mod(&id, tx)
                 }
             }

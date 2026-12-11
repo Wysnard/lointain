@@ -403,6 +403,7 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
         (VisualMode::Danger, _) => &icons::TRASH,
         (VisualMode::Command, Some(Target::Action(a))) => icons::for_action(*a),
         (VisualMode::Command, Some(Target::Mod(m))) if crate::appearance::is_row(m) => &icons::PALETTE,
+        (VisualMode::Command, Some(Target::Mod(m))) if m.starts_with("setting:") => &icons::SETTINGS,
         (VisualMode::Command, _) => &icons::COMMAND,
         (VisualMode::Neutral, _) => {
             if s.b.in_private() {
@@ -454,11 +455,13 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         BarScope::SearchQuery { .. } => unreachable!(),
         BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
         BarScope::Command(CommandScope::SplitWith | CommandScope::NewTabInSplit) => (&icons::SPLIT, 8.0),
-        BarScope::Command(CommandScope::DeleteSpace) => (&icons::TRASH, 8.0),
+        BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings) => (&icons::TRASH, 8.0),
         BarScope::Command(CommandScope::Zoom) => (&icons::ZOOM_IN, 8.0),
         BarScope::Command(CommandScope::Spaces) => (&icons::SPACE, 8.0),
         BarScope::Command(CommandScope::Extensions) => (&icons::PUZZLE, 8.0),
         BarScope::Command(CommandScope::NewSpace) => (&icons::PLUS, 8.0),
+        BarScope::Command(CommandScope::Settings | CommandScope::SettingEdit(_)) => (&icons::SETTINGS, 8.0),
+        BarScope::Command(CommandScope::Shortcuts | CommandScope::ShortcutEdit(_)) => (&icons::KEYBOARD, 8.0),
         BarScope::Command(_) => (&icons::COMMAND, 8.0),
     };
     let chip = row()
@@ -509,6 +512,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
             icon(icons::for_glass(level), 16.0).color(tint)
         }
         Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 16.0).color(tint),
+        Target::Mod(m) if m.starts_with("setting:") => icon(&icons::SETTINGS, 16.0).color(tint),
         Target::Action(action) => icon(icons::for_action(*action), 16.0).color(tint),
         Target::Open(u) if lointain_core::url::is_pdf_url(u) || lointain_core::url::is_file(u) => icon(&icons::DOCUMENT, 16.0).color(tint),
         _ if item.kind == Kind::Search && icons::site_pixels(&s.config.search.name).is_some() => {
@@ -538,7 +542,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         Kind::Open => "Open",
         Kind::Search => "Search",
         Kind::History => "Open",
-        Kind::Command if hint_row => "Keep typing",
+        Kind::Command if hint_row || matches!(&item.target, Target::Mod(m) if crate::settings::is_bar_error_row(m)) => "Keep typing",
         Kind::Command => "Run",
         Kind::Space => "Go to space",
     };
@@ -667,7 +671,17 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(muted_or_active),
         FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(muted_or_active),
         FollowupTarget::Action(action) => icon(icons::for_action(*action), 17.0).color(muted_or_active),
-        FollowupTarget::ConfirmDeleteSpace => icon(&icons::TRASH, 17.0).color(if selected { active_tint } else { l.danger_tone().ink }),
+        FollowupTarget::ConfirmDeleteSpace | FollowupTarget::ConfirmResetSettings | FollowupTarget::ResetAllShortcuts => {
+            icon(&icons::TRASH, 17.0).color(if selected { active_tint } else { l.danger_tone().ink })
+        }
+        FollowupTarget::EnterScope(CommandScope::Shortcuts | CommandScope::ShortcutEdit(_))
+        | FollowupTarget::SetShortcut { .. } => icon(&icons::KEYBOARD, 17.0).color(muted_or_active),
+        FollowupTarget::EnterScope(CommandScope::ResetSettings) => {
+            icon(&icons::TRASH, 17.0).color(if selected { active_tint } else { l.danger_tone().ink })
+        }
+        FollowupTarget::EnterScope(CommandScope::Settings | CommandScope::SettingEdit(_))
+        | FollowupTarget::SetConfig { .. }
+        | FollowupTarget::SetSearchPreset { .. } => icon(&icons::SETTINGS, 17.0).color(muted_or_active),
         FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(if selected { l.ink } else { l.muted }),
         FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Appearance))) => icon(&icons::PALETTE, 17.0).color(muted_or_active),
         FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit))) => icon(&icons::SPLIT, 17.0).color(muted_or_active),
@@ -773,13 +787,18 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Tab if plain => {
             if scoped {
-                if matches!(s.bar.scope, Some(BarScope::SearchPicker)) {
-                    let items = s.scope_items();
-                    let pick = items.get(s.bar.sel.min(items.len().saturating_sub(1))).cloned();
-                    if let Some(FollowupTarget::PickSearch(target)) = pick.map(|p| p.target) {
+                let items = s.scope_items();
+                let pick = items.get(s.bar.sel.min(items.len().saturating_sub(1))).cloned();
+                match (s.bar.scope.as_ref(), pick.map(|p| p.target)) {
+                    (Some(BarScope::SearchPicker), Some(FollowupTarget::PickSearch(target))) => {
                         s.enter_search_query_edit(target);
                         tx.instant();
                     }
+                    (_, Some(FollowupTarget::EnterScope(next_cmd))) => {
+                        s.enter_command_scope(next_cmd);
+                        tx.instant();
+                    }
+                    _ => {}
                 }
                 return true;
             }

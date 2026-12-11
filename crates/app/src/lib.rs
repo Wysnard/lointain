@@ -107,6 +107,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("new space");
         s.bar.last_len = s.bar.query.text.len();
     }),
+    // Settings Tab follow-up scope in the command bar: browse & toggle/edit every config key.
+    ("bar-settings", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Settings));
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Nested SettingEdit scope for an enum setting (Page colour scheme).
+    ("bar-setting-edit", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::SettingEdit("pages.scheme")));
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Shortcuts Tab follow-up scope in the command bar.
+    ("bar-shortcuts", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Shortcuts));
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // Right-side sidebar layout (`[sidebar] side = "right"`) with Settings -> General open.
+    ("sidebar-right", |s| {
+        s.config.sidebar.side = "right".into();
+        s.open_settings_section(crate::settings::Section::General);
+    }),
     // Mixed results under section headings: a tab, commands with their keys, history, search.
     ("bar-new", |s| {
         let sp = s.b.active_space;
@@ -916,17 +942,25 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
 /// `[place] mismatch` when it does not.
 fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     let g = s.theme.layout.gutter;
+    let v = s.sidebar_shown.clamp(0.0, 1.0);
+    let lerp = |a: f32, b: f32| a + (b - a) * v;
+    let on_right = view::sidebar_on_right(s);
+    let right_pad = if on_right { s.theme.layout.sidebar_width * v + lerp(g, 0.0) } else { g };
     // The window's real size when known: right after a resize (the restored place, say) the
     // laid-out slot is a frame old, and Rune draws no frame at all while the screen is locked.
     let (win_w, win_h) = match s.engine.window_frame() {
         Some([_, _, w, h]) => (w as f32, h as f32),
-        None => (laid[0] + laid[2] + g, laid[1] + laid[3] + g),
+        None => (laid[0] + laid[2] + right_pad, laid[1] + laid[3] + g),
     };
-    let v = s.sidebar_shown.clamp(0.0, 1.0);
-    let lerp = |a: f32, b: f32| a + (b - a) * v;
-    let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
-    let y = lerp(38.0, g);
-    [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
+    if on_right {
+        let x = g;
+        let y = 38.0;
+        [x, y, (win_w - x - right_pad).max(1.0), (win_h - y - g).max(1.0)]
+    } else {
+        let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
+        let y = lerp(38.0, g);
+        [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
+    }
 }
 
 fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
