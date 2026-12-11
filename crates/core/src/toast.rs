@@ -178,7 +178,9 @@ impl Lane {
             self.held = None;
             self.active = Some(toast);
         } else if toast.kind == ToastKind::Info && toast.remaining_ms.is_none() {
-            if let Some(prev) = self.active.take_if(|t| t.is_persistent()) {
+            if let Some(prev) = self.active.take_if(|t| t.is_persistent())
+                && self.held.as_ref().is_none_or(|h| h.kind != ToastKind::Error)
+            {
                 self.held = Some(prev);
             }
             self.active = Some(toast);
@@ -186,7 +188,9 @@ impl Lane {
             let default_ms = if toast.action.is_some() { ACTION_MS } else { PLAIN_MS };
             let ms = toast.remaining_ms.filter(|&ms| ms > 0).unwrap_or(default_ms);
             toast.remaining_ms = Some(ms);
-            if let Some(prev) = self.active.take_if(|t| t.is_persistent()) {
+            if let Some(prev) = self.active.take_if(|t| t.is_persistent())
+                && self.held.as_ref().is_none_or(|h| h.kind != ToastKind::Error)
+            {
                 self.held = Some(prev);
             }
             self.active = Some(toast);
@@ -218,10 +222,8 @@ impl Lane {
     }
 
     fn dismiss(&mut self) -> bool {
-        let Some(prev) = self.active.take() else { return false };
-        if !prev.is_persistent() {
-            self.active = self.held.take();
-        }
+        let Some(_prev) = self.active.take() else { return false };
+        self.active = self.held.take();
         true
     }
 
@@ -415,6 +417,21 @@ mod tests {
         // Dismissing again in normal space when empty is a no-op and keeps the private error intact.
         assert!(!q.dismiss_for(false));
         assert_eq!(q.active_for(true).map(|t| t.message.as_str()), Some("Download failed — secret.pdf"));
+
+        // A persistent Info over a held Error must never displace the Error under a later confirmation,
+        // and dismissing the persistent Info immediately restores the Error underneath.
+        let mut q = ToastQueue::new();
+        q.push(Toast::error("config.toml: line 3"));
+        q.push(Toast::persistent_info("Waiting on macOS Keychain").with_source(ToastSource::Keychain));
+        q.push(Toast::success("Copied the page address"));
+        assert!(q.tick(PLAIN_MS));
+        assert_eq!(q.active().map(|t| t.message.as_str()), Some("config.toml: line 3"));
+
+        let mut q = ToastQueue::new();
+        q.push(Toast::error("config.toml: line 3"));
+        q.push(Toast::persistent_info("Waiting on macOS Keychain").with_source(ToastSource::Keychain));
+        assert!(q.dismiss());
+        assert_eq!(q.active().map(|t| t.message.as_str()), Some("config.toml: line 3"));
     }
 
     #[test]

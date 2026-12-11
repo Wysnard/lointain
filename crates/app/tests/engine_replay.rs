@@ -4913,8 +4913,11 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
         Command::EndPrivate,
         Command::FocusPage(TAB),
         Command::FocusUi,
-        Command::CreatePrivateTab { tab: 7, url: "https://private.example/".into() },
-        Command::FocusPage(7),
+        Command::EndPrivate,
+        Command::FocusPage(TAB),
+        Command::FocusUi,
+        Command::CreatePrivateTab { tab: 8, url: "https://private.example/".into() },
+        Command::FocusPage(8),
         Command::StartDownload { tab: TAB, url: normal_dl.into() },
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
@@ -4973,8 +4976,18 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     }
     assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("normal.zip")), "normal error must return after Private browsing ended expires");
 
-    // 3. Switch to a live private tab (tab 7, NOT Settings), and click Retry on the normal error:
-    //    the active-tab privacy filter must skip private tab 7 and send StartDownload to normal TAB (3).
+    // 3. Stepping into an empty Private space and right back out (⇧⌘N, ⇧⌘N) must keep the unread
+    //    normal error on screen (never clearing the normal lane).
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(rt.state.b.in_private());
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private());
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("normal.zip")), "empty private round-trip must preserve unread normal error");
+
+    // 4. Switch to a live private tab (tab 8, NOT Settings), and click Retry on the normal error:
+    //    the active-tab privacy filter must skip private tab 8 and send StartDownload to normal TAB (3).
     rt.update(|s, _| s.open_private());
     settle(&mut rt);
     rt.update(|s, _| s.open_tab("https://private.example/"));

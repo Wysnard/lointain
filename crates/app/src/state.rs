@@ -1165,9 +1165,10 @@ impl State {
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
         if self.b.in_private() && self.b.current().pinned.is_empty() && self.b.current().tabs.is_empty() {
-            // Nothing opened: stepping out ends it, with nothing to say.
+            // Nothing opened: stepping out ends it, with nothing to say, while preserving any unread
+            // normal-space error that `end_private` tucked into `held`.
             self.end_private();
-            self.toast.clear_all();
+            self.toast.dismiss_for(false);
             self.toast_last_clock = None;
             return;
         }
