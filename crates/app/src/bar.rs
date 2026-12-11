@@ -156,11 +156,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         head = head.child(row().key("mode-badge").shrink_by(0.0).h(22.0).px(8.0).gap(6.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(icon(&icons::SPLIT, 12.0).color(l.accent)).child(text(b).font(l.font(11.0, 650.0)).color(l.accent)));
     }
 
-    // The bar sits a little below the card's top; in a short window the rows scroll instead of
-    // running off the bottom.
-    let top = s.slot.map(|r| r[1] + (r[3] * 0.16).clamp(40.0, 150.0)).unwrap_or(120.0);
+    // The bar sits a little below the card's top; in a short window (e.g. 720x480) lift it gently
+    // so full follow-up lists (like the 6-row search picker) fit above the footer without clipping.
+    let top = s.slot.map(|r| r[1] + (r[3] * 0.12).clamp(16.0, 140.0)).unwrap_or(110.0);
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
-    let room = (bottom - top - 58.0 - 1.0 - 32.0 - 16.0).max(ROW * 2.0 + 12.0);
+    let room = (bottom - top - 58.0 - 1.0 - 32.0 - 12.0).max(ROW * 2.0 + 12.0);
     let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
     if scoped.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
@@ -255,7 +255,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     let blur = s.theme.effects.bar_blur && !cx.system_reduced_transparency();
-    let glass = if blur { l.surface.alpha(if l.dark { 0.78 } else { 0.82 }) } else { l.surface };
+    let glass = if blur { l.surface.alpha(if l.dark { 0.88 } else { 0.91 }) } else { l.surface };
     // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
     // instead of the material's neutral grey. It is clipped to the bar's corners; the shell
     // around it carries the shadow and the edge, which a clip would cut off and the filled
@@ -423,7 +423,7 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         BarScope::Command(CommandScope::DeleteSpace) => (&icons::CLOSE, 8.0),
         BarScope::Command(_) => (&icons::COMMAND, 8.0),
     };
-    let label = scope::chip_label(scope, &s.config.search.name);
+    let label = scope::chip_label(scope, &s.config.search.name, &s.bar.saved_query);
     let mut chip = row()
         .key("scope-chip")
         .shrink_by(0.0)
@@ -436,7 +436,9 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         .fill(tone.fill)
         .border(1.0, tone.border)
         .child(icon(glyph, 14.0).color(tone.ink));
-    if matches!(scope, BarScope::SearchQuery { .. }) {
+    let split_chip = matches!(scope, BarScope::SearchQuery { .. })
+        || (matches!(scope, BarScope::SearchPicker) && !s.bar.saved_query.trim().is_empty());
+    if split_chip {
         chip = chip
             .child(text("Search").font(l.font(11.0, 600.0)).color(tone.ink.alpha(0.75)))
             .child(el().w(1.0).h(12.0).fill(tone.border))
@@ -574,6 +576,17 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
             let stroke = if selected { active_tint } else { l.muted };
             let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
             el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
+        }
+        FollowupTarget::PickSearch(SearchTarget::Site(name)) => {
+            let mono = match *name {
+                "GitHub" => "GH",
+                "DuckDuckGo" => "D",
+                "Google" => "G",
+                "Kagi" => "K",
+                "Wikipedia" => "W",
+                other => other.get(0..1).unwrap_or("?"),
+            };
+            text(mono).font(l.font(if mono.len() > 1 { 11.0 } else { 13.0 }, 700.0)).color(if selected { active_tint } else { l.ink.alpha(0.72) })
         }
         FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
         FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
@@ -964,7 +977,8 @@ mod tests {
         assert!(!rt.state.bar.open);
 
         // 4. Full flow: Empty bar -> Tab -> "wiki" -> Enter -> type "hello" -> Esc preserves "hello"
-        //    back to SearchPicker -> pick "goog" -> Enter -> "hello" is still there -> Enter searches Google!
+        //    AND keeps Wikipedia highlighted (never silently switches to Google) -> type "goog" ->
+        //    Enter -> "hello" is still there -> Enter searches Google!
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
         press(&mut rt, Key::Tab);
@@ -973,7 +987,9 @@ mod tests {
         type_text(&mut rt, "hello");
         press(&mut rt, Key::Escape);
         assert_eq!(rt.state.bar.scope, Some(BarScope::SearchPicker));
+        assert_eq!(rt.state.scope_items()[rt.state.bar.sel].title, "Wikipedia", "Esc keeps prior engine highlighted");
         type_text(&mut rt, "goog");
+        assert!(rt.state.scope_items()[0].subtitle.contains("hello"), "carried query stays visible while filtering");
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.bar.scope, Some(BarScope::SearchQuery { target: SearchTarget::Site("Google") }));
         assert_eq!(rt.state.bar.query.text, "hello", "Esc to change engine preserves typed query");

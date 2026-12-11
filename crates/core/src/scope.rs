@@ -245,9 +245,19 @@ fn site_info(name: &str) -> Option<(&'static str, &'static str, &'static str)> {
 }
 
 /// Short label shown inside the locked scope chip in the bar header.
-pub fn chip_label(scope: &BarScope, default_name: &str) -> String {
+pub fn chip_label(scope: &BarScope, default_name: &str, saved_query: &str) -> String {
     match scope {
-        BarScope::SearchPicker => "Search".into(),
+        BarScope::SearchPicker => {
+            let kept = saved_query.trim();
+            if kept.is_empty() {
+                "Search".into()
+            } else if kept.chars().count() > 22 {
+                let head: String = kept.chars().take(21).collect();
+                format!("“{head}…”")
+            } else {
+                format!("“{kept}”")
+            }
+        }
         BarScope::SearchQuery { target } => match target {
             SearchTarget::Default => default_name.to_string(),
             SearchTarget::Split => "Split".into(),
@@ -319,12 +329,14 @@ pub fn tab_hint(row0: Option<&Item>, query: &str, has_completion: bool) -> Optio
 /// private search modes when applicable.
 pub fn search_picker_followups(
     filter: &str,
+    carried_query: &str,
     default_name: &str,
     default_template: &str,
     in_private: bool,
     has_active_tab: bool,
 ) -> Vec<FollowupItem> {
     let default_host = url::host(default_template).unwrap_or_default().to_ascii_lowercase();
+    let kept = carried_query.trim();
     let mut rows = Vec::with_capacity(8);
 
     // 1. Alternative engines & reference sites lead (skip the configured default engine so row 0
@@ -333,11 +345,16 @@ pub fn search_picker_followups(
         if name.eq_ignore_ascii_case(default_name) || (!default_host.is_empty() && (default_host == host || default_host.ends_with(&format!(".{host}")))) {
             continue;
         }
+        let subtitle = if kept.is_empty() {
+            host.to_string()
+        } else {
+            format!("{host} · “{kept}”")
+        };
         rows.push(FollowupItem {
             kind: Kind::Search,
             title: name.to_string(),
-            subtitle: host.to_string(),
-            action_label: "Select",
+            subtitle,
+            action_label: if kept.is_empty() { "Select" } else { "Search" },
             target: FollowupTarget::PickSearch(SearchTarget::Site(name)),
             badge: None,
             group: Some("SEARCH ON"),
@@ -347,11 +364,16 @@ pub fn search_picker_followups(
 
     // 2. Special search modes with the default engine (split and private).
     if has_active_tab {
+        let subtitle = if kept.is_empty() {
+            format!("Open {default_name} results beside this tab")
+        } else {
+            format!("Open “{kept}” beside this tab")
+        };
         rows.push(FollowupItem {
             kind: Kind::Search,
             title: "Search in a split".into(),
-            subtitle: format!("Open {default_name} results beside this tab"),
-            action_label: "Select",
+            subtitle,
+            action_label: if kept.is_empty() { "Select" } else { "Open beside" },
             target: FollowupTarget::PickSearch(SearchTarget::Split),
             badge: None,
             group: Some("OPEN AS"),
@@ -359,11 +381,16 @@ pub fn search_picker_followups(
         });
     }
     if !in_private {
+        let subtitle = if kept.is_empty() {
+            format!("Open {default_name} results in a private tab")
+        } else {
+            format!("Open “{kept}” in a private tab")
+        };
         rows.push(FollowupItem {
             kind: Kind::Search,
             title: "Search privately".into(),
-            subtitle: format!("Open {default_name} results in a private tab"),
-            action_label: "Select",
+            subtitle,
+            action_label: if kept.is_empty() { "Select" } else { "Private" },
             target: FollowupTarget::PickSearch(SearchTarget::Private),
             badge: None,
             group: Some("OPEN AS"),
@@ -847,7 +874,7 @@ mod tests {
     fn search_picker_and_query_followups_dedup_default_and_respect_private_mode() {
         // DuckDuckGo configured, normal mode, active tab open: leads with alternative engines
         // (no redundant default engine row), followed by Split and Private.
-        let rows = search_picker_followups("", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
+        let rows = search_picker_followups("", "", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
         assert_eq!(rows[0].title, "Google");
         assert!(rows.iter().all(|r| r.title != "DuckDuckGo"), "configured default omitted from picker");
         assert!(rows.iter().any(|r| r.target == FollowupTarget::PickSearch(SearchTarget::Split)));
@@ -858,22 +885,23 @@ mod tests {
         assert!(rows.iter().any(|r| r.target == FollowupTarget::PickSearch(SearchTarget::Site("GitHub"))));
 
         // Private mode omits "Search privately".
-        let priv_rows = search_picker_followups("", "DuckDuckGo", "https://duckduckgo.com/?q={}", true, true);
+        let priv_rows = search_picker_followups("", "", "DuckDuckGo", "https://duckduckgo.com/?q={}", true, true);
         assert!(priv_rows.iter().all(|r| r.target != FollowupTarget::PickSearch(SearchTarget::Private)));
 
-        // Filtering narrows to Wikipedia.
-        let filtered = search_picker_followups("wiki", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
+        // Filtering narrows to Wikipedia and keeps carried query visible in the subtitle.
+        let filtered = search_picker_followups("wiki", "rust async", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
         assert_eq!(filtered[0].title, "Wikipedia");
+        assert!(filtered[0].subtitle.contains("rust async"));
         assert_eq!(filtered[0].target, FollowupTarget::PickSearch(SearchTarget::Site("Wikipedia")));
 
         // Google configured -> Google omitted, DuckDuckGo leads alternatives.
-        let g_rows = search_picker_followups("", "Google", "https://www.google.com/search?q={}", false, false);
+        let g_rows = search_picker_followups("", "", "Google", "https://www.google.com/search?q={}", false, false);
         assert_eq!(g_rows[0].title, "DuckDuckGo");
         assert!(g_rows.iter().all(|r| r.title != "Google"));
         assert!(g_rows.iter().all(|r| r.target != FollowupTarget::PickSearch(SearchTarget::Split)), "no split when no active tab");
 
         // Unmatched filter text searches directly instead of hitting an empty dead end.
-        let direct = search_picker_followups("rust async", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
+        let direct = search_picker_followups("rust async", "", "DuckDuckGo", "https://duckduckgo.com/?q={}", false, true);
         assert_eq!(direct[0].target, FollowupTarget::Search("https://duckduckgo.com/?q=rust+async".into()));
 
         // SearchQuery with empty input prompts without launching an empty search, and offers Back.
@@ -996,7 +1024,7 @@ mod tests {
                 match &scope {
                     BarScope::SearchPicker => {
                         prop_assert!(empty);
-                        let fups = search_picker_followups("", ename, etpl, in_private, has_active_tab);
+                        let fups = search_picker_followups("", "", ename, etpl, in_private, has_active_tab);
                         prop_assert!(!fups.is_empty());
                         prop_assert!(fups.iter().all(|r| r.title != ename), "configured default not duplicated in picker");
                         if in_private {

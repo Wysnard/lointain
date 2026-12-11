@@ -393,6 +393,7 @@ impl State {
         match sc {
             BarScope::SearchPicker => scope::search_picker_followups(
                 filter,
+                &self.bar.saved_query,
                 &self.config.search.name,
                 &self.config.search.url,
                 self.b.in_private(),
@@ -503,8 +504,13 @@ impl State {
     }
 
     /// Pops one Tab scope level (or returns to unscoped and restores the prior query).
-    /// Returns `true` if a scope was popped.
+    /// When backing out of a `SearchQuery { target }` to `SearchPicker`, keeps `sel` on that same
+    /// target so pressing Enter does not silently switch engines.
     pub fn pop_bar_scope(&mut self) -> bool {
+        let prev_target = match &self.bar.scope {
+            Some(BarScope::SearchQuery { target }) => Some(*target),
+            _ => None,
+        };
         let Some((next, restored, kept)) = scope::pop_scope(
             self.bar.scope.as_ref(),
             &self.bar.query.text,
@@ -518,7 +524,16 @@ impl State {
         q.focused = true;
         self.bar.last_len = restored.len();
         self.bar.query = q;
-        self.bar.sel = 0;
+        self.bar.sel = if let Some(target) = prev_target
+            && self.bar.scope == Some(BarScope::SearchPicker)
+        {
+            self.scope_items()
+                .iter()
+                .position(|it| it.target == FollowupTarget::PickSearch(target))
+                .unwrap_or(0)
+        } else {
+            0
+        };
         self.bar.completion_dismissed = false;
         crate::suggest::sync(self);
         true

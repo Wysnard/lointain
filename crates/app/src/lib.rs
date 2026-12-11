@@ -106,6 +106,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.saved_query = String::new();
         s.bar.query = rune::TextEdit::new("");
     }),
+    // Search target picker after pressing Esc from Wikipedia with "rust async" typed (carried query).
+    ("bar-scope-search-carried", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::SearchPicker);
+        s.bar.saved_query = "rust async".into();
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 2; // Wikipedia stays highlighted
+    }),
     // Search query chip after picking Wikipedia from the empty-bar Tab search picker.
     ("bar-scope-search-query", |s| {
         s.bar.open = true;
