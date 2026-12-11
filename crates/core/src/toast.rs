@@ -317,11 +317,19 @@ impl ToastQueue {
     }
 
     /// Sets whether the pointer is currently hovering over the active toast for the given space.
+    /// Leaving hover always clears both lanes so a lane switch under the cursor never freezes a timer.
     pub fn set_hovered_for(&mut self, in_private: bool, hovered: bool) -> bool {
+        if !hovered {
+            let a = self.normal.set_hovered(false);
+            let b = self.private.set_hovered(false);
+            return a || b;
+        }
         if in_private && self.private.active.is_some() {
-            self.private.set_hovered(hovered)
+            let cleared = self.normal.set_hovered(false);
+            self.private.set_hovered(true) || cleared
         } else {
-            self.normal.set_hovered(hovered)
+            let cleared = self.private.set_hovered(false);
+            self.normal.set_hovered(true) || cleared
         }
     }
 
@@ -432,6 +440,15 @@ mod tests {
         q.push(Toast::persistent_info("Waiting on macOS Keychain").with_source(ToastSource::Keychain));
         assert!(q.dismiss());
         assert_eq!(q.active().map(|t| t.message.as_str()), Some("config.toml: line 3"));
+
+        // Leaving hover clears both lanes so switching spaces under the cursor never freezes a timer.
+        let mut q = ToastQueue::new();
+        q.push(Toast::success("Downloaded normal.zip"));
+        assert!(q.set_hovered_for(false, true));
+        q.push(Toast::success("Copied private link").with_private(true));
+        assert!(q.set_hovered_for(true, false));
+        assert!(q.tick(PLAIN_MS));
+        assert!(q.is_empty());
     }
 
     #[test]
