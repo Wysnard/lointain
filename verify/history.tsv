@@ -1469,3 +1469,35 @@ ts	id	event	commit	hash	note	result
 2026-12-11T03:19:55Z	split-flows	sync	aac6a34	1cec1ae120331bd4	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
 2026-12-11T03:19:55Z	drag-flows	run	aac6a34	dcbd811cd0ca3384	exit 0, 0.5 s	holds
 2026-12-11T03:19:55Z	drag-flows	sync	aac6a34	dcbd811cd0ca3384	Review R3 fixes: fixed pins() None < Some bug, pull-out-only drag overlay reading s.drag.at, uncramped 720x480 top preview, deduplicated ghost copy; all 170 tests pass	holds
+2026-12-11T04:23:13Z	seam-replay	run	03be49a	99ec8a39520016bb	exit 0, 3.5 s	holds
+2026-12-11T04:23:17Z	seam-replay	sync	03be49a	99ec8a39520016bb	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:17Z	seam-open-page	run	03be49a	e2cca9b55ec55e94	exit 0, 1 s	holds
+2026-12-11T04:23:18Z	seam-open-page	sync	03be49a	e2cca9b55ec55e94	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:18Z	seam-check	run	03be49a	99ec8a39520016bb	exit 0, 0.3 s	holds
+2026-12-11T04:23:19Z	seam-check	sync	03be49a	99ec8a39520016bb	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:19Z	seam-flows	run	03be49a	c6662ce35a46e29e	exit 0, 0.3 s	holds
+2026-12-11T04:23:19Z	seam-flows	sync	03be49a	c6662ce35a46e29e	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:19Z	seam-app-side	run	03be49a	e452b41cc5239b18	exit 0, 0.3 s	holds
+2026-12-11T04:23:19Z	seam-app-side	sync	03be49a	e452b41cc5239b18	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:20Z	seam-host	run	03be49a	040eb185e0756dd2	exit 0, 0.2 s	holds
+2026-12-11T04:23:20Z	seam-host	sync	03be49a	040eb185e0756dd2	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:20Z	seam-events	run	03be49a	c9e728c966786464	exit 0, 0.3 s	holds
+2026-12-11T04:23:20Z	seam-events	sync	03be49a	c9e728c966786464	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:20Z	seam-sweep	run	03be49a	b63b7088ac7b7ef9	exit 0, 1 s	holds
+2026-12-11T04:23:21Z	seam-sweep	sync	03be49a	b63b7088ac7b7ef9	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:21Z	seam-events-sweep	run	03be49a	7224990a0886189e	exit 0, 1 s	holds
+2026-12-11T04:23:22Z	seam-events-sweep	sync	03be49a	7224990a0886189e	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:22Z	ui-idle-no-work	run	03be49a	69d21853fe45d3ba	exit 0, 1.7 s	holds
+2026-12-11T04:23:24Z	ui-idle-no-work	sync	03be49a	69d21853fe45d3ba	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:24Z	split-layout	run	03be49a	23a424e6a9caa0ee	exit 0, 0.2 s	holds
+2026-12-11T04:23:25Z	split-layout	sync	03be49a	23a424e6a9caa0ee	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:25Z	split-flows	run	03be49a	0630366328924b90	exit 0, 0.3 s	holds
+2026-12-11T04:23:25Z	split-flows	sync	03be49a	0630366328924b90	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:25Z	drag-flows	run	03be49a	e98a7f9e53b1d8b6	exit 0, 0.5 s	holds
+2026-12-11T04:23:26Z	drag-flows	sync	03be49a	e98a7f9e53b1d8b6	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:26Z	private-no-leak	run	03be49a	0a5ffb03481ee7c3	exit 0, 12.6 s	holds
+2026-12-11T04:23:39Z	private-no-leak	sync	03be49a	0a5ffb03481ee7c3	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:39Z	private-flow	run	03be49a	a482329535cb0d07	exit 0, 0.3 s	holds
+2026-12-11T04:23:39Z	private-flow	sync	03be49a	a482329535cb0d07	Drag-and-drop defect fixes verified against full unit, replay, private_props, and perf_gate suites	holds
+2026-12-11T04:23:50Z	private-jars	run	03be49a	70e7d4a8276104eb	exit 0, 6.5 s	holds
+2026-12-11T04:23:57Z	private-jars	sync	03be49a	70e7d4a8276104eb	Engine set_pages_ignore_mouse cursor-rect sync verified against real hidden Chromium traces	holds
