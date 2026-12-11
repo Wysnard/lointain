@@ -346,6 +346,7 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("private.open", "Private browsing", &["cmd+shift+n"]),
     ("split.new_tab", "New tab in split", &["cmd+alt+t"]),
     ("split.flip", "Flip split: side by side or stacked", &["cmd+alt+backslash"]),
+    ("settings.open", "Settings", &["cmd+,"]),
     ("tab.1", "Go to tab 1", &["cmd+1"]),
     ("tab.2", "Go to tab 2", &["cmd+2"]),
     ("tab.3", "Go to tab 3", &["cmd+3"]),

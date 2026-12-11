@@ -15,6 +15,8 @@ pub enum Action {
     ToggleSidebar,
     /// The colour and transparency panel at the foot of the sidebar.
     Appearance,
+    /// The full native Settings screen inside the page card.
+    Settings,
     CloseTab,
     PinTab,
     MoveTabUp,
@@ -43,7 +45,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 33] = [
+    pub const ALL: [Action; 34] = [
         Action::NewSpace,
         Action::NewPrivate,
         Action::EndPrivate,
@@ -52,6 +54,7 @@ impl Action {
         Action::PrevSpace,
         Action::ToggleSidebar,
         Action::Appearance,
+        Action::Settings,
         Action::CloseTab,
         Action::PinTab,
         Action::MoveTabUp,
@@ -88,6 +91,7 @@ impl Action {
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
             Action::Appearance => "appearance.open",
+            Action::Settings => "settings.open",
             Action::CloseTab => "tab.close",
             Action::PinTab => "tab.pin",
             Action::MoveTabUp => "tab.move_up",
@@ -128,6 +132,7 @@ impl Action {
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
             Action::Appearance => "Colour and transparency",
+            Action::Settings => "Settings",
             Action::CloseTab => "Close tab",
             Action::PinTab => "Pin or unpin tab",
             Action::MoveTabUp => "Move tab up",
@@ -164,6 +169,7 @@ impl Action {
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
+            Action::Settings => "preferences customize options config shortcuts search",
             Action::CloseTab => "remove",
             Action::PinTab => "favorite keep",
             Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",

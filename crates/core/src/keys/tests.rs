@@ -14,6 +14,8 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         // Added with split view, on chords the old table gave ⌘T or nothing.
         _ if cmd && alt && !shift && key('T') => "split.new_tab",
         _ if cmd && alt && !shift && code == 0xDC => "split.flip",
+        // Added with the Settings screen: ⌘, (standard macOS Preferences).
+        _ if cmd && !shift && !alt && !ctrl && code == 0xBC => "settings.open",
         _ if cmd && !shift && key('T') => "bar.open",
         _ if cmd && !shift && key('F') => "find.open",
         _ if cmd && shift && key('T') => "tab.reopen",

@@ -13,6 +13,7 @@ pub mod moves;
 pub mod overlay;
 pub mod poke;
 pub mod private;
+pub mod settings;
 pub mod split;
 pub mod state;
 pub mod appearance;
@@ -269,6 +270,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_extensions(s);
         s.sidebar = false;
         s.sidebar_shown = 0.0;
+    }),
+    ("settings", |s| {
+        demo_extensions(s);
+        s.open_settings();
+    }),
+    ("settings-search", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::General;
+    }),
+    ("settings-shortcuts", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::Shortcuts;
+    }),
+    ("settings-private", |s| {
+        demo_private(s);
+        s.open_settings();
     }),
 ];
 
@@ -630,7 +647,12 @@ fn place_page(s: &mut State) {
     let i = s.theme.borders.page.width.max(1.0);
     let inset = |[x, y, w, h]: [f32; 4]| [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
     // A split shares the card between two pages; a dragged tab's preview leaves one half empty.
-    let (main, mine, partner) = split::place(s, [x, y, w, h]);
+    // While the native Settings screen owns the card, hide all Chromium page windows so Rune draws cleanly.
+    let (main, mine, partner) = if s.settings.open {
+        (None, [x, y, w, h], None)
+    } else {
+        split::place(s, [x, y, w, h])
+    };
     let rect = inset(mine);
     let partner = partner.map(|(t, r)| (t, inset(r)));
     let target = (main.filter(|t| s.created.contains(t)), rect, partner);
@@ -682,6 +704,9 @@ pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == rune::Key::Escape && s.bar.open {
         s.close_bar(tx); // sweep: allow, Escape reaches the window only when the bar field lost the keys; the field's own Escape is tested
+        return true;
+    }
+    if settings::on_key(s, ev, tx) {
         return true;
     }
     if ev.key == rune::Key::Escape && s.appearance_open {

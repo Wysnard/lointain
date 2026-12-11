@@ -176,6 +176,8 @@ pub struct State {
     pub appearance_revealed_sidebar: bool,
     /// True after clicking `#` in the appearance panel, so committing a custom hex reopens it.
     pub return_to_appearance: bool,
+    /// Native Settings screen state (drawn inside the page card while `settings.open` is true).
+    pub settings: crate::settings::SettingsState,
 }
 
 impl State {
@@ -297,6 +299,7 @@ impl State {
             appearance_open: false,
             appearance_revealed_sidebar: false,
             return_to_appearance: false,
+            settings: Default::default(),
         }
     }
 
@@ -527,6 +530,7 @@ impl State {
 
     /// Opens `url` in a new tab of this space and gives it the keys; its id.
     pub fn open_new_tab(&mut self, url: &str) -> Option<TabId> {
+        self.settings.open = false;
         let space = self.b.active_space;
         let id = self.b.new_tab(space, url).ok()?;
         if !self.b.is_private(id) {
@@ -560,6 +564,7 @@ impl State {
 
     pub fn select(&mut self, id: TabId) {
         self.close_appearance();
+        self.settings.open = false;
         if self.b.select_tab(id).is_ok() {
             self.ensure_engine_tab(id);
             self.engine.send(Command::FocusPage(id.0));
@@ -757,6 +762,7 @@ impl State {
     }
 
     pub fn switch_space(&mut self, id: SpaceId) {
+        self.settings.open = false;
         if self.b.switch_space(id).is_ok() {
             self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
             self.landed = None;
@@ -846,6 +852,7 @@ impl State {
                     self.appearance_open = true;
                 }
             }
+            Action::Settings => self.open_settings(),
             Action::CloseTab => {
                 if let Some(t) = active {
                     self.close(t);

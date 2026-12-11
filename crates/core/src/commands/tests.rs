@@ -162,6 +162,10 @@ fn letters_scattered_across_a_url_do_not_match_a_tab() {
 fn a_whole_keyword_finds_its_command_before_searching() {
     let b = browser();
     let r = rank("settings", &src(&b, &[]));
+    assert_eq!(r[0].target, Target::Action(Action::Settings), "{r:#?}");
+    assert_eq!(r[1].target, Target::Action(Action::OpenConfig), "{r:#?}");
+    assert_eq!(r[2].kind, Kind::Search);
+    let r = rank("toml", &src(&b, &[]));
     assert_eq!(r[0].target, Target::Action(Action::OpenConfig), "{r:#?}");
     assert_eq!(r[1].kind, Kind::Search);
 }

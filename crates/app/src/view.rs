@@ -108,7 +108,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(el().w(78.0 + 90.0)),
         );
     }
-    page_area = page_area.child(page_card(s, &l));
+    page_area = page_area.child(page_card(s, &l, reduced_transparency));
     root = root.child(page_area);
     // In headless runs (no live drag_window), draw the lifted card on root so snapshots and
     // replay tests see it; in the live app, `drag_overlay` draws it in a click-through child
@@ -184,8 +184,18 @@ fn strip_middle(s: &State, l: &Look, title: String) -> El {
     }
 }
 
-/// The card the page sits over, or a split's two (`split::cards` lays them out).
-fn page_card(s: &State, l: &Look) -> El {
+/// The card the page sits over, or a split's two (`split::cards` lays them out), or the native
+/// Settings screen while `s.settings.open` is true.
+fn page_card(s: &State, l: &Look, reduced_transparency: bool) -> El {
+    if s.settings.open {
+        return col()
+            .key(PAGE)
+            .grow(1.0)
+            .w_full()
+            .h_full()
+            .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r))
+            .child(crate::settings::view(s, l, reduced_transparency));
+    }
     crate::split::cards(s, l, single_card(s, l))
 }
 
@@ -1354,9 +1364,14 @@ fn spaces_bar(s: &State, l: &Look) -> El {
     if s.appearance_open {
         palette = palette.fill(if l.dark { l.ink.alpha(0.14) } else { l.surface.alpha(0.85) }).shade(l.shadow_tab);
     }
+    let mut gear = icon_button(l, &icons::SETTINGS, "Settings", true, |s, tx| s.run(lointain_core::commands::Action::Settings, tx)).key("settings-button");
+    if s.settings.open {
+        gear = gear.fill(if l.dark { l.ink.alpha(0.14) } else { l.surface.alpha(0.85) }).shade(l.shadow_tab);
+    }
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
         .child(spacer())
         .child(palette)
+        .child(gear)
 }
 
 #[cfg(test)]

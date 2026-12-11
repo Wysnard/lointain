@@ -14,7 +14,7 @@
 #   bar.open ⌘T   bar.edit ⌘L   find.open ⌘F   tab.close ⌘W   tab.reopen ⇧⌘T
 #   page.reload ⌘R   page.back ⌘[   page.forward ⌘]   page.copy_url ⇧⌘C   sidebar.toggle ⌘S
 #   tab.next ⌥⌘↓ ⌃⇥   tab.prev ⌥⌘↑ ⌃⇧⇥   tab.move_down ⌥⇧⌘↓   tab.move_up ⌥⇧⌘↑
-#   space.next ⌥⌘→   space.prev ⌥⌘←   space.new ⌘N   private.open ⇧⌘N   tab.1 … tab.9 ⌘1 … ⌘9
+#   space.next ⌥⌘→   space.prev ⌥⌘←   space.new ⌘N   private.open ⇧⌘N   settings.open ⌘,   tab.1 … tab.9 ⌘1 … ⌘9
 # With no key until you give one: extension.popup, keys.open, and every command bar
 # action: page.zoom_in, page.zoom_out, page.zoom_reset, page.print, page.dev_tools, tab.pin,
 # space.delete, private.end, appearance.open, config.open, history.open,

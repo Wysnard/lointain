@@ -171,6 +171,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         }
         Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
         Target::Action(lointain_core::commands::Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { l.accent } else { l.muted }),
+        Target::Action(lointain_core::commands::Action::Settings) => icon(&icons::SETTINGS, 17.0).color(if selected { l.accent } else { l.muted }),
         Target::Action(lointain_core::commands::Action::NewPrivate | lointain_core::commands::Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { l.accent } else { l.muted }),
         _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { l.accent } else { l.muted }),
     };
