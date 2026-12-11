@@ -561,14 +561,21 @@ fn drop_pane_width(s: &State, side: Side, share: f32) -> f32 {
 
 /// The empty half a dragged tab will fill: a single cohesive preview card holding the 4-way
 /// mini-layout diagram, the tab's favicon/title/host, the directional action badge, and a concise
-/// hint—safely bounded inside narrow panes with guaranteed side breathing room.
+/// hint. Keeps one stable element tree with `Transition::none()` so the 160ms slide never flashes
+/// composited transition boxes or reflows text mid-animation.
 fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zone_share: f32) -> El {
     let tab = s.b.tab(dragged);
     let name = tab.map(|t| t.label()).unwrap_or_default();
     let host = tab.map(|t| crate::view::address_of(s, &t.url)).unwrap_or_default();
-    let pane_w = drop_pane_width(s, side, zone_share);
-    let card_w = (pane_w - 40.0).clamp(0.0, 400.0);
-    let text_max = (card_w - 134.0).max(80.0);
+    // Use the final settled pane width for content sizing so text never reflows mid-slide.
+    let final_share = match layout(s) {
+        Layout::Preview { .. } => 500.0,
+        _ => zone_share,
+    };
+    let settled_w = drop_pane_width(s, side, final_share);
+    let live_w = drop_pane_width(s, side, zone_share);
+    let max_card = (settled_w - 40.0).clamp(180.0, 420.0);
+    let text_max = (max_card - 134.0).max(120.0);
 
     let badge_fg = if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.58) };
     let badge = row()
@@ -587,48 +594,29 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
         (DropKind::Swap, _) => "Swaps both panes",
     };
 
-    let mut card = col()
-        .w(card_w.max(120.0))
+    let mut meta = col().gap(2.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(text_max));
+    if !host.is_empty() {
+        meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(text_max));
+    }
+    let top_row = row().gap(10.0).center_y().child(crate::view::favicon(s, l, dragged, 22.0)).child(meta);
+    let mut bottom_row = row().gap(8.0).center_y().child(badge);
+    if max_card >= 320.0 {
+        bottom_row = bottom_row.child(text(hint_text).font(l.small()).color(l.muted).truncate().max_w((max_card - 190.0).max(80.0)));
+    }
+
+    let card = row()
+        .key("drop-preview-card")
+        .transition(Transition::none())
         .px(16.0)
         .py(14.0)
-        .gap(10.0)
+        .gap(14.0)
+        .center_y()
         .radius(s.theme.radius.control + 4.0)
         .fill(l.surface.alpha(if l.dark { 0.92 } else { 0.96 }))
         .edge((1.0, l.space.alpha(if l.dark { 0.45 } else { 0.35 })))
-        .shade(l.shadow_tab);
-
-    if card_w >= 260.0 {
-        let mut meta = col().gap(2.0).min_w(0.0).grow(1.0).child(text(name).font(l.strong()).color(l.ink).truncate().max_w(text_max));
-        if !host.is_empty() {
-            meta = meta.child(text(host).font(l.small()).color(l.muted).truncate().max_w(text_max));
-        }
-        let top_row = row()
-            .w_full()
-            .gap(10.0)
-            .center_y()
-            .child(crate::view::favicon(s, l, dragged, 22.0))
-            .child(meta);
-        let mut bottom_row = row().w_full().gap(8.0).center_y().child(badge);
-        if card_w >= 310.0 {
-            bottom_row = bottom_row.child(text(hint_text).font(l.small()).color(l.muted).truncate().max_w((card_w - 190.0).max(60.0)));
-        }
-        card = card.child(
-            row()
-                .w_full()
-                .gap(14.0)
-                .center_y()
-                .child(mini_layout(l, side, kind))
-                .child(col().grow(1.0).min_w(0.0).gap(8.0).child(top_row).child(bottom_row)),
-        );
-    } else if card_w >= 170.0 {
-        card = card
-            .items_center()
-            .child(mini_layout(l, side, kind))
-            .child(badge)
-            .child(text(name).font(l.strong()).color(l.ink).truncate().max_w((card_w - 32.0).max(80.0)));
-    } else {
-        card = card.items_center().child(mini_layout(l, side, kind)).child(badge);
-    }
+        .shade(l.shadow_tab)
+        .child(mini_layout(l, side, kind))
+        .child(col().gap(8.0).child(top_row).child(bottom_row));
 
     let mut zone = col()
         .key(DROP)
@@ -638,9 +626,9 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
         .border(1.5, l.space.alpha(0.68))
         .items_center()
         .justify_center()
-        .transition(Transition::opacity());
+        .transition(Transition::none());
 
-    if card_w >= 120.0 {
+    if live_w >= 80.0 {
         zone = zone.child(card);
     }
     half(zone, side.axis())
