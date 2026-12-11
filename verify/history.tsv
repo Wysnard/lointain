@@ -1545,3 +1545,30 @@ ts	id	event	commit	hash	note	result
 2026-12-11T06:01:40Z	search-suggest	sync	05709fd	1845f5890963880f	Re-verified after Round 1 fixes (05709fd); all tests green	holds
 2026-12-11T06:01:41Z	bar-scope	run	05709fd	8d73acc30c43154f	exit 0, 0.5 s	holds
 2026-12-11T06:01:41Z	search-suggest	run	05709fd	1845f5890963880f	exit 0, 0.4 s	holds
+2026-12-11T06:27:28Z	seam-open-page	run	123381a	af6f3958bda17413	exit 0, 1.7 s	holds
+2026-12-11T06:27:29Z	seam-open-page	sync	123381a	af6f3958bda17413	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:30Z	seam-flows	run	123381a	8da39618e0da93e8	exit 0, 0.7 s	holds
+2026-12-11T06:27:30Z	seam-flows	sync	123381a	8da39618e0da93e8	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:31Z	seam-app-side	run	123381a	fcf5491a80e41ef0	exit 0, 0.4 s	holds
+2026-12-11T06:27:31Z	seam-app-side	sync	123381a	fcf5491a80e41ef0	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:31Z	seam-events	run	123381a	d6da28d9b70bdce6	exit 0, 0.3 s	holds
+2026-12-11T06:27:32Z	seam-events	sync	123381a	d6da28d9b70bdce6	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:32Z	seam-sweep	run	123381a	99e82349cc6dba3c	exit 0, 1.1 s	holds
+2026-12-11T06:27:33Z	seam-sweep	sync	123381a	99e82349cc6dba3c	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:33Z	seam-events-sweep	run	123381a	93defa3942707121	exit 0, 1.1 s	holds
+2026-12-11T06:27:34Z	seam-events-sweep	sync	123381a	93defa3942707121	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:34Z	ui-idle-no-work	run	123381a	b3ae6153787c47a8	exit 0, 0.8 s	holds
+2026-12-11T06:27:35Z	ui-idle-no-work	sync	123381a	b3ae6153787c47a8	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:35Z	split-flows	run	123381a	bc4f2429c39e4b85	exit 0, 0.3 s	holds
+2026-12-11T06:27:35Z	split-flows	sync	123381a	bc4f2429c39e4b85	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:36Z	private-no-leak	run	123381a	52de056d589078b0	exit 0, 20.3 s	holds
+2026-12-11T06:27:56Z	private-no-leak	sync	123381a	52de056d589078b0	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:56Z	private-flow	run	123381a	8a32eeb3b16c4ce4	exit 0, 0.4 s	holds
+2026-12-11T06:27:56Z	private-flow	sync	123381a	8a32eeb3b16c4ce4	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:27:57Z	appearance-controls	run	123381a	0fa2751f99678ef3	exit 0, 3.2 s	holds
+2026-12-11T06:28:00Z	appearance-controls	sync	123381a	0fa2751f99678ef3	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:28:00Z	bar-scope	run	123381a	938d82fb470a6059	exit 0, 0.5 s	holds
+2026-12-11T06:28:00Z	bar-scope	sync	123381a	938d82fb470a6059	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:28:01Z	search-suggest	run	123381a	224759d6862fe745	exit 0, 0.5 s	holds
+2026-12-11T06:28:01Z	search-suggest	sync	123381a	224759d6862fe745	Round 2 UI/UX fixes verified	holds
+2026-12-11T06:28:54Z	bar-scope	run	123381a	938d82fb470a6059	exit 0, 0.5 s	holds
