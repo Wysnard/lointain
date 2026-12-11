@@ -1911,3 +1911,39 @@ ts	id	event	commit	hash	note	result
 2026-12-11T18:17:31Z	bar-scope	sync	517cc7c	0f8a202a01b9a5ad	PDF preview changes verified green	holds
 2026-12-11T18:17:31Z	settings-config-edit	run	517cc7c	863aa1a9f907f841	exit 0, 0.8 s	holds
 2026-12-11T18:17:32Z	settings-config-edit	sync	517cc7c	863aa1a9f907f841	PDF preview changes verified green	holds
+2026-12-11T18:26:23Z	seam-replay	run	e79dd92	b6c75c7f07ef363d	exit 0, 4.1 s	holds
+2026-12-11T18:26:28Z	seam-replay	sync	e79dd92	b6c75c7f07ef363d	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:28Z	seam-open-page	run	e79dd92	9813bdff5d57819d	exit 0, 1 s	holds
+2026-12-11T18:26:29Z	seam-open-page	sync	e79dd92	9813bdff5d57819d	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:29Z	seam-check	run	e79dd92	b6c75c7f07ef363d	exit 0, 0.3 s	holds
+2026-12-11T18:26:29Z	seam-check	sync	e79dd92	b6c75c7f07ef363d	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:29Z	seam-flows	run	e79dd92	8960f09cfcbffb43	exit 0, 0.3 s	holds
+2026-12-11T18:26:30Z	seam-flows	sync	e79dd92	8960f09cfcbffb43	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:30Z	seam-app-side	run	e79dd92	192a1873e9a4f007	exit 0, 0.3 s	holds
+2026-12-11T18:26:30Z	seam-app-side	sync	e79dd92	192a1873e9a4f007	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:30Z	seam-events	run	e79dd92	68ee78b397ba9003	exit 0, 0.3 s	holds
+2026-12-11T18:26:31Z	seam-events	sync	e79dd92	68ee78b397ba9003	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:31Z	seam-sweep	run	e79dd92	7478c1fc0a53adb0	exit 0, 1 s	holds
+2026-12-11T18:26:32Z	seam-sweep	sync	e79dd92	7478c1fc0a53adb0	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:32Z	seam-events-sweep	run	e79dd92	942eff31e5ffd8dc	exit 0, 1 s	holds
+2026-12-11T18:26:33Z	seam-events-sweep	sync	e79dd92	942eff31e5ffd8dc	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:33Z	ui-idle-no-work	run	e79dd92	93732e38f197adfb	exit 0, 0.7 s	holds
+2026-12-11T18:26:34Z	ui-idle-no-work	sync	e79dd92	93732e38f197adfb	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:34Z	site-rest-and-colours	run	e79dd92	989a7e626401a6c8	exit 0, 8.7 s	holds
+2026-12-11T18:26:43Z	site-rest-and-colours	sync	e79dd92	989a7e626401a6c8	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:43Z	split-flows	run	e79dd92	21eda749f3cfe69b	exit 0, 0.3 s	holds
+2026-12-11T18:26:43Z	split-flows	sync	e79dd92	21eda749f3cfe69b	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:43Z	private-no-leak	run	e79dd92	04f8456ba5935c80	exit 0, 11.8 s	holds
+2026-12-11T18:26:55Z	private-no-leak	sync	e79dd92	04f8456ba5935c80	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:55Z	private-flow	run	e79dd92	9ad4abf18191737a	exit 0, 0.3 s	holds
+2026-12-11T18:26:56Z	private-flow	sync	e79dd92	9ad4abf18191737a	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:26:56Z	private-jars	run	e79dd92	3a2a89eab52d8ff9	exit 0, 4.5 s	holds
+2026-12-11T18:27:00Z	private-jars	sync	e79dd92	3a2a89eab52d8ff9	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:27:00Z	bar-scope	run	e79dd92	0a6267286a39e6b3	exit 0, 2.4 s	holds
+2026-12-11T18:27:03Z	bar-scope	sync	e79dd92	0a6267286a39e6b3	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:27:03Z	search-suggest	run	e79dd92	918f7af3cacb76da	exit 0, 0.4 s	holds
+2026-12-11T18:27:03Z	search-suggest	sync	e79dd92	918f7af3cacb76da	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:27:03Z	settings-config-edit	run	e79dd92	6b2d4131c014917b	exit 0, 0.8 s	holds
+2026-12-11T18:27:04Z	settings-config-edit	sync	e79dd92	6b2d4131c014917b	Round 1 review fixes (e79dd92) verified green	holds
+2026-12-11T18:27:04Z	pdf-preview	run	e79dd92	000f399d668c6069	exit 0, 1.6 s	holds
+2026-12-11T18:27:06Z	pdf-preview	sync	e79dd92	000f399d668c6069	Round 1 review fixes (e79dd92) verified green	holds
