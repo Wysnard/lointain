@@ -279,6 +279,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings();
         s.settings.section = settings::Section::General;
     }),
+    ("settings-sidebar", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::Sidebar;
+    }),
+    ("settings-downloads", |s| {
+        s.open_settings();
+        s.settings.section = settings::Section::Downloads;
+    }),
     ("settings-shortcuts", |s| {
         s.open_settings();
         s.settings.section = settings::Section::Shortcuts;

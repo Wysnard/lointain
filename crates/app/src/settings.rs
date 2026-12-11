@@ -54,23 +54,16 @@ impl Section {
     pub fn title(self) -> &'static str {
         match self {
             Section::Appearance => "Appearance",
-            Section::General => "General & Search",
-            Section::Sidebar => "Sidebar",
-            Section::Downloads => "Downloads",
-            Section::Shortcuts => "Shortcuts",
-            Section::Extensions => "Extensions & Mods",
-        }
-    }
-
-    pub fn short_title(self) -> &'static str {
-        match self {
-            Section::Appearance => "Appearance",
-            Section::General => "Search",
+            Section::General => "General",
             Section::Sidebar => "Sidebar",
             Section::Downloads => "Downloads",
             Section::Shortcuts => "Shortcuts",
             Section::Extensions => "Extensions",
         }
+    }
+
+    pub fn short_title(self) -> &'static str {
+        self.title()
     }
 
     pub fn subtitle(self) -> &'static str {
@@ -79,7 +72,7 @@ impl Section {
             Section::General => "Search engine, new tab page, session restore, and startup spaces",
             Section::Sidebar => "Sidebar visibility, extension buttons, and popup placement",
             Section::Downloads => "Save location and sidebar download cards",
-            Section::Shortcuts => "Click Record and press any key combination to rebind",
+            Section::Shortcuts => "Click Edit and press any key combination to rebind",
             Section::Extensions => "Luau mods, Chrome extensions, and Chromium privacy settings",
         }
     }
@@ -511,6 +504,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .label("Lointain Settings")
         .grow(1.0)
         .w_full()
+        .min_w(0.0)
         .h_full()
         .radius(s.theme.radius.page)
         .clip_rounded(s.theme.radius.page)
@@ -525,33 +519,39 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
 fn header_bar(s: &State, l: &Look, compact: bool) -> El {
     let badge_bg = if l.dark { l.space.alpha(0.24) } else { mix_oklab(l.surface, l.space, 0.24) };
     let badge_fg = if l.dark { l.space } else { mix_oklab(l.space, l.ink, 0.45) };
-    let title_group = row()
-        .gap(10.0)
+    let mut title_group = row()
+        .gap(9.0)
         .center_y()
-        .child(row().size(28.0, 28.0).center().radius(8.0).fill(badge_bg).child(icon(&icons::SETTINGS, 16.0).color(badge_fg)))
-        .child(text("Settings").font(l.font(16.0, 650.0).tracking(-0.2)).color(l.ink));
+        .child(row().size(26.0, 26.0).center().radius(7.0).fill(badge_bg).child(icon(&icons::SETTINGS, 15.0).color(badge_fg)))
+        .child(text("Settings").font(l.font(if compact { 15.0 } else { 16.0 }, 650.0).tracking(-0.2)).color(l.ink));
+    if !compact {
+        let hint = s.keymap.hint("settings.open");
+        if !hint.is_empty() {
+            title_group = title_group.child(crate::view::chord(l, &hint));
+        }
+    }
 
-    let search_w = if compact { 180.0 } else { 260.0 };
     let mut search_box = row()
         .key("settings-search-box")
-        .w(search_w)
-        .h(32.0)
-        .px(10.0)
-        .gap(7.0)
+        .w(if compact { 150.0 } else { 260.0 })
+        .min_w(110.0)
+        .h(30.0)
+        .px(9.0)
+        .gap(6.0)
         .center_y()
         .radius(s.theme.radius.control)
         .fill(l.wash(0.055))
         .border(1.0, l.line)
-        .child(icon(&icons::SEARCH, 14.0).color(l.muted))
+        .child(icon(&icons::SEARCH, 13.0).color(l.muted))
         .child(
             text_input(&s.settings.search, l.small())
                 .key("settings-search")
                 .label("Search settings")
-                .placeholder("Search settings…", l.muted)
+                .placeholder(if compact { "Search…" } else { "Search settings…" }, l.muted)
                 .color(l.ink)
                 .caret(l.accent, l.accent.alpha(0.3))
                 .grow(1.0)
-                .h(28.0)
+                .h(26.0)
                 .align_y(rune::Align::Center)
                 .on_edit(|s: &mut State| &mut s.settings.search)
                 .on_input_change(|_s: &mut State, tx| tx.instant()),
@@ -575,12 +575,12 @@ fn header_bar(s: &State, l: &Look, compact: bool) -> El {
         );
     }
 
-    let done = row()
+    let mut done = row()
         .key("settings-done")
         .role("button")
         .label("Close settings")
         .h(30.0)
-        .px(11.0)
+        .px(if compact { 10.0 } else { 11.0 })
         .gap(7.0)
         .center_y()
         .radius(s.theme.radius.control)
@@ -591,16 +591,18 @@ fn header_bar(s: &State, l: &Look, compact: bool) -> El {
             s.close_settings();
             tx.animated();
         })
-        .child(text("Done").font(l.font(12.5, 600.0)).color(l.ink))
-        .child(crate::view::chord(l, "⎋"));
+        .child(text("Done").font(l.font(12.5, 600.0)).color(l.ink));
+    if !compact {
+        done = done.child(crate::view::chord(l, "Esc"));
+    }
 
     let mut bar = row()
         .w_full()
-        .h(54.0)
-        .px(if compact { 14.0 } else { 20.0 })
-        .gap(12.0)
+        .h(if compact { 46.0 } else { 52.0 })
+        .px(if compact { 12.0 } else { 20.0 })
+        .gap(if compact { 8.0 } else { 12.0 })
         .center_y()
-        .fill(l.surface)
+        .fill(l.wash(0.025))
         .child(title_group);
 
     if !compact
@@ -616,7 +618,7 @@ fn header_bar(s: &State, l: &Look, compact: bool) -> El {
                 .center_y()
                 .radius(12.0)
                 .fill(pill_bg)
-                .child(text(msg.clone()).font(l.font(11.5, 550.0)).color(pill_fg).truncate().max_w(320.0)),
+                .child(text(msg.clone()).font(l.font(11.5, 550.0)).color(pill_fg).truncate().max_w(300.0)),
         );
     }
 
@@ -713,11 +715,13 @@ fn nav_rail(s: &State, l: &Look) -> El {
 fn compact_nav(s: &State, l: &Look) -> El {
     let mut bar = row()
         .key("settings-nav-compact")
+        .role("tablist")
+        .label("Settings sections")
         .w_full()
-        .px(12.0)
-        .py(8.0)
-        .gap(6.0)
-        .flex_wrap()
+        .h(36.0)
+        .px(8.0)
+        .gap(2.0)
+        .center_y()
         .fill(l.wash(0.024));
     let searching = !s.settings.search.text.trim().is_empty();
     for sec in Section::ALL {
@@ -726,19 +730,26 @@ fn compact_nav(s: &State, l: &Look) -> El {
             .key(format!("settings-nav-{}", sec.id()))
             .role("tab")
             .label(sec.title().to_string())
+            .grow(1.0)
+            .w(0.0)
+            .min_w(0.0)
             .h(26.0)
-            .px(10.0)
-            .gap(6.0)
-            .center_y()
-            .radius(13.0)
+            .px(4.0)
+            .center()
+            .radius(s.theme.radius.control)
             .cursor(Cursor::Pointer)
             .on_press_tx(move |s: &mut State, tx| {
                 s.settings.section = sec;
                 s.settings.search = TextEdit::new("");
+                s.settings.recording_key = None;
                 tx.animated();
             })
-            .child(icon(sec.icon(), 13.0).color(if active { l.ink } else { l.muted }))
-            .child(text(sec.short_title().to_string()).font(l.font(11.5, if active { 650.0 } else { 500.0 })).color(if active { l.ink } else { l.muted }));
+            .child(
+                text(sec.short_title().to_string())
+                    .font(l.font(11.0, if active { 650.0 } else { 500.0 }))
+                    .color(if active { l.ink } else { l.muted })
+                    .truncate(),
+            );
         pill = if active {
             pill.fill(if l.dark { l.ink.alpha(0.14) } else { l.page }).border(1.0, l.line)
         } else {
@@ -759,6 +770,7 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
     let mut inner = col()
         .key(if searching { "settings-search-results".to_string() } else { format!("settings-sec-{}", s.settings.section.id()) })
         .w_full()
+        .min_w(0.0)
         .max_w(680.0)
         .gap(gap);
 
@@ -825,8 +837,9 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
     let pane = col()
         .key("settings-content")
         .grow(1.0)
+        .min_w(0.0)
         .scroll(ScrollSpec::default())
-        .child(col().w_full().padding(pad).child(inner));
+        .child(col().w_full().min_w(0.0).items_center().padding(pad).child(inner));
     if compact {
         pane.w_full().h(0.0)
     } else {
@@ -845,9 +858,9 @@ fn section_cards(s: &State, l: &Look, sec: Section, reduced_transparency: bool, 
         Section::Appearance => appearance_cards(s, l, reduced_transparency, query, compact),
         Section::General => general_cards(s, l, query, compact),
         Section::Sidebar => sidebar_cards(s, l, query, compact),
-        Section::Downloads => downloads_cards(s, l, query),
-        Section::Shortcuts => shortcuts_cards(s, l, query),
-        Section::Extensions => extensions_cards(s, l, query),
+        Section::Downloads => downloads_cards(s, l, query, compact),
+        Section::Shortcuts => shortcuts_cards(s, l, query, compact),
+        Section::Extensions => extensions_cards(s, l, query, compact),
     }
 }
 
@@ -872,15 +885,23 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         } else {
             format!("Glass: {}", cap_title(&s.config.transparency))
         };
+        let thumb_border = if l.dark { l.ink.alpha(0.24) } else { l.line };
+        let thumb_page = if l.dark { l.ink.alpha(0.11) } else { l.page };
+        let preview_sub = if s.b.in_private() && crate::private::is_night(s) {
+            format!("{glass_label}  ·  Web pages: {}", cap_title(&s.config.pages.scheme))
+        } else {
+            format!("{glass_label}  ·  Pages: {}", cap_title(&s.config.pages.scheme))
+        };
         let preview = row()
             .key("settings-appearance-preview")
             .w_full()
+            .min_w(0.0)
             .padding(14.0)
             .gap(14.0)
             .center_y()
             .radius(r + 4.0)
             .fill(l.frame)
-            .border(1.0, l.line)
+            .border(1.0, thumb_border)
             .child(
                 // Mini browser frame diagram
                 row()
@@ -889,9 +910,9 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                     .gap(4.0)
                     .radius(8.0)
                     .fill(l.frame)
-                    .border(1.0, l.line)
-                    .child(col().w(18.0).h_full().gap(3.0).child(el().w_full().h(6.0).radius(2.0).fill(l.wash(0.14))).child(el().w_full().h(5.0).radius(2.0).fill(l.space.alpha(0.6))).child(spacer()).child(el().size(6.0, 6.0).radius(3.0).fill(l.space)))
-                    .child(el().grow(1.0).h_full().radius(5.0).fill(l.page).border(1.0, l.line)),
+                    .border(1.0, thumb_border)
+                    .child(col().w(18.0).h_full().gap(3.0).child(el().w_full().h(6.0).radius(2.0).fill(l.wash(0.18))).child(el().w_full().h(5.0).radius(2.0).fill(l.space.alpha(0.75))).child(spacer()).child(el().size(6.0, 6.0).radius(3.0).fill(l.space)))
+                    .child(el().grow(1.0).h_full().radius(5.0).fill(thumb_page).border(1.0, thumb_border)),
             )
             .child(
                 col()
@@ -905,7 +926,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                             .child(el().size(9.0, 9.0).radius(4.5).fill(l.space))
                             .child(text(format!("{} · {}", sp.name, active_colour)).font(l.strong()).color(l.ink).truncate()),
                     )
-                    .child(text(format!("{glass_label}  ·  Pages: {}", cap_title(&s.config.pages.scheme))).font(l.small()).color(l.muted).truncate()),
+                    .child(text(preview_sub).font(l.small()).color(l.muted).truncate()),
             );
         out.push(preview);
     }
@@ -1025,6 +1046,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             &TRANSPARENCY.map(|(n, _)| (n, cap_title(n))),
             &s.config.transparency,
             disabled,
+            compact,
             |s, val, tx| {
                 crate::appearance::set_transparency(s, val);
                 set_feedback(s, format!("Transparency: {}.", cap_title(val)), false);
@@ -1042,6 +1064,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             &[("light", "Light".into()), ("system", "System".into()), ("dark", "Dark".into())],
             &s.config.pages.scheme,
             false,
+            compact,
             |s, val, tx| {
                 set_page_scheme(s, val);
                 tx.animated();
@@ -1065,6 +1088,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             &[("night", "Night".into()), ("theme", "Air theme".into())],
             &s.config.private.look,
             false,
+            compact,
             |s, val, tx| {
                 set_private_look(s, val);
                 tx.animated();
@@ -1092,6 +1116,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             &[("comfortable", "Comfortable".into()), ("compact", "Compact".into())],
             current,
             false,
+            compact,
             |s, val, tx| {
                 s.settings.density = if val == "compact" { Density::Compact } else { Density::Comfortable };
                 tx.animated();
@@ -1216,9 +1241,32 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec
             tx.animated();
         });
         let custom_inputs = if compact {
-            col().w_full().gap(8.0).child(row().w_full().gap(8.0).center_y().child(name_box.grow(1.0)).child(save_btn)).child(url_box.w_full())
+            col()
+                .key("settings-custom-search-compact")
+                .w_full()
+                .gap(8.0)
+                .child(
+                    col()
+                        .w_full()
+                        .gap(4.0)
+                        .child(text("Engine name").font(l.font(11.0, 550.0)).color(l.muted))
+                        .child(row().w_full().gap(8.0).center_y().child(name_box.grow(1.0)).child(save_btn)),
+                )
+                .child(
+                    col()
+                        .w_full()
+                        .gap(4.0)
+                        .child(text("Search URL template").font(l.font(11.0, 550.0)).color(l.muted))
+                        .child(url_box.w_full()),
+                )
         } else {
-            row().w_full().gap(8.0).center_y().child(name_box).child(url_box).child(save_btn)
+            row()
+                .key("settings-custom-search-wide")
+                .w_full()
+                .gap(8.0)
+                .child(col().w(150.0).gap(4.0).child(text("Engine name").font(l.font(11.0, 550.0)).color(l.muted)).child(name_box))
+                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL template").font(l.font(11.0, 550.0)).color(l.muted)).child(url_box))
+                .child(col().gap(4.0).child(text(" ").font(l.font(11.0, 550.0)).color(Color::TRANSPARENT)).child(save_btn))
         };
         let custom = col()
             .w_full()
@@ -1362,8 +1410,13 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec
             col()
                 .w_full()
                 .gap(8.0)
-                .child(text("Default first-run spaces").font(l.strong()).color(l.ink))
-                .child(text("Spaces created on a fresh profile when no saved session exists.").font(l.small()).color(l.muted))
+                .child(
+                    col()
+                        .w_full()
+                        .gap(2.0)
+                        .child(text("Default first-run spaces").font(l.strong()).color(l.ink))
+                        .child(text("Spaces created on a fresh profile when no saved session exists.").font(l.small()).color(l.muted).wrap()),
+                )
                 .child(chips)
                 .child(add_row),
         );
@@ -1415,6 +1468,7 @@ fn sidebar_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec
             &[("right", "Top right".into()), ("left", "Top left".into())],
             &s.config.sidebar.popup,
             false,
+            compact,
             |s, val, tx| {
                 set_sidebar_popup(s, val);
                 tx.animated();
@@ -1435,7 +1489,7 @@ fn sidebar_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec
 
 // ---- Downloads section --------------------------------------------------------------------------
 
-fn downloads_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
+fn downloads_cards(s: &State, l: &Look, query: Option<&str>, _compact: bool) -> Vec<El> {
     let mut rows = vec![];
     let r = s.theme.radius.control;
 
@@ -1488,7 +1542,7 @@ fn downloads_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
                 .w_full()
                 .gap(6.0)
                 .child(text("Download folder").font(l.strong()).color(l.ink))
-                .child(text("Files save straight here without a dialog. ~ is your home folder.").font(l.small()).color(l.muted))
+                .child(text("Files save straight here without a dialog. ~ is your home folder.").font(l.small()).color(l.muted).wrap())
                 .child(folder_row),
         );
     }
@@ -1512,7 +1566,7 @@ fn downloads_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
 
 // ---- Shortcuts section --------------------------------------------------------------------------
 
-fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
+fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec<El> {
     let r = s.theme.radius.control;
     let defaults = Keymap::default();
     let mut rows = vec![];
@@ -1538,7 +1592,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
                     .radius(6.0)
                     .fill(l.space.alpha(if l.dark { 0.30 } else { 0.18 }))
                     .border(1.0, l.space.alpha(0.7))
-                    .child(text("Press shortcut…  ⎋ cancel").font(l.font(11.0, 600.0)).color(l.ink)),
+                    .child(text("Press shortcut…").font(l.font(11.0, 600.0)).color(l.ink)),
             );
         } else if current.is_empty() {
             keys_view = keys_view.child(text("Unbound").font(l.small()).color(l.muted));
@@ -1554,14 +1608,14 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
             small_chip_btn(
                 l,
                 format!("settings-key-record-{id}"),
-                if recording { "Cancel" } else { "Record" },
+                if recording { "Cancel" } else { "Edit" },
                 recording,
                 move |s, tx| {
                     if s.settings.recording_key.as_deref() == Some(rec_id.as_str()) {
                         s.settings.recording_key = None;
                     } else {
                         s.settings.recording_key = Some(rec_id.clone());
-                        set_feedback(s, format!("Press a key combination for {title} (Esc to cancel)."), false);
+                        s.settings.feedback = None;
                     }
                     tx.animated();
                 },
@@ -1569,10 +1623,22 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
         );
         if !current.is_empty() && !recording {
             let unb_id = id_owned.clone();
-            actions_row = actions_row.child(small_chip_btn(l, format!("settings-key-unbind-{id}"), "Unbind", false, move |s, tx| {
-                unbind_key(s, &unb_id);
-                tx.animated();
-            }));
+            actions_row = actions_row.child(
+                row()
+                    .key(format!("settings-key-unbind-{id}"))
+                    .role("button")
+                    .label(format!("Unbind {title}"))
+                    .size(22.0, 22.0)
+                    .center()
+                    .radius(5.0)
+                    .hover_fill(l.wash(0.10))
+                    .cursor(Cursor::Pointer)
+                    .on_press_tx(move |s: &mut State, tx| {
+                        unbind_key(s, &unb_id);
+                        tx.animated();
+                    })
+                    .child(icon(&icons::CLOSE, 11.0).color(l.muted)),
+            );
         }
         if modified && !recording {
             let rst_id = id_owned.clone();
@@ -1582,30 +1648,43 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
             }));
         }
 
-        let r_el = row()
-            .key(format!("settings-key-row-{id}"))
-            .w_full()
-            .min_h(match s.settings.density {
-                Density::Comfortable => 36.0,
-                Density::Compact => 30.0,
-            })
-            .px(8.0)
-            .py(4.0)
-            .gap(10.0)
-            .center_y()
-            .radius(r)
-            .fill(if recording { l.space.alpha(if l.dark { 0.16 } else { 0.10 }) } else { Color::TRANSPARENT })
-            .hover_fill(if recording { l.space.alpha(if l.dark { 0.18 } else { 0.12 }) } else { l.wash(0.04) })
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(1.0)
-                    .child(text(title.to_string()).font(l.body()).color(l.ink).truncate())
-                    .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(l.muted).truncate()),
-            )
-            .child(keys_view)
-            .child(actions_row);
+        let label_col = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(1.0)
+            .child(text(title.to_string()).font(l.body()).color(l.ink).truncate())
+            .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(l.muted).truncate());
+
+        let r_el = if compact {
+            col()
+                .key(format!("settings-key-row-{id}"))
+                .w_full()
+                .min_w(0.0)
+                .py(5.0)
+                .gap(6.0)
+                .radius(r)
+                .fill(if recording { l.space.alpha(if l.dark { 0.16 } else { 0.10 }) } else { Color::TRANSPARENT })
+                .child(label_col.w_full())
+                .child(row().w_full().gap(6.0).center_y().child(keys_view).child(spacer()).child(actions_row))
+        } else {
+            row()
+                .key(format!("settings-key-row-{id}"))
+                .w_full()
+                .min_w(0.0)
+                .min_h(match s.settings.density {
+                    Density::Comfortable => 34.0,
+                    Density::Compact => 28.0,
+                })
+                .py(3.0)
+                .gap(10.0)
+                .center_y()
+                .radius(r)
+                .fill(if recording { l.space.alpha(if l.dark { 0.16 } else { 0.10 }) } else { Color::TRANSPARENT })
+                .hover_fill(if recording { l.space.alpha(if l.dark { 0.18 } else { 0.12 }) } else { l.wash(0.04) })
+                .child(label_col)
+                .child(keys_view)
+                .child(actions_row)
+        };
         if !rows.is_empty() {
             rows.push(el().w_full().h(1.0).fill(l.line));
         }
@@ -1618,9 +1697,11 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
 
     let footer = row()
         .w_full()
+        .min_w(0.0)
         .pt(6.0)
+        .gap(10.0)
         .center_y()
-        .child(text("Changes write directly to keys.toml and apply immediately.").font(l.small()).color(l.muted).grow(1.0).min_w(0.0))
+        .child(text("Changes write directly to keys.toml and apply immediately.").font(l.small()).color(l.muted).wrap().grow(1.0).min_w(0.0))
         .child(action_button(l, r, "Open keys.toml", false, |s, tx| {
             s.open_keys();
             tx.animated();
@@ -1632,7 +1713,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
 
 // ---- Extensions & Mods section ------------------------------------------------------------------
 
-fn extensions_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
+fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec<El> {
     let mut out = vec![];
     let r = s.theme.radius.control;
 
@@ -1668,33 +1749,66 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
         out.push(group_card(s, l, "Luau mods", mod_rows));
     }
 
-    if matches_query(query, "extensions chrome unpacked addon plugin privacy passwords chromium reset defaults") {
-        let ext_summary = if s.extensions.is_empty() {
-            "No unpacked extensions loaded. Startup extensions listed in config.toml apply at the next launch.".to_string()
+    if matches_query(query, "extensions chrome unpacked addon plugin privacy passwords chromium") {
+        let mut ext_rows: Vec<El> = vec![];
+        if s.extensions.is_empty() {
+            ext_rows.push(
+                text("No unpacked extensions loaded. Startup extensions listed in config.toml apply at the next launch.")
+                    .font(l.small())
+                    .color(l.muted)
+                    .wrap(),
+            );
         } else {
-            let names: Vec<&str> = s.extensions.iter().map(|e| e.name.as_str()).collect();
-            format!("Loaded: {}. Startup list changes in config.toml apply at the next launch.", names.join(", "))
-        };
-        let quick_links = row()
-            .w_full()
-            .gap(8.0)
-            .flex_wrap()
-            .child(action_button(l, r, "Manage extensions", false, |s, tx| {
-                s.close_settings();
-                s.run(Action::Extensions, tx);
-            }))
-            .child(action_button(l, r, "Passwords & privacy", false, |s, tx| {
-                s.close_settings();
-                s.run(Action::ChromiumSettings, tx);
-            }))
-            .child(action_button(l, r, "Open config folder", false, |s, tx| s.run(Action::OpenConfig, tx)));
+            for e in &s.extensions {
+                let status = if e.popup { "Popup ready" } else { "Background" };
+                ext_rows.push(
+                    row()
+                        .w_full()
+                        .min_w(0.0)
+                        .h(34.0)
+                        .px(10.0)
+                        .gap(10.0)
+                        .center_y()
+                        .radius(r)
+                        .fill(l.wash(0.04))
+                        .child(icon(&icons::PUZZLE, 14.0).color(l.muted))
+                        .child(text(e.name.clone()).font(l.strong()).color(l.ink).truncate().grow(1.0).min_w(0.0))
+                        .child(text(status.to_string()).font(l.small()).color(l.muted)),
+                );
+            }
+            ext_rows.push(
+                text("Startup extension list changes in config.toml apply at the next launch.")
+                    .font(l.small())
+                    .color(l.muted)
+                    .wrap(),
+            );
+        }
 
+        let mut links = row().w_full().gap(8.0).flex_wrap().child(action_button(l, r, "Manage extensions", false, |s, tx| {
+            s.close_settings();
+            s.run(Action::Extensions, tx);
+        }));
+        if compact {
+            links = links
+                .child(action_button(l, r, "Passwords & privacy", false, |s, tx| {
+                    s.close_settings();
+                    s.run(Action::ChromiumSettings, tx);
+                }))
+                .child(action_button(l, r, "Config folder", false, |s, tx| s.run(Action::OpenConfig, tx)));
+        }
+        ext_rows.push(links);
+        out.push(group_card(s, l, "Chrome extensions", ext_rows));
+    }
+
+    if matches_query(query, "reset defaults config restore factory") {
         let reset_row = if s.settings.reset_armed {
             row()
                 .w_full()
+                .min_w(0.0)
                 .gap(8.0)
+                .flex_wrap()
                 .center_y()
-                .child(text("Reset config.toml to Lointain's defaults?").font(l.small()).color(l.accent).grow(1.0).min_w(0.0))
+                .child(text("Reset config.toml to Lointain's defaults?").font(l.small()).color(l.accent).wrap().grow(1.0).min_w(0.0))
                 .child(
                     row()
                         .key("settings-reset-confirm")
@@ -1717,53 +1831,34 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>) -> Vec<El> {
                     tx.animated();
                 }))
         } else {
-            row()
-                .w_full()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(1.0)
-                        .child(text("Reset settings to defaults").font(l.strong()).color(l.ink))
-                        .child(text("Restores default config.toml values (your tabs and spaces stay untouched).").font(l.small()).color(l.muted)),
-                )
-                .child(
-                    row()
-                        .key("settings-reset-btn")
-                        .role("button")
-                        .label("Reset settings to defaults")
-                        .h(30.0)
-                        .px(11.0)
-                        .gap(6.0)
-                        .center_y()
-                        .radius(r)
-                        .fill(l.wash(0.06))
-                        .hover_fill(l.wash(0.11))
-                        .border(1.0, l.line)
-                        .cursor(Cursor::Pointer)
-                        .on_press_tx(|s: &mut State, tx| {
-                            s.settings.reset_armed = true;
-                            tx.animated();
-                        })
-                        .child(icon(&icons::ROTATE_CCW, 13.0).color(l.muted))
-                        .child(text("Reset defaults").font(l.font(12.0, 550.0)).color(l.ink)),
-                )
+            setting_row(
+                s,
+                l,
+                "Reset settings to defaults",
+                "Restores default config.toml values (your tabs and spaces stay untouched).",
+                row()
+                    .key("settings-reset-btn")
+                    .role("button")
+                    .label("Reset settings to defaults")
+                    .h(30.0)
+                    .px(11.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(r)
+                    .fill(l.wash(0.06))
+                    .hover_fill(l.wash(0.11))
+                    .border(1.0, l.line)
+                    .cursor(Cursor::Pointer)
+                    .on_press_tx(|s: &mut State, tx| {
+                        s.settings.reset_armed = true;
+                        tx.animated();
+                    })
+                    .child(icon(&icons::ROTATE_CCW, 13.0).color(l.muted))
+                    .child(text("Reset defaults").font(l.font(12.0, 550.0)).color(l.ink)),
+                compact,
+            )
         };
-
-        out.push(group_card(
-            s,
-            l,
-            "Extensions, Privacy & Reset",
-            vec![
-                text(ext_summary).font(l.small()).color(l.muted).wrap(),
-                text("Passwords, autofill, cookies, and site permissions live in Chromium Settings (chrome://settings).").font(l.small()).color(l.muted).wrap(),
-                quick_links,
-                el().w_full().h(1.0).fill(l.line),
-                reset_row,
-            ],
-        ));
+        out.push(group_card(s, l, "Reset", vec![reset_row]));
     }
     out
 }
@@ -1782,6 +1877,7 @@ fn group_card(s: &State, l: &Look, heading: &str, children: Vec<El>) -> El {
     let mut c = col()
         .key(format!("settings-card-{}", heading.to_ascii_lowercase().replace(' ', "-")))
         .w_full()
+        .min_w(0.0)
         .padding(pad)
         .gap(gap)
         .radius(s.theme.radius.control + 4.0)
@@ -1835,6 +1931,7 @@ fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: 
         )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn segmented(
     l: &Look,
     r: f32,
@@ -1842,9 +1939,13 @@ fn segmented(
     options: &[(&'static str, String)],
     current: &str,
     disabled: bool,
+    stretch: bool,
     on_pick: fn(&mut State, &'static str, &mut Tx),
 ) -> El {
     let mut bar = row().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
+    if stretch {
+        bar = bar.w_full();
+    }
     for &(val, ref label) in options {
         let on = current.eq_ignore_ascii_case(val) && !disabled;
         let mut b = row()
@@ -1854,10 +1955,13 @@ fn segmented(
             .aria_disabled(disabled)
             .label(label.clone())
             .h(26.0)
-            .px(10.0)
+            .px(if stretch { 6.0 } else { 10.0 })
             .center()
             .radius((r - 2.0).max(3.0))
-            .child(text(label.clone()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(if on { l.ink } else { l.muted }));
+            .child(text(label.clone()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(if on { l.ink } else { l.muted }).truncate());
+        if stretch {
+            b = b.grow(1.0).w(0.0).min_w(0.0);
+        }
         if !disabled {
             b = b.cursor(Cursor::Pointer).on_press_tx(move |s: &mut State, tx| on_pick(s, val, tx));
         }
@@ -1903,15 +2007,15 @@ fn small_chip_btn(l: &Look, key: String, label: &str, active: bool, f: impl Fn(&
         .key(key)
         .role("button")
         .label(label.to_string())
-        .h(24.0)
-        .px(8.0)
+        .h(22.0)
+        .px(7.0)
         .center()
-        .radius(6.0)
-        .fill(if active { l.space.alpha(0.24) } else { l.wash(0.06) })
-        .hover_fill(l.wash(0.12))
+        .radius(5.0)
+        .fill(if active { l.space.alpha(0.24) } else { Color::TRANSPARENT })
+        .hover_fill(l.wash(0.09))
         .cursor(Cursor::Pointer)
         .on_press_tx(f)
-        .child(text(label.to_string()).font(l.font(11.0, if active { 650.0 } else { 550.0 })).color(l.ink))
+        .child(text(label.to_string()).font(l.font(11.0, if active { 650.0 } else { 500.0 })).color(if active { l.ink } else { l.muted }))
 }
 
 #[cfg(test)]
@@ -1933,6 +2037,7 @@ mod tests {
                 let root = elems.iter().find(|e| e.path.ends_with("/settings-root") && !e.exiting).expect("settings-root").rect;
                 let content = elems.iter().find(|e| e.path.ends_with("/settings-content") && !e.exiting).expect("settings-content").rect;
                 assert!(root[2] > 300.0 && root[3] > 300.0, "{sec:?} {size:?}: tiny settings card {root:?}");
+                assert!(root[0] + root[2] <= size.0 + 0.5, "{sec:?} {size:?}: settings-root {root:?} overflows window width {}", size.0);
                 assert!(content[2] > 300.0 && content[3] > 180.0, "{sec:?} {size:?}: collapsed content pane {content:?}");
                 for el in elems.iter().filter(|e| e.path.contains("/settings-root/") && !e.exiting) {
                     assert!(

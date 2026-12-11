@@ -74,7 +74,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     // Hidden, the page drops below the traffic lights and takes the gutter on its left.
-    let mut page_area = col().grow(1.0).h_full().pt(lerp(38.0, g)).pb(g).pr(g).pl(lerp(g, 0.0));
+    let mut page_area = col().w(0.0).min_w(0.0).grow(1.0).h_full().pt(lerp(38.0, g)).pb(g).pr(g).pl(lerp(g, 0.0));
     if v < 0.999 {
         // The traffic lights still need a home and something to drag.
         // And the active page's name, so a hidden sidebar still says where you are.
