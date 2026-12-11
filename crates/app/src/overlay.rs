@@ -19,14 +19,19 @@ pub fn show(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, vi
 }
 
 /// Shows or hides the click-through drag overlay above every page window without taking focus.
-pub fn show_drag(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, visible: bool) {
+/// Returns whether the native overlay window was already created and attached.
+pub fn show_drag(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, visible: bool) -> bool {
     if visible {
         w.show();
     }
-    if let Some(n) = w.window_number() {
+    let attached = if let Some(n) = w.window_number() {
         engine.host(lointain_engine::seam::Host::DragOverlay(n, visible));
-    }
+        true
+    } else {
+        false
+    };
     if !visible {
         w.hide();
     }
+    attached
 }

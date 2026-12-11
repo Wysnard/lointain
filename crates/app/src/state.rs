@@ -136,6 +136,7 @@ pub struct State {
     pub bar_window: Option<rune::WindowHandle>,
     pub drag_window: Option<rune::WindowHandle>,
     pub drag_overlay_shown: bool,
+    pub drag_overlay_attached: bool,
     /// The light or dark system appearance last given to the windows (`true` = dark), so the
     /// bar's system blur and the traffic lights follow the theme, not the Mac's setting.
     pub scheme: Option<bool>,
@@ -269,6 +270,7 @@ impl State {
             bar_window: None,
             drag_window: None,
             drag_overlay_shown: false,
+            drag_overlay_attached: false,
             scheme: None,
             extensions: vec![],
             renaming: None,

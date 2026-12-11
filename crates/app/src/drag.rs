@@ -66,6 +66,7 @@ pub fn source(e: El, id: TabId) -> El {
             let at = info.as_ref().and_then(|d| d.pointer());
             let grab = info.map(|d| d.grab_offset()).unwrap_or([0.0, 0.0]);
             s.drag = Some(Drag { tab: id, over: None, last: None, at, grab });
+            s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
             s.undo = None;
             s.chips = false;
             s.hovered = None;
@@ -77,6 +78,7 @@ pub fn source(e: El, id: TabId) -> El {
             s.drop_preview = None;
             s.preview_start = None;
             s.preview_t = 0.0;
+            s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
             tx.animated();
         })
 }

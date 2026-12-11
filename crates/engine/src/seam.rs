@@ -82,6 +82,10 @@ pub enum Host {
     Overlay(u32, bool),
     /// Click-through drag overlay above every page window (no focus taken).
     DragOverlay(u32, bool),
+    /// Makes visible page windows click-through (`true`) while a tab is dragged from the
+    /// sidebar, so AppKit hit-testing (`windowNumberAtPoint:`) sees the browser window under
+    /// the pointer instead of Chromium's child window.
+    PagesIgnoreMouse(bool),
     /// A window of the app's own that page windows must not attach to.
     ExcludeFromParent(u32),
     /// Page windows attach to the key window, once it exists.
@@ -167,6 +171,7 @@ impl Engine for Cef {
             Host::Show(tab, rect, partner) => crate::show(tab, rect, partner),
             Host::Overlay(n, visible) => crate::overlay(n, visible),
             Host::DragOverlay(n, visible) => crate::drag_overlay(n, visible),
+            Host::PagesIgnoreMouse(ignore) => crate::set_pages_ignore_mouse(ignore),
             Host::ExcludeFromParent(n) => crate::exclude_from_parent(n),
             Host::ParentFromKeyWindowOnce => crate::set_parent_from_key_window_once(),
             Host::SetWindowFrame(r) => crate::set_window_frame(r),

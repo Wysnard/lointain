@@ -2058,6 +2058,11 @@ fn drag_a_tab_onto_the_page_to_split() {
     }
     let between = widths.iter().filter(|w| **w < card[2] as f64 - 12.0 && **w > card[2] as f64 / 2.0 + 2.0).count();
     assert!(between >= 2, "the page slides aside over several frames, not in one jump: {widths:?}");
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(true)),
+        "page windows ignore mouse events during a tab drag so AppKit hit-testing reaches the browser window",
+    );
     assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)), "over the right edge");
     assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t == "Lointain test next"), "the empty half names the tab");
     let (main, rect, partner) = last_show(&replay).unwrap();
@@ -2065,6 +2070,11 @@ fn drag_a_tab_onto_the_page_to_split() {
     assert!(rect[2] < card[2] as f64 / 2.0 + 1.0, "the page moved into the left half: {rect:?}");
     rt.pointer_up(x1, y1);
     settle(&mut rt);
+    assert_eq!(
+        replay.borrow().host.iter().rev().find(|h| matches!(h, Host::PagesIgnoreMouse(_))),
+        Some(&Host::PagesIgnoreMouse(false)),
+        "page windows take mouse events again once the drag ends",
+    );
     assert_eq!(rt.state.drop_preview, None);
     let sp = rt.state.b.active_split().expect("dropped: a split");
     assert_eq!((sp.a, sp.b), (TabId(3), TabId(4)));
