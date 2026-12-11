@@ -857,6 +857,15 @@ impl State {
         match item.target {
             Target::Tab(id) if splitting && Some(id) != self.b.current().active => self.split_with(id, lointain_core::Side::Right),
             Target::Tab(id) => self.select(id),
+            Target::Open(u)
+                if !self.config.downloads.preview_pdfs
+                    && url::is_file(&u)
+                    && url::is_pdf_url(&u) =>
+            {
+                if let Some(path) = url::file_path_from_url(&u) {
+                    crate::downloads::open(&path);
+                }
+            }
             Target::Open(u) | Target::Search(u) if splitting => self.open_in_split(&u),
             Target::Open(u) | Target::Search(u) => {
                 if mode == BarMode::Edit && !alt {

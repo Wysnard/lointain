@@ -141,6 +141,19 @@ proptest! {
 }
 
 #[test]
+fn local_pdf_row_respects_preview_pdfs_toggle_and_shows_parent_folder() {
+    let b = Browser::new("Personal");
+    let on = rank("/Users/me/Documents/Q4 Report.pdf", &src(&b, &[]));
+    assert_eq!(on[0].title, "Q4 Report.pdf");
+    assert_eq!(on[0].subtitle, "Preview PDF · Documents");
+
+    let off_src = Sources { preview_pdfs: false, ..src(&b, &[]) };
+    let off = rank("/Users/me/Documents/Q4 Report.pdf", &off_src);
+    assert_eq!(off[0].title, "Q4 Report.pdf");
+    assert_eq!(off[0].subtitle, "Open file · Documents");
+}
+
+#[test]
 fn typing_an_open_tabs_address_switches_to_it() {
     let b = browser();
     let r = rank("news.ycombinator.com", &src(&b, &[]));

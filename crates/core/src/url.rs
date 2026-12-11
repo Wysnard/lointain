@@ -55,6 +55,23 @@ pub fn file_url_from_path(path: &str) -> Option<String> {
     Some(out)
 }
 
+/// Turns a `file://` URL back into a decoded POSIX path (`file:///Users/me/Q4%20Report.pdf` →
+/// `Some("/Users/me/Q4 Report.pdf")`). Returns `None` for non-`file://` URLs or non-absolute paths.
+pub fn file_path_from_url(url: &str) -> Option<String> {
+    let t = url.trim();
+    let without_qf = t.split(['?', '#']).next().unwrap_or(t);
+    let (scheme, rest) = without_qf.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("file") {
+        return None;
+    }
+    let path_part = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !path_part.starts_with('/') {
+        return None;
+    }
+    let decoded = percent_decode(path_part);
+    (!decoded.contains('\0')).then_some(decoded)
+}
+
 /// Extracts and percent-decodes the final path segment (filename) of a URL, e.g.
 /// `file:///Users/me/Q4%20Report.pdf` → `Some("Q4 Report.pdf")`.
 pub fn decode_file_name(url: &str) -> Option<String> {
@@ -310,6 +327,17 @@ mod tests {
             file_url_from_path("/Users/me/My Report #1 (2026).pdf"),
             Some("file:///Users/me/My%20Report%20%231%20%282026%29.pdf".into())
         );
+        assert_eq!(
+            file_path_from_url("file:///Users/me/My%20Report%20%231%20%282026%29.pdf"),
+            Some("/Users/me/My Report #1 (2026).pdf".into())
+        );
+        assert_eq!(
+            file_path_from_url("file://localhost/tmp/sample.pdf?x=1#page=2"),
+            Some("/tmp/sample.pdf".into())
+        );
+        assert_eq!(file_path_from_url("https://example.com/sample.pdf"), None);
+        assert_eq!(decode_parent_dir("file:///Users/me/Documents/Quarterly%20Report.pdf"), Some("Documents".into()));
+        assert_eq!(decode_parent_dir("https://example.com/docs/a.pdf"), None);
         assert_eq!(file_url_from_path("relative/path.pdf"), None);
         assert_eq!(decode_file_name("file:///Users/me/My%20Report%20%231.pdf"), Some("My Report #1.pdf".into()));
         assert_eq!(decode_file_name("https://example.com/docs/invoice%202026.pdf?x=1"), Some("invoice 2026.pdf".into()));

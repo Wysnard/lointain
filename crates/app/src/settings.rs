@@ -453,7 +453,7 @@ pub fn toggle_preview_pdfs(s: &mut State) {
         Some("downloads"),
         "preview_pdfs",
         &TomlValue::Bool(on),
-        if on { "PDFs preview in Lointain" } else { "PDFs download instead of previewing" },
+        if on { "PDFs preview in Lointain" } else { "PDFs download; saved PDFs open externally" },
     );
 }
 
