@@ -229,6 +229,8 @@ impl State {
     pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
         let mod_commands = mods.commands();
         let last_visit = history.iter().map(|h| h.last).max().unwrap_or(0);
+        let mut settings = crate::settings::SettingsState::default();
+        settings.sync_from(&config, b.current().color.as_deref());
         State {
             sidebar: config.sidebar.visible,
             sidebar_shown: if config.sidebar.visible { 1.0 } else { 0.0 },
@@ -299,7 +301,7 @@ impl State {
             appearance_open: false,
             appearance_revealed_sidebar: false,
             return_to_appearance: false,
-            settings: Default::default(),
+            settings,
         }
     }
 
@@ -564,6 +566,8 @@ impl State {
             return Some(id);
         }
         let id = self.b.new_tab(space, url).ok()?;
+        self.settings.recording_key = None;
+        self.settings.reset_armed = false;
         if !self.b.is_private(id) {
             self.tick += 1;
             session::visit(&mut self.history, url, "", self.tick, 5000);
@@ -577,6 +581,11 @@ impl State {
     pub fn navigate_active(&mut self, url: &str) {
         match self.b.current().active {
             Some(id) if url::is_settings(url) => {
+                if let Some(t) = self.b.tab(id)
+                    && !url::is_settings(&t.url)
+                {
+                    self.closed.push((t.space, t.url.clone()));
+                }
                 if self.created.remove(&id) {
                     self.engine.send(Command::CloseTab(id.0));
                 }
@@ -627,6 +636,10 @@ impl State {
 
     pub fn select(&mut self, id: TabId) {
         self.close_appearance();
+        if !self.is_settings_tab(id) {
+            self.settings.recording_key = None;
+            self.settings.reset_armed = false;
+        }
         if self.b.select_tab(id).is_ok() {
             if self.is_settings_tab(id) {
                 let hex = self.b.current().color.clone();
@@ -660,8 +673,9 @@ impl State {
             self.favicon_origin.remove(&id);
             self.nav.remove(&id);
             self.forget_tab(id);
-            // The last private page closed: the private session ends with it.
-            if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.pinned.is_empty() && p.tabs.is_empty()) {
+            // The last private page closed: the private session ends with it (closing a Settings
+            // tab in an empty private space returns to the private start screen instead).
+            if was_private && !was_settings && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.pinned.is_empty() && p.tabs.is_empty()) {
                 self.end_private();
                 return;
             }
@@ -695,6 +709,8 @@ impl State {
     /// have their own cookie jar and leave nothing behind.
     /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
     pub fn open_private(&mut self) {
+        self.settings.recording_key = None;
+        self.settings.reset_armed = false;
         if self.b.in_private() && self.b.current().pinned.is_empty() && self.b.current().tabs.is_empty() {
             // Nothing opened: stepping out ends it, with nothing to say.
             self.end_private();
@@ -750,6 +766,8 @@ impl State {
     /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
     /// its closed tabs, and goes back to the space it was opened from.
     pub fn end_private(&mut self) {
+        self.settings.recording_key = None;
+        self.settings.reset_armed = false;
         let Some(pid) = self.b.private_space() else { return };
         let Ok(closed) = self.b.end_private() else { return };
         self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
@@ -845,6 +863,8 @@ impl State {
     }
 
     pub fn switch_space(&mut self, id: SpaceId) {
+        self.settings.recording_key = None;
+        self.settings.reset_armed = false;
         if self.b.switch_space(id).is_ok() {
             self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
             self.landed = None;
@@ -1104,6 +1124,7 @@ impl State {
         let mut problems = loaded.problems;
         // A file that fails to parse keeps the last good values: a typo while editing never
         // drops the browser back to the defaults.
+        let prev_config = self.config.clone();
         if loaded.config_ok {
             // The sidebar follows config.toml only when that setting itself changes, so another
             // edit never brings back a sidebar hidden with ⌘S.
@@ -1127,7 +1148,7 @@ impl State {
         self.apply_theme();
         if self.settings_active() {
             let hex = self.b.current().color.clone();
-            self.settings.sync_from(&self.config, hex.as_deref());
+            self.settings.sync_preserving_drafts(&prev_config, &self.config, hex.as_deref());
         }
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
             eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);
@@ -1243,6 +1264,10 @@ impl State {
                 self.favicons.insert(TabId(k), rune::Pixels::from_rgba(w, h, rgba));
             }
             E::OpenTab { from, url, foreground, private } => {
+                // Web pages cannot open Lointain's internal `lointain://` tabs.
+                if url::is_internal(&url) {
+                    return false;
+                }
                 // Placed by the profile the asking page runs in (Chromium says), never by the
                 // space on screen: a private popup's link stays private, a normal page's stays
                 // normal. A private page asking after private browsing ended gets nothing.
@@ -1344,7 +1369,11 @@ impl State {
                 }
             }
             "bar.edit" => self.open_bar(BarMode::Edit, tx),
-            "find.open" => crate::find::open(self, tx),
+            "find.open" => {
+                if !self.settings_active() {
+                    crate::find::open(self, tx);
+                }
+            }
             "tab.reopen" => self.reopen(),
             "tab.next" => self.cycle_tab(1),
             "tab.prev" => self.cycle_tab(-1),

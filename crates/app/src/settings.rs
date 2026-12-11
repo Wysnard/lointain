@@ -6,7 +6,7 @@ use lointain_core::SpaceColor;
 use lointain_core::commands::Action;
 use lointain_core::config::{Config, TRANSPARENCY};
 use lointain_core::config_edit::{
-    SEARCH_PRESETS, TomlValue, save_config_key, save_key_binding, validate_home_url, validate_search_url,
+    SEARCH_PRESETS, TomlValue, save_config_key, save_config_keys, save_key_binding, validate_search_url,
 };
 use lointain_core::keys::{BINDINGS, Chord, Keymap};
 use lointain_engine::Command;
@@ -69,7 +69,7 @@ impl Section {
     pub fn subtitle(self) -> &'static str {
         match self {
             Section::Appearance => "Space tint, window glass, page scheme, and private look",
-            Section::General => "Search engine, new tab page, session restore, and startup spaces",
+            Section::General => "Search engine, session restore, and startup spaces",
             Section::Sidebar => "Sidebar visibility, extension buttons, and popup placement",
             Section::Downloads => "Save location and sidebar download cards",
             Section::Shortcuts => "Click Edit and press any key combination to rebind",
@@ -89,25 +89,15 @@ impl Section {
     }
 }
 
-/// Visual spacing density for Settings rows (taste fork behind a switch).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Density {
-    #[default]
-    Comfortable,
-    Compact,
-}
-
 /// Transient UI state for the Settings tab (`lointain://settings`).
 pub struct SettingsState {
     pub section: Section,
     pub search: TextEdit,
-    pub density: Density,
     /// Inline custom hex input for the active space's colour.
     pub custom_hex: TextEdit,
     /// Draft buffers for free-text config fields (committed explicitly or on Enter).
     pub search_name: TextEdit,
     pub search_url: TextEdit,
-    pub home_url: TextEdit,
     pub downloads_folder: TextEdit,
     pub new_space_name: TextEdit,
     /// Inline validation / status feedback shown inside Settings.
@@ -123,11 +113,9 @@ impl Default for SettingsState {
         Self {
             section: Section::Appearance,
             search: TextEdit::new(""),
-            density: Density::Comfortable,
             custom_hex: TextEdit::new(""),
             search_name: TextEdit::new(""),
             search_url: TextEdit::new(""),
-            home_url: TextEdit::new(""),
             downloads_folder: TextEdit::new(""),
             new_space_name: TextEdit::new(""),
             feedback: None,
@@ -142,9 +130,25 @@ impl SettingsState {
     pub fn sync_from(&mut self, cfg: &Config, space_hex: Option<&str>) {
         self.search_name = TextEdit::new(&cfg.search.name);
         self.search_url = TextEdit::new(&cfg.search.url);
-        self.home_url = TextEdit::new(&cfg.home);
         self.downloads_folder = TextEdit::new(&cfg.downloads.folder);
         self.custom_hex = TextEdit::new(space_hex.unwrap_or(""));
+    }
+
+    /// Updates only draft fields the user has not edited locally, so a file-watcher reload after
+    /// toggling another setting never wipes in-progress text.
+    pub fn sync_preserving_drafts(&mut self, old: &Config, new: &Config, space_hex: Option<&str>) {
+        if self.search_name.text == old.search.name {
+            self.search_name = TextEdit::new(&new.search.name);
+        }
+        if self.search_url.text == old.search.url {
+            self.search_url = TextEdit::new(&new.search.url);
+        }
+        if self.downloads_folder.text == old.downloads.folder {
+            self.downloads_folder = TextEdit::new(&new.downloads.folder);
+        }
+        if self.custom_hex.text.is_empty() {
+            self.custom_hex = TextEdit::new(space_hex.unwrap_or(""));
+        }
     }
 }
 
@@ -184,21 +188,26 @@ fn set_feedback(s: &mut State, msg: impl Into<String>, is_err: bool) {
 
 fn persist_config(s: &mut State, table: Option<&str>, key: &str, value: &TomlValue, ok_msg: &str) {
     let path = s.dir.join("config.toml");
-    // Only write when `s.dir` exists or can be created (demo state uses `/nonexistent`).
+    // Only write when `s.dir` is a real directory (demo state uses `/nonexistent`).
     if s.dir.as_os_str() == "/nonexistent" {
         set_feedback(s, ok_msg, false);
         return;
     }
     match save_config_key(&path, table, key, value) {
-        Ok(()) => set_feedback(s, ok_msg, false),
-        Err(e) => {
-            let reason = match e.kind() {
-                std::io::ErrorKind::PermissionDenied => "permission denied",
-                std::io::ErrorKind::ReadOnlyFilesystem => "read-only file",
-                _ => "write failed",
-            };
-            set_feedback(s, format!("Applied live, but couldn't save config.toml ({reason})."), true);
-        }
+        Ok(_) => set_feedback(s, ok_msg, false),
+        Err(reason) => set_feedback(s, format!("Applied live, but couldn't save config.toml ({reason})."), true),
+    }
+}
+
+fn persist_config_batch(s: &mut State, edits: &[(Option<&str>, &str, TomlValue)], ok_msg: &str) {
+    let path = s.dir.join("config.toml");
+    if s.dir.as_os_str() == "/nonexistent" {
+        set_feedback(s, ok_msg, false);
+        return;
+    }
+    match save_config_keys(&path, edits) {
+        Ok(_) => set_feedback(s, ok_msg, false),
+        Err(reason) => set_feedback(s, format!("Applied live, but couldn't save config.toml ({reason})."), true),
     }
 }
 
@@ -237,8 +246,11 @@ pub fn select_search_preset(s: &mut State, name: &str, url: &str) {
     s.config.search.url = url.to_string();
     s.settings.search_name = TextEdit::new(name);
     s.settings.search_url = TextEdit::new(url);
-    persist_config(s, Some("search"), "name", &TomlValue::Str(name.into()), &format!("Search engine: {name}"));
-    persist_config(s, Some("search"), "url", &TomlValue::Str(url.into()), &format!("Search engine: {name}"));
+    persist_config_batch(
+        s,
+        &[(Some("search"), "name", TomlValue::Str(name.into())), (Some("search"), "url", TomlValue::Str(url.into()))],
+        &format!("Search engine: {name}"),
+    );
 }
 
 pub fn apply_custom_search(s: &mut State) {
@@ -254,19 +266,11 @@ pub fn apply_custom_search(s: &mut State) {
     }
     s.config.search.name = name.clone();
     s.config.search.url = url.clone();
-    persist_config(s, Some("search"), "name", &TomlValue::Str(name.clone()), &format!("Search engine saved: {name}"));
-    persist_config(s, Some("search"), "url", &TomlValue::Str(url), &format!("Search engine saved: {name}"));
-}
-
-pub fn apply_home_url(s: &mut State) {
-    let url = s.settings.home_url.text.trim().to_string();
-    if let Err(err) = validate_home_url(&url) {
-        set_feedback(s, err, true);
-        return;
-    }
-    s.config.home = url.clone();
-    let msg = if url.is_empty() { "New tab opens command bar only." } else { "Home page saved." };
-    persist_config(s, None, "home", &TomlValue::Str(url), msg);
+    persist_config_batch(
+        s,
+        &[(Some("search"), "name", TomlValue::Str(name.clone())), (Some("search"), "url", TomlValue::Str(url))],
+        &format!("Search engine saved: {name}"),
+    );
 }
 
 pub fn toggle_restore_session(s: &mut State) {
@@ -278,6 +282,10 @@ pub fn toggle_restore_session(s: &mut State) {
 pub fn add_default_space(s: &mut State) {
     let name = s.settings.new_space_name.text.trim().to_string();
     if name.is_empty() {
+        return;
+    }
+    if name.chars().count() > 48 {
+        set_feedback(s, "Space name must be 48 characters or fewer.", true);
         return;
     }
     if s.config.spaces.iter().any(|sp| sp.eq_ignore_ascii_case(&name)) {
@@ -324,6 +332,10 @@ pub fn apply_downloads_folder(s: &mut State) {
         set_feedback(s, "Downloads folder cannot be empty.", true);
         return;
     }
+    if folder.starts_with('~') && folder != "~" && !folder.starts_with("~/") {
+        set_feedback(s, "Use ~/ for your home folder (e.g. ~/Downloads).", true);
+        return;
+    }
     s.config.downloads.folder = folder.clone();
     s.apply_config();
     persist_config(s, Some("downloads"), "folder", &TomlValue::Str(folder), "Downloads folder saved.");
@@ -348,89 +360,120 @@ pub fn toggle_mods_enabled(s: &mut State) {
 }
 
 /// Commits a recorded chord for `id`, updating `keys.toml` and `State.keymap` immediately.
-/// Refuses if another command already owns `chord` so bindings are never silently stolen.
+/// Refuses system-reserved chords (`⌘Q`, `⌘H`) and chords already owned by another command.
 pub fn record_chord(s: &mut State, id: &str, chord: Chord) {
+    if chord.cmd && !chord.ctrl && !chord.alt && !chord.shift && matches!(chord.key, lointain_core::keys::Key::Char('q' | 'h')) {
+        set_feedback(s, format!("{} is reserved by macOS.", chord.glyphs()), true);
+        return;
+    }
     if let Some(other) = s.keymap.lookup(&chord)
         && other != id
     {
-        let other_name = BINDINGS.iter().find(|(b, _, _)| *b == other).map(|(_, t, _)| *t).unwrap_or(other);
+        let other_name = BINDINGS
+            .iter()
+            .find(|(b, _, _)| *b == other)
+            .map(|(_, t, _)| *t)
+            .or_else(|| Action::from_id(other).map(Action::title))
+            .unwrap_or(other);
         set_feedback(s, format!("{} is already used by {other_name}. Unbind it first.", chord.glyphs()), true);
         return;
     }
     let chord_text = chord.text();
     let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
+    if s.dir.as_os_str() == "/nonexistent" {
+        let next_src = lointain_core::config_edit::set_key_binding("", id, Some(&[chord_text]));
+        if let Ok(km) = Keymap::parse(&next_src, &actions) {
+            s.set_keymap(km);
+            s.settings.recording_key = None;
+            set_feedback(s, format!("Shortcut updated to {}.", chord.glyphs()), false);
+        }
+        return;
+    }
     let path = s.dir.join("keys.toml");
-    let src = if s.dir.as_os_str() == "/nonexistent" {
-        String::new()
-    } else {
-        std::fs::read_to_string(&path).unwrap_or_default()
-    };
-    let next_src = lointain_core::config_edit::set_key_binding(&src, id, Some(&[chord_text.clone()]));
-    match Keymap::parse(&next_src, &actions) {
+    match save_key_binding(&path, id, Some(&[chord_text]), &actions) {
         Ok(km) => {
             s.set_keymap(km);
             s.settings.recording_key = None;
-            if s.dir.as_os_str() != "/nonexistent" {
-                let _ = save_key_binding(&path, id, Some(&[chord_text]));
-            }
             set_feedback(s, format!("Shortcut updated to {}.", chord.glyphs()), false);
         }
-        Err(e) => {
-            set_feedback(s, e, true);
+        Err(reason) => {
+            set_feedback(s, format!("Couldn't save keys.toml ({reason})."), true);
         }
     }
 }
 
 pub fn unbind_key(s: &mut State, id: &str) {
     let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
-    let path = s.dir.join("keys.toml");
-    let src = if s.dir.as_os_str() == "/nonexistent" {
-        String::new()
-    } else {
-        std::fs::read_to_string(&path).unwrap_or_default()
-    };
-    let next_src = lointain_core::config_edit::set_key_binding(&src, id, Some(&[]));
-    if let Ok(km) = Keymap::parse(&next_src, &actions) {
-        s.set_keymap(km);
-        s.settings.recording_key = None;
-        if s.dir.as_os_str() != "/nonexistent" {
-            let _ = save_key_binding(&path, id, Some(&[]));
+    if s.dir.as_os_str() == "/nonexistent" {
+        let next_src = lointain_core::config_edit::set_key_binding("", id, Some(&[]));
+        if let Ok(km) = Keymap::parse(&next_src, &actions) {
+            s.set_keymap(km);
+            s.settings.recording_key = None;
+            set_feedback(s, format!("Unbound {id}."), false);
         }
-        set_feedback(s, format!("Unbound {id}."), false);
+        return;
+    }
+    let path = s.dir.join("keys.toml");
+    match save_key_binding(&path, id, Some(&[]), &actions) {
+        Ok(km) => {
+            s.set_keymap(km);
+            s.settings.recording_key = None;
+            set_feedback(s, format!("Unbound {id}."), false);
+        }
+        Err(reason) => {
+            set_feedback(s, format!("Couldn't save keys.toml ({reason})."), true);
+        }
     }
 }
 
 pub fn reset_key(s: &mut State, id: &str) {
     let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
-    let path = s.dir.join("keys.toml");
-    let src = if s.dir.as_os_str() == "/nonexistent" {
-        String::new()
-    } else {
-        std::fs::read_to_string(&path).unwrap_or_default()
-    };
-    let next_src = lointain_core::config_edit::set_key_binding(&src, id, None);
-    if let Ok(km) = Keymap::parse(&next_src, &actions) {
-        s.set_keymap(km);
-        s.settings.recording_key = None;
-        if s.dir.as_os_str() != "/nonexistent" {
-            let _ = save_key_binding(&path, id, None);
+    if s.dir.as_os_str() == "/nonexistent" {
+        let next_src = lointain_core::config_edit::set_key_binding("", id, None);
+        if let Ok(km) = Keymap::parse(&next_src, &actions) {
+            s.set_keymap(km);
+            s.settings.recording_key = None;
+            set_feedback(s, format!("Reset {id} to default."), false);
         }
-        set_feedback(s, format!("Reset {id} to default."), false);
+        return;
+    }
+    let path = s.dir.join("keys.toml");
+    match save_key_binding(&path, id, None, &actions) {
+        Ok(km) => {
+            s.set_keymap(km);
+            s.settings.recording_key = None;
+            set_feedback(s, format!("Reset {id} to default."), false);
+        }
+        Err(reason) => {
+            set_feedback(s, format!("Couldn't save keys.toml ({reason})."), true);
+        }
     }
 }
 
 pub fn reset_all_defaults(s: &mut State) {
     let def = Config::default();
-    s.config = def.clone();
-    s.settings.sync_from(&def, s.b.current().color.as_deref());
+    let kept_extensions = s.config.extensions.clone();
+    s.config = Config { extensions: kept_extensions, ..def.clone() };
+    s.settings.sync_from(&s.config, s.b.current().color.as_deref());
     s.settings.reset_armed = false;
     s.apply_config();
     s.apply_theme();
-    if s.dir.as_os_str() != "/nonexistent" {
-        let path = s.dir.join("config.toml");
-        let _ = lointain_core::config_edit::write_preserving_symlink(&path, lointain_core::config::DEFAULT_FILE);
-    }
-    set_feedback(s, "All settings reset to defaults.", false);
+    let edits = [
+        (None, "transparency", TomlValue::Str(def.transparency)),
+        (None, "restore_session", TomlValue::Bool(def.restore_session)),
+        (None, "spaces", TomlValue::StrArray(def.spaces)),
+        (Some("search"), "name", TomlValue::Str(def.search.name)),
+        (Some("search"), "url", TomlValue::Str(def.search.url)),
+        (Some("sidebar"), "visible", TomlValue::Bool(def.sidebar.visible)),
+        (Some("sidebar"), "extensions", TomlValue::Bool(def.sidebar.extensions)),
+        (Some("sidebar"), "popup", TomlValue::Str(def.sidebar.popup)),
+        (Some("pages"), "scheme", TomlValue::Str(def.pages.scheme)),
+        (Some("private"), "look", TomlValue::Str(def.private.look)),
+        (Some("downloads"), "folder", TomlValue::Str(def.downloads.folder)),
+        (Some("downloads"), "sidebar", TomlValue::Bool(def.downloads.sidebar)),
+        (Some("mods"), "enabled", TomlValue::Bool(def.mods.enabled)),
+    ];
+    persist_config_batch(s, &edits, "Settings reset to defaults (extensions and comments kept).");
 }
 
 /// Handles keyboard events while the Settings tab is active (returns true if consumed).
@@ -779,10 +822,7 @@ fn compact_nav(s: &State, l: &Look) -> El {
 
 fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, searching: bool, compact: bool) -> El {
     let pad = if compact { 16.0 } else { 28.0 };
-    let gap = match s.settings.density {
-        Density::Comfortable => 16.0,
-        Density::Compact => 10.0,
-    };
+    let gap = 16.0;
 
     let mut inner = col()
         .key(if searching { "settings-search-results".to_string() } else { format!("settings-sec-{}", s.settings.section.id()) })
@@ -1104,27 +1144,6 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         ));
     }
 
-    if matches_query(query, "density compact comfortable spacing settings layout appearance") {
-        let current = match s.settings.density {
-            Density::Comfortable => "comfortable",
-            Density::Compact => "compact",
-        };
-        let seg = segmented(
-            l,
-            r,
-            "settings-density",
-            &[("comfortable", "Comfortable".into()), ("compact", "Compact".into())],
-            current,
-            false,
-            compact,
-            |s, val, tx| {
-                s.settings.density = if val == "compact" { Density::Compact } else { Density::Comfortable };
-                tx.animated();
-            },
-        );
-        rows.push(setting_row(s, l, "Settings density", "Adjust row spacing inside this Settings screen.", seg, compact));
-    }
-
     if !rows.is_empty() {
         out.push(group_card(s, l, "Window & Pages", rows));
     }
@@ -1278,49 +1297,6 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec
     }
 
     let mut startup_rows = vec![];
-    if matches_query(query, "home page new tab url startup general") {
-        let home_input = row()
-            .w_full()
-            .gap(8.0)
-            .center_y()
-            .child(
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(32.0)
-                    .px(10.0)
-                    .center_y()
-                    .radius(r)
-                    .fill(l.wash(0.05))
-                    .border(1.0, l.line)
-                    .child(
-                        text_input(&s.settings.home_url, l.small())
-                            .key("settings-home-input")
-                            .label("New tab home URL")
-                            .placeholder("Leave empty for command bar only", l.muted)
-                            .color(l.ink)
-                            .caret(l.accent, l.accent.alpha(0.3))
-                            .grow(1.0)
-                            .h(28.0)
-                            .align_y(rune::Align::Center)
-                            .on_edit(|s: &mut State| &mut s.settings.home_url)
-                            .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                                if ev.key == Key::Enter {
-                                    apply_home_url(s);
-                                    tx.animated();
-                                    return true;
-                                }
-                                false
-                            }),
-                    ),
-            )
-            .child(action_button(l, r, "Save", true, |s, tx| {
-                apply_home_url(s);
-                tx.animated();
-            }));
-        startup_rows.push(col().w_full().gap(6.0).child(text("New tab home page").font(l.strong()).color(l.ink)).child(home_input));
-    }
-
     if matches_query(query, "restore session startup tabs spaces reopen general") {
         startup_rows.push(setting_row(
             s,
@@ -1435,11 +1411,17 @@ fn sidebar_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> Vec
     let r = s.theme.radius.control;
 
     if matches_query(query, "sidebar visible show hide launch default") {
+        let toggle_hint = s.keymap.hint("sidebar.toggle");
+        let desc = if toggle_hint.is_empty() {
+            "You can still toggle the sidebar anytime from the command bar.".to_string()
+        } else {
+            format!("You can still toggle the sidebar anytime with {toggle_hint}.")
+        };
         rows.push(setting_row(
             s,
             l,
             "Show sidebar on launch",
-            "You can still toggle the sidebar anytime with ⌘S.",
+            &desc,
             toggle_switch(l, "settings-toggle-sidebar-visible", "Show sidebar on launch", s.config.sidebar.visible, |s, tx| {
                 toggle_sidebar_visible(s);
                 tx.animated();
@@ -1671,11 +1653,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> V
             .key(format!("settings-key-row-{id}-{}", if compact { "c" } else { "w" }))
             .w_full()
             .min_w(0.0)
-            .min_h(match (compact, s.settings.density) {
-                (true, _) => 32.0,
-                (false, Density::Comfortable) => 38.0,
-                (false, Density::Compact) => 30.0,
-            })
+            .min_h(if compact { 32.0 } else { 38.0 })
             .py(if compact { 4.0 } else { 6.0 })
             .gap(if compact { 6.0 } else { 10.0 })
             .center_y()
@@ -1834,7 +1812,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> 
                 s,
                 l,
                 "Reset settings to defaults",
-                "Restores default config.toml values (your tabs and spaces stay untouched).",
+                "Restores Lointain's default preferences (your extensions, comments, tabs, and spaces stay untouched).",
                 row()
                     .key("settings-reset-btn")
                     .role("button")
@@ -1865,14 +1843,8 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool) -> 
 // ---- reusable primitives ------------------------------------------------------------------------
 
 fn group_card(s: &State, l: &Look, heading: &str, children: Vec<El>) -> El {
-    let pad = match s.settings.density {
-        Density::Comfortable => 16.0,
-        Density::Compact => 11.0,
-    };
-    let gap = match s.settings.density {
-        Density::Comfortable => 13.0,
-        Density::Compact => 8.0,
-    };
+    let pad = 16.0;
+    let gap = 13.0;
     let mut c = col()
         .key(format!("settings-card-{}", heading.to_ascii_lowercase().replace(' ', "-")))
         .w_full()
@@ -2025,27 +1997,32 @@ mod tests {
     #[test]
     fn settings_renders_without_overflow_at_desktop_and_minimum_sizes() {
         for size in [(1320.0, 860.0), (720.0, 480.0)] {
-            for sec in Section::ALL {
-                let mut s = State::demo();
-                s.open_settings();
-                s.settings.section = sec;
-                let mut rt = Runtime::new(s, crate::view::view, size, Env::new(true, 1.0));
-                rt.frame(0.0);
-                rt.frame(1.0);
-                let elems = rt.elements();
-                let root = elems.iter().find(|e| e.path.ends_with("/settings-root") && !e.exiting).expect("settings-root").rect;
-                let content = elems.iter().find(|e| e.path.ends_with("/settings-content") && !e.exiting).expect("settings-content").rect;
-                assert!(root[2] > 300.0 && root[3] > 300.0, "{sec:?} {size:?}: tiny settings card {root:?}");
-                assert!(root[0] + root[2] <= size.0 + 0.5, "{sec:?} {size:?}: settings-root {root:?} overflows window width {}", size.0);
-                assert!(content[2] > 300.0 && content[3] > 180.0, "{sec:?} {size:?}: collapsed content pane {content:?}");
-                for el in elems.iter().filter(|e| e.path.contains("/settings-root/") && !e.exiting) {
-                    assert!(
-                        el.rect[0] >= root[0] - 1.0 && el.rect[0] + el.rect[2] <= root[0] + root[2] + 1.0,
-                        "{sec:?} {size:?}: {} {:?} overflows settings-root {:?}",
-                        el.path,
-                        el.rect,
-                        root
-                    );
+            for private in [false, true] {
+                for sec in Section::ALL {
+                    let mut s = State::demo();
+                    if private {
+                        s.b.open_private("Private");
+                    }
+                    s.open_settings();
+                    s.settings.section = sec;
+                    let mut rt = Runtime::new(s, crate::view::view, size, Env::new(true, 1.0));
+                    rt.frame(0.0);
+                    rt.frame(1.0);
+                    let elems = rt.elements();
+                    let root = elems.iter().find(|e| e.path.ends_with("/settings-root") && !e.exiting).expect("settings-root").rect;
+                    let content = elems.iter().find(|e| e.path.ends_with("/settings-content") && !e.exiting).expect("settings-content").rect;
+                    assert!(root[2] > 300.0 && root[3] > 300.0, "private={private} {sec:?} {size:?}: tiny settings card {root:?}");
+                    assert!(root[0] + root[2] <= size.0 + 0.5, "private={private} {sec:?} {size:?}: settings-root {root:?} overflows window width {}", size.0);
+                    assert!(content[2] > 300.0 && content[3] > 180.0, "private={private} {sec:?} {size:?}: collapsed content pane {content:?}");
+                    for el in elems.iter().filter(|e| e.path.contains("/settings-root/") && !e.exiting) {
+                        assert!(
+                            el.rect[0] >= root[0] - 1.0 && el.rect[0] + el.rect[2] <= root[0] + root[2] + 1.0,
+                            "private={private} {sec:?} {size:?}: {} {:?} overflows settings-root {:?}",
+                            el.path,
+                            el.rect,
+                            root
+                        );
+                    }
                 }
             }
         }

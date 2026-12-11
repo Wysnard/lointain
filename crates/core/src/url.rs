@@ -3,9 +3,16 @@
 /// Lointain's built-in native Settings tab URL.
 pub const SETTINGS_URL: &str = "lointain://settings";
 
-/// True when `url` names Lointain's native Settings tab.
+/// True when `url` names Lointain's native Settings tab (`lointain://settings` with optional `/`, `?…`, or `#…`).
 pub fn is_settings(url: &str) -> bool {
-    url.trim().trim_end_matches('/').eq_ignore_ascii_case(SETTINGS_URL)
+    let t = url.trim();
+    let base = t.split(['?', '#']).next().unwrap_or(t).trim_end_matches('/');
+    base.eq_ignore_ascii_case(SETTINGS_URL)
+}
+
+/// True when `url` uses Lointain's internal `lointain://` scheme.
+pub fn is_internal(url: &str) -> bool {
+    url.trim().to_ascii_lowercase().starts_with("lointain://")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,6 +125,9 @@ mod tests {
         assert_eq!(interpret("lointain://settings"), Some(Typed::Url("lointain://settings".into())));
         assert!(is_settings("lointain://settings"));
         assert!(is_settings("lointain://settings/"));
+        assert!(is_settings("lointain://settings#shortcuts"));
+        assert!(is_settings("lointain://settings?q=glass"));
+        assert!(is_internal("lointain://settings"));
         assert!(!is_settings("https://example.com"));
         assert_eq!(interpret("rust lang"), Some(Typed::Search("rust lang".into())));
         assert_eq!(interpret("wik"), Some(Typed::Search("wik".into())));
