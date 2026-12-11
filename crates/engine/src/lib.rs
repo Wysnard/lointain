@@ -1718,10 +1718,12 @@ wrap_request_handler! {
             _browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
             request: Option<&mut Request>,
-            _user_gesture: i32,
+            user_gesture: i32,
             is_redirect: i32,
         ) -> i32 {
-            if self.key == POPOVER || self.key == POPUP || self.key == STRAY || is_redirect != 0 {
+            // Only rewrite user-initiated main-frame GET navigations (never script redirects like
+            // `location.replace`, which would otherwise push an extra history entry).
+            if self.key == POPOVER || self.key == POPUP || self.key == STRAY || is_redirect != 0 || user_gesture == 0 {
                 return 0;
             }
             let (Some(frame), Some(req)) = (frame, request) else { return 0 };
@@ -1733,8 +1735,15 @@ wrap_request_handler! {
                 return 0;
             }
             let url = CefString::from(&req.url()).to_string();
-            if let Some(rewritten) = pdf_navpanes_url(&url) {
-                frame.load_url(Some(&CefString::from(rewritten.as_str())));
+            if let Some(rewritten) = pdf_navpanes_url(&url)
+                && let Some(mut new_req) = cef::request_create()
+            {
+                new_req.set_url(Some(&CefString::from(rewritten.as_str())));
+                let ref_url = CefString::from(&req.referrer_url());
+                if !ref_url.to_string().is_empty() {
+                    new_req.set_referrer(Some(&ref_url), req.referrer_policy());
+                }
+                frame.load_request(Some(&mut new_req));
                 return 1;
             }
             0
