@@ -63,8 +63,13 @@ pub fn poll(s: &mut State) -> bool {
     true
 }
 
-pub fn on_found(s: &mut State, tab: u64, count: u32, active: u32) {
+pub fn on_found(s: &mut State, tab: u64, count: u32, active: u32, last: bool) {
     if s.b.current().active.map(|t| t.0) == Some(tab) {
+        // PDFs report an intermediate (0, 0, last=false) before the real count on each keystroke;
+        // ignore it so the find pill does not flash red "No matches".
+        if count == 0 && !last {
+            return;
+        }
         s.find.found = Some(Found { count, active });
     }
 }

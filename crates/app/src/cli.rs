@@ -568,6 +568,7 @@ fn parse_config_assignment(key: &str, value: &str) -> Result<(Option<&'static st
         "private.look" => Ok((Some("private"), "look", TomlValue::Str(value.to_string()))),
         "downloads.folder" => Ok((Some("downloads"), "folder", TomlValue::Str(value.to_string()))),
         "downloads.sidebar" => Ok((Some("downloads"), "sidebar", bool_val(value)?)),
+        "downloads.preview_pdfs" => Ok((Some("downloads"), "preview_pdfs", bool_val(value)?)),
         "mods.enabled" => Ok((Some("mods"), "enabled", bool_val(value)?)),
         _ => Err(format!("unsupported config key '{key}'")),
     }

@@ -241,9 +241,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else if appearance_sel {
         "apply".into()
     } else {
-        match items.get(sel).map(|i| i.kind) {
-            Some(Kind::Search) => "search".into(),
-            Some(Kind::Command) => "run".into(),
+        match items.get(sel) {
+            Some(i) if i.kind == Kind::Search => "search".into(),
+            Some(i) if i.kind == Kind::Command => "run".into(),
+            Some(i)
+                if i.kind == Kind::Open
+                    && s.config.downloads.preview_pdfs
+                    && matches!(&i.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) =>
+            {
+                "preview".into()
+            }
             _ => "open".into(),
         }
     };
@@ -563,6 +570,9 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
             }
             Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(icon_color),
             Target::Action(action) => icon(icons::for_action(*action), 17.0).color(icon_color),
+            Target::Open(u) if lointain_core::url::is_pdf_url(u) || lointain_core::url::is_file(u) => {
+                icon(&icons::DOCUMENT, 17.0).color(icon_color)
+            }
             _ => icon(icons::for_kind(item.kind), 17.0).color(icon_color),
         };
         row().w(ROW_TILE_W).h(30.0).center().radius(tile_radius).fill(tile_fill).child(fav)
@@ -581,6 +591,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     let action = match item.kind {
         Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
         Kind::Tab => "Switch to tab",
+        Kind::Open if s.config.downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
         Kind::Open => "Open",
         Kind::Search => "Search",
         Kind::History => "Open",

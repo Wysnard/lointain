@@ -22,7 +22,7 @@ None of this is in the app yet:
 
 ## What it does today
 
-Press ⌘T for the bar, ⌘L to edit the address. Click an extension's icon at the end of the address and its own popup drops from the page's corner, pointed at the page under it (see the limits below for what it cannot see). Downloads show up in the sidebar, the window opens where you left it, and tabs live in spaces you switch with ⌥⌘← and ⌥⌘→.
+Press ⌘T for the bar, ⌘L to edit the address. Click an extension's icon at the end of the address and its own popup drops from the page's corner, pointed at the page under it (see the limits below for what it cannot see). PDFs preview inside a tab — web PDFs, downloaded PDFs from the sidebar card, local paths typed in the bar, or files opened from Finder — with find, zoom, and print. Downloads show up in the sidebar, the window opens where you left it, and tabs live in spaces you switch with ⌥⌘← and ⌥⌘→.
 
 ## Run it
 
@@ -148,6 +148,7 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `[private] look` | `"night"` | How the private space looks: `"night"` (its own solid dark frame) or `"theme"` (Lointain's light look, with the private marks) |
 | `[downloads] folder` | `"~/Downloads"` | Where downloads go, straight away with no dialog. Relative paths are under the config folder |
 | `[downloads] sidebar` | `true` | Show downloads as cards in the sidebar |
+| `[downloads] preview_pdfs` | `true` | Preview finished PDF downloads and local PDF paths in a Lointain tab instead of opening them in your system app. Inline web PDFs always preview in-tab |
 
 The window's size and place are kept in `window.json` beside these files and come back at the next launch, made to fit the screens you have then (a window left on a display that is gone opens on one that is there). Delete the file to start at the default size.
 

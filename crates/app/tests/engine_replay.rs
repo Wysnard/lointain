@@ -4540,3 +4540,232 @@ fn settings_controls_apply_live_and_persist() {
 
     played_to_the_end(&replay, "settings-controls");
 }
+
+/// Inline PDF preview against Chromium's recorded answers: open sample.pdf from the command bar,
+/// verify sidebar title and zero downloads, find text inside the PDF, zoom, and stop finding.
+#[test]
+fn pdf_previews_in_tab_with_title_find_and_zoom() {
+    use lointain::find::Found;
+    let (mut rt, replay) = app(trace("pdf-preview.jsonl"));
+    open_from_bar(&mut rt, "http://127.0.0.1:47183/sample.pdf");
+    assert!(rt.state.downloads.is_empty(), "inline PDF must preview, not download");
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "sample.pdf"), "sidebar shows PDF filename even with internal title; got {row:?}");
+
+    key(&mut rt, Key::Command('f'), true);
+    for c in "ALPHA".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    settle(&mut rt);
+    assert_eq!(rt.state.find.found, Some(Found { count: 1, active: 0 }));
+    // Intermediate (0, 0, last=false) update from Chromium PDF viewer must not flash "No matches".
+    replay.borrow_mut().deliver(lointain_engine::Event::Found { tab: TAB, count: 0, active: 0, last: false });
+    settle(&mut rt);
+    assert_eq!(rt.state.find.found, Some(Found { count: 1, active: 0 }));
+    let pill = texts_in(&rt, "find");
+    assert!(pill.iter().any(|t| t == "1 of 1"), "find pill shows PDF match count; got {pill:?}");
+    assert!(!pill.iter().any(|t| t == "No matches"), "find pill must not flash No matches; got {pill:?}");
+
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    shortcut(&mut rt, &replay, "page.zoom_in");
+    shortcut(&mut rt, &replay, "page.zoom_reset");
+    settle(&mut rt);
+    played_to_the_end(&replay, "pdf-preview.jsonl");
+}
+
+/// Print command reaches a PDF tab.
+#[test]
+fn pdf_tab_receives_print_command() {
+    use lointain_engine::Command as C;
+    let mut steps = trace("pdf-preview.jsonl");
+    steps.push(Step::Sent(C::Print(TAB)));
+    let (mut rt, replay) = app(steps);
+    open_from_bar(&mut rt, "http://127.0.0.1:47183/sample.pdf");
+    key(&mut rt, Key::Command('f'), true);
+    for c in "ALPHA".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    settle(&mut rt);
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    shortcut(&mut rt, &replay, "page.zoom_in");
+    shortcut(&mut rt, &replay, "page.zoom_reset");
+    shortcut(&mut rt, &replay, "page.print");
+    settle(&mut rt);
+    played_to_the_end(&replay, "pdf-preview-print");
+}
+
+/// Clicking a finished PDF download card previews it in a new Lointain tab with a clean decoded
+/// filename in the sidebar and address pill; when preview_pdfs is false it does not open a tab.
+#[test]
+fn clicking_finished_pdf_download_previews_in_tab() {
+    use lointain_engine::{Command as C, Download, DownloadState, Event as E};
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into() }),
+        Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false }),
+        Step::Got(E::Url(TAB, "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into())),
+        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
+        Step::Got(E::Title(TAB, "Microsoft Word - Q4_Draft.docx".into())),
+        Step::Sent(C::FocusPage(TAB)),
+        Step::Sent(C::FocusPage(TAB)),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    replay.borrow_mut().deliver(E::Download(Download {
+        id: 1,
+        name: "Quarterly Report.pdf".into(),
+        path: "/tmp/Quarterly Report.pdf".into(),
+        received: 4200,
+        total: 4200,
+        speed: 0,
+        state: DownloadState::Done,
+        url: "https://example.com/Quarterly%20Report.pdf".into(),
+    }));
+    settle(&mut rt);
+    rt.click("download-1");
+    settle(&mut rt);
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "Quarterly Report.pdf"), "sidebar shows clean decoded PDF filename; got {row:?}");
+    let addr = texts_in(&rt, "address");
+    assert!(addr.iter().any(|t| t == "Quarterly Report.pdf"), "address pill shows decoded filename; got {addr:?}");
+    // Clicking the same finished PDF card again selects the existing tab instead of opening a duplicate.
+    let count_after_first = rt.state.b.tabs.len();
+    rt.click("download-1");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.tabs.len(), count_after_first, "second click must reuse existing PDF tab");
+    played_to_the_end(&replay, "download-pdf-preview");
+
+    // With preview_pdfs disabled, clicking a PDF download card does NOT open a tab
+    // (replay fails on any unexpected CreateTab).
+    let (mut rt_off, replay_off) = app_with(
+        vec![Step::Got(E::Ready), Step::Sent(C::SetColorScheme(Some(false)))],
+        World::default(),
+        |s| s.config.downloads.preview_pdfs = false,
+    );
+    settle(&mut rt_off);
+    replay_off.borrow_mut().deliver(E::Download(Download {
+        id: 2,
+        name: "Quarterly Report.pdf".into(),
+        path: "/nonexistent-lointain-test/Quarterly Report.pdf".into(),
+        received: 4200,
+        total: 4200,
+        speed: 0,
+        state: DownloadState::Done,
+        url: "https://example.com/Quarterly%20Report.pdf".into(),
+    }));
+    settle(&mut rt_off);
+    let before = rt_off.state.b.tabs.len();
+    rt_off.click("download-2");
+    settle(&mut rt_off);
+    assert_eq!(rt_off.state.b.tabs.len(), before, "disabled preview_pdfs must not open a tab");
+    played_to_the_end(&replay_off, "download-pdf-preview-off");
+}
+
+/// With preview_pdfs disabled, pressing Enter on a typed local PDF path in the bar does NOT open
+/// a Chromium tab (avoids leaving a blank tab behind).
+#[test]
+fn typing_local_pdf_path_with_preview_off_does_not_open_tab() {
+    use lointain_engine::{Command as C, Event as E};
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusUi),
+    ];
+    let (mut rt, replay) = app_with(steps, World::default(), |s| s.config.downloads.preview_pdfs = false);
+    open_from_bar(&mut rt, "/nonexistent-lointain-test/My Doc.pdf");
+    assert!(rt.state.b.tabs.is_empty(), "preview_pdfs=false must not create a tab for local PDFs");
+    played_to_the_end(&replay, "local-pdf-path-off");
+}
+
+/// Opening a local PDF via macOS OpenUrl (`odoc` / Finder Open With) previews it in a new tab.
+#[test]
+fn opening_local_pdf_from_another_app_previews_in_tab() {
+    use lointain_engine::{Command as C, Event as E};
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/From%20Finder.pdf#navpanes=0".into() }),
+        Step::Got(E::Url(TAB, "file:///tmp/From%20Finder.pdf#navpanes=0".into())),
+        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
+        Step::Sent(C::FocusPage(TAB)),
+        Step::Sent(C::Activate),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    replay.borrow_mut().deliver(E::OpenUrl("file:///tmp/From%20Finder.pdf".into()));
+    settle(&mut rt);
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "From Finder.pdf"), "OpenUrl PDF shows decoded name; got {row:?}");
+    played_to_the_end(&replay, "open-url-pdf");
+}
+
+/// Typing a local PDF path (with spaces) in the command bar opens it as a percent-encoded file:// tab.
+#[test]
+fn typing_local_pdf_path_in_bar_opens_file_url_tab() {
+    use lointain_engine::{Command as C, Event as E};
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::ClosePopover),
+        Step::Sent(C::FocusUi),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/My%20Doc.pdf#navpanes=0".into() }),
+        Step::Got(E::Url(TAB, "file:///tmp/My%20Doc.pdf#navpanes=0".into())),
+        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
+        Step::Sent(C::FocusPage(TAB)),
+    ];
+    let (mut rt, replay) = app(steps);
+    open_from_bar(&mut rt, "/tmp/My Doc.pdf");
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "My Doc.pdf"), "local file PDF tab shows decoded filename; got {row:?}");
+    assert_eq!(rt.state.b.tab(TabId(TAB)).unwrap().url, "file:///tmp/My%20Doc.pdf", "Tab.url stays clean without #navpanes=0");
+    assert!(rt.state.history.iter().all(|h| !h.url.contains("#navpanes=0")), "history never stores #navpanes=0");
+    played_to_the_end(&replay, "local-pdf-path");
+}
+
+/// Private PDF preview renders inside the private space, keeps the URL out of history, and cleans up on EndPrivate.
+#[test]
+fn pdf_private_preview_stays_out_of_history() {
+    let (mut rt, replay) = app(trace("pdf-private.jsonl"));
+    settle(&mut rt);
+    private_key(&mut rt);
+    assert!(rt.state.b.in_private());
+    open_from_bar(&mut rt, "http://127.0.0.1:47183/sample.pdf");
+    assert!(rt.state.downloads.is_empty(), "private inline PDF must preview, not download");
+    assert!(!rt.state.history.iter().any(|h| h.url.contains("sample.pdf")), "private PDF must not enter history");
+    let row = tab_row_texts(&rt, 4);
+    assert!(row.iter().any(|t| t == "sample.pdf"), "private sidebar shows PDF filename; got {row:?}");
+    shortcut(&mut rt, &replay, "tab.close");
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private());
+    played_to_the_end(&replay, "pdf-private.jsonl");
+}
+
+/// An SPA that calls `window.open("about:blank", "_blank")` and then navigates the window to a
+/// `blob:` PDF URL is adopted via `STRAY` into a real Lointain tab.
+#[test]
+fn stray_popup_navigating_to_blob_pdf_opens_in_tab() {
+    use lointain_engine::{Command as C, Event as E, STRAY};
+    let blob = "blob:https://shop.sbb.ch/1bc82cbd-f0eb-4156-8732-342e91e3d738";
+    let steps = vec![
+        Step::Got(E::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: TAB, url: blob.into() }),
+        Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: true }),
+        Step::Got(E::Url(TAB, blob.into())),
+        Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true }),
+        Step::Got(E::Title(TAB, "Billet CFF.pdf".into())),
+    ];
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+    replay.borrow_mut().deliver(E::OpenTab { from: STRAY, url: blob.into(), foreground: true, private: false });
+    settle(&mut rt);
+    let row = tab_row_texts(&rt, TAB);
+    assert!(row.iter().any(|t| t == "Billet CFF.pdf"), "adopted blob PDF tab shows title; got {row:?}");
+    let addr = texts_in(&rt, "address");
+    assert!(addr.iter().any(|t| t == "shop.sbb.ch"), "address pill shows origin host; got {addr:?}");
+    played_to_the_end(&replay, "stray-blob-pdf");
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "file": "crates/core/src/url.rs",
+    "find": "name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(\".pdf\")",
+    "replace": "false",
+    "why": "plant defect: never recognize .pdf paths"
+  },
+  {
+    "file": "crates/core/src/url.rs",
+    "find": "b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => out.push(b as char),\n            _ => out.push_str(&format!(\"%{b:02X}\")),",
+    "replace": "b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => out.push(b as char),\n            _ => out.push(b as char),",
+    "why": "plant defect: skip percent-encoding spaces and reserved chars in file:// URLs"
+  },
+  {
+    "file": "crates/core/src/url.rs",
+    "find": "if let Some(file_url) = local_path_to_file_url(s, home) {",
+    "replace": "if false && local_path_to_file_url(s, home).is_some() {",
+    "why": "plant defect: stop resolving local POSIX/tilde paths in interpret"
+  },
+  {
+    "file": "crates/app/src/downloads.rs",
+    "find": "if !preview_pdfs || !lointain_core::url::is_pdf_path(path) {",
+    "replace": "if true || !preview_pdfs || !lointain_core::url::is_pdf_path(path) {",
+    "why": "plant defect: stop previewing finished PDF download cards in a tab"
+  },
+  {
+    "file": "crates/core/src/url.rs",
+    "find": "if !scheme.eq_ignore_ascii_case(\"file\") {\n        return None;\n    }\n    let path_part = rest.strip_prefix(\"localhost\").unwrap_or(rest);",
+    "replace": "if !scheme.eq_ignore_ascii_case(\"file\") {\n        return None;\n    }\n    return None;\n    let path_part = rest.strip_prefix(\"localhost\").unwrap_or(rest);",
+    "why": "plant defect: break file_path_from_url decoding"
+  }
+]
