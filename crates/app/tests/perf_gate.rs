@@ -319,3 +319,35 @@ fn opening_a_new_tab_is_cheap() {
     assert!(hosts <= 6.0, "opening a tab makes {hosts} window calls (budget 6); {sample:?}");
     assert!(ms < 20.0, "opening a tab from the bar (⌘T, typing, Enter: ~30 frames) takes {ms:.2} ms of the main thread in the browser UI (budget 20 ms)");
 }
+
+#[test]
+fn scoped_bar_idles_with_zero_redraws_and_steps_cheaply() {
+    let (mut rt, replay) = ready_app();
+    open(&mut rt, "127.0.0.1:47183/home.html");
+
+    // Open bar -> Tab (SearchPicker) -> Enter (Google) -> type "rust" -> Esc (back to picker).
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
+    key(&mut rt, Key::Enter, false);
+    for c in "rust".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Escape, false);
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+
+    // Sitting idle with a scope chip open must ask for 0 redraws and send 0 commands/host calls.
+    let (sent, host) = {
+        let r = replay.borrow();
+        (r.sent.len(), r.host.len())
+    };
+    let before = redraws();
+    for _ in 0..120 {
+        rt.frame(1.0 / 120.0);
+    }
+    let r = replay.borrow();
+    assert_eq!(redraws() - before, 0, "120 idle frames with a scope open redrew {} times", redraws() - before);
+    assert_eq!(r.sent.len(), sent, "120 idle frames with a scope open sent commands");
+    assert_eq!(r.host.len(), host, "120 idle frames with a scope open made host calls");
+}

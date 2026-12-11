@@ -3516,6 +3516,248 @@ fn cmd_n_makes_a_new_space() {
     played_to_the_end(&replay, "cmd-n");
 }
 
+/// Quick new tab with search: multi-word queries put Search on top even over matching tabs,
+/// single-word prefix matches keep the tab on top with Search second, inline completion opens
+/// the completed host, and debounced suggestions appear under the search row without shifting
+/// what Enter runs.
+#[test]
+fn quick_new_tab_search_completion_and_suggestions() {
+    use std::time::{Duration, Instant};
+
+    let search_url = lointain_core::url::search_url(&Config::default().search.url, "rust async");
+    let suggestion_url = lointain_core::url::search_url(&Config::default().search.url, "rust async trait");
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://rust-lang.github.io/async-book/".into() }),
+        // Multi-word search "rust async" opens search URL even with matching tab and history.
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: 4, url: search_url }),
+        Step::Sent(Command::FocusPage(4)),
+        // Single-word "rust" matches the open tab first and switches to it.
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::FocusPage(3)),
+        // Inline completion "gi" -> Enter opens https://github.com.
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: 5, url: "https://github.com".into() }),
+        Step::Sent(Command::FocusPage(5)),
+        // Typing "rust async", waiting for suggestions, pressing Down + Enter opens the suggestion search.
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::CreateTab { tab: 6, url: suggestion_url }),
+        Step::Sent(Command::FocusPage(6)),
+    ];
+
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
+        let sp = s.b.active_space;
+        let id = s.b.new_tab(sp, "https://rust-lang.github.io/async-book/").unwrap();
+        s.b.tab_mut(id).unwrap().title = "Rust async book — Asynchronous Programming".into();
+        for i in 0..5 {
+            lointain_core::session::visit(&mut s.history, "https://github.com/anomalyco/rune", "rune", 10 + i, 1000);
+        }
+        lointain_core::session::visit(&mut s.history, "https://docs.rs/tokio", "Rust async tutorial — Tokio", 20, 1000);
+        s.suggester = Some(lointain::suggest::Suggester::with_fetcher(Duration::from_millis(15), || {}, |_url, q| {
+            vec![format!("{q} trait"), format!("{q} await")]
+        }));
+    });
+    settle(&mut rt);
+
+    // 1. Multi-word search goes first.
+    run_from_bar(&mut rt, "rust async");
+
+    // 2. Single-word prefix matches the open tab first (and Search is second).
+    key(&mut rt, Key::Command('t'), true);
+    for c in "rust".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    let rows = rt.state.results();
+    assert_eq!(rows[0].kind, lointain_core::commands::Kind::Tab);
+    assert_eq!(rows[1].kind, lointain_core::commands::Kind::Search);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+
+    // 3. Inline completion "gi" completes github.com and Enter opens https://github.com.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "gi".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    assert_eq!(rt.state.inline_completion().map(|c| c.suffix), Some("thub.com".into()));
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+
+    // 4. Suggestions arrive after debounce under the search row; Down + Enter opens the suggestion.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "rust async".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(2) && rt.state.bar.suggestions.is_empty() {
+        std::thread::sleep(Duration::from_millis(5));
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.bar.suggestions, vec!["rust async trait", "rust async await"]);
+    let bar_texts = texts_in(&rt, "bar");
+    assert!(bar_texts.iter().any(|t| t == "rust async trait"), "suggestion rendered in bar: {bar_texts:?}");
+    key(&mut rt, Key::Down, false);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+
+    played_to_the_end(&replay, "quick-new-tab-search");
+}
+
+/// Tab follow-ups for Empty-bar Search and Command rows through the full replay loop:
+/// - Empty bar -> Tab -> "goog" -> Enter -> "rust async" -> Enter searches Google;
+/// - Empty bar -> Tab -> "split" -> Enter -> "cats" -> Enter opens DuckDuckGo beside the active tab;
+/// - Empty bar -> Tab -> "goog" -> Enter -> "secret" -> ⇧⌘↵ searches Google in private browsing;
+/// - Empty bar -> Tab -> "cats" -> Down -> Enter (private fallback) opens privately;
+/// - Empty bar -> Tab -> "priv" -> Enter -> "rust async" -> Enter searches privately in a private tab;
+/// - Command ("new space") -> Tab -> "Design" -> Enter creates and switches to "Design";
+/// - Command ("delete this space") -> Tab -> Enter deletes "Design" and returns to Personal.
+#[test]
+fn tab_followups_for_query_and_commands() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        // 1. Empty bar -> Tab -> Google -> "rust async"
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.google.com/search?q=rust+async".into() }),
+        Step::Sent(Command::FocusPage(3)),
+        // 2. Empty bar -> Tab -> Search in a split -> "cats" -> Enter (opens beside tab 3)
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: 4, url: "https://duckduckgo.com/?q=cats".into() }),
+        Step::Sent(Command::FocusPage(4)),
+        // 3. Empty bar -> Tab -> Google -> "secret" -> ⇧⌘↵ (private search on Google)
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreatePrivateTab { tab: 6, url: "https://www.google.com/search?q=secret".into() }),
+        Step::Sent(Command::FocusPage(6)),
+        // 4. Empty bar -> Tab -> Private -> "rust async" (inside private already)
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(6)),
+        Step::Sent(Command::CreatePrivateTab { tab: 7, url: "https://duckduckgo.com/?q=rust+async".into() }),
+        Step::Sent(Command::FocusPage(7)),
+        // 5. Command -> New space "Design"
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(7)),
+        Step::Sent(Command::FocusUi),
+        // 6. Empty bar -> Tab -> "cats" -> Down (private fallback row) -> Enter
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreatePrivateTab { tab: 9, url: "https://duckduckgo.com/?q=cats".into() }),
+        Step::Sent(Command::FocusPage(9)),
+        // 7. Switch back to Design -> Command -> Delete "Design" (confirmed via Tab follow-up)
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusPage(9)),
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
+    ];
+
+    let (mut rt, replay) = app(steps);
+    settle(&mut rt);
+
+    // 1. Empty bar -> Tab -> Google -> type "rust async" -> Enter.
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
+    for c in "goog".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    for c in "rust async".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+
+    // 2. Empty bar -> Tab -> Search in a split -> type "cats" -> Enter.
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
+    for c in "split".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    for c in "cats".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.active_split().is_some(), "Search in a split must pair the new search beside the active tab");
+
+    // 3. Empty bar -> Tab -> Google -> type "secret" -> ⇧⌘↵ (private search on any engine).
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
+    for c in "goog".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    for c in "secret".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    rt.key(rune::KeyEvent { key: Key::Enter, mods: rune::Mods { cmd: true, shift: true, ..Default::default() } });
+    settle(&mut rt);
+    assert!(rt.state.b.in_private(), "⇧⌘↵ in SearchQuery must open in private browsing");
+
+    // 4. Empty bar -> Tab -> "rust async" -> Enter (inside private browsing).
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
+    for c in "rust async".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.in_private());
+
+    // 5. Command follow-up -> New space "Design".
+    key(&mut rt, Key::Command('t'), true);
+    for c in "new space".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Tab, false);
+    for c in "Design".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().name, "Design");
+
+    // 6. Empty bar -> Tab -> "cats" -> Down (private fallback row) -> Enter opens privately.
+    key(&mut rt, Key::Command('t'), true);
+    key(&mut rt, Key::Tab, false);
+    for c in "cats".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Down, false);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.b.in_private(), "picker private fallback row must open in private browsing");
+
+    // 7. Return to Design via Space switch, then Command follow-up -> Delete "Design" confirmed.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "Design".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().name, "Design");
+
+    key(&mut rt, Key::Command('t'), true);
+    for c in "delete this space".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Tab, false);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert_ne!(rt.state.b.current().name, "Design");
+
+    played_to_the_end(&replay, "tab-followups");
+}
+
 /// Hovering the bottom half of a split row draws the insert line between the split row and the
 /// Dragging a tab past a split row opens a slot cleanly after BOTH split tabs (never between
 /// them), and dragging onto the split row itself opens the slot before both split tabs.

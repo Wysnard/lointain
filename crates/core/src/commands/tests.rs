@@ -200,3 +200,142 @@ fn a_colours_name_finds_the_colour_not_a_keyword() {
     assert_eq!(r[0].title, "Colour: Sand", "{r:#?}");
     assert_eq!(r[0].subtitle, "Appearance");
 }
+
+#[test]
+fn search_position_table_of_realistic_inputs() {
+    let mut b = browser();
+    let s = b.active_space;
+    let rust_async_tab = b.new_tab(s, "https://rust-lang.github.io/async-book/").unwrap();
+    b.tab_mut(rust_async_tab).unwrap().title = "Rust async book — Asynchronous Programming".into();
+    let history = [
+        HistoryEntry { url: "https://rust-lang.org/".into(), title: "Rust Programming Language".into(), visits: 12, last: 50 },
+        HistoryEntry { url: "https://tokio.rs/tokio/tutorial".into(), title: "Rust async tutorial — Tokio".into(), visits: 8, last: 60 },
+        HistoryEntry { url: "https://docs.python.org/3/".into(), title: "Python 3 Documentation".into(), visits: 10, last: 40 },
+    ];
+    let mods = [ModCommand { id: "look:colour:2".into(), title: "Colour: Green".into(), keywords: "colour".into() }];
+    let sources = Sources { mods: &mods, ..src(&b, &history) };
+
+    // (input, expected top kind, expected search index (None for URLs))
+    let cases: &[(&str, Kind, Option<usize>)] = &[
+        // Multi-word searches go FIRST even when tabs/history start with the same words.
+        ("rust async", Kind::Search, Some(0)),
+        ("rust programming", Kind::Search, Some(0)),
+        ("best ramen in lyon", Kind::Search, Some(0)),
+        ("how to write a parser", Kind::Search, Some(0)),
+        ("open source browser", Kind::Search, Some(0)),
+        ("history of rome", Kind::Search, Some(0)),
+        ("new york times", Kind::Search, Some(0)),
+        // No strong match (fuzzy-only or none): search goes FIRST.
+        ("xyzzy", Kind::Search, Some(0)),
+        ("rwk", Kind::Search, Some(0)),
+        // Single word starting an open tab: tab stays first, search is second (even with multiple matches).
+        ("rust", Kind::Tab, Some(1)),
+        ("hack", Kind::Tab, Some(1)),
+        ("wik", Kind::Tab, Some(1)),
+        // Single word starting a history entry: history stays first, search is second.
+        ("python", Kind::History, Some(1)),
+        // Single word starting a command: command stays first, search is second.
+        ("reload", Kind::Command, Some(1)),
+        ("tab", Kind::Command, Some(1)),
+        ("downloads", Kind::Command, Some(1)),
+        // Explicit multi-word commands still stay first, with search second.
+        ("zoom in", Kind::Command, Some(1)),
+        ("colour green", Kind::Command, Some(1)),
+        ("developer tools", Kind::Command, Some(1)),
+        // URLs keep existing behaviour: open goes first, open tab goes first if already open.
+        ("example.com", Kind::Open, None),
+        ("news.ycombinator.com", Kind::Tab, None),
+        ("localhost:3000", Kind::Open, None),
+    ];
+
+    for &(query, top_kind, search_idx) in cases {
+        let r = rank(query, &sources);
+        assert_eq!(r[0].kind, top_kind, "query {query:?}: expected top {top_kind:?}, got {r:#?}");
+        let actual_search = r.iter().position(|i| i.kind == Kind::Search);
+        assert_eq!(actual_search, search_idx, "query {query:?}: expected search at {search_idx:?}, got {actual_search:?} in {r:#?}");
+    }
+}
+
+#[test]
+fn inline_completion_completes_visited_hosts_by_visits_and_recency() {
+    let history = vec![
+        HistoryEntry { url: "https://github.com/anomalyco/rune".into(), title: "rune".into(), visits: 6, last: 50 },
+        HistoryEntry { url: "https://www.github.com/rust-lang/rust".into(), title: "rust".into(), visits: 4, last: 60 },
+        HistoryEntry { url: "https://gist.github.com/foo".into(), title: "gist".into(), visits: 1, last: 65 },
+        HistoryEntry { url: "https://gitlab.com/org/repo".into(), title: "gitlab".into(), visits: 2, last: 40 },
+        HistoryEntry { url: "http://intranet.local/docs".into(), title: "intranet".into(), visits: 3, last: 55 },
+        HistoryEntry { url: "chrome://settings".into(), title: "Settings".into(), visits: 20, last: 70 },
+    ];
+
+    // Basic prefix completion: github.com aggregates visits (6+4=10) and beats gist (1) and gitlab (2).
+    let c = inline_completion("gi", &history).expect("completes github.com");
+    assert_eq!(c, Completion { host: "github.com".into(), suffix: "thub.com".into(), url: "https://github.com".into() });
+
+    // Case-insensitive match preserves lowercase host/url and right suffix.
+    let c = inline_completion("Gi", &history).expect("case-insensitive");
+    assert_eq!(c.suffix, "thub.com");
+    assert_eq!(c.url, "https://github.com");
+
+    // More specific prefix picks gitlab.com.
+    let c = inline_completion("gitl", &history).expect("completes gitlab.com");
+    assert_eq!(c, Completion { host: "gitlab.com".into(), suffix: "ab.com".into(), url: "https://gitlab.com".into() });
+
+    // HTTP-only host keeps http://.
+    let c = inline_completion("intra", &history).expect("completes intranet.local");
+    assert_eq!(c.url, "http://intranet.local");
+
+    // Never completes in the middle of a host.
+    assert_eq!(inline_completion("hub", &history), None);
+    assert_eq!(inline_completion("lab", &history), None);
+    assert_eq!(inline_completion("com", &history), None);
+
+    // Never completes with any space or empty query.
+    assert_eq!(inline_completion("", &history), None);
+    assert_eq!(inline_completion(" ", &history), None);
+    assert_eq!(inline_completion("gi ", &history), None);
+    assert_eq!(inline_completion(" gi", &history), None);
+    assert_eq!(inline_completion("git hub", &history), None);
+
+    // Never completes exact host (nothing left to complete) or non-http(s) schemes.
+    assert_eq!(inline_completion("github.com", &history), None);
+    assert_eq!(inline_completion("chr", &history), None);
+
+    // Recency breaks ties when visits are equal.
+    let tied = vec![
+        HistoryEntry { url: "https://alpha.example/".into(), title: "A".into(), visits: 5, last: 10 },
+        HistoryEntry { url: "https://alps.example/".into(), title: "B".into(), visits: 5, last: 25 },
+    ];
+    assert_eq!(inline_completion("alp", &tied).unwrap().host, "alps.example");
+}
+
+#[test]
+fn suggestions_insert_under_search_row_and_never_replace_top() {
+    let b = browser();
+    let tpl = "https://duckduckgo.com/?q={}";
+    // Multi-word search: search is row 0, suggestions go to rows 1..
+    let mut items = rank("rust async", &src(&b, &[]));
+    assert_eq!(items[0].kind, Kind::Search);
+    insert_suggestions(&mut items, &["rust async".into(), "rust async trait".into(), "rust async await".into()], tpl, "DuckDuckGo");
+    assert_eq!(items[0].title, "rust async", "top row never replaced");
+    assert_eq!(items[1].title, "rust async trait");
+    assert_eq!(items[1].target, Target::Search("https://duckduckgo.com/?q=rust+async+trait".into()));
+    assert_eq!(items[2].title, "rust async await");
+
+    // Single-word strong tab match: tab stays row 0, search stays row 1, suggestions go to rows 2..
+    let mut items = rank("wik", &src(&b, &[]));
+    assert_eq!(items[0].kind, Kind::Tab);
+    assert_eq!(items[1].kind, Kind::Search);
+    let top_target = items[0].target.clone();
+    insert_suggestions(&mut items, &["wikipedia".into(), "wik".into(), "wiktionary".into()], tpl, "DuckDuckGo");
+    assert_eq!(items[0].target, top_target, "top tab match never replaced");
+    assert_eq!(items[1].title, "wik");
+    assert_eq!(items[2].title, "wikipedia");
+    assert_eq!(items[3].title, "wiktionary");
+    assert!(items.len() <= 9);
+
+    // URL query: no search row, suggestions do nothing.
+    let mut items = rank("example.com", &src(&b, &[]));
+    let before = items.clone();
+    insert_suggestions(&mut items, &["example.com login".into()], tpl, "DuckDuckGo");
+    assert_eq!(items, before);
+}

@@ -24,3 +24,4 @@ mlua = { version = "0.11", features = ["luau", "vendored"] }
 serde_json = { workspace = true }
 sha2 = "0.10"
 png = "0.18"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }

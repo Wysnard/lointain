@@ -1,0 +1,47 @@
+# command: sh verify/cargo-test.sh -q -p lointain-core scope::tests && sh verify/cargo-test.sh -q -p lointain --lib -- bar::tests::tab_on_ bar::tests::long_input_ bar::tests::round2_regressions look::tests::query_command_and_danger && sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_followups_for_query_and_commands
+# defect: crates/core/src/scope.rs: entering search picker on a typed search query violates empty-bar-only precondition (10/10 edits in verify/edits/bar-scope.json caught)
+# exit: 101
+FAIL  bar-scope. planted defect caught (entering search picker on a typed search query violates empty-bar-only precondition, exit 101)
+
+running 5 tests
+test scope::tests::delete_space_never_deletes_on_no_and_always_keeps_cancel ... ok
+test scope::tests::command_followups_note_trimming_duplicates_and_clean_labels ... ok
+test scope::tests::search_picker_keywords_require_full_names_and_esc_keeps_typed_text ... ok
+test scope::tests::enter_scope_acts_on_selected_followup_command_or_empty_bar ... FAILED
+test scope::tests::scope_state_machine_properties ... FAILED
+
+failures:
+
+failures:
+    scope::tests::enter_scope_acts_on_selected_followup_command_or_empty_bar
+    scope::tests::scope_state_machine_properties
+
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 78 filtered out; finished in 0.01s
+
+
+warning: patch `accesskit_atspi_common v0.21.1 (https://github.com/anomalyco/rune?rev=554c6fd612efe7aaf74118b2cc256e5b63cd0b98#554c6fd6)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling lointain-core v0.1.0 (/private/var/folders/t7/6ggh34713wb5lcz5363ndh2r0000gn/T/lointain-bar-scope-r3-36z84b2_/crates/core)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2.75s
+     Running unittests src/lib.rs (/Users/vincentlay/.t3/worktrees/lointain/quick-new-tab-search-52c4452e99461f57/target/verify-copies/red-check/debug/deps/lointain_core-f26c8c12e0f8b9a2)
+
+thread 'scope::tests::enter_scope_acts_on_selected_followup_command_or_empty_bar' (9373277) panicked at crates/core/src/scope.rs:1014:9:
+assertion `left == right` failed
+  left: Some((SearchPicker, ""))
+ right: None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+proptest: Saving this and future failures in /private/var/folders/t7/6ggh34713wb5lcz5363ndh2r0000gn/T/lointain-bar-scope-r3-36z84b2_/crates/core/proptest-regressions/scope.txt
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file. (You may need to create it.)
+cc 5203a399d1455147534cc02f8bcd85ef790c7b5f36919a55685914205c312bfd
+
+thread 'scope::tests::scope_state_machine_properties' (9373278) panicked at crates/core/src/scope.rs:1122:5:
+Test failed: assertion failed: entered.is_none() at crates/core/src/scope.rs:1152.
+minimal failing input: query = "aa", filter = "", has_completion = false, in_private = false, has_active_tab = false, engine_idx = 0
+	successes: 1
+	local rejects: 0
+	global rejects: 0
+
+error: test failed, to rerun pass `-p lointain-core --lib`

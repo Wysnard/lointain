@@ -243,7 +243,7 @@ fn single_card(s: &State, l: &Look) -> El {
         .justify_center()
         .gap(22.0)
         .child(el().size(10.0, 10.0).radius(5.0).fill(l.space).border(1.0, if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) }))
-        .child(text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink))
+        .child(text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink).max_w(480.0).truncate())
         .child(hint)
         .child(recent)
 }
@@ -521,7 +521,7 @@ fn space_title(s: &State, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(el().size(8.0, 8.0).radius(4.0).fill(l.space).border(1.0, dot_ring))
-        .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)))
+        .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)).truncate().shrink())
         .child(spacer())
         .child(text(match n { 0 => String::new(), 1 => "1 tab".into(), _ => format!("{n} tabs") }).font(l.small()).color(l.muted))
 }

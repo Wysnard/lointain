@@ -445,15 +445,137 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                 score: 0,
                 hits: vec![],
             };
-            // Strong matches (prefixes) go first as one group, then searching; otherwise
-            // searching leads. Within the nine rows the bar shows, so it is always in sight.
-            let strong = out.iter().take_while(|i| i.score >= WORD).count().min(8);
-            out.insert(strong, item);
+            let pos = search_position(q, &out);
+            out.insert(pos, item);
         }
         None => {}
     }
     out.truncate(9);
     out
+}
+
+/// Where the search row goes among the already-sorted non-URL `items` (`0` = top row, `1` = second).
+///
+/// - No strong match (`score < WORD`): search goes first (`0`).
+/// - Several words: search goes first (`0`), unless the input is a strong match on a command
+///   (such as `"zoom in"` or `"colour green"`) or an exact title match on an open tab.
+/// - Single word with a strong match (prefix or word-prefix of an open tab, history entry,
+///   command or space): that match stays on top and search goes second (`1`), keeping any
+///   contiguous group of appearance picker rows (`look:`) together before search.
+pub fn search_position(query: &str, items: &[Item]) -> usize {
+    let q = query.trim();
+    let Some(top) = items.first() else { return 0 };
+    if top.score < WORD {
+        return 0;
+    }
+    if q.split_whitespace().count() > 1 {
+        let command = top.kind == Kind::Command;
+        let exact_tab = top.kind == Kind::Tab && top.title.trim().eq_ignore_ascii_case(q);
+        return usize::from(command || exact_tab);
+    }
+    let look_group = items[1..]
+        .iter()
+        .take_while(|i| i.score >= WORD && matches!(&i.target, Target::Mod(id) if id.starts_with("look:")))
+        .count();
+    (1 + look_group).min(8)
+}
+
+/// Inserts search suggestion rows directly under the `Kind::Search` row in `items`, never
+/// replacing row 0. Duplicates of the search query or earlier suggestions are skipped, and the
+/// result stays within the bar's 9-row cap.
+pub fn insert_suggestions(items: &mut Vec<Item>, suggestions: &[String], search_template: &str, search_name: &str) {
+    if suggestions.is_empty() {
+        return;
+    }
+    let Some(pos) = items.iter().position(|i| i.kind == Kind::Search) else {
+        return;
+    };
+    let query_lower = items[pos].title.trim().to_lowercase();
+    let subtitle = format!("Search {search_name}");
+    let mut seen: Vec<String> = vec![query_lower];
+    let mut rows: Vec<Item> = Vec::with_capacity(suggestions.len().min(crate::suggest::MAX_SUGGESTIONS));
+    for s in suggestions {
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
+        if seen.iter().any(|p| p == &lower) {
+            continue;
+        }
+        seen.push(lower);
+        rows.push(Item {
+            kind: Kind::Search,
+            title: trimmed.to_string(),
+            subtitle: subtitle.clone(),
+            target: Target::Search(url::search_url(search_template, trimmed)),
+            score: 0,
+            hits: vec![],
+        });
+        if rows.len() >= crate::suggest::MAX_SUGGESTIONS {
+            break;
+        }
+    }
+    if rows.is_empty() {
+        return;
+    }
+    items.splice(pos + 1..pos + 1, rows);
+    items.truncate(9);
+}
+
+/// An inline host completion from visited history (e.g. `"gi"` → `"github.com"` with suffix
+/// `"thub.com"`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Completion {
+    pub host: String,
+    pub suffix: String,
+    pub url: String,
+}
+
+/// Completes `query` from the start of a visited `http`/`https` host, ranked by visits and
+/// recency. Never completes empty input, input with whitespace, exact matches (empty suffix), or
+/// matches in the middle of a host.
+pub fn inline_completion(query: &str, history: &[HistoryEntry]) -> Option<Completion> {
+    if query.is_empty()
+        || history.is_empty()
+        || query.chars().any(char::is_whitespace)
+        || query.bytes().any(|b| matches!(b, b'/' | b'?' | b'#' | b':'))
+    {
+        return None;
+    }
+    let ql = query.to_lowercase();
+    let newest = history.iter().map(|h| h.last).max().unwrap_or(0);
+    let mut by_host: std::collections::HashMap<String, (u32, u64, bool)> = std::collections::HashMap::new();
+    for h in history {
+        let https = if h.url.starts_with("https://") {
+            true
+        } else if h.url.starts_with("http://") {
+            false
+        } else {
+            continue;
+        };
+        let Some(host) = url::host(&h.url) else { continue };
+        let host = host.to_lowercase();
+        if !host.starts_with(&ql) || host.len() <= ql.len() {
+            continue;
+        }
+        let entry = by_host.entry(host).or_insert((0, 0, false));
+        entry.0 = entry.0.saturating_add(h.visits.max(1));
+        entry.1 = entry.1.max(h.last);
+        entry.2 |= https;
+    }
+    let (host, (_, _, https)) = by_host.into_iter().max_by(|(ha, (va, la, _)), (hb, (vb, lb, _))| {
+        let rank_score = |v: u32, l: u64| (v as u64).saturating_mul(4) + 20u64.saturating_sub(newest.saturating_sub(l));
+        rank_score(*va, *la)
+            .cmp(&rank_score(*vb, *lb))
+            .then(va.cmp(vb))
+            .then(la.cmp(lb))
+            .then(hb.len().cmp(&ha.len()))
+            .then(hb.cmp(ha))
+    })?;
+    let suffix = host.strip_prefix(&ql)?.to_string();
+    let url = format!("{}://{host}", if https { "https" } else { "http" });
+    Some(Completion { host, suffix, url })
 }
 
 /// `t` with punctuation dropped and spaces collapsed, plus where each kept char came from.
