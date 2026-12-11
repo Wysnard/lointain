@@ -121,7 +121,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 let d_live = drag::Drag { at: live_at.or(d.at), ..d };
                 is_pulling_out(d_live, sidebar_edge(s)) && !crate::split::can_accept(s, d.tab)
             });
-        if s.drag_window.is_none()
+        // Draw inline in headless mode (no drag_window) and for vertical sidebar drags while the
+        // click-through overlay is hidden; once the overlay window is shown above CEF, it owns the
+        // floating card so it is never drawn twice.
+        if (s.drag_window.is_none() || !s.drag_overlay_shown)
             && let Some(card) = lifted(s, &l, live_at)
         {
             root = root.child(card);
@@ -132,13 +135,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 }
 
 /// The click-through overlay window's view (live app only): renders just the lifted tab card over
-/// a transparent canvas above the native CEF page windows.
-pub fn drag_overlay(s: &State, cx: &mut Cx<State>) -> El {
+/// a transparent canvas above the native CEF page windows, driven by `s.drag.at` written by the
+/// main window (this window ignores mouse events so its own `cx.active_app_drag()` has no pointer).
+pub fn drag_overlay(s: &State, _cx: &mut Cx<State>) -> El {
     let mut root = el().w_full().h_full();
-    if s.drag.is_some() {
+    if s.drag_overlay_shown && s.drag.is_some() {
         let l = look(s);
-        let live_at = cx.active_app_drag().and_then(|d| d.pointer());
-        if let Some(card) = lifted(s, &l, live_at) {
+        if let Some(card) = lifted(s, &l, None) {
             root = root.child(card);
         }
     }
@@ -812,7 +815,9 @@ fn pins(s: &State, l: &Look) -> Option<El> {
         .pinned
         .iter()
         .filter_map(|&id| match sp.split_of(id) {
-            Some(x) if x.partner(id).is_some_and(|o| sp.pinned.iter().position(|p| *p == o) < sp.pinned.iter().position(|p| *p == id)) => None,
+            // Only skip the second pinned tab when BOTH tabs of the split are pinned; when the
+            // partner is not pinned (`position` is `None`), `None < Some(_)` would falsely skip it.
+            Some(x) if x.partner(id).is_some_and(|o| sp.pinned.iter().position(|p| *p == o).is_some_and(|oi| Some(oi) < sp.pinned.iter().position(|p| *p == id))) => None,
             Some(x) => Some(pin_pair(s, l, *x, active)),
             None => Some(pin_tile(s, l, id, active == Some(id), false)),
         })
@@ -848,7 +853,12 @@ fn pins(s: &State, l: &Look) -> Option<El> {
     }
     // Its drop area reaches down into the gap above the divider. The slot comes from the grid at
     // rest (the cells' padding is 3 outside the zone), not from tiles sliding to make room.
-    let zone = el().key("pins-zone").w_full().mb(-10.0).pb(10.0).child(pins);
+    // `instant_changes` when a split is active so the split controls header never collides with
+    // pin tiles still sliding down on the first 40ms after a drop.
+    let mut zone = el().key("pins-zone").w_full().mb(-10.0).pb(10.0).child(pins);
+    if s.b.active_split().is_some() {
+        zone = zone.instant_changes().transition(Transition::none());
+    }
     Some(drag::target(s, zone, |_, _| true, move |_, _, p| Some(Spot::Gap { pinned: true, gap: drag::pin_gap(n, per, width, 48.0, p.x + 3.0, p.y + 3.0) })))
 }
 

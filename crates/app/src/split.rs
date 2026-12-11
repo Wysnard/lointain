@@ -556,9 +556,20 @@ fn mini_layout(l: &Look, side: Side, kind: DropKind) -> El {
     frame
 }
 
+/// Available height of the drop-zone pane in window points (used to keep top/bottom previews
+/// uncramped at the 720×480 minimum window size).
+fn drop_pane_height(s: &State, side: Side, share: f32) -> f32 {
+    let card_h = s.slot.map(|r| r[3]).unwrap_or(844.0);
+    let g = s.theme.layout.gutter;
+    match side.axis() {
+        Axis::Row => card_h.max(0.0),
+        Axis::Column => ((card_h - g).max(0.0) * (share / 1000.0)).max(0.0),
+    }
+}
+
 /// The empty half a dragged tab will fill: a full-pane incoming-page ghost with a top header
-/// strip (favicon, title, host, directional badge) and a scaled center emblem + headline so the
-/// whole pane reads as the arriving page at every window size (720×480 to 1920×1200).
+/// strip (favicon, title, host) and a centered visual landing cue (emblem, mini-layout, directional
+/// headline, and stacking hint) with no duplicated titles or direction labels.
 fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zone_share: f32, other: Option<TabId>) -> El {
     let tab = s.b.tab(dragged);
     let name = tab.map(|t| t.label()).unwrap_or_default();
@@ -570,10 +581,12 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
         _ => zone_share,
     };
     let settled_w = drop_pane_width(s, side, final_share);
+    let settled_h = drop_pane_height(s, side, final_share);
     let live_w = drop_pane_width(s, side, zone_share);
     let wide = settled_w >= WIDE_PANE_MIN_W;
+    let tall = settled_h >= 260.0;
     // Fade inner content in smoothly only once the growing pane is wide enough to hold it cleanly
-    // (never clipping a half-width card during the first ~60ms of the slide).
+    // (never clipping content against the growing pane's edges during the first ~60ms).
     let fade_start = if wide { FADE_IN_START_W } else { 150.0 };
     let content_alpha = ((live_w - fade_start) / FADE_IN_SPAN_W).clamp(0.0, 1.0);
 
@@ -603,38 +616,23 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
         .transition(Transition::none());
 
     if content_alpha > 0.01 {
-        let header_text_max = (settled_w - if wide { 170.0 } else { 64.0 }).max(70.0);
+        let header_text_max = (live_w.min(settled_w) - if wide { 160.0 } else { 54.0 }).max(70.0);
         let mut header = row()
             .key("drop-ghost-header")
             .transition(Transition::none())
             .w_full()
-            .h(40.0)
+            .h(38.0)
             .px(14.0)
             .gap(10.0)
             .center_y()
             .fill(l.surface.alpha(if l.dark { 0.72 } else { 0.78 }))
             .child(crate::view::favicon(s, l, dragged, 16.0))
-            .child(text(name.clone()).font(l.strong()).color(l.ink).truncate().max_w(header_text_max));
-        if wide && !host.is_empty() && settled_w >= 420.0 {
-            header = header.child(text(host.clone()).font(l.small()).color(l.muted).truncate().max_w(160.0));
-        }
-        if wide {
-            header = header.child(rune::spacer()).child(badge.clone());
+            .child(text(name).font(l.strong()).color(l.ink).truncate().max_w(header_text_max));
+        if wide && !host.is_empty() && settled_w >= 400.0 {
+            header = header.child(text(host).font(l.small()).color(l.muted).truncate().max_w(160.0));
         }
 
-        let emblem_size = if wide { 56.0 } else { 42.0 };
-        let icon_size = if wide { 30.0 } else { 22.0 };
-        let emblem = row()
-            .size(emblem_size, emblem_size)
-            .center()
-            .radius(if wide { 14.0 } else { 11.0 })
-            .fill(l.surface.alpha(if l.dark { 0.90 } else { 0.96 }))
-            .edge((1.0, l.space.alpha(0.38)))
-            .shade(l.shadow_tab)
-            .child(crate::view::favicon(s, l, dragged, icon_size));
-
-        let body_text_max = (live_w.min(settled_w) - 40.0).clamp(100.0, 460.0);
-        let title_font = if wide { l.font(18.0, 600.0) } else { l.strong() };
+        let body_text_max = (live_w.min(settled_w) - 40.0).clamp(100.0, 440.0);
         let mut body = col()
             .key("drop-ghost-body")
             .transition(Transition::none())
@@ -642,37 +640,38 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             .grow(1.0)
             .items_center()
             .justify_center()
-            .gap(if wide { 12.0 } else { 8.0 })
-            .child(emblem)
-            .child(text(name).font(title_font).color(l.ink).truncate().max_w(body_text_max));
+            .gap(if tall { 12.0 } else { 8.0 });
 
-        if !host.is_empty() {
-            body = body.child(text(host).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
-        }
-        if !wide {
-            body = body.child(badge);
+        if tall {
+            let emblem_size = if wide { 56.0 } else { 42.0 };
+            let icon_size = if wide { 30.0 } else { 22.0 };
+            let emblem = row()
+                .size(emblem_size, emblem_size)
+                .center()
+                .radius(if wide { 14.0 } else { 11.0 })
+                .fill(l.surface.alpha(if l.dark { 0.90 } else { 0.96 }))
+                .edge((1.0, l.space.alpha(0.38)))
+                .shade(l.shadow_tab)
+                .child(crate::view::favicon(s, l, dragged, icon_size));
+            body = body.child(emblem);
         }
 
-        let mut footer = col()
-            .key("drop-ghost-footer")
-            .transition(Transition::none())
-            .w_full()
-            .pb(if wide { 24.0 } else { 14.0 })
-            .items_center()
-            .gap(6.0);
         if wide {
-            footer = footer.child(
-                row()
-                    .gap(10.0)
-                    .center_y()
-                    .child(mini_layout(l, side, kind))
-                    .child(text(headline).font(l.font(14.0, 600.0)).color(l.ink.alpha(0.88)).truncate().max_w((settled_w - 110.0).max(100.0))),
-            );
+            body = body
+                .child(
+                    row()
+                        .gap(10.0)
+                        .center_y()
+                        .child(mini_layout(l, side, kind))
+                        .child(text(headline).font(l.font(16.0, 600.0)).color(l.ink).truncate().max_w((body_text_max - 64.0).max(80.0))),
+                );
             if let Some(hint) = sub_hint {
-                footer = footer.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
+                body = body.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
             }
         } else {
-            footer = footer.child(text(headline).font(l.small()).color(l.ink.alpha(0.82)).truncate().max_w(body_text_max));
+            body = body
+                .child(badge)
+                .child(text(headline).font(l.small()).color(l.ink.alpha(0.84)).truncate().max_w(body_text_max));
         }
 
         let ghost = col()
@@ -683,8 +682,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
             .opacity(content_alpha)
             .child(header)
             .child(el().w_full().h(1.0).fill(l.space.alpha(0.22)))
-            .child(body)
-            .child(footer);
+            .child(body);
 
         zone = zone.child(ghost);
     }

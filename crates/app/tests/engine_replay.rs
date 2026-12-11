@@ -2275,7 +2275,7 @@ fn drag_a_tab_out_of_sidebar_moves_lifted_card_horizontally() {
     }
     assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)));
     assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("lifted") && !e.exiting), "lifted hands off once drop preview is active");
-    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t == "Split right"));
+    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t == "Opens in right half"));
 }
 
 /// On a stacked (top/bottom) split, hovering the left side of the bottom pane previews Bottom and
@@ -2313,7 +2313,7 @@ fn a_tab_dropped_on_a_stacked_split_replaces_the_previewed_pane() {
         rt.frame(1.0 / 60.0);
     }
     assert_eq!(rt.state.drop_preview, Some((TabId(5), lointain_core::Side::Bottom)));
-    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t == "Replace bottom"));
+    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t.starts_with("Replaces ")));
     rt.pointer_up(x1, y1);
     settle(&mut rt);
     let sp = rt.state.b.active_split().expect("still a stacked split");
@@ -2350,7 +2350,7 @@ fn dragging_a_split_partner_onto_the_opposite_pane_swaps_the_split() {
         rt.frame(1.0 / 60.0);
     }
     assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Left)));
-    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t == "Swap to left"));
+    assert!(texts_in(&rt, lointain::split::DROP).iter().any(|t| t.ends_with(" moves right")));
     rt.pointer_up(x1, y1);
     settle(&mut rt);
     let sp = rt.state.b.active_split().expect("still a split");
@@ -2419,6 +2419,41 @@ fn drifting_right_inside_sidebar_never_mismatches_reorder_preview_and_drop() {
     rt.pointer_up(244.0, first[1] + 6.0);
     settle(&mut rt);
     assert_eq!(rt.state.b.current().tabs, order, "releasing in pull-out boundary never silently reorders");
+}
+
+/// Dropping a pinned tab onto the page pairs it with the active unpinned tab, and BOTH tabs stay
+/// visible in the sidebar as a `pin_pair` tile (regression test for `None < Some(_)` hiding both).
+#[test]
+fn dropping_a_pin_on_the_page_keeps_both_tabs_in_the_sidebar() {
+    use Command as C;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::FocusPage(4)),
+    ];
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, replay) = app_with(steps, world, |s| {
+        two_restored(s);
+        // Pin tab 4 while tab 3 stays unpinned and active.
+        s.b.pin(TabId(4)).unwrap();
+    });
+    settle(&mut rt);
+    let card = rt.state.slot.unwrap();
+    lift(&mut rt, "pin-4");
+    let (x1, y1) = (card[0] + card[2] * 0.8, card[1] + card[3] / 2.0);
+    rt.pointer_move(x1, y1);
+    settle_held(&mut rt);
+    assert_eq!(rt.state.drop_preview, Some((TabId(4), lointain_core::Side::Right)));
+    rt.pointer_up(x1, y1);
+    settle(&mut rt);
+    let sp = rt.state.b.active_split().expect("pinned tab dropped onto page makes a split");
+    assert_eq!((sp.a, sp.b), (TabId(3), TabId(4)));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("split-3-4") && !e.exiting), "pinned+unpinned split pair stays visible in sidebar");
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("pin-3") && !e.exiting), "unpinned partner appears in pin pair");
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("pin-4") && !e.exiting), "pinned tab appears in pin pair");
+    played_to_the_end(&replay, "pin-drop-split");
 }
 
 // ---- dragging tabs in the sidebar (drag.rs) ------------------------------------------------
