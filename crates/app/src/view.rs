@@ -423,7 +423,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     // Always a child, empty for a space with no pins, so switching spaces keeps every row after
     // it in its place (a child coming and going made the old rows ghost over the new ones).
     if let Some(bar) = crate::split::controls(s, l) {
-        c = c.child(bar);
+        c = c.child(drag::nowhere(s, bar));
     }
     c = c.child(pins.unwrap_or_else(el));
     // The divider hides under the pin zone while it shows (it would draw over it).
@@ -432,10 +432,10 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let divider = drag::target(s, divider, |_, _| true, |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }));
     c = c.child(divider).child(new_tab).child(rest);
     if let Some(d) = crate::downloads::view(s, l) {
-        c = c.child(d);
+        c = c.child(drag::nowhere(s, d));
     }
     if let Some(n) = s.notice.as_ref().and_then(|(msg, _, _)| crate::private::ended_notice(s, l, msg)) {
-        c = c.child(n);
+        c = c.child(drag::nowhere(s, n));
     } else if let Some((msg, _, sticky)) = &s.notice {
         // The text gets the row's width so a long message wraps instead of being cut off.
         let mut n = row()
@@ -476,14 +476,14 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
                 })
                 .child(icon(&icons::CLOSE, 12.0).color(l.muted));
         }
-        c = c.child(n);
+        c = c.child(drag::nowhere(s, n));
     }
     // The row of dots takes no drop itself (only another space's dot does), so a tab let go on
     // its own space's dot or beside the dots goes nowhere.
     let dots = drag::target(s, spaces_bar(s, l), |_, _| true, |_, _, _| None);
     let mut c = c;
     if let Some(panel) = crate::appearance::panel(s, l, reduced_transparency) {
-        c = c.child(panel);
+        c = c.child(drag::nowhere(s, panel));
     }
     let c = c.child(dots);
     let c = if s.drag.is_some() { c.cursor(Cursor::Grabbing) } else { c };
@@ -1226,8 +1226,9 @@ fn spaces_bar(s: &State, l: &Look) -> El {
         for sp in &s.b.spaces {
             let id: SpaceId = sp.id;
             let c = theirs.space_of(sp);
-            if sp.private && id != s.b.active_space {
-                // No tab crosses the private line: the private space takes no drop.
+            if sp.private != s.b.in_private() && id != s.b.active_space {
+                // No tab crosses the private line: normal spaces never appear as drop chips in
+                // private browsing, and the private space never appears in a normal space.
                 continue;
             }
             if id == s.b.active_space {

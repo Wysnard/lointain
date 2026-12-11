@@ -3704,3 +3704,38 @@ fn mid_drag_interruptions_clean_up_drag_and_mouse_ignore() {
     settle(&mut rt);
     assert!(rt.state.b.current().tabs.is_empty(), "normal tab never drops into private space");
 }
+
+/// Dropping a dragged tab over the split-controls strip is a safe no-op (never falls through to
+/// `drag::fallback` and silently reorders), and dragging inside Private browsing never shows
+/// normal spaces as drop chips.
+#[test]
+fn non_drop_strips_are_nowhere_and_private_hides_normal_space_chips() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, |s| {
+        session(&[HOME, NEXT, THIRD, HOME])(s);
+        s.b.split(TabId(3), TabId(4), lointain_core::Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    let before = rt.state.b.current().tabs.clone();
+    lift(&mut rt, "tab-6");
+    // Hover over a real slot first so `d.last` is populated, then move onto split-controls and drop.
+    let real = at(&rt, "tab-5", 0.5, 0.2);
+    rt.pointer_move(real.0, real.1);
+    settle_held(&mut rt);
+    assert!(rt.state.drag.unwrap().last.is_some());
+    let ctrl = at(&rt, lointain::split::CONTROLS, 0.5, 0.5);
+    drop_at(&mut rt, ctrl);
+    assert_eq!(rt.state.b.current().tabs, before, "dropping on split controls never silently reorders");
+
+    // In Private browsing, dragging a private tab must not show normal spaces (Personal, Work) as drop chips.
+    private_key(&mut rt);
+    open_from_bar(&mut rt, HOME);
+    open_from_bar(&mut rt, NEXT);
+    let priv_tab = rt.state.b.current().tabs[0];
+    lift(&mut rt, &format!("tab-{}", priv_tab.0));
+    settle_held(&mut rt);
+    let space_texts = texts_in(&rt, "spaces");
+    assert!(!space_texts.iter().any(|t| t == "Personal" || t == "Work"), "private drag hides normal space chips: {space_texts:?}");
+    rt.pointer_up(100.0, 100.0);
+    settle(&mut rt);
+}
