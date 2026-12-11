@@ -341,6 +341,9 @@ pub fn read_existing(path: &Path) -> Result<String, String> {
 pub fn write_preserving_symlink(path: &Path, text: &str) -> io::Result<()> {
     let target = resolve_target(path);
     let existing_perms = std::fs::metadata(&target).ok().map(|m| m.permissions());
+    if existing_perms.as_ref().is_some_and(|p| p.readonly()) {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "file is read-only"));
+    }
     if let Ok(existing) = std::fs::read_to_string(&target)
         && existing == text
     {

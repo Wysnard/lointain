@@ -279,14 +279,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings();
         s.settings.section = settings::Section::General;
     }),
-    ("settings-sidebar", |s| {
-        s.open_settings();
-        s.settings.section = settings::Section::Sidebar;
-    }),
-    ("settings-downloads", |s| {
-        s.open_settings();
-        s.settings.section = settings::Section::Downloads;
-    }),
     ("settings-shortcuts", |s| {
         s.open_settings();
         s.settings.section = settings::Section::Shortcuts;
@@ -299,6 +291,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings-private", |s| {
         demo_private(s);
         s.open_settings();
+    }),
+    ("settings-split", |s| {
+        demo_extensions(s);
+        let page = s.b.current().active.unwrap();
+        s.open_settings();
+        let settings_tab = s.b.current().active.unwrap();
+        let _ = s.b.split(page, settings_tab, lointain_core::Side::Right);
     }),
 ];
 
@@ -505,6 +504,16 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     if let Some((_, at, false)) = &s.notice {
         if at.elapsed() > Duration::from_secs(5) {
             s.notice = s.held_problem.take();
+            changed = true;
+        } else {
+            tx.wake_after(Duration::from_millis(500));
+        }
+    }
+    if let Some(fb) = &s.settings.feedback
+        && !fb.is_err
+    {
+        if fb.at.elapsed() > Duration::from_secs(3) {
+            s.settings.feedback = None;
             changed = true;
         } else {
             tx.wake_after(Duration::from_millis(500));

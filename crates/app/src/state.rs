@@ -567,6 +567,7 @@ impl State {
         }
         let id = self.b.new_tab(space, url).ok()?;
         self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
         if !self.b.is_private(id) {
             self.tick += 1;
@@ -691,6 +692,7 @@ impl State {
     /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
     pub fn open_private(&mut self) {
         self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
         if self.b.in_private() && self.b.current().pinned.is_empty() && self.b.current().tabs.is_empty() {
             // Nothing opened: stepping out ends it, with nothing to say.
@@ -748,6 +750,7 @@ impl State {
     /// its closed tabs, and goes back to the space it was opened from.
     pub fn end_private(&mut self) {
         self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
         let Some(pid) = self.b.private_space() else { return };
         let Ok(closed) = self.b.end_private() else { return };
@@ -845,6 +848,7 @@ impl State {
 
     pub fn switch_space(&mut self, id: SpaceId) {
         self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
         if self.b.switch_space(id).is_ok() {
             self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
@@ -941,7 +945,12 @@ impl State {
                     self.appearance_open = true;
                 }
             }
-            Action::Settings => self.open_settings(),
+            Action::Settings => {
+                self.open_settings();
+                if self.settings_active() {
+                    tx.focus_when_shown("settings-search", false);
+                }
+            }
             Action::CloseTab => {
                 if let Some(t) = active {
                     self.close(t);
@@ -1351,7 +1360,9 @@ impl State {
             }
             "bar.edit" => self.open_bar(BarMode::Edit, tx),
             "find.open" => {
-                if !self.settings_active() {
+                if self.settings_active() {
+                    tx.focus("settings-search", false);
+                } else {
                     crate::find::open(self, tx);
                 }
             }

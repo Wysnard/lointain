@@ -4216,8 +4216,8 @@ fn settings_opens_hides_and_restores_pages_every_way() {
     assert!(rt.state.settings_active());
     assert_eq!(rt.state.b.current().tabs.len(), 3, "no duplicate Settings tab created");
 
-    // 6. Close button closes the Settings tab
-    rt.click("settings-done");
+    // 6. ⌘W closes the Settings tab
+    key(&mut rt, Key::Command('w'), true);
     settle(&mut rt);
     assert!(!rt.state.settings_active());
     assert_eq!(rt.state.b.current().tabs.len(), 2);
@@ -4267,26 +4267,26 @@ fn settings_controls_apply_live_and_persist() {
     assert_eq!(rt.state.config.search.name, "Kagi");
     assert_eq!(rt.state.config.search.url, "https://kagi.com/search?q={}");
 
-    // Switch to Sidebar -> change popup placement to Left -> reaches Host::PopoverLeft(true)
-    rt.click("settings-nav-sidebar");
+    // Switch to Extensions -> change popup placement to Left -> reaches Host::PopoverLeft(true)
+    rt.click("settings-nav-extensions");
     settle(&mut rt);
     rt.click("settings-popup-side-left");
     settle(&mut rt);
     assert_eq!(rt.state.config.sidebar.popup, "left");
     assert!(replay.borrow().host.contains(&Host::PopoverLeft(true)));
 
-    // Switch to Shortcuts -> record ⌘B for sidebar.toggle, then reset back to ⌘S
+    // Switch to Shortcuts -> record ⌘B for bar.edit (in the top Tabs & Command bar group), then reset back to ⌘L
     rt.click("settings-nav-shortcuts");
     settle(&mut rt);
-    rt.click("settings-key-record-sidebar.toggle");
+    rt.click("settings-key-record-bar.edit");
     settle(&mut rt);
     key(&mut rt, Key::Command('b'), true);
     settle(&mut rt);
-    assert_eq!(rt.state.keymap.hint("sidebar.toggle"), "⌘B");
+    assert_eq!(rt.state.keymap.hint("bar.edit"), "⌘B");
     assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::PageKeys(_))));
-    rt.click("settings-key-reset-sidebar.toggle");
+    rt.click("settings-key-reset-bar.edit");
     settle(&mut rt);
-    assert_eq!(rt.state.keymap.hint("sidebar.toggle"), "⌘S");
+    assert_eq!(rt.state.keymap.hint("bar.edit"), "⌘L");
 
     // Verify config.toml on disk still has its comments and the new values.
     let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();
