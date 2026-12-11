@@ -1956,3 +1956,22 @@ ts	id	event	commit	hash	note	result
 2026-12-11T20:50:51Z	toast-notifications	sync	7c506fb	719bb2a5bde781c2	Verified after toast-notifications changes	holds
 2026-12-11T20:50:51Z	toast-notifications	run	7c506fb	719bb2a5bde781c2	exit 0, 1.2 s	holds
 2026-12-11T20:50:52Z	toast-notifications	sync	7c506fb	719bb2a5bde781c2	Round 4 judge fixes: honest Retry on Settings/dismiss, tab-switch toast re-raise, crash reload/clear replay tests	holds
+2026-12-11T21:02:12Z	keys-defaults	run	ba32290	18a5ab4b4479378a	exit 0, 2.8 s	holds
+2026-12-11T21:02:15Z	keys-defaults	sync	ba32290	18a5ab4b4479378a	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:15Z	downloads-text	run	ba32290	3475979c2bd58f8f	exit 0, 0.3 s	holds
+2026-12-11T21:02:15Z	downloads-text	sync	ba32290	3475979c2bd58f8f	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:15Z	split-flows	run	ba32290	1491bb862d8960f4	exit 0, 0.3 s	holds
+2026-12-11T21:02:15Z	split-flows	sync	ba32290	1491bb862d8960f4	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:16Z	private-no-leak	run	ba32290	72c66b16a58f475a	exit 0, 15.5 s	holds
+2026-12-11T21:02:31Z	private-no-leak	sync	ba32290	72c66b16a58f475a	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:31Z	private-flow	run	ba32290	69839f6819334246	exit 0, 3.4 s	holds
+2026-12-11T21:02:35Z	private-flow	sync	ba32290	69839f6819334246	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:35Z	bar-scope	run	ba32290	20c2fe4ce69442ba	exit 0, 7.3 s	holds
+2026-12-11T21:02:42Z	bar-scope	sync	ba32290	20c2fe4ce69442ba	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:02:42Z	toast-notifications	run	ba32290	f87fa57e78f92f74	exit 0, 9.6 s	holds
+2026-12-11T21:02:52Z	toast-notifications	sync	ba32290	f87fa57e78f92f74	Round 5 judge fixes: keychain auto-clear Info toast, seeded error scenes, private Retry active-tab check, ctrl+cmd+. dismiss chord, Clear finished & dead-Retry tests	holds
+2026-12-11T21:08:13Z	seam-sweep	run	ba32290	0c570587c6685a55	exit 101, 2.4 s	broken
+2026-12-11T21:08:49Z	seam-sweep	run	ba32290	0c570587c6685a55	exit 0, 1 s	holds
+2026-12-11T21:08:50Z	seam-events-sweep	run	ba32290	8658d73eb9ee12e6	exit 0, 1 s	holds
+2026-12-11T21:08:51Z	seam-sweep	sync	ba32290	0c570587c6685a55	Regenerated 273 edits via verify/sweep.py; all 152 engine_replay tests pass (100x verify mutate blocked by symlinked .claude/skills/deep-research)	holds
+2026-12-11T21:08:51Z	seam-events-sweep	sync	ba32290	8658d73eb9ee12e6	Regenerated 43 edits via verify/sweep.py --events; all 152 engine_replay tests pass (100x verify mutate blocked by symlinked .claude/skills/deep-research)	holds

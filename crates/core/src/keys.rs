@@ -356,6 +356,7 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("tab.7", "Go to tab 7", &["cmd+7"]),
     ("tab.8", "Go to tab 8", &["cmd+8"]),
     ("tab.9", "Go to the last tab", &["cmd+9"]),
+    ("toast.dismiss", "Dismiss notification", &["ctrl+cmd+."]),
     ("extension.popup", "Open the first extension's popup", &[]),
     ("keys.open", "Keyboard shortcuts", &[]),
 ];

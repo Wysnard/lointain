@@ -457,13 +457,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.notify_undo("Moved to Work");
     }),
     ("toast-light-error", |s| {
-        s.warn_action("Download failed — network interrupted", lointain_core::toast::ToastAction::RetryDownload(1));
+        demo_downloads(s);
+        s.warn_action("Download failed — old-invoice.pdf", lointain_core::toast::ToastAction::RetryDownload(1));
     }),
     ("toast-collapsed-error", |s| {
         demo_extensions(s);
+        demo_downloads(s);
         s.sidebar = false;
         s.sidebar_shown = 0.0;
-        s.warn_action("Download failed — network interrupted", lointain_core::toast::ToastAction::RetryDownload(1));
+        s.warn_action("Download failed — old-invoice.pdf", lointain_core::toast::ToastAction::RetryDownload(1));
     }),
     ("toast-dark-scheme-error", |s| {
         s.config.pages.scheme = "dark".into();
@@ -827,7 +829,9 @@ fn keychain_hint(s: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     s.first_load = None;
-    s.warn("No page has loaded yet. macOS may be asking for your password for \"Chromium Safe Storage\", maybe on another display: choose Always Allow. If not, the network may just be slow.");
+    let hint = lointain_core::toast::Toast::info("Waiting on macOS Keychain: choose Always Allow")
+        .with_source(lointain_core::toast::ToastSource::Keychain);
+    s.push_toast(hint);
     eprintln!("lointain: no page loaded {}s after the first started: keychain prompt hint shown", WAIT.as_secs());
     true
 }
@@ -955,12 +959,13 @@ fn place_page(s: &mut State) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
             eprintln!("[place] sidebar={:.3} rect={:?} partner={partner:?}", s.sidebar_shown, rect.map(|v| v.round()));
         }
+        let switched_page = s.shown.as_ref().map(|p| (p.0, p.2.map(|x| x.0))) != Some((target.0, target.2.map(|x| x.0)));
         s.engine.host(Host::ParentFromKeyWindowOnce);
         s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64), partner.map(|(t, r)| (t.0, r.map(|v| v as f64)))));
         s.shown = Some(target);
-        // Showing or switching a page window re-adopts it above sibling child windows; mark the
-        // toast panel for re-raising on the same frame so it stays on top of the new page.
-        if s.toast_overlay_rect.is_some() {
+        // Switching to a different page window re-adopts it above sibling child windows; mark the
+        // toast panel for re-raising on the same frame (without re-parenting on sidebar slide).
+        if switched_page && s.toast_overlay_rect.is_some() {
             s.toast_overlay_attached = false;
         }
     }

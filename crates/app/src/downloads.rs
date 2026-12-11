@@ -121,7 +121,7 @@ pub fn retry(s: &mut State, id: u32) -> bool {
         .b
         .current()
         .active
-        .filter(|&t| !s.is_settings_tab(t) && s.created.contains(&t))
+        .filter(|&t| !s.is_settings_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
         .or_else(|| {
             s.b.tabs
                 .keys()

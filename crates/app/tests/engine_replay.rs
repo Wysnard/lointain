@@ -1911,11 +1911,19 @@ fn the_keychain_hint_waits_for_the_first_load() {
     rt.frame(1.0 / 60.0);
     assert!(rt.state.first_load.is_none() && !rt.state.nothing_loaded, "a finished load ends the wait");
 
-    let (mut rt, _) = app_with(trace("open-page.jsonl"), World::default(), |s| s.real_keychain = true);
+    let (mut rt, replay2) = app_with(trace("open-page.jsonl"), World::default(), |s| s.real_keychain = true);
     settle(&mut rt);
     rt.update(|s, _| s.first_load = Some(std::time::Instant::now() - std::time::Duration::from_secs(9)));
     settle(&mut rt);
-    assert!(rt.state.toast.active().is_some_and(|t| t.message.starts_with("No page has loaded yet")), "the hint: {:?}", rt.state.toast.active());
+    assert!(
+        rt.state.toast.active().is_some_and(|t| t.message.starts_with("Waiting on macOS Keychain") && !t.is_persistent()),
+        "the hint: {:?}",
+        rt.state.toast.active()
+    );
+    // Once a page finishes loading, the keychain hint clears automatically so it never stays over a loaded page.
+    replay2.borrow_mut().deliver(Event::Loading { tab: 3, loading: false, back: false, forward: false, secure: false });
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "keychain hint must clear after first page finishes loading");
 }
 
 /// Two tabs against Chromium's recorded answers (two-tabs.jsonl): open a page, open a second
@@ -4793,5 +4801,78 @@ fn toast_retry_from_settings_and_after_card_dismiss() {
     settle(&mut rt);
     assert!(rt.state.toast.is_empty(), "dismissing failed download card must clear its toast");
 
+    // "Clear finished" in the downloads sidebar also clears failed download toasts.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 23,
+        name: "clearme.zip".into(),
+        path: "/tmp/clearme.zip".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: "https://example.com/clearme.zip".into(),
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("clearme.zip")));
+    click_label(&mut rt, "Clear finished downloads");
+    assert!(rt.state.toast.is_empty(), "Clear finished must clear failed download toasts");
+
+    // A stale RetryDownload toast with no backing download row hides its Retry button and dismisses cleanly if invoked.
+    rt.update(|s, _| s.warn_action("Download failed — ghost.zip", lointain_core::toast::ToastAction::RetryDownload(999)));
+    settle(&mut rt);
+    assert!(!texts_in(&rt, "notice").iter().any(|t| t == "Retry"), "dead Retry button must not render when download row is absent");
+    rt.update(|s, tx| s.run_toast_action(&lointain_core::toast::ToastAction::RetryDownload(999), tx));
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "invoking dead RetryDownload must dismiss the stale toast");
+
     played_to_the_end(&replay, "toast-retry-honest");
+}
+
+/// Retrying a private download from a Settings tab inside the private space targets the live
+/// private tab (never a normal tab), and the default `toast.dismiss` shortcut (`⌃⌘.`) dismisses
+/// a persistent error even when a Chromium page holds keyboard focus.
+#[test]
+fn toast_private_retry_from_settings_and_page_dismiss_chord() {
+    let secret = "https://private.example/secret.pdf";
+    let more = [
+        Command::FocusUi,
+        Command::CreatePrivateTab { tab: 5, url: "https://private.example/".into() },
+        Command::FocusPage(5),
+        Command::ClosePopover,
+        Command::FocusUi,
+        Command::StartDownload { tab: 5, url: secret.into() },
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    rt.update(|s, _| s.open_tab("https://private.example/"));
+    settle(&mut rt);
+
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 51,
+        name: "secret.pdf".into(),
+        path: "/tmp/secret.pdf".into(),
+        received: 0,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Failed,
+        url: secret.into(),
+    }));
+    assert!(rt.state.toast.active().is_some_and(|t| t.private && t.message.contains("secret.pdf")));
+
+    // Open Settings inside private space, then Retry: must target private tab 4, not normal tab 3.
+    rt.update(|s, _| s.open_settings());
+    settle(&mut rt);
+    assert!(rt.state.settings_active());
+    click_label(&mut rt, "Retry download");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Retrying secret.pdf")));
+
+    // Page-side shortcut `toast.dismiss` (`⌃⌘.`) dismisses a persistent error even while Chromium has focus.
+    rt.update(|s, _| s.warn("config.toml: line 9 syntax error"));
+    settle(&mut rt);
+    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent()));
+    deliver(&mut rt, &replay, Event::Shortcut("toast.dismiss".into()));
+    assert!(rt.state.toast.is_empty(), "page-side toast.dismiss shortcut must dismiss persistent error");
+
+    played_to_the_end(&replay, "toast-private-retry-and-dismiss");
 }

@@ -34,6 +34,8 @@ pub enum ToastSource {
     MoveTab,
     /// Tab-specific failure (e.g. crashed page), cleared when that tab reloads or closes.
     Tab(u64),
+    /// First-load macOS Keychain hint, cleared as soon as any page finishes loading.
+    Keychain,
 }
 
 /// Optional single action button rendered inside the toast pill.

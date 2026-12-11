@@ -1705,13 +1705,16 @@ impl State {
             }
             E::Loading { tab, loading, back, forward, secure } => {
                 let id = TabId(tab);
-                if loading {
-                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(tab));
-                }
+                let cleared_toast = if loading {
+                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(tab))
+                } else {
+                    self.toast.clear_source(lointain_core::toast::ToastSource::Keychain)
+                };
                 crate::ipc::on_loading(self, tab, loading);
                 // The same state again (pages report it on every frame load and history push)
                 // changes nothing on screen.
-                if self.b.tab(id).is_some_and(|t| t.loading == loading)
+                if !cleared_toast
+                    && self.b.tab(id).is_some_and(|t| t.loading == loading)
                     && self.nav.get(&id).is_some_and(|n| n.back == back && n.forward == forward)
                     && self.secure.get(&id) == Some(&secure)
                     && (loading || self.pending.get(&id).is_none())
