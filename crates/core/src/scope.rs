@@ -78,6 +78,8 @@ pub struct FollowupItem {
     pub target: FollowupTarget,
     /// Short engine/command tag for filtering and visual hierarchy (e.g. `"Google"`, `"Split"`).
     pub badge: Option<&'static str>,
+    /// Optional section header shown when a new group begins in the unfiltered follow-up list.
+    pub group: Option<&'static str>,
     pub danger: bool,
 }
 
@@ -274,6 +276,7 @@ pub fn search_followups(
         action_label: "Search",
         target: FollowupTarget::Search(default_url.clone()),
         badge: Some("Default"),
+        group: Some("SEARCH WITH DEFAULT"),
         danger: false,
     });
 
@@ -286,6 +289,7 @@ pub fn search_followups(
             action_label: "Open beside",
             target: FollowupTarget::SearchSplit(default_url.clone()),
             badge: Some("Split"),
+            group: Some("SEARCH WITH DEFAULT"),
             danger: false,
         });
     }
@@ -299,6 +303,7 @@ pub fn search_followups(
             action_label: "Private",
             target: FollowupTarget::SearchPrivate(default_url),
             badge: Some("Private"),
+            group: Some("SEARCH WITH DEFAULT"),
             danger: false,
         });
     }
@@ -315,6 +320,7 @@ pub fn search_followups(
             action_label: "Search",
             target: FollowupTarget::Search(url::search_url(tpl, query)),
             badge: Some(name),
+            group: Some("OTHER ENGINES & SITES"),
             danger: false,
         });
     }
@@ -332,6 +338,7 @@ pub fn search_followups(
             action_label: "Search",
             target: FollowupTarget::Search(url::search_url(default_template, &refined)),
             badge: Some("Refine"),
+            group: None,
             danger: false,
         }];
         if !in_private {
@@ -342,6 +349,7 @@ pub fn search_followups(
                 action_label: "Private",
                 target: FollowupTarget::SearchPrivate(url::search_url(default_template, &refined)),
                 badge: Some("Private"),
+                group: None,
                 danger: false,
             });
         }
@@ -367,6 +375,7 @@ pub fn new_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem>
             action_label: "Create",
             target: FollowupTarget::CreateSpace(name),
             badge: Some("New"),
+            group: None,
             danger: false,
         },
         cancel_row(),
@@ -387,6 +396,7 @@ pub fn delete_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupIt
             action_label: "Back",
             target: FollowupTarget::Cancel,
             badge: Some("Protected"),
+            group: None,
             danger: false,
         });
         return rows;
@@ -405,6 +415,7 @@ pub fn delete_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupIt
         action_label: "Delete",
         target: FollowupTarget::ConfirmDeleteSpace,
         badge: Some("Confirm"),
+        group: None,
         danger: true,
     });
     rows.push(cancel_row());
@@ -431,6 +442,7 @@ pub fn split_with_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem
             action_label: "Open beside",
             target: FollowupTarget::SplitWithTab(t.id),
             badge: Some("Tab"),
+            group: None,
             danger: false,
         })
         .collect();
@@ -442,6 +454,7 @@ pub fn split_with_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem
             action_label: "Open",
             target: FollowupTarget::Action(Action::NewTabInSplit),
             badge: Some("Split"),
+            group: None,
             danger: false,
         });
         rows.push(cancel_row());
@@ -463,6 +476,7 @@ pub fn move_tab_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> 
                     action_label: "Move",
                     target: FollowupTarget::Mod(format!("move-tab:{}", sp.id.0)),
                     badge: Some("Space"),
+                    group: Some("MOVE TO SPACE"),
                     danger: false,
                 });
             }
@@ -474,6 +488,7 @@ pub fn move_tab_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> 
             action_label: "Move",
             target: FollowupTarget::Action(Action::MoveTabUp),
             badge: Some("Order"),
+            group: Some("THIS SPACE"),
             danger: false,
         });
         rows.push(FollowupItem {
@@ -483,6 +498,7 @@ pub fn move_tab_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> 
             action_label: "Move",
             target: FollowupTarget::Action(Action::MoveTabDown),
             badge: Some("Order"),
+            group: Some("THIS SPACE"),
             danger: false,
         });
         rows.push(FollowupItem {
@@ -492,6 +508,7 @@ pub fn move_tab_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> 
             action_label: "Toggle",
             target: FollowupTarget::Action(Action::PinTab),
             badge: Some("Pin"),
+            group: Some("THIS SPACE"),
             danger: false,
         });
     } else {
@@ -510,6 +527,7 @@ pub fn zoom_followups(filter: &str) -> Vec<FollowupItem> {
             action_label: "Run",
             target: FollowupTarget::Action(Action::ZoomIn),
             badge: Some("+"),
+            group: None,
             danger: false,
         },
         FollowupItem {
@@ -519,6 +537,7 @@ pub fn zoom_followups(filter: &str) -> Vec<FollowupItem> {
             action_label: "Run",
             target: FollowupTarget::Action(Action::ZoomOut),
             badge: Some("−"),
+            group: None,
             danger: false,
         },
         FollowupItem {
@@ -528,6 +547,7 @@ pub fn zoom_followups(filter: &str) -> Vec<FollowupItem> {
             action_label: "Run",
             target: FollowupTarget::Action(Action::ZoomReset),
             badge: Some("100%"),
+            group: None,
             danger: false,
         },
     ];
@@ -554,6 +574,7 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
                 action_label: if here { "Current" } else { "Switch" },
                 target: FollowupTarget::Space(s.id),
                 badge: Some("Space"),
+                group: None,
                 danger: false,
             }
         })
@@ -565,6 +586,7 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
         action_label: "Create",
         target: FollowupTarget::Action(Action::NewSpace),
         badge: Some("New"),
+        group: None,
         danger: false,
     });
     filter_followups(rows, filter)
@@ -584,6 +606,7 @@ pub fn single_command_followups(
             action_label: "Run",
             target,
             badge: Some("Command"),
+            group: None,
             danger: false,
         },
         cancel_row(),
@@ -598,6 +621,7 @@ fn cancel_row() -> FollowupItem {
         action_label: "Back",
         target: FollowupTarget::Cancel,
         badge: None,
+        group: None,
         danger: false,
     }
 }

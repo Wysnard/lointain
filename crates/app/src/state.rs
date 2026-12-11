@@ -416,6 +416,7 @@ impl State {
                         action_label: "Open",
                         target: FollowupTarget::Mod(m.id),
                         badge: Some("Ext"),
+                        group: Some("EXTENSIONS"),
                         danger: false,
                     })
                     .collect();
@@ -426,6 +427,7 @@ impl State {
                     action_label: "Open",
                     target: FollowupTarget::Action(Action::Extensions),
                     badge: Some("Page"),
+                    group: Some("MANAGE"),
                     danger: false,
                 });
                 rows.push(FollowupItem {
@@ -435,6 +437,7 @@ impl State {
                     action_label: "Open",
                     target: FollowupTarget::Action(Action::LoadExtension),
                     badge: Some("Load"),
+                    group: Some("MANAGE"),
                     danger: false,
                 });
                 scope::filter_followups(rows, filter)

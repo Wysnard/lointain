@@ -34,7 +34,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let completion = (scoped.is_none() && sel == 0).then(|| s.inline_completion()).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text);
     let tone = tone_for(&l, vmode);
-    let input_font = l.font(19.0, 450.0).tracking(-0.2);
+    let input_font = if scoped.is_some() {
+        l.font(17.0, 450.0).tracking(-0.15)
+    } else {
+        l.font(19.0, 450.0).tracking(-0.2)
+    };
 
     let placeholder = match scoped {
         Some(sc) => scope::placeholder(sc),
@@ -53,6 +57,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .single_line()
         .label("Search or enter address")
         .placeholder(placeholder, l.muted)
+        .placeholder_font(if scoped.is_some() { l.font(15.5, 450.0) } else { input_font.clone() })
         .color(l.ink)
         .caret(tone.map_or(l.accent, |t| t.ink), tone.map_or(l.accent, |t| t.ink).alpha(0.3))
         .w_full()
@@ -140,7 +145,23 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let room = (bottom - top - 58.0 - 1.0 - 32.0 - 16.0).max(ROW * 2.0 + 12.0);
     let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
     if scoped.is_some() {
+        let unfiltered = s.bar.query.text.trim().is_empty();
+        let mut last_group: Option<&'static str> = None;
         for (i, item) in followups.iter().enumerate() {
+            if unfiltered && item.group != last_group && let Some(g) = item.group {
+                if last_group.is_some() {
+                    list = list.child(el().w_full().h(1.0).mt(4.0).mb(2.0).fill(l.line));
+                }
+                list = list.child(
+                    row()
+                        .w_full()
+                        .px(10.0)
+                        .pt(if last_group.is_some() { 4.0 } else { 2.0 })
+                        .pb(2.0)
+                        .child(text(g).font(l.label()).color(l.muted)),
+                );
+                last_group = Some(g);
+            }
             list = list.child(followup_row(s, &l, item, i, i == sel, tone));
         }
         if followups.is_empty() {
@@ -361,6 +382,7 @@ fn scope_chip(l: &Look, scope: &BarScope, tone: ModeTone) -> El {
     let mut chip = row()
         .key("scope-chip")
         .h(30.0)
+        .max_w(260.0)
         .px(10.0)
         .gap(6.0)
         .center_y()
@@ -370,11 +392,11 @@ fn scope_chip(l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         .child(icon(glyph, 14.0).color(tone.ink));
     if matches!(scope, BarScope::Search { .. }) {
         chip = chip
-            .child(text(prefix).font(l.font(11.0, 600.0)).color(tone.ink.alpha(0.72)))
+            .child(text(prefix).font(l.font(11.0, 600.0)).color(tone.ink.alpha(0.75)))
             .child(el().w(1.0).h(12.0).fill(tone.border))
-            .child(text(label).font(l.font(13.0, 650.0)).color(tone.ink));
+            .child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate());
     } else {
-        chip = chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink));
+        chip = chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate());
     }
     chip
 }
@@ -401,15 +423,15 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
             let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
             el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
         }
-        Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { l.muted }),
-        Target::Action(Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { l.muted }),
-        Target::Action(Action::NewPrivate | Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
-        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { l.muted }),
+        Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
+        Target::Action(Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
+        Target::Action(Action::NewPrivate | Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
+        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
     };
     let tile_fill = if selected {
         rt.map_or(l.accent.alpha(0.16), |t| t.fill)
     } else {
-        l.ink.alpha(0.05)
+        rt.map_or(l.ink.alpha(0.05), |t| t.ink.alpha(if l.dark { 0.10 } else { 0.065 }))
     };
     let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
     let tile = row().size(30.0, 30.0).center().radius(tile_radius).fill(tile_fill).child(fav);

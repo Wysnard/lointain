@@ -190,6 +190,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
                 action_label: "Apply",
                 target: FollowupTarget::Mod(format!("{OWN}{hex}")),
                 badge: Some("Hex"),
+                group: Some("THIS SPACE"),
                 danger: false,
             });
             return rows;
@@ -201,6 +202,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
                 action_label: "Keep typing",
                 target: FollowupTarget::Mod(HINT.into()),
                 badge: Some("Hex"),
+                group: Some("THIS SPACE"),
                 danger: false,
             });
             return rows;
@@ -213,6 +215,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
                     action_label: "Apply",
                     target: FollowupTarget::Mod(format!("{COLOUR}{i}")),
                     badge: Some("Colour"),
+                    group: Some("SPACE COLOUR"),
                     danger: false,
                 });
             }
@@ -226,6 +229,7 @@ pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
             action_label: "Apply",
             target: FollowupTarget::Mod(format!("{GLASS}{name}")),
             badge: Some("Glass"),
+            group: Some("TRANSPARENCY · ALL SPACES"),
             danger: false,
         });
     }
