@@ -204,6 +204,34 @@ impl State {
         self.open_new_tab(lointain_core::url::SETTINGS_URL);
     }
 
+    /// Opens or focuses the Settings tab (`lointain://settings`) in the current space and
+    /// navigates directly to `section` (never toggling the tab closed if it is already active).
+    pub fn open_settings_section(&mut self, section: Section) {
+        self.close_appearance();
+        self.settings.colour_space = None;
+        self.settings.section = section;
+        self.settings.search = TextEdit::new("");
+        self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
+        self.settings.reset_armed = false;
+        if self.settings.feedback.as_ref().is_some_and(|f| f.field != FeedbackField::Global) {
+            self.settings.feedback = None;
+        }
+        let existing = self.b.current().ordered().find(|&id| self.is_settings_tab(id));
+        if let Some(existing) = existing {
+            if self.b.current().active != Some(existing) {
+                self.select(existing);
+            } else {
+                let hex = self.b.current().color.clone();
+                self.settings.sync_from(&self.config, hex.as_deref());
+                self.engine.send(Command::FocusUi);
+            }
+            return;
+        }
+        self.engine.send(Command::ClosePopover);
+        self.open_new_tab(lointain_core::url::SETTINGS_URL);
+    }
+
     /// Closes the active Settings tab (if any), returning to the neighbour tab.
     pub fn close_settings(&mut self) -> bool {
         let Some(id) = self.b.current().active.filter(|&id| self.is_settings_tab(id)) else {
@@ -3074,5 +3102,48 @@ mod tests {
         reset_key(&mut s, "sidebar.toggle");
         assert_eq!(s.keymap.hint("sidebar.toggle"), "⌘S");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn command_bar_shortcut_opens_settings_shortcuts_section() {
+        let mut rt = Runtime::new(State::demo(), crate::view::view, (1280.0, 800.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+
+        // 1. Typing "shortcut" in the command bar and picking the top result opens Settings → Shortcuts.
+        rt.update(|s, tx| {
+            s.open_bar(crate::state::BarMode::NewTab, tx);
+            s.bar.query = TextEdit::new("shortcut");
+            let items = s.results();
+            assert_eq!(items[0].title, "Keyboard shortcuts");
+            let top = items.into_iter().next();
+            s.choose(top, false, tx);
+        });
+        assert!(rt.state.settings_active(), "Settings tab should be active");
+        assert_eq!(rt.state.settings.section, Section::Shortcuts);
+        assert!(rt.state.toast.is_empty(), "must not open keys.toml or show an editor toast");
+
+        // 2. When Settings is already active on another section, picking "Keyboard shortcuts" switches
+        // to Shortcuts instead of toggling Settings closed.
+        rt.update(|s, tx| {
+            s.settings.section = Section::Appearance;
+            s.open_bar(crate::state::BarMode::NewTab, tx);
+            s.bar.query = TextEdit::new("shortcut");
+            let top = s.results().into_iter().next();
+            s.choose(top, false, tx);
+        });
+        assert!(rt.state.settings_active(), "Settings tab must stay open");
+        assert_eq!(rt.state.settings.section, Section::Shortcuts);
+
+        // 3. When Settings is an inactive tab on another section, picking "Keyboard shortcuts"
+        // focuses it and switches to Shortcuts.
+        rt.update(|s, tx| {
+            s.settings.section = Section::General;
+            let other = s.b.current().ordered().find(|&id| !s.is_settings_tab(id)).unwrap();
+            s.select(other);
+            assert!(!s.settings_active());
+            s.shortcut("keys.open", tx);
+        });
+        assert!(rt.state.settings_active(), "keys.open shortcut should focus Settings");
+        assert_eq!(rt.state.settings.section, Section::Shortcuts);
     }
 }
