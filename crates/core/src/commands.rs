@@ -224,6 +224,44 @@ pub enum Kind {
     Space,
 }
 
+impl Kind {
+    /// The bar's section heading for rows of this kind.
+    pub fn section(self) -> &'static str {
+        match self {
+            Kind::Tab => "Tabs",
+            Kind::Open => "Go to",
+            Kind::Search => "Search",
+            Kind::History => "History",
+            Kind::Command => "Commands",
+            Kind::Space => "Spaces",
+        }
+    }
+}
+
+/// Rows of the same kind side by side, so the bar can show them under one heading. The kinds
+/// keep the order of their best row and the rows keep their order inside a kind. With
+/// `top_hit`, the first row stays apart as the top hit and only the rest are grouped, so what
+/// ranked second ("Search" under a one-word tab match) is still one step down.
+pub fn group_by_kind(items: Vec<Item>, top_hit: bool) -> Vec<Item> {
+    let mut rest = items;
+    let mut out = Vec::with_capacity(rest.len());
+    if top_hit && !rest.is_empty() {
+        out.push(rest.remove(0));
+    }
+    let mut order: Vec<Kind> = Vec::new();
+    for it in &rest {
+        if !order.contains(&it.kind) {
+            order.push(it.kind);
+        }
+    }
+    for k in order {
+        let (mine, others): (Vec<Item>, Vec<Item>) = rest.into_iter().partition(|it| it.kind == k);
+        out.extend(mine);
+        rest = others;
+    }
+    out
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub kind: Kind,

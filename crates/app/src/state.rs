@@ -713,17 +713,6 @@ impl State {
                 it.subtitle = it.subtitle.replacen("Command", &format!("{n} private tab{}", if n == 1 { "" } else { "s" }), 1);
             }
         }
-        // A command's key, as keys.toml has it now, beside its name.
-        for it in &mut items {
-            let id = match &it.target {
-                Target::Action(a) => Some(a.id()),
-                Target::Mod(m) if m == KEYS_COMMAND => Some("keys.open"),
-                _ => None,
-            };
-            if let Some(k) = id.map(|id| self.keymap.hint(id)).filter(|k| !k.is_empty()) {
-                it.subtitle = format!("{}  ·  {k}", it.subtitle);
-            }
-        }
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: the tabs you were just on, then a few things to do.
             for a in [Action::Appearance, Action::NewSpace, Action::OpenConfig] {
@@ -762,7 +751,25 @@ impl State {
                 items.truncate(9);
             }
         }
-        items
+        // One heading per kind in the bar: rows of a kind sit together, under the top hit.
+        commands::group_by_kind(items, self.bar_top_hit())
+    }
+
+    /// Whether the bar's first row stands apart as the top hit: when something is typed (with
+    /// nothing typed the rows are simply the recent tabs, then commands).
+    pub fn bar_top_hit(&self) -> bool {
+        !self.bar.query.text.trim().is_empty()
+    }
+
+    /// A command's key, as keys.toml has it now ("⇧⌘N"), shown beside the row; empty for rows
+    /// that are not commands or have no key.
+    pub fn item_keys(&self, it: &Item) -> String {
+        let id = match &it.target {
+            Target::Action(a) => Some(a.id()),
+            Target::Mod(m) if m == KEYS_COMMAND => Some("keys.open"),
+            _ => None,
+        };
+        id.map(|id| self.keymap.hint(id)).unwrap_or_default()
     }
 
     /// "Split with…": this space's tabs but the one on screen, the most recent first, narrowed
