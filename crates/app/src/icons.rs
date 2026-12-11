@@ -293,6 +293,8 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::SplitWith | Action::NewTabInSplit | Action::Unsplit => &SPLIT,
         Action::FlipSplit => &SPLIT_STACK,
         Action::SwapSplit => &SWAP,
+        Action::DismissToast => &CLOSE,
+        Action::ToastAction => &RETURN,
         Action::Quit => &POWER,
     }
 }

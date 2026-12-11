@@ -103,8 +103,9 @@ pub struct State {
     /// Last Rune virtual clock (seconds) used to advance `toast` auto-dismiss timers (`None` when
     /// idle or freshly pushed).
     pub toast_last_clock: Option<f64>,
-    /// Last laid-out height of the toast pill (for wrapped multi-line messages).
-    pub toast_measured_h: Option<f32>,
+    /// Last laid-out `[width, height]` of the toast pill from `on_layout` (used to size the live
+    /// overlay panel tightly around the pill's real bounds without character-count guessing).
+    pub toast_measured_size: Option<[f32; 2]>,
     /// Last rect sent to `Host::ToastOverlay`, so idle frames send zero host calls.
     pub toast_overlay_rect: Option<[f64; 4]>,
     /// Whether the live toast overlay window has been registered and attached.
@@ -319,7 +320,7 @@ impl State {
             revealed: None,
             toast: lointain_core::toast::ToastQueue::new(),
             toast_last_clock: None,
-            toast_measured_h: None,
+            toast_measured_size: None,
             toast_overlay_rect: None,
             toast_overlay_attached: false,
             toast_excluded: false,
@@ -402,7 +403,7 @@ impl State {
         }
         self.toast.push(toast);
         self.toast_last_clock = None;
-        self.toast_measured_h = None;
+        self.toast_measured_size = None;
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
@@ -453,7 +454,7 @@ impl State {
     pub fn dismiss_toast(&mut self) -> bool {
         let changed = self.toast.dismiss();
         self.toast_last_clock = None;
-        self.toast_measured_h = None;
+        self.toast_measured_size = None;
         changed
     }
 
@@ -462,8 +463,19 @@ impl State {
         match action {
             lointain_core::toast::ToastAction::Undo => self.undo_move(),
             lointain_core::toast::ToastAction::RetryDownload(id) => {
-                self.dismiss_toast();
                 crate::downloads::retry(self, *id);
+            }
+            lointain_core::toast::ToastAction::RevealDownload(id) => {
+                if let Some(path) = self.downloads.iter().find(|i| i.id == *id).map(|i| i.path.clone())
+                    && !path.is_empty()
+                {
+                    crate::downloads::reveal(&path);
+                }
+                self.dismiss_toast();
+            }
+            lointain_core::toast::ToastAction::ReloadPage => {
+                self.dismiss_toast();
+                self.run(Action::Reload, tx);
             }
             lointain_core::toast::ToastAction::OpenConfig => {
                 self.dismiss_toast();
@@ -1464,6 +1476,14 @@ impl State {
             Action::FlipSplit => self.flip_split(),
             Action::SwapSplit => self.swap_split(),
             Action::Unsplit => self.end_split(),
+            Action::DismissToast => {
+                self.dismiss_toast();
+            }
+            Action::ToastAction => {
+                if let Some(act) = self.toast.active().and_then(|t| t.action.clone()) {
+                    self.run_toast_action(&act, tx);
+                }
+            }
             Action::Quit => {
                 self.quitting = true;
                 tx.quit()
@@ -1589,7 +1609,7 @@ impl State {
             // leaving unrelated errors like a failed download untouched.
             if self.toast.clear_source(lointain_core::toast::ToastSource::Config) {
                 self.toast_last_clock = None;
-                self.toast_measured_h = None;
+                self.toast_measured_size = None;
             }
         }
     }
@@ -1758,7 +1778,7 @@ impl State {
                     t.loading = false;
                     self.failed.insert(id);
                     if self.b.current().active == Some(id) {
-                        self.warn("This page stopped working. ⌘R reloads it.");
+                        self.warn_action("This page stopped working. ⌘R reloads it.", lointain_core::toast::ToastAction::ReloadPage);
                     }
                 }
             }

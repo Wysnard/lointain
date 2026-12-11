@@ -715,7 +715,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         if let Some(prev) = s.toast_last_clock.replace(clock) {
             let dt_ms = ((clock - prev).max(0.0) * 1000.0).round() as u64;
             if dt_ms > 0 && s.toast.tick(dt_ms) {
-                s.toast_measured_h = None;
+                s.toast_measured_size = None;
                 changed = true;
             }
         }
@@ -866,14 +866,10 @@ fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
 }
 
 fn place_toast(s: &mut State) {
-    let want = if let Some(t) = s.toast.active().filter(|_| !s.bar_inline) {
+    let want = if s.toast.active().is_some() && !s.bar_inline && !s.welcome.open {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let card = card_rect(s, laid);
-        let mut est = toast::estimated_pill_size(t, s.undo.is_some());
-        if let Some(h) = s.toast_measured_h {
-            est[1] = est[1].max(h);
-        }
-        Some(toast::overlay_rect(card, est))
+        Some(toast::overlay_rect(card, s.toast_measured_size))
     } else {
         None
     };

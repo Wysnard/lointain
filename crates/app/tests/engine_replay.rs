@@ -4553,8 +4553,7 @@ fn settings_controls_apply_live_and_persist() {
 fn toast_completed_failed_and_system_scheme_flows() {
     let dl_url = "https://example.com/report.pdf";
     let more = [
-        Command::Navigate { tab: TAB, url: dl_url.into() },
-        Command::FocusPage(TAB),
+        Command::StartDownload { tab: TAB, url: dl_url.into() },
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
@@ -4600,15 +4599,22 @@ fn toast_completed_failed_and_system_scheme_flows() {
     assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Error), "held error must return after 4s expiry");
     assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("report.pdf")));
 
-    // 5. Clicking Retry navigates the active tab (no stray new tab) and keeps the failed download row until succeeded.
+    // 5. Clicking Retry sends StartDownload without navigating or replacing the active page, and
+    //    shows "Retrying report.pdf…" while keeping the failed download row until succeeded.
     click_label(&mut rt, "Retry download");
-    assert!(rt.state.toast.is_empty());
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Retrying report.pdf")));
+    assert!(rt.state.toast.held_error().is_none(), "old download error cleared once retry starts");
     assert!(rt.state.downloads.iter().any(|d| d.id == 9), "failed download row stays until retry succeeds");
 
-    // 6. Escape dismisses an active error toast cleanly from the keyboard.
+    // 6. Command-bar Action::DismissToast and Escape both dismiss active toasts.
     rt.update(|s, _| s.warn("Something went wrong"));
     settle(&mut rt);
-    assert!(rt.state.toast.active().is_some());
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::DismissToast, tx));
+    settle(&mut rt);
+    assert!(rt.state.toast.is_empty(), "Action::DismissToast must dismiss active toast");
+
+    rt.update(|s, _| s.warn("Another error"));
+    settle(&mut rt);
     key(&mut rt, Key::Escape, false);
     assert!(rt.state.toast.is_empty(), "Escape must dismiss active toast");
 
@@ -4619,6 +4625,13 @@ fn toast_completed_failed_and_system_scheme_flows() {
     });
     settle(&mut rt);
     assert!(!texts_in(&rt, "notice").iter().any(|t| t == "Undo"), "dead Undo button must not render when s.undo is None");
+
+    // 8. Wide CJK filename pill measures its real bounds without pushing Dismiss/Retry outside.
+    rt.update(|s, _| s.warn_action("Download failed — 年度財務報告書_最終版_署名済み.pdf", lointain_core::toast::ToastAction::RetryDownload(9)));
+    settle(&mut rt);
+    let sz = rt.state.toast_measured_size.expect("on_layout must measure pill size");
+    assert!(sz[0] <= lointain::toast::PILL_MAX_W + 1.0, "CJK pill width {} must stay within PILL_MAX_W", sz[0]);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Retry"), "Retry must stay visible on CJK toast");
 
     played_to_the_end(&replay, "toast-flows");
 }

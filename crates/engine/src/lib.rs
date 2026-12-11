@@ -1272,6 +1272,16 @@ pub fn stop(key: TabKey) {
     with_browser(key, |b| b.stop_load());
 }
 
+/// Starts a download of `url` through `key`'s browser host without navigating the active page.
+pub fn start_download(key: TabKey, url: &str) {
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            let s = CefString::from(url);
+            h.start_download(Some(&s));
+        }
+    });
+}
+
 thread_local! {
     /// A page asked for the keys while its window was not on screen yet (a new tab: it shows on
     /// the next frame). macOS cannot make a hidden window key, so [`show`] gives it the keys then.

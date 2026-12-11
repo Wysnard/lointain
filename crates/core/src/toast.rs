@@ -41,6 +41,10 @@ pub enum ToastAction {
     Undo,
     /// Retry a failed download by its download id.
     RetryDownload(u32),
+    /// Reveal a completed download in Finder.
+    RevealDownload(u32),
+    /// Reload the active tab after a page crash.
+    ReloadPage,
     /// Open Lointain's config folder/file to inspect a config/keys error.
     OpenConfig,
 }
@@ -51,6 +55,8 @@ impl ToastAction {
         match self {
             ToastAction::Undo => "Undo",
             ToastAction::RetryDownload(_) => "Retry",
+            ToastAction::RevealDownload(_) => "Show",
+            ToastAction::ReloadPage => "Reload",
             ToastAction::OpenConfig => "Open",
         }
     }

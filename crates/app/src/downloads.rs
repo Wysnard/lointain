@@ -84,27 +84,38 @@ pub fn on_event(s: &mut State, d: Download) {
         }
     } else if was_going == Some(true) && now == Some(DownloadState::Done) {
         if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
-            s.push_toast(
-                lointain_core::toast::Toast::success(format!("Downloaded {}", item.name))
-                    .with_source(lointain_core::toast::ToastSource::Download(item.id))
-                    .with_private(item.private),
-            );
+            let mut toast = lointain_core::toast::Toast::success(format!("Downloaded {}", item.name))
+                .with_source(lointain_core::toast::ToastSource::Download(item.id))
+                .with_private(item.private);
+            if !item.path.is_empty() {
+                toast = toast.with_action(lointain_core::toast::ToastAction::RevealDownload(item.id));
+            }
+            s.push_toast(toast);
         }
     }
 }
 
-/// Retries a failed download in the active tab (matching the sidebar's "Try again" control),
-/// refusing to leak a private download into a normal space and keeping the failed entry until
-/// the retry succeeds or is dismissed.
-pub fn retry(s: &mut State, id: u32) {
-    let Some(item) = s.downloads.iter().find(|i| i.id == id).cloned() else { return };
+/// Retries a failed download directly through CEF's `StartDownload` on the active tab's host
+/// (without navigating or replacing the page the user is reading), refusing to leak a private
+/// download into a normal space. Returns `true` when a download retry was dispatched.
+pub fn retry(s: &mut State, id: u32) -> bool {
+    let Some(item) = s.downloads.iter().find(|i| i.id == id).cloned() else { return false };
     if item.url.is_empty() || (item.private && !s.b.in_private()) {
-        return;
+        return false;
     }
-    if s.b.current().active.is_some() {
-        s.navigate_active(&item.url);
+    if let Some(tab) = s.b.current().active {
+        s.toast.clear_source(lointain_core::toast::ToastSource::Download(item.id));
+        s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });
+        s.push_toast(
+            lointain_core::toast::Toast::info(format!("Retrying {}…", item.name))
+                .with_source(lointain_core::toast::ToastSource::Download(item.id))
+                .with_private(item.private),
+        );
+        true
     } else {
+        s.toast.clear_source(lointain_core::toast::ToastSource::Download(item.id));
         s.open_tab(&item.url);
+        true
     }
 }
 

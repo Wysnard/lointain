@@ -62,6 +62,8 @@ pub enum Command {
     /// Stops a loading page.
     Stop(TabKey),
     CancelDownload(u32),
+    /// Starts a download of `url` through `tab`'s host without navigating the page.
+    StartDownload { tab: TabKey, url: String },
     /// Brings Lointain to the front (a link from another app).
     Activate,
     /// An extension's popup over a tab's page. [`Engine::open_popover`] sends it and says if it opened.
@@ -162,6 +164,7 @@ impl Engine for Cef {
             Command::DevTools(tab) => crate::dev_tools(tab),
             Command::Stop(tab) => crate::stop(tab),
             Command::CancelDownload(id) => crate::cancel_download(id),
+            Command::StartDownload { tab, url } => crate::start_download(tab, &url),
             Command::Activate => crate::activate(),
             // The app opens popups with `Engine::open_popover`, which answers; this arm is for a
             // trace played into Chromium, where the answer is not checked (no extension loaded).

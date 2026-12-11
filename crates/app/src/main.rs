@@ -143,17 +143,18 @@ fn main() {
     state.apply_theme();
     state.host_icons = files::load_icons(&dir);
     state.real_keychain = !mock_keychain;
+    let automated = background
+        || std::env::var_os("LOINTAIN_POKE").is_some()
+        || std::env::var_os("LOINTAIN_OPEN").is_some_and(|v| !v.is_empty());
+    let open_welcome = !automated && state.b.tabs.is_empty() && !dir.join(".welcome-done").exists() && !dir.join("session.json").exists();
     if !problems.is_empty() {
         state.warn_all(&problems);
     } else if let Some(note) = loaded.notice {
         state.notify(note);
-    } else if state.b.tabs.is_empty() {
+    } else if state.b.tabs.is_empty() && !open_welcome {
         state.notify("Press ⌘T to go anywhere. ⌘L edits the address, ⌘S hides the sidebar.");
     }
-    let automated = background
-        || std::env::var_os("LOINTAIN_POKE").is_some()
-        || std::env::var_os("LOINTAIN_OPEN").is_some_and(|v| !v.is_empty());
-    if !automated && state.b.tabs.is_empty() && !dir.join(".welcome-done").exists() && !dir.join("session.json").exists() {
+    if open_welcome {
         state.open_welcome();
     }
     if let Ok(u) = std::env::var("LOINTAIN_OPEN")
