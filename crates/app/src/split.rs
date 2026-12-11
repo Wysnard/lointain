@@ -634,4 +634,21 @@ mod tests {
         assert_eq!(side_at(410.0, 200.0, 800.0, 600.0), Side::Right);
         assert_eq!(side_at(400.0, 100.0, 800.0, 600.0), Side::Top, "the outer quarter is top");
     }
+
+    #[test]
+    fn target_side_matches_pane_on_stacked_and_uneven_splits() {
+        let stacked = Split { a: TabId(1), b: TabId(2), axis: Axis::Column, share: 500 };
+        // Near the left edge of the bottom pane: side_at would say Left, but target_side must
+        // pick Bottom so hover preview and drop agree.
+        assert_eq!(side_at(40.0, 420.0, 800.0, 600.0), Side::Left);
+        assert_eq!(target_side(Some(stacked), 40.0, 420.0, 800.0, 600.0, 8.0), Side::Bottom);
+        assert_eq!(target_side(Some(stacked), 40.0, 180.0, 800.0, 600.0, 8.0), Side::Top);
+        // Uneven horizontal split (70/30): x = 480 is still in the left pane.
+        let uneven = Split { a: TabId(1), b: TabId(2), axis: Axis::Row, share: 700 };
+        assert_eq!(target_side(Some(uneven), 480.0, 300.0, 800.0, 600.0, 8.0), Side::Left);
+        assert_eq!(target_side(Some(uneven), 620.0, 300.0, 800.0, 600.0, 8.0), Side::Right);
+        // Single page delegates to side_at.
+        assert_eq!(target_side(None, 40.0, 300.0, 800.0, 600.0, 8.0), Side::Left);
+        assert_eq!(target_side(None, 760.0, 300.0, 800.0, 600.0, 8.0), Side::Right);
+    }
 }

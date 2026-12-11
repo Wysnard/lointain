@@ -694,9 +694,14 @@ fn hand(s: &State, normal: Cursor) -> Cursor {
 }
 
 /// The gap of the pinned or today list where the dragged tab would land, when a drop there
-/// would move it (its own place shows nothing).
+/// would move it (its own place shows nothing, and pulling horizontally out of the sidebar
+/// suppresses the reorder line so it never competes with split drag-out).
 fn landing(s: &State, pinned: bool) -> Option<usize> {
     let d = s.drag?;
+    let from_tile = s.b.current().pinned.contains(&d.tab);
+    if !pinned && is_pulling_out(d, s.theme.layout.sidebar_width, from_tile) {
+        return None;
+    }
     match d.over? {
         Spot::Gap { pinned: p, gap } if p == pinned => {
             let cur = s.b.current();
@@ -873,6 +878,20 @@ pub(crate) fn lifted_left(x: f32, grab_x: f32, card_w: f32, pinned: bool, from_t
     (x - gx).max(6.0)
 }
 
+/// True when the user is pulling a tab horizontally out of the sidebar toward the page.
+pub(crate) fn is_pulling_out(d: drag::Drag, sidebar_w: f32, from_tile: bool) -> bool {
+    let Some([x, _]) = d.at else { return false };
+    if matches!(d.over, Some(Spot::Space(_))) {
+        return false;
+    }
+    if x > sidebar_w - 24.0 {
+        return true;
+    }
+    let card_w = if from_tile { 54.0 } else { sidebar_w - 20.0 };
+    let left = lifted_left(x, d.grab[0], card_w, from_tile, from_tile);
+    !from_tile && left > 56.0
+}
+
 /// The lifted tab, drawn at the window root while it is dragged so it moves freely out of the
 /// sidebar toward the page. Once the page's drop preview takes over (`drop_preview.is_some()`),
 /// the card hands off to the drop zone instead of freezing in the sidebar or clipping under the
@@ -886,15 +905,16 @@ fn lifted(s: &State, l: &Look, live_at: Option<[f32; 2]>) -> Option<El> {
     let [x, y] = live_at.or(d.at)?;
     let t = s.b.tab(d.tab)?;
     let w = s.theme.layout.sidebar_width;
-    let pulling_out = x > w - 36.0 && d.over.is_none();
+    let from_tile = s.b.current().pinned.contains(&d.tab);
+    let d_live = drag::Drag { at: Some([x, y]), ..d };
+    let pulling_out = is_pulling_out(d_live, w, from_tile);
     // The card takes the shape of where it would land: a pin tile over the pins (or the pin
     // zone), a row over the list, a compact split badge when pulling across the sidebar edge,
     // and its own shape elsewhere.
     let pinned = match d.over {
         Some(Spot::Gap { pinned, .. }) => pinned,
-        _ => s.b.current().pinned.contains(&d.tab),
+        _ => from_tile,
     };
-    let from_tile = s.b.current().pinned.contains(&d.tab);
     let card = |h: f32| {
         row()
             .key("lifted")
@@ -1081,4 +1101,24 @@ fn spaces_bar(s: &State, l: &Look) -> El {
     r.child(icon_button(l, &icons::PLUS, "New space", true, |s, tx| s.run(lointain_core::commands::Action::NewSpace, tx)))
         .child(spacer())
         .child(palette)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lifted_card_moves_freely_out_of_sidebar() {
+        // Grabbed at x = 80 inside a 236pt row; dragging to x = 250 moves left to 170 (crossing
+        // out of the 256pt sidebar instead of locking to 10.0).
+        let left = lifted_left(250.0, 80.0, 236.0, false, false);
+        assert_eq!(left, 170.0);
+        // Clamped only at the window's left edge.
+        assert_eq!(lifted_left(10.0, 80.0, 236.0, false, false), 6.0);
+        // Pulling horizontally triggers pull-out mode; staying aligned in the sidebar does not.
+        let in_sidebar = drag::Drag { tab: TabId(1), over: Some(Spot::Gap { pinned: false, gap: 0 }), last: None, at: Some([100.0, 220.0]), grab: [80.0, 17.0] };
+        assert!(!is_pulling_out(in_sidebar, 256.0, false));
+        let pulled = drag::Drag { at: Some([220.0, 220.0]), ..in_sidebar };
+        assert!(is_pulling_out(pulled, 256.0, false));
+    }
 }
