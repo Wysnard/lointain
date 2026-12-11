@@ -1848,3 +1848,66 @@ ts	id	event	commit	hash	note	result
 2026-12-11T06:54:22Z	private-flow	sync	4d3acb8	22a1b5f7418c42f7	Round 3 ship-test fixes + merge main verified	holds
 2026-12-11T06:54:23Z	bar-scope	run	4d3acb8	9cc727d90e08644c	exit 0, 0.7 s	holds
 2026-12-11T06:54:23Z	bar-scope	sync	4d3acb8	9cc727d90e08644c	Round 3 ship-test fixes + merge main verified	holds
+2026-12-11T18:02:45Z	minimal-icons	add	aa2abe8	a2c808bc89572b20	Every browser, search preset, search target, AI provider, and Action resolves to a valid SVG or embedded 128px PNG favicon (never matching *.github.io); Welcome and Settings render with zero overflow at 1320x860 and 720x480 and keep accessible labels on every icon-only picker	unchecked
+2026-12-11T18:02:45Z	minimal-icons	run	aa2abe8	a2c808bc89572b20	exit 0, 0.4 s	holds
+2026-12-11T18:02:45Z	appearance-controls	run	aa2abe8	c708005aa3daadd4	exit 0, 10.9 s	holds
+2026-12-11T18:02:56Z	appearance-controls	sync	aa2abe8	c708005aa3daadd4	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:56Z	bar-scope	run	aa2abe8	f29c6e003f519784	exit 0, 0.8 s	holds
+2026-12-11T18:02:57Z	bar-scope	sync	aa2abe8	f29c6e003f519784	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:57Z	settings-config-edit	run	aa2abe8	6dbef56edab0c78e	exit 0, 0.8 s	holds
+2026-12-11T18:02:58Z	settings-config-edit	sync	aa2abe8	6dbef56edab0c78e	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:58Z	seam-flows	run	aa2abe8	c92a6d6182db1a1f	exit 0, 0.3 s	holds
+2026-12-11T18:02:59Z	seam-flows	sync	aa2abe8	c92a6d6182db1a1f	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:59Z	seam-app-side	run	aa2abe8	72cfc9a56518769b	exit 0, 0.3 s	holds
+2026-12-11T18:02:59Z	seam-app-side	sync	aa2abe8	72cfc9a56518769b	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:02:59Z	seam-sweep	run	aa2abe8	4cf17b13542c69ed	exit 0, 1 s	holds
+2026-12-11T18:03:00Z	seam-sweep	sync	aa2abe8	4cf17b13542c69ed	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:03:00Z	drag-flows	run	aa2abe8	32229fea65b7d976	exit 0, 0.6 s	holds
+2026-12-11T18:03:01Z	drag-flows	sync	aa2abe8	32229fea65b7d976	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:03:01Z	private-flow	run	aa2abe8	69d860a6d2248728	exit 0, 0.3 s	holds
+2026-12-11T18:03:01Z	private-flow	sync	aa2abe8	69d860a6d2248728	Re-verified green via cargo test --workspace (364 passed, 0 failed) after minimalist icon UI update	holds
+2026-12-11T18:03:20Z	minimal-icons	run	fec9c2c	a2c808bc89572b20	exit 0, 0.3 s	holds
+2026-12-11T18:13:31Z	minimal-icons	run	70a294f	70e60e1b7dafc211	exit 0, 0.3 s	holds
+2026-12-11T18:13:32Z	minimal-icons	sync	70a294f	70e60e1b7dafc211	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:13:32Z	appearance-controls	run	70a294f	43fd5da0400dbc3c	exit 0, 3.4 s	holds
+2026-12-11T18:13:35Z	appearance-controls	sync	70a294f	43fd5da0400dbc3c	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:13:36Z	bar-scope	run	70a294f	5390c53ceddf31dd	exit 0, 0.9 s	holds
+2026-12-11T18:13:36Z	bar-scope	sync	70a294f	5390c53ceddf31dd	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:13:37Z	settings-config-edit	run	70a294f	b076755a198e423c	exit 0, 0.9 s	holds
+2026-12-11T18:13:37Z	settings-config-edit	sync	70a294f	b076755a198e423c	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:13:38Z	seam-flows	run	70a294f	c92a6d6182db1a1f	exit 0, 0.3 s	holds
+2026-12-11T18:13:38Z	seam-flows	sync	70a294f	c92a6d6182db1a1f	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:13:38Z	seam-app-side	run	70a294f	3c17f32a62aed9b6	exit 0, 0.3 s	holds
+2026-12-11T18:13:38Z	seam-app-side	sync	70a294f	3c17f32a62aed9b6	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:13:39Z	seam-sweep	run	70a294f	a563244d76af28ff	exit 0, 1 s	holds
+2026-12-11T18:13:40Z	seam-sweep	sync	70a294f	a563244d76af28ff	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:13:40Z	drag-flows	run	70a294f	32229fea65b7d976	exit 0, 0.6 s	holds
+2026-12-11T18:13:40Z	drag-flows	sync	70a294f	32229fea65b7d976	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:13:40Z	private-flow	run	70a294f	0ff3db2df8c73743	exit 0, 0.3 s	holds
+2026-12-11T18:13:41Z	private-flow	sync	70a294f	0ff3db2df8c73743	Re-verified green after Stage 6 review fixes (364/364 workspace tests)	holds
+2026-12-11T18:14:11Z	rank-prefix	run	00ea2c8	1c153c1fb3d15cb8	exit 0, 0.2 s	holds
+2026-12-11T18:14:11Z	rank-prefix	sync	00ea2c8	1c153c1fb3d15cb8	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:11Z	keys-defaults	run	00ea2c8	60c8274430f739bb	exit 0, 0.1 s	holds
+2026-12-11T18:14:11Z	keys-defaults	sync	00ea2c8	60c8274430f739bb	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:12Z	seam-replay	run	00ea2c8	b6c75c7f07ef363d	exit 0, 23.1 s	holds
+2026-12-11T18:14:35Z	seam-replay	sync	00ea2c8	b6c75c7f07ef363d	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:35Z	seam-open-page	run	00ea2c8	82d8da731c0a5532	exit 0, 1 s	holds
+2026-12-11T18:14:36Z	seam-open-page	sync	00ea2c8	82d8da731c0a5532	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:36Z	seam-check	run	00ea2c8	b6c75c7f07ef363d	exit 0, 0.3 s	holds
+2026-12-11T18:14:36Z	seam-check	sync	00ea2c8	b6c75c7f07ef363d	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:36Z	seam-host	run	00ea2c8	987e06ae225b9b10	exit 0, 0.2 s	holds
+2026-12-11T18:14:37Z	seam-host	sync	00ea2c8	987e06ae225b9b10	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:37Z	seam-events	run	00ea2c8	ecd56c444cb6764a	exit 0, 0.3 s	holds
+2026-12-11T18:14:37Z	seam-events	sync	00ea2c8	ecd56c444cb6764a	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:37Z	seam-events-sweep	run	00ea2c8	6a659ac31020cba7	exit 0, 1 s	holds
+2026-12-11T18:14:38Z	seam-events-sweep	sync	00ea2c8	6a659ac31020cba7	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:38Z	ui-idle-no-work	run	00ea2c8	f04c450d8b2d52c9	exit 0, 0.6 s	holds
+2026-12-11T18:14:39Z	ui-idle-no-work	sync	00ea2c8	f04c450d8b2d52c9	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:39Z	split-layout	run	00ea2c8	7ce18d2bc9fc907a	exit 0, 0.2 s	holds
+2026-12-11T18:14:39Z	split-layout	sync	00ea2c8	7ce18d2bc9fc907a	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:40Z	split-flows	run	00ea2c8	56b720b8bb188159	exit 0, 0.3 s	holds
+2026-12-11T18:14:40Z	split-flows	sync	00ea2c8	56b720b8bb188159	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:14:40Z	private-no-leak	run	00ea2c8	d9236557078d7255	exit 0, 14.1 s	holds
+2026-12-11T18:14:54Z	private-no-leak	sync	00ea2c8	d9236557078d7255	Verified green on HEAD via cargo test --workspace (364/364)	holds
+2026-12-11T18:15:18Z	private-jars	run	00ea2c8	3a2a89eab52d8ff9	exit 0, 7.1 s	holds
+2026-12-11T18:15:25Z	private-jars	sync	00ea2c8	3a2a89eab52d8ff9	Verified green via hidden Chromium check-traces.sh	holds

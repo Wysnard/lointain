@@ -138,19 +138,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .role("button")
                 .label("Back")
                 .shrink_by(0.0)
-                .h(22.0)
-                .px(8.0)
-                .gap(5.0)
-                .center_y()
+                .size(28.0, 24.0)
+                .center()
                 .radius(6.0)
                 .fill(l.ink.alpha(0.06))
+                .hover_fill(l.ink.alpha(0.11))
                 .cursor(Cursor::Pointer)
                 .on_press_tx(|s: &mut State, tx| {
                     s.pop_bar_scope();
                     tx.instant();
                 })
-                .child(text("⌫").font(l.font(11.0, 700.0)).color(l.muted))
-                .child(text("Back").font(l.font(11.0, 600.0)).color(l.muted)),
+                .child(icon(&icons::BACKSPACE, 14.0).color(l.muted)),
         );
     } else if matches!(vmode, VisualMode::Command | VisualMode::Danger)
         && let Some(t) = tone
@@ -374,11 +372,10 @@ fn tone_for(l: &Look, mode: VisualMode) -> Option<ModeTone> {
 fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>, tone: Option<ModeTone>) -> El {
     let glyph = match (mode, selected.map(|i| &i.target)) {
         (VisualMode::Query, _) => &icons::SEARCH,
-        (VisualMode::Danger, _) => &icons::CLOSE,
-        (VisualMode::Command, Some(Target::Action(Action::Appearance))) => &icons::PALETTE,
+        (VisualMode::Danger, Some(Target::Action(a))) => icons::for_action(*a),
+        (VisualMode::Danger, _) => &icons::TRASH,
+        (VisualMode::Command, Some(Target::Action(a))) => icons::for_action(*a),
         (VisualMode::Command, Some(Target::Mod(m))) if crate::appearance::is_row(m) => &icons::PALETTE,
-        (VisualMode::Command, Some(Target::Action(Action::SplitWith | Action::NewTabInSplit | Action::FlipSplit | Action::SwapSplit | Action::Unsplit))) => &icons::SPLIT,
-        (VisualMode::Command, Some(Target::Action(Action::NewPrivate | Action::EndPrivate))) => &icons::MASK,
         (VisualMode::Command, _) => &icons::COMMAND,
         (VisualMode::Neutral, _) => {
             if s.b.in_private() {
@@ -403,6 +400,23 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
     } else {
         icon(glyph, 20.0).color(l.accent).key("mode-glyph").shrink_by(0.0)
     }
+}
+
+/// Fixed-width leading tile width so single-icon and dual-icon rows align to the exact same column.
+const ROW_TILE_W: f32 = 44.0;
+
+/// Dual-icon pill tile (`🔍 | official favicon or icon`) for minimalist search composition.
+fn dual_search_tile(target_el: El, tint: Color, fill: Color) -> El {
+    row()
+        .w(ROW_TILE_W)
+        .h(30.0)
+        .center()
+        .gap(4.0)
+        .radius(15.0)
+        .fill(fill)
+        .child(icon(&icons::SEARCH, 12.0).color(tint.alpha(0.84)))
+        .child(el().w(1.0).h(11.0).fill(tint.alpha(0.24)))
+        .child(target_el)
 }
 
 fn mode_pill(l: &Look, tone: ModeTone, show_tab: bool) -> El {
@@ -448,20 +462,50 @@ fn mode_pill(l: &Look, tone: ModeTone, show_tab: bool) -> El {
 }
 
 fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
+    let label = scope::chip_label(scope, &s.bar.saved_query, s.b.in_private());
+    // Minimalist icon composition for SearchQuery: magnifying glass + official site favicon (or Split/Mask).
+    if let BarScope::SearchQuery { target } = scope {
+        let mut chip = row()
+            .key("scope-chip")
+            .label(format!("Scope: Search {label}"))
+            .shrink_by(0.0)
+            .h(30.0)
+            .max_w(260.0)
+            .px(10.0)
+            .gap(6.0)
+            .center_y()
+            .radius(999.0)
+            .fill(tone.fill)
+            .border(1.0, tone.border)
+            .child(icon(&icons::SEARCH, 14.0).color(tone.ink.alpha(0.84)))
+            .child(el().w(1.0).h(12.0).fill(tone.border));
+        chip = match target {
+            SearchTarget::Split => chip.child(icon(&icons::SPLIT, 15.0).color(tone.ink)),
+            SearchTarget::Private => chip.child(icon(&icons::MASK, 15.0).color(tone.ink)),
+            SearchTarget::Site(name) => {
+                if let Some(px) = icons::site_pixels(name) {
+                    chip.child(icons::brand_el(px, 16.0, 4.0))
+                } else {
+                    chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
+                }
+            }
+        };
+        return chip;
+    }
+
     let (glyph, radius) = match scope {
         BarScope::SearchPicker => (&icons::SEARCH, 999.0),
-        BarScope::SearchQuery { target } => match target {
-            SearchTarget::Split => (&icons::SPLIT, 999.0),
-            SearchTarget::Private => (&icons::MASK, 999.0),
-            SearchTarget::Site(_) => (&icons::SEARCH, 999.0),
-        },
+        BarScope::SearchQuery { .. } => unreachable!(),
         BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
         BarScope::Command(CommandScope::SplitWith | CommandScope::NewTabInSplit) => (&icons::SPLIT, 8.0),
-        BarScope::Command(CommandScope::DeleteSpace) => (&icons::CLOSE, 8.0),
+        BarScope::Command(CommandScope::DeleteSpace) => (&icons::TRASH, 8.0),
+        BarScope::Command(CommandScope::Zoom) => (&icons::ZOOM_IN, 8.0),
+        BarScope::Command(CommandScope::Spaces) => (&icons::SPACE, 8.0),
+        BarScope::Command(CommandScope::Extensions) => (&icons::PUZZLE, 8.0),
+        BarScope::Command(CommandScope::NewSpace) => (&icons::PLUS, 8.0),
         BarScope::Command(_) => (&icons::COMMAND, 8.0),
     };
-    let label = scope::chip_label(scope, &s.bar.saved_query, s.b.in_private());
-    let mut chip = row()
+    let chip = row()
         .key("scope-chip")
         .label(format!("Scope: {label}"))
         .shrink_by(0.0)
@@ -474,17 +518,14 @@ fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
         .fill(tone.fill)
         .border(1.0, tone.border)
         .child(icon(glyph, 14.0).color(tone.ink));
-    let split_chip = matches!(scope, BarScope::SearchQuery { .. })
-        || (matches!(scope, BarScope::SearchPicker) && !s.bar.saved_query.trim().is_empty());
-    if split_chip {
-        chip = chip
-            .child(text("Search").font(l.font(11.0, 600.0)).color(tone.ink.alpha(0.75)))
-            .child(el().w(1.0).h(12.0).fill(tone.border))
-            .child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate());
+    if matches!(scope, BarScope::SearchPicker) && s.bar.saved_query.trim().is_empty() {
+        chip
+    } else if matches!(scope, BarScope::SearchPicker) {
+        chip.child(el().w(1.0).h(12.0).fill(tone.border))
+            .child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
     } else {
-        chip = chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate());
+        chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
     }
-    chip
 }
 
 fn row_tone(l: &Look, item: &Item) -> Option<ModeTone> {
@@ -499,30 +540,33 @@ fn row_tone(l: &Look, item: &Item) -> Option<ModeTone> {
 fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected: bool) -> El {
     let rt = row_tone(l, item);
     let active_tint = rt.map_or(l.accent, |t| t.ink);
-    let fav = match &item.target {
-        Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
-        Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
-        Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
-        Target::Mod(m) if crate::appearance::glass_level(m).is_some() => {
-            let g = crate::appearance::glass_level(m).unwrap();
-            let stroke = if selected { active_tint } else { l.muted };
-            let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
-            el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
-        }
-        Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
-        Target::Action(Action::Appearance) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
-        Target::Action(Action::Settings) => icon(&icons::SETTINGS, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
-        Target::Action(Action::Welcome) => icon(&icons::SPARK, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
-        Target::Action(Action::NewPrivate | Action::EndPrivate) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
-        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) }),
-    };
     let tile_fill = if selected {
         rt.map_or(l.accent.alpha(0.16), |t| t.fill)
     } else {
         rt.map_or(l.ink.alpha(0.05), |t| t.ink.alpha(if l.dark { 0.10 } else { 0.065 }))
     };
     let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
-    let tile = row().size(30.0, 30.0).center().radius(tile_radius).fill(tile_fill).child(fav);
+    let icon_color = if selected { active_tint } else { rt.map_or(l.muted, |t| t.ink.alpha(0.72)) };
+    let tile = if item.kind == Kind::Search
+        && let Some(px) = icons::site_pixels(&s.config.search.name)
+    {
+        dual_search_tile(icons::brand_el(px, 15.0, 4.0), icon_color, tile_fill)
+    } else {
+        let fav = match &item.target {
+            Target::Tab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
+            Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
+            Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
+            Target::Mod(m) if crate::appearance::glass_level(m).is_some() => {
+                let stroke = if selected { active_tint } else { l.muted };
+                let level = m.strip_prefix("look:glass:").unwrap_or("medium");
+                icon(icons::for_glass(level), 16.0).color(stroke)
+            }
+            Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 17.0).color(icon_color),
+            Target::Action(action) => icon(icons::for_action(*action), 17.0).color(icon_color),
+            _ => icon(icons::for_kind(item.kind), 17.0).color(icon_color),
+        };
+        row().w(ROW_TILE_W).h(30.0).center().radius(tile_radius).fill(tile_fill).child(fav)
+    };
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let hint_row = matches!(&item.target, Target::Mod(m) if crate::appearance::is_hint(m));
     let subtitle = if hint_row {
@@ -593,12 +637,15 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     }
     if selected {
         // Query and Command rows carry their semantic tone; neutral rows keep Air's ink wash.
+        // Minimalist right-hand cue: crisp return/check icon (text kept only on destructive rows).
         let action_ink = rt.map_or_else(|| if l.dark { l.accent } else { l.ink.alpha(0.72) }, |t| t.ink);
         let fill = rt.map_or_else(|| l.accent.alpha(if l.dark { 0.16 } else { 0.13 }), |t| t.row_fill);
-        r = r
-            .fill(fill)
-            .child(text(if current { "Current" } else { action }).font(l.font(11.5, 600.0)).color(action_ink))
-            .child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
+        let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate));
+        r = r.fill(fill);
+        if danger {
+            r = r.child(text(action).font(l.font(11.5, 600.0)).color(action_ink));
+        }
+        r = r.child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
     }
     r
 }
@@ -612,43 +659,6 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         scope_tone
     };
     let active_tint = tone.map_or(l.accent, |t| t.ink);
-    let fav = match &item.target {
-        FollowupTarget::SplitWithTab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
-        FollowupTarget::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
-        FollowupTarget::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
-        FollowupTarget::Mod(m) if crate::appearance::glass_level(m).is_some() => {
-            let g = crate::appearance::glass_level(m).unwrap();
-            let stroke = if selected { active_tint } else { l.muted };
-            let fill_alpha = (1.0 - g * 1.32).clamp(0.12, 1.0);
-            el().size(15.0, 15.0).radius(4.0).fill(stroke.alpha(fill_alpha * 0.78)).border(1.5, stroke)
-        }
-        FollowupTarget::PickSearch(SearchTarget::Site(name)) => {
-            if let Some(px) = scope::site_host(name).and_then(|h| s.host_icons.get(h)) {
-                el().size(18.0, 18.0).radius(4.0).pixels(px)
-            } else {
-                let mono = match *name {
-                    "GitHub" => "GH",
-                    "DuckDuckGo" => "D",
-                    "Google" => "G",
-                    "Kagi" => "K",
-                    "Wikipedia" => "W",
-                    other => other.get(0..1).unwrap_or("?"),
-                };
-                let qt = l.query_tone();
-                text(mono)
-                    .font(l.font(if mono.len() > 1 { 11.0 } else { 13.0 }, 700.0))
-                    .color(if selected { qt.ink } else { qt.ink.alpha(0.82) })
-            }
-        }
-        FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
-        FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
-        FollowupTarget::ConfirmDeleteSpace => icon(&icons::CLOSE, 17.0).color(if selected { active_tint } else { l.danger_tone().ink }),
-        FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(if selected { l.ink } else { l.muted }),
-        FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Appearance))) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { l.muted }),
-        FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit))) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
-        FollowupTarget::CreateSpace(_) => icon(&icons::PLUS, 17.0).color(if selected { active_tint } else { l.muted }),
-        _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { l.muted }),
-    };
     let tile_fill = if selected {
         tone.map_or(l.accent.alpha(0.16), |t| t.fill)
     } else if item.danger {
@@ -659,7 +669,55 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         l.ink.alpha(0.05)
     };
     let tile_radius = if item.kind == Kind::Search { 15.0 } else { 8.0 };
-    let tile = row().size(30.0, 30.0).center().radius(tile_radius).fill(tile_fill).child(fav);
+    let qt = l.query_tone();
+    let q_tint = if selected { qt.ink } else { qt.ink.alpha(0.84) };
+    let dual_target_el: Option<El> = match &item.target {
+        FollowupTarget::SearchSplit(_) => Some(icon(&icons::SPLIT, 13.5).color(q_tint)),
+        FollowupTarget::SearchPrivate(_) => Some(icon(&icons::MASK, 13.5).color(q_tint)),
+        FollowupTarget::Search(_) => {
+            let site_name = match s.bar.scope.as_ref() {
+                Some(BarScope::SearchQuery { target: SearchTarget::Site(name) }) => *name,
+                _ => s.config.search.name.as_str(),
+            };
+            icons::site_pixels(site_name).map(|px| icons::brand_el(px, 15.0, 4.0))
+        }
+        _ => None,
+    };
+    let tile = if let Some(target_el) = dual_target_el {
+        dual_search_tile(target_el, q_tint, tile_fill)
+    } else {
+        let fav = match &item.target {
+            FollowupTarget::PickSearch(SearchTarget::Site(name)) => {
+                if let Some(px) = scope::site_host(name).and_then(|h| s.host_icons.get(h)) {
+                    el().size(18.0, 18.0).radius(4.0).pixels(px)
+                } else if let Some(px) = icons::site_pixels(name) {
+                    icons::brand_el(px, 18.0, 4.0)
+                } else {
+                    icon(&icons::SEARCH, 18.0).color(q_tint)
+                }
+            }
+            FollowupTarget::PickSearch(SearchTarget::Split) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
+            FollowupTarget::PickSearch(SearchTarget::Private) => icon(&icons::MASK, 17.0).color(if selected { active_tint } else { l.muted }),
+            FollowupTarget::SplitWithTab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
+            FollowupTarget::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
+            FollowupTarget::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
+            FollowupTarget::Mod(m) if crate::appearance::glass_level(m).is_some() => {
+                let stroke = if selected { active_tint } else { l.muted };
+                let level = m.strip_prefix("look:glass:").unwrap_or("medium");
+                icon(icons::for_glass(level), 16.0).color(stroke)
+            }
+            FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
+            FollowupTarget::Action(action) => icon(icons::for_action(*action), 17.0).color(if selected { active_tint } else { l.muted }),
+            FollowupTarget::ConfirmDeleteSpace => icon(&icons::TRASH, 17.0).color(if selected { active_tint } else { l.danger_tone().ink }),
+            FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(if selected { l.ink } else { l.muted }),
+            FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Appearance))) => icon(&icons::PALETTE, 17.0).color(if selected { active_tint } else { l.muted }),
+            FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit))) => icon(&icons::SPLIT, 17.0).color(if selected { active_tint } else { l.muted }),
+            FollowupTarget::CreateSpace(_) => icon(&icons::PLUS, 17.0).color(if selected { active_tint } else { l.muted }),
+            _ => icon(icons::for_kind(item.kind), 17.0).color(if selected { active_tint } else { l.muted }),
+        };
+        let tile_w = if matches!(s.bar.scope, Some(BarScope::SearchPicker)) { 32.0 } else { ROW_TILE_W };
+        row().w(tile_w).h(30.0).center().radius(tile_radius).fill(tile_fill).child(fav)
+    };
     let it = item.clone();
     let mut text_col = col()
         .grow(1.0)
@@ -716,9 +774,10 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
         let fill = tone.map_or_else(|| l.accent.alpha(if l.dark { 0.16 } else { 0.13 }), |t| t.row_fill);
         r = r.fill(fill);
         if !current {
-            r = r
-                .child(text(item.action_label).font(l.font(11.5, 600.0)).color(action_ink))
-                .child(icon(&icons::RETURN, 14.0).color(action_ink));
+            if item.danger {
+                r = r.child(text(item.action_label).font(l.font(11.5, 600.0)).color(action_ink));
+            }
+            r = r.child(icon(&icons::RETURN, 14.0).color(action_ink));
         }
     }
     r
