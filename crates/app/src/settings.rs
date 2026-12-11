@@ -132,6 +132,9 @@ pub struct SettingsState {
     pub pending_conflict: Option<ShortcutConflict>,
     /// Two-step confirmation for "Reset settings to defaults".
     pub reset_armed: bool,
+    /// Taste-fork switch: minimalist icon-only pickers by default (`false`); set `true` to show
+    /// compact text captions alongside icon pickers in Settings and Welcome.
+    pub show_icon_labels: bool,
 }
 
 impl Default for SettingsState {
@@ -149,6 +152,7 @@ impl Default for SettingsState {
             recording_key: None,
             pending_conflict: None,
             reset_armed: false,
+            show_icon_labels: false,
         }
     }
 }
@@ -1425,6 +1429,20 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         ));
     }
 
+    if matches_query(query, "icon labels minimalist compact captions text pickers appearance") {
+        rows.push(setting_row(
+            s,
+            l,
+            "Show labels on icon pickers",
+            "Keep icon pickers minimalist by default, or show short captions alongside icons.",
+            toggle_switch(l, "settings-toggle-icon-labels", "Show labels on icon pickers", s.settings.show_icon_labels, |s, tx| {
+                s.settings.show_icon_labels = !s.settings.show_icon_labels;
+                tx.animated();
+            }),
+            false,
+        ));
+    }
+
     if !rows.is_empty() {
         out.push(group_card(s, l, Some("Window & Pages"), rows));
     }
@@ -1624,7 +1642,16 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             } else {
                 tile.fill(l.wash(0.035)).hover_fill(l.wash(0.075)).border(1.0, l.line)
             };
-            tile = tile.child(icon(glyph, 21.0).color(fg));
+            let tile_inner = if s.settings.show_icon_labels {
+                col()
+                    .items_center()
+                    .gap(3.0)
+                    .child(icon(glyph, 18.0).color(fg))
+                    .child(text(name.to_string()).font(l.font(10.5, if active { 650.0 } else { 500.0 })).color(if active { l.ink } else { muted_fg(l) }).truncate())
+            } else {
+                icon(glyph, 21.0).color(fg)
+            };
+            tile = tile.child(tile_inner);
             if active {
                 tile = tile.child(
                     row()

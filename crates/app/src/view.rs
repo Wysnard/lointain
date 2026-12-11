@@ -552,19 +552,26 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);
     }
-    let letter = s
-        .b
-        .tab(id)
-        .and_then(|t| url::host(&t.url))
-        .and_then(|h| site_name(&h).chars().next())
-        .map(|c| c.to_ascii_uppercase().to_string())
-        .unwrap_or_else(|| "·".into());
+    let host = s.b.tab(id).and_then(|t| url::host(&t.url));
     let c = s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp));
     let (bg, glyph) = if l.dark {
         (c.alpha(0.22), c)
     } else {
         (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
     };
+    if let Some(site_ic) = host.as_deref().and_then(icons::for_host) {
+        return row()
+            .size(size, size)
+            .center()
+            .radius(size * 0.28)
+            .fill(bg)
+            .child(icon(site_ic, (size * 0.72).max(11.0)).color(glyph));
+    }
+    let letter = host
+        .as_deref()
+        .and_then(|h| site_name(h).chars().next())
+        .map(|c| c.to_ascii_uppercase().to_string())
+        .unwrap_or_else(|| "·".into());
     row()
         .size(size, size)
         .center()

@@ -159,6 +159,31 @@ pub fn for_site(name: &str) -> Option<&'static Icon> {
     }
 }
 
+/// Brand silhouette for a known host (e.g. `"en.wikipedia.org"`, `"github.com"`), used as a crisp
+/// vector fallback in the sidebar before a page's raster favicon arrives.
+pub fn for_host(host: &str) -> Option<&'static Icon> {
+    let h = host.trim().to_ascii_lowercase();
+    if h == "wikipedia.org" || h.ends_with(".wikipedia.org") {
+        Some(&WIKIPEDIA)
+    } else if h == "github.com" || h.ends_with(".github.com") || h.ends_with(".github.io") {
+        Some(&GITHUB)
+    } else if h == "google.com" || h.ends_with(".google.com") {
+        Some(&GOOGLE)
+    } else if h == "duckduckgo.com" || h.ends_with(".duckduckgo.com") {
+        Some(&DUCKDUCKGO)
+    } else if h == "kagi.com" || h.ends_with(".kagi.com") {
+        Some(&KAGI)
+    } else if h == "search.brave.com" || h == "brave.com" {
+        Some(&BRAVE)
+    } else if h == "perplexity.ai" || h.ends_with(".perplexity.ai") {
+        Some(&PERPLEXITY)
+    } else if h == "startpage.com" || h.ends_with(".startpage.com") {
+        Some(&STARTPAGE)
+    } else {
+        None
+    }
+}
+
 /// Brand silhouette for an AI provider in onboarding and settings.
 pub fn for_ai(provider: AiProvider) -> &'static Icon {
     match provider {
