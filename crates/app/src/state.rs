@@ -849,7 +849,7 @@ impl State {
         // command rows so typing "bit" while Bitwarden is open never shows both a raw
         // `chrome-extension://` tab row and the clean Extension command row. Tabs open in other
         // spaces stay visible so the user can jump directly to them.
-        if !self.bar.query.text.trim().is_empty() {
+        if !self.extensions.is_empty() && !self.bar.query.text.trim().is_empty() {
             let mut i = 0;
             while i < items.len() {
                 let ext_id = match items[i].target {

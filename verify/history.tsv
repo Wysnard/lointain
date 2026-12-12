@@ -2395,3 +2395,8 @@ ts	id	event	commit	hash	note	result
 2026-12-12T01:07:38Z	settings-config-edit	sync	dc0100a	d6c0bd3fdd522a39	Re-verified after Round 1 review fixes	holds
 2026-12-12T01:07:38Z	settings-parity	run	dc0100a	9010198304310bec	exit 0, 0.8 s	holds
 2026-12-12T01:07:39Z	settings-parity	sync	dc0100a	9010198304310bec	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:54Z	ui-idle-no-work	run	3f9f047	0f2a8ae4814a9d15	exit 101, 0.8 s	broken
+2026-12-12T01:08:06Z	ui-idle-no-work	run	3f9f047	5816ecad50381d65	exit 0, 4.4 s	holds
+2026-12-12T01:08:11Z	ui-idle-no-work	sync	3f9f047	5816ecad50381d65	Added empty-extensions fast path in is_tile_owned_tab and State::results	holds
+2026-12-12T01:08:11Z	extensions-tiles	run	3f9f047	867e4c8421684f95	exit 0, 3.7 s	holds
+2026-12-12T01:08:15Z	extensions-tiles	sync	3f9f047	867e4c8421684f95	Re-verified after fast-path tweak	holds

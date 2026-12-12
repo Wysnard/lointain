@@ -400,7 +400,7 @@ fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
 /// Phi-style tile grid (first 8 when ≤ 8 extensions exist, else first 7; never swaps on active,
 /// and never hides in Private browsing or when the tab is in a split). Zero heap allocation.
 pub fn is_tile_owned_tab(s: &State, tab_id: lointain_core::TabId) -> bool {
-    if !s.config.sidebar.extensions || s.b.in_private() {
+    if !s.config.sidebar.extensions || s.extensions.is_empty() || s.b.in_private() {
         return false;
     }
     if s.b.current().split_of(tab_id).is_some() {
