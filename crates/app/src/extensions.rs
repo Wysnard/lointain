@@ -300,16 +300,19 @@ pub fn run(s: &mut State, id: &str) -> bool {
 }
 
 /// Opens extension `id` as a full page tab in the current space, focusing an existing tab for
-/// that extension if one is already open.
-fn open_or_focus_tab(s: &mut State, id: &str, url: &str) {
+/// that extension if one is already open. Sets the tab's initial title to `name` so it never
+/// flashes a raw 32-character extension id before Chromium reports a title.
+fn open_or_focus_tab(s: &mut State, id: &str, name: &str, url: &str) {
     if s.popover.is_some() {
         s.engine.send(lointain_engine::Command::ClosePopover);
         s.popover = None;
     }
     if let Some(tab) = existing_tab_in_space(s, id) {
         s.select(tab);
-    } else {
-        s.open_tab(url);
+    } else if let Some(tab) = s.open_new_tab(url)
+        && let Some(t) = s.b.tab_mut(tab)
+    {
+        t.title = name.to_string();
     }
 }
 
@@ -325,7 +328,7 @@ pub fn open(s: &mut State, id: &str) {
     }
     let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
     let Some(url) = url_for(&e) else { return };
-    open_or_focus_tab(s, &e.id, &url);
+    open_or_focus_tab(s, &e.id, &e.name, &url);
 }
 
 /// Opens extension `id`'s popup over the page on screen, or closes it when it is the one open.
@@ -335,7 +338,7 @@ pub fn toggle_popup(s: &mut State, id: &str) {
     let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
     let Some(url) = url_for(&e) else { return };
     if !e.popup {
-        open_or_focus_tab(s, &e.id, &url);
+        open_or_focus_tab(s, &e.id, &e.name, &url);
         return;
     }
     if s.popover.as_deref() == Some(id) {
@@ -348,7 +351,7 @@ pub fn toggle_popup(s: &mut State, id: &str) {
             eprintln!("lointain: popup of {} over tab {}", e.name, tab.0);
             s.popover = Some(id.to_string());
         }
-        _ => open_or_focus_tab(s, &e.id, &url),
+        _ => open_or_focus_tab(s, &e.id, &e.name, &url),
     }
 }
 
@@ -374,9 +377,9 @@ pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f
         .child(text(letter).font(l.font((size * 0.56).max(9.5), 700.0)).color(fg))
 }
 
-/// The subset of installed extensions currently shown directly as tiles in the sidebar grid
-/// (up to 8; when more than 8 exist, 7 plus a `+N` overflow tile, swapping in an active extension
-/// if it sits past the fold).
+/// The fixed subset of installed extensions shown directly as tiles in the sidebar grid
+/// (up to 8; when more than 8 exist, the fixed first 7 plus a `+N` overflow tile). Overflow
+/// extensions live as named tab rows when opened so they never duplicate or jump between grid and list.
 fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
     let all: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
     if all.is_empty() {
@@ -384,14 +387,7 @@ fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
     }
     let max_direct = 8usize;
     let limit = if all.len() > max_direct { max_direct - 1 } else { all.len() };
-    let mut shown: Vec<&Extension> = all.iter().take(limit).copied().collect();
-    if let Some(active) = all.iter().find(|e| is_active(s, &e.id))
-        && !shown.iter().any(|e| e.id == active.id)
-        && !shown.is_empty()
-    {
-        shown.pop();
-        shown.push(active);
-    }
+    let shown: Vec<&Extension> = all.iter().take(limit).copied().collect();
     let more = all.len().saturating_sub(shown.len());
     (shown, more)
 }

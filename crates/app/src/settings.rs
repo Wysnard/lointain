@@ -3248,7 +3248,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             s,
             l,
             "Open extensions in",
-            "Full tab keeps logins and vaults open; popup opens a small panel over the page.",
+            "Full tab keeps logins and vaults open (separate from the current page); popup opens a small panel pointed at the active page.",
             seg,
             compact || narrow,
         ));
