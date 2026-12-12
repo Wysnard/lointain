@@ -2,6 +2,8 @@
 
 A minimal, opinionated browser for macOS that you drive from the keyboard. It is made for people who would rather type than click, and, next, for the agents they work with.
 
+**Website:** [lointain.pages.dev](https://lointain.pages.dev/)
+
 The command bar is the interface: tabs, pages, searches and commands are all reached from it. Press **⌘T** anywhere and type a few letters: the tab, page, search or command you want comes to the top. Press Enter. The sidebar is there to glance at, not to manage.
 
 Lointain makes choices for you: one clear way to do each thing, a few settings that matter, nothing on screen that isn't helping. Rune draws the browser around the page; real Chromium renders the pages, through CEF in Chrome style, with unpacked Chrome extensions (see the limits below for what stock CEF leaves out).
@@ -267,6 +269,7 @@ crates/engine  CEF: start-up, the message pump, one Chromium window per tab plac
                the extension popup panel, downloads; bin/helper.rs points a popup's tab queries at its page
 crates/app     the Rune app: sidebar, command bar window, appearance, mods, files, session saving
 defaults/      bundled Air tokens, config, keys, example mods, the test extension
+site/          the Lointain website, hosted at https://lointain.pages.dev/
 ```
 
 ## License
