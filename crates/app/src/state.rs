@@ -842,6 +842,46 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // Deduplicate open extension tabs against their canonical `ext:` command rows so typing
+        // "bit" while Bitwarden is open never shows both a raw `chrome-extension://` tab row and
+        // the clean Extension command row. When a dropped tab row sat above its `ext:` command
+        // (e.g. at row 0 before Search), promote the `ext:` row into that slot so it stays Top Hit.
+        if !self.bar.query.text.trim().is_empty() {
+            let mut i = 0;
+            while i < items.len() {
+                let ext_id = match items[i].target {
+                    Target::Tab(id) => self
+                        .b
+                        .tab(id)
+                        .and_then(|t| crate::extensions::extension_id_of_url(&t.url))
+                        .filter(|eid| self.extensions.iter().any(|e| e.id == *eid && e.page.is_some()))
+                        .map(str::to_string),
+                    _ => None,
+                };
+                if let Some(eid) = ext_id {
+                    items.remove(i);
+                    if let Some(cmd_pos) = items
+                        .iter()
+                        .position(|it| matches!(&it.target, Target::Mod(m) if crate::extensions::id_for_command(self, m) == Some(eid.as_str())))
+                        && cmd_pos > i
+                    {
+                        let cmd = items.remove(cmd_pos);
+                        items.insert(i, cmd);
+                        i += 1;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+        } else {
+            for it in &mut items {
+                if let Target::Tab(id) = it.target
+                    && self.b.tab(id).and_then(|t| crate::extensions::extension_id_of_url(&t.url)).is_some()
+                {
+                    it.subtitle = "Extension".into();
+                }
+            }
+        }
         // Hide toast commands when no toast (or no toast action) is active, and title the action
         // row after the live toast (e.g. "Retry report.pdf", "Undo: Moved to Work").
         let active_toast = self.visible_toast().cloned();
@@ -1154,7 +1194,7 @@ impl State {
         self.settings.recording_key = None;
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
-        if !self.b.is_private(id) {
+        if !self.b.is_private(id) && crate::extensions::extension_id_of_url(&clean).is_none() {
             self.tick += 1;
             session::visit(&mut self.history, &clean, "", self.tick, 5000);
         }

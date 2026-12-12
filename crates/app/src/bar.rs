@@ -506,6 +506,12 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     // Bare icons (Quiet Ink), drawn from the shared icon set: the action's own glyph, the
     // transparency level's glyph, a document for PDFs and files, the engine's favicon for a search.
     let fav = match &item.target {
+        Target::Tab(id)
+            if s.b.tab(*id).and_then(|t| crate::extensions::extension_id_of_url(&t.url)).is_some() =>
+        {
+            let ext_id = s.b.tab(*id).and_then(|t| crate::extensions::extension_id_of_url(&t.url)).unwrap();
+            crate::extensions::glyph(s, l, ext_id, &item.title, 16.0)
+        }
         Target::Tab(id) if s.icon(*id).is_some() => el().size(16.0, 16.0).radius(4.0).pixels(s.icon(*id).unwrap()),
         Target::Mod(m) if m.starts_with("ext:") => match crate::extensions::id_for_command(s, m) {
             Some(ext_id) => crate::extensions::glyph(s, l, ext_id, &item.title, 16.0),

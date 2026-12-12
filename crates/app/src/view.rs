@@ -395,7 +395,10 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }),
     );
 
-    let rendered_rows = drag::rendered_tab_rows(sp);
+    let rendered_rows: Vec<(usize, TabId)> = drag::rendered_tab_rows(sp)
+        .into_iter()
+        .filter(|&(_, id)| !crate::extensions::is_tile_owned_tab(s, id))
+        .collect();
     // Open a real row-height slot where the dragged tab will land (mirroring `pins()`), so
     // neighbouring row titles part cleanly around the lifted card and are never covered.
     let own_row = s.dragging().filter(|t| sp.split_of(*t).is_none()).and_then(|t| rendered_rows.iter().position(|&(_, id)| id == t));
@@ -498,7 +501,7 @@ fn space_title(s: &State, l: &Look) -> El {
         return crate::private::title(s, l);
     }
     let sp = s.b.current();
-    let n = sp.pinned.len() + sp.tabs.len();
+    let n = sp.pinned.len() + sp.tabs.iter().filter(|&&id| !crate::extensions::is_tile_owned_tab(s, id)).count();
     let dot_ring = if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) };
     row()
         .w_full()

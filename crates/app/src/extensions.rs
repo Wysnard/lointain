@@ -371,18 +371,13 @@ pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f
         .child(text(letter).font(l.font((size * 0.56).max(9.5), 700.0)).color(fg))
 }
 
-/// Phi-style pinned-tile grid for installed extensions in the sidebar.
-/// Matches `view::pin_tile` proportions, radius, wash, and active highlight ring.
-/// Shows up to 8 tiles (2 rows of 4); when more than 8 are installed, shows 7 plus a `+N` tile
-/// that opens `CommandScope::Extensions` in the command bar.
-pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
-    use rune::{Cursor, el, row, text};
-    if !s.config.sidebar.extensions {
-        return None;
-    }
+/// The subset of installed extensions currently shown directly as tiles in the sidebar grid
+/// (up to 8; when more than 8 exist, 7 plus a `+N` overflow tile, swapping in an active extension
+/// if it sits past the fold).
+fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
     let all: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
     if all.is_empty() {
-        return None;
+        return (vec![], 0);
     }
     let max_direct = 8usize;
     let limit = if all.len() > max_direct { max_direct - 1 } else { all.len() };
@@ -395,8 +390,45 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
         shown.push(active);
     }
     let more = all.len().saturating_sub(shown.len());
+    (shown, more)
+}
+
+/// True when `tab_id` is an extension page tab already represented by a visible Phi-style tile
+/// in the sidebar (so it should not duplicate in the normal tab list unless it is in a split).
+pub fn is_tile_owned_tab(s: &State, tab_id: lointain_core::TabId) -> bool {
+    if !s.config.sidebar.extensions {
+        return false;
+    }
+    if s.b.current().split_of(tab_id).is_some() {
+        return false;
+    }
+    let Some(ext_id) = s.b.tab(tab_id).and_then(|t| extension_id_of_url(&t.url)) else {
+        return false;
+    };
+    let (shown, _) = shown_tiles(s);
+    shown.iter().any(|e| e.id == ext_id)
+}
+
+/// Phi-style pinned-tile grid for installed extensions in the sidebar.
+/// Matches `view::pin_tile` proportions, radius, wash, and active highlight ring.
+/// Shows up to 8 tiles (2 rows of 4); when more than 8 are installed, shows 7 plus a `+N` tile
+/// that opens `CommandScope::Extensions` in the command bar.
+pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
+    use rune::{Cursor, el, row, text};
+    if !s.config.sidebar.extensions {
+        return None;
+    }
+    let (shown, more) = shown_tiles(s);
+    if shown.is_empty() {
+        return None;
+    }
     let mut cells: Vec<rune::El> = Vec::with_capacity(shown.len() + usize::from(more > 0));
     let active_color = if s.b.in_private() { crate::private::mark(l) } else { l.space };
+    let open_pill_color = if l.dark {
+        active_color
+    } else {
+        crate::look::mix_oklab(active_color, l.ink, 0.36)
+    };
     for e in shown {
         let active = is_active(s, &e.id);
         let open_bg = !active && existing_tab_in_space(s, &e.id).is_some();
@@ -416,13 +448,13 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
             })
             .child(glyph(s, l, &e.id, &e.name, 20.0));
         if open_bg {
-            // Subtle bottom-center indicator when this extension's tab is already open in this space.
+            // Crisp macOS/Phi-style bottom pill indicator when this extension's tab is open in the background.
             tile = tile.child(
                 el().key(format!("ext-dot-{}", e.id))
-                    .pin(None, None, None, Some(4.0))
-                    .size(4.0, 4.0)
-                    .radius(2.0)
-                    .fill(active_color.alpha(0.75)),
+                    .pin(None, None, None, Some(3.0))
+                    .size(12.0, 2.5)
+                    .radius(1.25)
+                    .fill(open_pill_color),
             );
         }
         tile = if active {
@@ -724,6 +756,18 @@ mod tests {
         let other = st.b.current().tabs[0];
         st.select(other);
         assert!(!is_active(&st, bw_id));
+        assert!(is_tile_owned_tab(&st, bw_tab), "open extension tab is owned by its sidebar tile");
+
+        // Typing "bit" while Bitwarden is open in the background must return Bitwarden ONCE
+        // as Top Hit (index 0, the clean ext: command row, never a duplicate raw tab row).
+        st.bar.query = rune::TextEdit::new("bit");
+        let open_items = st.results();
+        assert_eq!(open_items[0].title, "Bitwarden Password Manager", "Bitwarden must stay Top Hit when already open: {open_items:?}");
+        let bw_rows: Vec<_> = open_items.iter().filter(|it| it.title.contains("Bitwarden")).collect();
+        assert_eq!(bw_rows.len(), 1, "Bitwarden must not appear twice when open: {bw_rows:?}");
+        assert!(matches!(&bw_rows[0].target, lointain_core::commands::Target::Mod(m) if m.starts_with("ext:")));
+        assert!(st.history.iter().all(|h| !h.url.starts_with("chrome-extension://")), "extension URLs stay out of history");
+
         open(&mut st, bw_id);
         assert_eq!(st.b.current().active, Some(bw_tab));
         assert_eq!(st.b.tabs.len(), before + 1, "must not duplicate open extension tab");

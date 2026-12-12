@@ -3325,25 +3325,39 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             );
         } else {
             for e in &s.extensions {
-                let status = if e.page.is_some() {
-                    if crate::extensions::existing_tab_in_space(s, &e.id).is_some() { "Open" } else { "Ready" }
-                } else {
-                    "Background"
-                };
+                let is_open = crate::extensions::existing_tab_in_space(s, &e.id).is_some();
                 let id = e.id.clone();
                 let mut r_el = row()
                     .w_full()
                     .min_w(0.0)
-                    .h(36.0)
+                    .h(38.0)
                     .px(10.0)
                     .gap(10.0)
                     .center_y()
                     .radius(r)
                     .fill(l.wash(0.04))
                     .child(crate::extensions::glyph(s, l, &e.id, &e.name, 18.0))
-                    .child(text(e.name.clone()).font(l.strong()).color(l.ink).truncate().grow(1.0).min_w(0.0))
-                    .child(text(status.to_string()).font(l.small()).color(muted_fg(l)));
+                    .child(text(e.name.clone()).font(l.strong()).color(l.ink).truncate().grow(1.0).min_w(0.0));
                 if e.page.is_some() {
+                    let pill = if is_open {
+                        let c = if s.b.in_private() { crate::private::mark(l) } else { l.space };
+                        let fg = if l.dark { c } else { crate::look::mix_oklab(c, l.ink, 0.50) };
+                        row()
+                            .h(22.0)
+                            .px(8.0)
+                            .center_y()
+                            .radius(11.0)
+                            .fill(c.alpha(0.18))
+                            .child(text("Open").font(l.font(11.0, 650.0)).color(fg))
+                    } else {
+                        row()
+                            .h(22.0)
+                            .px(8.0)
+                            .center_y()
+                            .radius(11.0)
+                            .border(1.0, l.line)
+                            .child(text("Open").font(l.font(11.0, 550.0)).color(muted_fg(l)))
+                    };
                     r_el = r_el
                         .role("button")
                         .label(format!("Open {}", e.name))
@@ -3352,7 +3366,10 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                         .on_press_tx(move |s: &mut State, tx| {
                             crate::extensions::open(s, &id);
                             tx.animated();
-                        });
+                        })
+                        .child(pill);
+                } else {
+                    r_el = r_el.child(text("Background").font(l.small()).color(muted_fg(l)));
                 }
                 ext_rows.push(r_el);
             }

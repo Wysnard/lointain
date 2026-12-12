@@ -373,8 +373,41 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             let _ = s.b.select_tab(id);
         }
     }),
+    ("extensions-bg", |s| {
+        demo_extensions(s);
+        // Open Bitwarden in the background, then stay on Figma so the bottom open-pill shows on B.
+        let sp = s.b.active_space;
+        let figma = s.b.current().active;
+        if let Ok(id) = s.b.new_tab(sp, "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html")
+            && let Some(t) = s.b.tab_mut(id)
+        {
+            t.title = "Bitwarden Password Manager".into();
+            t.loading = false;
+        }
+        if let Some(f) = figma {
+            let _ = s.b.select_tab(f);
+        }
+    }),
     ("bar-extensions", |s| {
         demo_extensions(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("bit");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    ("bar-extensions-open", |s| {
+        demo_extensions(s);
+        let sp = s.b.active_space;
+        let figma = s.b.current().active;
+        if let Ok(id) = s.b.new_tab(sp, "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html")
+            && let Some(t) = s.b.tab_mut(id)
+        {
+            t.title = "Bitwarden Password Manager".into();
+            t.loading = false;
+        }
+        if let Some(f) = figma {
+            let _ = s.b.select_tab(f);
+        }
         s.bar.open = true;
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("bit");
@@ -447,10 +480,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings();
         s.settings.section = settings::Section::General;
         s.settings.search = rune::TextEdit::new("downloads");
-    }),
-    ("settings-extensions", |s| {
-        demo_extensions(s);
-        s.open_settings_section(settings::Section::Extensions);
     }),
     ("bar-keys", |s| {
         s.bar.open = true;
@@ -542,6 +571,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("settings-extensions", |s| {
         demo_extensions(s);
+        let sp = s.b.active_space;
+        if let Ok(id) = s.b.new_tab(sp, "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html")
+            && let Some(t) = s.b.tab_mut(id)
+        {
+            t.title = "Bitwarden Password Manager".into();
+            t.loading = false;
+        }
         s.open_settings();
         s.settings.section = settings::Section::Extensions;
     }),
