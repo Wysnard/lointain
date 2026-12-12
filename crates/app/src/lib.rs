@@ -363,7 +363,41 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("extensions", |s| {
         demo_extensions(s);
-        s.popover = s.extensions.first().map(|e| e.id.clone());
+        // Open Bitwarden's extension page as the active tab so its sidebar tile is highlighted.
+        let sp = s.b.active_space;
+        if let Ok(id) = s.b.new_tab(sp, "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html") {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.title = "Bitwarden Password Manager".into();
+                t.loading = false;
+            }
+            let _ = s.b.select_tab(id);
+        }
+    }),
+    ("bar-extensions", |s| {
+        demo_extensions(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("bit");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    ("bar-scope-extensions", |s| {
+        demo_extensions(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Extensions));
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    ("extensions-private", |s| {
+        demo_private(s);
+        demo_extensions(s);
+        let sp = s.b.active_space;
+        if let Ok(id) = s.b.new_tab(sp, "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html") {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.title = "Bitwarden Password Manager".into();
+                t.loading = false;
+            }
+            let _ = s.b.select_tab(id);
+        }
     }),
     ("downloads", |s| {
         demo_extensions(s);
@@ -581,11 +615,34 @@ fn demo_private(s: &mut State) {
     s.b.select_tab(second).unwrap();
 }
 
-/// The test extension (with its real icon) and one with no icon, for headless scenes.
+/// Realistic demo extensions (Bitwarden, Lointain Hello with real PNG icon, uBlock Origin Lite,
+/// and Reader) for headless snapshots.
 fn demo_extensions(s: &mut State) {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../defaults/extensions/lointain-hello");
-    let mut list = extensions::read(&[dir]);
-    list.push(extensions::Extension { id: "reader".into(), name: "Reader".into(), page: Some("popup.html".into()), popup: true, icon: None });
+    let mut list = vec![
+        extensions::Extension {
+            id: "nngceckbapebfimnlniiiahkandclblb".into(),
+            name: "Bitwarden Password Manager".into(),
+            page: Some("popup/index.html".into()),
+            popup: true,
+            icon: None,
+        },
+    ];
+    list.extend(extensions::read(&[dir]));
+    list.push(extensions::Extension {
+        id: "ddkjiahejlhfcafbddmgiahcphecmpfh".into(),
+        name: "uBlock Origin Lite".into(),
+        page: Some("popup.html".into()),
+        popup: true,
+        icon: None,
+    });
+    list.push(extensions::Extension {
+        id: "reader".into(),
+        name: "Reader".into(),
+        page: Some("popup.html".into()),
+        popup: true,
+        icon: None,
+    });
     s.extension_icons = extensions::load_icons(&list);
     s.extensions = list;
 }

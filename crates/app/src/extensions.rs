@@ -1,12 +1,12 @@
-//! Extensions: their icons at the end of the address pill, and "Open Bitwarden" in the bar.
-//! Either opens the extension's popup in a panel pinned to the page's top-right corner, where it
-//! knows which page it is about (see the engine's `open_popover`). An extension with only an
-//! options page opens that as a tab.
+//! Extensions: Phi-style pinned tiles in the sidebar, compact buttons in the collapsed top strip,
+//! and first-class commands in the command bar. Clicking an extension opens its full extension page
+//! in a tab by default (reusing an open tab in this space so logins like Bitwarden stay open), or
+//! toggles a floating popup panel when `sidebar.extension_open = "popover"`.
 //!
 //! Cut: delete this file and its `mod extensions;` line in lib.rs; in state.rs drop the
 //! `extensions::commands` line in `results`, the `extensions::run` call in `choose`, and the
-//! `extensions`, `extension_icons` and `popover` fields; in view.rs drop `extensions::buttons`.
-//! Content scripts and background pages keep working; popups are then unreachable again.
+//! `extensions`, `extension_icons` and `popover` fields; in view.rs drop `extensions::tiles` and
+//! `extensions::strip_buttons`. Content scripts and background pages keep working.
 
 use std::path::Path;
 
@@ -48,8 +48,10 @@ fn read_one(p: &Path, id: String) -> Option<Extension> {
         })
         .unwrap_or_else(|| p.file_name().unwrap_or_default().to_string_lossy().into_owned());
     let popup = s(&m["action"]["default_popup"]).or_else(|| s(&m["browser_action"]["default_popup"])).filter(|p| !p.is_empty());
+    let side_panel = s(&m["side_panel"]["default_path"]).filter(|p| !p.is_empty());
+    let options = s(&m["options_ui"]["page"]).or_else(|| s(&m["options_page"])).filter(|p| !p.is_empty());
     let is_popup = popup.is_some();
-    let page = popup.or_else(|| s(&m["options_ui"]["page"])).or_else(|| s(&m["options_page"]));
+    let page = popup.or(side_panel).or(options);
     Some(Extension { id, name, page, popup: is_popup, icon: icon_file(p, &m) })
 }
 
@@ -215,45 +217,122 @@ fn localized(dir: &Path, locale: &str, key: &str) -> Option<String> {
     found["message"].as_str().map(str::to_string).filter(|n| !n.is_empty())
 }
 
+/// The full `chrome-extension://<id>/<page>` URL for `e`, if it has a page to open.
+pub fn url_for(e: &Extension) -> Option<String> {
+    let page = e.page.as_ref()?;
+    Some(format!("chrome-extension://{}/{}", e.id, page.trim_start_matches('/')))
+}
+
+/// Extracts the extension id from a `chrome-extension://<id>/...` URL.
+pub fn extension_id_of_url(url: &str) -> Option<&str> {
+    let rest = url.strip_prefix("chrome-extension://")?;
+    let id = rest.split('/').next().unwrap_or("");
+    (!id.is_empty()).then_some(id)
+}
+
+/// Returns an already-open tab in the current space belonging to extension `id`, if any.
+/// Never crosses between normal spaces and private browsing.
+pub fn existing_tab_in_space(s: &State, id: &str) -> Option<lointain_core::TabId> {
+    s.b.current().ordered().find(|&tid| {
+        s.b.tab(tid)
+            .and_then(|t| extension_id_of_url(&t.url))
+            .is_some_and(|ext_id| ext_id == id)
+    })
+}
+
+/// True when extension `id` is currently active (either its popup panel is open, or its
+/// extension page is the active tab in the current space).
+pub fn is_active(s: &State, id: &str) -> bool {
+    s.popover.as_deref() == Some(id)
+        || s.b
+            .active_tab()
+            .and_then(|t| extension_id_of_url(&t.url))
+            .is_some_and(|ext_id| ext_id == id)
+}
+
+/// Opens the command bar directly into the Extensions follow-up scope.
+pub fn open_bar_scope(s: &mut State, tx: &mut rune::Tx) {
+    s.open_bar(crate::state::BarMode::NewTab, tx);
+    s.enter_command_scope(lointain_core::scope::CommandScope::Extensions);
+}
+
 pub fn commands(s: &State) -> Vec<ModCommand> {
     s.extensions
         .iter()
         .filter_map(|e| {
-            let page = e.page.as_ref()?;
+            let url = url_for(e)?;
             Some(ModCommand {
-                id: format!("{PREFIX}chrome-extension://{}/{}", e.id, page.trim_start_matches('/')),
-                title: format!("Open {}", e.name),
-                keywords: "extension addon plugin popup unlock".into(),
+                id: format!("{PREFIX}{url}"),
+                title: e.name.clone(),
+                keywords: "open extension addon plugin popup unlock".into(),
             })
         })
         .collect()
 }
 
+/// The extension id behind a command-bar `ext:...` ModCommand id, if any.
+pub fn id_for_command<'a>(s: &'a State, id: &str) -> Option<&'a str> {
+    let url = id.strip_prefix(PREFIX)?;
+    let ext_id = extension_id_of_url(url)?;
+    s.extensions.iter().find(|e| e.id == ext_id).map(|e| e.id.as_str())
+}
+
 /// The icon of the extension a bar command opens, if it has one.
 pub fn icon_for_command<'a>(s: &'a State, id: &str) -> Option<&'a rune::Pixels> {
-    let url = id.strip_prefix(PREFIX)?;
-    let e = s.extensions.iter().find(|e| url.starts_with(&format!("chrome-extension://{}/", e.id)))?;
-    s.extension_icons.get(&e.id)
+    let ext_id = id_for_command(s, id)?;
+    s.extension_icons.get(ext_id)
 }
 
 /// Runs `id` when it is an extension command. False for anything else.
 pub fn run(s: &mut State, id: &str) -> bool {
     let Some(url) = id.strip_prefix(PREFIX) else { return false };
-    match s.extensions.iter().find(|e| url.starts_with(&format!("chrome-extension://{}/", e.id))).map(|e| (e.id.clone(), e.popup)) {
-        Some((ext, true)) => toggle_popup(s, &ext),
-        _ => s.open_tab(url),
+    match extension_id_of_url(url)
+        .and_then(|ext_id| s.extensions.iter().find(|e| e.id == ext_id))
+        .map(|e| e.id.clone())
+    {
+        Some(ext) => open(s, &ext),
+        None => s.open_tab(url),
     }
     true
 }
 
+/// Opens extension `id` as a full page tab in the current space, focusing an existing tab for
+/// that extension if one is already open.
+fn open_or_focus_tab(s: &mut State, id: &str, url: &str) {
+    if s.popover.is_some() {
+        s.engine.send(lointain_engine::Command::ClosePopover);
+        s.popover = None;
+    }
+    if let Some(tab) = existing_tab_in_space(s, id) {
+        s.select(tab);
+    } else {
+        s.open_tab(url);
+    }
+}
+
+/// Opens extension `id` according to `config.sidebar.extension_open`:
+/// - `"tab"` (default): opens or focuses its full `chrome-extension://<id>/<page>` tab in the
+///   current space so logins, 2FA, and vault views (like Bitwarden) stay open reliably.
+/// - `"popover"`: toggles its floating popup panel over the active page (falling back to a tab
+///   for non-popup extensions or if Chromium refuses the popup).
+pub fn open(s: &mut State, id: &str) {
+    if s.config.sidebar.extension_open.eq_ignore_ascii_case("popover") {
+        toggle_popup(s, id);
+        return;
+    }
+    let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
+    let Some(url) = url_for(&e) else { return };
+    open_or_focus_tab(s, &e.id, &url);
+}
+
 /// Opens extension `id`'s popup over the page on screen, or closes it when it is the one open.
-/// With no page on screen it opens as a tab, as before.
+/// With no page on screen (or when the extension has only an options/side-panel page), opens or
+/// focuses its extension page tab instead.
 pub fn toggle_popup(s: &mut State, id: &str) {
     let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
-    let Some(page) = e.page.as_ref() else { return };
-    let url = format!("chrome-extension://{}/{}", e.id, page.trim_start_matches('/'));
+    let Some(url) = url_for(&e) else { return };
     if !e.popup {
-        s.open_tab(&url);
+        open_or_focus_tab(s, &e.id, &url);
         return;
     }
     if s.popover.as_deref() == Some(id) {
@@ -266,60 +345,157 @@ pub fn toggle_popup(s: &mut State, id: &str) {
             eprintln!("lointain: popup of {} over tab {}", e.name, tab.0);
             s.popover = Some(id.to_string());
         }
-        _ => s.open_tab(&url),
+        _ => open_or_focus_tab(s, &e.id, &url),
     }
 }
 
-/// The extension buttons at the right end of the address pill, as Chrome puts them beside its
-/// address bar: each opens its popup over the page. Empty when there are none to show.
-pub fn buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
+/// Renders an extension's decoded PNG icon, or a crisp monogram badge when no PNG icon exists.
+pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f32) -> rune::El {
+    use rune::{el, row, text};
+    if let Some(px) = s.extension_icons.get(ext_id) {
+        return el().size(size, size).radius((size * 0.22).max(3.0)).pixels(px);
+    }
+    let letter = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "E".into());
+    let accent = if s.b.in_private() { crate::private::mark(l) } else { l.accent };
+    let bg = if l.dark { accent.alpha(0.22) } else { crate::look::mix_oklab(l.surface, accent, 0.16) };
+    row()
+        .size(size, size)
+        .center()
+        .radius((size * 0.25).max(4.0))
+        .fill(bg)
+        .border(1.0, accent.alpha(0.55))
+        .child(text(letter).font(l.font((size * 0.56).max(9.5), 700.0)).color(accent))
+}
+
+/// Phi-style pinned-tile grid for installed extensions in the sidebar.
+/// Matches `view::pin_tile` proportions, radius, wash, and active highlight ring.
+/// Shows up to 8 tiles (2 rows of 4); when more than 8 are installed, shows 7 plus a `+N` tile
+/// that opens `CommandScope::Extensions` in the command bar.
+pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
     use rune::{Cursor, el, row, text};
+    if !s.config.sidebar.extensions {
+        return None;
+    }
+    let all: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
+    if all.is_empty() {
+        return None;
+    }
+    let max_direct = 8usize;
+    let limit = if all.len() > max_direct { max_direct - 1 } else { all.len() };
+    let mut shown: Vec<&Extension> = all.iter().take(limit).copied().collect();
+    if let Some(active) = all.iter().find(|e| is_active(s, &e.id))
+        && !shown.iter().any(|e| e.id == active.id)
+        && !shown.is_empty()
+    {
+        shown.pop();
+        shown.push(active);
+    }
+    let more = all.len().saturating_sub(shown.len());
+    let mut cells: Vec<rune::El> = Vec::with_capacity(shown.len() + usize::from(more > 0));
+    let active_color = if s.b.in_private() { crate::private::mark(l) } else { l.space };
+    for e in shown {
+        let active = is_active(s, &e.id);
+        let id = e.id.clone();
+        let mut tile = row()
+            .key(format!("ext-{}", e.id))
+            .role("button")
+            .label(e.name.clone())
+            .h(40.0)
+            .w_full()
+            .center()
+            .radius(s.theme.radius.control + 1.0)
+            .cursor(Cursor::Pointer)
+            .on_press_tx(move |s: &mut State, tx| {
+                open(s, &id);
+                tx.animated();
+            })
+            .child(glyph(s, l, &e.id, &e.name, 20.0));
+        tile = if active {
+            tile.fill(active_color.alpha(if s.b.in_private() { 0.20 } else { 0.22 }))
+                .border(1.5, active_color.alpha(0.70))
+        } else {
+            tile.fill(l.wash(0.06)).hover_fill(l.wash(0.10))
+        };
+        cells.push(
+            el().key(format!("ext-cell-{}", e.id))
+                .grow(1.0)
+                .min_w(crate::drag::PIN_CELL)
+                .padding(3.0)
+                .child(tile),
+        );
+    }
+    if more > 0 {
+        let overflow = row()
+            .key("ext-more")
+            .role("button")
+            .label(format!("{more} more extensions"))
+            .h(40.0)
+            .w_full()
+            .center()
+            .radius(s.theme.radius.control + 1.0)
+            .fill(l.wash(0.05))
+            .hover_fill(l.wash(0.10))
+            .cursor(Cursor::Pointer)
+            .on_press_tx(|s: &mut State, tx| {
+                open_bar_scope(s, tx);
+            })
+            .child(text(format!("+{more}")).font(l.font(12.0, 650.0)).color(l.muted));
+        cells.push(
+            el().key("ext-cell-more")
+                .grow(1.0)
+                .min_w(crate::drag::PIN_CELL)
+                .padding(3.0)
+                .child(overflow),
+        );
+    }
+    Some(row().key("extensions").w_full().flex_wrap().mx(-3.0).my(-3.0).children(cells))
+}
+
+/// Compact extension buttons for the collapsed top titlebar strip (when the sidebar is hidden).
+pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
+    use rune::{Cursor, row, text};
     if !s.config.sidebar.extensions {
         return vec![];
     }
     let mut out = vec![];
     let all: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
-    // Two fit beside a readable address; the rest wait behind "+N", which lists them in the bar.
-    // The one whose popup is open always shows.
-    let mut shown: Vec<&Extension> = all.iter().take(2).copied().collect();
-    if let Some(open) = all.iter().find(|e| s.popover.as_deref() == Some(e.id.as_str()))
-        && !shown.iter().any(|e| e.id == open.id)
+    let mut shown: Vec<&Extension> = all.iter().take(3).copied().collect();
+    if let Some(active) = all.iter().find(|e| is_active(s, &e.id))
+        && !shown.iter().any(|e| e.id == active.id)
+        && !shown.is_empty()
     {
         shown.pop();
-        shown.push(open);
+        shown.push(active);
     }
+    let active_color = if s.b.in_private() { crate::private::mark(l) } else { l.space };
     for e in shown.iter().copied() {
-        let open = s.popover.as_deref() == Some(e.id.as_str());
-        let glyph = match s.extension_icons.get(&e.id) {
-            Some(px) => el().size(16.0, 16.0).radius(3.0).pixels(px),
-            None => {
-                // No PNG icon: its first letter, in the accent so it never reads as a site.
-                let letter = e.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-                row().size(16.0, 16.0).center().radius(4.0).border(1.2, l.accent.alpha(0.8)).child(text(letter).font(l.font(9.5, 750.0)).color(l.accent))
-            }
-        };
+        let active = is_active(s, &e.id);
         let id = e.id.clone();
         let mut b = row()
-            .key(format!("ext-{}", e.id))
+            .key(format!("ext-strip-{}", e.id))
             .role("button")
-            .label(if e.popup { format!("{} (popup)", e.name) } else { format!("{} options", e.name) })
+            .label(e.name.clone())
             .size(26.0, 26.0)
             .center()
             .radius((s.theme.radius.control - 3.0).max(4.0))
             .cursor(Cursor::Pointer)
             .on_press_tx(move |s: &mut State, tx| {
-                toggle_popup(s, &id);
+                open(s, &id);
                 tx.animated();
             })
-            .child(glyph);
-        b = if open { b.fill(l.accent.alpha(0.20)).border(1.0, l.accent.alpha(0.65)) } else { b.hover_fill(l.wash(0.12)) };
+            .child(glyph(s, l, &e.id, &e.name, 16.0));
+        b = if active {
+            b.fill(active_color.alpha(0.20)).border(1.0, active_color.alpha(0.65))
+        } else {
+            b.hover_fill(l.wash(0.12))
+        };
         out.push(b);
     }
     let more = all.len().saturating_sub(shown.len());
     if more > 0 {
         out.push(
             row()
-                .key("ext-more")
+                .key("ext-strip-more")
                 .role("button")
                 .label(format!("{more} more extensions"))
                 .h(26.0)
@@ -329,10 +505,7 @@ pub fn buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
                 .cursor(Cursor::Pointer)
                 .hover_fill(l.wash(0.12))
                 .on_press_tx(|s: &mut State, tx| {
-                    s.open_bar(crate::state::BarMode::NewTab, tx);
-                    let q = "Open ";
-                    s.bar.query = rune::TextEdit::new(q);
-                    s.bar.query.set_selection(q.len(), q.len());
+                    open_bar_scope(s, tx);
                 })
                 .child(text(format!("+{more}")).font(l.font(11.0, 700.0)).color(l.muted)),
         );

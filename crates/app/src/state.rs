@@ -561,19 +561,44 @@ impl State {
             BarScope::Command(CommandScope::Zoom) => scope::zoom_followups(filter),
             BarScope::Command(CommandScope::Spaces) => scope::space_followups(&self.b, filter),
             BarScope::Command(CommandScope::Extensions) => {
+                let popover_mode = self.config.sidebar.extension_open.eq_ignore_ascii_case("popover");
                 let mut rows: Vec<FollowupItem> = crate::extensions::commands(self)
                     .into_iter()
-                    .map(|m| FollowupItem {
-                        kind: commands::Kind::Command,
-                        title: m.title,
-                        subtitle: "Extension".into(),
-                        action_label: "Open",
-                        target: FollowupTarget::Mod(m.id),
-                        badge: Some("Ext"),
-                        group: Some("EXTENSIONS"),
-                        danger: false,
+                    .map(|m| {
+                        let open_tab = crate::extensions::id_for_command(self, &m.id)
+                            .and_then(|id| crate::extensions::existing_tab_in_space(self, id))
+                            .is_some();
+                        let subtitle = if open_tab {
+                            "Switch to open extension tab"
+                        } else if popover_mode {
+                            "Open extension popup"
+                        } else {
+                            "Open extension page"
+                        };
+                        FollowupItem {
+                            kind: commands::Kind::Command,
+                            title: m.title,
+                            subtitle: subtitle.into(),
+                            action_label: if open_tab { "Switch" } else { "Open" },
+                            target: FollowupTarget::Mod(m.id),
+                            badge: Some(if open_tab { "Open" } else { "Ext" }),
+                            group: Some("EXTENSIONS"),
+                            danger: false,
+                        }
                     })
                     .collect();
+                if rows.is_empty() {
+                    rows.push(FollowupItem {
+                        kind: commands::Kind::Command,
+                        title: "No extensions installed yet".into(),
+                        subtitle: "Install from Chrome Web Store or load unpacked in chrome://extensions".into(),
+                        action_label: "Manage",
+                        target: FollowupTarget::Action(Action::Extensions),
+                        badge: None,
+                        group: Some("EXTENSIONS"),
+                        danger: false,
+                    });
+                }
                 rows.push(FollowupItem {
                     kind: commands::Kind::Command,
                     title: Action::Extensions.title().into(),

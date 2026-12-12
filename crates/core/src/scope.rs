@@ -200,6 +200,8 @@ pub fn command_scope_for_item(item: &Item) -> Option<CommandScope> {
                 Some(CommandScope::Appearance)
             } else if id.starts_with("move-tab:") {
                 Some(CommandScope::MoveTab)
+            } else if id.starts_with("ext:") {
+                Some(CommandScope::Extensions)
             } else if id == "lointain:keys" {
                 Some(CommandScope::Shortcuts)
             } else if let Some(key) = id.strip_prefix("setting:open:") {

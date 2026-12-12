@@ -129,9 +129,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(spacer())
                 .child(strip_middle(s, &l, title))
                 .child(spacer())
-                // The extension buttons come up here too, so a popup opens by mouse with the
-                // sidebar hidden.
-                .child(row().gap(2.0).center_y().children(crate::extensions::buttons(s, &l)))
+                // Compact extension buttons stay reachable by mouse when the sidebar is hidden.
+                .child(row().gap(2.0).center_y().children(crate::extensions::strip_buttons(s, &l)))
                 .child(el().w(78.0 + 90.0)),
         );
     }
@@ -364,14 +363,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             icon(&icons::SEARCH, 14.0).color(l.muted)
         })
         .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
-    let mut address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
-    let ext = crate::extensions::buttons(s, l);
-    if !ext.is_empty() {
-        address = address.pr(5.0).gap(4.0);
-        for b in ext {
-            address = address.child(b);
-        }
-    }
+    let address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
 
     let sp = s.b.current();
     let pins = pins(s, l);
@@ -463,11 +455,15 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .gap(10.0)
         // The toolbar and the address take no drop: letting go there puts the tab back.
         .child(drag::nowhere(s, top))
-        .child(drag::nowhere(s, address))
-        .child(match pin_zone(s, l, PIN_ZONE_H) {
-            Some(z) => space_title(s, l).key("space-title").child(z),
-            None => space_title(s, l).key("space-title"),
-        });
+        .child(drag::nowhere(s, address));
+    // Phi-style pinned extension tiles sit right below the address pill (profile-wide across spaces).
+    if let Some(ext_tiles) = crate::extensions::tiles(s, l) {
+        c = c.child(drag::nowhere(s, ext_tiles));
+    }
+    c = c.child(match pin_zone(s, l, PIN_ZONE_H) {
+        Some(z) => space_title(s, l).key("space-title").child(z),
+        None => space_title(s, l).key("space-title"),
+    });
     // Always a child, empty for a space with no pins, so switching spaces keeps every row after
     // it in its place (a child coming and going made the old rows ghost over the new ones).
     if let Some(bar) = crate::split::controls(s, l) {
@@ -524,6 +520,12 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
             .radius(size * 0.28)
             .fill(bg)
             .child(icon(&icons::SETTINGS, (size * 0.72).max(11.0)).color(fg));
+    }
+    if let Some(t) = s.b.tab(id)
+        && let Some(ext_id) = crate::extensions::extension_id_of_url(&t.url)
+    {
+        let name = s.extensions.iter().find(|e| e.id == ext_id).map(|e| e.name.as_str()).unwrap_or("Extension");
+        return crate::extensions::glyph(s, l, ext_id, name, size);
     }
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);

@@ -1598,6 +1598,7 @@ mod tests {
             ("sidebar.side", "right"),
             ("sidebar.visible", "false"),
             ("sidebar.extensions", "false"),
+            ("sidebar.extension_open", "popover"),
             ("sidebar.popup", "left"),
             ("pages.scheme", "dark"),
             ("private.look", "theme"),
@@ -1637,6 +1638,7 @@ mod tests {
         assert_eq!(loaded.config.sidebar.side, "right");
         assert!(!loaded.config.sidebar.visible);
         assert!(!loaded.config.sidebar.extensions);
+        assert_eq!(loaded.config.sidebar.extension_open, "popover");
         assert_eq!(loaded.config.sidebar.popup, "left");
         assert_eq!(loaded.config.pages.scheme, "dark");
         assert_eq!(loaded.config.private.look, "theme");

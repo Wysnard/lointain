@@ -360,7 +360,10 @@ fn an_extension_popup_opens_over_the_page() {
     let url = format!("chrome-extension://{id}/popup.html");
     let steps = then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { tab: TAB, url: url.clone() }]);
     let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
-    let (mut rt, replay) = app_with(steps, World::default(), |s| s.extensions = vec![ext]);
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
+        s.config.sidebar.extension_open = "popover".into();
+        s.extensions = vec![ext];
+    });
     open_from_bar(&mut rt, "www.gnu.org");
     run_from_bar(&mut rt, "hello popup");
     assert_eq!(rt.state.popover.as_deref(), Some(id), "the popup is open over tab {TAB}");
@@ -555,7 +558,10 @@ fn an_extension_popup_picked_again_closes() {
     let url = format!("chrome-extension://{id}/popup.html");
     let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::OpenPopover { tab: TAB, url }, Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover];
     let ext = lointain::extensions::Extension { id: id.into(), name: "Hello Popup".into(), page: Some("popup.html".into()), popup: true, icon: None };
-    let (mut rt, replay) = after_open_page(&more, |s| s.extensions = vec![ext]);
+    let (mut rt, replay) = after_open_page(&more, |s| {
+        s.config.sidebar.extension_open = "popover".into();
+        s.extensions = vec![ext];
+    });
     run_from_bar(&mut rt, "hello popup");
     assert_eq!(rt.state.popover.as_deref(), Some(id));
     run_from_bar(&mut rt, "hello popup");
@@ -1030,12 +1036,22 @@ fn extension_buttons_options_and_a_refused_popup() {
     let opts_url = format!("chrome-extension://{}/options.html", opts.id);
     let pop_url = format!("chrome-extension://{}/popup.html", pop.id);
 
-    // Options page, from its toolbar button, then from the bar.
+    // Options page, from its sidebar tile, then from the bar (reuses the already-open tab).
     let o = opts.clone();
-    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: opts_url.clone() }, Command::FocusPage(4), Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 5, url: opts_url.clone() }, Command::FocusPage(5)], move |s| s.extensions = vec![o]);
-    click_label(&mut rt, "Opts options");
+    let (mut rt, replay) = after_open_page(
+        &[
+            Command::CreateTab { tab: 4, url: opts_url.clone() },
+            Command::FocusPage(4),
+            Command::ClosePopover,
+            Command::FocusPage(4),
+            Command::FocusPage(4),
+        ],
+        move |s| s.extensions = vec![o],
+    );
+    click_label(&mut rt, "Opts");
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     run_from_bar(&mut rt, "opts");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "reuses open extension tab instead of duplicating");
     played_to_the_end(&replay, "ext-options");
 
     // A popup Chromium refuses opens as a tab; the keys.toml command tries the popup.
@@ -1099,15 +1115,86 @@ fn a_tab_picked_from_the_bar() {
     played_to_the_end(&replay, "bar-tab");
 }
 
-/// More extensions than fit: the "more" button opens the bar on them.
+/// More extensions than fit: the "more" tile opens the bar directly in the Extensions scope.
 #[test]
 fn the_more_extensions_button_opens_the_bar() {
     use lointain::extensions::Extension;
     let exts: Vec<Extension> = (0..12).map(|i| Extension { id: format!("{:a<32}", i), name: format!("Ext {i}"), page: Some("options.html".into()), popup: false, icon: None }).collect();
     let (mut rt, replay) = after_open_page(&[Command::ClosePopover], move |s| s.extensions = exts);
     click_key(&mut rt, "ext-more");
-    assert!(rt.state.bar.open && rt.state.bar.query.text.starts_with("Open "), "the bar opens on the extensions");
+    assert!(
+        rt.state.bar.open
+            && rt.state.bar.scope == Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Extensions)),
+        "the bar opens in the Extensions scope"
+    );
     played_to_the_end(&replay, "ext-more");
+}
+
+/// Default tab-first extension flow: clicking Bitwarden's sidebar tile opens its extension page
+/// as a full tab, clicking it again or picking it from the command bar reuses that tab without
+/// duplicates, and private browsing never crosses into normal-space extension tabs.
+#[test]
+fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
+    use lointain::extensions::Extension;
+    let id = "nngceckbapebfimnlniiiahkandclblb";
+    let bw_url = format!("chrome-extension://{id}/popup/index.html");
+    let bw = Extension {
+        id: id.into(),
+        name: "Bitwarden Password Manager".into(),
+        page: Some("popup/index.html".into()),
+        popup: true,
+        icon: None,
+    };
+    let more = [
+        // 1. Click Bitwarden tile -> opens tab 4 and focuses it.
+        Command::CreateTab { tab: 4, url: bw_url.clone() },
+        Command::FocusPage(4),
+        // 2. Switch back to page tab 3.
+        Command::FocusPage(TAB),
+        // 3. Click Bitwarden tile again -> reuses tab 4 (no CreateTab!).
+        Command::FocusPage(4),
+        // 4. Switch back to page tab 3, open bar, type "bit", press Enter -> reuses tab 4.
+        Command::FocusPage(TAB),
+        Command::ClosePopover,
+        Command::FocusPage(TAB),
+        Command::FocusPage(4),
+        // 5. Enter Private space and click Bitwarden tile -> opens a fresh private tab 6 (never leaks tab 4).
+        Command::FocusUi,
+        Command::CreatePrivateTab { tab: 6, url: bw_url.clone() },
+        Command::FocusPage(6),
+    ];
+    let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![bw]);
+
+    // Click the Phi-style sidebar tile.
+    click_key(&mut rt, &format!("ext-{id}"));
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.url.as_str()), Some(bw_url.as_str()));
+    assert_eq!(rt.state.popover, None, "default mode opens full tab, not popover");
+
+    // Switch back to the web page, then click the tile again: reuses tab 4.
+    rt.update(|s, _| s.select(TabId(TAB)));
+    settle(&mut rt);
+    let count_before = rt.state.b.tabs.len();
+    click_key(&mut rt, &format!("ext-{id}"));
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    assert_eq!(rt.state.b.tabs.len(), count_before, "reusing must not create duplicate tabs");
+
+    // Switch back to web page, type "bit" in command bar: Bitwarden ranks #1 and reuses tab 4.
+    rt.update(|s, _| s.select(TabId(TAB)));
+    settle(&mut rt);
+    run_from_bar(&mut rt, "bit");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    assert_eq!(rt.state.b.tabs.len(), count_before, "command bar also reuses open extension tab");
+
+    // In Private browsing, clicking Bitwarden opens a private tab instead of jumping to normal tab 4.
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    click_key(&mut rt, &format!("ext-{id}"));
+    assert!(rt.state.b.in_private(), "stays in private browsing");
+    assert_eq!(rt.state.b.current().active, Some(TabId(6)));
+    assert_eq!(rt.state.b.tab(TabId(6)).map(|t| t.url.as_str()), Some(bw_url.as_str()));
+
+    played_to_the_end(&replay, "ext-tab-reuse");
 }
 
 /// A mod's command opens a page and runs a search, each in a new tab.

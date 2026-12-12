@@ -97,6 +97,11 @@ pub const SIDEBAR_SIDE_CHOICES: &[(&str, &str)] = &[
     ("right", "Right"),
 ];
 
+pub const SIDEBAR_EXTENSION_OPEN_CHOICES: &[(&str, &str)] = &[
+    ("tab", "Full tab"),
+    ("popover", "Popup over page"),
+];
+
 pub const SIDEBAR_POPUP_CHOICES: &[(&str, &str)] = &[
     ("right", "Top right"),
     ("left", "Top left"),
@@ -206,11 +211,21 @@ pub const SETTINGS: &[SettingSpec] = &[
         key: "sidebar.extensions",
         table: Some("sidebar"),
         field: "extensions",
-        title: "Extension icons in sidebar",
-        description: "Show the row of extension buttons under the address",
-        keywords: "extensions toolbar buttons icons sidebar",
+        title: "Extension tiles in sidebar",
+        description: "Show installed extensions as pinned tiles in the sidebar",
+        keywords: "extensions toolbar tiles buttons icons sidebar pinned",
         section: SettingSection::Sidebar,
         kind: SettingKind::Bool,
+    },
+    SettingSpec {
+        key: "sidebar.extension_open",
+        table: Some("sidebar"),
+        field: "extension_open",
+        title: "Open extensions in",
+        description: "Open extensions as a full page tab (default) or a popup over the page",
+        keywords: "extension open tab page popover popup bitwarden",
+        section: SettingSection::Sidebar,
+        kind: SettingKind::Enum(SIDEBAR_EXTENSION_OPEN_CHOICES),
     },
     SettingSpec {
         key: "sidebar.popup",
@@ -506,6 +521,7 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         "sidebar.side" => TomlValue::Str(cfg.sidebar.side.clone()),
         "sidebar.visible" => TomlValue::Bool(cfg.sidebar.visible),
         "sidebar.extensions" => TomlValue::Bool(cfg.sidebar.extensions),
+        "sidebar.extension_open" => TomlValue::Str(cfg.sidebar.extension_open.clone()),
         "sidebar.popup" => TomlValue::Str(cfg.sidebar.popup.clone()),
         "pages.scheme" => TomlValue::Str(cfg.pages.scheme.clone()),
         "private.look" => TomlValue::Str(cfg.private.look.clone()),
@@ -539,6 +555,7 @@ pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) ->
         ("sidebar.side", TomlValue::Str(s)) => cfg.sidebar.side = s.clone(),
         ("sidebar.visible", TomlValue::Bool(b)) => cfg.sidebar.visible = *b,
         ("sidebar.extensions", TomlValue::Bool(b)) => cfg.sidebar.extensions = *b,
+        ("sidebar.extension_open", TomlValue::Str(s)) => cfg.sidebar.extension_open = s.clone(),
         ("sidebar.popup", TomlValue::Str(s)) => cfg.sidebar.popup = s.clone(),
         ("pages.scheme", TomlValue::Str(s)) => cfg.pages.scheme = s.clone(),
         ("private.look", TomlValue::Str(s)) => cfg.private.look = s.clone(),
@@ -705,6 +722,7 @@ mod tests {
             ("sidebar.side", "right"),
             ("sidebar.visible", "false"),
             ("sidebar.extensions", "false"),
+            ("sidebar.extension_open", "popover"),
             ("sidebar.popup", "left"),
             ("pages.scheme", "dark"),
             ("private.look", "theme"),
@@ -750,6 +768,7 @@ mod tests {
             ("pages.scheme", "neon"),
             ("private.look", "midnight"),
             ("sidebar.side", "top"),
+            ("sidebar.extension_open", "window"),
             ("sidebar.popup", "bottom"),
             ("ai.provider", "claude-invalid"),
             ("restore_session", "maybe"),

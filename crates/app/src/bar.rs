@@ -271,6 +271,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         match items.get(sel) {
             Some(i) if i.kind == Kind::Search => "search".into(),
+            Some(i) if matches!(&i.target, Target::Mod(m) if m.starts_with("ext:")) => "open".into(),
             Some(i) if i.kind == Kind::Command => "run".into(),
             Some(i)
                 if i.kind == Kind::Open
@@ -403,6 +404,7 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
         (VisualMode::Danger, _) => &icons::TRASH,
         (VisualMode::Command, Some(Target::Action(a))) => icons::for_action(*a),
         (VisualMode::Command, Some(Target::Mod(m))) if crate::appearance::is_row(m) => &icons::PALETTE,
+        (VisualMode::Command, Some(Target::Mod(m))) if m.starts_with("ext:") => &icons::PUZZLE,
         (VisualMode::Command, Some(Target::Mod(m))) if m.starts_with("setting:") => &icons::SETTINGS,
         (VisualMode::Command, _) => &icons::COMMAND,
         (VisualMode::Neutral, _) => {
@@ -505,7 +507,10 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
     // transparency level's glyph, a document for PDFs and files, the engine's favicon for a search.
     let fav = match &item.target {
         Target::Tab(id) if s.icon(*id).is_some() => el().size(16.0, 16.0).radius(4.0).pixels(s.icon(*id).unwrap()),
-        Target::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(16.0, 16.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
+        Target::Mod(m) if m.starts_with("ext:") => match crate::extensions::id_for_command(s, m) {
+            Some(ext_id) => crate::extensions::glyph(s, l, ext_id, &item.title, 16.0),
+            None => icon(&icons::PUZZLE, 16.0).color(tint),
+        },
         Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(14.0, 14.0).radius(7.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
         Target::Mod(m) if crate::appearance::glass_level(m).is_some() => {
             let level = m.strip_prefix("look:glass:").unwrap_or("medium");
@@ -543,6 +548,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         Kind::Search => "Search",
         Kind::History => "Open",
         Kind::Command if hint_row || matches!(&item.target, Target::Mod(m) if crate::settings::is_bar_error_row(m)) => "Keep typing",
+        Kind::Command if matches!(&item.target, Target::Mod(m) if m.starts_with("ext:")) => "Open",
         Kind::Command => "Run",
         Kind::Space => "Go to space",
     };
@@ -643,7 +649,10 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
     let muted_or_active = if selected { active_tint } else { l.muted };
     let fav = match &item.target {
         FollowupTarget::SplitWithTab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
-        FollowupTarget::Mod(m) if crate::extensions::icon_for_command(s, m).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(crate::extensions::icon_for_command(s, m).unwrap()),
+        FollowupTarget::Mod(m) if m.starts_with("ext:") => match crate::extensions::id_for_command(s, m) {
+            Some(ext_id) => crate::extensions::glyph(s, l, ext_id, &item.title, 18.0),
+            None => icon(&icons::PUZZLE, 17.0).color(muted_or_active),
+        },
         FollowupTarget::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
         FollowupTarget::Mod(m) if crate::appearance::glass_level(m).is_some() => {
             let level = m.strip_prefix("look:glass:").unwrap_or("medium");
