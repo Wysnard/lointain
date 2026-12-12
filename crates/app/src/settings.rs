@@ -3345,10 +3345,12 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                         row()
                             .h(22.0)
                             .px(8.0)
+                            .gap(5.0)
                             .center_y()
                             .radius(11.0)
                             .fill(c.alpha(0.18))
-                            .child(text("Open").font(l.font(11.0, 650.0)).color(fg))
+                            .child(el().size(6.0, 6.0).radius(3.0).fill(fg))
+                            .child(text("Running").font(l.font(11.0, 650.0)).color(fg))
                     } else {
                         row()
                             .h(22.0)
