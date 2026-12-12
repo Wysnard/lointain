@@ -200,6 +200,8 @@ pub fn command_scope_for_item(item: &Item) -> Option<CommandScope> {
                 Some(CommandScope::Appearance)
             } else if id.starts_with("move-tab:") {
                 Some(CommandScope::MoveTab)
+            } else if id.starts_with("ext:") {
+                Some(CommandScope::Extensions)
             } else if id == "lointain:keys" {
                 Some(CommandScope::Shortcuts)
             } else if let Some(key) = id.strip_prefix("setting:open:") {
@@ -492,6 +494,7 @@ pub fn tab_hint(selected: Option<&Item>, query: &str, sel: usize) -> Option<&'st
             CommandScope::Settings | CommandScope::SettingEdit(_) => "edit",
             CommandScope::Shortcuts | CommandScope::ShortcutEdit(_) => "rebind",
             CommandScope::ResetSettings => "review",
+            CommandScope::Extensions if matches!(&item.target, Target::Mod(m) if m.starts_with("ext:")) => "all extensions",
             CommandScope::SplitWith | CommandScope::MoveTab | CommandScope::Zoom | CommandScope::Spaces | CommandScope::Extensions => "options",
         });
     }

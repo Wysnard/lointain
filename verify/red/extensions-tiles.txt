@@ -1,0 +1,28 @@
+# command: cargo test -q -p lointain --lib extensions::tests && cargo test -q -p lointain --test engine_replay -- extension
+# defect: crates/app/src/extensions.rs: open_or_focus_tab always calls s.open_tab(url) instead of reusing existing_tab_in_space
+# exit: 101
+FAIL  extensions-tiles. planted defect caught (open_or_focus_tab duplicated tab instead of reusing, exit 101)
+
+
+running 8 tests
+.... 4/8
+extensions::tests::extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line --- FAILED
+...
+failures:
+
+---- extensions::tests::extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line stdout ----
+
+thread 'extensions::tests::extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line' (13103523) panicked at crates/app/src/extensions.rs:769:9:
+assertion `left == right` failed
+  left: Some(TabId(12))
+ right: Some(TabId(11))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    extensions::tests::extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 61 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p lointain --lib`
+EXIT=101

@@ -58,8 +58,17 @@ const SHIM: &str = r#"(() => {
     };
     c.windows.getCurrent = here;
     c.windows.getLastFocused = here;
-    // A real popup is not a tab.
+    // A real popup is not a tab, and chrome.extension.getViews({ type: "popup" }) includes it
+    // (Bitwarden checks this on boot to size its popup body to 480px instead of collapsing to 48px).
     if (c.tabs.getCurrent) c.tabs.getCurrent = function (cb) { return wrap(() => Promise.resolve(undefined), cb); };
+    if (c.extension && c.extension.getViews) {
+      const getViews = c.extension.getViews.bind(c.extension);
+      c.extension.getViews = function (opts) {
+        const list = getViews(opts) || [];
+        if ((!opts || !opts.type || opts.type === "popup") && !list.includes(window)) list.push(window);
+        return list;
+      };
+    }
     return true;
   };
   if (install()) return;

@@ -129,9 +129,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(spacer())
                 .child(strip_middle(s, &l, title))
                 .child(spacer())
-                // The extension buttons come up here too, so a popup opens by mouse with the
-                // sidebar hidden.
-                .child(row().gap(2.0).center_y().children(crate::extensions::buttons(s, &l)))
+                // Compact extension buttons stay reachable by mouse when the sidebar is hidden.
+                .child(row().gap(2.0).center_y().children(crate::extensions::strip_buttons(s, &l)))
                 .child(el().w(78.0 + 90.0)),
         );
     }
@@ -329,7 +328,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             }
         }));
 
-    let (addr, secure, unsafe_page, is_doc) = match s.b.active_tab() {
+    let (addr, secure, unsafe_page, is_doc, active_ext) = match s.b.active_tab() {
         Some(t) => {
             // While a typed address loads, the pill shows it; the page's own once it lands.
             let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
@@ -338,9 +337,13 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             let web = shown.starts_with("http://") || shown.starts_with("https://");
             let not_secure = web && !t.loading && !secure && s.secure.contains_key(&t.id);
             let is_doc = url::is_file(shown) || url::is_pdf_url(shown);
-            (address_of(s, shown), secure, not_secure, is_doc)
+            let active_ext = crate::extensions::extension_id_of_url(shown).map(|eid| {
+                let name = s.extensions.iter().find(|e| e.id == eid).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
+                (eid.to_string(), name)
+            });
+            (address_of(s, shown), secure, not_secure, is_doc, active_ext)
         }
-        None => ("Search or type a URL".to_string(), false, false, false),
+        None => ("Search or type a URL".to_string(), false, false, false, None),
     };
     let address = row()
         .key("address")
@@ -358,20 +361,15 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
         .child(if secure {
             icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection")
+        } else if let Some((ref ext_id, ref ext_name)) = active_ext {
+            crate::extensions::glyph(s, l, ext_id, ext_name, 16.0)
         } else if is_doc {
             icon(&icons::DOCUMENT, 14.0).color(l.muted).label("Document")
         } else {
             icon(&icons::SEARCH, 14.0).color(l.muted)
         })
         .child(text(addr).font(l.body()).color(if active.is_some() { l.ink } else { l.muted }).truncate().grow(1.0));
-    let mut address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
-    let ext = crate::extensions::buttons(s, l);
-    if !ext.is_empty() {
-        address = address.pr(5.0).gap(4.0);
-        for b in ext {
-            address = address.child(b);
-        }
-    }
+    let address = if unsafe_page { address.child(text("Not secure").font(l.font(11.0, 650.0)).color(l.accent)) } else { address };
 
     let sp = s.b.current();
     let pins = pins(s, l);
@@ -400,7 +398,10 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         |_, _, _| Some(Spot::Gap { pinned: false, gap: 0 }),
     );
 
-    let rendered_rows = drag::rendered_tab_rows(sp);
+    let rendered_rows: Vec<(usize, TabId)> = drag::rendered_tab_rows(sp)
+        .into_iter()
+        .filter(|&(_, id)| !crate::extensions::is_tile_owned_tab(s, id))
+        .collect();
     // Open a real row-height slot where the dragged tab will land (mirroring `pins()`), so
     // neighbouring row titles part cleanly around the lifted card and are never covered.
     let own_row = s.dragging().filter(|t| sp.split_of(*t).is_none()).and_then(|t| rendered_rows.iter().position(|&(_, id)| id == t));
@@ -463,11 +464,15 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .gap(10.0)
         // The toolbar and the address take no drop: letting go there puts the tab back.
         .child(drag::nowhere(s, top))
-        .child(drag::nowhere(s, address))
-        .child(match pin_zone(s, l, PIN_ZONE_H) {
-            Some(z) => space_title(s, l).key("space-title").child(z),
-            None => space_title(s, l).key("space-title"),
-        });
+        .child(drag::nowhere(s, address));
+    // Phi-style pinned extension tiles sit right below the address pill (profile-wide across spaces).
+    if let Some(ext_tiles) = crate::extensions::tiles(s, l) {
+        c = c.child(drag::nowhere(s, ext_tiles));
+    }
+    c = c.child(match pin_zone(s, l, PIN_ZONE_H) {
+        Some(z) => space_title(s, l).key("space-title").child(z),
+        None => space_title(s, l).key("space-title"),
+    });
     // Always a child, empty for a space with no pins, so switching spaces keeps every row after
     // it in its place (a child coming and going made the old rows ghost over the new ones).
     if let Some(bar) = crate::split::controls(s, l) {
@@ -499,7 +504,7 @@ fn space_title(s: &State, l: &Look) -> El {
         return crate::private::title(s, l);
     }
     let sp = s.b.current();
-    let n = sp.pinned.len() + sp.tabs.len();
+    let n = sp.pinned.len() + sp.tabs.iter().filter(|&&id| !crate::extensions::is_tile_owned_tab(s, id)).count();
     let dot_ring = if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) };
     row()
         .w_full()
@@ -524,6 +529,12 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
             .radius(size * 0.28)
             .fill(bg)
             .child(icon(&icons::SETTINGS, (size * 0.72).max(11.0)).color(fg));
+    }
+    if let Some(t) = s.b.tab(id)
+        && let Some(ext_id) = crate::extensions::extension_id_of_url(&t.url)
+    {
+        let name = s.extensions.iter().find(|e| e.id == ext_id).map(|e| e.name.as_str()).unwrap_or("Extension");
+        return crate::extensions::glyph(s, l, ext_id, name, size);
     }
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);

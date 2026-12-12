@@ -1,0 +1,20 @@
+[
+  {
+    "file": "crates/app/src/extensions.rs",
+    "find": "    if let Some(tab) = existing_tab_in_space(s, id) {\n        s.select(tab);\n    } else {\n        s.open_tab(url);\n    }",
+    "replace": "    let _ = id;\n    s.open_tab(url);",
+    "why": "Always open a duplicate tab instead of reusing an already-open extension tab"
+  },
+  {
+    "file": "crates/app/src/extensions.rs",
+    "find": "    if s.config.sidebar.extension_open.eq_ignore_ascii_case(\"popover\") {\n        toggle_popup(s, id);\n        return;\n    }",
+    "replace": "    if false && s.config.sidebar.extension_open.eq_ignore_ascii_case(\"popover\") {\n        toggle_popup(s, id);\n        return;\n    }",
+    "why": "Ignore sidebar.extension_open = popover setting"
+  },
+  {
+    "file": "crates/app/src/extensions.rs",
+    "find": "                title: e.name.clone(),",
+    "replace": "                title: format!(\"Open {}\", e.name),",
+    "why": "Prefix command title with Open so typing extension name loses PREFIX rank"
+  }
+]

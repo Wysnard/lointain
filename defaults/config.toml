@@ -27,8 +27,10 @@ url = "https://duckduckgo.com/?q={}"
 
 [sidebar]
 visible = true
-# The row of extension buttons under the address.
+# Show installed extensions as pinned tiles in the sidebar.
 extensions = true
+# How extensions open when clicked or run from the command bar: "popover" (floating popup over the page) or "tab" (full page).
+extension_open = "popover"
 # Where an extension's popup opens over the page: "right" (top-right corner) or "left".
 popup = "right"
 

@@ -61,7 +61,7 @@ impl Section {
             Section::Appearance => "Space colour, transparency, page scheme, and private look",
             Section::General => "Search engine, startup spaces, sidebar, downloads, and privacy",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
-            Section::Extensions => "Toolbar icons, popups, Luau mods, and Chrome extensions",
+            Section::Extensions => "Sidebar tiles, popups, Luau mods, and Chrome extensions",
         }
     }
 
@@ -562,7 +562,13 @@ pub fn toggle_sidebar_visible(s: &mut State) {
 pub fn toggle_sidebar_extensions(s: &mut State) {
     s.config.sidebar.extensions = !s.config.sidebar.extensions;
     let on = s.config.sidebar.extensions;
-    persist_config(s, Some("sidebar"), "extensions", &TomlValue::Bool(on), if on { "Extension icons shown in address bar" } else { "Extension icons hidden in address bar" });
+    persist_config(s, Some("sidebar"), "extensions", &TomlValue::Bool(on), if on { "Extension tiles shown in sidebar" } else { "Extension tiles hidden in sidebar" });
+}
+
+pub fn set_sidebar_extension_open(s: &mut State, mode: &str) {
+    s.config.sidebar.extension_open = mode.to_string();
+    let label = if mode.eq_ignore_ascii_case("popover") { "Popup over page" } else { "Full tab" };
+    persist_config(s, Some("sidebar"), "extension_open", &TomlValue::Str(mode.into()), &format!("Open extensions in: {label}"));
 }
 
 pub fn set_sidebar_popup(s: &mut State, side: &str) {
@@ -3209,19 +3215,42 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     let mut out = vec![];
     let r = s.theme.radius.control;
 
-    // 1. Extension toolbar & popup placement
+    // 1. Extension tiles & opening behaviour
     let mut toolbar_rows = vec![];
-    if matches_query(query, "sidebar extensions buttons icons address bar toolbar") {
+    if matches_query(query, "sidebar extensions tiles buttons icons address bar toolbar pinned") {
         toolbar_rows.push(setting_row(
             s,
             l,
-            "Show extension icons in the address bar",
-            "Keep installed extension icons visible next to the page address.",
-            toggle_switch(l, "settings-toggle-sidebar-ext", "Show extension icons in the address bar", s.config.sidebar.extensions, |s, tx| {
+            "Show extension tiles in the sidebar",
+            "Keep installed extensions as pinned tiles under the address bar.",
+            toggle_switch(l, "settings-toggle-sidebar-ext", "Show extension tiles in the sidebar", s.config.sidebar.extensions, |s, tx| {
                 toggle_sidebar_extensions(s);
                 tx.animated();
             }),
             false,
+        ));
+    }
+    if matches_query(query, "sidebar extension open tab page popover popup bitwarden") {
+        let seg = segmented(
+            l,
+            r,
+            "settings-extension-open",
+            &[("popover", "Popup over page".into()), ("tab", "Full tab".into())],
+            &s.config.sidebar.extension_open,
+            false,
+            compact || narrow,
+            |s, val, tx| {
+                set_sidebar_extension_open(s, val);
+                tx.animated();
+            },
+        );
+        toolbar_rows.push(setting_row(
+            s,
+            l,
+            "Open extensions in",
+            "Popup opens a small floating window pointed at the active page (like Arc); full tab keeps logins and vaults open in a dedicated tab.",
+            seg,
+            compact || narrow,
         ));
     }
     if matches_query(query, "sidebar extension popup corner left right placement position") {
@@ -3242,13 +3271,13 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             s,
             l,
             "Extension popup placement",
-            "Which corner of the page an extension popup opens from.",
+            "Which corner of the page an extension popup opens from when using popup mode.",
             seg,
             compact || narrow,
         ));
     }
     if !toolbar_rows.is_empty() {
-        out.push(group_card(s, l, Some("Toolbar & Popups"), toolbar_rows));
+        out.push(group_card(s, l, Some("Sidebar & Opening"), toolbar_rows));
     }
 
     // 2. Luau mods
@@ -3296,21 +3325,54 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             );
         } else {
             for e in &s.extensions {
-                let status = if e.popup { "Has a popup" } else { "Background" };
-                ext_rows.push(
-                    row()
-                        .w_full()
-                        .min_w(0.0)
-                        .h(34.0)
-                        .px(10.0)
-                        .gap(10.0)
-                        .center_y()
-                        .radius(r)
-                        .fill(l.wash(0.04))
-                        .child(icon(&icons::PUZZLE, 14.0).color(muted_fg(l)))
-                        .child(text(e.name.clone()).font(l.strong()).color(l.ink).truncate().grow(1.0).min_w(0.0))
-                        .child(text(status.to_string()).font(l.small()).color(muted_fg(l))),
-                );
+                let is_open = crate::extensions::existing_tab_in_space(s, &e.id).is_some();
+                let id = e.id.clone();
+                let mut r_el = row()
+                    .key(format!("settings-ext-{}", e.id))
+                    .w_full()
+                    .min_w(0.0)
+                    .h(38.0)
+                    .px(10.0)
+                    .gap(10.0)
+                    .center_y()
+                    .radius(r)
+                    .fill(l.wash(0.04))
+                    .child(crate::extensions::glyph(s, l, &e.id, &e.name, 18.0))
+                    .child(text(e.name.clone()).font(l.strong()).color(l.ink).truncate().grow(1.0).min_w(0.0));
+                if e.page.is_some() {
+                    let pill = if is_open {
+                        let c = if s.b.in_private() { crate::private::mark(l) } else { l.space };
+                        let fg = if l.dark { c } else { crate::look::mix_oklab(c, l.ink, 0.50) };
+                        row()
+                            .h(22.0)
+                            .px(8.0)
+                            .gap(5.0)
+                            .center_y()
+                            .radius(11.0)
+                            .fill(c.alpha(0.18))
+                            .child(el().size(6.0, 6.0).radius(3.0).fill(fg))
+                            .child(text("Tab open").font(l.font(11.0, 650.0)).color(fg))
+                    } else {
+                        row()
+                            .h(22.0)
+                            .px(6.0)
+                            .center_y()
+                            .child(text("Open").font(l.font(11.5, 500.0)).color(muted_fg(l)))
+                    };
+                    r_el = r_el
+                        .role("button")
+                        .label(format!("Open {}", e.name))
+                        .hover_fill(l.wash(0.08))
+                        .cursor(Cursor::Pointer)
+                        .on_press_tx(move |s: &mut State, tx| {
+                            crate::extensions::open(s, &id);
+                            tx.animated();
+                        })
+                        .child(pill);
+                } else {
+                    r_el = r_el.child(text("Background").font(l.small()).color(muted_fg(l)));
+                }
+                ext_rows.push(r_el);
             }
             ext_rows.push(
                 text("Startup extension list changes in config.toml apply on next launch.")
@@ -3745,6 +3807,7 @@ mod tests {
         set_private_look(&mut s, "theme");
         toggle_restore_session(&mut s);
         toggle_sidebar_extensions(&mut s);
+        set_sidebar_extension_open(&mut s, "tab");
         set_sidebar_popup(&mut s, "left");
         toggle_downloads_sidebar(&mut s);
         toggle_preview_pdfs(&mut s);
@@ -3760,6 +3823,7 @@ mod tests {
         assert_eq!(parsed.private.look, "theme");
         assert!(!parsed.restore_session);
         assert!(!parsed.sidebar.extensions);
+        assert_eq!(parsed.sidebar.extension_open, "tab");
         assert_eq!(parsed.sidebar.popup, "left");
         assert!(!parsed.downloads.sidebar);
         assert!(!parsed.downloads.preview_pdfs);
@@ -3900,6 +3964,7 @@ mod tests {
             ("sidebar.side", "right".into()),
             ("sidebar.visible", "false".into()),
             ("sidebar.extensions", "false".into()),
+            ("sidebar.extension_open", "tab".into()),
             ("sidebar.popup", "left".into()),
             ("pages.scheme", "dark".into()),
             ("private.look", "theme".into()),
@@ -3944,6 +4009,7 @@ mod tests {
         assert_eq!(parsed.sidebar.side, "right");
         assert!(!parsed.sidebar.visible);
         assert!(!parsed.sidebar.extensions);
+        assert_eq!(parsed.sidebar.extension_open, "tab");
         assert_eq!(parsed.sidebar.popup, "left");
         assert_eq!(parsed.pages.scheme, "dark");
         assert_eq!(parsed.private.look, "theme");

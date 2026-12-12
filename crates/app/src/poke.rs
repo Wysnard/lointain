@@ -133,6 +133,12 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 crate::extensions::toggle_popup(s, &id);
             }
         }
+        "open-ext" => {
+            let id = s.extensions.iter().find(|e| e.page.is_some()).map(|e| e.id.clone());
+            if let Some(id) = id {
+                crate::extensions::open(s, &id);
+            }
+        }
         "popup-place" => eprintln!("[poke] popup-place {:?} page {:?} state={:?} tabs={}", engine::popover_place().map(|(k, r)| (k, r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round)), s.popover, s.b.tabs.len()),
         "downloads" => {
             for d in &s.downloads {

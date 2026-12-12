@@ -142,6 +142,8 @@ pub struct State {
     pub preview_start: Option<f64>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
+    /// Extension tile currently hovered in the sidebar (shows its close `×` when open).
+    pub hovered_ext: Option<String>,
     /// A tab being dragged in the sidebar, and where it would land (`drag.rs`).
     pub drag: Option<crate::drag::Drag>,
     /// The tab the last drop landed, which alone animates in (a space switch redraws every
@@ -317,6 +319,7 @@ impl State {
                 last_pointer: None,
             },
             hovered: None,
+            hovered_ext: None,
             drag: None,
             landed: None,
             undo: None,
@@ -561,19 +564,44 @@ impl State {
             BarScope::Command(CommandScope::Zoom) => scope::zoom_followups(filter),
             BarScope::Command(CommandScope::Spaces) => scope::space_followups(&self.b, filter),
             BarScope::Command(CommandScope::Extensions) => {
+                let popover_mode = self.config.sidebar.extension_open.eq_ignore_ascii_case("popover");
                 let mut rows: Vec<FollowupItem> = crate::extensions::commands(self)
                     .into_iter()
-                    .map(|m| FollowupItem {
-                        kind: commands::Kind::Command,
-                        title: m.title,
-                        subtitle: "Extension".into(),
-                        action_label: "Open",
-                        target: FollowupTarget::Mod(m.id),
-                        badge: Some("Ext"),
-                        group: Some("EXTENSIONS"),
-                        danger: false,
+                    .map(|m| {
+                        let open_tab = crate::extensions::id_for_command(self, &m.id)
+                            .and_then(|id| crate::extensions::existing_tab_in_space(self, id))
+                            .is_some();
+                        let subtitle = if open_tab {
+                            "Switch to open extension tab"
+                        } else if popover_mode {
+                            "Open extension popup"
+                        } else {
+                            "Open extension page"
+                        };
+                        FollowupItem {
+                            kind: commands::Kind::Command,
+                            title: m.title,
+                            subtitle: subtitle.into(),
+                            action_label: if open_tab { "Switch" } else { "Open" },
+                            target: FollowupTarget::Mod(m.id),
+                            badge: open_tab.then_some("Tab open"),
+                            group: Some("EXTENSIONS"),
+                            danger: false,
+                        }
                     })
                     .collect();
+                if rows.is_empty() {
+                    rows.push(FollowupItem {
+                        kind: commands::Kind::Command,
+                        title: "No extensions installed yet".into(),
+                        subtitle: "Install from Chrome Web Store or load unpacked in chrome://extensions".into(),
+                        action_label: "Manage",
+                        target: FollowupTarget::Action(Action::Extensions),
+                        badge: None,
+                        group: Some("EXTENSIONS"),
+                        danger: false,
+                    });
+                }
                 rows.push(FollowupItem {
                     kind: commands::Kind::Command,
                     title: Action::Extensions.title().into(),
@@ -817,6 +845,101 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
+        // Clean up and rank extension rows in the command bar:
+        // 1. Replace raw `chrome-extension://<hash>/...` subtitles on any `Target::Tab` row with
+        //    `"Extension"` (or `"<Space> · Extension"` for tabs in another space).
+        // 2. Deduplicate open extension tabs in the CURRENT space against their canonical `ext:`
+        //    command row, promoting the `ext:` row into the removed tab's slot.
+        // 3. When a `Target::Tab` from another space sits above its `ext:` command, promote the
+        //    `ext:` command above it so Enter opens/reuses in the current space (matching the tile).
+        // 4. When the query is a prefix of `"extensions"` (e.g. `"ext"`), rank installed `ext:`
+        //    commands at the top in sidebar order (with any open/active extension first), above Search.
+        if !self.extensions.is_empty() && !self.bar.query.text.trim().is_empty() {
+            // Rewrite raw extension URL subtitles on all Tab rows.
+            for it in &mut items {
+                if let Target::Tab(id) = it.target
+                    && let Some(t) = self.b.tab(id)
+                    && crate::extensions::extension_id_of_url(&t.url).is_some()
+                {
+                    if t.space == self.b.active_space {
+                        it.subtitle = "Extension".into();
+                    } else {
+                        let sp = self.b.space(t.space).map(|s| s.name.as_str()).unwrap_or("Other");
+                        it.subtitle = format!("{sp} · Extension");
+                    }
+                }
+            }
+            // Deduplicate current-space extension tabs and keep `ext:` above other-space tabs.
+            let mut i = 0;
+            while i < items.len() {
+                let tab_ext = match items[i].target {
+                    Target::Tab(id) => self
+                        .b
+                        .tab(id)
+                        .and_then(|t| crate::extensions::extension_id_of_url(&t.url).map(|eid| (eid.to_string(), t.space == self.b.active_space)))
+                        .filter(|(eid, _)| self.extensions.iter().any(|e| e.id == *eid && e.page.is_some())),
+                    _ => None,
+                };
+                if let Some((eid, in_cur)) = tab_ext {
+                    if in_cur {
+                        items.remove(i);
+                        if let Some(cmd_pos) = items
+                            .iter()
+                            .position(|it| matches!(&it.target, Target::Mod(m) if crate::extensions::id_for_command(self, m) == Some(eid.as_str())))
+                            && cmd_pos > i
+                        {
+                            let cmd = items.remove(cmd_pos);
+                            items.insert(i, cmd);
+                            i += 1;
+                        }
+                    } else if let Some(cmd_pos) = items
+                        .iter()
+                        .position(|it| matches!(&it.target, Target::Mod(m) if crate::extensions::id_for_command(self, m) == Some(eid.as_str())))
+                        && cmd_pos > i
+                    {
+                        let cmd = items.remove(cmd_pos);
+                        items.insert(i, cmd);
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            // Query prefix of "extensions" (e.g. "ext", "extension"): surface installed extensions
+            // first in sidebar order (active/open in current space first), above Search.
+            let ql = self.bar.query.text.trim().to_lowercase();
+            if ql.len() >= 3 && "extensions".starts_with(&ql) {
+                let mut ext_rows: Vec<(usize, bool, bool, Item)> = vec![];
+                let mut rest: Vec<Item> = Vec::with_capacity(items.len());
+                for it in items {
+                    if let Target::Mod(ref m) = it.target
+                        && let Some(eid) = crate::extensions::id_for_command(self, m)
+                    {
+                        let sidebar_idx = self.extensions.iter().position(|e| e.id == eid).unwrap_or(usize::MAX);
+                        let active = crate::extensions::is_active(self, eid);
+                        let open = crate::extensions::existing_tab_in_space(self, eid).is_some();
+                        ext_rows.push((sidebar_idx, active, open, it));
+                    } else {
+                        rest.push(it);
+                    }
+                }
+                ext_rows.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.cmp(&b.0)));
+                let mut merged: Vec<Item> = ext_rows.into_iter().map(|(_, _, _, it)| it).collect();
+                merged.extend(rest);
+                merged.truncate(9);
+                items = merged;
+            }
+        } else {
+            for it in &mut items {
+                if let Target::Tab(id) = it.target
+                    && self.b.tab(id).and_then(|t| crate::extensions::extension_id_of_url(&t.url)).is_some()
+                {
+                    it.subtitle = "Extension".into();
+                }
+            }
+        }
         // Hide toast commands when no toast (or no toast action) is active, and title the action
         // row after the live toast (e.g. "Retry report.pdf", "Undo: Moved to Work").
         let active_toast = self.visible_toast().cloned();
@@ -1129,7 +1252,7 @@ impl State {
         self.settings.recording_key = None;
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
-        if !self.b.is_private(id) {
+        if !self.b.is_private(id) && crate::extensions::extension_id_of_url(&clean).is_none() {
             self.tick += 1;
             session::visit(&mut self.history, &clean, "", self.tick, 5000);
         }
@@ -1404,8 +1527,18 @@ impl State {
         }
     }
 
+    /// Tabs in the current space that appear in the sidebar's pinned/today lists (skipping
+    /// tile-owned extension tabs so ⌘1–9 and ⌃Tab match what the user sees).
+    pub fn visible_ordered(&self) -> Vec<TabId> {
+        self.b
+            .current()
+            .ordered()
+            .filter(|&id| !crate::extensions::is_tile_owned_tab(self, id))
+            .collect()
+    }
+
     pub fn cycle_tab(&mut self, dir: isize) {
-        let order: Vec<TabId> = self.b.current().ordered().collect();
+        let order = self.visible_ordered();
         if order.is_empty() {
             return;
         }
@@ -1415,7 +1548,7 @@ impl State {
     }
 
     pub fn nth_tab(&mut self, n: u8) {
-        let order: Vec<TabId> = self.b.current().ordered().collect();
+        let order = self.visible_ordered();
         let pick = if n == 9 { order.last() } else { order.get(n as usize - 1) };
         if let Some(&id) = pick {
             self.select(id);
