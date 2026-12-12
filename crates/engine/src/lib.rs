@@ -772,6 +772,16 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
         }
         ns
     };
+    if !private
+        && let Some((shadow, initial_url)) = take_pending_shadow(url)
+    {
+        let sid = shadow.identifier();
+        SHADOW_BY_TAB.with(|m| m.borrow_mut().insert(key, (shadow, initial_url)));
+        TAB_BY_SHADOW.with(|m| m.borrow_mut().insert(sid, key));
+        if debug() {
+            eprintln!("[shadow] bound Lointain tab {key} <-> shadow browser id={sid}");
+        }
+    }
     TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, cdp_reg: None }));
 }
 
@@ -808,6 +818,12 @@ pub fn has_tab(key: TabKey) -> bool {
 }
 
 pub fn close_tab(key: TabKey) {
+    if let Some((shadow, _)) = SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&key)) {
+        TAB_BY_SHADOW.with(|m| m.borrow_mut().remove(&shadow.identifier()));
+        if let Some(h) = shadow.host() {
+            h.close_browser(1);
+        }
+    }
     let tab = TABS.with(|t| t.borrow_mut().remove(&key));
     if let Some(tab) = tab {
         #[cfg(target_os = "macos")]
@@ -949,18 +965,75 @@ struct AnchorWin {
     browser: Browser,
     #[cfg(target_os = "macos")]
     ns: Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>,
-    shown: bool,
 }
 
 thread_local! {
     static POP: RefCell<Option<Pop>> = const { RefCell::new(None) };
     static ANCHOR_WIN: RefCell<Option<AnchorWin>> = const { RefCell::new(None) };
     static ANCHOR_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static ANCHOR_TABS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Extension-created tabs inside hidden `ANCHOR` waiting to be bound to a Lointain tab.
+    static PENDING_SHADOWS: RefCell<std::collections::VecDeque<(String, Browser)>> = const { RefCell::new(std::collections::VecDeque::new()) };
+    /// Shadow browsers already handed off to Lointain via `Event::OpenTab`.
+    static ADOPTED_SHADOWS: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
+    /// Lointain `TabKey` -> `(hidden shadow Browser, last mirrored URL)`.
+    static SHADOW_BY_TAB: RefCell<HashMap<TabKey, (Browser, String)>> = RefCell::new(HashMap::new());
+    /// Shadow `browser.identifier()` -> Lointain `TabKey`.
+    static TAB_BY_SHADOW: RefCell<HashMap<i32, TabKey>> = RefCell::new(HashMap::new());
     /// The tab on screen and its rect (content points), from the last [`show`].
     static SHOWN: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
     /// Visible page windows are click-through while the browser UI drags a tab from the sidebar.
     static PAGES_IGNORE_MOUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn take_pending_shadow(url: &str) -> Option<(Browser, String)> {
+    PENDING_SHADOWS.with(|q| {
+        let mut q = q.borrow_mut();
+        let pos = q.iter().position(|(u, _)| u == url)?;
+        let (u, b) = q.remove(pos)?;
+        Some((b, u))
+    })
+}
+
+fn handoff_shadow_tab(browser: &mut Browser, url: &str) {
+    if is_spa_placeholder_url(url) || url.starts_with("chrome-error:") {
+        return;
+    }
+    let id = browser.identifier();
+    let is_initial = ANCHOR_WIN.with(|a| a.borrow().as_ref().is_some_and(|w| w.browser.identifier() == id));
+    if is_initial || !ADOPTED_SHADOWS.with(|s| s.borrow_mut().insert(id)) {
+        return;
+    }
+    // Keep the shadow tab parked quietly inside the hidden anchor window so its Chromium `tabId`
+    // stays alive for `chrome.tabs.onUpdated` / `onRemoved`, while opening the real page in Lointain.
+    browser.stop_load();
+    PENDING_SHADOWS.with(|q| q.borrow_mut().push_back((url.to_string(), browser.clone())));
+    if debug() {
+        eprintln!("[shadow] handoff id={id} url={url} -> Lointain tab");
+    }
+    emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true, private: false });
+}
+
+fn mirror_url_to_shadow(key: TabKey, url: &str) {
+    if url.is_empty() || url.starts_with("chrome-error:") {
+        return;
+    }
+    let target = SHADOW_BY_TAB.with(|m| {
+        let mut m = m.borrow_mut();
+        let (b, last) = m.get_mut(&key)?;
+        if last == url {
+            return None;
+        }
+        *last = url.to_string();
+        Some(b.clone())
+    });
+    if let Some(b) = target
+        && let Some(f) = b.main_frame()
+    {
+        if debug() {
+            eprintln!("[shadow] mirror tab {key} -> shadow id={} url={url}", b.identifier());
+        }
+        f.load_url(Some(&CefString::from(url)));
+    }
 }
 
 fn ensure_anchor_window() {
@@ -1006,9 +1079,6 @@ extern "C" fn keep_anchor_hidden(_: *mut c_void) {
     ANCHOR_WIN.with(|a| {
         let mut a = a.borrow_mut();
         let Some(a) = a.as_mut() else { return };
-        if a.shown {
-            return;
-        }
         if let Some(ns) = anchor_resolve_ns(a) {
             let was_vis = ns.isVisible();
             mac::set_visible(&ns, false);
@@ -1023,55 +1093,6 @@ extern "C" fn keep_anchor_hidden(_: *mut c_void) {
                     pop_ns.makeKeyAndOrderFront(None);
                 }
             }
-        }
-    });
-}
-
-fn reveal_anchor_window() {
-    #[cfg(target_os = "macos")]
-    ANCHOR_WIN.with(|a| {
-        let mut a = a.borrow_mut();
-        let Some(a) = a.as_mut() else { return };
-        if a.shown || HIDDEN.load(Ordering::SeqCst) || BACKGROUND.load(Ordering::Relaxed) {
-            return;
-        }
-        let (w, h) = (960.0_f64, 720.0_f64);
-        let (cx, cy) = parent()
-            .map(|p| {
-                let f = p.frame();
-                (f.origin.x + f.size.width / 2.0, f.origin.y + f.size.height / 2.0)
-            })
-            .unwrap_or((w / 2.0 + 200.0, h / 2.0 + 200.0));
-        if let Some(ns) = anchor_resolve_ns(a) {
-            let rect = objc2_foundation::NSRect::new(
-                objc2_foundation::NSPoint::new(cx - w / 2.0, cy - h / 2.0),
-                objc2_foundation::NSSize::new(w, h),
-            );
-            ns.setFrame_display(rect, true);
-            mac::set_visible(&ns, true);
-            ns.makeKeyAndOrderFront(None);
-        }
-        a.shown = true;
-        if debug() {
-            eprintln!("[anchor] revealed normal window for extension tab");
-        }
-    });
-}
-
-fn hide_anchor_window() {
-    #[cfg(target_os = "macos")]
-    ANCHOR_WIN.with(|a| {
-        let mut a = a.borrow_mut();
-        let Some(a) = a.as_mut() else { return };
-        if !a.shown {
-            return;
-        }
-        if let Some(ns) = anchor_resolve_ns(a) {
-            mac::set_visible(&ns, false);
-        }
-        a.shown = false;
-        if debug() {
-            eprintln!("[anchor] hid normal window");
         }
     });
 }
@@ -1736,10 +1757,16 @@ wrap_display_handler! {
                 }
                 return;
             }
-            if self.key == POPUP || self.key == ANCHOR {
+            if self.key == POPUP {
                 return;
             }
             let main = frame.map(|f| f.is_main() != 0).unwrap_or(false);
+            if self.key == ANCHOR {
+                if main && let (Some(b), Some(u)) = (_browser, url) {
+                    handoff_shadow_tab(b, &u.to_string());
+                }
+                return;
+            }
             if self.key == STRAY {
                 if main && let (Some(b), Some(u)) = (_browser, url) {
                     adopt_stray(b, &u.to_string());
@@ -1747,7 +1774,9 @@ wrap_display_handler! {
                 return;
             }
             if main {
-                emit(Event::Url(self.key, url.map(|u| u.to_string()).unwrap_or_default()));
+                let u = url.map(|u| u.to_string()).unwrap_or_default();
+                mirror_url_to_shadow(self.key, &u);
+                emit(Event::Url(self.key, u));
             }
         }
         fn on_cursor_change(&self, _browser: Option<&mut Browser>, cursor: *mut u8, _type: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
@@ -1917,13 +1946,16 @@ wrap_life_span_handler! {
                             #[cfg(target_os = "macos")]
                             eprintln!("[anchor] initial ready id={} ns_some={} vis={:?}", b.identifier(), ns.is_some(), ns.as_ref().map(|n| n.isVisible()));
                         }
-                        ANCHOR_WIN.with(|a| *a.borrow_mut() = Some(AnchorWin { browser: b.clone(), ns, shown: false }));
+                        ANCHOR_WIN.with(|a| *a.borrow_mut() = Some(AnchorWin { browser: b.clone(), ns }));
                     } else {
-                        ANCHOR_TABS.with(|c| c.set(c.get().saturating_add(1)));
-                        if debug() {
-                            eprintln!("[anchor] extension tab created id={}", b.identifier());
+                        // Keep the anchor window hidden even when Chromium opens a new tab inside it.
+                        #[cfg(target_os = "macos")]
+                        for ms in [0, 16, 50, 150] {
+                            mac::on_main_after(ms, keep_anchor_hidden);
                         }
-                        reveal_anchor_window();
+                        if let Some(u) = b.main_frame().map(|f| CefString::from(&f.url()).to_string()) {
+                            handoff_shadow_tab(b, &u);
+                        }
                     }
                 }
                 return;
@@ -1953,18 +1985,15 @@ wrap_life_span_handler! {
                 if is_initial {
                     ANCHOR_WIN.with(|a| *a.borrow_mut() = None);
                     ANCHOR_PENDING.with(|p| p.set(false));
-                    ANCHOR_TABS.with(|c| c.set(0));
-                } else {
-                    let left = ANCHOR_TABS.with(|c| {
-                        let next = c.get().saturating_sub(1);
-                        c.set(next);
-                        next
-                    });
-                    if debug() {
-                        eprintln!("[anchor] extension tab closed id={closing_id:?} remaining={left}");
-                    }
-                    if left == 0 {
-                        hide_anchor_window();
+                } else if let Some(sid) = closing_id {
+                    ADOPTED_SHADOWS.with(|s| s.borrow_mut().remove(&sid));
+                    if let Some(lointain_key) = TAB_BY_SHADOW.with(|m| m.borrow_mut().remove(&sid)) {
+                        SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&lointain_key));
+                        if debug() {
+                            eprintln!("[shadow] extension closed shadow id={sid} -> closing Lointain tab {lointain_key}");
+                        }
+                        close_tab(lointain_key);
+                        emit(Event::Closed(lointain_key));
                     }
                 }
                 return;
@@ -2016,7 +2045,15 @@ wrap_load_handler! {
                 }
                 return;
             }
-            if self.key == POPUP || self.key == ANCHOR {
+            if self.key == ANCHOR {
+                if let Some(b) = browser
+                    && let Some(u) = b.main_frame().map(|f| CefString::from(&f.url()).to_string())
+                {
+                    handoff_shadow_tab(b, &u);
+                }
+                return;
+            }
+            if self.key == POPUP {
                 return;
             }
             if is_loading == 0
