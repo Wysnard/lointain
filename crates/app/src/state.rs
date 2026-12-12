@@ -584,7 +584,7 @@ impl State {
                             subtitle: subtitle.into(),
                             action_label: if open_tab { "Switch" } else { "Open" },
                             target: FollowupTarget::Mod(m.id),
-                            badge: Some(if open_tab { "Open" } else { "Ext" }),
+                            badge: open_tab.then_some("Tab open"),
                             group: Some("EXTENSIONS"),
                             danger: false,
                         }
@@ -845,36 +845,91 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
-        // Deduplicate open extension tabs in the CURRENT space against their canonical `ext:`
-        // command rows so typing "bit" while Bitwarden is open never shows both a raw
-        // `chrome-extension://` tab row and the clean Extension command row. Tabs open in other
-        // spaces stay visible so the user can jump directly to them.
+        // Clean up and rank extension rows in the command bar:
+        // 1. Replace raw `chrome-extension://<hash>/...` subtitles on any `Target::Tab` row with
+        //    `"Extension"` (or `"<Space> · Extension"` for tabs in another space).
+        // 2. Deduplicate open extension tabs in the CURRENT space against their canonical `ext:`
+        //    command row, promoting the `ext:` row into the removed tab's slot.
+        // 3. When a `Target::Tab` from another space sits above its `ext:` command, promote the
+        //    `ext:` command above it so Enter opens/reuses in the current space (matching the tile).
+        // 4. When the query is a prefix of `"extensions"` (e.g. `"ext"`), rank installed `ext:`
+        //    commands at the top in sidebar order (with any open/active extension first), above Search.
         if !self.extensions.is_empty() && !self.bar.query.text.trim().is_empty() {
+            // Rewrite raw extension URL subtitles on all Tab rows.
+            for it in &mut items {
+                if let Target::Tab(id) = it.target
+                    && let Some(t) = self.b.tab(id)
+                    && crate::extensions::extension_id_of_url(&t.url).is_some()
+                {
+                    if t.space == self.b.active_space {
+                        it.subtitle = "Extension".into();
+                    } else {
+                        let sp = self.b.space(t.space).map(|s| s.name.as_str()).unwrap_or("Other");
+                        it.subtitle = format!("{sp} · Extension");
+                    }
+                }
+            }
+            // Deduplicate current-space extension tabs and keep `ext:` above other-space tabs.
             let mut i = 0;
             while i < items.len() {
-                let ext_id = match items[i].target {
-                    Target::Tab(id) if self.b.current().contains(id) => self
+                let tab_ext = match items[i].target {
+                    Target::Tab(id) => self
                         .b
                         .tab(id)
-                        .and_then(|t| crate::extensions::extension_id_of_url(&t.url))
-                        .filter(|eid| self.extensions.iter().any(|e| e.id == *eid && e.page.is_some()))
-                        .map(str::to_string),
+                        .and_then(|t| crate::extensions::extension_id_of_url(&t.url).map(|eid| (eid.to_string(), t.space == self.b.active_space)))
+                        .filter(|(eid, _)| self.extensions.iter().any(|e| e.id == *eid && e.page.is_some())),
                     _ => None,
                 };
-                if let Some(eid) = ext_id {
-                    items.remove(i);
-                    if let Some(cmd_pos) = items
+                if let Some((eid, in_cur)) = tab_ext {
+                    if in_cur {
+                        items.remove(i);
+                        if let Some(cmd_pos) = items
+                            .iter()
+                            .position(|it| matches!(&it.target, Target::Mod(m) if crate::extensions::id_for_command(self, m) == Some(eid.as_str())))
+                            && cmd_pos > i
+                        {
+                            let cmd = items.remove(cmd_pos);
+                            items.insert(i, cmd);
+                            i += 1;
+                        }
+                    } else if let Some(cmd_pos) = items
                         .iter()
                         .position(|it| matches!(&it.target, Target::Mod(m) if crate::extensions::id_for_command(self, m) == Some(eid.as_str())))
                         && cmd_pos > i
                     {
                         let cmd = items.remove(cmd_pos);
                         items.insert(i, cmd);
+                        i += 2;
+                    } else {
                         i += 1;
                     }
                 } else {
                     i += 1;
                 }
+            }
+            // Query prefix of "extensions" (e.g. "ext", "extension"): surface installed extensions
+            // first in sidebar order (active/open in current space first), above Search.
+            let ql = self.bar.query.text.trim().to_lowercase();
+            if ql.len() >= 3 && "extensions".starts_with(&ql) {
+                let mut ext_rows: Vec<(usize, bool, bool, Item)> = vec![];
+                let mut rest: Vec<Item> = Vec::with_capacity(items.len());
+                for it in items {
+                    if let Target::Mod(ref m) = it.target
+                        && let Some(eid) = crate::extensions::id_for_command(self, m)
+                    {
+                        let sidebar_idx = self.extensions.iter().position(|e| e.id == eid).unwrap_or(usize::MAX);
+                        let active = crate::extensions::is_active(self, eid);
+                        let open = crate::extensions::existing_tab_in_space(self, eid).is_some();
+                        ext_rows.push((sidebar_idx, active, open, it));
+                    } else {
+                        rest.push(it);
+                    }
+                }
+                ext_rows.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.cmp(&b.0)));
+                let mut merged: Vec<Item> = ext_rows.into_iter().map(|(_, _, _, it)| it).collect();
+                merged.extend(rest);
+                merged.truncate(9);
+                items = merged;
             }
         } else {
             for it in &mut items {

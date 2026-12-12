@@ -271,7 +271,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         match items.get(sel) {
             Some(i) if i.kind == Kind::Search => "search".into(),
-            Some(i) if matches!(&i.target, Target::Mod(m) if m.starts_with("ext:")) => "open".into(),
+            Some(i) if matches!(&i.target, Target::Mod(m) if m.starts_with("ext:")) => {
+                let is_open = match &i.target {
+                    Target::Mod(m) => crate::extensions::id_for_command(s, m)
+                        .and_then(|id| crate::extensions::existing_tab_in_space(s, id))
+                        .is_some(),
+                    _ => false,
+                };
+                if is_open { "switch".into() } else { "open".into() }
+            }
             Some(i) if i.kind == Kind::Command => "run".into(),
             Some(i)
                 if i.kind == Kind::Open
@@ -544,7 +552,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         && let Some(ext_id) = crate::extensions::id_for_command(s, m)
     {
         if crate::extensions::existing_tab_in_space(s, ext_id).is_some() {
-            "Extension · Open".to_string()
+            "Extension · Tab open".to_string()
         } else {
             "Extension".to_string()
         }
@@ -624,11 +632,13 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         r = r.fill(if danger { l.danger_tone().row_fill } else { l.wash(0.075) }).child(marker(l, if danger { tint } else { l.accent }, RESULT_ROW));
         if can_tab {
             // Tab opens this command's follow-up; clicking the cap does the same.
+            let is_ext_row = matches!(&item.target, Target::Mod(m) if m.starts_with("ext:"));
+            let tab_label = if is_ext_row { "all extensions" } else { "options" };
             r = r.child(
                 row()
                     .key("mode-pill")
                     .role("button")
-                    .label("Command options")
+                    .label(if is_ext_row { "All extensions" } else { "Command options" })
                     .shrink_by(0.0)
                     .gap(5.0)
                     .center_y()
@@ -639,7 +649,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
                         }
                     })
                     .child(key_cap(l, "⇥"))
-                    .child(text("options").font(l.font(11.0, 500.0)).color(l.muted)),
+                    .child(text(tab_label).font(l.font(11.0, 500.0)).color(l.muted)),
             );
         }
         // The footer names what Enter does; the row says it in words only when it destroys something.

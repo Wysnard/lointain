@@ -328,7 +328,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             }
         }));
 
-    let (addr, secure, unsafe_page, is_doc, is_ext) = match s.b.active_tab() {
+    let (addr, secure, unsafe_page, is_doc, active_ext) = match s.b.active_tab() {
         Some(t) => {
             // While a typed address loads, the pill shows it; the page's own once it lands.
             let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
@@ -337,10 +337,13 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             let web = shown.starts_with("http://") || shown.starts_with("https://");
             let not_secure = web && !t.loading && !secure && s.secure.contains_key(&t.id);
             let is_doc = url::is_file(shown) || url::is_pdf_url(shown);
-            let is_ext = crate::extensions::extension_id_of_url(shown).is_some();
-            (address_of(s, shown), secure, not_secure, is_doc, is_ext)
+            let active_ext = crate::extensions::extension_id_of_url(shown).map(|eid| {
+                let name = s.extensions.iter().find(|e| e.id == eid).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
+                (eid.to_string(), name)
+            });
+            (address_of(s, shown), secure, not_secure, is_doc, active_ext)
         }
-        None => ("Search or type a URL".to_string(), false, false, false, false),
+        None => ("Search or type a URL".to_string(), false, false, false, None),
     };
     let address = row()
         .key("address")
@@ -358,8 +361,8 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
         .child(if secure {
             icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection")
-        } else if is_ext {
-            icon(&icons::PUZZLE, 14.0).color(l.muted).label("Extension")
+        } else if let Some((ref ext_id, ref ext_name)) = active_ext {
+            crate::extensions::glyph(s, l, ext_id, ext_name, 16.0)
         } else if is_doc {
             icon(&icons::DOCUMENT, 14.0).color(l.muted).label("Document")
         } else {

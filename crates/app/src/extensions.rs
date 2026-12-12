@@ -573,7 +573,7 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
         b = if active {
             b.fill(active_color.alpha(0.20)).border(1.0, active_color.alpha(0.65))
         } else {
-            b.hover_fill(l.wash(0.12))
+            b.fill(l.wash(0.08)).hover_fill(l.wash(0.14))
         };
         out.push(b);
     }
@@ -816,6 +816,23 @@ mod tests {
         let vis_last = *st.visible_ordered().last().unwrap();
         st.nth_tab(9);
         assert_eq!(st.b.current().active, Some(vis_last));
+
+        // Typing "ext" surfaces installed extensions first (active/open first, then sidebar order) above Search.
+        st.bar.query = rune::TextEdit::new("ext");
+        let ext_items = st.results();
+        assert_eq!(ext_items[0].title, "Bitwarden Password Manager", "typing ext must rank open Bitwarden #1: {ext_items:?}");
+
+        // From another space (Work), typing "bit" ranks the current-space ext: command #1 (above
+        // the Personal tab) and replaces any raw extension hash with "<Space> · Extension".
+        let work = st.b.spaces[1].id;
+        st.switch_space(work);
+        st.bar.query = rune::TextEdit::new("bit");
+        let cross_items = st.results();
+        assert_eq!(cross_items[0].title, "Bitwarden Password Manager");
+        assert!(matches!(&cross_items[0].target, lointain_core::commands::Target::Mod(m) if m.starts_with("ext:")), "current-space ext: command must outrank other-space tab: {cross_items:?}");
+        for it in &cross_items {
+            assert!(!it.subtitle.contains(bw_id), "raw 32-char extension id must never appear in subtitle: {it:?}");
+        }
 
         // Private browsing hides extension tiles and extension commands (off-the-record profile).
         st.open_private();

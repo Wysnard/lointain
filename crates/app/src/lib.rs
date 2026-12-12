@@ -424,6 +424,18 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_private(s);
         demo_extensions(s);
     }),
+    ("extensions-many", |s| {
+        demo_extensions(s);
+        for i in 4..12 {
+            s.extensions.push(extensions::Extension {
+                id: format!("{i:0>32}"),
+                name: format!("Extension {i}"),
+                page: Some("popup.html".into()),
+                popup: true,
+                icon: None,
+            });
+        }
+    }),
     ("downloads", |s| {
         demo_extensions(s);
         demo_downloads(s);
