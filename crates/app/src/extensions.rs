@@ -83,7 +83,8 @@ fn version_sort_key(name: &str) -> (Vec<u64>, String) {
 fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::PathBuf)> {
     let default_dir = profile_dir.join("Default");
     let ext_root = default_dir.join("Extensions");
-    let mut seen = std::collections::HashSet::new();
+    let mut found_ids = std::collections::HashSet::new();
+    let mut excluded = std::collections::HashSet::new();
     let mut found: Vec<(String, Extension, std::path::PathBuf)> = vec![];
 
     for prefs_name in ["Secure Preferences", "Preferences"] {
@@ -93,20 +94,21 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
             continue;
         };
         for (id, entry) in settings {
-            if !seen.insert(id.clone()) {
+            if found_ids.contains(id) || excluded.contains(id) {
                 continue;
             }
-            // Chromium ManifestLocation: 0 = invalid, 5 = component (PDF viewer, etc.),
-            // 10 = external component. Skip built-in components.
-            let location = entry.get("location").and_then(|v| v.as_i64()).unwrap_or(0);
-            if matches!(location, 0 | 5 | 10) {
+            // Chromium ManifestLocation: 5 = component (PDF viewer, etc.), 10 = external component.
+            // Only exclude when explicitly marked as a component; a partial prefs entry with no
+            // `location` or `path` must still fall through to the Extensions/ directory scan.
+            if entry.get("location").and_then(|v| v.as_i64()).is_some_and(|loc| matches!(loc, 5 | 10)) {
+                excluded.insert(id.clone());
                 continue;
             }
-            // Skip disabled, uninstalled, or blocklisted extensions.
-            if entry.get("state").and_then(|v| v.as_i64()).is_some_and(|st| st != 1) {
-                continue;
-            }
-            if entry.get("disable_reasons").and_then(|v| v.as_array()).is_some_and(|r| !r.is_empty()) {
+            // Skip explicitly disabled, uninstalled, or blocklisted extensions.
+            if entry.get("state").and_then(|v| v.as_i64()).is_some_and(|st| st != 1)
+                || entry.get("disable_reasons").and_then(|v| v.as_array()).is_some_and(|r| !r.is_empty())
+            {
+                excluded.insert(id.clone());
                 continue;
             }
             let Some(path_str) = entry.get("path").and_then(|v| v.as_str()).filter(|p| !p.is_empty()) else {
@@ -115,6 +117,7 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
             let raw_path = Path::new(path_str);
             let dir = if raw_path.is_absolute() { raw_path.to_path_buf() } else { ext_root.join(raw_path) };
             if let Some(ext) = read_one(&dir, id.clone()) {
+                found_ids.insert(id.clone());
                 let order = entry.get("first_install_time").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let canon = std::fs::canonicalize(&dir).unwrap_or(dir);
                 found.push((order, ext, canon));
@@ -123,13 +126,13 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
     }
 
     // Chromium unpacks newly installed Chrome Web Store extensions under
-    // `Profile/Default/Extensions/<id>/<version>/manifest.json` immediately, while flushing
-    // `Secure Preferences` lazily seconds later. Pick up any freshly unpacked extension not yet
-    // listed in prefs (ids explicitly disabled or component-owned in prefs are already in `seen`).
+    // `Profile/Default/Extensions/<id>/<version>/manifest.json` immediately, and may also write
+    // partial entries in `Secure Preferences` without `path`/`location`. Pick up any unpacked
+    // extension not already loaded and not explicitly excluded as disabled or component-owned.
     if let Ok(ids) = std::fs::read_dir(&ext_root) {
         for id_entry in ids.flatten() {
             let id = id_entry.file_name().to_string_lossy().into_owned();
-            if !is_chromium_ext_id(&id) || seen.contains(&id) {
+            if !is_chromium_ext_id(&id) || found_ids.contains(&id) || excluded.contains(&id) {
                 continue;
             }
             let id_path = id_entry.path();
@@ -148,7 +151,7 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
             if let Some((_, ver_dir)) = versions.into_iter().next()
                 && let Some(ext) = read_one(&ver_dir, id.clone())
             {
-                seen.insert(id);
+                found_ids.insert(id);
                 let canon = std::fs::canonicalize(&ver_dir).unwrap_or(ver_dir);
                 found.push(("~".to_string(), ext, canon));
             }
@@ -806,7 +809,8 @@ mod tests {
         std::fs::write(disabled_dir.join("manifest.json"), r#"{"name":"Disabled Ext","action":{"default_popup":"p.html"}}"#).unwrap();
         std::fs::write(temp_dir.join("manifest.json"), r#"{"name":"Temp Partial","action":{"default_popup":"p.html"}}"#).unwrap();
 
-        // Secure Preferences marks `dddd...` as disabled, and does NOT mention NordVPN yet.
+        // Secure Preferences marks `dddd...` as disabled, has a partial entry (no location/path)
+        // for NordVPN (as Chromium writes mid-flush), and does not hide NordVPN.
         let secure_prefs = serde_json::json!({
             "extensions": {
                 "settings": {
@@ -814,6 +818,9 @@ mod tests {
                         "location": 1,
                         "path": "dddddddddddddddddddddddddddddddd/1.0.0_0",
                         "state": 0
+                    },
+                    "fjoaledfpmneenckfbpdfhkmimnjocfa": {
+                        "active_bit": true
                     }
                 }
             }

@@ -2450,3 +2450,5 @@ ts	id	event	commit	hash	note	result
 2026-12-12T01:40:29Z	settings-config-edit	sync	2b078b5	fc4fb16a6a538252	sidebar.extension_open default switched to popover; config_edit and settings round-trip tests updated and pass	holds
 2026-12-12T01:40:29Z	settings-parity	sync	2b078b5	2381ee3cd9cf8a4e	sidebar.extension_open default switched to popover across Settings UI, Command Bar, and CLI; all parity tests pass	holds
 2026-12-12T01:40:29Z	extensions-tiles	sync	2b078b5	0b6f9b81ed62f581	added immediate unpacked extension detection in files.rs/extensions.rs and switched default extension_open to Arc-style popover; all unit and replay tests pass	holds
+2026-12-12T02:17:39Z	extensions-tiles	run	cd010fe	f37bb4b7ef1ae22f	exit 0, 0.8 s	holds
+2026-12-12T02:17:40Z	extensions-tiles	sync	cd010fe	f37bb4b7ef1ae22f	partial Secure Preferences entries without location/path no longer hide installed extensions from the directory scan	holds
