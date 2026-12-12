@@ -2364,3 +2364,34 @@ ts	id	event	commit	hash	note	result
 2026-12-12T00:25:09Z	settings-parity	sync	93aa108	735652bea3b197f7	Verified after extension pinned-tiles & command bar changes	holds
 2026-12-12T01:06:55Z	private-jars	run	d79f1c8	e7fd3a13efe2ad83	exit 0, 5.1 s	holds
 2026-12-12T01:07:00Z	private-jars	sync	d79f1c8	e7fd3a13efe2ad83	Verified with fresh bundle after extension changes	holds
+2026-12-12T01:07:12Z	extensions-tiles	run	dc0100a	0b3dc4c08797181a	exit 0, 0.8 s	holds
+2026-12-12T01:07:13Z	extensions-tiles	sync	dc0100a	0b3dc4c08797181a	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:13Z	seam-open-page	run	dc0100a	de72dae76c1a5974	exit 0, 1.1 s	holds
+2026-12-12T01:07:14Z	seam-open-page	sync	dc0100a	de72dae76c1a5974	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:15Z	seam-flows	run	dc0100a	8ed50b3505025db3	exit 0, 0.3 s	holds
+2026-12-12T01:07:15Z	seam-flows	sync	dc0100a	8ed50b3505025db3	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:15Z	seam-app-side	run	dc0100a	6c4ea5e7bdbbd575	exit 0, 0.3 s	holds
+2026-12-12T01:07:15Z	seam-app-side	sync	dc0100a	6c4ea5e7bdbbd575	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:16Z	seam-host	run	dc0100a	339974ccd92ce570	exit 0, 0.3 s	holds
+2026-12-12T01:07:16Z	seam-host	sync	dc0100a	339974ccd92ce570	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:16Z	seam-events	run	dc0100a	913f6f82e77afdee	exit 0, 0.3 s	holds
+2026-12-12T01:07:16Z	seam-events	sync	dc0100a	913f6f82e77afdee	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:16Z	seam-sweep	run	dc0100a	2f10ac9848c3eaa5	exit 0, 1.1 s	holds
+2026-12-12T01:07:18Z	seam-sweep	sync	dc0100a	2f10ac9848c3eaa5	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:18Z	seam-events-sweep	run	dc0100a	e4fdea4a1763c910	exit 0, 1.1 s	holds
+2026-12-12T01:07:19Z	seam-events-sweep	sync	dc0100a	e4fdea4a1763c910	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:19Z	ui-idle-no-work	run	dc0100a	0f2a8ae4814a9d15	exit 101, 0.8 s	broken
+2026-12-12T01:07:20Z	split-flows	run	dc0100a	53b17a2d9ba8d1d0	exit 0, 0.3 s	holds
+2026-12-12T01:07:20Z	split-flows	sync	dc0100a	53b17a2d9ba8d1d0	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:20Z	drag-flows	run	dc0100a	2fd4b1d2d4edb899	exit 0, 0.7 s	holds
+2026-12-12T01:07:21Z	drag-flows	sync	dc0100a	2fd4b1d2d4edb899	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:21Z	private-no-leak	run	dc0100a	57a006cb6ee3aec8	exit 0, 13.8 s	holds
+2026-12-12T01:07:35Z	private-no-leak	sync	dc0100a	57a006cb6ee3aec8	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:35Z	private-flow	run	dc0100a	0627bb6b0d9d4de7	exit 0, 0.3 s	holds
+2026-12-12T01:07:36Z	private-flow	sync	dc0100a	0627bb6b0d9d4de7	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:36Z	bar-scope	run	dc0100a	b87ea434145c92bf	exit 0, 0.9 s	holds
+2026-12-12T01:07:37Z	bar-scope	sync	dc0100a	b87ea434145c92bf	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:37Z	settings-config-edit	run	dc0100a	d6c0bd3fdd522a39	exit 0, 0.9 s	holds
+2026-12-12T01:07:38Z	settings-config-edit	sync	dc0100a	d6c0bd3fdd522a39	Re-verified after Round 1 review fixes	holds
+2026-12-12T01:07:38Z	settings-parity	run	dc0100a	9010198304310bec	exit 0, 0.8 s	holds
+2026-12-12T01:07:39Z	settings-parity	sync	dc0100a	9010198304310bec	Re-verified after Round 1 review fixes	holds
