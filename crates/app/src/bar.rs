@@ -534,6 +534,14 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
         && let Some(scope) = crate::appearance::subtitle_for(m)
     {
         scope.to_string()
+    } else if let Target::Mod(m) = &item.target
+        && let Some(ext_id) = crate::extensions::id_for_command(s, m)
+    {
+        if crate::extensions::existing_tab_in_space(s, ext_id).is_some() {
+            "Extension · Open".to_string()
+        } else {
+            "Extension".to_string()
+        }
     } else if item.kind == Kind::Command && item.subtitle == "Command" {
         // The section heading already says it.
         String::new()

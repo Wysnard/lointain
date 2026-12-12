@@ -399,12 +399,13 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
     let active_color = if s.b.in_private() { crate::private::mark(l) } else { l.space };
     for e in shown {
         let active = is_active(s, &e.id);
+        let open_bg = !active && existing_tab_in_space(s, &e.id).is_some();
         let id = e.id.clone();
         let mut tile = row()
             .key(format!("ext-{}", e.id))
             .role("button")
             .label(e.name.clone())
-            .h(40.0)
+            .h(42.0)
             .w_full()
             .center()
             .radius(s.theme.radius.control + 1.0)
@@ -414,6 +415,16 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
                 tx.animated();
             })
             .child(glyph(s, l, &e.id, &e.name, 20.0));
+        if open_bg {
+            // Subtle bottom-center indicator when this extension's tab is already open in this space.
+            tile = tile.child(
+                el().key(format!("ext-dot-{}", e.id))
+                    .pin(None, None, None, Some(4.0))
+                    .size(4.0, 4.0)
+                    .radius(2.0)
+                    .fill(active_color.alpha(0.75)),
+            );
+        }
         tile = if active {
             tile.fill(active_color.alpha(if s.b.in_private() { 0.20 } else { 0.22 }))
                 .border(1.5, active_color.alpha(0.70))
@@ -433,7 +444,7 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
             .key("ext-more")
             .role("button")
             .label(format!("{more} more extensions"))
-            .h(40.0)
+            .h(42.0)
             .w_full()
             .center()
             .radius(s.theme.radius.control + 1.0)

@@ -448,6 +448,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.settings.section = settings::Section::General;
         s.settings.search = rune::TextEdit::new("downloads");
     }),
+    ("settings-extensions", |s| {
+        demo_extensions(s);
+        s.open_settings_section(settings::Section::Extensions);
+    }),
     ("bar-keys", |s| {
         s.bar.open = true;
         s.bar_inline = true;
