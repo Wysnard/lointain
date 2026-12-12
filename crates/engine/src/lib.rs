@@ -975,6 +975,7 @@ fn ensure_anchor_window() {
     }
     let wi = WindowInfo {
         bounds: Rect { x: -30000, y: 0, width: 960, height: 720 },
+        hidden: 1,
         runtime_style: RuntimeStyle::CHROME,
         ..Default::default()
     };
@@ -1024,6 +1025,20 @@ fn reveal_anchor_window() {
         a.shown = true;
         if debug() {
             eprintln!("[anchor] revealed normal window for extension tab");
+        }
+    });
+}
+
+/// Keeps the `ANCHOR` window ordered out if Chromium tries to show it on a later run-loop tick.
+#[cfg(target_os = "macos")]
+extern "C" fn keep_anchor_hidden(_: *mut c_void) {
+    ANCHOR_WIN.with(|a| {
+        if let Some(a) = a.borrow().as_ref()
+            && !a.shown
+            && let Some(ns) = &a.ns
+            && ns.isVisible()
+        {
+            mac::set_visible(ns, false);
         }
     });
 }
@@ -1879,6 +1894,9 @@ wrap_life_span_handler! {
                         #[cfg(target_os = "macos")]
                         if let Some(n) = ns.as_ref() {
                             mac::set_visible(n, false);
+                            for ms in [0, 16, 50, 150] {
+                                mac::on_main_after(ms, keep_anchor_hidden);
+                            }
                         }
                         ANCHOR_WIN.with(|a| *a.borrow_mut() = Some(AnchorWin { browser: b.clone(), ns, shown: false }));
                         if debug() {
