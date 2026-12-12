@@ -107,7 +107,7 @@ pub fn page_glow(l: &Look) -> (f32, f32, Color) {
 /// The sidebar's title in the private space: the mask, PRIVATE, and the way out.
 pub fn title(s: &State, l: &Look) -> El {
     let sp = s.b.current();
-    let n = sp.pinned.len() + sp.tabs.iter().filter(|&&id| !crate::extensions::is_tile_owned_tab(s, id)).count();
+    let n = sp.pinned.len() + sp.tabs.len();
     let m = mark(l);
     row()
         .key("private-title")
@@ -135,7 +135,7 @@ const ARMED: std::time::Duration = std::time::Duration::from_secs(3);
 fn end_button(s: &State, l: &Look) -> El {
     let hint = s.keymap.hint("private.end");
     let sp = s.b.current();
-    let n = sp.pinned.len() + sp.tabs.iter().filter(|&&id| !crate::extensions::is_tile_owned_tab(s, id)).count();
+    let n = sp.pinned.len() + sp.tabs.len();
     let armed = s.end_armed.is_some_and(|t| t.elapsed() < ARMED);
     // Short either way, so it fits the PRIVATE pill at any tab count.
     let label = if armed { format!("Close {}?", if n > 9 { "all".to_string() } else { n.to_string() }) } else { "End".to_string() };
@@ -250,7 +250,7 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
 pub fn strip_badge(s: &State, l: &Look) -> El {
     let m = mark(l);
     let sp = s.b.current();
-    let n = sp.pinned.len() + sp.tabs.iter().filter(|&&id| !crate::extensions::is_tile_owned_tab(s, id)).count();
+    let n = sp.pinned.len() + sp.tabs.len();
     row()
         .key("private-strip")
         .ml(8.0)

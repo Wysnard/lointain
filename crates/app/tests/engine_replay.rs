@@ -1132,7 +1132,8 @@ fn the_more_extensions_button_opens_the_bar() {
 
 /// Default tab-first extension flow: clicking Bitwarden's sidebar tile opens its extension page
 /// as a full tab, clicking it again or picking it from the command bar reuses that tab without
-/// duplicates, and private browsing never crosses into normal-space extension tabs.
+/// duplicates, ⌘1–9 / ⌃Tab skip the tile-owned tab, hover × closes it, and Private browsing
+/// hides extension tiles and commands.
 #[test]
 fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
     use lointain::extensions::Extension;
@@ -1158,10 +1159,10 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
         Command::ClosePopover,
         Command::FocusPage(TAB),
         Command::FocusPage(4),
-        // 5. Enter Private space and click Bitwarden tile -> opens a fresh private tab 6 (never leaks tab 4).
+        // 5. Hover tile and click its close × button -> closes tab 4 and focuses tab 3.
+        Command::CloseTab(4),
+        // 6. Enter Private space -> extension tiles are hidden.
         Command::FocusUi,
-        Command::CreatePrivateTab { tab: 6, url: bw_url.clone() },
-        Command::FocusPage(6),
     ];
     let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![bw]);
 
@@ -1186,15 +1187,118 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     assert_eq!(rt.state.b.tabs.len(), count_before, "command bar also reuses open extension tab");
 
-    // In Private browsing, clicking Bitwarden opens a private tab instead of jumping to normal tab 4.
+    // Hover the Bitwarden tile and click its close × button: closes tab 4 cleanly.
+    rt.update(|s, _| s.hovered_ext = Some(id.into()));
+    settle(&mut rt);
+    click_key(&mut rt, &format!("ext-close-{id}"));
+    assert!(rt.state.b.tab(TabId(4)).is_none(), "hover close button closed the extension tab");
+    assert_eq!(rt.state.b.current().active, Some(TabId(TAB)));
+
+    // In Private browsing, extension tiles are hidden cleanly.
     rt.update(|s, _| s.open_private());
     settle(&mut rt);
-    click_key(&mut rt, &format!("ext-{id}"));
-    assert!(rt.state.b.in_private(), "stays in private browsing");
-    assert_eq!(rt.state.b.current().active, Some(TabId(6)));
-    assert_eq!(rt.state.b.tab(TabId(6)).map(|t| t.url.as_str()), Some(bw_url.as_str()));
+    assert!(rt.presented(&format!("ext-{id}")).is_none(), "private browsing hides extension tiles");
 
     played_to_the_end(&replay, "ext-tab-reuse");
+}
+
+/// Covers the remaining extension action sites for seam-sweep:
+/// collapsed-strip buttons + overflow `+N`, Settings extension row click, options-only extension
+/// in popover mode, closing an open popover when opening a tab, and stale `ext:` command fallback.
+#[test]
+fn extension_strip_settings_and_edge_paths_reach_the_engine() {
+    use lointain::extensions::Extension;
+    let exts: Vec<Extension> = (0..6)
+        .map(|i| Extension {
+            id: format!("{:a<32}", i),
+            name: format!("Ext {i}"),
+            page: Some(if i == 1 { "options.html".into() } else { "popup.html".into() }),
+            popup: i != 1,
+            icon: None,
+        })
+        .collect();
+    let id0 = exts[0].id.clone();
+    let id1 = exts[1].id.clone();
+    let url0 = format!("chrome-extension://{id0}/popup.html");
+    let url1 = format!("chrome-extension://{id1}/options.html");
+    let stale_url = "chrome-extension://zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz/popup.html".to_string();
+
+    let more = [
+        // 1. Collapsed strip click on ext 0 -> opens tab 4.
+        Command::CreateTab { tab: 4, url: url0.clone() },
+        Command::FocusPage(4),
+        // 2. Collapsed strip "+3" -> opens bar (ClosePopover) in Extensions scope.
+        Command::ClosePopover,
+        // 3. Close bar -> FocusPage(4).
+        Command::FocusPage(4),
+        // 4. Open Settings -> ClosePopover + FocusUi; click Ext 1 row in Settings -> opens tab 6 (tab 5 is Settings).
+        Command::ClosePopover,
+        Command::FocusUi,
+        Command::CreateTab { tab: 6, url: url1.clone() },
+        Command::FocusPage(6),
+        // 5. Popover mode on options-only Ext 1 -> reuses tab 6 (FocusPage(6)).
+        Command::FocusPage(6),
+        // 6. Tab mode with an active popover open -> closes popover first, then focuses tab 4.
+        Command::ClosePopover,
+        Command::FocusPage(4),
+        // 7. Uninstalled `ext:` command id fallback -> opens tab 7 directly.
+        Command::CreateTab { tab: 7, url: stale_url.clone() },
+        Command::FocusPage(7),
+    ];
+    let (mut rt, replay) = after_open_page(&more, move |s| {
+        s.extensions = exts;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    });
+
+    // 1. Click collapsed-strip button for Ext 0.
+    click_key(&mut rt, &format!("ext-strip-{id0}"));
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+
+    // 2. Click collapsed-strip overflow "+3".
+    click_key(&mut rt, "ext-strip-more");
+    assert!(
+        rt.state.bar.open
+            && rt.state.bar.scope == Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Extensions))
+    );
+    key(&mut rt, Key::Escape, false);
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.bar.open, "second Escape closes the bar after popping scope");
+
+    // 3. Open Settings -> Extensions and click Ext 1 row.
+    rt.update(|s, _| s.open_settings_section(lointain::settings::Section::Extensions));
+    settle(&mut rt);
+    rt.click(&format!("settings-ext-{id1}"));
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(6)));
+
+    // 4. Options-only extension in popover mode falls back to open_or_focus_tab.
+    rt.update(|s, _| {
+        s.config.sidebar.extension_open = "popover".into();
+        lointain::extensions::open(s, &id1);
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(6)));
+
+    // 5. Tab mode with an active popover closes the popover before focusing the tab.
+    rt.update(|s, _| {
+        s.config.sidebar.extension_open = "tab".into();
+        s.popover = Some(id0.clone());
+        lointain::extensions::open(s, &id0);
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.popover, None);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+
+    // 6. Stale `ext:` command whose extension is no longer installed falls back to open_tab.
+    rt.update(|s, _| {
+        assert!(lointain::extensions::run(s, &format!("ext:{stale_url}")));
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(7)));
+
+    played_to_the_end(&replay, "ext-strip-settings-edges");
 }
 
 /// A mod's command opens a page and runs a search, each in a new tab.

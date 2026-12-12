@@ -2362,3 +2362,5 @@ ts	id	event	commit	hash	note	result
 2026-12-12T00:25:08Z	toast-notifications	sync	93aa108	5677afe3c5c03150	Verified after extension pinned-tiles & command bar changes	holds
 2026-12-12T00:25:08Z	settings-parity	run	93aa108	735652bea3b197f7	exit 0, 0.8 s	holds
 2026-12-12T00:25:09Z	settings-parity	sync	93aa108	735652bea3b197f7	Verified after extension pinned-tiles & command bar changes	holds
+2026-12-12T01:06:55Z	private-jars	run	d79f1c8	e7fd3a13efe2ad83	exit 0, 5.1 s	holds
+2026-12-12T01:07:00Z	private-jars	sync	d79f1c8	e7fd3a13efe2ad83	Verified with fresh bundle after extension changes	holds

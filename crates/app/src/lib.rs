@@ -423,14 +423,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("extensions-private", |s| {
         demo_private(s);
         demo_extensions(s);
-        let sp = s.b.active_space;
-        if let Ok(id) = s.b.new_tab(sp, "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html") {
-            if let Some(t) = s.b.tab_mut(id) {
-                t.title = "Bitwarden Password Manager".into();
-                t.loading = false;
-            }
-            let _ = s.b.select_tab(id);
-        }
     }),
     ("downloads", |s| {
         demo_extensions(s);

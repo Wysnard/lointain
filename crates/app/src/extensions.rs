@@ -257,6 +257,9 @@ pub fn open_bar_scope(s: &mut State, tx: &mut rune::Tx) {
 }
 
 pub fn commands(s: &State) -> Vec<ModCommand> {
+    if s.b.in_private() {
+        return vec![];
+    }
     s.extensions
         .iter()
         .filter_map(|e| {
@@ -393,10 +396,11 @@ fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
     (shown, more)
 }
 
-/// True when `tab_id` is an extension page tab already represented by a visible Phi-style tile
-/// in the sidebar (so it should not duplicate in the normal tab list unless it is in a split).
+/// True when `tab_id` is an extension page tab represented by a fixed slot in the sidebar's
+/// Phi-style tile grid (first 8 when ≤ 8 extensions exist, else first 7; never swaps on active,
+/// and never hides in Private browsing or when the tab is in a split). Zero heap allocation.
 pub fn is_tile_owned_tab(s: &State, tab_id: lointain_core::TabId) -> bool {
-    if !s.config.sidebar.extensions {
+    if !s.config.sidebar.extensions || s.b.in_private() {
         return false;
     }
     if s.b.current().split_of(tab_id).is_some() {
@@ -405,17 +409,19 @@ pub fn is_tile_owned_tab(s: &State, tab_id: lointain_core::TabId) -> bool {
     let Some(ext_id) = s.b.tab(tab_id).and_then(|t| extension_id_of_url(&t.url)) else {
         return false;
     };
-    let (shown, _) = shown_tiles(s);
-    shown.iter().any(|e| e.id == ext_id)
+    let total = s.extensions.iter().filter(|e| e.page.is_some()).count();
+    let fixed_limit = if total > 8 { 7 } else { 8 };
+    s.extensions.iter().filter(|e| e.page.is_some()).take(fixed_limit).any(|e| e.id == ext_id)
 }
 
 /// Phi-style pinned-tile grid for installed extensions in the sidebar.
 /// Matches `view::pin_tile` proportions, radius, wash, and active highlight ring.
+/// Hidden in Private browsing (Chromium disables extensions in off-the-record profiles).
 /// Shows up to 8 tiles (2 rows of 4); when more than 8 are installed, shows 7 plus a `+N` tile
 /// that opens `CommandScope::Extensions` in the command bar.
 pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
-    use rune::{Cursor, el, row, text};
-    if !s.config.sidebar.extensions {
+    use rune::{Cursor, Tx, el, icon, row, text};
+    if !s.config.sidebar.extensions || s.b.in_private() {
         return None;
     }
     let (shown, more) = shown_tiles(s);
@@ -423,7 +429,7 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
         return None;
     }
     let mut cells: Vec<rune::El> = Vec::with_capacity(shown.len() + usize::from(more > 0));
-    let active_color = if s.b.in_private() { crate::private::mark(l) } else { l.space };
+    let active_color = l.space;
     let open_pill_color = if l.dark {
         active_color
     } else {
@@ -431,8 +437,11 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
     };
     for e in shown {
         let active = is_active(s, &e.id);
-        let open_bg = !active && existing_tab_in_space(s, &e.id).is_some();
+        let open_tab = existing_tab_in_space(s, &e.id);
+        let open_bg = !active && open_tab.is_some();
+        let hovered = s.hovered_ext.as_deref() == Some(e.id.as_str()) && s.dragging().is_none();
         let id = e.id.clone();
+        let hover_id = e.id.clone();
         let mut tile = row()
             .key(format!("ext-{}", e.id))
             .role("button")
@@ -442,6 +451,13 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
             .center()
             .radius(s.theme.radius.control + 1.0)
             .cursor(Cursor::Pointer)
+            .on_hover_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
+                if inside {
+                    s.hovered_ext = Some(hover_id.clone());
+                } else if s.hovered_ext.as_deref() == Some(hover_id.as_str()) {
+                    s.hovered_ext = None;
+                }
+            })
             .on_press_tx(move |s: &mut State, tx| {
                 open(s, &id);
                 tx.animated();
@@ -455,6 +471,27 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
                     .size(12.0, 2.5)
                     .radius(1.25)
                     .fill(open_pill_color),
+            );
+        }
+        if let Some(tid) = open_tab
+            && hovered
+        {
+            // Hover close button so open extension tabs can be closed directly by mouse.
+            let close_name = e.name.clone();
+            tile = tile.child(
+                row()
+                    .key(format!("ext-close-{}", e.id))
+                    .role("button")
+                    .label(format!("Close {close_name}"))
+                    .pin(None, Some(2.0), Some(2.0), None)
+                    .size(16.0, 16.0)
+                    .center()
+                    .radius(4.0)
+                    .fill(l.surface.alpha(0.92))
+                    .hover_fill(l.wash(0.16))
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut State| s.close(tid))
+                    .child(icon(&crate::icons::CLOSE, 10.0).color(l.muted)),
             );
         }
         tile = if active {
@@ -499,14 +536,16 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
 }
 
 /// Compact extension buttons for the collapsed top titlebar strip (when the sidebar is hidden).
+/// Hidden in Private browsing. Shows up to 4 icons directly; past 4 shows 3 plus `+N`.
 pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
     use rune::{Cursor, row, text};
-    if !s.config.sidebar.extensions {
+    if !s.config.sidebar.extensions || s.b.in_private() {
         return vec![];
     }
     let mut out = vec![];
     let all: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
-    let mut shown: Vec<&Extension> = all.iter().take(3).copied().collect();
+    let limit = if all.len() > 4 { 3 } else { all.len() };
+    let mut shown: Vec<&Extension> = all.iter().take(limit).copied().collect();
     if let Some(active) = all.iter().find(|e| is_active(s, &e.id))
         && !shown.iter().any(|e| e.id == active.id)
         && !shown.is_empty()
@@ -772,13 +811,17 @@ mod tests {
         assert_eq!(st.b.current().active, Some(bw_tab));
         assert_eq!(st.b.tabs.len(), before + 1, "must not duplicate open extension tab");
 
-        // In Private browsing, normal-space extension tab is never returned or focused.
+        // ⌘1–9 and ⌃Tab skip tile-owned extension tabs so keyboard indices match the visible sidebar.
+        assert!(!st.visible_ordered().contains(&bw_tab), "visible_ordered skips tile-owned extension tab");
+        let vis_last = *st.visible_ordered().last().unwrap();
+        st.nth_tab(9);
+        assert_eq!(st.b.current().active, Some(vis_last));
+
+        // Private browsing hides extension tiles and extension commands (off-the-record profile).
         st.open_private();
-        assert_eq!(existing_tab_in_space(&st, bw_id), None);
-        open(&mut st, bw_id);
-        assert!(st.b.in_private());
-        assert_ne!(st.b.current().active, Some(bw_tab));
-        assert_eq!(st.b.tabs.len(), before + 2);
+        assert!(commands(&st).is_empty(), "private browsing omits extension commands");
+        assert!(tiles(&st, &crate::view::look(&st)).is_none(), "private browsing hides extension tiles");
+        assert!(strip_buttons(&st, &crate::view::look(&st)).is_empty(), "private browsing hides strip buttons");
     }
 
     #[test]

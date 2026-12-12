@@ -61,7 +61,7 @@ impl Section {
             Section::Appearance => "Space colour, transparency, page scheme, and private look",
             Section::General => "Search engine, startup spaces, sidebar, downloads, and privacy",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
-            Section::Extensions => "Toolbar icons, popups, Luau mods, and Chrome extensions",
+            Section::Extensions => "Sidebar tiles, popups, Luau mods, and Chrome extensions",
         }
     }
 
@@ -3328,6 +3328,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                 let is_open = crate::extensions::existing_tab_in_space(s, &e.id).is_some();
                 let id = e.id.clone();
                 let mut r_el = row()
+                    .key(format!("settings-ext-{}", e.id))
                     .w_full()
                     .min_w(0.0)
                     .h(38.0)
@@ -3350,15 +3351,13 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                             .radius(11.0)
                             .fill(c.alpha(0.18))
                             .child(el().size(6.0, 6.0).radius(3.0).fill(fg))
-                            .child(text("Running").font(l.font(11.0, 650.0)).color(fg))
+                            .child(text("Tab open").font(l.font(11.0, 650.0)).color(fg))
                     } else {
                         row()
                             .h(22.0)
-                            .px(8.0)
+                            .px(6.0)
                             .center_y()
-                            .radius(11.0)
-                            .border(1.0, l.line)
-                            .child(text("Open").font(l.font(11.0, 550.0)).color(muted_fg(l)))
+                            .child(text("Open").font(l.font(11.5, 500.0)).color(muted_fg(l)))
                     };
                     r_el = r_el
                         .role("button")

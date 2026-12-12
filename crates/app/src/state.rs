@@ -142,6 +142,8 @@ pub struct State {
     pub preview_start: Option<f64>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
+    /// Extension tile currently hovered in the sidebar (shows its close `×` when open).
+    pub hovered_ext: Option<String>,
     /// A tab being dragged in the sidebar, and where it would land (`drag.rs`).
     pub drag: Option<crate::drag::Drag>,
     /// The tab the last drop landed, which alone animates in (a space switch redraws every
@@ -317,6 +319,7 @@ impl State {
                 last_pointer: None,
             },
             hovered: None,
+            hovered_ext: None,
             drag: None,
             landed: None,
             undo: None,
@@ -842,15 +845,15 @@ impl State {
             return self.split_candidates(&src);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
-        // Deduplicate open extension tabs against their canonical `ext:` command rows so typing
-        // "bit" while Bitwarden is open never shows both a raw `chrome-extension://` tab row and
-        // the clean Extension command row. When a dropped tab row sat above its `ext:` command
-        // (e.g. at row 0 before Search), promote the `ext:` row into that slot so it stays Top Hit.
+        // Deduplicate open extension tabs in the CURRENT space against their canonical `ext:`
+        // command rows so typing "bit" while Bitwarden is open never shows both a raw
+        // `chrome-extension://` tab row and the clean Extension command row. Tabs open in other
+        // spaces stay visible so the user can jump directly to them.
         if !self.bar.query.text.trim().is_empty() {
             let mut i = 0;
             while i < items.len() {
                 let ext_id = match items[i].target {
-                    Target::Tab(id) => self
+                    Target::Tab(id) if self.b.current().contains(id) => self
                         .b
                         .tab(id)
                         .and_then(|t| crate::extensions::extension_id_of_url(&t.url))
@@ -1469,8 +1472,18 @@ impl State {
         }
     }
 
+    /// Tabs in the current space that appear in the sidebar's pinned/today lists (skipping
+    /// tile-owned extension tabs so ⌘1–9 and ⌃Tab match what the user sees).
+    pub fn visible_ordered(&self) -> Vec<TabId> {
+        self.b
+            .current()
+            .ordered()
+            .filter(|&id| !crate::extensions::is_tile_owned_tab(self, id))
+            .collect()
+    }
+
     pub fn cycle_tab(&mut self, dir: isize) {
-        let order: Vec<TabId> = self.b.current().ordered().collect();
+        let order = self.visible_ordered();
         if order.is_empty() {
             return;
         }
@@ -1480,7 +1493,7 @@ impl State {
     }
 
     pub fn nth_tab(&mut self, n: u8) {
-        let order: Vec<TabId> = self.b.current().ordered().collect();
+        let order = self.visible_ordered();
         let pick = if n == 9 { order.last() } else { order.get(n as usize - 1) };
         if let Some(&id) = pick {
             self.select(id);
