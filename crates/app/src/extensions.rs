@@ -349,22 +349,26 @@ pub fn toggle_popup(s: &mut State, id: &str) {
     }
 }
 
-/// Renders an extension's decoded PNG icon, or a crisp monogram badge when no PNG icon exists.
+/// Renders an extension's decoded PNG icon, or a crisp borderless monogram badge matching
+/// `view::favicon`'s fallback style when no PNG icon exists.
 pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f32) -> rune::El {
     use rune::{el, row, text};
     if let Some(px) = s.extension_icons.get(ext_id) {
         return el().size(size, size).radius((size * 0.22).max(3.0)).pixels(px);
     }
     let letter = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "E".into());
-    let accent = if s.b.in_private() { crate::private::mark(l) } else { l.accent };
-    let bg = if l.dark { accent.alpha(0.22) } else { crate::look::mix_oklab(l.surface, accent, 0.16) };
+    let c = if s.b.in_private() { crate::private::mark(l) } else { l.space };
+    let (bg, fg) = if l.dark {
+        (c.alpha(0.24), c)
+    } else {
+        (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.92), crate::look::mix_oklab(c, l.ink, 0.58))
+    };
     row()
         .size(size, size)
         .center()
-        .radius((size * 0.25).max(4.0))
+        .radius((size * 0.28).max(4.0))
         .fill(bg)
-        .border(1.0, accent.alpha(0.55))
-        .child(text(letter).font(l.font((size * 0.56).max(9.5), 700.0)).color(accent))
+        .child(text(letter).font(l.font((size * 0.56).max(9.5), 700.0)).color(fg))
 }
 
 /// Phi-style pinned-tile grid for installed extensions in the sidebar.
@@ -659,5 +663,97 @@ mod tests {
         assert!(!st.reload_extensions(), "second reload is a no-op when nothing changed");
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn side_panel_manifest_is_discoverable_and_openable() {
+        let dir = std::env::temp_dir().join(format!("lointain-sidepanel-ext-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("manifest.json"),
+            r#"{"name":"Sidekick AI","side_panel":{"default_path":"panel.html"}}"#,
+        )
+        .unwrap();
+        let exts = read(&[dir.clone()]);
+        assert_eq!(exts.len(), 1);
+        assert_eq!(exts[0].name, "Sidekick AI");
+        assert_eq!(exts[0].page.as_deref(), Some("panel.html"));
+        assert!(!exts[0].popup);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line() {
+        use lointain_core::commands::PREFIX;
+        let mut st = State::demo();
+        let bw_id = "nngceckbapebfimnlniiiahkandclblb";
+        st.extensions = vec![Extension {
+            id: bw_id.into(),
+            name: "Bitwarden Password Manager".into(),
+            page: Some("popup/index.html".into()),
+            popup: true,
+            icon: None,
+        }];
+        // Typing "bit" matches Bitwarden as a PREFIX hit (score >= PREFIX) at row 0.
+        st.bar.query = rune::TextEdit::new("bit");
+        let items = st.results();
+        assert_eq!(items[0].title, "Bitwarden Password Manager");
+        assert!(items[0].score >= PREFIX, "expected PREFIX score, got {}", items[0].score);
+
+        // Default mode opens full extension page tab and reuses it on repeat calls.
+        let before = st.b.tabs.len();
+        open(&mut st, bw_id);
+        assert_eq!(st.b.tabs.len(), before + 1);
+        let bw_tab = st.b.current().active.unwrap();
+        assert!(is_active(&st, bw_id));
+        assert_eq!(existing_tab_in_space(&st, bw_id), Some(bw_tab));
+
+        // Switching to another tab and opening Bitwarden again focuses the same tab (no duplicate).
+        let other = st.b.current().tabs[0];
+        st.select(other);
+        assert!(!is_active(&st, bw_id));
+        open(&mut st, bw_id);
+        assert_eq!(st.b.current().active, Some(bw_tab));
+        assert_eq!(st.b.tabs.len(), before + 1, "must not duplicate open extension tab");
+
+        // In Private browsing, normal-space extension tab is never returned or focused.
+        st.open_private();
+        assert_eq!(existing_tab_in_space(&st, bw_id), None);
+        open(&mut st, bw_id);
+        assert!(st.b.in_private());
+        assert_ne!(st.b.current().active, Some(bw_tab));
+        assert_eq!(st.b.tabs.len(), before + 2);
+    }
+
+    #[test]
+    fn sidebar_extension_tiles_render_without_overflow_at_desktop_and_min_sizes() {
+        use rune::{Env, Runtime};
+        for size in [(1320.0, 860.0), (720.0, 480.0)] {
+            for count in [1usize, 4, 8, 12] {
+                let mut st = State::demo();
+                st.extensions = (0..count)
+                    .map(|i| Extension {
+                        id: format!("{i:0>32}"),
+                        name: format!("Extension {i}"),
+                        page: Some("popup.html".into()),
+                        popup: true,
+                        icon: None,
+                    })
+                    .collect();
+                let mut rt = Runtime::new(st, crate::view::view, size, Env::new(true, 1.0));
+                rt.frame(0.0);
+                rt.frame(1.0);
+                let elems = rt.elements();
+                let sb = elems.iter().find(|e| e.path.ends_with("/sidebar") && !e.exiting).expect("sidebar").rect;
+                let grid = elems.iter().find(|e| e.path.ends_with("/extensions") && !e.exiting).expect("extensions grid").rect;
+                assert!(grid[0] >= sb[0] - 1.0 && grid[0] + grid[2] <= sb[0] + sb[2] + 1.0, "size={size:?} count={count}: grid {grid:?} overflows sidebar {sb:?}");
+                if count > 8 {
+                    assert!(elems.iter().any(|e| e.path.ends_with("/ext-more") && !e.exiting), "overflow tile present for {count} extensions");
+                } else {
+                    assert!(!elems.iter().any(|e| e.path.ends_with("/ext-more") && !e.exiting), "no overflow tile for {count} extensions");
+                }
+            }
+        }
     }
 }

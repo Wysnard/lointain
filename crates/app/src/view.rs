@@ -328,7 +328,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             }
         }));
 
-    let (addr, secure, unsafe_page, is_doc) = match s.b.active_tab() {
+    let (addr, secure, unsafe_page, is_doc, is_ext) = match s.b.active_tab() {
         Some(t) => {
             // While a typed address loads, the pill shows it; the page's own once it lands.
             let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
@@ -337,9 +337,10 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
             let web = shown.starts_with("http://") || shown.starts_with("https://");
             let not_secure = web && !t.loading && !secure && s.secure.contains_key(&t.id);
             let is_doc = url::is_file(shown) || url::is_pdf_url(shown);
-            (address_of(s, shown), secure, not_secure, is_doc)
+            let is_ext = crate::extensions::extension_id_of_url(shown).is_some();
+            (address_of(s, shown), secure, not_secure, is_doc, is_ext)
         }
-        None => ("Search or type a URL".to_string(), false, false, false),
+        None => ("Search or type a URL".to_string(), false, false, false, false),
     };
     let address = row()
         .key("address")
@@ -357,6 +358,8 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
         .child(if secure {
             icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection")
+        } else if is_ext {
+            icon(&icons::PUZZLE, 14.0).color(l.muted).label("Extension")
         } else if is_doc {
             icon(&icons::DOCUMENT, 14.0).color(l.muted).label("Document")
         } else {
