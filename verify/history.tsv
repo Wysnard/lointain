@@ -2400,3 +2400,31 @@ ts	id	event	commit	hash	note	result
 2026-12-12T01:08:11Z	ui-idle-no-work	sync	3f9f047	5816ecad50381d65	Added empty-extensions fast path in is_tile_owned_tab and State::results	holds
 2026-12-12T01:08:11Z	extensions-tiles	run	3f9f047	867e4c8421684f95	exit 0, 3.7 s	holds
 2026-12-12T01:08:15Z	extensions-tiles	sync	3f9f047	867e4c8421684f95	Re-verified after fast-path tweak	holds
+2026-12-12T01:16:23Z	extensions-tiles	run	e06399e	b23bd01def8d08b3	exit 0, 0.6 s	holds
+2026-12-12T01:16:24Z	extensions-tiles	sync	e06399e	b23bd01def8d08b3	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:24Z	seam-open-page	run	e06399e	23911f6cb5075538	exit 0, 1.1 s	holds
+2026-12-12T01:16:25Z	seam-open-page	sync	e06399e	23911f6cb5075538	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:25Z	seam-flows	run	e06399e	3dc404e49d1f30b6	exit 0, 0.3 s	holds
+2026-12-12T01:16:25Z	seam-flows	sync	e06399e	3dc404e49d1f30b6	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:25Z	seam-app-side	run	e06399e	6bb235d4678128ac	exit 0, 0.3 s	holds
+2026-12-12T01:16:26Z	seam-app-side	sync	e06399e	6bb235d4678128ac	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:26Z	seam-host	run	e06399e	eae34084ffc665c5	exit 0, 0.3 s	holds
+2026-12-12T01:16:26Z	seam-host	sync	e06399e	eae34084ffc665c5	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:26Z	seam-events	run	e06399e	ed2588e1b989744d	exit 0, 0.3 s	holds
+2026-12-12T01:16:27Z	seam-events	sync	e06399e	ed2588e1b989744d	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:27Z	seam-sweep	run	e06399e	16d816ac07448ad9	exit 0, 1.2 s	holds
+2026-12-12T01:16:28Z	seam-sweep	sync	e06399e	16d816ac07448ad9	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:28Z	seam-events-sweep	run	e06399e	fd854d15f64c9013	exit 0, 1 s	holds
+2026-12-12T01:16:29Z	seam-events-sweep	sync	e06399e	fd854d15f64c9013	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:29Z	ui-idle-no-work	run	e06399e	32a67931a3063551	exit 0, 0.7 s	holds
+2026-12-12T01:16:30Z	ui-idle-no-work	sync	e06399e	32a67931a3063551	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:30Z	split-flows	run	e06399e	0d76e240e9b61266	exit 0, 0.3 s	holds
+2026-12-12T01:16:31Z	split-flows	sync	e06399e	0d76e240e9b61266	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:31Z	drag-flows	run	e06399e	c4d59b542dc4d534	exit 0, 0.6 s	holds
+2026-12-12T01:16:31Z	drag-flows	sync	e06399e	c4d59b542dc4d534	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:31Z	private-no-leak	run	e06399e	6ebe8edcfaf0b1fb	exit 0, 13.4 s	holds
+2026-12-12T01:16:45Z	private-no-leak	sync	e06399e	6ebe8edcfaf0b1fb	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:45Z	private-flow	run	e06399e	7fae541eef162e6c	exit 0, 0.5 s	holds
+2026-12-12T01:16:45Z	private-flow	sync	e06399e	7fae541eef162e6c	Re-verified after Round 2 review fixes	holds
+2026-12-12T01:16:46Z	bar-scope	run	e06399e	4948a5a7dc26bba7	exit 0, 0.8 s	holds
+2026-12-12T01:16:46Z	bar-scope	sync	e06399e	4948a5a7dc26bba7	Re-verified after Round 2 review fixes	holds
