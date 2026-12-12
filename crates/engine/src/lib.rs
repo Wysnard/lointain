@@ -549,9 +549,11 @@ wrap_browser_process_handler! {
         }
 
         fn default_client(&self) -> Option<Client> {
-            // Browsers Lointain did not create (an extension opening a tab) get this client,
-            // which turns them into Lointain tabs.
-            Some(LointainClient::new(STRAY))
+            // Browsers Chromium creates on its own (such as an extension's `chrome.tabs.create`
+            // for OAuth sign-in like NordVPN) must keep their Chromium tab id alive so
+            // `chrome.tabs.onUpdated` and `chrome.tabs.onRemoved` work; keep them as framed popup
+            // windows instead of destroying and recreating them via `STRAY`.
+            Some(LointainClient::new(POPUP))
         }
     }
 }
@@ -1002,7 +1004,7 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     place_popover();
     #[cfg(target_os = "macos")]
     POP.with(|p| {
-        if let (false, Some(n)) = (HIDDEN.load(Ordering::SeqCst), p.borrow().as_ref().and_then(|p| p.ns.clone())) {
+        if let (false, false, Some(n)) = (HIDDEN.load(Ordering::SeqCst), BACKGROUND.load(Ordering::Relaxed), p.borrow().as_ref().and_then(|p| p.ns.clone())) {
             n.makeKeyAndOrderFront(None);
             let fade = POP_LOOK.lock().unwrap().fade;
             if fade > 0.0 {
@@ -1557,6 +1559,12 @@ wrap_display_handler! {
     impl DisplayHandler {
         fn on_address_change(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
             if self.key == POPOVER {
+                if debug() && frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+                    eprintln!("[popover] url {}", url.map(|u| u.to_string()).unwrap_or_default());
+                }
+                return;
+            }
+            if self.key == POPUP {
                 return;
             }
             let main = frame.map(|f| f.is_main() != 0).unwrap_or(false);
@@ -1608,7 +1616,7 @@ wrap_display_handler! {
             emit(Event::Title(self.key, title));
         }
         fn on_favicon_urlchange(&self, _browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
-            if self.key == POPOVER {
+            if self.key == POPOVER || self.key == POPUP {
                 return;
             }
             if let Some(list) = icon_urls {
@@ -1628,6 +1636,21 @@ wrap_display_handler! {
                 popover_resized(sz.width, sz.height);
             }
             1
+        }
+        fn on_console_message(
+            &self,
+            _browser: Option<&mut Browser>,
+            level: LogSeverity,
+            message: Option<&CefString>,
+            source: Option<&CefString>,
+            line: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            if debug() {
+                let msg = message.map(|m| m.to_string()).unwrap_or_default();
+                let src = source.map(|s| s.to_string()).unwrap_or_default();
+                eprintln!("[console key={} {:?}] {src}:{line} {msg}", self.key, level);
+            }
+            0
         }
     }
 }
@@ -1759,6 +1782,13 @@ wrap_load_handler! {
                 return;
             }
             if self.key == POPOVER {
+                if debug() {
+                    let u = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
+                    eprintln!("[popover] loading={} url={u}", is_loading != 0);
+                }
+                return;
+            }
+            if self.key == POPUP {
                 return;
             }
             if is_loading == 0
@@ -1771,7 +1801,7 @@ wrap_load_handler! {
             emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(self.key) });
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
-            if self.key == POPOVER {
+            if self.key == POPOVER || self.key == POPUP {
                 return;
             }
             if http_status_code > 0 && frame.map(|f| f.is_main() != 0).unwrap_or(false) {
@@ -1781,7 +1811,7 @@ wrap_load_handler! {
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, error_code: Errorcode, _error_text: Option<&CefString>, failed_url: Option<&CefString>) {
             // A stopped or replaced load (ERR_ABORTED) is not a failure.
             let aborted = error_code == Errorcode::from(cef::sys::cef_errorcode_t::ERR_ABORTED);
-            if aborted || self.key == POPOVER || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+            if aborted || self.key == POPOVER || self.key == POPUP || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                 return;
             }
             emit(Event::LoadFailed(self.key, failed_url.map(|u| u.to_string()).unwrap_or_default()));
