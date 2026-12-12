@@ -1147,7 +1147,11 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
         icon: None,
     };
     let more = [
-        // 1. Click Bitwarden tile -> opens tab 4 and focuses it.
+        // 0. Default ("popover") mode: clicking the tile opens the Arc-style popup over tab 3,
+        //    and clicking it again closes the popup.
+        Command::OpenPopover { tab: TAB, url: bw_url.clone() },
+        Command::ClosePopover,
+        // 1. In "tab" mode: click Bitwarden tile -> opens tab 4 and focuses it.
         Command::CreateTab { tab: 4, url: bw_url.clone() },
         Command::FocusPage(4),
         // 2. Switch back to page tab 3.
@@ -1166,11 +1170,19 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
     ];
     let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![bw]);
 
-    // Click the Phi-style sidebar tile.
+    // Default ("popover") mode opens a floating popup over the active page, not a new tab.
+    click_key(&mut rt, &format!("ext-{id}"));
+    assert_eq!(rt.state.popover.as_deref(), Some(id), "default mode opens Arc-style popup over page");
+    assert_eq!(rt.state.b.current().active, Some(TabId(TAB)));
+    click_key(&mut rt, &format!("ext-{id}"));
+    assert_eq!(rt.state.popover, None, "second click closes the popup");
+
+    // Switch to "tab" mode: click the Phi-style sidebar tile -> opens tab 4 and reuses it.
+    rt.update(|s, _| s.config.sidebar.extension_open = "tab".into());
     click_key(&mut rt, &format!("ext-{id}"));
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.url.as_str()), Some(bw_url.as_str()));
-    assert_eq!(rt.state.popover, None, "default mode opens full tab, not popover");
+    assert_eq!(rt.state.popover, None, "tab mode opens full tab, not popover");
 
     // Switch back to the web page, then click the tile again: reuses tab 4.
     rt.update(|s, _| s.select(TabId(TAB)));
@@ -1247,6 +1259,7 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
     ];
     let (mut rt, replay) = after_open_page(&more, move |s| {
         s.extensions = exts;
+        s.config.sidebar.extension_open = "tab".into();
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     });

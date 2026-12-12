@@ -2442,3 +2442,11 @@ ts	id	event	commit	hash	note	result
 2026-12-12T01:27:33Z	settings-config-edit	sync	0568048	b96d50f3195c3570	Re-verified after Round 3 review fixes	holds
 2026-12-12T01:27:33Z	settings-parity	run	0568048	4efaeeaac77b4e52	exit 0, 0.7 s	holds
 2026-12-12T01:27:34Z	settings-parity	sync	0568048	4efaeeaac77b4e52	Re-verified after Round 3 review fixes	holds
+2026-12-12T01:39:36Z	appearance-controls	run	2b078b5	31c29742a561bbdb	exit 0, 2.1 s	holds
+2026-12-12T01:39:39Z	settings-config-edit	run	2b078b5	fc4fb16a6a538252	exit 0, 0.8 s	holds
+2026-12-12T01:39:39Z	settings-parity	run	2b078b5	2381ee3cd9cf8a4e	exit 0, 0.8 s	holds
+2026-12-12T01:39:40Z	extensions-tiles	run	2b078b5	0b6f9b81ed62f581	exit 0, 0.6 s	holds
+2026-12-12T01:40:29Z	appearance-controls	sync	2b078b5	31c29742a561bbdb	sidebar.extension_open default switched to popover; appearance controls unchanged and tests pass	holds
+2026-12-12T01:40:29Z	settings-config-edit	sync	2b078b5	fc4fb16a6a538252	sidebar.extension_open default switched to popover; config_edit and settings round-trip tests updated and pass	holds
+2026-12-12T01:40:29Z	settings-parity	sync	2b078b5	2381ee3cd9cf8a4e	sidebar.extension_open default switched to popover across Settings UI, Command Bar, and CLI; all parity tests pass	holds
+2026-12-12T01:40:29Z	extensions-tiles	sync	2b078b5	0b6f9b81ed62f581	added immediate unpacked extension detection in files.rs/extensions.rs and switched default extension_open to Arc-style popover; all unit and replay tests pass	holds

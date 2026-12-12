@@ -3235,7 +3235,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             l,
             r,
             "settings-extension-open",
-            &[("tab", "Full tab".into()), ("popover", "Popup over page".into())],
+            &[("popover", "Popup over page".into()), ("tab", "Full tab".into())],
             &s.config.sidebar.extension_open,
             false,
             compact || narrow,
@@ -3248,7 +3248,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             s,
             l,
             "Open extensions in",
-            "Full tab keeps logins and vaults open (separate from the current page); popup opens a small panel pointed at the active page.",
+            "Popup opens a small floating window pointed at the active page (like Arc); full tab keeps logins and vaults open in a dedicated tab.",
             seg,
             compact || narrow,
         ));
@@ -3807,7 +3807,7 @@ mod tests {
         set_private_look(&mut s, "theme");
         toggle_restore_session(&mut s);
         toggle_sidebar_extensions(&mut s);
-        set_sidebar_extension_open(&mut s, "popover");
+        set_sidebar_extension_open(&mut s, "tab");
         set_sidebar_popup(&mut s, "left");
         toggle_downloads_sidebar(&mut s);
         toggle_preview_pdfs(&mut s);
@@ -3823,7 +3823,7 @@ mod tests {
         assert_eq!(parsed.private.look, "theme");
         assert!(!parsed.restore_session);
         assert!(!parsed.sidebar.extensions);
-        assert_eq!(parsed.sidebar.extension_open, "popover");
+        assert_eq!(parsed.sidebar.extension_open, "tab");
         assert_eq!(parsed.sidebar.popup, "left");
         assert!(!parsed.downloads.sidebar);
         assert!(!parsed.downloads.preview_pdfs);
@@ -3964,7 +3964,7 @@ mod tests {
             ("sidebar.side", "right".into()),
             ("sidebar.visible", "false".into()),
             ("sidebar.extensions", "false".into()),
-            ("sidebar.extension_open", "popover".into()),
+            ("sidebar.extension_open", "tab".into()),
             ("sidebar.popup", "left".into()),
             ("pages.scheme", "dark".into()),
             ("private.look", "theme".into()),
@@ -4009,7 +4009,7 @@ mod tests {
         assert_eq!(parsed.sidebar.side, "right");
         assert!(!parsed.sidebar.visible);
         assert!(!parsed.sidebar.extensions);
-        assert_eq!(parsed.sidebar.extension_open, "popover");
+        assert_eq!(parsed.sidebar.extension_open, "tab");
         assert_eq!(parsed.sidebar.popup, "left");
         assert_eq!(parsed.pages.scheme, "dark");
         assert_eq!(parsed.private.look, "theme");

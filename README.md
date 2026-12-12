@@ -22,7 +22,7 @@ None of this is in the app yet:
 
 ## What it does today
 
-Press ⌘T for the bar, ⌘L to edit the address. Installed extensions appear as pinned tiles under the address bar and as first-class commands in ⌘T (type `ext` or the extension's name): clicking one opens its full extension page in a tab by default so logins and vaults stay open, or as a floating popup over the page when `[sidebar] extension_open = "popover"`. PDFs preview inside a tab — web PDFs, downloaded PDFs from the sidebar card, local paths typed in the bar, or files opened from Finder — with find, zoom, and print. Downloads show up in the sidebar, the window opens where you left it, and tabs live in spaces you switch with ⌥⌘← and ⌥⌘→.
+Press ⌘T for the bar, ⌘L to edit the address. Installed extensions appear as pinned tiles under the address bar and as first-class commands in ⌘T (type `ext` or the extension's name): clicking one opens an Arc-style floating popup window over the active page by default (`[sidebar] extension_open = "popover"`), or its full extension page in a reused tab when set to `"tab"`. PDFs preview inside a tab — web PDFs, downloaded PDFs from the sidebar card, local paths typed in the bar, or files opened from Finder — with find, zoom, and print. Downloads show up in the sidebar, the window opens where you left it, and tabs live in spaces you switch with ⌥⌘← and ⌥⌘→.
 
 ## Run it
 
@@ -144,7 +144,7 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `[sidebar] visible` | `true` | Whether the sidebar shows at start |
 | `[mods] enabled` | `true` | Load `mods/*.luau` |
 | `[sidebar] extensions` | `true` | Show installed extensions as pinned tiles under the address bar (and compact buttons when collapsed) |
-| `[sidebar] extension_open` | `"tab"` | How extensions open when clicked or run from the bar: `"tab"` (full extension page, reuses an open tab in this space) or `"popover"` (floating popup panel over the page) |
+| `[sidebar] extension_open` | `"popover"` | How extensions open when clicked or run from the bar: `"popover"` (Arc-style floating popup window over the active page) or `"tab"` (full extension page, reuses an open tab in this space) |
 | `[sidebar] popup` | `"right"` | Where an extension's popup opens in popover mode: the page's top `"right"` corner, or `"left"` |
 | `[pages] scheme` | `"light"` | Light or dark mode for pages and extension popups: `"light"`, `"system"` (the Mac's, so sites use their own dark mode on a dark Mac), or `"dark"` |
 | `[private] look` | `"night"` | How the private space looks: `"night"` (its own solid dark frame) or `"theme"` (Lointain's light look, with the private marks) |

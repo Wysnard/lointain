@@ -1,7 +1,7 @@
 //! Extensions: Phi-style pinned tiles in the sidebar, compact buttons in the collapsed top strip,
-//! and first-class commands in the command bar. Clicking an extension opens its full extension page
-//! in a tab by default (reusing an open tab in this space so logins like Bitwarden stay open), or
-//! toggles a floating popup panel when `sidebar.extension_open = "popover"`.
+//! and first-class commands in the command bar. Clicking an extension toggles an Arc-style floating
+//! popup window over the active page by default (`sidebar.extension_open = "popover"`), or opens
+//! its full extension page in a reused tab when `sidebar.extension_open = "tab"`.
 //!
 //! Cut: delete this file and its `mod extensions;` line in lib.rs; in state.rs drop the
 //! `extensions::commands` line in `results`, the `extensions::run` call in `choose`, and the
@@ -67,6 +67,19 @@ pub fn read_profile(profile_dir: &Path) -> Vec<Extension> {
     read_profile_with_paths(profile_dir).into_iter().map(|(e, _)| e).collect()
 }
 
+fn is_chromium_ext_id(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| (b'a'..=b'p').contains(&b))
+}
+
+fn version_sort_key(name: &str) -> (Vec<u64>, String) {
+    let nums = name
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<u64>().ok())
+        .collect();
+    (nums, name.to_string())
+}
+
 fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::PathBuf)> {
     let default_dir = profile_dir.join("Default");
     let ext_root = default_dir.join("Extensions");
@@ -105,6 +118,39 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
                 let order = entry.get("first_install_time").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let canon = std::fs::canonicalize(&dir).unwrap_or(dir);
                 found.push((order, ext, canon));
+            }
+        }
+    }
+
+    // Chromium unpacks newly installed Chrome Web Store extensions under
+    // `Profile/Default/Extensions/<id>/<version>/manifest.json` immediately, while flushing
+    // `Secure Preferences` lazily seconds later. Pick up any freshly unpacked extension not yet
+    // listed in prefs (ids explicitly disabled or component-owned in prefs are already in `seen`).
+    if let Ok(ids) = std::fs::read_dir(&ext_root) {
+        for id_entry in ids.flatten() {
+            let id = id_entry.file_name().to_string_lossy().into_owned();
+            if !is_chromium_ext_id(&id) || seen.contains(&id) {
+                continue;
+            }
+            let id_path = id_entry.path();
+            if !id_path.is_dir() {
+                continue;
+            }
+            let mut versions: Vec<((Vec<u64>, String), std::path::PathBuf)> = std::fs::read_dir(&id_path)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+                .filter(|(_, p)| p.is_dir() && p.join("manifest.json").is_file())
+                .map(|(name, p)| (version_sort_key(&name), p))
+                .collect();
+            versions.sort_by(|a, b| b.0.cmp(&a.0));
+            if let Some((_, ver_dir)) = versions.into_iter().next()
+                && let Some(ext) = read_one(&ver_dir, id.clone())
+            {
+                seen.insert(id);
+                let canon = std::fs::canonicalize(&ver_dir).unwrap_or(ver_dir);
+                found.push(("~".to_string(), ext, canon));
             }
         }
     }
@@ -317,10 +363,10 @@ fn open_or_focus_tab(s: &mut State, id: &str, name: &str, url: &str) {
 }
 
 /// Opens extension `id` according to `config.sidebar.extension_open`:
-/// - `"tab"` (default): opens or focuses its full `chrome-extension://<id>/<page>` tab in the
-///   current space so logins, 2FA, and vault views (like Bitwarden) stay open reliably.
-/// - `"popover"`: toggles its floating popup panel over the active page (falling back to a tab
-///   for non-popup extensions or if Chromium refuses the popup).
+/// - `"popover"` (default): toggles an Arc-style floating popup window over the active page
+///   (falling back to a tab when no web page is active, for non-popup extensions, or if Chromium
+///   refuses the popup).
+/// - `"tab"`: opens or focuses its full `chrome-extension://<id>/<page>` tab in the current space.
 pub fn open(s: &mut State, id: &str) {
     if s.config.sidebar.extension_open.eq_ignore_ascii_case("popover") {
         toggle_popup(s, id);
@@ -739,6 +785,47 @@ mod tests {
         assert!(st.reload_extensions(), "first reload finds profile extensions");
         assert_eq!(st.extensions.len(), 2);
         assert!(!st.reload_extensions(), "second reload is a no-op when nothing changed");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unpacked_store_extension_is_detected_before_prefs_flush() {
+        let root = std::env::temp_dir().join(format!("lointain-ext-unpacked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let default_dir = root.join("Profile/Default");
+        let nord_v1 = default_dir.join("Extensions/fjoaledfpmneenckfbpdfhkmimnjocfa/6.4.0_0");
+        let nord_v2 = default_dir.join("Extensions/fjoaledfpmneenckfbpdfhkmimnjocfa/6.10.0_0");
+        let disabled_dir = default_dir.join("Extensions/dddddddddddddddddddddddddddddddd/1.0.0_0");
+        let temp_dir = default_dir.join("Extensions/Temp/1.0.0_0");
+        for d in [&nord_v1, &nord_v2, &disabled_dir, &temp_dir] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(nord_v1.join("manifest.json"), r#"{"name":"NordVPN Old","action":{"default_popup":"old.html"}}"#).unwrap();
+        std::fs::write(nord_v2.join("manifest.json"), r#"{"name":"NordVPN","action":{"default_popup":"index.html"}}"#).unwrap();
+        std::fs::write(disabled_dir.join("manifest.json"), r#"{"name":"Disabled Ext","action":{"default_popup":"p.html"}}"#).unwrap();
+        std::fs::write(temp_dir.join("manifest.json"), r#"{"name":"Temp Partial","action":{"default_popup":"p.html"}}"#).unwrap();
+
+        // Secure Preferences marks `dddd...` as disabled, and does NOT mention NordVPN yet.
+        let secure_prefs = serde_json::json!({
+            "extensions": {
+                "settings": {
+                    "dddddddddddddddddddddddddddddddd": {
+                        "location": 1,
+                        "path": "dddddddddddddddddddddddddddddddd/1.0.0_0",
+                        "state": 0
+                    }
+                }
+            }
+        });
+        std::fs::write(default_dir.join("Secure Preferences"), secure_prefs.to_string()).unwrap();
+
+        let exts = read_profile(&root.join("Profile"));
+        assert_eq!(exts.len(), 1, "only newly unpacked NordVPN should be returned: {exts:?}");
+        assert_eq!(exts[0].id, "fjoaledfpmneenckfbpdfhkmimnjocfa");
+        assert_eq!(exts[0].name, "NordVPN", "newest version folder (6.10.0_0 > 6.4.0_0) must win");
+        assert_eq!(exts[0].page.as_deref(), Some("index.html"));
+        assert!(exts[0].popup);
 
         let _ = std::fs::remove_dir_all(&root);
     }

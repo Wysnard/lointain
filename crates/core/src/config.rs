@@ -159,8 +159,8 @@ pub struct Sidebar {
     /// Show installed extensions as pinned tiles in the sidebar (and compact buttons when collapsed).
     pub extensions: bool,
     /// How clicking an extension tile or running it from the command bar opens it:
-    /// "tab" (full extension page tab, reusing an open tab in this space) or
-    /// "popover" (floating popup panel over the page).
+    /// "popover" (Arc-style floating popup window over the active page, default) or
+    /// "tab" (full extension page tab, reusing an open tab in this space).
     pub extension_open: String,
     /// Where an extension's popup opens over the page: "right" (the page's top-right corner,
     /// as Chrome's toolbar puts it) or "left" (its top-left, beside the sidebar's buttons).
@@ -199,7 +199,7 @@ impl Default for Search {
 }
 impl Default for Sidebar {
     fn default() -> Self {
-        Sidebar { side: "left".into(), visible: true, extensions: true, extension_open: "tab".into(), popup: "right".into() }
+        Sidebar { side: "left".into(), visible: true, extensions: true, extension_open: "popover".into(), popup: "right".into() }
     }
 }
 impl Default for Mods {

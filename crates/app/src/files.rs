@@ -168,15 +168,41 @@ pub fn watch(dir: PathBuf, changed: impl Fn() + Send + 'static, extensions_chang
         .expect("watch thread");
 }
 
-fn extension_prefs_stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
+fn extension_prefs_stamp(dir: &Path) -> Vec<(PathBuf, SystemTime, u64)> {
     let default_dir = dir.join("Profile").join("Default");
     let mut out = vec![];
+    let push_meta = |out: &mut Vec<(PathBuf, SystemTime, u64)>, p: PathBuf| {
+        if let Ok(meta) = std::fs::metadata(&p)
+            && let Ok(m) = meta.modified()
+        {
+            out.push((p, m, meta.len()));
+        }
+    };
     for name in ["Secure Preferences", "Preferences"] {
-        let p = default_dir.join(name);
-        if let Ok(m) = std::fs::metadata(&p).and_then(|m| m.modified()) {
-            out.push((p, m));
+        push_meta(&mut out, default_dir.join(name));
+    }
+    // Chromium unpacks Chrome Web Store installs into `Profile/Default/Extensions/<id>/<version>/`
+    // immediately, while `Secure Preferences` / `Preferences` may flush many seconds later.
+    let ext_root = default_dir.join("Extensions");
+    push_meta(&mut out, ext_root.clone());
+    if let Ok(ids) = std::fs::read_dir(&ext_root) {
+        for id_entry in ids.flatten() {
+            let id_path = id_entry.path();
+            if id_entry.file_name().to_string_lossy().eq_ignore_ascii_case("temp") || !id_path.is_dir() {
+                continue;
+            }
+            push_meta(&mut out, id_path.clone());
+            if let Ok(versions) = std::fs::read_dir(&id_path) {
+                for ver_entry in versions.flatten() {
+                    let ver_path = ver_entry.path();
+                    if ver_path.is_dir() {
+                        push_meta(&mut out, ver_path.join("manifest.json"));
+                    }
+                }
+            }
         }
     }
+    out.sort();
     out
 }
 
@@ -299,6 +325,31 @@ mod session_file_tests {
         // Missing fields are not an error: an older or newer file still restores what it has.
         std::fs::write(dir.join("session.json"), br#"{"spaces":[{"name":"Work"}]}"#).unwrap();
         assert_eq!(read_session(&dir).unwrap().unwrap().spaces[0].name, "Work");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extension_stamp_detects_new_unpacked_store_extension_before_prefs_flush() {
+        let dir = std::env::temp_dir().join(format!("lointain-ext-stamp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ext_root = dir.join("Profile/Default/Extensions");
+        std::fs::create_dir_all(&ext_root).unwrap();
+
+        let before = super::extension_prefs_stamp(&dir);
+        let ver_dir = ext_root.join("fjoaledfpmneenckfbpdfhkmimnjocfa/6.5.0_0");
+        std::fs::create_dir_all(&ver_dir).unwrap();
+        std::fs::write(ver_dir.join("manifest.json"), r#"{"name":"NordVPN"}"#).unwrap();
+
+        let after = super::extension_prefs_stamp(&dir);
+        assert_ne!(before, after, "stamp must change immediately when a new extension unpacks");
+
+        // Temp unpack directory is ignored.
+        let temp_dir = ext_root.join("Temp/scoped_dir");
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        std::fs::write(temp_dir.join("manifest.json"), r#"{"name":"Partial"}"#).unwrap();
+        let with_temp = super::extension_prefs_stamp(&dir);
+        assert!(with_temp.iter().all(|(p, _, _)| !p.to_string_lossy().contains("/Temp")));
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

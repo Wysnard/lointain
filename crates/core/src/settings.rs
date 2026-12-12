@@ -98,8 +98,8 @@ pub const SIDEBAR_SIDE_CHOICES: &[(&str, &str)] = &[
 ];
 
 pub const SIDEBAR_EXTENSION_OPEN_CHOICES: &[(&str, &str)] = &[
-    ("tab", "Full tab"),
     ("popover", "Popup over page"),
+    ("tab", "Full tab"),
 ];
 
 pub const SIDEBAR_POPUP_CHOICES: &[(&str, &str)] = &[
@@ -222,7 +222,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("sidebar"),
         field: "extension_open",
         title: "Open extensions in",
-        description: "Open extensions as a full page tab (default) or a popup over the page",
+        description: "Open extensions in a small popup window over the page (default) or a full tab",
         keywords: "extension open tab page popover popup bitwarden",
         section: SettingSection::Sidebar,
         kind: SettingKind::Enum(SIDEBAR_EXTENSION_OPEN_CHOICES),
@@ -722,7 +722,7 @@ mod tests {
             ("sidebar.side", "right"),
             ("sidebar.visible", "false"),
             ("sidebar.extensions", "false"),
-            ("sidebar.extension_open", "popover"),
+            ("sidebar.extension_open", "tab"),
             ("sidebar.popup", "left"),
             ("pages.scheme", "dark"),
             ("private.look", "theme"),
