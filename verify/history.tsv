@@ -2317,3 +2317,6 @@ ts	id	event	commit	hash	note	result
 2026-12-11T22:55:31Z	settings-parity	sync	aeb7c91	ee3455057a4aaad6	Added remaining 6 native Settings controls (home, search.suggest, sidebar.side, ai.*) and wired sidebar.side into view/lib/toast/drag	holds
 2026-12-11T22:55:31Z	settings-config-edit	run	aeb7c91	cf4cbc7ab6336f4a	exit 0, 0.8 s	holds
 2026-12-11T22:55:32Z	settings-config-edit	sync	aeb7c91	cf4cbc7ab6336f4a	Added native Settings UI handlers and tests for home, search.suggest, sidebar.side, ai.provider, ai.model, ai.endpoint	holds
+2026-12-12T00:15:00Z	extensions-tiles	add	72edd17	e44fd0a5389794b3	Extensions open as full chrome-extension://<id>/<page> tabs by default (reusing an open tab in the active space, never duplicating or crossing the private boundary), support popover mode via sidebar.extension_open, prefix-rank once at Top Hit in the command bar without raw hash rows, stay out of history, hide tile-owned tabs from the sidebar tab list, and render the Phi-style tile grid without overflow at 1320x860 and 720x480	unchecked
+2026-12-12T00:17:39Z	extensions-tiles	run	72edd17	e44fd0a5389794b3	exit 0, 7.5 s	holds
+2026-12-12T00:18:06Z	extensions-tiles	run	72edd17	e44fd0a5389794b3	exit 0, 0.5 s	holds
