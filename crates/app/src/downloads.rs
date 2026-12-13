@@ -270,7 +270,7 @@ pub fn view(s: &State, l: &Look) -> Option<El> {
                 .role("button")
                 .label("Clear finished downloads")
                 .cursor(Cursor::Pointer)
-                .on_press_tx(|s: &mut State, tx| {
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     let cleared: Vec<u32> = s.downloads.iter().filter(|i| i.state != DownloadState::Going).map(|i| i.id).collect();
                     s.downloads.retain(|i| i.state == DownloadState::Going);
                     for id in cleared {
@@ -360,7 +360,7 @@ fn card(s: &State, l: &Look, i: &Item) -> El {
         .label(if going { "Cancel download" } else { "Dismiss" })
         .hover_fill(l.wash(0.10))
         .cursor(Cursor::Pointer)
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             dismiss(s, id);
             tx.animated();
         })

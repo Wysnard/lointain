@@ -503,7 +503,7 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
                     s.hovered_ext = None;
                 }
             })
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 open(s, &id);
                 tx.animated();
             })
@@ -565,7 +565,7 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
             .fill(l.wash(0.05))
             .hover_fill(l.wash(0.10))
             .cursor(Cursor::Pointer)
-            .on_press_tx(|s: &mut State, tx| {
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
                 open_bar_scope(s, tx);
             })
             .child(text(format!("+{more}")).font(l.font(12.0, 650.0)).color(l.muted));
@@ -610,7 +610,7 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
             .center()
             .radius((s.theme.radius.control - 3.0).max(4.0))
             .cursor(Cursor::Pointer)
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 open(s, &id);
                 tx.animated();
             })
@@ -635,7 +635,7 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
                 .radius((s.theme.radius.control - 3.0).max(4.0))
                 .cursor(Cursor::Pointer)
                 .hover_fill(l.wash(0.12))
-                .on_press_tx(|s: &mut State, tx| {
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     open_bar_scope(s, tx);
                 })
                 .child(text(format!("+{more}")).font(l.font(11.0, 700.0)).color(l.muted)),

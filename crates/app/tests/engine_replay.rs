@@ -1388,6 +1388,30 @@ fn a_crash_in_a_background_tab_is_quiet() {
     played_to_the_end(&replay, "bg-crash");
 }
 
+/// The sidebar's tab rows are memoized (`view::kept_tab_row`): reused while nothing they draw
+/// changed. With strict memo verification on, every reuse is checked against a fresh build and a
+/// stale one panics, so each change a row shows (icon, address, loading, title, the bar opening
+/// over it) must reach the row's version.
+#[test]
+fn tab_rows_never_go_stale() {
+    rune::memo::set_verify_mode(rune::memo::MemoVerifyMode::STRICT);
+    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: TAB, url: "https://www.fsf.org/favicon.ico".into() }, Command::ClosePopover], |_| {});
+    deliver(&mut rt, &replay, Event::FaviconRgba(TAB, 1, 1, vec![255, 0, 0, 255]));
+    deliver(&mut rt, &replay, Event::Url(TAB, "https://www.fsf.org/".into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: true, back: true, forward: false, secure: false });
+    deliver(&mut rt, &replay, Event::Title(TAB, "Free Software Foundation".into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: true });
+    assert!(tab_row_texts(&rt, TAB).iter().any(|t| t == "Free Software Foundation"), "the row shows the new title: {:?}", tab_row_texts(&rt, TAB));
+    // Typing in the bar rebuilds the window with the rows reused.
+    key(&mut rt, Key::Command('t'), true);
+    for c in "fsf".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    played_to_the_end(&replay, "rows-stay-fresh");
+    assert!(rt.stale_memo_reuses().is_empty(), "stale rows: {:?}", rt.stale_memo_reuses());
+    rune::memo::clear_verify_mode();
+}
+
 /// A page that moves to another site drops the last site's icon and fetches the new one.
 #[test]
 fn a_new_site_gets_its_own_icon() {

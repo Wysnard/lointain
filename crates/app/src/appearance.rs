@@ -419,7 +419,7 @@ fn swatch(l: &Look, key: String, label: &str, c: rune::Color, dot_edge: (f32, ru
         .cursor(Cursor::Pointer)
         .edge(if on { (1.5, ring) } else { (1.5, ring.alpha(0.0)) })
         .hover_fill(l.wash(0.06))
-        .on_press_tx(f)
+        .on_press(f)
         .child(dot)
 }
 

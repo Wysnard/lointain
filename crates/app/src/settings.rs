@@ -1275,7 +1275,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .label("Clear search")
                 .cursor(Cursor::Pointer)
                 .hover_fill(l.wash(0.10))
-                .on_press_tx(|s: &mut State, tx| {
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     s.settings.search = TextEdit::new("");
                     tx.animated();
                 })
@@ -1355,7 +1355,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
             .center_y()
             .radius(s.theme.radius.control)
             .cursor(Cursor::Pointer)
-            .on_press_tx(move |s: &mut State, tx| switch_section(s, sec, tx))
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| switch_section(s, sec, tx))
             .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
                 Key::Down => {
                     if sec == Section::Extensions {
@@ -1402,7 +1402,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .radius(s.theme.radius.control)
         .hover_fill(l.wash(0.06))
         .cursor(Cursor::Pointer)
-        .on_press_tx(|s: &mut State, tx| s.run(Action::OpenConfig, tx))
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::OpenConfig, tx))
         .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
             Key::Up => {
                 tx.focus("settings-chrome-privacy", true);
@@ -1426,7 +1426,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .radius(s.theme.radius.control)
         .hover_fill(l.wash(0.06))
         .cursor(Cursor::Pointer)
-        .on_press_tx(|s: &mut State, tx| s.run(Action::ChromiumSettings, tx))
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::ChromiumSettings, tx))
         .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
             Key::Up => {
                 tx.focus("settings-nav-extensions", true);
@@ -1478,7 +1478,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool) -> El {
             .center()
             .radius(s.theme.radius.control)
             .cursor(Cursor::Pointer)
-            .on_press_tx(move |s: &mut State, tx| switch_section(s, sec, tx))
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| switch_section(s, sec, tx))
             .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
                 Key::Right => {
                     let next = sec.step(1);
@@ -1562,7 +1562,7 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
                     .radius(6.0)
                     .cursor(Cursor::Pointer)
                     .hover_fill(l.wash(0.10))
-                    .on_press_tx(|s: &mut State, tx| {
+                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
                         s.settings.feedback = None;
                         tx.animated();
                     })
@@ -1709,7 +1709,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                             .fill(if selected { l.wash(0.11) } else { l.wash(0.03) })
                             .border(1.0, if selected { l.ink.alpha(0.35) } else { l.line })
                             .hover_fill(l.wash(0.09))
-                            .on_press_tx(move |s: &mut State, tx| {
+                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                                 s.settings.colour_space = Some(sid);
                                 s.settings.custom_hex = TextEdit::new(hex_for_space.as_deref().unwrap_or(""));
                                 tx.animated();
@@ -1746,7 +1746,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                             .fill(if on { c.alpha(0.24) } else { l.wash(0.04) })
                             .border(if on { 1.5 } else { 1.0 }, if on { ring } else { l.line })
                             .hover_fill(c.alpha(0.18))
-                            .on_press_tx(move |s: &mut State, tx| {
+                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                                 set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
                                 s.settings.custom_hex = TextEdit::new("");
                                 tx.animated();
@@ -1770,7 +1770,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                             .fill(c)
                             .border(if on { 2.0 } else { 1.0 }, ring)
                             .hover_fill(mix_oklab(c, l.ink, 0.08))
-                            .on_press_tx(move |s: &mut State, tx| {
+                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                                 set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
                                 s.settings.custom_hex = TextEdit::new("");
                                 tx.animated();
@@ -2137,7 +2137,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                     }
                     tx.instant();
                 })
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     select_search_preset(s, name, url);
                     tx.animated();
                 });
@@ -2521,7 +2521,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                         .label(format!("Remove {name}"))
                         .cursor(Cursor::Pointer)
                         .hover_fill(l.wash(0.12))
-                        .on_press_tx(move |s: &mut State, tx| {
+                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                             remove_default_space(s, i);
                             tx.animated();
                         })
@@ -2903,7 +2903,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                                 .radius(r)
                                 .fill(err_fg(l))
                                 .cursor(Cursor::Pointer)
-                                .on_press_tx(|s: &mut State, tx| {
+                                .on_press(|s: &mut State, tx: &mut rune::Tx| {
                                     reset_all_defaults(s);
                                     tx.animated();
                                 })
@@ -2934,7 +2934,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                     .hover_fill(l.wash(0.11))
                     .border(1.0, l.line)
                     .cursor(Cursor::Pointer)
-                    .on_press_tx(|s: &mut State, tx| {
+                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
                         s.settings.reset_armed = true;
                         tx.animated();
                     })
@@ -3364,7 +3364,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                         .label(format!("Open {}", e.name))
                         .hover_fill(l.wash(0.08))
                         .cursor(Cursor::Pointer)
-                        .on_press_tx(move |s: &mut State, tx| {
+                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                             crate::extensions::open(s, &id);
                             tx.animated();
                         })
@@ -3464,7 +3464,7 @@ fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: 
         .radius(12.0)
         .fill(track)
         .cursor(Cursor::Pointer)
-        .on_press_tx(f)
+        .on_press(f)
         .child(
             el()
                 .size(18.0, 18.0)
@@ -3521,7 +3521,7 @@ fn icon_segmented(
             let prev_val = vals[(idx + vals.len() - 1) % vals.len()];
             b = b
                 .cursor(Cursor::Pointer)
-                .on_press_tx(move |s: &mut State, tx| on_pick(s, val, tx))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| on_pick(s, val, tx))
                 .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
                     Key::Right => {
                         on_pick(s, next_val, tx);
@@ -3590,7 +3590,7 @@ fn glass_segmented(
             let prev_val = vals[(idx + vals.len() - 1) % vals.len()];
             b = b
                 .cursor(Cursor::Pointer)
-                .on_press_tx(move |s: &mut State, tx| on_pick(s, val, tx))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| on_pick(s, val, tx))
                 .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
                     Key::Right => {
                         on_pick(s, next_val, tx);
@@ -3654,7 +3654,7 @@ fn segmented(
             let prev_val = vals[(idx + vals.len() - 1) % vals.len()];
             b = b
                 .cursor(Cursor::Pointer)
-                .on_press_tx(move |s: &mut State, tx| on_pick(s, val, tx))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| on_pick(s, val, tx))
                 .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
                     Key::Right => {
                         on_pick(s, next_val, tx);
@@ -3703,7 +3703,7 @@ fn action_button(l: &Look, r: f32, label: &str, primary: bool, f: impl Fn(&mut S
         .hover_fill(hover)
         .border(1.0, if primary { l.space.alpha(0.45) } else { l.line })
         .cursor(Cursor::Pointer)
-        .on_press_tx(f)
+        .on_press(f)
         .child(text(label.to_string()).font(l.font(12.0, if primary { 650.0 } else { 550.0 })).color(fg))
 }
 
@@ -3720,7 +3720,7 @@ fn small_chip_btn(l: &Look, key: String, label: &str, aria_label: String, active
         .fill(if active { l.space.alpha(0.24) } else { Color::TRANSPARENT })
         .hover_fill(l.wash(0.09))
         .cursor(Cursor::Pointer)
-        .on_press_tx(f)
+        .on_press(f)
         .child(text(label.to_string()).font(l.font(11.0, if active { 650.0 } else { 500.0 })).color(if active { l.ink } else { muted_fg(l) }))
 }
 

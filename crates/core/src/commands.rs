@@ -311,6 +311,19 @@ pub struct Sources<'a> {
 /// How well `query` matches `text`. Exact prefix of the text or of a word scores far above a
 /// subsequence. `None` when the letters are not all there in order.
 pub fn score(query: &str, text: &str) -> Option<(i64, Vec<usize>)> {
+    // Every match `score_full` finds needs the query's letters and digits in the text, in order.
+    // Most texts lack them (the bar scores every command on each key), so reject those before
+    // its costlier passes. `score_skips_only_what_cannot_match` checks the two agree.
+    let (q, t) = (query.to_lowercase(), text.to_lowercase());
+    let mut rest = t.chars();
+    if !q.chars().filter(|c| c.is_alphanumeric()).all(|qc| rest.any(|tc| tc == qc)) {
+        return None;
+    }
+    score_full(query, text)
+}
+
+/// [`score`] without its early reject.
+fn score_full(query: &str, text: &str) -> Option<(i64, Vec<usize>)> {
     let q: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
     if q.is_empty() {
         return Some((0, vec![]));

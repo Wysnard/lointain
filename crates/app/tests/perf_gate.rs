@@ -30,6 +30,9 @@ fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     s.bar_inline = true;
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
     let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+    // Copy unchanged subtrees from the last paint, as a release build does. A debug build
+    // otherwise paints them again to check the copy, which the replay tests still do.
+    rt.set_paint_keep_copies(true);
     rt.frame(0.0);
     (rt, replay)
 }

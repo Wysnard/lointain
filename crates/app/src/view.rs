@@ -235,7 +235,7 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .fill(l.wash(0.06))
         .hover_fill(l.wash(0.10))
         .cursor(Cursor::Pointer)
-        .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::NewTab, tx))
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::SEARCH, 17.0).color(l.muted))
         .child(text("Go anywhere").font(l.body()).color(l.muted))
         .child(el().w(40.0))
@@ -292,7 +292,7 @@ fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool,
         .label(label.to_string())
         .child(icon(glyph, 17.0).color(if enabled { l.ink.alpha(0.82) } else { l.muted.alpha(0.45) }));
     if enabled {
-        b.hover_fill(l.wash(0.08)).cursor(Cursor::Pointer).on_press_tx(f)
+        b.hover_fill(l.wash(0.08)).cursor(Cursor::Pointer).on_press(f)
     } else {
         b
     }
@@ -358,7 +358,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .fill(l.wash(0.065))
         .hover_fill(l.wash(0.10))
         .cursor(hand(s, Cursor::Text))
-        .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::Edit, tx))
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::Edit, tx))
         .child(if secure {
             icon(&icons::LOCK, 14.0).color(l.muted).label("Secure connection")
         } else if let Some((ref ext_id, ref ext_name)) = active_ext {
@@ -384,7 +384,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .radius(s.theme.radius.control)
         .hover_fill(l.wash(0.07))
         .cursor(hand(s, Cursor::Pointer))
-        .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::NewTab, tx))
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::PLUS, 16.0).color(l.muted))
         .child(text("New tab").font(l.body()).color(l.muted).grow(1.0))
         .child(chord(l, &s.keymap.hint("bar.open")));
@@ -414,6 +414,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         }
     });
     let mut row_els: Vec<El> = Vec::with_capacity(rendered_rows.len() + 1);
+    let look_key = l.fingerprint();
     for (vis, &(_raw, id)) in rendered_rows.iter().enumerate() {
         if own_row == Some(vis) && slot_vis.is_some() {
             continue;
@@ -425,7 +426,7 @@ fn sidebar(s: &State, l: &Look, reduced_transparency: bool) -> El {
         // pinned tab is a tile among the pins instead.
         match sp.split_of(id) {
             Some(x) => row_els.push(split_row(s, l, *x, active, is_first)),
-            None => row_els.push(tab_row(s, l, id, active == Some(id), is_first)),
+            None => row_els.push(kept_tab_row(s, l, look_key, id, active == Some(id), is_first)),
         }
     }
     if let Some(to) = slot_vis {
@@ -666,6 +667,26 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
         r = r.opacity(0.4);
     }
     drag::source(r, id)
+}
+
+/// `tab_row`, built again only when something it draws changed (`rune::memo`). Every key typed in
+/// the bar rebuilds the window while the tab list stays as it was; reusing the rows keeps that
+/// cheap (`opening_a_new_tab_is_cheap` in `tests/perf_gate.rs`). Whatever `tab_row` and
+/// `favicon` read belongs in the version: with `RUNE_VERIFY_MEMO=strict` a debug build panics
+/// on a reused row that a fresh build would draw differently (`tab_rows_never_go_stale`).
+fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active: bool, is_first: bool) -> El {
+    let Some(t) = s.b.tab(id) else { return el() };
+    let ext = crate::extensions::extension_id_of_url(&t.url).map(|e| {
+        let name = s.extensions.iter().find(|x| x.id == e).map(|x| x.name.as_str());
+        (e, name, s.extension_icons.get(e).map(rune::Pixels::signature))
+    });
+    let version = (
+        (look_key, id, active, is_first, s.theme.layout.row_height.to_bits(), s.theme.radius.control.to_bits()),
+        (t.label(), t.url.as_str(), t.loading, s.b.space(t.space).map(|sp| l.space_of(sp)).map(|c| [c.r, c.g, c.b, c.a].map(f32::to_bits))),
+        (s.failed.contains(&id), s.hovered == Some(id), s.dragging(), s.drag.is_some(), s.landed == Some(id)),
+        (s.b.in_private(), s.b.is_private(id), s.icon(id).map(rune::Pixels::signature), ext),
+    );
+    rune::memo(format!("tab-cell-{}", id.0), version, || tab_row(s, l, id, active, is_first))
 }
 
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool) -> El {

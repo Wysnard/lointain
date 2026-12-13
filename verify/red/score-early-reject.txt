@@ -1,0 +1,28 @@
+# seeded defect: the reject also demands punctuation (filter !c.is_whitespace() instead of c.is_alphanumeric()), which score_full's loose prefix ignores
+$ cargo test -q -p lointain-core commands::tests::score_skips
+FAIL  score-early-reject. commands::tests::score_skips_only_what_cannot_match (exit 101)
+. 1/2
+commands::tests::score_skips_only_what_cannot_match --- FAILED
+
+failures:
+
+---- commands::tests::score_skips_only_what_cannot_match stdout ----
+
+thread 'commands::tests::score_skips_only_what_cannot_match' (3655222) panicked at crates/core/src/commands/tests.rs:407:1:
+Test failed: assertion failed: `(left == right)` 
+  left: `None`,
+ right: `Some((20098, [0]))` at crates/core/src/commands/tests.rs:415.
+minimal failing input: query = "Σ#", text = "Σ"
+	successes: 0
+	local rejects: 0
+	global rejects: 0
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    commands::tests::score_skips_only_what_cannot_match
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 120 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`
