@@ -1,5 +1,7 @@
 //! The command bar's sources and ranking. Every result is something the bar can run.
 
+use std::sync::OnceLock;
+
 use crate::model::{Browser, SpaceId, TabId};
 use crate::url::{self, Typed};
 
@@ -7,9 +9,12 @@ use crate::url::{self, Typed};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     NewSpace,
+    RenameSpace,
     NewPrivate,
     EndPrivate,
     DeleteSpace,
+    ArchiveSpace,
+    ArchivedSpaces,
     NextSpace,
     PrevSpace,
     ToggleSidebar,
@@ -21,6 +26,12 @@ pub enum Action {
     Welcome,
     CloseTab,
     PinTab,
+    KeepTab,
+    ReleaseTab,
+    ReturnToOriginal,
+    UpdateSavedUrl,
+    NewKeptFolder,
+    NewRegularFolder,
     MoveTabUp,
     MoveTabDown,
     Reload,
@@ -43,17 +54,22 @@ pub enum Action {
     FlipSplit,
     SwapSplit,
     Unsplit,
+    /// Puts every tab of this space but the ones in view to sleep (their pages are let go).
+    SleepOthers,
     DismissToast,
     ToastAction,
     Quit,
 }
 
 impl Action {
-    pub const ALL: [Action; 37] = [
+    pub const ALL: [Action; 47] = [
         Action::NewSpace,
+        Action::RenameSpace,
         Action::NewPrivate,
         Action::EndPrivate,
         Action::DeleteSpace,
+        Action::ArchiveSpace,
+        Action::ArchivedSpaces,
         Action::NextSpace,
         Action::PrevSpace,
         Action::ToggleSidebar,
@@ -62,6 +78,12 @@ impl Action {
         Action::Welcome,
         Action::CloseTab,
         Action::PinTab,
+        Action::KeepTab,
+        Action::ReleaseTab,
+        Action::ReturnToOriginal,
+        Action::UpdateSavedUrl,
+        Action::NewKeptFolder,
+        Action::NewRegularFolder,
         Action::MoveTabUp,
         Action::MoveTabDown,
         Action::Reload,
@@ -84,6 +106,7 @@ impl Action {
         Action::FlipSplit,
         Action::SwapSplit,
         Action::Unsplit,
+        Action::SleepOthers,
         Action::DismissToast,
         Action::ToastAction,
         Action::Quit,
@@ -91,9 +114,12 @@ impl Action {
     pub fn id(self) -> &'static str {
         match self {
             Action::NewSpace => "space.new",
+            Action::RenameSpace => "space.rename",
             Action::NewPrivate => "private.open",
             Action::EndPrivate => "private.end",
             Action::DeleteSpace => "space.delete",
+            Action::ArchiveSpace => "space.archive",
+            Action::ArchivedSpaces => "space.archived",
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
@@ -102,6 +128,12 @@ impl Action {
             Action::Welcome => "welcome.open",
             Action::CloseTab => "tab.close",
             Action::PinTab => "tab.pin",
+            Action::KeepTab => "tab.keep",
+            Action::ReleaseTab => "tab.release",
+            Action::ReturnToOriginal => "tab.return_original",
+            Action::UpdateSavedUrl => "tab.update_saved",
+            Action::NewKeptFolder => "folder.new_kept",
+            Action::NewRegularFolder => "folder.new_regular",
             Action::MoveTabUp => "tab.move_up",
             Action::MoveTabDown => "tab.move_down",
             Action::Reload => "page.reload",
@@ -124,6 +156,7 @@ impl Action {
             Action::FlipSplit => "split.flip",
             Action::SwapSplit => "split.swap",
             Action::Unsplit => "split.end",
+            Action::SleepOthers => "tabs.sleep_others",
             Action::DismissToast => "toast.dismiss",
             Action::ToastAction => "toast.action",
             Action::Quit => "app.quit",
@@ -135,9 +168,12 @@ impl Action {
     pub fn title(self) -> &'static str {
         match self {
             Action::NewSpace => "New space",
+            Action::RenameSpace => "Rename Space",
             Action::NewPrivate => "Private browsing",
             Action::EndPrivate => "End private browsing",
             Action::DeleteSpace => "Delete this space",
+            Action::ArchiveSpace => "Archive this space",
+            Action::ArchivedSpaces => "Archived Spaces",
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
@@ -146,6 +182,12 @@ impl Action {
             Action::Welcome => "Welcome and setup",
             Action::CloseTab => "Close tab",
             Action::PinTab => "Pin or unpin tab",
+            Action::KeepTab => "Keep link",
+            Action::ReleaseTab => "Move to regular tabs",
+            Action::ReturnToOriginal => "Return to original URL",
+            Action::UpdateSavedUrl => "Update saved URL",
+            Action::NewKeptFolder => "New kept folder",
+            Action::NewRegularFolder => "New regular folder",
             Action::MoveTabUp => "Move tab up",
             Action::MoveTabDown => "Move tab down",
             Action::Reload => "Reload page",
@@ -168,6 +210,7 @@ impl Action {
             Action::FlipSplit => "Flip split: side by side or stacked",
             Action::SwapSplit => "Swap split sides",
             Action::Unsplit => "Separate split tabs",
+            Action::SleepOthers => "Sleep other tabs",
             Action::DismissToast => "Dismiss notification",
             Action::ToastAction => "Run notification action",
             Action::Quit => "Quit Lointain",
@@ -176,16 +219,25 @@ impl Action {
     pub fn keywords(self) -> &'static str {
         match self {
             Action::NewSpace => "create workspace profile",
+            Action::RenameSpace => "rename space title name label workspace",
             Action::NewPrivate => "incognito private secret anonymous",
             Action::EndPrivate => "incognito close private session forget",
             Action::DeleteSpace => "remove close workspace",
+            Action::ArchiveSpace => "archive stow hide workspace",
+            Action::ArchivedSpaces => "archived restore unarchive stowed hidden spaces",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
             Action::Settings => "preferences customize options config shortcuts search",
             Action::Welcome => "onboarding setup migrate import browser ai openrouter chatgpt ollama",
             Action::CloseTab => "remove",
-            Action::PinTab => "favorite keep",
+            Action::PinTab => "favorite tile",
+            Action::KeepTab => "preserve bookmark save link marker",
+            Action::ReleaseTab => "release unkeep unpreserve bookmark regular tabs",
+            Action::ReturnToOriginal => "back origin reset saved link preserved",
+            Action::UpdateSavedUrl => "save replace origin link preserved",
+            Action::NewKeptFolder => "create group folder preserved bookmark links",
+            Action::NewRegularFolder => "create group folder regular tabs",
             Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
@@ -193,7 +245,7 @@ impl Action {
             Action::OpenConfig => "settings preferences options customize toml mods",
             Action::LoadExtension => "addon plugin install unpacked",
             Action::Extensions => "addon plugin chrome://extensions",
-            Action::History => "visited pages past chrome://history",
+            Action::History => "visited pages past lointain://history chrome://history",
             Action::Downloads => "files saved chrome://downloads",
             Action::ChromiumSettings => "chromium cookies site permissions autofill chrome://settings",
             Action::ZoomIn => "bigger larger magnify",
@@ -206,6 +258,7 @@ impl Action {
             Action::FlipSplit => "split rotate horizontal vertical stacked side by side layout",
             Action::SwapSplit => "split switch left right top bottom",
             Action::Unsplit => "split unsplit close single one page",
+            Action::SleepOthers => "asleep put to sleep unload discard suspend memory background tabs",
             Action::DismissToast => "toast notice close clear hide",
             Action::ToastAction => "toast notice undo retry open reload show",
             Action::Quit => "exit app",
@@ -308,74 +361,304 @@ pub struct Sources<'a> {
     pub preview_pdfs: bool,
 }
 
+/// Query preprocessed once per `rank` call so scoring every tab, history entry, action and mod
+/// avoids repeating allocations and case conversions.
+struct PreparedQuery {
+    ql: String,
+    ql_chars: Vec<char>,
+    q_nospace: Vec<char>,
+    nq: Vec<char>,
+    /// Necessary ASCII subsequence (all alphanumeric bytes of `ql`, or all non-whitespace bytes
+    /// when `ql` has no alphanumerics) for an allocation-free early reject on ASCII candidates.
+    ascii_req: Vec<u8>,
+    ql_bytes: Vec<u8>,
+    q_nospace_bytes: Vec<u8>,
+    nq_bytes: Vec<u8>,
+    is_ascii: bool,
+}
+
+impl PreparedQuery {
+    fn new(query: &str) -> Self {
+        let ql = query.trim().to_lowercase();
+        let is_ascii = query.is_ascii() && ql.is_ascii();
+        if is_ascii {
+            let ql_bytes = ql.as_bytes().to_vec();
+            let q_nospace_bytes: Vec<u8> = ql_bytes.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
+            let mut nq_bytes = Vec::with_capacity(ql_bytes.len());
+            for &b in &ql_bytes {
+                if b.is_ascii_alphanumeric() {
+                    nq_bytes.push(b);
+                } else if b.is_ascii_whitespace() && nq_bytes.last().is_some_and(|&l| l != b' ') {
+                    nq_bytes.push(b' ');
+                }
+            }
+            while nq_bytes.last() == Some(&b' ') {
+                nq_bytes.pop();
+            }
+            let alnum: Vec<u8> = q_nospace_bytes.iter().copied().filter(u8::is_ascii_alphanumeric).collect();
+            let ascii_req = if alnum.is_empty() { q_nospace_bytes.clone() } else { alnum };
+            return Self {
+                ql,
+                ql_chars: Vec::new(),
+                q_nospace: Vec::new(),
+                nq: Vec::new(),
+                ascii_req,
+                ql_bytes,
+                q_nospace_bytes,
+                nq_bytes,
+                is_ascii: true,
+            };
+        }
+        let ql_chars: Vec<char> = ql.chars().collect();
+        let q_nospace: Vec<char> = ql_chars.iter().copied().filter(|c| !c.is_whitespace()).collect();
+        let nq = loose(&ql_chars).0;
+        Self {
+            ql,
+            ql_chars,
+            q_nospace,
+            nq,
+            ascii_req: Vec::new(),
+            ql_bytes: Vec::new(),
+            q_nospace_bytes: Vec::new(),
+            nq_bytes: Vec::new(),
+            is_ascii: false,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        if self.is_ascii { self.q_nospace_bytes.is_empty() } else { self.q_nospace.is_empty() }
+    }
+
+    fn dense(&self, s: i64) -> bool {
+        let n = (if self.is_ascii { self.q_nospace_bytes.len() } else { self.q_nospace.len() }) as i64;
+        n < 2 || s >= WORD || s >= 18 * n
+    }
+
+    fn ascii_subseq_ok(&self, tb: &[u8]) -> bool {
+        let req = &self.ascii_req;
+        if req.is_empty() {
+            return true;
+        }
+        let mut ri = 0;
+        let mut target = req[0];
+        for &b in tb {
+            if b.to_ascii_lowercase() == target {
+                ri += 1;
+                if ri == req.len() {
+                    return true;
+                }
+                target = req[ri];
+            }
+        }
+        false
+    }
+}
+
 /// How well `query` matches `text`. Exact prefix of the text or of a word scores far above a
 /// subsequence. `None` when the letters are not all there in order.
 pub fn score(query: &str, text: &str) -> Option<(i64, Vec<usize>)> {
-    // Every match `score_full` finds needs the query's letters and digits in the text, in order.
-    // Most texts lack them (the bar scores every command on each key), so reject those before
-    // its costlier passes. `score_skips_only_what_cannot_match` checks the two agree.
-    let (q, t) = (query.to_lowercase(), text.to_lowercase());
-    let mut rest = t.chars();
-    if !q.chars().filter(|c| c.is_alphanumeric()).all(|qc| rest.any(|tc| tc == qc)) {
-        return None;
-    }
-    score_full(query, text)
+    let pq = PreparedQuery::new(query);
+    score_prepared(&pq, text, true)
 }
 
-/// [`score`] without its early reject.
+#[cfg(test)]
 fn score_full(query: &str, text: &str) -> Option<(i64, Vec<usize>)> {
-    let q: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
-    if q.is_empty() {
+    let pq = PreparedQuery::new(query);
+    if pq.is_empty() {
         return Some((0, vec![]));
     }
-    let t: Vec<char> = text.to_lowercase().chars().collect();
-    let ql: String = query.trim().to_lowercase();
-    let tl: String = t.iter().collect();
+    score_unicode(&pq, text, true)
+}
+
+fn score_prepared(pq: &PreparedQuery, text: &str, need_hits: bool) -> Option<(i64, Vec<usize>)> {
+    if pq.is_empty() {
+        return Some((0, vec![]));
+    }
+    if pq.is_ascii && text.is_ascii() {
+        return score_ascii(pq, text.as_bytes(), need_hits);
+    }
+    score_unicode(pq, text, need_hits)
+}
+
+fn score_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, Vec<usize>)> {
+    if !pq.ascii_subseq_ok(tb) {
+        return None;
+    }
+    let qlb = &pq.ql_bytes;
+    let qlen = qlb.len();
     // Prefix of the whole text.
-    if tl.starts_with(&ql) {
-        let hits = (0..ql.chars().count()).collect();
+    if tb.len() >= qlen && tb[..qlen].iter().zip(qlb).all(|(a, b)| a.to_ascii_lowercase() == *b) {
+        let hits = if need_hits { (0..qlen).collect() } else { Vec::new() };
+        return Some((PREFIX + 100 - tb.len().min(100) as i64, hits));
+    }
+    // The same, ignoring punctuation: "theme moss" is a prefix of "Theme: Moss".
+    let nq = &pq.nq_bytes;
+    if !nq.is_empty() {
+        let mut nqi = 0usize;
+        let mut has_any = false;
+        let mut prev_space = false;
+        let mut hits = if need_hits { Vec::with_capacity(nq.len()) } else { Vec::new() };
+        for (i, &b) in tb.iter().enumerate() {
+            if b.is_ascii_alphanumeric() {
+                if prev_space {
+                    if nq[nqi] != b' ' {
+                        break;
+                    }
+                    nqi += 1;
+                    prev_space = false;
+                }
+                if b.to_ascii_lowercase() != nq[nqi] {
+                    break;
+                }
+                if need_hits {
+                    hits.push(i);
+                }
+                nqi += 1;
+                has_any = true;
+                if nqi == nq.len() {
+                    return Some((PREFIX + 100 - tb.len().min(100) as i64 - 1, hits));
+                }
+            } else if b.is_ascii_whitespace() && has_any {
+                prev_space = true;
+            }
+        }
+    }
+    // Prefix of a word.
+    if tb.len() >= qlen {
+        let first = qlb[0];
+        for ci in 0..=tb.len() - qlen {
+            let b = tb[ci];
+            if (ci == 0 || !tb[ci - 1].is_ascii_alphanumeric())
+                && b.is_ascii_alphanumeric()
+                && b.to_ascii_lowercase() == first
+                && tb[ci + 1..ci + qlen].iter().zip(&qlb[1..]).all(|(a, c)| a.to_ascii_lowercase() == *c)
+            {
+                let hits = if need_hits { (ci..ci + qlen).collect() } else { Vec::new() };
+                return Some((WORD + 100 - ci.min(100) as i64, hits));
+            }
+        }
+    }
+    // Subsequence, rewarding runs and word starts.
+    let qb = &pq.q_nospace_bytes;
+    let mut hits = if need_hits { Vec::with_capacity(qb.len()) } else { Vec::new() };
+    let mut qi = 0usize;
+    let mut s = 0i64;
+    let mut run = 0i64;
+    let mut first_hit = 0usize;
+    let mut last_hit = usize::MAX;
+    for (ci, &b) in tb.iter().enumerate() {
+        if b.to_ascii_lowercase() == qb[qi] {
+            let boundary = ci == 0 || !tb[ci - 1].is_ascii_alphanumeric();
+            run = if last_hit != usize::MAX && last_hit + 1 == ci { run + 1 } else { 0 };
+            s += 10 + run * 8 + if boundary { 12 } else { 0 };
+            if qi == 0 {
+                first_hit = ci;
+            }
+            last_hit = ci;
+            if need_hits {
+                hits.push(ci);
+            }
+            qi += 1;
+            if qi == qb.len() {
+                break;
+            }
+        }
+    }
+    if qi < qb.len() {
+        return None;
+    }
+    let spread = (last_hit - first_hit) as i64;
+    Some((s - spread, hits))
+}
+
+fn score_unicode(pq: &PreparedQuery, text: &str, need_hits: bool) -> Option<(i64, Vec<usize>)> {
+    let ql_chars: Vec<char>;
+    let q_nospace: Vec<char>;
+    let nq_owned: Vec<char>;
+    let (ql_c, q, nq): (&[char], &[char], &[char]) = if pq.is_ascii {
+        ql_chars = pq.ql.chars().collect();
+        q_nospace = ql_chars.iter().copied().filter(|c| !c.is_whitespace()).collect();
+        nq_owned = loose(&ql_chars).0;
+        (&ql_chars, &q_nospace, &nq_owned)
+    } else {
+        (&pq.ql_chars, &pq.q_nospace, &pq.nq)
+    };
+    let t: Vec<char> = text.to_lowercase().chars().collect();
+    // Prefix of the whole text.
+    if t.starts_with(ql_c) {
+        let hits = if need_hits { (0..ql_c.len()).collect() } else { Vec::new() };
         return Some((PREFIX + 100 - t.len().min(100) as i64, hits));
     }
     // The same, ignoring punctuation: "theme moss" is a prefix of "Theme: Moss".
     let (nt, map) = loose(&t);
-    let nq = loose(&ql.chars().collect::<Vec<_>>()).0;
     if !nq.is_empty() && nt.len() >= nq.len() && nt[..nq.len()] == nq[..] {
-        let hits = map[..nq.len()].iter().zip(&nq).filter(|(_, c)| **c != ' ').map(|(i, _)| *i).collect();
+        let hits = if need_hits {
+            map[..nq.len()].iter().zip(nq).filter(|(_, c)| **c != ' ').map(|(i, _)| *i).collect()
+        } else {
+            Vec::new()
+        };
         return Some((PREFIX + 100 - t.len().min(100) as i64 - 1, hits));
     }
     // Prefix of a word.
-    let mut start = 0usize;
     for (ci, c) in t.iter().enumerate() {
         let boundary = ci == 0 || !t[ci - 1].is_alphanumeric();
-        if boundary && c.is_alphanumeric() {
-            let rest: String = t[ci..].iter().collect();
-            if rest.starts_with(&ql) {
-                let hits = (ci..ci + ql.chars().count()).collect();
-                return Some((WORD + 100 - ci.min(100) as i64, hits));
-            }
+        if boundary && c.is_alphanumeric() && t[ci..].starts_with(ql_c) {
+            let hits = if need_hits { (ci..ci + ql_c.len()).collect() } else { Vec::new() };
+            return Some((WORD + 100 - ci.min(100) as i64, hits));
         }
-        start = ci;
     }
-    let _ = start;
     // Subsequence, rewarding runs and word starts.
-    let mut hits = Vec::with_capacity(q.len());
+    let mut hits = if need_hits { Vec::with_capacity(q.len()) } else { Vec::new() };
     let mut qi = 0;
     let mut s = 0i64;
     let mut run = 0i64;
+    let mut first_hit = 0usize;
+    let mut last_hit = usize::MAX;
     for (ci, c) in t.iter().enumerate() {
-        if qi < q.len() && *c == q[qi] {
+        if *c == q[qi] {
             let boundary = ci == 0 || !t[ci - 1].is_alphanumeric();
-            run = if hits.last().is_some_and(|l: &usize| *l + 1 == ci) { run + 1 } else { 0 };
+            run = if last_hit != usize::MAX && last_hit + 1 == ci { run + 1 } else { 0 };
             s += 10 + run * 8 + if boundary { 12 } else { 0 };
-            hits.push(ci);
+            if qi == 0 {
+                first_hit = ci;
+            }
+            last_hit = ci;
+            if need_hits {
+                hits.push(ci);
+            }
             qi += 1;
+            if qi == q.len() {
+                break;
+            }
         }
     }
     if qi < q.len() {
         return None;
     }
-    let spread = (hits.last().unwrap() - hits[0]) as i64;
+    let spread = (last_hit - first_hit) as i64;
     Some((s - spread, hits))
+}
+
+struct ActionEntry {
+    action: Action,
+    title: &'static str,
+    title_lower: String,
+    words_lower: String,
+}
+
+fn action_entries() -> &'static [ActionEntry] {
+    static ENTRIES: OnceLock<Vec<ActionEntry>> = OnceLock::new();
+    ENTRIES.get_or_init(|| {
+        Action::ALL
+            .into_iter()
+            .map(|action| {
+                let title = action.title();
+                let title_lower = title.to_lowercase();
+                let words_lower = format!("{title} {}", action.keywords()).to_lowercase();
+                ActionEntry { action, title, title_lower, words_lower }
+            })
+            .collect()
+    })
 }
 
 /// Fuzzy-only matches never reach this, so any prefix match outranks any fuzzy one.
@@ -390,9 +673,9 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let b = src.browser;
 
     if q.is_empty() {
-        // The tab you are on is not somewhere to go.
+        // The tab you are on is not somewhere to go; only currently open tabs list as recent.
         let here = b.current().active;
-        let mut tabs: Vec<_> = b.current().ordered().filter(|id| Some(*id) != here).filter_map(|id| b.tab(id)).collect();
+        let mut tabs: Vec<_> = b.current().ordered().filter(|id| Some(*id) != here).filter_map(|id| b.tab(id)).filter(|t| t.open).collect();
         tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active));
         for t in tabs.into_iter().take(8) {
             out.push(Item {
@@ -409,67 +692,199 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
 
     // Typed URL or search goes first when the input reads as a URL; as a fallback otherwise.
     let typed = url::interpret(q);
+    let pq = PreparedQuery::new(q);
+    let query_words: Vec<PreparedQuery> = if pq.ql.contains(char::is_whitespace) {
+        pq.ql.split_whitespace().map(PreparedQuery::new).collect()
+    } else {
+        Vec::new()
+    };
+    let newest_tab = b.tabs.values().map(|t| t.last_active).max().unwrap_or(0);
 
     for t in same_side(b) {
         let label = t.label();
-        // Scattered letters across a long URL are not a match: same rule as commands.
-        let best = [score(q, &label), score(q, &url::display(&t.url)).map(|(s, _)| (s - 50, vec![]))]
-            .into_iter()
+        let disp = url::display(if t.open { &t.url } else { t.original_url() });
+        let sp = b.space(t.space);
+        let space_name = sp.map(|s| s.name.as_str()).unwrap_or("");
+        let folder = sp.and_then(|s| s.folder_of(t.id));
+        let folder_name = folder.map(|f| f.name.as_str());
+        let saved_title = (t.open && t.is_away())
+            .then(|| t.saved_title.as_deref())
             .flatten()
-            .filter(|(s, _)| dense(q, *s))
-            .max_by_key(|(s, _)| *s);
+            .filter(|st| !st.trim().is_empty() && *st != label);
+        let orig_disp = (t.open && t.is_away()).then(|| url::display(t.original_url()));
+        let is_kept = !t.open
+            || sp.is_some_and(|s| s.kept.contains(&t.id))
+            || folder.is_some_and(|f| f.section == crate::model::Section::Kept);
+
+        // Scattered letters across a long URL or label are not a match: same rule as commands.
+        let mut best = [
+            score_prepared(&pq, &label, true),
+            saved_title.and_then(|st| score_prepared(&pq, st, false).map(|(s, _)| (s - 15, vec![]))),
+            folder_name.and_then(|fname| score_prepared(&pq, fname, false).map(|(s, _)| (s - 25, vec![]))),
+            (!space_name.is_empty())
+                .then(|| score_prepared(&pq, space_name, false).map(|(s, _)| (s - 40, vec![])))
+                .flatten(),
+            score_prepared(&pq, &disp, false).map(|(s, _)| (s - 50, vec![])),
+            orig_disp
+                .as_deref()
+                .and_then(|od| score_prepared(&pq, od, false).map(|(s, _)| (s - 55, vec![]))),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|(s, _)| pq.dense(*s))
+        .max_by_key(|(s, _)| *s);
+
+        // Multi-word queries can match across title, Space, folder, URL, and kept state
+        // (e.g. "work italy", "dolomites work", "personal kept"). Every word must be a strong
+        // prefix/word match on at least one field so scattered letters never false-match.
+        if best.is_none() && query_words.len() >= 2 {
+            let mut matched_title = false;
+            let mut total = 0i64;
+            let all_match = query_words.iter().all(|wpq| {
+                let title_hit = score_prepared(wpq, &label, false).filter(|(s, _)| *s >= WORD);
+                if title_hit.is_some() {
+                    matched_title = true;
+                }
+                let word_best = [
+                    title_hit.map(|(s, _)| s),
+                    saved_title.and_then(|st| score_prepared(wpq, st, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 15)),
+                    folder_name.and_then(|fname| score_prepared(wpq, fname, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 25)),
+                    (!space_name.is_empty())
+                        .then(|| score_prepared(wpq, space_name, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 40))
+                        .flatten(),
+                    score_prepared(wpq, &disp, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 50),
+                    orig_disp
+                        .as_deref()
+                        .and_then(|od| score_prepared(wpq, od, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 55)),
+                    (is_kept && wpq.ql.len() >= 3 && "kept".starts_with(&wpq.ql)).then_some(WORD - 30),
+                ]
+                .into_iter()
+                .flatten()
+                .max();
+                if let Some(ws) = word_best {
+                    total += ws;
+                    true
+                } else {
+                    false
+                }
+            });
+            if all_match {
+                let avg = total / (query_words.len() as i64);
+                let title_bonus = if matched_title { 40 } else { 0 };
+                best = Some((avg.min(PREFIX - 100) + title_bonus, vec![]));
+            }
+        }
+
         if let Some((s, hits)) = best {
             let space_bonus = if t.space == b.active_space { 30 } else { 0 };
-            let sp = b.space(t.space).map(|s| s.name.clone()).unwrap_or_default();
+            let open_bonus = if t.open { 10 } else { 0 };
+            let subtitle = tab_context_label(b, t);
+            let rec = 40 - (newest_tab.saturating_sub(t.last_active) as i64).min(40);
             out.push(Item {
                 kind: Kind::Tab,
                 title: label,
-                subtitle: if t.space == b.active_space { url::display(&t.url) } else { format!("{} · {}", sp, url::display(&t.url)) },
+                subtitle,
                 target: Target::Tab(t.id),
-                score: s + 60 + space_bonus + recency(t.last_active, b),
+                score: s + 60 + space_bonus + open_bonus + rec,
                 hits,
             });
         }
     }
 
-    let open_urls: Vec<&str> = same_side(b).map(|t| t.url.as_str()).collect();
-    for h in src.history {
-        if open_urls.contains(&h.url.as_str()) {
-            continue;
+    if !src.history.is_empty() {
+        // Hosts ignore case, but paths, queries and fragments can identify different pages.
+        fn page_key(raw: &str) -> (&str, String, &str) {
+            let (scheme, rest) = raw.split_once("://").unwrap_or(("", raw));
+            let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+            let host = rest[..end].trim_start_matches("www.").to_ascii_lowercase();
+            let path = &rest[end..];
+            (scheme, host, if path.contains(['?', '#']) { path } else { path.trim_end_matches('/') })
         }
-        let title = if h.title.is_empty() { url::display(&h.url) } else { h.title.clone() };
-        let best = [score(q, &title), score(q, &url::display(&h.url)).map(|(s, _)| (s - 40, vec![]))]
-            .into_iter()
-            .flatten()
-            .filter(|(s, _)| dense(q, *s))
-            .max_by_key(|(s, _)| *s);
-        if let Some((s, hits)) = best {
-            out.push(Item {
-                kind: Kind::History,
-                title,
-                subtitle: url::display(&h.url),
-                target: Target::Open(h.url.clone()),
-                score: s + (h.visits.min(50) as i64) * 4,
-                hits,
-            });
+        let open_urls: std::collections::HashSet<_> = same_side(b).map(|t| page_key(&t.url)).collect();
+        for h in src.history {
+            if open_urls.contains(&page_key(&h.url)) {
+                continue;
+            }
+            let disp = url::display(&h.url);
+            let title_str = if h.title.is_empty() { disp.as_str() } else { h.title.as_str() };
+            let best = [score_prepared(&pq, title_str, true), score_prepared(&pq, &disp, false).map(|(s, _)| (s - 40, vec![]))]
+                .into_iter()
+                .flatten()
+                .filter(|(s, _)| pq.dense(*s))
+                .max_by_key(|(s, _)| *s);
+            if let Some((s, hits)) = best {
+                let title = if h.title.is_empty() { disp.clone() } else { h.title.clone() };
+                out.push(Item {
+                    kind: Kind::History,
+                    title,
+                    subtitle: disp,
+                    target: Target::Open(h.url.clone()),
+                    score: s + (h.visits.min(50) as i64) * 4,
+                    hits,
+                });
+            }
         }
     }
 
-    // Lowercased once per key, not once per command: this loop runs on every key typed.
-    let ql = q.trim().to_lowercase();
-    for a in Action::ALL {
+    // Preprocessed once per key and against pre-lowercased static actions.
+    let ql = pq.ql.as_str();
+    let has_delete = ql.split_whitespace().any(|w| w == "delete");
+    let has_archive_word = ql
+        .split_whitespace()
+        .any(|w| w.len() >= 4 && ("archive".starts_with(w) || "stow".starts_with(w)));
+    let q_chars = ql.chars().count();
+    let in_private = b.in_private();
+    let can_archive = !in_private && b.can_archive_normal();
+    for entry in action_entries() {
         // Destructive: only for the whole word, never a guess from a few letters.
-        if a == Action::DeleteSpace && !ql.split_whitespace().any(|w| w == "delete") {
+        if entry.action == Action::DeleteSpace && !has_delete {
             continue;
         }
-        let words = format!("{} {}", a.title(), a.keywords());
-        if let Some((s, hits)) = command_score_lower(q, &ql, a.title(), &words) {
-            out.push(Item { kind: Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: s, hits });
+        // Private browsing has no renameable normal Space.
+        if entry.action == Action::RenameSpace && in_private {
+            continue;
+        }
+        // Archived Spaces stay completely out of normal browsing unless explicitly requested (>= 3 chars)
+        // and are never exposed inside private browsing.
+        if entry.action == Action::ArchivedSpaces && (in_private || q_chars < 3) {
+            continue;
+        }
+        // Archiving is only available outside private browsing when more than one normal Space exists,
+        // and only when the user actually types "arch..." / "stow..." (never hijacking a Space name query).
+        if entry.action == Action::ArchiveSpace {
+            if !can_archive || !has_archive_word {
+                continue;
+            }
+            let dynamic_title = format!("Archive {} Space", b.current().name);
+            let dyn_lower = dynamic_title.to_lowercase();
+            let dyn_words = format!("{dyn_lower} {} {}", entry.title_lower, entry.action.keywords());
+            let best = command_score_prepared(&pq, &dynamic_title, &dyn_lower, &dyn_words)
+                .or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower).map(|(s, _)| (s, vec![])));
+            if let Some((s, hits)) = best {
+                out.push(Item {
+                    kind: Kind::Command,
+                    title: dynamic_title,
+                    subtitle: "Command".into(),
+                    target: Target::Action(Action::ArchiveSpace),
+                    score: s,
+                    hits,
+                });
+            }
+            continue;
+        }
+        if let Some((s, hits)) = command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower) {
+            // A native tab with the same title must not bury its own open command.
+            // Keep an exact Space match ahead so web search still leads in that case.
+            let s = if matches!(entry.action, Action::Settings | Action::History) && ql == entry.title_lower {
+                PREFIX + 9_999
+            } else {
+                s
+            };
+            out.push(Item { kind: Kind::Command, title: entry.title.into(), subtitle: "Command".into(), target: Target::Action(entry.action), score: s, hits });
         }
     }
     for m in src.mods {
-        let words = format!("{} {}", m.title, m.keywords);
-        if let Some((s, hits)) = command_score_lower(q, &ql, &m.title, &words) {
+        if let Some((s, hits)) = mod_score_prepared(&pq, &m.title, &m.keywords) {
             let subtitle = if m.id.starts_with("look:") {
                 "Appearance"
             } else if m.id.starts_with("ext:") {
@@ -481,8 +896,13 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
     }
     for s in &b.spaces {
-        if let Some((sc, hits)) = score(q, &s.name) {
-            out.push(Item { kind: Kind::Space, title: s.name.clone(), subtitle: "Space".into(), target: Target::Space(s.id), score: sc - 100, hits });
+        if s.private {
+            continue;
+        }
+        if let Some((sc, hits)) = score_prepared(&pq, &s.name, true) {
+            let exact = s.name.trim().eq_ignore_ascii_case(q);
+            let space_score = if exact { PREFIX + 10_000 } else { sc - 100 };
+            out.push(Item { kind: Kind::Space, title: s.name.clone(), subtitle: "Space".into(), target: Target::Space(s.id), score: space_score, hits });
         }
     }
 
@@ -491,10 +911,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
 
     match typed {
         Some(Typed::Url(u)) => {
-            // Typing the address of a page that is already open goes to that tab; opening it again
-            // is the second row (or ⌘↵).
-            let same = |t: &str| url::display(t).trim_end_matches('/') == url::display(&u).trim_end_matches('/');
-            let open_tab = same_side(b).filter(|t| same(&t.url)).max_by_key(|t| (t.space == b.active_space, t.last_active)).map(|t| t.id);
+            // Exact already-open URLs never force a switch: open another copy stays row 0, and
+            // matching open tabs appear below under "Already open" with Space context.
             let (title, open_sub, open_new_sub) = if url::is_file(&u) {
                 let name = url::decode_file_name(&u).unwrap_or_else(|| url::display(&u));
                 let dir = url::decode_parent_dir(&u);
@@ -510,21 +928,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             } else {
                 (url::display(&u), "Open".into(), "Open in a new tab".into())
             };
-            let open = Item { kind: Kind::Open, title, subtitle: open_new_sub, target: Target::Open(u), score: i64::MAX, hits: vec![] };
-            match open_tab {
-                Some(id) => {
-                    let tab = match out.iter().position(|i| i.target == Target::Tab(id)) {
-                        Some(i) => out.remove(i),
-                        None => {
-                            let t = b.tab(id).expect("listed tab exists");
-                            Item { kind: Kind::Tab, title: t.label(), subtitle: url::display(&t.url), target: Target::Tab(id), score: i64::MAX, hits: vec![] }
-                        }
-                    };
-                    out.insert(0, tab);
-                    out.insert(1, open);
-                }
-                None => out.insert(0, Item { subtitle: open_sub, ..open }),
-            }
+            crate::duplicate::apply_to_ranked(b, u, title, open_sub, open_new_sub, &mut out);
         }
         Some(Typed::Search(words)) => {
             let item = Item {
@@ -546,28 +950,51 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
 
 /// Where the search row goes among the already-sorted non-URL `items` (`0` = top row, `1` = second).
 ///
-/// - No strong match (`score < WORD`): search goes first (`0`).
-/// - Several words: search goes first (`0`), unless the input is a strong match on a command
-///   (such as `"zoom in"` or `"colour green"`) or an exact title match on an open tab.
-/// - Single word with a strong match (prefix or word-prefix of an open tab, history entry,
-///   command or space): that match stays on top and search goes second (`1`), keeping any
+/// - Search queries default to the configured search engine first (`0`) even when tabs, kept links,
+///   history, or Spaces match, so pressing Enter never unexpectedly jumps away from a web search.
+/// - Strong command matches (`Kind::Command`, `score >= WORD`) stay on top so commands like
+///   `"reload"`, `"settings"`, `"zoom in"`, or `"colour green"` run directly, keeping any
 ///   contiguous group of appearance picker rows (`look:`) together before search.
 pub fn search_position(query: &str, items: &[Item]) -> usize {
     let q = query.trim();
     let Some(top) = items.first() else { return 0 };
-    if top.score < WORD {
+    if top.score < WORD || top.kind != Kind::Command {
         return 0;
     }
     if q.split_whitespace().count() > 1 {
-        let command = top.kind == Kind::Command;
-        let exact_tab = top.kind == Kind::Tab && top.title.trim().eq_ignore_ascii_case(q);
-        return usize::from(command || exact_tab);
+        return 1;
     }
     let look_group = items[1..]
         .iter()
         .take_while(|i| i.score >= WORD && matches!(&i.target, Target::Mod(id) if id.starts_with("look:")))
         .count();
     (1 + look_group).min(8)
+}
+
+/// Concise context label for a tab or kept link in command-bar search results:
+/// Space name, optional folder name, and `Kept` / `Pinned` state when relevant.
+pub fn tab_context_label(b: &Browser, t: &crate::model::Tab) -> String {
+    let Some(sp) = b.space(t.space) else {
+        return url::display(if t.open { &t.url } else { t.original_url() });
+    };
+    let mut parts: Vec<&str> = Vec::with_capacity(3);
+    if !sp.name.is_empty() {
+        parts.push(sp.name.as_str());
+    }
+    let folder = sp.folder_of(t.id);
+    if let Some(f) = folder {
+        parts.push(f.name.as_str());
+    }
+    if sp.pinned.contains(&t.id) {
+        parts.push("Pinned");
+    } else if !t.open || (folder.is_none() && sp.kept.contains(&t.id)) {
+        parts.push("Kept");
+    }
+    if parts.is_empty() {
+        url::display(if t.open { &t.url } else { t.original_url() })
+    } else {
+        parts.join(" · ")
+    }
 }
 
 /// Inserts search suggestion rows directly under the `Kind::Search` row in `items`, never
@@ -582,7 +1009,7 @@ pub fn insert_suggestions(items: &mut Vec<Item>, suggestions: &[String], search_
     };
     let query_lower = items[pos].title.trim().to_lowercase();
     let subtitle = format!("Search {search_name}");
-    let mut seen: Vec<String> = vec![query_lower];
+    let mut seen: Vec<String> = vec![query_lower.clone()];
     let mut rows: Vec<Item> = Vec::with_capacity(suggestions.len().min(crate::suggest::MAX_SUGGESTIONS));
     for s in suggestions {
         let trimmed = s.trim();
@@ -609,7 +1036,16 @@ pub fn insert_suggestions(items: &mut Vec<Item>, suggestions: &[String], search_
     if rows.is_empty() {
         return;
     }
-    items.splice(pos + 1..pos + 1, rows);
+    let mut insert_at = pos + 1;
+    // Keep any exact matching Space immediately below the default Search row so arriving
+    // suggestions never displace ↓ Enter (switch Space) or ↓ Tab (Space options).
+    while items
+        .get(insert_at)
+        .is_some_and(|it| it.kind == Kind::Space && it.title.trim().eq_ignore_ascii_case(&query_lower))
+    {
+        insert_at += 1;
+    }
+    items.splice(insert_at..insert_at, rows);
     items.truncate(9);
 }
 
@@ -690,35 +1126,56 @@ fn loose(t: &[char]) -> (Vec<char>, Vec<usize>) {
 
 /// A command matches on its title, or on a keyword that starts with the query. Scattered
 /// letters across keywords ("arc" in "toggle sidebar … recent") are noise, not a match.
-/// [`command_score`] with the query already trimmed and lowercased (`ql`), once per key.
-fn command_score_lower(q: &str, ql: &str, title: &str, words: &str) -> Option<(i64, Vec<usize>)> {
+fn command_score_prepared(pq: &PreparedQuery, title: &str, title_lower: &str, words_lower: &str) -> Option<(i64, Vec<usize>)> {
+    let ql = pq.ql.as_str();
+    if pq.is_ascii && words_lower.is_ascii() && !pq.ascii_subseq_ok(words_lower.as_bytes()) {
+        return None;
+    }
     // A whole keyword ("settings" for Open config folder) is as strong as a title prefix.
     // The whole title typed ("history") beats a command that only lists it as a keyword.
-    let tl = if ql.len() >= 3 { title.to_lowercase() } else { String::new() };
-    if ql.len() >= 3 && tl == ql {
-        return Some((WORD + 100, vec![]));
+    if ql.len() >= 3 {
+        if title_lower == ql {
+            return Some((WORD + 100, vec![]));
+        }
+        // A whole word of the title ("paper" in "Theme: Paper") beats a command that only has it
+        // as a keyword.
+        if title_lower.split(|c: char| !c.is_alphanumeric()).any(|w| w == ql) {
+            let hits = score_prepared(pq, title, true).map(|(_, h)| h).unwrap_or_default();
+            return Some((WORD + 75, hits));
+        }
+        if words_lower.split_whitespace().any(|w| w == ql) {
+            return Some((WORD + 50, vec![]));
+        }
     }
-    // A whole word of the title ("paper" in "Theme: Paper") beats a command that only has it
-    // as a keyword.
-    if ql.len() >= 3 && tl.split(|c: char| !c.is_alphanumeric()).any(|w| w == ql) {
-        let hits = score(q, title).map(|(_, h)| h).unwrap_or_default();
-        return Some((WORD + 75, hits));
-    }
-    if ql.len() >= 3 && words.to_lowercase().split_whitespace().any(|w| w == ql) {
-        return Some((WORD + 50, vec![]));
-    }
-    score(q, title).filter(|(s, _)| dense(q, *s)).or_else(|| score(q, words).filter(|(s, _)| *s >= WORD).map(|(s, _)| (s - 200, vec![])))
+    score_prepared(pq, title, true)
+        .filter(|(s, _)| pq.dense(*s))
+        .or_else(|| score_prepared(pq, words_lower, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| (s - 200, vec![])))
 }
 
-/// A subsequence match counts when most typed letters land on word starts or in runs.
-fn dense(q: &str, s: i64) -> bool {
-    let n = q.chars().filter(|c| !c.is_whitespace()).count() as i64;
-    n < 2 || s >= WORD || s >= 18 * n
-}
-
-fn recency(last: u64, b: &Browser) -> i64 {
-    let newest = b.tabs.values().map(|t| t.last_active).max().unwrap_or(0);
-    40 - (newest.saturating_sub(last) as i64).min(40)
+fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str) -> Option<(i64, Vec<usize>)> {
+    if pq.is_ascii && title.is_ascii() && keywords.is_ascii() {
+        // Fast reject: check if `ascii_req` is a subsequence across `title` + `keywords` without allocating.
+        let req = &pq.ascii_req;
+        if !req.is_empty() {
+            let mut ri = 0usize;
+            let mut target = req[0];
+            for &b in title.as_bytes().iter().chain(keywords.as_bytes().iter()) {
+                if b.to_ascii_lowercase() == target {
+                    ri += 1;
+                    if ri == req.len() {
+                        break;
+                    }
+                    target = req[ri];
+                }
+            }
+            if ri < req.len() {
+                return None;
+            }
+        }
+    }
+    let title_lower = title.to_lowercase();
+    let words_lower = format!("{title_lower} {}", keywords.to_lowercase());
+    command_score_prepared(pq, title, &title_lower, &words_lower)
 }
 
 #[cfg(test)]

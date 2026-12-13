@@ -8,7 +8,7 @@
 
 use lointain_core::{Axis, Side, Split, TabId};
 use lointain_engine::Command;
-use rune::{Cursor, El, PayloadHover, PointerEvent, Transition, Tx, col, el, icon, row, text};
+use rune::{Color, Cursor, El, PayloadHover, PointerEvent, Transition, Tx, col, el, icon, row, text};
 
 use crate::icons;
 use crate::look::{Edges, Look};
@@ -140,7 +140,7 @@ pub fn layout(s: &State) -> Layout {
 pub fn place(s: &State, card: [f32; 4]) -> (Option<TabId>, [f32; 4], Option<(TabId, [f32; 4])>) {
     let g = s.theme.layout.gutter;
     let active = s.b.current().active;
-    let web = |t: TabId| (!s.is_settings_tab(t)).then_some(t);
+    let web = |t: TabId| (!s.is_native_tab(t) && !s.is_recovery_tab(t)).then_some(t);
     match layout(s) {
         Layout::Single => (active.and_then(web), card, None),
         Layout::Preview { side, .. } => {
@@ -176,6 +176,7 @@ impl State {
             return;
         };
         if self.b.split(base, other, side).is_ok() {
+            self.close_site_info();
             self.ensure_engine_tab(base);
             self.ensure_engine_tab(other);
             self.engine.send(Command::FocusPage(other.0));
@@ -214,6 +215,7 @@ impl State {
             // On a split, it takes the place of the page it lands on.
             let keep = if side.first() { sp.b } else { sp.a };
             if self.b.replace_in_split(keep, id).is_ok() {
+                self.close_site_info();
                 self.ensure_engine_tab(id);
                 self.engine.send(Command::FocusPage(id.0));
                 self.dirty = true;
@@ -230,6 +232,8 @@ impl State {
             return false;
         }
         let _ = self.b.select_tab(id);
+        self.close_site_info();
+        self.close_nav_history();
         self.dirty = true;
         true
     }
@@ -273,8 +277,8 @@ impl State {
     }
 
     fn on_drag_hover(&mut self, h: &PayloadHover, tx: &mut Tx) {
-        let Some(&id) = h.downcast_ref::<TabId>() else { return };
-        if !self.drag.is_some_and(|d| d.tab == id) {
+        let Some(id) = crate::drag::tab_of(h.payload()) else { return };
+        if self.dragging() != Some(id) {
             return;
         }
         let g = self.theme.layout.gutter;
@@ -350,23 +354,30 @@ fn accepts(s: &State, id: &TabId) -> bool {
 }
 
 /// The card area: one card, a split's two, or a drag's preview; always a drop target for tabs.
-pub fn cards(s: &State, l: &Look, single: El, reduced_transparency: bool) -> El {
+pub fn cards(s: &State, l: &Look, single: El, reduced_transparency: bool, window_w: f32, card_h: f32) -> El {
     let g = s.theme.layout.gutter;
-    let card_w = s.slot.map(|r| r[2]).unwrap_or(DEFAULT_CARD_W);
+    let fallback_w = (window_w - s.theme.layout.sidebar_width * s.sidebar_shown.clamp(0.0, 1.0) - g).max(0.0);
+    let card_w = s.slot.map(|r| r[2]).unwrap_or(fallback_w);
+    let card_h = s.slot.map(|r| r[3]).unwrap_or(card_h);
     let base = match layout(s) {
         // No wrapper: the card itself is the drop target (one element less on every frame).
         Layout::Single => single,
         Layout::Pair(sp) => {
             let active = s.b.current().active;
-            let (wa, wb) = match sp.axis {
+            let ((wa, ha), (wb, hb)) = match sp.axis {
                 Axis::Row => {
                     let a_w = ((card_w - g).max(0.0) * sp.share as f32 / 1000.0).max(0.0);
-                    (Some(a_w), Some(((card_w - g).max(0.0) - a_w).max(0.0)))
+                    let b_w = ((card_w - g).max(0.0) - a_w).max(0.0);
+                    ((Some(a_w), Some(card_h)), (Some(b_w), Some(card_h)))
                 }
-                Axis::Column => (Some(card_w), Some(card_w)),
+                Axis::Column => {
+                    let a_h = ((card_h - g).max(0.0) * sp.share as f32 / 1000.0).max(0.0);
+                    let b_h = ((card_h - g).max(0.0) - a_h).max(0.0);
+                    ((Some(card_w), Some(a_h)), (Some(card_w), Some(b_h)))
+                }
             };
-            let a = pane(s, l, PANE_A, Some(sp.a), active == Some(sp.a), sp.axis, wa, reduced_transparency).grow(sp.share as f32);
-            let b = pane(s, l, PANE_B, Some(sp.b), active == Some(sp.b), sp.axis, wb, reduced_transparency).grow((1000 - sp.share) as f32);
+            let a = pane(s, l, PANE_A, Some(sp.a), active == Some(sp.a), sp.axis, wa, ha, reduced_transparency).grow(sp.share as f32);
+            let b = pane(s, l, PANE_B, Some(sp.b), active == Some(sp.b), sp.axis, wb, hb, reduced_transparency).grow((1000 - sp.share) as f32);
             match sp.axis {
                 Axis::Row => row().grow(1.0).w_full().child(a).child(divider(s, l, sp)).child(b),
                 Axis::Column => col().grow(1.0).w_full().child(a).child(divider(s, l, sp)).child(b),
@@ -384,8 +395,12 @@ pub fn cards(s: &State, l: &Look, single: El, reduced_transparency: bool) -> El 
             let kept = if first { sp.b } else { sp.a };
             let zone_share = if first { sp.share } else { 1000 - sp.share } as f32;
             let page_share = if first { 1000 - sp.share } else { sp.share } as f32;
-            let zone = drop_zone(s, l, dragged, side, kind, zone_share, other).grow(zone_share);
-            let page = pane(s, l, PANE_A, Some(kept), true, sp.axis, Some(drop_pane_width(s, side, page_share)), reduced_transparency).grow(page_share);
+            let page_h = match sp.axis {
+                Axis::Row => card_h,
+                Axis::Column => ((card_h - g).max(0.0) * (page_share / 1000.0)).max(0.0),
+            };
+            let zone = drop_zone(s, l, dragged, side, kind, zone_share, other, card_w).grow(zone_share);
+            let page = pane(s, l, PANE_A, Some(kept), true, sp.axis, Some(drop_pane_width(card_w, g, side, page_share)), Some(page_h), reduced_transparency).grow(page_share);
             let (a, b) = if first { (zone, page) } else { (page, zone) };
             match sp.axis {
                 Axis::Row => row().grow(1.0).w_full().gap(g).child(a).child(b),
@@ -396,8 +411,12 @@ pub fn cards(s: &State, l: &Look, single: El, reduced_transparency: bool) -> El 
             // The same shares as the page window's (see `place`), so the card moves with it.
             let page_share = preview_share(s.preview_t, true) as f32;
             let zone_share = (1000.0 - page_share).max(0.001);
-            let page = pane(s, l, PANE_A, s.b.current().active, true, side.axis(), Some(drop_pane_width(s, side, page_share)), reduced_transparency).grow(page_share);
-            let zone = drop_zone(s, l, dragged, side, DropKind::New, zone_share, None).grow(zone_share);
+            let page_h = match side.axis() {
+                Axis::Row => card_h,
+                Axis::Column => ((card_h - g).max(0.0) * (page_share / 1000.0)).max(0.0),
+            };
+            let page = pane(s, l, PANE_A, s.b.current().active, true, side.axis(), Some(drop_pane_width(card_w, g, side, page_share)), Some(page_h), reduced_transparency).grow(page_share);
+            let zone = drop_zone(s, l, dragged, side, DropKind::New, zone_share, None, card_w).grow(zone_share);
             let (first, second) = if side.first() { (zone, page) } else { (page, zone) };
             match side.axis() {
                 Axis::Row => row().grow(1.0).w_full().gap(g).child(first).child(second),
@@ -412,12 +431,12 @@ pub fn cards(s: &State, l: &Look, single: El, reduced_transparency: bool) -> El 
     base.key(crate::view::PAGE)
         .on_layout(|s: &mut State, r: [f32; 4]| s.slot = Some(r))
         .accepts_payload(|s: &State, p: &rune::DragPayload| {
-            p.downcast_ref::<TabId>().is_some_and(|id| s.drag.is_some_and(|d| d.tab == *id) && accepts(s, id))
+            crate::drag::tab_of(p).is_some_and(|id| s.dragging() == Some(id) && accepts(s, &id))
         })
         .on_payload_hover(|s: &mut State, h: &PayloadHover, tx: &mut Tx| s.on_drag_hover(h, tx))
         .on_payload_drop(|s: &mut State, p: &rune::DragPayload, at: PointerEvent, tx: &mut Tx| {
-            if let Some(&id) = p.downcast_ref::<TabId>()
-                && s.drag.is_some_and(|d| d.tab == id)
+            if let Some(id) = crate::drag::tab_of(p)
+                && s.dragging() == Some(id)
             {
                 let side = target_side(s.b.active_split(), at.x, at.y, at.w, at.h, s.theme.layout.gutter);
                 s.drop_beside(id, side);
@@ -436,22 +455,115 @@ fn half(e: El, axis: Axis) -> El {
     }
 }
 
+/// Derives a space-harmonized colour at calibrated OKLab lightness `target_l` with chroma
+/// clamped to `max_c`, preserving the active space's hue without going muddy on dark/neon picks
+/// or tinting achromatic spaces.
+fn space_tone(space: Color, target_l: f32, max_c: f32) -> Color {
+    let mut lab = space.to_oklab();
+    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+    if chroma > max_c && chroma > 1e-5 {
+        let scale = max_c / chroma;
+        lab[1] *= scale;
+        lab[2] *= scale;
+    }
+    lab[0] = target_l;
+    Color::from_oklab(lab)
+}
+
+/// Recessed space-tinted tray fill shared by `split::controls` and the sidebar paired tab row.
+pub(crate) fn tray_fill(l: &Look) -> Color {
+    if l.dark { l.wash(0.06) } else { space_tone(l.space, 0.289, 0.060).alpha(0.055) }
+}
+
+/// Space-harmonized slate ink for `split::controls` and inactive halves of a paired tab row.
+pub(crate) fn tray_ink(l: &Look) -> Color {
+    if l.dark { l.ink.alpha(0.88) } else { space_tone(l.space, 0.328, 0.034) }
+}
+
+/// Stronger keyboard focus cue (`:focus-visible` ring) for split panes and controls.
+pub(crate) fn focus_ring_color(l: &Look) -> Color {
+    if l.dark { l.space } else { space_tone(l.space, 0.565, 0.080) }
+}
+
+fn focused_pane_edge(s: &State, l: &Look) -> (f32, Color) {
+    if s.b.in_private() {
+        let m = crate::private::mark(l);
+        return (l.border_page.0.max(1.5), m.alpha(if l.dark { 0.80 } else { 0.65 }));
+    }
+    if l.dark {
+        return (l.border_page.0.max(1.5), l.space.alpha(0.75));
+    }
+    // Air Refined: subtle 1pt space-harmonized edge (rgba(53,88,126,.21) on Personal Blue).
+    (l.border_page.0.max(1.0), space_tone(l.space, 0.451, 0.075).alpha(0.21))
+}
+
+fn focused_pane_shadow(s: &State, l: &Look) -> Option<(f32, f32, Color)> {
+    if s.b.in_private() {
+        return Some(crate::private::page_glow(l));
+    }
+    if l.dark {
+        return l.shadow_page;
+    }
+    // Air Refined: soft elevation shadow (0 2px 8px rgba(33,59,89,.085) on Personal Blue).
+    Some((2.0, 8.0, space_tone(l.space, 0.347, 0.062).alpha(0.085)))
+}
+
+fn unfocused_pane_edge(s: &State, l: &Look) -> (f32, Color) {
+    if s.b.in_private() && !l.dark {
+        return (1.0, crate::private::mark(l).alpha(0.25));
+    }
+    l.border_page
+}
+
+fn grip_colors(s: &State, l: &Look) -> (Color, Color) {
+    if s.b.in_private() {
+        let m = crate::private::mark(l);
+        return if l.dark { (m.alpha(0.45), m.alpha(0.92)) } else { (m.alpha(0.55), crate::private::mark_ink(l)) };
+    }
+    if l.dark {
+        return (l.space.alpha(0.42), l.space.alpha(0.90));
+    }
+    (space_tone(l.space, 0.663, 0.062), space_tone(l.space, 0.434, 0.080))
+}
+
 #[allow(clippy::too_many_arguments)]
-fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: bool, axis: Axis, width_hint: Option<f32>, reduced_transparency: bool) -> El {
-    let edge = if focused && matches!(layout(s), Layout::Pair(_)) { (l.border_page.0.max(1.5), l.space.alpha(0.75)) } else { l.border_page };
-    let mut c = col().key(key).radius(s.theme.radius.page).fill(l.page).shade(l.shadow_page).edge(edge);
-    if let Some(id) = tab
-        && s.is_settings_tab(id)
-    {
-        c = c
-            .clip_rounded(s.theme.radius.page)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                if s.b.current().active != Some(id) {
-                    s.select(id);
-                    tx.animated();
-                }
-            })
-            .child(crate::settings::view(s, l, reduced_transparency, width_hint));
+fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: bool, axis: Axis, width_hint: Option<f32>, height_hint: Option<f32>, reduced_transparency: bool) -> El {
+    let show_focus = focused && !matches!(layout(s), Layout::Single);
+    let edge = if show_focus { focused_pane_edge(s, l) } else { unfocused_pane_edge(s, l) };
+    let shade = if show_focus { focused_pane_shadow(s, l) } else { l.shadow_page };
+    let mut c = col().key(key).radius(s.theme.radius.page).fill(l.page).shade(shade).edge(edge);
+    if show_focus {
+        c = c.focus_visible_within_ring(2.0, 0.0, focus_ring_color(l));
+    }
+    if let Some(id) = tab {
+        if s.is_native_tab(id) {
+            let native = if s.is_settings_tab(id) {
+                crate::settings::view(s, l, reduced_transparency, width_hint)
+            } else if s.is_extensions_tab(id) {
+                crate::ext_manager::view(s, l, width_hint.unwrap_or(800.0))
+            } else {
+                crate::history::view(s, l, width_hint)
+            };
+            c = c
+                .clip_rounded(s.theme.radius.page)
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    if s.b.current().active != Some(id) {
+                        s.select(id);
+                        tx.animated();
+                    }
+                })
+                .child(native);
+        } else if s.is_recovery_tab(id) {
+            c = c
+                .clip_rounded(s.theme.radius.page)
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    if s.b.current().active != Some(id) {
+                        s.select(id);
+                        tx.animated();
+                    }
+                })
+                .child(crate::recovery::view(s, l, id, width_hint, height_hint));
+        }
     }
     half(c, axis)
 }
@@ -459,24 +571,34 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
 /// The gap between a split's pages: drag it to give one page more room; a double click evens
 /// them out again.
 pub const DIVIDER: &str = "split-divider";
+/// Element key of the centred grip handle inside the split divider.
+pub const DIVIDER_GRIP: &str = "split-divider-grip";
 
 fn divider(s: &State, l: &Look, sp: Split) -> El {
     let g = s.theme.layout.gutter;
     let held = s.divider_held;
+    let thickness = if held { 3.5 } else { 2.0 };
     let (bar, cursor) = match sp.axis {
-        Axis::Row => (el().w(2.0).h(36.0), Cursor::ResizeColumn),
-        Axis::Column => (el().w(36.0).h(2.0), Cursor::ResizeRow),
+        Axis::Row => (el().w(thickness).h(36.0), Cursor::ResizeColumn),
+        Axis::Column => (el().w(36.0).h(thickness), Cursor::ResizeRow),
     };
-    let grip = bar.radius(1.0).fill(if held { l.space } else { l.muted.alpha(0.28) }).hover_fill(l.muted.alpha(0.7));
+    let (rest, active) = grip_colors(s, l);
+    let grip = bar
+        .key(DIVIDER_GRIP)
+        .radius(thickness / 2.0)
+        .fill(if held { active } else { rest })
+        .group_fill(active);
     let e = match sp.axis {
         Axis::Row => row().w(g).h_full(),
         Axis::Column => row().h(g).w_full(),
     };
     e.key(DIVIDER)
         .center()
+        .hover_group()
         .role("separator")
         .label("Resize the split")
         .cursor(cursor)
+        .focus_ring(2.0, 0.0, focus_ring_color(l))
         .child(grip)
         .on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             let Some(card) = s.slot else { return };
@@ -542,27 +664,21 @@ fn drop_label(side: Side, kind: DropKind) -> &'static str {
     }
 }
 
-/// Minimum horizontal room for the wide full-pane ghost preview (header strip + large emblem).
-const WIDE_PANE_MIN_W: f32 = 280.0;
-/// Live pane width at which the inner ghost content starts fading in during the 160ms slide
-/// (prevents ever clipping content against the growing pane's edges in the first ~60ms).
-const FADE_IN_START_W: f32 = 210.0;
-const FADE_IN_SPAN_W: f32 = 90.0;
-/// Default card width before layout has run (1320pt window minus sidebar and gutters).
-const DEFAULT_CARD_W: f32 = 1040.0;
+/// Live pane width at which the inner drop-preview content starts fading in during the 160ms slide
+/// (prevents ever clipping content against the growing pane's edges in the first ~40ms).
+const FADE_IN_START_W: f32 = 130.0;
+const FADE_IN_SPAN_W: f32 = 80.0;
 
 /// Available width of the drop-zone pane in window points (used to keep inner preview content
 /// padded cleanly inside narrow panes without inflating the flex item's 0 min-width).
-fn drop_pane_width(s: &State, side: Side, share: f32) -> f32 {
-    let card_w = s.slot.map(|r| r[2]).unwrap_or(DEFAULT_CARD_W);
-    let g = s.theme.layout.gutter;
+fn drop_pane_width(card_w: f32, g: f32, side: Side, share: f32) -> f32 {
     match side.axis() {
         Axis::Row => ((card_w - g).max(0.0) * (share / 1000.0)).max(0.0),
         Axis::Column => card_w.max(0.0),
     }
 }
 
-/// Short directional headline for the incoming page ghost.
+/// Short directional headline for the incoming page drop preview.
 fn drop_headline(side: Side, kind: DropKind, other_title: Option<&str>) -> String {
     match (kind, side) {
         (DropKind::New, Side::Left) => "Opens in left half".into(),
@@ -588,214 +704,212 @@ fn drop_headline(side: Side, kind: DropKind, other_title: Option<&str>) -> Strin
     }
 }
 
-/// A compact two-pane diagram showing where the dropped tab will land.
-fn mini_layout(l: &Look, side: Side, kind: DropKind) -> El {
-    let active_pane = el().radius(3.0).fill(l.space.alpha(0.88));
-    let other_pane = el().radius(3.0).fill(l.wash(0.14)).border(1.0, l.line);
-    let (a, b) = if side.first() { (active_pane, other_pane) } else { (other_pane, active_pane) };
-    let inner = match side.axis() {
-        Axis::Row => row().w_full().h_full().gap(3.0).child(a.w(0.0).grow(1.0).h_full()).child(b.w(0.0).grow(1.0).h_full()),
-        Axis::Column => col().w_full().h_full().gap(3.0).child(a.h(0.0).grow(1.0).w_full()).child(b.h(0.0).grow(1.0).w_full()),
-    };
-    let mut frame = el().size(52.0, 34.0).padding(3.0).radius(6.0).fill(l.surface.alpha(0.92)).border(1.0, l.space.alpha(0.50)).child(inner);
-    if kind == DropKind::Swap {
-        frame = frame.child(
-            row()
-                .size(18.0, 18.0)
-                .center()
-                .radius(9.0)
-                .fill(l.surface)
-                .border(1.0, l.space.alpha(0.65))
-                .pin(Some(17.0), Some(8.0), None, None)
-                .child(icon(&icons::SWAP, 11.0).color(l.space)),
-        );
-    }
-    frame
-}
-
-/// Available height of the drop-zone pane in window points (used to keep top/bottom previews
-/// uncramped at the 720×480 minimum window size).
-fn drop_pane_height(s: &State, side: Side, share: f32) -> f32 {
-    let card_h = s.slot.map(|r| r[3]).unwrap_or(844.0);
-    let g = s.theme.layout.gutter;
-    match side.axis() {
-        Axis::Row => card_h.max(0.0),
-        Axis::Column => ((card_h - g).max(0.0) * (share / 1000.0)).max(0.0),
+fn drop_icon(side: Side, kind: DropKind) -> &'static rune::Icon {
+    match (kind, side.axis()) {
+        (DropKind::Swap, Axis::Row) => &icons::SWAP,
+        (DropKind::Swap, Axis::Column) => &icons::SWAP_VERTICAL,
+        (_, Axis::Row) => &icons::SPLIT,
+        (_, Axis::Column) => &icons::SPLIT_STACK,
     }
 }
 
-/// The empty half a dragged tab will fill: a full-pane incoming-page ghost with a top header
-/// strip (favicon, title, host) and a centered visual landing cue (emblem, mini-layout, directional
-/// headline, and stacking hint) with no duplicated titles or direction labels.
-fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zone_share: f32, other: Option<TabId>) -> El {
+/// The empty half a dragged tab will fill: a soft translucent dashed drop zone with a centred
+/// directional cue and floating tab preview card.
+#[allow(clippy::too_many_arguments)]
+fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zone_share: f32, other: Option<TabId>, card_w: f32) -> El {
     let tab = s.b.tab(dragged);
     let name = tab.map(|t| t.label()).unwrap_or_default();
-    let host = tab.map(|t| crate::view::address_of(s, &t.url)).unwrap_or_default();
     let other_title = other.and_then(|id| s.b.tab(id)).map(|t| t.label());
+    let g = s.theme.layout.gutter;
 
     let final_share = match layout(s) {
         Layout::Preview { .. } => 500.0,
         _ => zone_share,
     };
-    let settled_w = drop_pane_width(s, side, final_share);
-    let settled_h = drop_pane_height(s, side, final_share);
-    let live_w = drop_pane_width(s, side, zone_share);
-    let wide = settled_w >= WIDE_PANE_MIN_W;
-    let tall = settled_h >= 260.0;
-    // Fade inner content in smoothly only once the growing pane is wide enough to hold it cleanly
-    // (never clipping content against the growing pane's edges during the first ~60ms).
-    let fade_start = if wide { FADE_IN_START_W } else { 150.0 };
-    let content_alpha = ((live_w - fade_start) / FADE_IN_SPAN_W).clamp(0.0, 1.0);
+    let settled_w = drop_pane_width(card_w, g, side, final_share);
+    let live_w = drop_pane_width(card_w, g, side, zone_share);
+    let content_alpha = ((live_w - FADE_IN_START_W) / FADE_IN_SPAN_W).clamp(0.0, 1.0);
 
-    let badge_fg = if l.dark { l.ink } else { crate::look::mix_oklab(l.space, l.ink, 0.58) };
-    let badge = row()
-        .h(24.0)
-        .px(10.0)
-        .center_y()
-        .radius(12.0)
-        .fill(l.space.alpha(if l.dark { 0.30 } else { 0.16 }))
-        .border(1.0, l.space.alpha(0.45))
-        .child(text(drop_label(side, kind)).font(l.font(12.0, 650.0)).color(badge_fg));
-
-    let headline = drop_headline(side, kind, other_title.as_deref());
-    let sub_hint = match (kind, side.axis()) {
-        (DropKind::New, Axis::Row) => Some("Drag near top or bottom to stack"),
-        (DropKind::New, Axis::Column) => Some("Drag left or right for side by side"),
-        _ => None,
+    let (zone_fill, border_color, cue_ink, caption_ink, pill_fill, pill_border, pill_shadow) = if s.b.in_private() {
+        let m = crate::private::mark(l);
+        if l.dark {
+            (
+                m.alpha(0.11),
+                m.alpha(0.68),
+                l.ink,
+                l.muted,
+                l.surface.alpha(0.96),
+                (1.0, m.alpha(0.35)),
+                (6.0, 24.0, Color::BLACK.alpha(0.45)),
+            )
+        } else {
+            let ink = crate::private::mark_ink(l);
+            (
+                Color::WHITE.alpha(0.35),
+                m.alpha(0.75),
+                ink,
+                ink.alpha(0.76),
+                Color::WHITE,
+                (0.0, Color::TRANSPARENT),
+                (6.0, 24.0, m.alpha(0.18)),
+            )
+        }
+    } else if l.dark {
+        (
+            l.space.alpha(0.11),
+            l.space.alpha(0.68),
+            l.ink,
+            l.muted,
+            l.surface.alpha(0.96),
+            (1.0, l.space.alpha(0.35)),
+            (6.0, 24.0, Color::BLACK.alpha(0.45)),
+        )
+    } else {
+        let ink = space_tone(l.space, 0.411, 0.070);
+        (
+            Color::WHITE.alpha(0.35),
+            space_tone(l.space, 0.673, 0.079),
+            ink,
+            ink.alpha(0.74),
+            Color::WHITE,
+            (0.0, Color::TRANSPARENT),
+            (6.0, 24.0, space_tone(l.space, 0.358, 0.075).alpha(0.125)),
+        )
     };
 
     let mut zone = col()
         .key(DROP)
         .radius(s.theme.radius.page)
         .clip_rounded(s.theme.radius.page)
-        .fill(l.space.alpha(if l.dark { 0.14 } else { 0.09 }))
-        .border(1.5, l.space.alpha(0.68))
+        .fill(zone_fill)
+        .border(1.5, border_color)
+        .border_dash(5.0, 4.0)
+        .items_center()
+        .justify_center()
         .transition(Transition::none());
 
     if content_alpha > 0.01 {
-        let header_text_max = (live_w.min(settled_w) - if wide { 160.0 } else { 54.0 }).max(70.0);
-        let mut header = row()
-            .key("drop-ghost-header")
+        let avail_w = live_w.min(settled_w);
+        let pill_text_max = (avail_w - 110.0).clamp(50.0, 280.0);
+        let caption_max = (avail_w - 36.0).clamp(80.0, 320.0);
+        let headline = drop_headline(side, kind, other_title.as_deref());
+
+        let tab_card = row()
+            .key("drop-preview-card")
             .transition(Transition::none())
-            .w_full()
-            .h(38.0)
-            .px(14.0)
+            .px(16.0)
+            .py(10.0)
             .gap(10.0)
             .center_y()
-            .fill(l.surface.alpha(if l.dark { 0.72 } else { 0.78 }))
+            .radius(s.theme.radius.control + 1.0)
+            .fill(pill_fill)
+            .edge(pill_border)
+            .shadow(pill_shadow.0, pill_shadow.1, pill_shadow.2)
             .child(crate::view::favicon(s, l, dragged, 16.0))
-            .child(text(name).font(l.strong()).color(l.ink).truncate().max_w(header_text_max));
-        if wide && !host.is_empty() && settled_w >= 400.0 {
-            header = header.child(text(host).font(l.small()).color(l.muted).truncate().max_w(160.0));
-        }
+            .child(text(name).font(l.font(13.5, 500.0)).color(l.ink).truncate().max_w(pill_text_max));
 
-        let body_text_max = (live_w.min(settled_w) - 40.0).clamp(100.0, 440.0);
-        let mut body = col()
-            .key("drop-ghost-body")
-            .transition(Transition::none())
-            .w_full()
-            .grow(1.0)
-            .items_center()
-            .justify_center()
-            .gap(if tall { 12.0 } else { 8.0 });
-
-        if tall {
-            let emblem_size = if wide { 56.0 } else { 42.0 };
-            let icon_size = if wide { 30.0 } else { 22.0 };
-            let emblem = row()
-                .size(emblem_size, emblem_size)
-                .center()
-                .radius(if wide { 14.0 } else { 11.0 })
-                .fill(l.surface.alpha(if l.dark { 0.90 } else { 0.96 }))
-                .edge((1.0, l.space.alpha(0.38)))
-                .shade(l.shadow_tab)
-                .child(crate::view::favicon(s, l, dragged, icon_size));
-            body = body.child(emblem);
-        }
-
-        // Consistent structure at every window width: verb pill (+ mini-layout when wide),
-        // consequence line, and axis hint for new splits (even at 720x480).
-        let cue = if wide {
-            row().gap(10.0).center_y().child(mini_layout(l, side, kind)).child(badge)
-        } else {
-            badge
-        };
-        body = body
-            .child(cue)
-            .child(
-                text(headline)
-                    .font(if wide { l.font(15.0, 600.0) } else { l.small() })
-                    .color(if wide { l.ink } else { l.ink.alpha(0.86) })
-                    .truncate()
-                    .max_w(body_text_max),
-            );
-        if let Some(hint) = sub_hint {
-            body = body.child(text(hint).font(l.small()).color(l.muted).truncate().max_w(body_text_max));
-        }
-
-        let ghost = col()
+        let body = col()
             .key("drop-ghost")
             .transition(Transition::none())
-            .w_full()
-            .grow(1.0)
+            .px(16.0)
+            .items_center()
+            .justify_center()
+            .gap(11.0)
             .opacity(content_alpha)
-            .child(header)
-            .child(el().w_full().h(1.0).fill(l.space.alpha(0.22)))
-            .child(body);
+            .child(icon(drop_icon(side, kind), 22.0).color(cue_ink))
+            .child(text(drop_label(side, kind)).font(l.font(14.0, 600.0)).color(cue_ink))
+            .child(tab_card)
+            .child(text(headline).font(l.small()).color(caption_ink).truncate().max_w(caption_max));
 
-        zone = zone.child(ghost);
+        zone = zone.child(body);
     }
     half(zone, side.axis())
 }
 
-
 /// While a split is on screen, a strip in the sidebar says so and holds its three controls:
-/// flip (with its key), swap, and separate. Each is also a bar command.
+/// flip, swap, and separate. Each is also a bar command.
 pub const CONTROLS: &str = "split-controls";
 
 pub fn controls(s: &State, l: &Look) -> Option<El> {
     let sp = s.b.active_split()?;
     let (what, flip_to) = match sp.axis {
-        Axis::Row => ("Side by side", "Stack them"),
-        Axis::Column => ("Stacked", "Side by side"),
+        Axis::Row => ("Side by side", "Stack pages"),
+        Axis::Column => ("Stacked", "Show side by side"),
     };
+    let in_private = s.b.in_private();
+    let ink = if in_private {
+        if l.dark { l.ink.alpha(0.92) } else { crate::private::mark_ink(l) }
+    } else {
+        tray_ink(l)
+    };
+    let lead_icon_color = if in_private {
+        crate::private::mark_ink(l)
+    } else if l.dark {
+        l.space
+    } else {
+        ink
+    };
+    let btn_hover = if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.52) };
+    let ring = focus_ring_color(l);
     let button = |glyph: &'static rune::Icon, label: &str, f: fn(&mut State)| {
+        let mut g = icon(glyph, 15.5).color(ink);
+        if !l.dark {
+            g = g.group_color(l.ink);
+        }
         row()
-            .size(28.0, 26.0)
+            .size(29.0, 30.0)
             .center()
-            .radius(6.0)
+            .radius((s.theme.radius.control - 1.0).max(4.0))
             .role("button")
             .label(label.to_string())
             .cursor(Cursor::Pointer)
-            .hover_fill(l.wash(0.10))
+            .hover_group()
+            .hover_fill(btn_hover)
+            .focus_ring(2.0, 0.0, ring)
             .on_press(move |s: &mut State, tx: &mut Tx| {
                 f(s);
                 tx.animated();
             })
-            .child(icon(glyph, 15.0).color(l.ink.alpha(0.8)))
+            .child(g)
     };
-    let flip_icon = match sp.axis {
-        Axis::Row => &icons::SPLIT_STACK,
-        Axis::Column => &icons::SPLIT,
+    let (lead_icon, flip_icon, swap_icon) = match sp.axis {
+        Axis::Row => (&icons::SPLIT, &icons::SPLIT_STACK, &icons::SWAP),
+        Axis::Column => (&icons::SPLIT_STACK, &icons::SPLIT, &icons::SWAP_VERTICAL),
+    };
+    let (fill, border) = if in_private {
+        let m = crate::private::mark(l);
+        (m.alpha(if l.dark { 0.12 } else { 0.10 }), (1.0, m.alpha(0.22)))
+    } else if l.dark {
+        (l.space.alpha(0.11), (1.0, l.space.alpha(0.20)))
+    } else {
+        (tray_fill(l), (0.0, Color::TRANSPARENT))
     };
     Some(
         row()
             .key(CONTROLS)
             .transition(Transition::none())
             .w_full()
-            .h(34.0)
-            .pl(10.0)
-            .pr(3.0)
-            .gap(4.0)
+            .h(s.theme.layout.row_height)
+            .padding(2.0)
+            .gap(2.0)
             .center_y()
-            .radius(s.theme.radius.control)
-            .fill(l.space.alpha(0.10))
-            .child(icon(if sp.axis == Axis::Row { &icons::SPLIT } else { &icons::SPLIT_STACK }, 15.0).color(l.space))
-            .child(text(what).font(l.small()).color(l.ink.alpha(0.85)).grow(1.0))
-            .child(crate::view::chord(l, &s.keymap.hint("split.flip")))
+            .radius(s.theme.radius.control + 1.0)
+            .fill(fill)
+            .edge(border)
+            .child(
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h_full()
+                    .pl(7.0)
+                    .gap(6.0)
+                    .center_y()
+                    .child(icon(lead_icon, 15.5).color(lead_icon_color))
+                    .child(text(what).font(l.font(12.0, 550.0)).color(ink).truncate()),
+            )
             .child(button(flip_icon, flip_to, State::flip_split))
-            .child(button(&icons::SWAP, "Swap sides", State::swap_split))
-            .child(button(&icons::CLOSE, "Separate the tabs", State::end_split)),
+            .child(button(swap_icon, "Swap pages", State::swap_split))
+            .child(button(&icons::CLOSE, "Separate tabs", State::end_split)),
     )
 }
 
@@ -855,5 +969,137 @@ mod tests {
         // Single page delegates to side_at.
         assert_eq!(target_side(None, 40.0, 300.0, 800.0, 600.0, 8.0), Side::Left);
         assert_eq!(target_side(None, 760.0, 300.0, 800.0, 600.0, 8.0), Side::Right);
+    }
+
+    #[test]
+    fn air_refined_split_geometry_and_controls_work() {
+        use rune::{Env, Runtime};
+        let mut s = State::demo();
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        s.b.split(tabs[1], tabs[0], Side::Left).unwrap();
+        let (a, b) = (tabs[0], tabs[1]);
+        let mut rt = Runtime::new(s, crate::view::view, crate::WINDOW, Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+
+        let rect = |rt: &Runtime<State>, key: &str| {
+            let (r, _) = rt.presented(key).unwrap_or_else(|| panic!("missing element {key}"));
+            r
+        };
+
+        // 8pt vertical divider with centered 2x36 grip.
+        let div = rect(&rt, DIVIDER);
+        let grip = rect(&rt, DIVIDER_GRIP);
+        assert_eq!(div[2], 8.0, "divider width must be 8pt");
+        assert_eq!((grip[2], grip[3]), (2.0, 36.0), "side-by-side grip must be 2x36pt");
+
+        // Sidebar split controls & paired tab row align cleanly to the 232pt content column.
+        let ctrl = rect(&rt, CONTROLS);
+        assert_eq!((ctrl[0], ctrl[2], ctrl[3]), (10.0, 232.0, 34.0));
+        let pair_key = format!("split-{}-{}", a.0, b.0);
+        let pair = rect(&rt, &pair_key);
+        assert_eq!((pair[0], pair[2], pair[3]), (10.0, 232.0, 34.0));
+
+        // Pane geometry agrees with `place` (so live CEF windows match card rects).
+        let slot = rt.state.slot.expect("page slot laid out");
+        let (main, mine, partner) = place(&rt.state, slot);
+        assert_eq!(main, Some(a));
+        assert_eq!(partner.map(|(id, _)| id), None, "uncreated demo partner not placed");
+        let pa = rect(&rt, PANE_A);
+        let pb = rect(&rt, PANE_B);
+        for i in 0..4 {
+            assert!((pa[i] - mine[i]).abs() < 0.6, "pane-a[{i}] {} != mine {}", pa[i], mine[i]);
+        }
+        assert!((pa[0] + pa[2] + 8.0 - pb[0]).abs() < 0.6, "8pt gap between panes");
+
+        // Clicking Flip in sidebar controls stacks the panes and rotates the grip to 36x2.
+        let flip = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Stack pages")).expect("flip button").rect;
+        rt.pointer_move(flip[0] + flip[2] / 2.0, flip[1] + flip[3] / 2.0);
+        rt.pointer_down(flip[0] + flip[2] / 2.0, flip[1] + flip[3] / 2.0);
+        rt.pointer_up(flip[0] + flip[2] / 2.0, flip[1] + flip[3] / 2.0);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.b.active_split().map(|sp| sp.axis), Some(Axis::Column));
+        let div = rect(&rt, DIVIDER);
+        let grip = rect(&rt, DIVIDER_GRIP);
+        assert_eq!(div[3], 8.0, "stacked divider height must be 8pt");
+        assert_eq!((grip[2], grip[3]), (36.0, 2.0), "stacked grip must be 36x2pt");
+
+        // Clicking Swap swaps pane order.
+        let swap = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Swap pages")).expect("swap button").rect;
+        rt.pointer_move(swap[0] + swap[2] / 2.0, swap[1] + swap[3] / 2.0);
+        rt.pointer_down(swap[0] + swap[2] / 2.0, swap[1] + swap[3] / 2.0);
+        rt.pointer_up(swap[0] + swap[2] / 2.0, swap[1] + swap[3] / 2.0);
+        rt.frame(1.0 / 60.0);
+        let sp = rt.state.b.active_split().expect("still split after swap");
+        assert_eq!((sp.a, sp.b), (b, a));
+
+        // Clicking Separate ends the split.
+        let sep = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Separate tabs")).expect("separate button").rect;
+        rt.pointer_move(sep[0] + sep[2] / 2.0, sep[1] + sep[3] / 2.0);
+        rt.pointer_down(sep[0] + sep[2] / 2.0, sep[1] + sep[3] / 2.0);
+        rt.pointer_up(sep[0] + sep[2] / 2.0, sep[1] + sep[3] / 2.0);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.b.active_split().is_none());
+    }
+
+    #[test]
+    fn air_refined_split_tokens_preserve_contrast_across_spaces_and_private() {
+        let blend = |fg: Color, bg: Color| Color {
+            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
+            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
+            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
+            a: 1.0,
+        };
+        let contrast = |a: Color, b: Color| {
+            let (la, lb) = (a.luminance(), b.luminance());
+            let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+            (hi + 0.05) / (lo + 0.05)
+        };
+        let s = State::demo();
+        let theme = lointain_core::theme::Theme::default_theme();
+
+        // Personal Blue matches the approved subtle focused edge (1pt, ~21% alpha) & shadow (0 2px 8px, ~8.5% alpha).
+        let blue = Look::new(&theme, theme.space_color(0));
+        let (w, edge_c) = focused_pane_edge(&s, &blue);
+        assert_eq!(w, 1.0);
+        assert!((edge_c.a - 0.21).abs() < 1e-3);
+        let (sy, sb, sc) = focused_pane_shadow(&s, &blue).expect("focused pane has subtle shadow");
+        assert_eq!((sy, sb), (2.0, 8.0));
+        assert!((sc.a - 0.085).abs() < 1e-3);
+
+        // Every Air space and extreme custom hex preserves WCAG AA/AAA legibility for split controls & drop preview.
+        for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#FFFFFF", "#1B2A4A", "#F2A65A", "#FF0000"]) {
+            let l = Look::new(&theme, hex);
+            let tray_bg = blend(tray_fill(&l), l.frame);
+            assert!(contrast(tray_ink(&l), tray_bg) >= 7.0, "{hex}: split tray ink contrast < 7.0");
+            let drop_bg = blend(Color::WHITE.alpha(0.35), l.frame);
+            let drop_ink = space_tone(l.space, 0.411, 0.070);
+            assert!(contrast(drop_ink, drop_bg) >= 4.5, "{hex}: drop zone ink contrast < 4.5");
+        }
+
+        // Private Night keeps stronger focused border contrast on its dark frame.
+        let mut ps = State::demo();
+        ps.b.open_private("Private");
+        let pl = crate::private::look(&ps);
+        let (pw, pc) = focused_pane_edge(&ps, &pl);
+        assert!(pw >= 1.5 && pc.a >= 0.75, "private night focused edge must stay crisp");
+        assert!(contrast(tray_ink(&pl), pl.frame) >= 7.0, "private night split tray ink contrast < 7.0");
+    }
+
+    #[test]
+    fn drop_preview_card_stays_inset_at_minimum_window_size() {
+        use rune::{Env, Runtime};
+        let mut s = State::demo();
+        let dragged = s.b.current().tabs[0];
+        s.drag = Some(crate::drag::Drag { item: crate::drag::DragItem::Tab(dragged), tab: dragged, over: None, last: None, at: Some([600.0, 240.0]), grab: [110.0, 17.0] });
+        s.drop_preview = Some((dragged, Side::Right));
+        s.preview_t = 1.0;
+        let mut rt = Runtime::new(s, crate::view::view, (720.0, 480.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+        let (zone, _) = rt.presented(DROP).expect("drop zone presented");
+        let (card, _) = rt.presented("drop-preview-card").expect("preview card presented");
+        assert!(card[0] >= zone[0] + 12.0, "card left {} must stay inset inside zone left {}", card[0], zone[0]);
+        assert!(card[0] + card[2] <= zone[0] + zone[2] - 12.0, "card right {} must stay inset inside zone right {}", card[0] + card[2], zone[0] + zone[2]);
     }
 }

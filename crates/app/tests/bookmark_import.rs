@@ -1,0 +1,292 @@
+//! Focused fixture-only tests for Settings → General bookmark-folder import (native 12).
+//!
+//! Never reads `$HOME` or real user browser profiles; every browser/file source is built
+//! inside an isolated temporary directory.
+
+use std::path::PathBuf;
+use std::process::Command as ProcessCommand;
+
+use lointain::bookmark_import;
+use lointain::settings::Section as SettingsSection;
+use lointain::state::State;
+use lointain::view::view;
+use lointain_core::Section as TabSection;
+use lointain_core::bookmark_import::{BookmarkImportError, apply_bookmark_import};
+use lointain_core::import::{BrowserKind, ImportBundle, ImportedBookmark, apply_import};
+use lointain_engine::seam::{Command as EngineCmd, Replay};
+use rune::{Env, Runtime};
+
+fn temp_fixture_dir(tag: &str) -> PathBuf {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("lointain-12-test-{tag}-{}-{stamp}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn fresh_state() -> State {
+    let engine = Replay::new(vec![]);
+    let mut s = State::demo();
+    s.engine = Box::new(engine);
+    s
+}
+
+#[test]
+fn chromium_profile_fixture_previews_selects_and_imports_kept_folders_without_opening_pages() {
+    let dir = temp_fixture_dir("chromium");
+    let bm_json = r#"{
+        "roots": {
+            "bookmark_bar": {
+                "name": "Bookmarks Bar",
+                "type": "folder",
+                "children": [
+                    {
+                        "type": "folder",
+                        "name": "Hiking routes",
+                        "children": [
+                            { "type": "url", "name": "Seceda Ridge", "url": "https://fieldnotes.co/seceda" },
+                            { "type": "url", "name": "Alta Via 1", "url": "https://fieldnotes.co/altavia1" },
+                            { "type": "url", "name": "Internal", "url": "chrome://settings" }
+                        ]
+                    },
+                    {
+                        "type": "folder",
+                        "name": "Hotels",
+                        "children": [
+                            { "type": "url", "name": "Forestis", "url": "https://forestis.it/" }
+                        ]
+                    }
+                ]
+            }
+        }
+    }"#;
+    std::fs::write(dir.join("Bookmarks"), bm_json).unwrap();
+
+    let mut s = fresh_state();
+    let dest = s.b.new_space("Italy trip");
+
+    s.open_settings_section(SettingsSection::General);
+    let active_space_before = s.b.active_space;
+    let active_tab_before = s.b.current().active;
+    let open_tabs_before: usize = s.b.tabs.values().filter(|t| t.open).count();
+    bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Chrome, &dir).unwrap();
+    bookmark_import::select_dest_space(&mut s, dest);
+
+    // Preview has 2 folders (Hiking routes: 2 valid links, Hotels: 1 valid link; chrome:// skipped).
+    assert_eq!(s.bookmark_import.preview.folders.len(), 2);
+    assert_eq!(s.bookmark_import.preview.folders[0].name, "Hiking routes");
+    assert_eq!(s.bookmark_import.preview.folders[0].len(), 2);
+    assert_eq!(s.bookmark_import.preview.folders[1].name, "Hotels");
+    assert_eq!(s.bookmark_import.preview.folders[1].len(), 1);
+    assert_eq!(s.bookmark_import.preview.selected_links(), 3);
+
+    // Uncheck Hotels so only Hiking routes is imported.
+    s.bookmark_import.preview.toggle_folder(1);
+    assert_eq!(s.bookmark_import.preview.selected_links(), 2);
+
+    assert!(bookmark_import::run_import(&mut s));
+
+    // Kept folder + resting links created in Italy trip; ZERO pages opened; active space/tab unchanged.
+    assert_eq!(s.b.active_space, active_space_before);
+    assert_eq!(s.b.current().active, active_tab_before);
+    let open_tabs_after: usize = s.b.tabs.values().filter(|t| t.open).count();
+    assert_eq!(open_tabs_after, open_tabs_before, "import must not open any pages");
+
+    let sp = s.b.space(dest).unwrap();
+    let kept_folders: Vec<_> = sp.folders_in(TabSection::Kept).collect();
+    assert_eq!(kept_folders.len(), 1);
+    assert_eq!(kept_folders[0].name, "Hiking routes");
+    assert_eq!(kept_folders[0].tabs.len(), 2);
+    for &tid in &kept_folders[0].tabs {
+        let tab = s.b.tab(tid).unwrap();
+        assert!(!tab.open);
+        assert!(!tab.loading);
+        assert_eq!(tab.saved_url.as_deref(), Some(tab.url.as_str()));
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn netscape_html_and_safari_plist_and_firefox_sqlite_fixtures_import_folders() {
+    let dir = temp_fixture_dir("multi");
+
+    // 1. Netscape HTML bookmark export
+    let html_path = dir.join("bookmarks.html");
+    std::fs::write(
+        &html_path,
+        r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p>
+  <DT><H3>Train tickets</H3>
+  <DL><p>
+    <DT><A HREF="https://trenitalia.com/bolzano">Bolzano &amp; Brenner</A>
+    <DT><A HREF="javascript:void(0)">Skip me</A>
+  </DL><p>
+</DL><p>"#,
+    )
+    .unwrap();
+    let mut s = fresh_state();
+    let dest = s.b.new_space("Trips");
+    bookmark_import::load_file_sync(&mut s, &html_path).unwrap();
+    bookmark_import::select_dest_space(&mut s, dest);
+    assert_eq!(s.bookmark_import.preview.folders.len(), 1);
+    assert_eq!(s.bookmark_import.preview.folders[0].name, "Train tickets");
+    assert_eq!(s.bookmark_import.preview.folders[0].bookmarks[0].title, "Bolzano & Brenner");
+    assert!(bookmark_import::run_import(&mut s));
+    assert_eq!(s.b.space(dest).unwrap().folders_in(TabSection::Kept).count(), 1);
+
+    // 2. Safari Bookmarks.plist fixture (valid XML plist converted by plutil on macOS)
+    let safari_dir = dir.join("safari");
+    std::fs::create_dir_all(&safari_dir).unwrap();
+    let plist = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>WebBookmarkType</key><string>WebBookmarkTypeList</string>
+  <key>Children</key>
+  <array>
+    <dict>
+      <key>WebBookmarkType</key><string>WebBookmarkTypeList</string>
+      <key>Title</key><string>Maps</string>
+      <key>Children</key>
+      <array>
+        <dict>
+          <key>WebBookmarkType</key><string>WebBookmarkTypeLeaf</string>
+          <key>URLString</key><string>https://komoot.com/dolomites</string>
+          <key>URIDictionary</key><dict><key>title</key><string>Komoot Dolomites</string></dict>
+        </dict>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>"#;
+    std::fs::write(safari_dir.join("Bookmarks.plist"), plist).unwrap();
+    bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Safari, &safari_dir).unwrap();
+    assert_eq!(s.bookmark_import.preview.folders.len(), 1);
+    assert_eq!(s.bookmark_import.preview.folders[0].name, "Maps");
+    assert_eq!(s.bookmark_import.preview.folders[0].len(), 1);
+
+    // 3. Firefox places.sqlite fixture (built via sqlite3)
+    let ff_dir = dir.join("firefox");
+    std::fs::create_dir_all(&ff_dir).unwrap();
+    let places = ff_dir.join("places.sqlite");
+    let sql = "CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT);
+CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, position INTEGER, title TEXT);
+INSERT INTO moz_places VALUES (1, 'https://alpenverein.it/huts', 'Alpenverein Huts');
+INSERT INTO moz_bookmarks VALUES (10, 2, NULL, 1, 0, 'Mountain Huts');
+INSERT INTO moz_bookmarks VALUES (11, 1, 1, 10, 0, 'Alpenverein Huts');";
+    let status = ProcessCommand::new("sqlite3").arg(&places).arg(sql).status().unwrap();
+    assert!(status.success());
+    bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Firefox, &ff_dir).unwrap();
+    assert_eq!(s.bookmark_import.preview.folders.len(), 1);
+    assert_eq!(s.bookmark_import.preview.folders[0].name, "Mountain Huts");
+    assert_eq!(s.bookmark_import.preview.folders[0].len(), 1);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn private_space_is_never_a_destination_and_no_private_leak_occurs() {
+    let mut s = fresh_state();
+    let (priv_sp, _) = s.b.open_private("Private");
+    assert!(s.b.in_private());
+
+    s.open_settings_section(SettingsSection::General);
+    bookmark_import::seed_demo_preview(&mut s);
+
+    // Default destination resolved to a normal Space, never Private.
+    let dest = bookmark_import::resolved_dest_space(&s).unwrap();
+    assert_ne!(dest, priv_sp);
+    assert!(!s.b.space(dest).unwrap().private);
+
+    // Explicitly trying to select Private Space is ignored.
+    bookmark_import::select_dest_space(&mut s, priv_sp);
+    assert_ne!(bookmark_import::resolved_dest_space(&s), Some(priv_sp));
+
+    // Core model also refuses Private Space directly.
+    let err = apply_bookmark_import(&mut s.b, priv_sp, "Safari", &s.bookmark_import.preview).unwrap_err();
+    assert_eq!(err, BookmarkImportError::PrivateSpace);
+    assert!(s.b.space(priv_sp).unwrap().folders.is_empty());
+}
+
+#[test]
+fn settings_general_only_and_headless_interactive_flow_works() {
+    let mut s = fresh_state();
+    s.open_settings_section(SettingsSection::General);
+    let mut rt = Runtime::new(s, view, (1320.0, 860.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0);
+
+    // Entry card is present in Settings → General.
+    assert!(rt.find("settings-card-import-bookmarks").is_some());
+    assert!(rt.find("settings-open-import").is_some());
+
+    // Not present in Appearance, Shortcuts, or Extensions.
+    for other in [SettingsSection::Appearance, SettingsSection::Shortcuts, SettingsSection::Extensions] {
+        let mut s2 = fresh_state();
+        s2.open_settings_section(other);
+        let mut rt2 = Runtime::new(s2, view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt2.frame(0.0);
+        rt2.frame(1.0);
+        assert!(rt2.find("settings-card-import-bookmarks").is_none());
+        assert!(rt2.find("settings-general-import").is_none());
+    }
+
+    // Back to General with deterministic preview seeded; test toggling folders + importing.
+    let mut s3 = fresh_state();
+    s3.open_settings_section(SettingsSection::General);
+    bookmark_import::seed_demo_preview(&mut s3);
+    let mut rt = Runtime::new(s3, view, (1320.0, 860.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0);
+
+    assert!(rt.find("settings-general-import").is_some());
+    assert!(rt.find("settings-import-folder-0").is_some());
+    assert!(rt.find("settings-import-folder-1").is_some());
+    assert!(rt.find("settings-import-folder-2").is_some());
+
+    // Uncheck all 3 folders -> can_import becomes false.
+    rt.click("settings-import-folder-0");
+    rt.click("settings-import-folder-1");
+    rt.click("settings-import-folder-2");
+    rt.frame(1.3);
+    assert!(!rt.state.bookmark_import.preview.can_import());
+
+    // Re-check folder 0 (8 links) and click Import.
+    rt.click("settings-import-folder-0");
+    rt.frame(1.4);
+    assert_eq!(rt.state.bookmark_import.preview.selected_links(), 8);
+
+    rt.click("settings-import-confirm");
+    rt.frame(1.5);
+    assert!(rt.find("settings-import-done").is_some());
+    assert_eq!(rt.state.bookmark_import.outcome.as_ref().unwrap().links_added, 8);
+
+    // Click Back to General button -> returns cleanly to General.
+    rt.click("settings-import-back");
+    rt.frame(1.7);
+    assert!(!rt.state.bookmark_import.active);
+    assert!(rt.find("settings-card-import-bookmarks").is_some());
+}
+
+#[test]
+fn onboarding_apply_import_remains_intact() {
+    let mut b = lointain_core::Browser::new("Personal");
+    let sp = b.active_space;
+    let mut hist = Vec::new();
+    let bundle = ImportBundle {
+        bookmarks: vec![ImportedBookmark {
+            title: "Rust".into(),
+            url: "https://www.rust-lang.org/".into(),
+            folder: Some("Dev".into()),
+        }],
+        history: vec![],
+    };
+    let summary = apply_import(&mut b, sp, &mut hist, &bundle, 4, 100, 1);
+    assert_eq!(summary.bookmarks_added, 1);
+    assert_eq!(summary.pinned_added, 1);
+    assert_eq!(b.current().pinned.len(), 1);
+    let _ = EngineCmd::ClosePopover;
+}

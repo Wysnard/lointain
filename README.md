@@ -62,14 +62,51 @@ Press **⌘T** to open the bar, **⌘L** to edit the current address.
 - **Search first, addresses and tabs when they match.** Queries with no strong match—and multi-word queries that do not match the start of a command or tab—put the search row first; a word or phrase that starts the name of an open tab, visited page, or command keeps that match on top with search second. Typing the start of a visited host (like `gi` → `github.com`) completes inline: **→** or **Tab** accepts it, **Backspace** drops the completion before deleting a letter, and **Enter** opens it directly. Search suggestions from `[search] suggest` appear under the search row without replacing row 0 (never fetched in private browsing).
 - **Query vs command at a glance.** Search queries take a calm Air Blue hairline, round search badge, and blue selection (with no extra pill when just typing). Commands take Air Lilac (amber-gold in Private Night, rose for *Delete this space*) with a squared command badge and a right-hand **Command** badge (plus a separate **⇥** cue when that command has a follow-up). URLs, tabs, and the empty bar stay neutral Air.
 - **Tab follow-ups.**
+  - **Space names** keep web search first. For example, type `Work` and press **Enter** to search with your configured engine. Press **↓** to select the matching Space, then **Enter** to switch or **Tab** to see its actions, open tabs and kept links. **Esc** restores the query and selection. Keeping a page leaves the original tab in place. Moving a regular tab keeps it regular.
   - **Empty bar + Tab** opens the search target picker: pick another engine or site (Google, Kagi, Wikipedia, GitHub, or DuckDuckGo when another engine is default) or **Search in a split** / **Search privately**, then type your query and press **Enter** (or **⇧⌘↵** for private search on any engine target). Pressing **Esc** while typing returns to the picker with your query carried in the chip and the prior engine highlighted; pressing **Esc** again keeps your words in the plain bar.
   - **Selected command + Tab** (at any row) locks a command chip for commands that take a second step: name a **New space**, pick a **Colour and transparency** swatch/`#hex`/glass level with live preview, pick a **Split with** partner tab, open a **New tab in split**, **Move tab** to another space or reorder it, review **Delete this space** (with Cancel), step **Zoom**, switch **Spaces**, or manage **Extensions**. One-step commands (such as *Reload page*) run directly on **Enter**.
   - **Backspace** on an empty follow-up input (or **Esc**) pops one level cleanly; another **Esc** closes the bar.
   - Limit: the built-in search target picker offers Google, Kagi, Wikipedia, GitHub, DuckDuckGo (when not the default), Split, and Private; custom extra picker engines are not yet configurable in `config.toml`.
 
+## Archive a Space
+
+Press **⌘T**, type the Space name, select its row and press **Tab**. Choose **Archive Space…** and confirm. Save any edits first. Archiving closes the pages and keeps their URLs, pins, kept links and folders. Use **Undo** to bring the Space back immediately.
+
+Archived Spaces disappear from the sidebar and ordinary command-bar results, even if you type the exact name. A page you visited can still appear independently in History.
+
+To restore a project, type `Archived Spaces` in the command bar and select the command. Filter by name, select a Space and press **Enter**. Archives stay until you restore them or use the trash button and confirm permanent deletion. Deleting an archive leaves History intact.
+
+## Peek at the sidebar
+
+Press **⌘S** to hide the sidebar. Pause at the window edge on the sidebar’s side to bring it over the page. The page keeps its width, even in split view.
+
+Move back onto the page to dismiss the sidebar after a short delay. Selecting a tab, clicking the page or pressing **Esc** dismisses it immediately. If a menu is open, **Esc** closes the menu first.
+
+To keep the sidebar open, click the sidebar button in the title strip or press **⌘S** while peeking.
+
+## Preview a tab
+
+Pause over an inactive sidebar tab to see its title, site and a snapshot when available. Move directly to another tab for a faster preview. A split shows both pages together. Closed kept links and sleeping tabs are never loaded for a preview, and Private Night shows no page images.
+
+Right-click a tab at any time to open its menu without switching pages. This cancels the preview, even if it hasn't appeared yet. Press **Esc** to dismiss the menu. Move off the tab and back to preview it again.
+
+## Sleeping tabs
+
+A tab you have not looked at for two hours goes to sleep: its page is let go and its row stays, dimmed like a closed kept link. Click it, or reach it any other way, to wake it. The page loads again at its address; scroll position, back history and anything typed into a form are gone, as after a restart. Tabs restored at launch start asleep until you first show them.
+
+The tab on screen and its split partner never sleep. Neither does a page that is playing sound or video, using the camera or the microphone, downloading a file or still loading, nor any private tab. Lointain asks the page before letting it go and looks again ten minutes later.
+
+Right-click a tab for **Put to sleep**, **Wake tab** or **Sleep other tabs**. *Sleep other tabs* is also in the command bar. These act without asking the page. Just before a tab sleeps, Lointain takes one last snapshot of its page (never of a private tab), so pausing over a sleeping tab shows the page as you left it and when you last saw it.
+
+To change the wait, open Settings → General → **Sleep tabs after** (Never, 30 min, 1 h, 2 h, 4 h, 12 h), type `sleep tabs` in the command bar, or run `lointain config set tabs.sleep_after 240`. Any whole number of minutes works in `config.toml`, and `0` means never.
+
 ## Drag tabs
 
-In the sidebar, drag a tab to move it: up or down the list, into the pinned tiles at the top (or the *Drop here to pin* place when nothing is pinned) to pin it, out of them to unpin it. While a tab is held, the other spaces show as named chips at the bottom: drop it on one to move the tab there (a pin stays pinned), and the note that follows has an *Undo*. A line or a slot shows where it will land. Dropping another tab onto the page's left, right, top or bottom edge opens it in a split. Esc, or letting go on the toolbar or the address, puts it back. A click that moves less than 6 points is still a click.
+Drag a tab up or down the sidebar to reorder it. Drag it into the tiles at the top to pin it, or out to unpin it. A line or slot shows where it will land. Drop a tab on a page edge to open a split. Press **Esc** to cancel.
+
+Space dots stay in one row at the bottom of the sidebar. When they overflow, scroll over the dots or use the arrows to reveal more Spaces. New Space, Appearance and Settings stay in place.
+
+To move a tab, drop it on a Space dot. If the destination is out of view, hold the tab over an arrow until the dot appears, then drop it on the dot. Regular tabs stay regular, kept links stay kept, and pins stay pinned. Choose **Undo** to reverse the move.
 
 Not there yet: dragging a tab out to a window of its own, or while the sidebar is hidden; dragging spaces. *Move tab to Work* in the command bar does the space move by keyboard.
 
@@ -97,6 +134,12 @@ Not there yet: dragging a tab out to a window of its own, or while the sidebar i
 | ⌃⌘. | Dismiss the notification (`Esc` when the sidebar has the keys) |
 
 Every key above can be changed or turned off in Settings (**⌘,** → Shortcuts) or directly in `keys.toml` (see below). The command bar shows each command's current key beside its name.
+
+## History
+
+Open `lointain://history` from the command bar. The timeline lists each page by its most recent visit. Search by title or URL, narrow the date range, or group pages by website.
+
+Click a result to open it in a new regular tab in the current Space. Select the History tab in the sidebar to resume where you left off. To keep a page for later, drag it to a Space dot or a kept folder, or right-click it and choose **Keep in Space**. Removing a history entry leaves kept links intact.
 
 ## Settings
 
@@ -148,6 +191,7 @@ Profile/             Chromium's profile: cookies, extensions, cache
 | `[sidebar] extensions` | `true` | Show installed extensions as pinned tiles under the address bar (and compact buttons when collapsed) |
 | `[sidebar] extension_open` | `"popover"` | How extensions open when clicked or run from the bar: `"popover"` (Arc-style floating popup window over the active page) or `"tab"` (full extension page, reuses an open tab in this space) |
 | `[sidebar] popup` | `"right"` | Where an extension's popup opens in popover mode: the page's top `"right"` corner, or `"left"` |
+| `[tabs] sleep_after` | `120` | Minutes a tab stays out of view before it goes to sleep (its page is let go, its row stays). A whole number; `0` = never |
 | `[pages] scheme` | `"light"` | Light or dark mode for pages and extension popups: `"light"`, `"system"` (the Mac's, so sites use their own dark mode on a dark Mac), or `"dark"` |
 | `[private] look` | `"night"` | How the private space looks: `"night"` (its own solid dark frame) or `"theme"` (Lointain's light look, with the private marks) |
 | `[downloads] folder` | `"~/Downloads"` | Where downloads go, straight away with no dialog. Relative paths are under the config folder |
@@ -251,6 +295,7 @@ The live checks launch the real bundled app, muted, with a scratch profile. They
 - **Sites' own dark mode is off by default.** In dark mode, Chromium as embedded here paints a page with no background of its own (plain HTML, folder listings) dark grey under black text, so `[pages] scheme` defaults to `"light"`. Set it to `"system"` to get sites' dark mode on a dark Mac, with that flaw.
 - **Only extensions with a popup, side panel, or options page get a tile.** Extensions whose action only runs a background click handler (no page in `manifest.json`) run in Chromium but have no tile or bar row. Past 8 extensions, the rest wait behind the `+N` tile (which opens the Extensions scope in the bar). In full-tab mode (`extension_open = "tab"`), the extension page runs in its own tab rather than over the active web page, so per-site actions that inspect the current tab need `"popover"` mode.
 - **Downloads go straight to the folder.** No save dialog; a name already taken becomes `name (1).ext`. Chromium's own download bubble is closed as it appears (no setting turns it off in this CEF; it is found by its English title, so on a Mac in another language it may still show); the cards are only in this session, and `chrome://downloads` keeps the full list.
+- **A sleeping tab cannot see every player.** Before a tab sleeps, Lointain asks its page whether a `video` or `audio` element is playing. A player embedded from another site (a cross-origin frame), sound made without a media element (Web Audio) and a player inside a shadow root are not seen, so such a tab can go to sleep while it plays. Set `[tabs] sleep_after = 0` to turn sleeping off. Checked against real Chromium for a page that is not playing (it sleeps, and wakes when selected); a page that is playing sound is not yet checked live, because sound only starts after a real click.
 - **Sign-in popups** (a page's `window.open` with a size) open as their own small window and keep their link to the page, so they can report back and close; other new windows open as tabs. No real Google or GitHub sign-in has been tried yet.
 - Spaces can't be renamed from the app yet. *Delete this space* removes one; ⇧⌘T brings its tabs back.
 - **Passkeys stored on this Mac (Touch ID) don't work**: Chromium needs a keychain access group the build is not signed with. Passwords and security keys are unaffected; a phone's passkey is untried.

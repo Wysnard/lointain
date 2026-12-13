@@ -297,13 +297,19 @@ impl Chord {
 
     /// The Mac menu form: `⌥⇧⌘↓`.
     pub fn glyphs(&self) -> String {
-        let mut s = String::new();
+        self.keycaps().concat()
+    }
+
+    /// Individual Mac keycap labels in standard modifier order (`["⇧", "⌘", "C"]`).
+    pub fn keycaps(&self) -> Vec<String> {
+        let mut out = Vec::with_capacity(5);
         for (on, g) in [(self.ctrl, "⌃"), (self.alt, "⌥"), (self.shift, "⇧"), (self.cmd, "⌘")] {
             if on {
-                s.push_str(g);
+                out.push(g.to_string());
             }
         }
-        s + &self.key.glyph()
+        out.push(self.key.glyph());
+        out
     }
 
     /// Chromium's modifier bits (EVENTFLAG_*): shift 2, ctrl 4, alt 8, cmd 128.
@@ -335,6 +341,9 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("page.back", "Go back", &["cmd+["]),
     ("page.forward", "Go forward", &["cmd+]"]),
     ("page.copy_url", "Copy page URL", &["cmd+shift+c"]),
+    ("page.zoom_in", "Zoom in", &["cmd+=", "cmd++"]),
+    ("page.zoom_out", "Zoom out", &["cmd+-"]),
+    ("page.zoom_reset", "Actual size", &["cmd+0"]),
     ("sidebar.toggle", "Show or hide the sidebar", &["cmd+s"]),
     ("tab.next", "Next tab", &["cmd+alt+down", "ctrl+tab"]),
     ("tab.prev", "Previous tab", &["cmd+alt+up", "ctrl+shift+tab"]),
@@ -347,6 +356,7 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("split.new_tab", "New tab in split", &["cmd+alt+t"]),
     ("split.flip", "Flip split: side by side or stacked", &["cmd+alt+backslash"]),
     ("settings.open", "Settings", &["cmd+,"]),
+    ("history.open", "History", &["cmd+y"]),
     ("tab.1", "Go to tab 1", &["cmd+1"]),
     ("tab.2", "Go to tab 2", &["cmd+2"]),
     ("tab.3", "Go to tab 3", &["cmd+3"]),

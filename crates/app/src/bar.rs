@@ -1,14 +1,22 @@
 //! The command bar (Cmd+T, Cmd+L): its own transparent window over the page, so the panel's
 //! system material blurs the live page behind it.
 
+use std::borrow::Cow;
+use std::hash::{Hash, Hasher};
+
 use lointain_core::commands::{Action, Item, Kind, Target};
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, SearchTarget, VisualMode};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Span, Spring, Transition, Tx, col, el, icon, rich, row, text, text_input};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Shadow, Span, Spring, Transition, Tx, col, el, icon, memo, rich, row, text, text_input};
 
 use crate::icons;
 use crate::look::{Edges, Look, ModeTone};
 use crate::state::{BarMode, State};
 use crate::view::look;
+
+/// Air Refined frosted alabaster glass tint (`rgba(252, 253, 255, 0.86)`).
+const AIR_GLASS: Color = Color { r: 252.0 / 255.0, g: 253.0 / 255.0, b: 1.0, a: 0.86 };
+/// Air Refined subtle contact shadow under the panel (`#1421350C`).
+const AIR_CONTACT_SHADOW: Color = Color { r: 20.0 / 255.0, g: 33.0 / 255.0, b: 53.0 / 255.0, a: 12.0 / 255.0 };
 
 pub const INPUT: &str = "bar-input";
 /// A follow-up row (title above its subtitle).
@@ -17,19 +25,301 @@ const ROW: f32 = 46.0;
 const RESULT_ROW: f32 = 36.0;
 /// A section heading above a kind's rows ("TABS", "COMMANDS").
 const SECTION: f32 = 24.0;
+/// Footer bar height at the bottom of the panel.
+const FOOTER_H: f32 = 36.0;
+
+/// Subtle hairline used inside the command bar (header bottom, section dividers).
+fn bar_line(l: &Look) -> Color {
+    if l.dark { l.line } else { l.ink.alpha(0.07) }
+}
+
+/// Soft slate-charcoal tint for neutral bar icons on Air light, matching the refined palette.
+fn bar_icon_color(l: &Look) -> Color {
+    if l.dark { l.muted } else { l.ink.alpha(0.75) }
+}
+
+/// Selected row wash: quiet soft ink tint (`#17171710` on Air light, subtle lift on dark).
+fn selected_wash(l: &Look) -> Color {
+    if l.dark { l.wash(0.085) } else { l.ink.alpha(0.063) }
+}
+
+fn upper_first(s: &str) -> Cow<'static, str> {
+    match s {
+        "search" => Cow::Borrowed("Search"),
+        "options" => Cow::Borrowed("Options"),
+        "complete" => Cow::Borrowed("Complete"),
+        _ => {
+            let mut c = s.chars();
+            Cow::Owned(c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default())
+        }
+    }
+}
+
+fn section_upper(label: &str) -> Cow<'static, str> {
+    match label {
+        "Top hit" => Cow::Borrowed("TOP HIT"),
+        "Already open" => Cow::Borrowed("ALREADY OPEN"),
+        "Tabs" => Cow::Borrowed("TABS"),
+        "Tabs and kept links" => Cow::Borrowed("TABS AND KEPT LINKS"),
+        "Go to" => Cow::Borrowed("GO TO"),
+        "Search" => Cow::Borrowed("SEARCH"),
+        "History" => Cow::Borrowed("HISTORY"),
+        "Commands" => Cow::Borrowed("COMMANDS"),
+        "Spaces" => Cow::Borrowed("SPACES"),
+        _ => Cow::Owned(label.to_uppercase()),
+    }
+}
+
+#[derive(Clone, Copy, Hash)]
+struct ColorKey([u32; 4]);
+
+fn color_key(c: Color) -> ColorKey {
+    ColorKey([c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits()])
+}
+
+#[derive(Clone, Copy, Hash)]
+struct ToneKey {
+    ink: ColorKey,
+    fill: ColorKey,
+    border: ColorKey,
+    row_fill: ColorKey,
+}
+
+fn tone_key(t: ModeTone) -> ToneKey {
+    ToneKey { ink: color_key(t.ink), fill: color_key(t.fill), border: color_key(t.border), row_fill: color_key(t.row_fill) }
+}
+
+fn result_key(i: usize) -> Cow<'static, str> {
+    const KEYS: [&str; 12] = [
+        "result-0", "result-1", "result-2", "result-3", "result-4", "result-5",
+        "result-6", "result-7", "result-8", "result-9", "result-10", "result-11",
+    ];
+    KEYS.get(i).copied().map(Cow::Borrowed).unwrap_or_else(|| Cow::Owned(format!("result-{i}")))
+}
+
+fn followup_key(i: usize) -> Cow<'static, str> {
+    const KEYS: [&str; 16] = [
+        "followup-0", "followup-1", "followup-2", "followup-3", "followup-4", "followup-5", "followup-6", "followup-7",
+        "followup-8", "followup-9", "followup-10", "followup-11", "followup-12", "followup-13", "followup-14", "followup-15",
+    ];
+    KEYS.get(i).copied().map(Cow::Borrowed).unwrap_or_else(|| Cow::Owned(format!("followup-{i}")))
+}
+
+fn result_keys_key(i: usize) -> Cow<'static, str> {
+    const KEYS: [&str; 12] = [
+        "result-keys-0", "result-keys-1", "result-keys-2", "result-keys-3", "result-keys-4", "result-keys-5",
+        "result-keys-6", "result-keys-7", "result-keys-8", "result-keys-9", "result-keys-10", "result-keys-11",
+    ];
+    KEYS.get(i).copied().map(Cow::Borrowed).unwrap_or_else(|| Cow::Owned(format!("result-keys-{i}")))
+}
+
+fn section_key(label: &str) -> Cow<'static, str> {
+    match label {
+        "Top hit" => Cow::Borrowed("section-Top hit"),
+        "Already open" => Cow::Borrowed("section-Already open"),
+        "Tabs" => Cow::Borrowed("section-Tabs"),
+        "Tabs and kept links" => Cow::Borrowed("section-Tabs and kept links"),
+        "Go to" => Cow::Borrowed("section-Go to"),
+        "Search" => Cow::Borrowed("section-Search"),
+        "History" => Cow::Borrowed("section-History"),
+        "Commands" => Cow::Borrowed("section-Commands"),
+        "Spaces" => Cow::Borrowed("section-Spaces"),
+        _ => Cow::Owned(format!("section-{label}")),
+    }
+}
+
+fn section_div_key(label: &str) -> Cow<'static, str> {
+    match label {
+        "Top hit" => Cow::Borrowed("section-div-Top hit"),
+        "Already open" => Cow::Borrowed("section-div-Already open"),
+        "Tabs" => Cow::Borrowed("section-div-Tabs"),
+        "Tabs and kept links" => Cow::Borrowed("section-div-Tabs and kept links"),
+        "Go to" => Cow::Borrowed("section-div-Go to"),
+        "Search" => Cow::Borrowed("section-div-Search"),
+        "History" => Cow::Borrowed("section-div-History"),
+        "Commands" => Cow::Borrowed("section-div-Commands"),
+        "Spaces" => Cow::Borrowed("section-div-Spaces"),
+        _ => Cow::Owned(format!("section-div-{label}")),
+    }
+}
+
+/// Complete hash digest of every theme/look token read by memoized command-bar subtrees, computed
+/// once per `bar::view` pass so each memo site hashes a single `u64`.
+fn bar_look_hash(s: &State, l: &Look) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    l.dark.hash(&mut h);
+    color_key(l.ink).hash(&mut h);
+    color_key(l.muted).hash(&mut h);
+    color_key(l.line).hash(&mut h);
+    color_key(l.accent).hash(&mut h);
+    color_key(l.surface).hash(&mut h);
+    l.t.colors.danger.hash(&mut h);
+    l.t.font.family.hash(&mut h);
+    l.size.to_bits().hash(&mut h);
+    s.theme.radius.bar.to_bits().hash(&mut h);
+    h.finish()
+}
+
+struct TargetHash<'a>(&'a Target);
+
+impl Hash for TargetHash<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(self.0).hash(state);
+        match self.0 {
+            Target::Tab(id) => id.0.hash(state),
+            Target::Open(u) | Target::Search(u) | Target::Mod(u) => u.hash(state),
+            Target::Action(a) => a.hash(state),
+            Target::Space(id) => id.0.hash(state),
+        }
+    }
+}
+
+struct FollowupTargetHash<'a>(&'a FollowupTarget);
+
+impl Hash for FollowupTargetHash<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(self.0).hash(state);
+        match self.0 {
+            FollowupTarget::PickSearch(t) => search_target_hash(*t, state),
+            FollowupTarget::Search(u) | FollowupTarget::SearchSplit(u) | FollowupTarget::SearchPrivate(u) | FollowupTarget::CreateSpace(u) | FollowupTarget::Mod(u) => u.hash(state),
+            FollowupTarget::RenameSpace { space, name } => {
+                space.0.hash(state);
+                name.hash(state);
+            }
+            FollowupTarget::CreateFolder { name, kept } => {
+                name.hash(state);
+                kept.hash(state);
+            }
+            FollowupTarget::SplitWithTab(id) => id.0.hash(state),
+            FollowupTarget::Action(a) => a.hash(state),
+            FollowupTarget::Space(id) | FollowupTarget::KeepCurrentInSpace(id) | FollowupTarget::MoveActiveTabToSpace(id) | FollowupTarget::ConfirmArchiveSpace(id) => id.0.hash(state),
+            FollowupTarget::RestoreArchivedSpace(id) | FollowupTarget::ConfirmDeleteArchivedSpace(id) => id.0.hash(state),
+            FollowupTarget::SelectTab(id) => id.0.hash(state),
+            FollowupTarget::EnterScope(cs) => command_scope_hash(*cs, state),
+            FollowupTarget::SetConfig { key, raw } => {
+                key.hash(state);
+                raw.hash(state);
+            }
+            FollowupTarget::SetSearchPreset { name, url } => {
+                name.hash(state);
+                url.hash(state);
+            }
+            FollowupTarget::SetShortcut { id, chords, replace } => {
+                id.hash(state);
+                chords.hash(state);
+                replace.hash(state);
+            }
+            FollowupTarget::ConfirmDeleteSpace | FollowupTarget::ConfirmResetSettings | FollowupTarget::ResetAllShortcuts | FollowupTarget::Cancel | FollowupTarget::Prompt => {}
+        }
+    }
+}
+
+fn search_target_hash<H: Hasher>(t: SearchTarget, state: &mut H) {
+    std::mem::discriminant(&t).hash(state);
+    if let SearchTarget::Site(name) = t {
+        name.hash(state);
+    }
+}
+
+fn command_scope_hash<H: Hasher>(cs: CommandScope, state: &mut H) {
+    std::mem::discriminant(&cs).hash(state);
+    match cs {
+        CommandScope::SettingEdit(k) | CommandScope::ShortcutEdit(k) => k.hash(state),
+        CommandScope::RenameSpace { space, from_space_scope }
+        | CommandScope::ArchiveSpace { space, from_space_scope } => {
+            space.map(|s| s.0).hash(state);
+            from_space_scope.hash(state);
+        }
+        CommandScope::DeleteArchivedSpace(id) => id.0.hash(state),
+        _ => {}
+    }
+}
+
+fn scope_hash<H: Hasher>(sc: &BarScope, state: &mut H) {
+    std::mem::discriminant(sc).hash(state);
+    match sc {
+        BarScope::SearchPicker => {}
+        BarScope::SearchQuery { target } => search_target_hash(*target, state),
+        BarScope::Command(cs) => command_scope_hash(*cs, state),
+        BarScope::Space(id) => id.0.hash(state),
+    }
+}
+
+struct ScopeHash<'a>(&'a BarScope);
+
+impl Hash for ScopeHash<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        scope_hash(self.0, state);
+    }
+}
+
+/// Resolved icon for a result or follow-up row, computed once so the memo key and builder agree.
+enum RowFav<'a> {
+    Pixels(&'a rune::Pixels, f32),
+    Brand(&'static rune::Pixels, f32),
+    Swatch(Color, f32),
+    Icon(&'static rune::Icon, f32, Color),
+}
+
+#[derive(Clone, Copy, Hash)]
+enum FavKey {
+    Pixels(u64, u64, u32),
+    Brand(u64, u64, u32),
+    Swatch(ColorKey, u32),
+    Icon(&'static str, u32, ColorKey),
+}
+
+impl RowFav<'_> {
+    fn key(&self) -> FavKey {
+        match *self {
+            RowFav::Pixels(px, sz) => {
+                let (id, generation) = px.signature();
+                FavKey::Pixels(id, generation, sz.to_bits())
+            }
+            RowFav::Brand(px, sz) => {
+                let (id, generation) = px.signature();
+                FavKey::Brand(id, generation, sz.to_bits())
+            }
+            RowFav::Swatch(c, sz) => FavKey::Swatch(color_key(c), sz.to_bits()),
+            RowFav::Icon(ic, sz, c) => FavKey::Icon(ic.name, sz.to_bits(), color_key(c)),
+        }
+    }
+
+    fn build(&self, l: &Look) -> El {
+        match *self {
+            RowFav::Pixels(px, sz) => el().size(sz, sz).radius(4.0).pixels(px),
+            RowFav::Brand(px, sz) => icons::brand_el(px, sz, 4.0),
+            RowFav::Swatch(c, sz) => el().size(sz, sz).radius(sz * 0.5).fill(c).border(1.0, l.line),
+            RowFav::Icon(ic, sz, c) => icon(ic, sz).color(c),
+        }
+    }
+}
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.accent);
     let root = col().w_full().h_full().key("bar-root");
     if !s.bar.open {
+        if s.confirm.is_some() {
+            return crate::confirm::view(s, cx);
+        }
+        if s.switcher.is_visible() {
+            return crate::switcher::view(s, cx);
+        }
+        if s.tab_menu.is_some() {
+            return crate::tab_menu::view(s, cx);
+        }
+        if s.page_menu.is_some() {
+            return crate::page_menu::view(s, cx);
+        }
         return root;
     }
     if s.bar.mode == BarMode::Find {
-        if s.settings_active() {
+        if s.native_active() {
             return root;
         }
-        return root.child(crate::find::view(s, &l));
+        let (win_w, win_h) = cx.window_size();
+        return root.child(crate::find::view(s, &l, win_w, win_h, cx.system_reduced_transparency(), cx.system_reduced_motion()));
     }
     let scoped = s.bar.scope.as_ref();
     let (items, followups) = if scoped.is_some() {
@@ -48,8 +338,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         l.font(19.0, 450.0).tracking(-0.2)
     };
 
-    let placeholder: String = match scoped {
-        Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()).into(),
+    let placeholder: &str = match scoped {
+        Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()),
         None => match (s.bar.mode, s.b.in_private()) {
             (BarMode::Edit, _) => "Enter an address",
             (BarMode::SplitWith, _) => "Which tab goes beside this one?",
@@ -57,11 +347,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             (BarMode::NewSplit, false) => "Open beside this tab: search or type an address",
             (_, true) => "Search or open a page, privately",
             _ => "Search, open a tab, or run a command",
-        }
-        .into(),
+        },
     };
 
-    let active_row_key = (count > 0).then(|| if scoped.is_some() { format!("followup-{sel}") } else { format!("result-{sel}") });
+    let active_row_key = (count > 0).then(|| if scoped.is_some() { followup_key(sel) } else { result_key(sel) });
     let mut field = text_input(&s.bar.query, input_font.clone())
         .key(INPUT)
         .single_line()
@@ -101,7 +390,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             false
         });
     if let Some(ak) = active_row_key {
-        field = field.active_descendant(ak);
+        field = field.active_descendant(ak.into_owned());
     }
 
     let input_slot = if let Some(comp) = &completion {
@@ -126,9 +415,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         el().key("input-slot").grow(1.0).shrink().h(58.0).child(field)
     };
 
-    let mut head = row().w_full().px(18.0).gap(12.0).center_y();
+    let look_key = bar_look_hash(s, &l);
+
+    let mut head = row().w_full().px(19.0).gap(13.0).center_y();
     if let Some(sc) = scoped {
-        head = head.child(scope_chip(s, &l, sc, tone.unwrap_or_else(|| l.quiet_tone()))).child(input_slot);
+        head = head.child(scope_chip(s, &l, look_key, sc, tone.unwrap_or_else(|| l.quiet_tone()))).child(input_slot);
     } else {
         head = head.child(leading_glyph(s, &l, vmode, items.get(sel), tone)).child(input_slot);
     }
@@ -137,9 +428,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // Right-hand header indicator: the Back cue while scoped, or how many rows match once something
     // is typed. No mode pill: the selected row's verb says what Enter does.
     if scoped.is_some() {
-        head = head.child(
+        if matches!(scoped, Some(BarScope::Command(CommandScope::ArchivedSpaces))) {
+            head = head.child(memo("archived-count", (count, look_key), || {
+                let n = format!("{count} Space{}", if count == 1 { "" } else { "s" });
+                text(n).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)
+            }));
+        }
+        head = head.child(memo("scope-back", look_key, || {
             row()
-                .key("scope-back")
                 .role("button")
                 .label("Back")
                 .shrink_by(0.0)
@@ -153,18 +449,23 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     s.pop_bar_scope();
                     tx.instant();
                 })
-                .child(icon(&icons::BACKSPACE, 14.0).color(l.muted)),
-        );
+                .child(icon(&icons::BACKSPACE, 14.0).color(l.muted))
+        }));
     } else if !s.bar.query.text.trim().is_empty() && count > 0 {
-        let n = format!("{count} result{}", if count == 1 { "" } else { "s" });
-        head = head.child(text(n).key("bar-count").font(l.font(11.5, 500.0)).color(l.muted).shrink_by(0.0));
+        head = head.child(memo("bar-count", (count, look_key), || {
+            let n = format!("{count} result{}", if count == 1 { "" } else { "s" });
+            text(n).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)
+        }));
     }
-    // The selected command's Tab follow-up, offered on its row.
+    // The selected command or space's Tab follow-up, offered on its row.
     let can_tab = scoped.is_none()
         && can_scope_mode
         && completion.is_none()
         && !(s.bar.query.text.trim().is_empty() && sel == 0)
-        && items.get(sel).is_some_and(|it| scope::command_scope_for_item(it).is_some());
+        && items.get(sel).is_some_and(|it| {
+            scope::command_scope_for_item(it).is_some()
+                || scope::space_scope_for_item(it, s.b.in_private()).is_some()
+        });
 
     // Only editing the address or split entry needs its extra mode tag.
     let badge = match s.bar.mode {
@@ -174,9 +475,24 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         _ => None,
     };
     if let Some(b) = badge {
-        head = head.child(row().key("mode-badge").shrink_by(0.0).h(22.0).px(8.0).gap(6.0).center_y().radius(6.0).fill(l.accent.alpha(0.18)).child(icon(&icons::SPLIT, 12.0).color(l.accent)).child(text(b).font(l.font(11.0, 650.0)).color(l.accent)));
+        head = head.child(memo("mode-badge", (b, look_key), || {
+            row()
+                .shrink_by(0.0)
+                .h(22.0)
+                .px(8.0)
+                .gap(6.0)
+                .center_y()
+                .radius(6.0)
+                .fill(l.accent.alpha(0.18))
+                .child(icon(&icons::SPLIT, 12.0).color(l.accent))
+                .child(text(b).font(l.font(11.0, 650.0)).color(l.accent))
+        }));
     }
 
+    let bar_w = s
+        .slot
+        .map(|slot| (slot[0] + slot[2] - 32.0).min(s.theme.layout.bar_width).max(360.0))
+        .unwrap_or(s.theme.layout.bar_width);
     // The bar sits a little below the card's top; in a short window (e.g. 720x480) lift it so all
     // 6 search-picker rows + headers fit above the footer without clipping.
     let top = s
@@ -189,10 +505,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
         })
         .unwrap_or(110.0);
+    let review_card = archive_review_card(s, &l, scoped);
+    let review_h = if review_card.is_some() { 96.0 } else { 0.0 };
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
-    let room = (bottom - top - 58.0 - 1.0 - 32.0 - 10.0).max(ROW * 2.0 + 12.0);
+    let room = (bottom - top - 58.0 - 1.0 - 1.0 - review_h - FOOTER_H - 6.0).max(ROW * 2.0 + 12.0);
     let row_h = if scoped.is_some() { ROW } else { RESULT_ROW };
-    let mut list = col().w_full().padding(6.0).gap(1.0).role("listbox").label("Results");
+    let sep = bar_line(&l);
+    let section_color = if l.dark { l.muted } else { l.muted.alpha(0.88) };
+    let mut list = col().w_full().px(8.0).py(6.0).gap(1.0).role("listbox").label("Results");
     let mut extra_h: f32 = 12.0; // top + bottom 6pt list padding
     if scoped.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
@@ -200,56 +520,78 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         for (i, item) in followups.iter().enumerate() {
             if unfiltered && item.group != last_group && let Some(g) = item.group {
                 if last_group.is_some() {
-                    list = list.child(el().key(format!("group-div-{g}")).w_full().h(1.0).mt(4.0).mb(2.0).fill(l.line));
-                    extra_h += 8.0;
+                    list = list.child(el().key(format!("group-div-{g}")).w_full().h(1.0).mt(4.0).mb(2.0).fill(sep));
+                    extra_h += 7.0;
                 }
-                list = list.child(
+                list = list.child(memo(format!("group-{g}"), (g, look_key), || {
                     row()
-                        .key(format!("group-{g}"))
                         .w_full()
-                        .px(10.0)
-                        .pt(if last_group.is_some() { 4.0 } else { 2.0 })
-                        .pb(2.0)
-                        .child(text(g).font(l.label()).color(l.muted)),
-                );
+                        .h(22.0)
+                        .px(12.0)
+                        .center_y()
+                        .child(text(g).font(l.font(10.0, 600.0).tracking(0.9)).color(section_color))
+                }));
                 extra_h += 22.0;
                 last_group = Some(g);
             }
-            list = list.child(followup_row(s, &l, item, i, i == sel, tone));
+            list = list.child(followup_row(s, &l, look_key, item, i, i == sel, tone));
         }
         if followups.is_empty() {
-            let msg = scoped
-                .and_then(|sc| scope::empty_prompt(sc, &s.config.search.name))
-                .unwrap_or_else(|| "No matching options. Clear the filter to see all.".into());
-            list = list.child(row().key("empty-followups").h(ROW).px(14.0).center_y().child(text(msg).font(l.body()).color(l.muted)));
+            let msg = if matches!(scoped, Some(BarScope::Command(CommandScope::ArchivedSpaces))) {
+                if s.b.archived.is_empty() {
+                    "No archived Spaces".into()
+                } else {
+                    "No matching Spaces".into()
+                }
+            } else {
+                scoped
+                    .and_then(|sc| scope::empty_prompt(sc, &s.config.search.name))
+                    .unwrap_or_else(|| "No matching options. Clear the filter to see all.".into())
+            };
+            list = list.child(row().key("empty-followups").h(ROW).px(12.0).center_y().child(text(msg).font(l.body()).color(l.muted)));
         }
     } else {
         // The top hit, then one heading per kind; `results` already keeps each kind's rows together.
         let top_hit = s.bar_top_hit() && s.bar.mode != BarMode::SplitWith;
-        let mut last_kind: Option<Kind> = None;
+        let has_query = !s.bar.query.text.trim().is_empty();
+        let dup_tabs = if s.bar.mode != BarMode::SplitWith {
+            lointain_core::duplicate::already_open_ids(&s.b, &s.bar.query.text, s.bar.mode == BarMode::Edit)
+        } else {
+            Vec::new()
+        };
+        let mut last_section: Option<&'static str> = None;
         for (i, item) in items.iter().enumerate() {
-            if (top_hit && i <= 1) || last_kind != Some(item.kind) {
-                let label = if top_hit && i == 0 { "Top hit" } else { item.kind.section() };
+            let is_dup = matches!(item.target, Target::Tab(id) if dup_tabs.contains(&id));
+            let label = if top_hit && i == 0 {
+                "Top hit"
+            } else if is_dup {
+                "Already open"
+            } else if item.kind == Kind::Tab && has_query && s.bar.mode != BarMode::SplitWith {
+                "Tabs and kept links"
+            } else {
+                item.kind.section()
+            };
+            if (top_hit && i <= 1) || last_section != Some(label) {
                 if i > 0 {
-                    list = list.child(el().key(format!("section-div-{label}")).w_full().h(1.0).mt(4.0).mb(4.0).fill(l.line));
-                    extra_h += 9.0;
+                    list = list.child(el().key(section_div_key(label).as_ref()).w_full().h(1.0).mt(5.0).mb(4.0).fill(sep));
+                    extra_h += 10.0;
                 }
-                list = list.child(
+                let upper = section_upper(label);
+                list = list.child(memo(section_key(label).as_ref(), (upper.as_ref(), look_key), || {
                     row()
-                        .key(format!("section-{label}"))
                         .w_full()
                         .h(SECTION)
-                        .px(10.0)
+                        .px(12.0)
                         .center_y()
-                        .child(text(label.to_uppercase()).font(l.label()).color(l.muted)),
-                );
+                        .child(text(upper.as_ref()).font(l.font(10.0, 600.0).tracking(0.9)).color(section_color))
+                }));
                 extra_h += SECTION;
-                last_kind = Some(item.kind);
+                last_section = Some(label);
             }
-            list = list.child(result_row(s, &l, item, i, i == sel, can_tab && i == sel));
+            list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w));
         }
         if items.is_empty() {
-            list = list.child(row().key("empty-results").h(ROW).px(14.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
+            list = list.child(row().key("empty-results").h(ROW).px(12.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
         }
     }
 
@@ -262,15 +604,19 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         items.get(sel).is_some_and(|it| matches!(&it.target, Target::Mod(m) if crate::appearance::is_row(m)))
     };
-    let enter_verb = if let Some(it) = followups.get(sel) {
-        it.action_label.to_ascii_lowercase()
+    let enter_verb: &'static str = if let Some(it) = followups.get(sel) {
+        it.action_label
     } else if splitting {
-        "open beside".into()
+        "Open beside"
     } else if appearance_sel {
-        "apply".into()
+        "Apply"
     } else {
         match items.get(sel) {
-            Some(i) if i.kind == Kind::Search => "search".into(),
+            Some(i) if i.kind == Kind::Tab => match i.target {
+                Target::Tab(id) if s.b.tab(id).is_some_and(|t| t.open) => "Switch",
+                _ => "Open",
+            },
+            Some(i) if i.kind == Kind::Search => "Search",
             Some(i) if matches!(&i.target, Target::Mod(m) if m.starts_with("ext:")) => {
                 let is_open = match &i.target {
                     Target::Mod(m) => crate::extensions::id_for_command(s, m)
@@ -278,85 +624,140 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                         .is_some(),
                     _ => false,
                 };
-                if is_open { "switch".into() } else { "open".into() }
+                if is_open { "Switch" } else { "Open" }
             }
-            Some(i) if i.kind == Kind::Command => "run".into(),
+            Some(i) if i.kind == Kind::Command => match i.target {
+                Target::Action(Action::ArchivedSpaces) => "Open",
+                Target::Action(Action::ArchiveSpace) => "Review",
+                Target::Action(Action::RenameSpace) => "Rename",
+                _ => "Run",
+            },
+            Some(i) if i.kind == Kind::Space => match i.target {
+                Target::Space(id) if id == s.b.active_space => "Show actions",
+                _ => "Switch to Space",
+            },
             Some(i)
                 if i.kind == Kind::Open
                     && s.config.downloads.preview_pdfs
                     && matches!(&i.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) =>
             {
-                "preview".into()
+                "Preview"
             }
-            _ => "open".into(),
+            _ => "Open",
         }
     };
     let command_sel = scoped.is_none() && items.get(sel).is_some_and(|i| i.kind == Kind::Command);
-    let mut foot = row()
-        .w_full()
-        .h(32.0)
-        .px(16.0)
-        .gap(14.0)
-        .center_y()
-        .fill(l.ink.alpha(0.035));
-    if count > 1 {
-        foot = foot.child(hint(&l, "↑↓", if list_scrolls { "scroll" } else { "move" }));
-    }
-    if count > 0 {
-        foot = foot.child(hint(&l, "↵", &enter_verb));
-    }
-    if let Some(sc) = scoped {
-        if matches!(sc, BarScope::SearchQuery { target: SearchTarget::Site(_) }) && count > 0 && !s.b.in_private() {
-            foot = foot.child(hint(&l, "⇧⌘↵", "private"));
-        }
-        foot = foot.child(el().grow(1.0)).child(hint(&l, "⌫ / esc", "back"));
+    let space_sel = scoped.is_none() && items.get(sel).is_some_and(|i| i.kind == Kind::Space);
+    let tab_verb: Option<Cow<'static, str>> = if scoped.is_some() {
+        None
+    } else if completion.is_some() && sel == 0 {
+        Some(Cow::Borrowed("Complete"))
+    } else if can_scope_mode && !(s.b.in_private() && space_sel) {
+        scope::tab_hint(items.get(sel), &s.bar.query.text, sel).map(upper_first)
     } else {
-        if !splitting && !appearance_sel && !command_sel {
-            foot = foot.child(hint(&l, "⌘↵", "new tab"));
-            // Inside private browsing everything opens privately already.
-            if !s.b.in_private() {
-                foot = foot.child(hint(&l, "⇧⌘↵", "private"));
+        None
+    };
+    let scoped_site_private = scoped.is_some_and(|sc| matches!(sc, BarScope::SearchQuery { target: SearchTarget::Site(_) }))
+        && count > 0
+        && !s.b.in_private();
+    let scoped_archived_delete = matches!(scoped, Some(BarScope::Command(CommandScope::ArchivedSpaces))) && count > 0;
+    let show_unscoped_alt = scoped.is_none() && !splitting && !appearance_sel && !command_sel && !space_sel;
+    let show_unscoped_private = show_unscoped_alt && !s.b.in_private();
+    let foot_sep = if l.dark { l.line } else { l.ink.alpha(0.055) };
+    let foot = memo(
+        "bar-foot",
+        (
+            look_key,
+            count > 1,
+            list_scrolls,
+            count > 0,
+            enter_verb,
+            scoped.is_some(),
+            scoped_site_private,
+            scoped_archived_delete,
+            show_unscoped_alt,
+            show_unscoped_private,
+            tab_verb.as_deref(),
+        ),
+        || {
+            let mut f = row()
+                .w_full()
+                .h(FOOTER_H)
+                .px(16.0)
+                .gap(16.0)
+                .center_y()
+                .fill(if l.dark { l.ink.alpha(0.035) } else { l.ink.alpha(0.025) });
+            if count > 1 {
+                f = f.child(hint(&l, "↑↓", if list_scrolls { "Scroll" } else { "Move" }));
             }
-        }
-        if let Some(verb) = if completion.is_some() && sel == 0 {
-            Some("complete")
-        } else if can_scope_mode {
-            scope::tab_hint(items.get(sel), &s.bar.query.text, sel)
-        } else {
-            None
-        } {
-            foot = foot.child(hint(&l, "⇥", verb));
-        }
-        foot = foot.child(el().grow(1.0)).child(hint(&l, "esc", "close"));
-    }
+            if count > 0 {
+                f = f.child(hint(&l, "↵", enter_verb));
+            }
+            if scoped.is_some() {
+                if scoped_site_private {
+                    f = f.child(hint(&l, "⇧⌘↵", "Private"));
+                }
+                if scoped_archived_delete {
+                    f = f.child(hint(&l, "⌘⌫", "Delete"));
+                }
+                f = f.child(el().grow(1.0)).child(hint(&l, "⌫ / esc", "Back"));
+            } else {
+                if show_unscoped_alt {
+                    f = f.child(hint(&l, "⌘↵", "New tab"));
+                    if show_unscoped_private {
+                        f = f.child(hint(&l, "⇧⌘↵", "Private"));
+                    }
+                }
+                if let Some(verb) = tab_verb.as_deref() {
+                    f = f.child(hint(&l, "⇥", verb));
+                }
+                f = f.child(el().grow(1.0)).child(hint(&l, "esc", "Close"));
+            }
+            f.border_sides([1.0, 0.0, 0.0, 0.0], foot_sep)
+        },
+    );
 
     let blur = s.theme.effects.bar_blur && !cx.system_reduced_transparency() && !appearance_sel;
-    let glass = if blur { l.surface.alpha(if l.dark { 0.88 } else { 0.91 }) } else { l.surface };
+    let glass = if blur {
+        if l.dark {
+            l.surface.alpha(0.88)
+        } else if l.t.name == "Air" {
+            AIR_GLASS
+        } else {
+            l.surface.alpha(0.86)
+        }
+    } else {
+        l.surface
+    };
     // The theme's tint on its own layer over the system blur, so the bar takes the theme's colour
     // instead of the material's neutral grey. It is clipped to the bar's corners; the shell
     // around it carries the shadow and the edge, which a clip would cut off and the filled
     // content would cover.
     let r = s.theme.radius.bar;
     // Quiet: no mode stripe; the selected row and its verb say what Enter does.
-    let content = col()
+    let mut content = col()
         .w_full()
         .fill(glass)
         .child(head.key("bar-head"))
-        .child(el().key("bar-sep").w_full().h(1.0).fill(l.line))
-        .child(list.key("bar-list"))
-        .child(foot.key("bar-foot"));
+        .child(el().key("bar-sep").w_full().h(1.0).fill(sep));
+    if let Some(card) = review_card {
+        content = content.child(card);
+    }
+    let content = content.child(list.key("bar-list")).child(foot);
+    let rim = if l.dark { l.ink.alpha(0.06) } else { Color::WHITE.alpha(if blur { 0.60 } else { 0.45 }) };
     let mut glass_layer = col()
         .w_full()
         .radius(r)
         .clip_rounded(r)
+        .border(1.0, rim)
         .child(content);
     if blur {
-        glass_layer = glass_layer.system_material(rune::SystemMaterial::Popover);
+        if s.bar_inline {
+            glass_layer = glass_layer.backdrop_blur(16.0);
+        } else {
+            glass_layer = glass_layer.system_material(rune::SystemMaterial::Popover);
+        }
     }
-    let bar_w = s
-        .slot
-        .map(|slot| (slot[0] + slot[2] - 32.0).min(s.theme.layout.bar_width).max(360.0))
-        .unwrap_or(s.theme.layout.bar_width);
     let mut panel = col()
         .key("bar")
         .role("dialog")
@@ -369,13 +770,27 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // Clicking outside or Escape closes it.
         .modal_tx(true, |s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the scrim's close below, both on a click outside: either alone still closes; a_click_outside_closes_the_bar checks the pair
         .child(glass_layer);
+    if l.shadow_bar.is_some() {
+        panel = panel.box_shadow(Shadow {
+            x: 0.0,
+            y: 3.0,
+            blur: 10.0,
+            spread: 0.0,
+            color: if l.dark { Color::BLACK.alpha(0.28) } else { AIR_CONTACT_SHADOW },
+            inset: false,
+        });
+    }
     if l.border_bar.0 > 0.0 {
         panel = panel.outline(l.border_bar.0, 0.0, l.border_bar.1);
     }
     let d = s.theme.motion.bar;
-    if d > 0.0 {
-        let enter = Transition::offset(0.0, -14.0).combined(Transition::scale(0.97)).combined(Transition::opacity());
-        panel = panel.transition(Transition::asymmetric(enter, Transition::opacity())).transition_motion(Spring::new(d, 0.12), Spring::new(d * 0.5, 0.0));
+    if d > 0.0 && !cx.system_reduced_motion() {
+        let enter = Transition::offset(0.0, -6.0).combined(Transition::scale(0.985)).combined(Transition::opacity());
+        panel = panel
+            .transition(Transition::asymmetric(enter, Transition::opacity()))
+            .transition_motion(Spring::new(d, 0.0), Spring::new((d * 0.6).max(0.01), 0.0));
+    } else {
+        panel = panel.transition(Transition::none());
     }
 
     // Lighten the scrim while previewing a space colour or transparency row so the live frame
@@ -388,13 +803,49 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(panel)
 }
 
-/// A small key cap ("esc", "⌘T").
+/// A small tactile key cap ("esc", "⌘T", "↵").
 pub fn key_cap(l: &crate::look::Look, keys: &str) -> El {
-    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
+    let (bg, border, ink) = if l.dark {
+        (l.ink.alpha(0.08), l.line, l.muted)
+    } else {
+        (Color::WHITE.alpha(0.76), Color::BLACK.alpha(0.13), l.ink.alpha(0.80))
+    };
+    row()
+        .h(20.0)
+        .px(5.5)
+        .center_y()
+        .radius(5.0)
+        .fill(bg)
+        .border(1.0, border)
+        .child(text(keys.to_string()).font(l.font(11.0, 500.0)).color(ink))
+}
+
+fn return_cap(l: &crate::look::Look, danger: bool) -> El {
+    let (bg, border, ink) = if danger {
+        let dt = l.danger_tone();
+        (if l.dark { dt.fill } else { Color::WHITE.alpha(0.80) }, dt.border, dt.ink)
+    } else if l.dark {
+        (l.ink.alpha(0.08), l.line, l.muted)
+    } else {
+        (Color::WHITE.alpha(0.76), Color::BLACK.alpha(0.13), l.ink.alpha(0.80))
+    };
+    row()
+        .h(20.0)
+        .px(5.5)
+        .center_y()
+        .radius(5.0)
+        .fill(bg)
+        .border(1.0, border)
+        .child(icon(&icons::RETURN, 12.0).color(ink))
 }
 
 fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {
-    row().key(format!("foot-{keys}")).gap(6.0).center_y().child(key_cap(l, keys)).child(text(what.to_string()).font(l.font(11.0, 500.0)).color(l.muted))
+    row()
+        .key(format!("foot-{keys}"))
+        .gap(6.0)
+        .center_y()
+        .child(key_cap(l, keys))
+        .child(text(what.to_string()).font(l.font(12.0, 450.0)).color(l.muted))
 }
 
 /// Colour only for what destroys something; every other mode stays plain ink.
@@ -424,271 +875,430 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
         }
     };
     // A bare glyph: its shape says the mode (search, command, palette, split); colour only
-    // when Enter would destroy something.
-    icon(glyph, 20.0).color(tone.map_or(l.accent, |t| t.ink)).key("mode-glyph").shrink_by(0.0)
+    // when Enter would destroy something (or lavender in Private Night).
+    let glyph_color = tone.map_or_else(|| if l.dark { l.accent } else { bar_icon_color(l) }, |t| t.ink);
+    memo("mode-glyph", (glyph.name, color_key(glyph_color)), || {
+        icon(glyph, 20.0).color(glyph_color).shrink_by(0.0)
+    })
 }
 
-fn scope_chip(s: &State, l: &Look, scope: &BarScope, tone: ModeTone) -> El {
-    let label = scope::chip_label(scope, &s.bar.saved_query, s.b.in_private());
-    // Minimalist icon composition for SearchQuery: magnifying glass + official site favicon (or Split/Mask).
-    if let BarScope::SearchQuery { target } = scope {
-        let mut chip = row()
-            .key("scope-chip")
-            .label(format!("Scope: Search {label}"))
+fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTone) -> El {
+    let (label, space_dot) = match scope {
+        BarScope::Space(id) => match s.b.space(*id) {
+            Some(sp) => (sp.name.clone(), Some(crate::look::color(sp.color(&s.theme)))),
+            None => ("Space".into(), Some(l.muted)),
+        },
+        BarScope::Command(CommandScope::RenameSpace { space, .. }) => {
+            let sid = space.unwrap_or(s.b.active_space);
+            let name = s
+                .b
+                .space(sid)
+                .filter(|sp| !sp.private)
+                .map(|sp| format!("Rename {}", sp.name))
+                .unwrap_or_else(|| "Rename Space".into());
+            (name, None)
+        }
+        BarScope::Command(CommandScope::ArchiveSpace { space, .. }) => {
+            let sid = space.unwrap_or(s.b.active_space);
+            let name = s
+                .b
+                .space(sid)
+                .filter(|sp| !sp.private)
+                .map(|sp| format!("Archive {}", sp.name))
+                .unwrap_or_else(|| "Archive Space".into());
+            (name, None)
+        }
+        _ => (scope::chip_label(scope, &s.bar.saved_query, s.b.in_private()), None),
+    };
+    let site_px = match scope {
+        BarScope::SearchQuery { target: SearchTarget::Site(name) } => icons::site_pixels(name),
+        _ => None,
+    };
+    let saved_empty = s.bar.saved_query.trim().is_empty();
+    let chip_key = (
+        ScopeHash(scope),
+        saved_empty,
+        label.as_str(),
+        space_dot.map(color_key),
+        tone_key(tone),
+        look_key,
+        site_px.map(rune::Pixels::signature),
+    );
+    memo("scope-chip", chip_key, || {
+        if let Some(dot) = space_dot {
+            return row()
+                .role("button")
+                .label(format!("Scope: {label}"))
+                .shrink_by(0.0)
+                .h(30.0)
+                .max_w(260.0)
+                .px(10.0)
+                .gap(7.0)
+                .center_y()
+                .radius(12.0)
+                .fill(tone.fill)
+                .hover_fill(l.ink.alpha(0.11))
+                .border(1.0, tone.border)
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                    s.pop_bar_scope();
+                    tx.instant();
+                })
+                .child(el().size(10.0, 10.0).radius(5.0).shrink_by(0.0).fill(dot).border(1.0, l.line))
+                .child(text(label.as_str()).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
+                .child(icon(&icons::CLOSE, 12.0).color(l.muted).shrink_by(0.0));
+        }
+        // Minimalist icon composition for SearchQuery: magnifying glass + official site favicon (or Split/Mask).
+        if let BarScope::SearchQuery { target } = scope {
+            let mut chip = row()
+                .label(format!("Scope: Search {label}"))
+                .shrink_by(0.0)
+                .h(30.0)
+                .max_w(260.0)
+                .px(10.0)
+                .gap(6.0)
+                .center_y()
+                .radius(999.0)
+                .fill(tone.fill)
+                .border(1.0, tone.border)
+                .child(icon(&icons::SEARCH, 14.0).color(tone.ink.alpha(0.84)))
+                .child(el().w(1.0).h(12.0).fill(tone.border));
+            chip = match target {
+                SearchTarget::Split => chip.child(icon(&icons::SPLIT, 15.0).color(tone.ink)),
+                SearchTarget::Private => chip.child(icon(&icons::MASK, 15.0).color(tone.ink)),
+                SearchTarget::Site(_) => {
+                    if let Some(px) = site_px {
+                        chip.child(icons::brand_el(px, 16.0, 4.0))
+                    } else {
+                        chip.child(text(label.as_str()).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
+                    }
+                }
+            };
+            return chip;
+        }
+
+        if matches!(scope, BarScope::Command(CommandScope::ArchivedSpaces)) {
+            return row()
+                .role("button")
+                .label("Scope: Archived Spaces")
+                .shrink_by(0.0)
+                .h(30.0)
+                .max_w(260.0)
+                .px(10.0)
+                .gap(7.0)
+                .center_y()
+                .radius(12.0)
+                .fill(tone.fill)
+                .hover_fill(l.ink.alpha(0.11))
+                .border(1.0, tone.border)
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                    s.pop_bar_scope();
+                    tx.instant();
+                })
+                .child(icon(&icons::ARCHIVE, 14.0).color(tone.ink).shrink_by(0.0))
+                .child(text(label.as_str()).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
+                .child(icon(&icons::CLOSE, 12.0).color(l.muted).shrink_by(0.0));
+        }
+
+        let (glyph, radius) = match scope {
+            BarScope::SearchPicker => (&icons::SEARCH, 999.0),
+            BarScope::SearchQuery { .. } | BarScope::Space(_) => unreachable!(),
+            BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
+            BarScope::Command(CommandScope::SplitWith | CommandScope::NewTabInSplit) => (&icons::SPLIT, 8.0),
+            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_)) => {
+                (&icons::TRASH, 8.0)
+            }
+            BarScope::Command(CommandScope::ArchiveSpace { .. } | CommandScope::ArchivedSpaces) => (&icons::ARCHIVE, 8.0),
+            BarScope::Command(CommandScope::Zoom) => (&icons::ZOOM_IN, 8.0),
+            BarScope::Command(CommandScope::Spaces) => (&icons::SPACE, 8.0),
+            BarScope::Command(CommandScope::Extensions) => (&icons::PUZZLE, 8.0),
+            BarScope::Command(CommandScope::NewSpace) => (&icons::PLUS, 8.0),
+            BarScope::Command(CommandScope::RenameSpace { .. }) => (&icons::PENCIL, 8.0),
+            BarScope::Command(CommandScope::NewKeptFolder | CommandScope::NewRegularFolder) => (&icons::FOLDER_PLUS, 8.0),
+            BarScope::Command(CommandScope::Settings | CommandScope::SettingEdit(_)) => (&icons::SETTINGS, 8.0),
+            BarScope::Command(CommandScope::Shortcuts | CommandScope::ShortcutEdit(_)) => (&icons::KEYBOARD, 8.0),
+            BarScope::Command(_) => (&icons::COMMAND, 8.0),
+        };
+        let chip = row()
+            .label(format!("Scope: {label}"))
             .shrink_by(0.0)
             .h(30.0)
             .max_w(260.0)
             .px(10.0)
             .gap(6.0)
             .center_y()
-            .radius(999.0)
+            .radius(radius)
             .fill(tone.fill)
             .border(1.0, tone.border)
-            .child(icon(&icons::SEARCH, 14.0).color(tone.ink.alpha(0.84)))
-            .child(el().w(1.0).h(12.0).fill(tone.border));
-        chip = match target {
-            SearchTarget::Split => chip.child(icon(&icons::SPLIT, 15.0).color(tone.ink)),
-            SearchTarget::Private => chip.child(icon(&icons::MASK, 15.0).color(tone.ink)),
-            SearchTarget::Site(name) => {
-                if let Some(px) = icons::site_pixels(name) {
-                    chip.child(icons::brand_el(px, 16.0, 4.0))
-                } else {
-                    chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
-                }
-            }
-        };
-        return chip;
-    }
-
-    let (glyph, radius) = match scope {
-        BarScope::SearchPicker => (&icons::SEARCH, 999.0),
-        BarScope::SearchQuery { .. } => unreachable!(),
-        BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
-        BarScope::Command(CommandScope::SplitWith | CommandScope::NewTabInSplit) => (&icons::SPLIT, 8.0),
-        BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings) => (&icons::TRASH, 8.0),
-        BarScope::Command(CommandScope::Zoom) => (&icons::ZOOM_IN, 8.0),
-        BarScope::Command(CommandScope::Spaces) => (&icons::SPACE, 8.0),
-        BarScope::Command(CommandScope::Extensions) => (&icons::PUZZLE, 8.0),
-        BarScope::Command(CommandScope::NewSpace) => (&icons::PLUS, 8.0),
-        BarScope::Command(CommandScope::Settings | CommandScope::SettingEdit(_)) => (&icons::SETTINGS, 8.0),
-        BarScope::Command(CommandScope::Shortcuts | CommandScope::ShortcutEdit(_)) => (&icons::KEYBOARD, 8.0),
-        BarScope::Command(_) => (&icons::COMMAND, 8.0),
-    };
-    let chip = row()
-        .key("scope-chip")
-        .label(format!("Scope: {label}"))
-        .shrink_by(0.0)
-        .h(30.0)
-        .max_w(260.0)
-        .px(10.0)
-        .gap(6.0)
-        .center_y()
-        .radius(radius)
-        .fill(tone.fill)
-        .border(1.0, tone.border)
-        .child(icon(glyph, 14.0).color(tone.ink));
-    if matches!(scope, BarScope::SearchPicker) && s.bar.saved_query.trim().is_empty() {
-        chip
-    } else if matches!(scope, BarScope::SearchPicker) {
-        chip.child(el().w(1.0).h(12.0).fill(tone.border))
-            .child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
-    } else {
-        chip.child(text(label).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
-    }
+            .child(icon(glyph, 14.0).color(tone.ink));
+        if matches!(scope, BarScope::SearchPicker) && saved_empty {
+            chip
+        } else if matches!(scope, BarScope::SearchPicker) {
+            chip.child(el().w(1.0).h(12.0).fill(tone.border))
+                .child(text(label.as_str()).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
+        } else {
+            chip.child(text(label.as_str()).font(l.font(13.0, 650.0)).color(tone.ink).truncate())
+        }
+    })
 }
 
-/// The 2pt marker at the selected row's leading edge (Quiet Ink).
+/// The fine 2pt marker flush at the selected row's leading edge.
 fn marker(l: &Look, ink: Color, h: f32) -> El {
-    el().key("row-marker").absolute(2.0, (h - 16.0) / 2.0).size(2.0, 16.0).radius(1.0).fill(if l.dark { ink } else { ink.alpha(0.9) })
+    el().key("row-marker").absolute(0.0, (h - 16.0) / 2.0).size(2.0, 16.0).radius(1.0).fill(if l.dark { ink } else { ink.alpha(0.95) })
 }
 
-fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected: bool, can_tab: bool) -> El {
+#[allow(clippy::too_many_arguments)]
+fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32) -> El {
     let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate));
-    let tint = if danger {
-        l.danger_tone().ink
+    let danger_tone = danger.then(|| l.danger_tone());
+    let tint = if let Some(dt) = danger_tone {
+        dt.ink
     } else if selected {
-        l.ink
+        if l.dark { l.ink } else { l.ink.alpha(0.88) }
     } else {
-        l.muted
+        bar_icon_color(l)
     };
     // Bare icons (Quiet Ink), drawn from the shared icon set: the action's own glyph, the
     // transparency level's glyph, a document for PDFs and files, the engine's favicon for a search.
+    let tab_open = matches!(&item.target, Target::Tab(id) if s.b.tab(*id).is_some_and(|t| t.open));
+    let has_query = !s.bar.query.text.trim().is_empty();
     let fav = match &item.target {
-        Target::Tab(id)
-            if s.b.tab(*id).and_then(|t| crate::extensions::extension_id_of_url(&t.url)).is_some() =>
-        {
-            let ext_id = s.b.tab(*id).and_then(|t| crate::extensions::extension_id_of_url(&t.url)).unwrap();
-            crate::extensions::glyph(s, l, ext_id, &item.title, 16.0)
-        }
-        Target::Tab(id) if s.icon(*id).is_some() => el().size(16.0, 16.0).radius(4.0).pixels(s.icon(*id).unwrap()),
-        Target::Mod(m) if m.starts_with("ext:") => match crate::extensions::id_for_command(s, m) {
-            Some(ext_id) => crate::extensions::glyph(s, l, ext_id, &item.title, 16.0),
-            None => icon(&icons::PUZZLE, 16.0).color(tint),
+        Target::Tab(id) => match s.icon(*id) {
+            Some(px) => RowFav::Pixels(px, 16.0),
+            None if !tab_open => RowFav::Icon(&icons::BOOKMARK, 16.0, tint),
+            None => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
         },
-        Target::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(14.0, 14.0).radius(7.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
-        Target::Mod(m) if crate::appearance::glass_level(m).is_some() => {
-            let level = m.strip_prefix("look:glass:").unwrap_or("medium");
-            icon(icons::for_glass(level), 16.0).color(tint)
+        Target::Mod(m) => {
+            if let Some(px) = crate::extensions::icon_for_command(s, m) {
+                RowFav::Pixels(px, 16.0)
+            } else if m.starts_with("ext:") {
+                RowFav::Icon(&icons::PUZZLE, 16.0, tint)
+            } else if let Some(c) = crate::appearance::swatch_color(s, m) {
+                RowFav::Swatch(c, 14.0)
+            } else if crate::appearance::glass_level(m).is_some() {
+                let level = m.strip_prefix("look:glass:").unwrap_or("medium");
+                RowFav::Icon(icons::for_glass(level), 16.0, tint)
+            } else if crate::appearance::uses_palette_icon(m) {
+                RowFav::Icon(&icons::PALETTE, 16.0, tint)
+            } else if m.starts_with("setting:") {
+                RowFav::Icon(&icons::SETTINGS, 16.0, tint)
+            } else {
+                RowFav::Icon(icons::for_kind(item.kind), 16.0, tint)
+            }
         }
-        Target::Mod(m) if crate::appearance::uses_palette_icon(m) => icon(&icons::PALETTE, 16.0).color(tint),
-        Target::Mod(m) if m.starts_with("setting:") => icon(&icons::SETTINGS, 16.0).color(tint),
-        Target::Action(action) => icon(icons::for_action(*action), 16.0).color(tint),
-        Target::Open(u) if lointain_core::url::is_pdf_url(u) || lointain_core::url::is_file(u) => icon(&icons::DOCUMENT, 16.0).color(tint),
-        _ if item.kind == Kind::Search && icons::site_pixels(&s.config.search.name).is_some() => {
-            icons::brand_el(icons::site_pixels(&s.config.search.name).unwrap(), 16.0, 4.0)
-        }
-        _ => icon(icons::for_kind(item.kind), 16.0).color(tint),
+        Target::Action(action) => RowFav::Icon(icons::for_action(*action), 16.0, tint),
+        Target::Space(id) => match s.b.space(*id) {
+            Some(sp) => RowFav::Swatch(crate::look::color(sp.color(&s.theme)), 11.0),
+            None => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
+        },
+        Target::Open(u) if lointain_core::url::is_pdf_url(u) || lointain_core::url::is_file(u) => RowFav::Icon(&icons::DOCUMENT, 16.0, tint),
+        _ if item.kind == Kind::Search => match icons::site_pixels(&s.config.search.name) {
+            Some(px) => RowFav::Brand(px, 16.0),
+            None => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
+        },
+        _ => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
     };
-    let lead = row().size(20.0, 20.0).shrink_by(0.0).center().child(fav);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let hint_row = matches!(&item.target, Target::Mod(m) if crate::appearance::is_hint(m));
-    let detail = if hint_row {
-        "Type 3 or 6 hex digits, e.g. #F2A65A".to_string()
-    } else if let Target::Mod(m) = &item.target
-        && let Some(scope) = crate::appearance::subtitle_for(m)
-    {
-        scope.to_string()
-    } else if let Target::Mod(m) = &item.target
-        && let Some(ext_id) = crate::extensions::id_for_command(s, m)
-    {
-        if crate::extensions::existing_tab_in_space(s, ext_id).is_some() {
-            "Extension · Tab open".to_string()
-        } else {
-            "Extension".to_string()
-        }
-    } else if item.kind == Kind::Command && item.subtitle == "Command" {
-        // The section heading already says it.
-        String::new()
-    } else {
-        item.subtitle.clone()
-    };
-    let action = match item.kind {
-        Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
-        Kind::Tab => "Switch to tab",
-        Kind::Open if s.config.downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
-        Kind::Open => "Open",
-        Kind::Search => "Search",
-        Kind::History => "Open",
-        Kind::Command if hint_row || matches!(&item.target, Target::Mod(m) if crate::settings::is_bar_error_row(m)) => "Keep typing",
-        Kind::Command if matches!(&item.target, Target::Mod(m) if m.starts_with("ext:")) => "Open",
-        Kind::Command => "Run",
-        Kind::Space => "Go to space",
-    };
-    let it = item.clone();
-    let mut words = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(8.0)
-        .center_y()
-        .child(text(item.title.clone()).font(l.font(13.5, if selected { 600.0 } else { 500.0 })).color(if danger && selected { tint } else { l.ink }).truncate().min_w(0.0).shrink_by(1.0));
-    if !detail.is_empty() {
-        words = words.child(text(detail).font(l.font(11.5, 450.0)).color(l.muted).truncate().min_w(0.0).shrink_by(4.0));
-    }
-    let mut r = row()
-        .key(format!("result-{i}"))
-        .role("option")
-        .label(item.title.clone())
-        .checked(selected)
-        .w_full()
-        .h(RESULT_ROW)
-        .px(10.0)
-        .gap(10.0)
-        .center_y()
-        .radius((s.theme.radius.bar - 6.0).max(4.0))
-        .cursor(Cursor::Pointer)
-        .on_pointer_move_local(move |s: &mut State, ev: rune::PointerEvent, tx: &mut Tx| {
-            let pos = [ev.window_x, ev.window_y];
-            if s.bar.last_pointer != Some(pos) {
-                s.bar.last_pointer = Some(pos);
-                if s.bar.sel != i {
-                    s.bar.sel = i;
-                    tx.instant();
-                }
-            }
-        })
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose(Some(it.clone()), false, tx))
-        .child(lead)
-        .child(words);
+    let appearance_row = matches!(&item.target, Target::Mod(m) if crate::appearance::is_row(m));
     let current = matches!(&item.target, Target::Mod(m) if crate::appearance::is_active(s, m));
-    if current && !selected {
-        r = r.child(
-            row()
-                .h(20.0)
-                .px(7.0)
-                .gap(4.0)
-                .center_y()
-                .radius(10.0)
-                .fill(l.wash(0.06))
-                .child(icon(&icons::CHECK, 11.0).color(l.muted))
-                .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted)),
-        );
-    }
+    let current_space = matches!(&item.target, Target::Space(id) if *id == s.b.active_space);
     let keys = s.item_keys(item);
-    if !keys.is_empty() {
-        r = r.child(key_cap(l, &keys).key(format!("result-keys-{i}")).shrink_by(0.0));
-    }
-    if selected {
-        let action_ink = if danger { tint } else if l.dark { l.accent } else { l.ink.alpha(0.72) };
-        r = r.fill(if danger { l.danger_tone().row_fill } else { l.wash(0.075) }).child(marker(l, if danger { tint } else { l.accent }, RESULT_ROW));
-        if can_tab {
-            // Tab opens this command's follow-up; clicking the cap does the same.
-            let is_ext_row = matches!(&item.target, Target::Mod(m) if m.starts_with("ext:"));
-            let tab_label = if is_ext_row { "all extensions" } else { "options" };
+    let show_verb = !(can_tab && bar_w < 500.0);
+    let row_version = (
+        look_key,
+        i,
+        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, has_query, s.config.downloads.preview_pdfs),
+        keys.as_str(),
+        item.kind as u8,
+        item.title.as_str(),
+        item.subtitle.as_str(),
+        TargetHash(&item.target),
+        fav.key(),
+    );
+    memo(result_key(i).as_ref(), row_version, || {
+        let lead = row().size(20.0, 20.0).shrink_by(0.0).center().child(fav.build(l));
+        let detail: &str = if hint_row {
+            "Type 3 or 6 hex digits, e.g. #F2A65A"
+        } else if let Target::Mod(m) = &item.target
+            && let Some(scope) = crate::appearance::subtitle_for(m)
+        {
+            scope
+        } else if item.kind == Kind::Command && item.subtitle == "Command" {
+            // The section heading already says it.
+            ""
+        } else if item.kind == Kind::Space && item.subtitle == "Space" {
+            if current_space { "Current" } else { "" }
+        } else if selected && item.kind == Kind::Open && item.subtitle == "Open" {
+            // The selected row's right-hand contextual action verb already says "Open".
+            ""
+        } else {
+            item.subtitle.as_str()
+        };
+        let tab_verb = if tab_open { "Switch" } else { "Open" };
+        let action = match item.kind {
+            Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
+            Kind::Tab => tab_verb,
+            Kind::Open if s.config.downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
+            Kind::Open => "Open",
+            Kind::Search => "Search",
+            Kind::History => "Open",
+            Kind::Command if hint_row || matches!(&item.target, Target::Mod(m) if crate::settings::is_bar_error_row(m)) => "Keep typing",
+            Kind::Command if appearance_row => "Apply",
+            Kind::Command if matches!(item.target, Target::Action(Action::ArchivedSpaces)) => "Open",
+            Kind::Command if matches!(item.target, Target::Action(Action::ArchiveSpace)) => "Review",
+            Kind::Command if matches!(item.target, Target::Action(Action::RenameSpace)) => "Rename",
+            Kind::Command => "Run command",
+            Kind::Space => if current_space { "Show actions" } else { "Switch to Space" },
+        };
+        let it = item.clone();
+        let title_el = text(item.title.clone())
+            .font(l.font(14.0, if selected { 600.0 } else { 450.0 }))
+            .color(if danger && selected { tint } else { l.ink })
+            .truncate()
+            .min_w(0.0)
+            .shrink_by(1.0);
+        let words = if detail.is_empty() {
+            title_el.grow(1.0)
+        } else {
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(8.0)
+                .center_y()
+                .child(title_el)
+                .child(text(detail).font(l.font(12.0, 450.0)).color(l.muted).truncate().min_w(0.0).shrink_by(4.0))
+        };
+        let mut r = row()
+            .role("option")
+            .label(item.title.clone())
+            .checked(selected)
+            .w_full()
+            .h(RESULT_ROW)
+            .px(12.0)
+            .gap(10.0)
+            .center_y()
+            .radius((s.theme.radius.bar - 6.0).max(4.0))
+            .cursor(Cursor::Pointer)
+            .on_pointer_move_local(move |s: &mut State, ev: rune::PointerEvent, tx: &mut Tx| {
+                let pos = [ev.window_x, ev.window_y];
+                if s.bar.last_pointer != Some(pos) {
+                    s.bar.last_pointer = Some(pos);
+                    if s.bar.sel != i {
+                        s.bar.sel = i;
+                        tx.instant();
+                    }
+                }
+            })
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose(Some(it.clone()), false, tx))
+            .child(lead)
+            .child(words);
+        if current && !selected {
             r = r.child(
                 row()
-                    .key("mode-pill")
-                    .role("button")
-                    .label(if is_ext_row { "All extensions" } else { "Command options" })
-                    .shrink_by(0.0)
-                    .gap(5.0)
+                    .h(20.0)
+                    .px(7.0)
+                    .gap(4.0)
                     .center_y()
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        if s.enter_bar_scope() {
-                            tx.instant();
-                        }
-                    })
-                    .child(key_cap(l, "⇥"))
-                    .child(text(tab_label).font(l.font(11.0, 500.0)).color(l.muted)),
+                    .radius(10.0)
+                    .fill(l.wash(0.06))
+                    .child(icon(&icons::CHECK, 11.0).color(l.muted))
+                    .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted)),
             );
         }
-        // The footer names what Enter does; the row says it in words only when it destroys something.
-        if danger && !current {
-            r = r.child(text(action).font(l.font(11.5, 600.0)).color(action_ink).shrink_by(0.0));
+        if !keys.is_empty() {
+            r = r.child(key_cap(l, &keys).key(result_keys_key(i).as_ref()).shrink_by(0.0));
         }
-        r = r.child(icon(if current { &icons::CHECK } else { &icons::RETURN }, 14.0).color(action_ink));
-    }
-    r
+        if !selected && item.kind == Kind::Tab && has_query && !splitting {
+            r = r.child(
+                text(tab_verb)
+                    .font(l.font(11.5, 500.0))
+                    .color(l.muted)
+                    .shrink_by(0.0),
+            );
+        }
+        if selected {
+            let action_ink = if danger { tint } else { l.muted };
+            r = r
+                .fill(if let Some(dt) = danger_tone { dt.row_fill } else { selected_wash(l) })
+                .child(marker(l, if danger { tint } else { l.accent }, RESULT_ROW));
+            if can_tab {
+                // Tab opens this command or space's follow-up; clicking the cap does the same.
+                let pill_label = if item.kind == Kind::Space { "Space options" } else { "Command options" };
+                r = r.child(memo("mode-pill", (pill_label, look_key), || {
+                    row()
+                        .role("button")
+                        .label(pill_label)
+                        .shrink_by(0.0)
+                        .gap(5.0)
+                        .center_y()
+                        .cursor(Cursor::Pointer)
+                        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                            if s.enter_bar_scope() {
+                                tx.instant();
+                            }
+                        })
+                        .child(key_cap(l, "⇥"))
+                        .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted))
+                }));
+            }
+            if current {
+                r = r.child(icon(&icons::CHECK, 14.0).color(if l.dark { l.accent } else { l.ink.alpha(0.72) }));
+            } else {
+                if can_tab {
+                    r = r.child(el().w(1.0).h(12.0).fill(bar_line(l)).shrink_by(0.0));
+                }
+                r = r.child(memo("row-action", (action, danger, show_verb, look_key), || {
+                    let mut cue = row().shrink_by(0.0).gap(8.0).center_y();
+                    if show_verb {
+                        cue = cue.child(text(action).font(l.font(12.0, if danger { 600.0 } else { 450.0 })).color(action_ink));
+                    }
+                    cue.child(return_cap(l, danger))
+                }));
+            }
+        }
+        r
+    })
 }
 
-fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bool, scope_tone: Option<ModeTone>) -> El {
+fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usize, selected: bool, scope_tone: Option<ModeTone>) -> El {
+    let danger_tone = item.danger.then(|| l.danger_tone());
     let tone = if item.danger {
-        Some(l.danger_tone())
+        danger_tone
     } else if item.target == FollowupTarget::Cancel {
         None
     } else {
         scope_tone
     };
     let active_tint = tone.map_or(l.accent, |t| t.ink);
-    let muted_or_active = if selected { active_tint } else { l.muted };
+    let muted_or_active = if selected { active_tint } else { bar_icon_color(l) };
     let fav = match &item.target {
-        FollowupTarget::SplitWithTab(id) if s.icon(*id).is_some() => el().size(18.0, 18.0).radius(4.0).pixels(s.icon(*id).unwrap()),
-        FollowupTarget::Mod(m) if m.starts_with("ext:") => match crate::extensions::id_for_command(s, m) {
-            Some(ext_id) => crate::extensions::glyph(s, l, ext_id, &item.title, 18.0),
-            None => icon(&icons::PUZZLE, 17.0).color(muted_or_active),
+        FollowupTarget::SplitWithTab(id) => match s.icon(*id) {
+            Some(px) => RowFav::Pixels(px, 18.0),
+            None => RowFav::Icon(&icons::SPLIT, 17.0, muted_or_active),
         },
-        FollowupTarget::Mod(m) if crate::appearance::swatch_color(s, m).is_some() => el().size(16.0, 16.0).radius(8.0).fill(crate::appearance::swatch_color(s, m).unwrap()).border(1.0, l.line),
-        FollowupTarget::Mod(m) if crate::appearance::glass_level(m).is_some() => {
-            let level = m.strip_prefix("look:glass:").unwrap_or("medium");
-            icon(icons::for_glass(level), 16.0).color(muted_or_active)
+        FollowupTarget::Mod(m) => {
+            if let Some(px) = crate::extensions::icon_for_command(s, m) {
+                RowFav::Pixels(px, 18.0)
+            } else if m.starts_with("ext:") {
+                RowFav::Icon(&icons::PUZZLE, 17.0, muted_or_active)
+            } else if let Some(c) = crate::appearance::swatch_color(s, m) {
+                RowFav::Swatch(c, 16.0)
+            } else if crate::appearance::glass_level(m).is_some() {
+                let level = m.strip_prefix("look:glass:").unwrap_or("medium");
+                RowFav::Icon(icons::for_glass(level), 16.0, muted_or_active)
+            } else {
+                RowFav::Icon(icons::for_kind(item.kind), 17.0, muted_or_active)
+            }
         }
         FollowupTarget::PickSearch(SearchTarget::Site(name)) => {
             if let Some(px) = scope::site_host(name).and_then(|h| s.host_icons.get(h)) {
-                el().size(18.0, 18.0).radius(4.0).pixels(px)
+                RowFav::Pixels(px, 18.0)
             } else if let Some(px) = icons::site_pixels(name) {
-                icons::brand_el(px, 18.0, 4.0)
+                RowFav::Brand(px, 18.0)
             } else {
-                icon(&icons::SEARCH, 17.0).color(muted_or_active)
+                RowFav::Icon(&icons::SEARCH, 17.0, muted_or_active)
             }
         }
         FollowupTarget::Search(_) => {
@@ -697,93 +1307,255 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
                 _ => s.config.search.name.as_str(),
             };
             match icons::site_pixels(site_name) {
-                Some(px) => icons::brand_el(px, 18.0, 4.0),
-                None => icon(icons::for_kind(item.kind), 17.0).color(muted_or_active),
+                Some(px) => RowFav::Brand(px, 18.0),
+                None => RowFav::Icon(icons::for_kind(item.kind), 17.0, muted_or_active),
             }
         }
-        FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) | FollowupTarget::SplitWithTab(_) => icon(&icons::SPLIT, 17.0).color(muted_or_active),
-        FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => icon(&icons::MASK, 17.0).color(muted_or_active),
-        FollowupTarget::Action(action) => icon(icons::for_action(*action), 17.0).color(muted_or_active),
-        FollowupTarget::ConfirmDeleteSpace | FollowupTarget::ConfirmResetSettings | FollowupTarget::ResetAllShortcuts => {
-            icon(&icons::TRASH, 17.0).color(if selected { active_tint } else { l.danger_tone().ink })
+        FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) => RowFav::Icon(&icons::SPLIT, 17.0, muted_or_active),
+        FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => RowFav::Icon(&icons::MASK, 17.0, muted_or_active),
+        FollowupTarget::Action(action) => RowFav::Icon(icons::for_action(*action), 17.0, muted_or_active),
+        FollowupTarget::CreateFolder { kept: true, .. } => RowFav::Icon(&icons::BOOKMARK, 17.0, muted_or_active),
+        FollowupTarget::CreateFolder { kept: false, .. } => RowFav::Icon(&icons::FOLDER_PLUS, 17.0, muted_or_active),
+        FollowupTarget::ConfirmDeleteSpace
+        | FollowupTarget::ConfirmResetSettings
+        | FollowupTarget::ResetAllShortcuts
+        | FollowupTarget::ConfirmDeleteArchivedSpace(_)
+        | FollowupTarget::EnterScope(CommandScope::DeleteArchivedSpace(_)) => {
+            RowFav::Icon(&icons::TRASH, 17.0, if selected { active_tint } else { l.danger_tone().ink })
         }
+        FollowupTarget::ConfirmArchiveSpace(_)
+        | FollowupTarget::EnterScope(CommandScope::ArchiveSpace { .. } | CommandScope::ArchivedSpaces) => {
+            RowFav::Icon(&icons::ARCHIVE, 16.0, muted_or_active)
+        }
+        FollowupTarget::RestoreArchivedSpace(id) => match s.b.archived_space(*id) {
+            Some(arch) => RowFav::Swatch(crate::look::color(arch.color(&s.theme)), 11.0),
+            None => RowFav::Icon(&icons::ARCHIVE, 16.0, muted_or_active),
+        },
         FollowupTarget::EnterScope(CommandScope::Shortcuts | CommandScope::ShortcutEdit(_))
-        | FollowupTarget::SetShortcut { .. } => icon(&icons::KEYBOARD, 17.0).color(muted_or_active),
+        | FollowupTarget::SetShortcut { .. } => RowFav::Icon(&icons::KEYBOARD, 17.0, muted_or_active),
         FollowupTarget::EnterScope(CommandScope::ResetSettings) => {
-            icon(&icons::TRASH, 17.0).color(if selected { active_tint } else { l.danger_tone().ink })
+            RowFav::Icon(&icons::TRASH, 17.0, if selected { active_tint } else { l.danger_tone().ink })
         }
         FollowupTarget::EnterScope(CommandScope::Settings | CommandScope::SettingEdit(_))
         | FollowupTarget::SetConfig { .. }
-        | FollowupTarget::SetSearchPreset { .. } => icon(&icons::SETTINGS, 17.0).color(muted_or_active),
-        FollowupTarget::Cancel => icon(&icons::BACK, 16.0).color(if selected { l.ink } else { l.muted }),
-        FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Appearance))) => icon(&icons::PALETTE, 17.0).color(muted_or_active),
-        FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit))) => icon(&icons::SPLIT, 17.0).color(muted_or_active),
-        FollowupTarget::CreateSpace(_) => icon(&icons::PLUS, 17.0).color(muted_or_active),
-        _ => icon(icons::for_kind(item.kind), 17.0).color(muted_or_active),
-    };
-    let tile = row().size(22.0, 22.0).shrink_by(0.0).center().child(fav);
-    let it = item.clone();
-    let mut text_col = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(1.0)
-        .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 500.0 })).color(if item.danger && selected { l.danger_tone().ink } else { l.ink }).truncate());
-    if !item.subtitle.is_empty() {
-        text_col = text_col.child(text(item.subtitle.clone()).font(l.font(11.5, 450.0)).color(l.muted).truncate());
-    }
-    let mut r = row()
-        .key(format!("followup-{i}"))
-        .role("option")
-        .label(item.title.clone())
-        .checked(selected)
-        .w_full()
-        .h(ROW)
-        .px(10.0)
-        .gap(12.0)
-        .center_y()
-        .radius((s.theme.radius.bar - 6.0).max(4.0))
-        .cursor(Cursor::Pointer)
-        .on_pointer_move_local(move |s: &mut State, ev: rune::PointerEvent, tx: &mut Tx| {
-            let pos = [ev.window_x, ev.window_y];
-            if s.bar.last_pointer != Some(pos) {
-                s.bar.last_pointer = Some(pos);
-                if s.bar.sel != i {
-                    s.bar.sel = i;
-                    tx.instant();
-                }
+        | FollowupTarget::SetSearchPreset { .. } => RowFav::Icon(&icons::SETTINGS, 17.0, muted_or_active),
+        FollowupTarget::Cancel => RowFav::Icon(&icons::BACK, 16.0, if selected { l.ink } else { l.muted }),
+        FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Appearance))) => RowFav::Icon(&icons::PALETTE, 17.0, muted_or_active),
+        FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit))) => RowFav::Icon(&icons::SPLIT, 17.0, muted_or_active),
+        FollowupTarget::CreateSpace(_) => RowFav::Icon(&icons::PLUS, 17.0, muted_or_active),
+        FollowupTarget::RenameSpace { .. }
+        | FollowupTarget::EnterScope(CommandScope::RenameSpace { .. }) => RowFav::Icon(&icons::PENCIL, 16.0, muted_or_active),
+        FollowupTarget::Space(id) => {
+            if matches!(s.bar.scope, Some(BarScope::Space(_))) {
+                RowFav::Icon(&icons::CHEVRON_RIGHT, 16.0, muted_or_active)
+            } else if let Some(sp) = s.b.space(*id) {
+                RowFav::Swatch(crate::look::color(sp.color(&s.theme)), 12.0)
+            } else {
+                RowFav::Icon(icons::for_kind(item.kind), 17.0, muted_or_active)
             }
-        })
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_followup(Some(it.clone()), false, false, tx))
-        .child(tile)
-        .child(text_col);
+        }
+        FollowupTarget::KeepCurrentInSpace(_) => RowFav::Icon(&icons::BOOKMARK, 16.0, muted_or_active),
+        FollowupTarget::MoveActiveTabToSpace(_) => RowFav::Icon(&icons::ARROW_UP_RIGHT, 16.0, muted_or_active),
+        FollowupTarget::SelectTab(id) => match s.icon(*id) {
+            Some(px) => RowFav::Pixels(px, 16.0),
+            None => match s.b.tab(*id) {
+                Some(t) if !t.open => RowFav::Icon(&icons::BOOKMARK, 16.0, l.muted),
+                Some(t) if lointain_core::url::is_history(&t.url) => RowFav::Icon(&icons::HISTORY, 16.0, muted_or_active),
+                Some(t) if lointain_core::url::is_extensions(&t.url) => RowFav::Icon(&icons::PUZZLE, 16.0, muted_or_active),
+                Some(t) if lointain_core::url::is_settings(&t.url) => RowFav::Icon(&icons::SETTINGS, 16.0, muted_or_active),
+                _ => RowFav::Icon(&icons::GLOBE, 16.0, muted_or_active),
+            },
+        },
+        _ => RowFav::Icon(icons::for_kind(item.kind), 17.0, muted_or_active),
+    };
     let current = matches!(&item.target, FollowupTarget::Mod(m) if crate::appearance::is_active(s, m))
         || item.action_label == "Current";
-    if current {
-        r = r.child(
-            row()
-                .h(20.0)
-                .px(7.0)
-                .gap(4.0)
-                .center_y()
-                .radius(10.0)
-                .fill(l.wash(0.06))
-                .child(icon(&icons::CHECK, 11.0).color(l.muted))
-                .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted)),
-        );
-    } else if !selected && let Some(badge) = item.badge {
-        r = r.child(text(badge).font(l.font(11.0, 500.0)).color(l.muted));
-    }
-    if selected {
-        let action_ink = tone.map_or_else(|| if l.dark { l.accent } else { l.ink.alpha(0.72) }, |t| t.ink);
-        r = r.fill(tone.map_or(l.wash(0.075), |t| t.row_fill)).child(marker(l, tone.map_or(l.accent, |t| t.ink), ROW));
-        if !current {
-            if item.danger {
-                r = r.child(text(item.action_label).font(l.font(11.5, 600.0)).color(action_ink));
-            }
-            r = r.child(icon(&icons::RETURN, 14.0).color(action_ink));
+    let row_version = (
+        look_key,
+        i,
+        (selected, item.danger, current, item.kind as u8),
+        tone.map(tone_key),
+        item.title.as_str(),
+        item.subtitle.as_str(),
+        item.action_label,
+        item.badge,
+        FollowupTargetHash(&item.target),
+        fav.key(),
+    );
+    memo(followup_key(i).as_ref(), row_version, || {
+        let tile = row().size(22.0, 22.0).shrink_by(0.0).center().child(fav.build(l));
+        let it = item.clone();
+        let mut text_col = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(1.0)
+            .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 450.0 })).color(if item.danger && selected { danger_tone.unwrap().ink } else { l.ink }).truncate());
+        if !item.subtitle.is_empty() {
+            text_col = text_col.child(text(item.subtitle.clone()).font(l.font(12.0, 450.0)).color(l.muted).truncate());
         }
+        let mut r = row()
+            .role("option")
+            .label(item.title.clone())
+            .checked(selected)
+            .w_full()
+            .h(ROW)
+            .px(12.0)
+            .gap(12.0)
+            .center_y()
+            .radius((s.theme.radius.bar - 6.0).max(4.0))
+            .cursor(Cursor::Pointer)
+            .on_pointer_move_local(move |s: &mut State, ev: rune::PointerEvent, tx: &mut Tx| {
+                let pos = [ev.window_x, ev.window_y];
+                if s.bar.last_pointer != Some(pos) {
+                    s.bar.last_pointer = Some(pos);
+                    if s.bar.sel != i {
+                        s.bar.sel = i;
+                        tx.instant();
+                    }
+                }
+            })
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_followup(Some(it.clone()), false, false, tx))
+            .child(tile)
+            .child(text_col);
+        if current {
+            r = r.child(
+                row()
+                    .h(20.0)
+                    .px(7.0)
+                    .gap(4.0)
+                    .center_y()
+                    .radius(10.0)
+                    .fill(l.wash(0.06))
+                    .child(icon(&icons::CHECK, 11.0).color(l.muted))
+                    .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted)),
+            );
+        } else if !selected && let Some(badge) = item.badge {
+            r = r.child(text(badge).font(l.font(11.0, 500.0)).color(l.muted));
+        }
+        if selected {
+            let action_ink = if let Some(dt) = danger_tone { dt.ink } else { l.muted };
+            r = r
+                .fill(tone.map_or_else(|| selected_wash(l), |t| t.row_fill))
+                .child(marker(l, tone.map_or(l.accent, |t| t.ink), ROW));
+            if !current {
+                r = r.child(memo("row-action", (item.action_label, item.danger, look_key), || {
+                    row()
+                        .shrink_by(0.0)
+                        .gap(8.0)
+                        .center_y()
+                        .child(text(item.action_label).font(l.font(12.0, if item.danger { 600.0 } else { 450.0 })).color(action_ink))
+                        .child(return_cap(l, item.danger))
+                }));
+            }
+        }
+        if let FollowupTarget::RestoreArchivedSpace(arch_id) = item.target {
+            let dt = l.danger_tone();
+            let erase_label = format!("Delete {} permanently", item.title);
+            r = r.child(
+                row()
+                    .key(format!("archive-erase-{}", arch_id.0))
+                    .role("button")
+                    .label(erase_label)
+                    .shrink_by(0.0)
+                    .size(28.0, 28.0)
+                    .center()
+                    .radius(6.0)
+                    .hover_group()
+                    .hover_fill(dt.fill)
+                    .cursor(Cursor::Pointer)
+                    .help("Delete permanently…")
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                        if s.enter_delete_archived_scope(arch_id) {
+                            tx.instant();
+                        }
+                    })
+                    .child(icon(&icons::TRASH, 15.0).color(l.muted).group_color(dt.ink)),
+            );
+        }
+        r
+    })
+}
+
+/// Review summary banner shown inside `ArchiveSpace` and `DeleteArchivedSpace` confirmation scopes:
+/// displays the warning copy, Space colour dot, Space name, and tab/kept link counts cleanly at
+/// both desktop and compact widths.
+fn archive_review_card(s: &State, l: &Look, scope: Option<&BarScope>) -> Option<El> {
+    if s.b.in_private() {
+        return None;
     }
-    r
+    let sep = bar_line(l);
+    match scope? {
+        BarScope::Command(CommandScope::ArchiveSpace { space, .. }) => {
+            if !s.b.can_archive_normal() {
+                return None;
+            }
+            let sid = space.unwrap_or(s.b.active_space);
+            let sp = s.b.space(sid).filter(|sp| !sp.private)?;
+            let dot = crate::look::color(sp.color(&s.theme));
+            let counts = sp.counts_label();
+            let fill = if l.dark { l.ink.alpha(0.03) } else { l.ink.alpha(0.02) };
+            Some(
+                col()
+                    .key("archive-review-card")
+                    .w_full()
+                    .px(20.0)
+                    .py(14.0)
+                    .gap(10.0)
+                    .fill(fill)
+                    .border_sides([0.0, 0.0, 1.0, 0.0], sep)
+                    .child(
+                        text("Tabs will close, and unsaved edits may be lost. Open Archived Spaces in the command bar to restore its tabs, pins, kept links and folders.")
+                            .font(l.font(13.0, 450.0))
+                            .color(l.muted)
+                            .wrap()
+                            .w_full(),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(10.0)
+                            .center_y()
+                            .child(el().size(11.0, 11.0).radius(5.5).shrink_by(0.0).fill(dot).border(1.0, l.line))
+                            .child(text(sp.name.clone()).font(l.font(13.5, 600.0)).color(l.ink).truncate().grow(1.0))
+                            .child(text(counts).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
+                    ),
+            )
+        }
+        BarScope::Command(CommandScope::DeleteArchivedSpace(id)) => {
+            let arch = s.b.archived_space(*id)?;
+            let dot = crate::look::color(arch.color(&s.theme));
+            let counts = arch.counts_label();
+            let dt = l.danger_tone();
+            let fill = dt.fill.alpha(if l.dark { 0.14 } else { 0.07 });
+            Some(
+                col()
+                    .key("archive-review-card")
+                    .w_full()
+                    .px(20.0)
+                    .py(14.0)
+                    .gap(10.0)
+                    .fill(fill)
+                    .border_sides([0.0, 0.0, 1.0, 0.0], sep)
+                    .child(
+                        text("This removes the Space and its tabs, pins, kept links and folders. Browsing history is unchanged. This can’t be undone.")
+                            .font(l.font(13.0, 450.0))
+                            .color(l.muted)
+                            .wrap()
+                            .w_full(),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(10.0)
+                            .center_y()
+                            .child(el().size(11.0, 11.0).radius(5.5).shrink_by(0.0).fill(dot).border(1.0, l.line))
+                            .child(text(arch.name.clone()).font(l.font(13.5, 600.0)).color(l.ink).truncate().grow(1.0))
+                            .child(text(counts).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
+                    ),
+            )
+        }
+        _ => None,
+    }
 }
 
 /// Keys while the field has focus: arrows move (and scroll the active row into view), Return opens,
@@ -843,6 +1615,32 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return false;
             }
         }
+        Key::Delete if plain => {
+            if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces))) {
+                let items = s.scope_items();
+                if let Some(FollowupTarget::RestoreArchivedSpace(arch_id)) =
+                    items.get(s.bar.sel.min(items.len().saturating_sub(1))).map(|it| it.target.clone())
+                    && s.enter_delete_archived_scope(arch_id)
+                {
+                    tx.instant();
+                    return true;
+                }
+            }
+            return false;
+        }
+        Key::Backspace if ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift => {
+            if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces))) {
+                let items = s.scope_items();
+                if let Some(FollowupTarget::RestoreArchivedSpace(arch_id)) =
+                    items.get(s.bar.sel.min(items.len().saturating_sub(1))).map(|it| it.target.clone())
+                    && s.enter_delete_archived_scope(arch_id)
+                {
+                    tx.instant();
+                    return true;
+                }
+            }
+            return false;
+        }
         Key::Backspace if plain => {
             if scoped {
                 if s.bar.query.text.is_empty() && s.pop_bar_scope() {
@@ -869,6 +1667,9 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.bar.sel = 0;
         }
         Key::Enter => {
+            if s.bar.query.preedit().is_some() {
+                return false;
+            }
             if scoped {
                 let items = s.scope_items();
                 let n = items.len();
@@ -887,6 +1688,9 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         Key::Escape => {
+            if s.bar.query.preedit().is_some() {
+                return false;
+            }
             if scoped && s.pop_bar_scope() {
                 if s.bar.scope.is_some() {
                     tx.scroll_into_view(format!("followup-{}", s.bar.sel));
@@ -922,11 +1726,38 @@ fn accept_completion(s: &mut State, host: &str) {
 
 /// Keys that reach the bar window outside the field.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if !s.bar.open && s.confirm.is_some() {
+        return crate::confirm::on_key(s, ev, tx);
+    }
+    if !s.bar.open && s.switcher.is_active() {
+        return crate::switcher::on_key(s, ev, tx);
+    }
+    if !s.bar.open && s.tab_menu.is_some() {
+        return crate::tab_menu::on_key(s, ev, tx);
+    }
+    if !s.bar.open && s.page_menu.is_some() {
+        return crate::page_menu::on_key(s, ev, tx);
+    }
+    if s.bar.mode == BarMode::Find {
+        return crate::find::field_key(s, ev, tx);
+    }
     field_key(s, ev, tx)
 }
 
 /// The bar window gained or lost focus. Losing it is settled in [`settle_focus`], a moment later.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
+    if !s.bar.open && s.switcher.is_visible() {
+        crate::switcher::on_focus(s, focused, tx);
+        return;
+    }
+    if !s.bar.open && s.tab_menu.is_some() {
+        crate::tab_menu::on_focus(s, focused, tx);
+        return;
+    }
+    if !s.bar.open && s.page_menu.is_some() {
+        crate::page_menu::on_focus(s, focused, tx);
+        return;
+    }
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
         eprintln!("[bar] focus={focused} open={} app_active={}", s.bar.open, s.engine.app_active());
     }
@@ -1065,13 +1896,13 @@ mod tests {
         press(&mut rt, Key::Text("i".into()));
         assert!(rt.state.inline_completion().is_some());
 
-        // Moving selection down keeps rows stable (no list jump) and hides the ghost suffix,
-        // so Down selects row 1 (anomalyco/rune tab) and Down again selects row 2 (Search "gi").
+        // The completed host is followed by web search, then the matching open tab.
+        let before = rt.state.results();
+        assert_eq!(before[1].kind, lointain_core::commands::Kind::Search);
         press(&mut rt, Key::Down);
         assert_eq!(rt.state.bar.sel, 1);
         assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("bar-completion")));
-        press(&mut rt, Key::Down);
-        assert_eq!(rt.state.bar.sel, 2);
+        assert_eq!(rt.state.results()[1].target, before[1].target);
         press(&mut rt, Key::Enter);
         assert!(rt.state.b.active_tab().unwrap().url.starts_with("https://duckduckgo.com/?q=gi"));
 
@@ -1287,7 +2118,7 @@ mod tests {
         assert!(!rt.state.bar.open);
         assert_eq!(rt.state.b.current().name, "Design");
 
-        // 2. Colour & transparency: Tab -> all 10 items (6 swatches + 4 glass) + live preview.
+        // 2. Colour & transparency: Tab -> all 11 items (7 swatches + 4 glass) + live preview.
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
         type_text(&mut rt, "colour");
@@ -1296,10 +2127,13 @@ mod tests {
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Appearance)));
         let rows = rt.state.scope_items();
-        assert_eq!(rows.len(), 10, "6 swatches + 4 transparency levels all reachable");
+        assert_eq!(rows.len(), 11, "7 swatches + 4 transparency levels all reachable");
+        assert_eq!(rows[0].title, "Grey");
+        assert_eq!(rows[1].title, "Blue");
         assert!(rows.iter().any(|r| r.title == "High"));
-        press(&mut rt, Key::Down);
-        press(&mut rt, Key::Down);
+        press(&mut rt, Key::Down); // Blue
+        press(&mut rt, Key::Down); // Pink
+        press(&mut rt, Key::Down); // Green
         assert_eq!(crate::appearance::preview_colour(&rt.state).as_deref(), Some(rt.state.theme.space_color(2)));
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.b.current().hue, 2);
@@ -1417,5 +2251,93 @@ mod tests {
         press(&mut rt7, Key::Tab);
         assert_eq!(rt7.state.bar.scope, Some(BarScope::SearchPicker));
         assert_eq!(rt7.state.bar.sel, 0, "resting pointer must not steal SearchPicker row 0 selection");
+    }
+
+    #[test]
+    fn air_refined_geometry_contextual_verbs_reduced_transparency_and_reduced_motion() {
+        // 1. Desktop 1320x860: 680px panel, 36px result rows, 36px footer, flush left marker,
+        //    contextual action verb on selected command and search rows.
+        let mut s = State::demo();
+        s.bar_inline = true;
+        let mut rt = Runtime::new(s, view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0);
+        type_text(&mut rt, "new space");
+
+        let elems = rt.elements();
+        let bar_el = elems.iter().find(|e| e.key.as_deref() == Some("bar")).expect("bar panel");
+        assert!((bar_el.rect[2] - 680.0).abs() < 0.5, "desktop bar width is 680px: {:?}", bar_el.rect);
+        let row0 = elems.iter().find(|e| e.key.as_deref() == Some("result-0")).expect("row 0");
+        assert!((row0.rect[3] - 36.0).abs() < 0.5, "result row height is 36px: {:?}", row0.rect);
+        let marker_el = elems.iter().find(|e| e.key.as_deref() == Some("row-marker")).expect("row marker");
+        assert!((marker_el.rect[0] - row0.rect[0]).abs() < 0.5, "marker sits flush at selected row leading edge: marker={:?} row={:?}", marker_el.rect, row0.rect);
+        assert!((marker_el.rect[2] - 2.0).abs() < 0.5 && (marker_el.rect[3] - 16.0).abs() < 0.5, "fine 2x16 marker: {:?}", marker_el.rect);
+        let foot_el = elems.iter().find(|e| e.key.as_deref() == Some("bar-foot")).expect("footer");
+        assert!((foot_el.rect[3] - 36.0).abs() < 0.5, "footer height is 36px: {:?}", foot_el.rect);
+        assert!(foot_el.border_color.is_some(), "footer has top hairline border");
+        assert!(elems.iter().any(|e| e.text.as_deref() == Some("Run command")), "selected command shows 'Run command' verb");
+        assert!(elems.iter().any(|e| e.text.as_deref() == Some("Move")), "footer shows Move hint");
+        assert!(elems.iter().any(|e| e.text.as_deref() == Some("Close")), "footer shows Close hint");
+        // Frosted inline blur is active when reduced transparency is off.
+        assert!(elems.iter().any(|e| e.backdrop_blur > 0.0), "inline frosted bar applies backdrop blur when reduced transparency is off");
+
+        // 2. Reduced transparency disables backdrop blur cleanly.
+        rt.set_system_reduced_transparency(true);
+        rt.frame(1.0 / 60.0);
+        let rt_elems = rt.elements();
+        assert!(rt_elems.iter().all(|e| e.backdrop_blur == 0.0), "reduced transparency disables backdrop blur");
+        rt.set_system_reduced_transparency(false);
+
+        // 3. Restrained entrance transition under normal motion vs instant under reduced motion.
+        let mut s_anim = State::demo();
+        s_anim.bar_inline = true;
+        let mut rt_anim = Runtime::new(s_anim, view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt_anim.frame(0.0);
+        rt_anim.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt_anim.frame(1.0 / 60.0);
+        let anim_bar = rt_anim.elements().into_iter().find(|e| e.key.as_deref() == Some("bar")).expect("animating bar");
+        assert!(anim_bar.opacity < 0.99 && anim_bar.scale < 0.999 && anim_bar.scale >= 0.984,
+            "normal motion uses restrained fade+scale entrance: opacity={} scale={}", anim_bar.opacity, anim_bar.scale);
+        assert!((anim_bar.rect[1] - anim_bar.target[1]).abs() <= 6.5,
+            "restrained vertical travel stays within 6pt: rect={:?} target={:?}", anim_bar.rect, anim_bar.target);
+
+        let mut s_rm = State::demo();
+        s_rm.bar_inline = true;
+        let mut rt_rm = Runtime::new(s_rm, view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt_rm.set_system_reduced_motion(true);
+        rt_rm.frame(0.0);
+        rt_rm.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt_rm.frame(1.0 / 60.0);
+        let rm_elems = rt_rm.elements();
+        let rm_bar = rm_elems.iter().find(|e| e.key.as_deref() == Some("bar")).expect("reduced-motion bar");
+        assert!((rm_bar.opacity - 1.0).abs() < 1e-3, "reduced motion opens at full opacity: {}", rm_bar.opacity);
+        assert!((rm_bar.scale - 1.0).abs() < 1e-3, "reduced motion opens at scale 1.0: {}", rm_bar.scale);
+        assert_eq!(rm_bar.rect, rm_bar.target, "reduced motion opens with no y-offset travel");
+        assert!(rm_elems.iter().any(|e| e.focused && e.path.contains(INPUT)), "input still takes focus under reduced motion");
+
+        // 4. Private Night and Danger confirmation preserve contextual verbs and markers.
+        let mut s_priv = State::demo();
+        s_priv.bar_inline = true;
+        let (p, _) = s_priv.b.open_private("Private");
+        let _ = s_priv.b.new_tab(p, "https://example.com");
+        let mut rt_priv = Runtime::new(s_priv, view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt_priv.frame(0.0);
+        rt_priv.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt_priv.frame(1.0);
+        type_text(&mut rt_priv, "reload");
+        let p_elems = rt_priv.elements();
+        assert!(p_elems.iter().any(|e| e.key.as_deref() == Some("row-marker")), "Private Night keeps selected row marker");
+        assert!(p_elems.iter().any(|e| e.text.as_deref() == Some("Run command")), "Private Night shows contextual verb");
+
+        // Danger confirmation scope keeps Delete verb, marker, and Cancel row.
+        let mut rt_del = bar_with_github_history();
+        type_text(&mut rt_del, "delete this space");
+        press(&mut rt_del, Key::Tab);
+        let d_elems = rt_del.elements();
+        assert!(d_elems.iter().any(|e| e.key.as_deref() == Some("scope-chip")), "DeleteSpace keeps scope chip");
+        assert!(d_elems.iter().any(|e| e.key.as_deref() == Some("row-marker")), "DeleteSpace keeps row marker");
+        assert!(d_elems.iter().any(|e| e.text.as_deref() == Some("Delete")), "DeleteSpace shows Delete verb");
+        assert!(d_elems.iter().any(|e| e.text.as_deref() == Some("Cancel")), "DeleteSpace keeps Cancel row");
     }
 }

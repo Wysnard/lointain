@@ -476,12 +476,28 @@ fn a_link_opens_a_tab_in_front_or_behind() {
     }
 }
 
-/// A link from another app opens a tab, gives it the keyboard and brings Lointain forward.
+/// An HTTP(S) link from another app opens in the standalone lightweight window, comes forward,
+/// and promotes into a normal tab when "Open in tab" is chosen.
 #[test]
 fn a_link_from_another_app_opens_and_comes_forward() {
     let url = format!("http://{NEXT}");
-    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone() }, Command::FocusPage(4), Command::Activate], |_| {});
+    let qk = lointain_engine::LINK_PREVIEW_BASE;
+    let (mut rt, replay) = after_open_page(
+        &[
+            Command::CreateTab { tab: qk, url: url.clone() },
+            Command::FocusPage(qk),
+            Command::Activate,
+            Command::PromoteTab { from: qk, to: 4 },
+            Command::FocusPage(4),
+            Command::Activate,
+        ],
+        |_| {},
+    );
     deliver(&mut rt, &replay, Event::OpenUrl(url));
+    assert!(rt.state.quick_preview.is_some(), "HTTP(S) external OpenUrl opens lightweight window");
+    assert_eq!(rt.state.b.current().active, Some(TabId(TAB)), "main window stays on its tab until promoted");
+    rt.state.promote_quick_preview(&mut rune::Tx::default());
+    settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     played_to_the_end(&replay, "open-url");
 }
@@ -514,21 +530,26 @@ fn a_page_closed_by_quitting_keeps_its_tab() {
     played_to_the_end(&replay, "closed-at-quit");
 }
 
-/// A failed load marks the tab in the sidebar; a crash marks it and says so.
+/// A failed load marks the tab in the sidebar and shows native recovery; a crash marks it and
+/// shows native in-pane recovery without a duplicate crash toast.
 #[test]
 fn a_failed_load_and_a_crash_are_marked() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
     deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://www.gnu.org/".into()));
     assert!(rt.state.failed.contains(&TabId(TAB)));
+    assert!(rt.state.is_recovery_tab(TabId(TAB)));
     let label = format!("{TITLE} (did not load)");
     assert!(rt.elements().iter().any(|e| e.label.as_deref() == Some(&label)), "the tab row says it did not load");
+    assert!(texts(&rt).iter().any(|t| t == "This page didn’t load"), "native recovery heading shown");
     played_to_the_end(&replay, "load-failed");
 
     let (mut rt, replay) = after_open_page(&[], |_| {});
-    assert!(!texts(&rt).iter().any(|t| t.starts_with("This page stopped working")));
+    assert!(!texts(&rt).iter().any(|t| t == "This tab stopped working"));
     deliver(&mut rt, &replay, Event::Crashed(TAB));
     assert!(rt.state.failed.contains(&TabId(TAB)));
-    assert!(texts(&rt).iter().any(|t| t.starts_with("This page stopped working")), "the crash is said");
+    assert!(rt.state.is_recovery_tab(TabId(TAB)));
+    assert!(rt.state.toast.is_empty(), "must not emit a duplicate crash toast");
+    assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"), "native crash recovery heading shown");
     played_to_the_end(&replay, "crashed");
 }
 
@@ -705,7 +726,14 @@ fn going_to_another_space_makes_its_page() {
         settle(&mut rt);
         match how {
             "dot" => click_label(&mut rt, "Space Work"),
-            "bar" => run_from_bar(&mut rt, "work"),
+            "bar" => {
+                key(&mut rt, Key::Command('t'), true);
+                for c in "work".chars() {
+                    key(&mut rt, Key::Text(c.to_string()), false);
+                }
+                key(&mut rt, Key::Down, false);
+                key(&mut rt, Key::Enter, false);
+            }
             "key" => shortcut(&mut rt, &replay, "space.next"),
             _ => run_from_bar(&mut rt, "delete this space"),
         }
@@ -715,13 +743,24 @@ fn going_to_another_space_makes_its_page() {
     }
 }
 
-/// The New space button adds a space.
+/// The New space button opens inline Space naming in the sidebar header and adds a space on Enter.
 #[test]
 fn the_new_space_button() {
-    let (mut rt, replay) = app(trace("open-page.jsonl"));
+    let mut steps = trace("open-page.jsonl");
+    steps.push(Step::Sent(Command::FocusUi));
+    let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "www.gnu.org");
     click_label(&mut rt, "New space");
+    assert!(rt.state.creating_space.is_some(), "footer + opens inline Space creation");
+    assert_eq!(rt.state.b.spaces.len(), 2, "no phantom Space before commit");
+    for c in "Research".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.creating_space.is_none());
     assert_eq!(rt.state.b.spaces.len(), 3);
+    assert_eq!(rt.state.b.current().name, "Research");
     played_to_the_end(&replay, "new-space");
 }
 
@@ -773,8 +812,9 @@ fn a_notice_with_the_sidebar_hidden_shows_and_dismisses_in_full() {
         rt.frame(1.0 / 60.0);
     }
     assert!(!rt.state.sidebar);
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
-    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("stopped working")), "error toast shown: {:?}", texts_in(&rt, "notice"));
+    rt.update(|s, _| s.warn("Config could not be read"));
+    settle(&mut rt);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("Config could not be read")), "error toast shown: {:?}", texts_in(&rt, "notice"));
     click_label(&mut rt, "Dismiss");
     assert!(rt.state.toast.is_empty(), "error toast dismissed");
     assert!(!rt.state.sidebar, "sidebar stays collapsed");
@@ -869,8 +909,9 @@ fn settings_reach_the_engine() {
     played_to_the_end(&replay, "settings");
 }
 
-/// The palette button opens the appearance panel; picking a swatch, typing a custom colour via
-/// `#`, and picking a transparency level apply at once, persist, and stay inside the sidebar.
+/// The palette button opens the appearance panel; picking a swatch, using the inline `#` custom
+/// colour picker (including swatch preview while open, two-step Escape, and Apply), and picking a
+/// transparency level apply cleanly, persist, and stay inside the sidebar.
 #[test]
 fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     let dir = config_dir("appearance-panel");
@@ -879,12 +920,6 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
         vec![
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(Some(false))),
-            // Clicking `#` opens the bar, pressing Escape returns to the panel, then clicking `#`
-            // again and choosing `Colour: #F2A65A` applies it and returns to the panel.
-            Step::Sent(Command::ClosePopover),
-            Step::Sent(Command::FocusUi),
-            Step::Sent(Command::ClosePopover),
-            Step::Sent(Command::FocusUi),
         ],
     );
     settle(&mut rt);
@@ -905,40 +940,49 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
         );
     }
 
-    // Clicking a palette swatch sets the active space's hue and clears any custom colour.
+    // Clicking a palette swatch while the custom picker is closed applies it directly.
     click_key(&mut rt, "swatch-2");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().hue, 2);
     assert_eq!(rt.state.b.current().color, None);
 
-    // Clicking `#` opens the bar on "colour #"; pressing Escape returns to the appearance panel
-    // without changing the current colour.
+    // Clicking `#` opens the inline custom colour picker without opening the command bar;
+    // clicking a preset while open stays open & previews transiently; Escape cancels the draft
+    // and keeps the panel open.
     click_key(&mut rt, "swatch-own");
     settle(&mut rt);
-    assert!(!rt.state.appearance_open, "clicking # hands off cleanly to the command bar");
-    assert!(rt.state.bar.open);
-    assert_eq!(rt.state.bar.query.text, "colour #");
-    let top = rt.state.results().into_iter().next().expect("hex hint row");
-    assert_eq!(top.title, "Colour: #rrggbb", "shows hex hint instead of an unrelated swatch");
+    assert!(rt.state.appearance_open, "appearance panel stays open");
+    assert!(rt.state.appearance.open, "clicking # toggles the inline custom colour picker");
+    assert!(!rt.state.bar.open, "inline custom picker does not open the command bar");
+    click_key(&mut rt, "swatch-0");
+    settle(&mut rt);
+    assert!(rt.state.appearance.open, "clicking a swatch while open keeps picker open");
+    assert_eq!(rt.state.appearance.hex_input.text, "#8FB3E6");
+    assert_eq!(rt.state.b.current().hue, 2, "preview does not mutate persisted space colour");
+    assert_eq!(rt.state.b.current().color, None);
     key(&mut rt, Key::Escape, false);
     settle(&mut rt);
-    assert!(!rt.state.bar.open);
-    assert!(rt.state.appearance_open, "Escape from the # prompt returns to the appearance panel");
+    assert!(!rt.state.appearance.open, "first Escape closes the inline custom picker");
+    assert!(rt.state.appearance_open, "first Escape keeps the appearance panel open");
     assert_eq!(rt.state.b.current().hue, 2);
     assert_eq!(rt.state.b.current().color, None);
 
-    // Clicking `#` again, typing a hex code, and pressing Enter applies it and reopens the panel.
+    // Clicking `#` again, typing a hex code in the inline field, and pressing Enter commits it
+    // while keeping the appearance panel open.
     click_key(&mut rt, "swatch-own");
     settle(&mut rt);
-    for c in "f2a65a".chars() {
-        key(&mut rt, Key::Text(c.to_string()), false);
-    }
-    key(&mut rt, Key::Enter, false);
+    click_key(&mut rt, "appearance-hex-input");
+    settle(&mut rt);
+    rt.update(|s, _| s.appearance.hex_input = rune::TextEdit::new("#f2a65a"));
+    rt.update(|s, _| s.appearance.on_hex_edited());
+    settle(&mut rt);
+    click_key(&mut rt, "appearance-apply");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().color.as_deref(), Some("#F2A65A"));
-    assert!(rt.state.appearance_open, "committing a custom colour from # reopens the appearance panel");
+    assert!(!rt.state.appearance.open, "Apply closes the inline custom picker");
+    assert!(rt.state.appearance_open, "committing a custom colour keeps the appearance panel open");
 
-    // Click a transparency segment in the reopened panel: updates state and persists to config.toml.
+    // Click a transparency segment in the panel: updates state and persists to config.toml.
     click_key(&mut rt, "glass-high");
     settle(&mut rt);
     let saved = std::fs::read_to_string(dir.join("config.toml")).unwrap();
@@ -1008,12 +1052,13 @@ fn appearance_panel_closes_when_returning_to_browsing() {
     played_to_the_end(&replay, "appearance-dismiss");
 }
 
-/// A failed download offers Try again; more downloads than fit offer Show all.
+/// A failed download offers Try again; more downloads than fit offer Show all (opening the
+/// in-place Downloads sidebar without leaving the active web page).
 #[test]
 fn download_try_again_and_show_all() {
     use lointain_engine::{Download, DownloadState};
     let url = "https://www.gnu.org/report.zip".to_string();
-    let (mut rt, replay) = after_open_page(&[Command::StartDownload { tab: TAB, url: url.clone() }, Command::CreateTab { tab: 4, url: "chrome://downloads".into() }, Command::FocusPage(4)], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::StartDownload { tab: TAB, url: url.clone() }], |_| {});
     let d = |id: u32, state| Download { id, name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone(), private: false };
     deliver(&mut rt, &replay, Event::Download(d(1, DownloadState::Failed)));
     click_text(&mut rt, "Retry");
@@ -1023,6 +1068,8 @@ fn download_try_again_and_show_all() {
     settle(&mut rt);
     let more = texts(&rt).into_iter().find(|t| t.starts_with("Show all downloads (")).expect("a Show all row");
     click_text(&mut rt, &more);
+    assert!(rt.state.downloads_drawer.open, "Show all opens the in-place Downloads sidebar");
+    assert_eq!(rt.state.b.current().active, Some(TabId(TAB)), "active website stays visible");
     played_to_the_end(&replay, "downloads");
 }
 
@@ -1068,10 +1115,10 @@ fn extension_buttons_options_and_a_refused_popup() {
     played_to_the_end(&replay, "ext-refused");
 }
 
-/// Chromium's own pages from the bar each open in a tab.
+/// Chromium's own pages from the bar each open in a tab; Downloads opens in-place in the sidebar.
 #[test]
 fn chromium_pages_from_the_bar() {
-    let pages = [("manage extensions", "chrome://extensions"), ("load unpacked extension", "chrome://extensions"), ("history", "chrome://history"), ("downloads", "chrome://downloads"), ("passwords and privacy", "chrome://settings")];
+    let pages = [("manage extensions", "chrome://extensions"), ("load unpacked extension", "chrome://extensions"), ("passwords and privacy", "chrome://settings")];
     let mut more = vec![];
     let mut focused = TAB;
     for (i, (_, url)) in pages.iter().enumerate() {
@@ -1079,10 +1126,14 @@ fn chromium_pages_from_the_bar() {
         more.extend([Command::ClosePopover, Command::FocusPage(focused), Command::CreateTab { tab, url: url.to_string() }, Command::FocusPage(tab)]);
         focused = tab;
     }
+    more.extend([Command::ClosePopover, Command::FocusPage(focused)]);
     let (mut rt, replay) = after_open_page(&more, |_| {});
     for (words, _) in pages {
         run_from_bar(&mut rt, words);
     }
+    run_from_bar(&mut rt, "downloads");
+    assert!(rt.state.downloads_drawer.open, "Downloads command opens in-place sidebar");
+    assert_eq!(rt.state.b.current().active, Some(TabId(focused)), "website stays visible");
     played_to_the_end(&replay, "chrome-pages");
 }
 
@@ -1110,7 +1161,13 @@ fn a_tab_picked_from_the_bar() {
         s.b.tab_mut(TabId(3)).unwrap().title = "Lointain test home".into();
     });
     settle(&mut rt);
-    run_from_bar(&mut rt, "lointain test home");
+    key(&mut rt, Key::Command('t'), true);
+    for c in "lointain test home".chars() {
+        key(&mut rt, Key::Text(c.to_string()), false);
+    }
+    key(&mut rt, Key::Down, false);
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(3)), "the bar switched to the open tab instead of opening another");
     played_to_the_end(&replay, "bar-tab");
 }
@@ -1339,7 +1396,7 @@ fn a_failed_load_from_chromium_is_marked() {
     let (mut rt, replay) = app(trace("failed-load.jsonl"));
     open_from_bar(&mut rt, HOME);
     key(&mut rt, Key::Command('l'), true);
-    for c in "127.0.0.1:1/nothing.html".chars() {
+    for c in "127.0.0.1:47184/nothing.html".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     key(&mut rt, Key::Enter, false);
@@ -1900,7 +1957,7 @@ fn not_secure(rt: &Runtime<State>) -> bool {
 /// finished http(s) page Chromium did not call secure; never for chrome:// pages.
 #[test]
 fn the_address_pill_through_a_load() {
-    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: format!("http://{NEXT}") }, Command::FocusPage(TAB), Command::FetchFavicon { tab: TAB, url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://history".into() }, Command::FocusPage(4)]));
+    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: format!("http://{NEXT}") }, Command::FocusPage(TAB), Command::FetchFavicon { tab: TAB, url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://extensions".into() }, Command::FocusPage(4)]));
     open_from_bar(&mut rt, "www.gnu.org");
     assert!(locked(&rt) && !not_secure(&rt), "a secure page: the lock");
     // A typed address the page has not taken yet: no lock, nothing said, while it loads.
@@ -1916,7 +1973,7 @@ fn the_address_pill_through_a_load() {
     deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: false });
     assert!(!locked(&rt) && not_secure(&rt), "a finished http page: Not secure");
     // Chromium's own pages are never called not secure.
-    run_from_bar(&mut rt, "history");
+    run_from_bar(&mut rt, "manage extensions");
     deliver(&mut rt, &replay, Event::Loading { tab: 4, loading: false, back: false, forward: false, secure: false });
     assert!(!not_secure(&rt), "chrome:// is not a web page");
     played_to_the_end(&replay, "pill");
@@ -2933,7 +2990,11 @@ fn dragging_into_pins_pins_it() {
     settle(&mut rt);
     assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("pin-zone")), "no pin zone until a drag");
     lift(&mut rt, "tab-4");
-    assert!(texts_in(&rt, "pin-zone").iter().any(|t| t == "Drop here to pin"));
+    assert!(texts_in(&rt, "pin-zone").is_empty(), "empty pin slot has no visible overlay text");
+    assert!(
+        rt.elements().iter().any(|e| e.key.as_deref() == Some("pin-zone") && e.label.as_deref() == Some("Drop here to pin")),
+        "empty pin slot retains its accessible name"
+    );
     let target = at(&rt, "pin-zone", 0.5, 0.5);
     drop_at(&mut rt, target);
     assert_eq!(rt.state.b.current().pinned, vec![TabId(4)]);
@@ -2990,12 +3051,16 @@ fn dropping_on_a_space_moves_the_tab() {
     settle(&mut rt);
     let home = rt.state.b.active_space;
     lift(&mut rt, "tab-5");
-    // Over the Work chip (the dots become named chips while a tab is held), it says where the tab goes.
+    // Over Work's horizontal dot (no expanding chips or visible labels; accessible name says where it goes).
     let (x, y) = at(&rt, "space-2", 0.5, 0.5);
     rt.pointer_move(x, y);
     rt.frame(1.0 / 60.0);
     settle_held(&mut rt);
-    assert!(texts_in(&rt, "space-2").iter().any(|t| t == "Move to Work"), "the Work chip says where the tab goes");
+    assert!(texts_in(&rt, "space-2").is_empty(), "space dot has no visible label during drag");
+    assert!(
+        rt.elements().iter().any(|e| e.key.as_deref() == Some("space-2") && e.label.as_deref() == Some("Move to Work")),
+        "Work dot retains accessible name Move to Work"
+    );
     drop_at(&mut rt, (x, y));
     let work = lointain_core::SpaceId(2);
     assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work);
@@ -3389,8 +3454,8 @@ fn the_lifted_card_keeps_up_with_the_hand() {
     played_to_the_end(&replay, "drag-card-keeps-up");
 }
 
-/// After a drop on a space the chips stay (the dots would put another space under the pointer),
-/// and pressing the chip follows the tab there. Undo from there puts it back, and the space
+/// Space dots keep their exact normal resting positions after a drop on a space (no chips), so
+/// pressing the dot immediately follows the tab there. Undo from there puts it back, and the space
 /// it leaves, now empty, gives the browser the keys.
 #[test]
 fn follow_the_tab_then_undo_from_its_new_space() {
@@ -3402,10 +3467,12 @@ fn follow_the_tab_then_undo_from_its_new_space() {
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
+    let work_rest = rect_of(&rt, "space-2");
     lift(&mut rt, "tab-5");
     let target = at(&rt, "space-2", 0.5, 0.5);
     drop_at(&mut rt, target);
-    assert!(texts_in(&rt, "space-2").iter().any(|t| t == "Work"), "the chips stay after the drop");
+    assert!(texts_in(&rt, "space-2").is_empty(), "space dots stay icon-only after drop");
+    assert_eq!(rect_of(&rt, "space-2"), work_rest, "Work dot stays at its exact resting position");
     click_key(&mut rt, "space-2");
     assert_eq!(rt.state.b.current().name, "Work");
     assert_eq!(rt.state.b.current().active, Some(TabId(5)));
@@ -3563,7 +3630,10 @@ fn open_privately_from_the_bar_and_outside_links_stay_normal() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
         Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CreateTab { tab: 5, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::CreateTab { tab: lointain_engine::LINK_PREVIEW_BASE, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::FocusPage(lointain_engine::LINK_PREVIEW_BASE)),
+        Step::Sent(Command::Activate),
+        Step::Sent(Command::PromoteTab { from: lointain_engine::LINK_PREVIEW_BASE, to: 5 }),
         Step::Sent(Command::FocusPage(5)),
         Step::Sent(Command::Activate),
     ];
@@ -3579,7 +3649,11 @@ fn open_privately_from_the_bar_and_outside_links_stay_normal() {
     assert!(rt.state.b.in_private() && rt.state.b.is_private(TabId(4)), "⇧⌘↵ opened it privately");
     assert!(rt.state.history.is_empty(), "and kept it out of history");
     deliver(&mut rt, &replay, Event::OpenUrl(format!("http://{NEXT}")));
-    assert_eq!(rt.state.b.active_space, personal, "an outside link goes to the normal space");
+    assert!(rt.state.quick_preview.is_some(), "an outside HTTP(S) link opens in a normal lightweight window");
+    assert!(rt.state.b.in_private(), "private browsing stays isolated and undisturbed");
+    rt.state.promote_quick_preview(&mut rune::Tx::default());
+    settle(&mut rt);
+    assert_eq!(rt.state.b.active_space, personal, "promoting an outside link goes to the normal space");
     assert!(!rt.state.b.is_private(TabId(5)));
     assert!(rt.state.b.private_space().is_some(), "the private session stays open meanwhile");
     played_to_the_end(&replay, "open-privately");
@@ -3825,14 +3899,15 @@ fn quick_new_tab_search_completion_and_suggestions() {
     // 1. Multi-word search goes first.
     run_from_bar(&mut rt, "rust async");
 
-    // 2. Single-word prefix matches the open tab first (and Search is second).
+    // 2. Single-word query defaults to Search first, with matching open tab directly below (Down + Enter switches to it).
     key(&mut rt, Key::Command('t'), true);
     for c in "rust".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     let rows = rt.state.results();
-    assert_eq!(rows[0].kind, lointain_core::commands::Kind::Tab);
-    assert_eq!(rows[1].kind, lointain_core::commands::Kind::Search);
+    assert_eq!(rows[0].kind, lointain_core::commands::Kind::Search);
+    assert_eq!(rows[1].kind, lointain_core::commands::Kind::Tab);
+    key(&mut rt, Key::Down, false);
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
@@ -3994,11 +4069,12 @@ fn tab_followups_for_query_and_commands() {
     settle(&mut rt);
     assert!(rt.state.b.in_private(), "picker private fallback row must open in private browsing");
 
-    // 7. Return to Design via Space switch, then Command follow-up -> Delete "Design" confirmed.
+    // 7. Return to Design via Space switch (↓ Enter below default Web Search), then Command follow-up -> Delete "Design" confirmed.
     key(&mut rt, Key::Command('t'), true);
     for c in "Design".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
+    key(&mut rt, Key::Down, false);
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
     assert_eq!(rt.state.b.current().name, "Design");
@@ -4442,13 +4518,16 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
         let card = rect_of(rt, "lifted");
         let card_top = card[1];
         let card_bot = card[1] + card[3];
+        assert_eq!(card[2], lointain::view::LIFTED_SIZE, "{label} y={y}: floating favicon width must be 30pt");
+        assert_eq!(card[3], lointain::view::LIFTED_SIZE, "{label} y={y}: floating favicon height must be 30pt");
+        assert!(texts_in(rt, "lifted").is_empty(), "{label} y={y}: floating favicon must have no visible overlay text");
         if let Some(slot_el) = rt.elements().iter().find(|e| e.key.as_deref() == Some("slot") && !e.exiting) {
             let slot = slot_el.rect;
             assert!(
-                (card[2] - slot[2]).abs() < 1.0,
-                "{label} y={y}: lifted card width {} must match slot width {}",
-                card[2],
-                slot[2]
+                card[0] >= slot[0] + 6.5,
+                "{label} y={y}: floating favicon left {} must clear the 6pt leading dot at {}",
+                card[0],
+                slot[0]
             );
             let row_slot = rect_of(rt, "row-slot");
             assert!(
@@ -4552,13 +4631,14 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     settle_held(&mut rt);
     let card = rect_of(&rt, "lifted");
     let slot = rect_of(&rt, "slot");
+    assert_eq!((card[2], card[3]), (lointain::view::LIFTED_SIZE, lointain::view::LIFTED_SIZE));
     assert!(
         card[0] + card[2] <= sidebar_w,
         "dragging right split half into today's list must not overhang page (card={card:?}, sidebar_w={sidebar_w})"
     );
     assert!(
-        (card[0] - slot[0]).abs() <= 2.0,
-        "lifted card from right split half must align with slot x (card={card:?}, slot={slot:?})"
+        card[0] >= slot[0] + 6.5,
+        "floating favicon from right split half must clear the 6pt leading dot (card={card:?}, slot={slot:?})"
     );
     rt.pointer_up(x0, y1);
     settle(&mut rt);
@@ -4591,7 +4671,8 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     settle_held(&mut rt);
     let card = rect_of(&rt, "lifted");
     let slot = rect_of(&rt, "slot");
-    assert!((card[0] - slot[0]).abs() <= 1.0, "pinned half card aligns with slot (card={card:?}, slot={slot:?})");
+    assert_eq!((card[2], card[3]), (lointain::view::LIFTED_SIZE, lointain::view::LIFTED_SIZE));
+    assert!(card[0] >= slot[0] + 6.5 && card[0] + card[2] <= rt.state.theme.layout.sidebar_width, "pinned half favicon sits inside slot clearing leading dot (card={card:?}, slot={slot:?})");
     rt.pointer_up(x1, y1);
     settle(&mut rt);
     assert!(rt.state.b.active_split().is_none(), "dragging pinned half into today's list unsplits");
@@ -4620,13 +4701,14 @@ fn dragging_in_small_steps_never_hides_a_neighbour_row() {
     settle_held(&mut rt);
     let card = rect_of(&rt, "lifted");
     let slot = rect_of(&rt, "slot");
+    assert_eq!((card[2], card[3]), (lointain::view::LIFTED_SIZE, lointain::view::LIFTED_SIZE));
     assert!(
         card[0] + card[2] <= sidebar_w,
         "dragging unpinned half of mixed pin pair must not overhang page (card={card:?}, sidebar_w={sidebar_w})"
     );
     assert!(
-        (card[0] - slot[0]).abs() <= 1.0,
-        "lifted card from unpinned half of mixed pin pair must align flush with slot (card={card:?}, slot={slot:?})"
+        card[0] >= slot[0] + 6.5,
+        "floating favicon from unpinned half of mixed pin pair must clear leading dot (card={card:?}, slot={slot:?})"
     );
     rt.pointer_up(x1, y1);
     settle(&mut rt);
@@ -4891,7 +4973,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
         private: false,
     }));
     assert!(rt.state.toast.active().is_some_and(|t| t.message == "Downloaded report.pdf"));
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Show"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Show in Finder"));
     assert!(rt.state.downloads.iter().all(|d| d.id != 9), "stale failed download row removed on redownload success");
 
     // 6. Command-bar Action::DismissToast and Escape both dismiss active toasts.
@@ -4964,6 +5046,21 @@ fn toast_private_download_error_never_leaks_after_end_private() {
     assert!(rt.state.toast.held_error().is_none(), "private error must not be held after end_private");
     assert!(rt.state.downloads.iter().all(|d| d.id != 42), "private download must be dropped on end_private");
 
+    // A late Chromium callback must not repopulate a closed private session.
+    deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
+        id: 42,
+        name: "private-report.pdf".into(),
+        path: "/tmp/private-report.pdf".into(),
+        received: 500,
+        total: 500,
+        speed: 0,
+        state: lointain_engine::DownloadState::Done,
+        url: String::new(),
+        private: true,
+    }));
+    assert!(rt.state.downloads.iter().all(|d| d.id != 42));
+    assert!(rt.state.toast.active_for(true).is_none_or(|t| !t.private));
+
     // Advance past 4s: "Private browsing ended" expires to empty, never restoring the private error.
     for _ in 0..50 {
         rt.frame(0.1);
@@ -4972,8 +5069,8 @@ fn toast_private_download_error_never_leaks_after_end_private() {
     played_to_the_end(&replay, "toast-private-no-leak");
 }
 
-/// Crash toasts target the specific crashed tab (Reload sends Reload(TAB)) and clear automatically
-/// when that tab starts loading again or closes.
+/// Crash recovery targets the specific crashed tab without a duplicate crash toast: clicking
+/// Reload sends Reload(TAB), successful Loaded clears recovery, and closing the tab cleans up.
 #[test]
 fn toast_crash_reload_and_clear_on_load_or_close() {
     let more = [
@@ -4982,24 +5079,27 @@ fn toast_crash_reload_and_clear_on_load_or_close() {
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
-    // 1. Crash shows persistent toast with Reload button; clicking Reload sends Command::Reload(TAB).
+    // 1. Crash shows native in-pane recovery (no duplicate toast); clicking Reload sends Command::Reload(TAB).
     deliver(&mut rt, &replay, Event::Crashed(TAB));
-    assert!(rt.state.toast.active().is_some_and(|t| t.is_persistent() && t.message == "This page stopped working"));
-    click_label(&mut rt, "Reload page");
-    assert!(rt.state.toast.is_empty(), "Reload button must clear crash toast");
+    assert!(rt.state.toast.is_empty(), "native crash recovery must not show a duplicate crash toast");
+    assert!(rt.state.is_recovery_tab(TabId(TAB)));
+    click_label(&mut rt, "Reload");
+    assert!(rt.state.recovery.get(&TabId(TAB)).is_some_and(|r| r.retrying), "retry stays in Loading… until Chromium confirms");
 
-    // 2. A fresh load on the crashed tab clears its crash toast automatically.
-    deliver(&mut rt, &replay, Event::Crashed(TAB));
-    assert!(rt.state.toast.active().is_some());
-    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false });
-    assert!(rt.state.toast.is_empty(), "reloading crashed tab must clear crash toast");
+    // 2. A successful load on the crashed tab clears its recovery state automatically.
+    deliver(&mut rt, &replay, Event::Loaded(TAB));
+    assert!(!rt.state.is_recovery_tab(TabId(TAB)), "successful load must clear crash recovery");
+    assert!(!rt.state.failed.contains(&TabId(TAB)));
 
-    // 3. Closing the crashed tab clears its crash toast automatically.
+    // 3. Closing a crashed tab clears its recovery state cleanly.
     deliver(&mut rt, &replay, Event::Crashed(TAB));
-    assert!(rt.state.toast.active().is_some());
+    assert!(rt.state.is_recovery_tab(TabId(TAB)));
     rt.update(|s, _| s.close(lointain_core::TabId(TAB)));
     settle(&mut rt);
-    assert!(rt.state.toast.is_empty(), "closing crashed tab must clear crash toast");
+    assert!(!rt.state.is_recovery_tab(TabId(TAB)), "closing crashed tab must clear recovery state");
+    let notice = rt.state.visible_toast().expect("closing the crashed tab offers Undo");
+    assert_eq!(notice.message, "Tab closed");
+    assert_eq!(notice.action, Some(lointain_core::toast::ToastAction::Undo));
     played_to_the_end(&replay, "toast-crash-scope");
 }
 
@@ -5233,6 +5333,93 @@ fn toast_private_download_isolation_and_active_tab_retry_parity() {
     played_to_the_end(&replay, "toast-private-isolation-and-active-tab-parity");
 }
 
+/// Clear finished in a normal space removes only visible finished entries and their normal
+/// notifications without touching hidden private entries or private notifications; retry and
+/// completion clear stale failures strictly within their own private boundary.
+#[test]
+fn download_clear_finished_and_retry_completion_respect_private_boundary() {
+    let shared_url = "https://example.com/shared.pdf";
+    let more = [
+        Command::FocusUi,
+        Command::CreatePrivateTab { tab: 5, url: "https://private.example/".into() },
+        Command::FocusPage(5),
+        Command::FocusPage(TAB),
+        Command::FocusPage(5),
+        Command::StartDownload { tab: 5, url: shared_url.into() },
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+
+    // Open private session with one live private tab (tab 5), then return to Personal (tab 3).
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    rt.update(|s, _| s.open_tab("https://private.example/"));
+    settle(&mut rt);
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private());
+
+    let mk = |id, name: &str, state, url: &str, private| lointain_engine::Download {
+        id,
+        name: name.into(),
+        path: format!("/tmp/{name}"),
+        received: if state == lointain_engine::DownloadState::Done { 1000 } else { 200 },
+        total: 1000,
+        speed: 100,
+        state,
+        url: url.into(),
+        private,
+    };
+
+    // Normal downloads: one running (10), one failed on shared_url (11).
+    deliver(&mut rt, &replay, Event::Download(mk(10, "normal-running.zip", lointain_engine::DownloadState::Going, "https://example.com/run.zip", false)));
+    deliver(&mut rt, &replay, Event::Download(mk(11, "normal-failed.pdf", lointain_engine::DownloadState::Failed, shared_url, false)));
+    // Hidden private downloads: one running (20), one failed on the SAME shared_url (21), one done (22).
+    deliver(&mut rt, &replay, Event::Download(mk(20, "secret-running.zip", lointain_engine::DownloadState::Going, "https://private.example/run.zip", true)));
+    deliver(&mut rt, &replay, Event::Download(mk(21, "secret-failed.pdf", lointain_engine::DownloadState::Failed, shared_url, true)));
+    deliver(&mut rt, &replay, Event::Download(mk(22, "secret-done.pdf", lointain_engine::DownloadState::Done, "https://private.example/done.pdf", true)));
+    // Re-deliver private failure so private lane holds the unread failure for id 21.
+    deliver(&mut rt, &replay, Event::Download(mk(23, "secret-failed-2.pdf", lointain_engine::DownloadState::Failed, shared_url, true)));
+
+    // 1. In normal space, Clear finished removes ONLY normal finished/failed (id 11) and its toast.
+    //    Running normal (10) AND all hidden private entries (20, 21, 22, 23) + private failure toast stay intact.
+    click_label(&mut rt, "Clear finished downloads");
+    assert!(rt.state.downloads.iter().all(|d| d.id != 11), "visible normal failed download cleared");
+    assert!(rt.state.downloads.iter().any(|d| d.id == 10 && !d.private), "running normal download kept");
+    for pid in [20, 21, 22, 23] {
+        assert!(rt.state.downloads.iter().any(|d| d.id == pid && d.private), "hidden private download {pid} must not be lost");
+    }
+    assert!(rt.state.toast.active_for(false).is_none(), "normal failed toast cleared");
+    assert!(
+        rt.state.toast.active_for(true).is_some_and(|t| t.private && t.message.contains("secret-failed-2.pdf")),
+        "hidden private failure toast must survive Clear finished in normal space"
+    );
+
+    // 2. Normal completion for shared_url must NOT clear hidden private failures or private failure toasts.
+    deliver(&mut rt, &replay, Event::Download(mk(12, "shared.pdf", lointain_engine::DownloadState::Going, shared_url, false)));
+    deliver(&mut rt, &replay, Event::Download(mk(12, "shared.pdf", lointain_engine::DownloadState::Done, shared_url, false)));
+    assert!(rt.state.downloads.iter().any(|d| d.id == 21 && d.private), "normal completion must not remove private failure 21");
+    assert!(rt.state.downloads.iter().any(|d| d.id == 23 && d.private), "normal completion must not remove private failure 23");
+    assert!(
+        rt.state.toast.active_for(true).is_some_and(|t| t.private && t.message.contains("secret-failed-2.pdf")),
+        "normal completion must not clear private failure toast"
+    );
+
+    // 3. Switch to Private, click Retry on the private failure, then complete the private redownload:
+    //    clears stale private failures (21, 23) without touching normal completed download (12).
+    rt.update(|s, _| s.open_private());
+    settle(&mut rt);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("secret-failed-2.pdf")));
+    click_label(&mut rt, "Retry download");
+    assert!(rt.state.toast.active_for(true).is_some_and(|t| t.private && t.message.contains("Retrying secret-failed-2.pdf")));
+    deliver(&mut rt, &replay, Event::Download(mk(24, "shared.pdf", lointain_engine::DownloadState::Going, shared_url, true)));
+    deliver(&mut rt, &replay, Event::Download(mk(24, "shared.pdf", lointain_engine::DownloadState::Done, shared_url, true)));
+    assert!(rt.state.downloads.iter().all(|d| d.id != 21 && d.id != 23), "private completion clears stale private failures for same URL");
+    assert!(rt.state.downloads.iter().any(|d| d.id == 12 && !d.private), "private completion keeps normal downloads intact");
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Show in Finder"), "private completion toast offers Show in Finder");
+
+    played_to_the_end(&replay, "download-clear-and-retry-private-boundary");
+}
+
 /// Inline PDF preview against Chromium's recorded answers: open sample.pdf from the command bar,
 /// verify sidebar title and zero downloads, find text inside the PDF, zoom, and stop finding.
 #[test]
@@ -5462,4 +5649,571 @@ fn stray_popup_navigating_to_blob_pdf_opens_in_tab() {
     let addr = texts_in(&rt, "address");
     assert!(addr.iter().any(|t| t == "shop.sbb.ch"), "address pill shows origin host; got {addr:?}");
     played_to_the_end(&replay, "stray-blob-pdf");
+}
+
+/// Focused mode (collapsed sidebar): top-right Find trigger opens Find in page, compact Previous /
+/// Next / Close buttons drive Chromium's Find engine (staying disabled when empty or at 0 matches),
+/// ⌘G / ⇧⌘G step matches, and closing clears highlights and restores focus to the page.
+#[test]
+fn collapsed_strip_find_trigger_and_compact_prev_next_close_buttons() {
+    let f = |text: &str, forward: bool, next: bool| Command::Find { tab: TAB, text: text.into(), forward, next };
+    let more = [
+        Command::ClosePopover,
+        f("g", true, false),
+        f("g", true, true),
+        f("g", false, true),
+        f("g", true, true),
+        f("g", false, true),
+        f("", true, false),
+        Command::StopFinding(TAB),
+        Command::FocusPage(TAB),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    // Collapse the sidebar into Focused Mode.
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+    for _ in 0..40 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.presented("collapsed-strip").is_some(), "collapsed strip is visible");
+    assert!(rt.presented("strip-find").is_some(), "top-right Find trigger is visible");
+
+    // Click top-right Find trigger to open Find in page (empty state).
+    click_label(&mut rt, "Find in page");
+    assert!(rt.state.bar.open && rt.state.bar.mode == lointain::state::BarMode::Find);
+    assert!(rt.presented("find-count").is_none(), "empty query shows no counter");
+    // Disabled Previous / Next buttons must not send Find commands while empty.
+    click_label(&mut rt, "Previous match");
+    click_label(&mut rt, "Next match");
+
+    // Type a query -> Chromium searches; deliver 0 matches -> disabled prev/next stay silent.
+    key(&mut rt, Key::Text("g".into()), false);
+    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 0, active: 0, last: true });
+    assert!(texts_in(&rt, "find").iter().any(|t| t == "No matches"));
+    click_label(&mut rt, "Previous match");
+    click_label(&mut rt, "Next match");
+
+    // Deliver 3 matches -> counter reads "1 of 3"; Next and Previous buttons step and preserve input focus.
+    deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 3, active: 1, last: true });
+    assert!(texts_in(&rt, "find").iter().any(|t| t == "1 of 3"), "{:?}", texts_in(&rt, "find"));
+    click_label(&mut rt, "Next match");
+    assert!(rt.elements().iter().any(|e| e.focused && e.path.contains(lointain::bar::INPUT)), "Next keeps input focus");
+    click_label(&mut rt, "Previous match");
+    assert!(rt.elements().iter().any(|e| e.focused && e.path.contains(lointain::bar::INPUT)), "Previous keeps input focus");
+
+    // Keyboard equivalents: ⌘G (next) and ⇧⌘G (previous).
+    rt.key(KeyEvent { key: Key::Command('g'), mods: Mods { cmd: true, ..Default::default() } });
+    settle(&mut rt);
+    rt.key(KeyEvent { key: Key::Command('g'), mods: Mods { cmd: true, shift: true, ..Default::default() } });
+    settle(&mut rt);
+
+    // Clearing the query clears highlights and returns to empty state.
+    key(&mut rt, Key::Backspace, false);
+    assert!(rt.state.find.searched.is_empty());
+    assert!(rt.presented("find-count").is_none(), "cleared query hides counter");
+
+    // Click Close Find button -> stops finding and closes overlay.
+    click_label(&mut rt, "Close Find");
+    assert!(!rt.state.bar.open, "Close Find button closed Find");
+    played_to_the_end(&replay, "collapsed-find-controls");
+}
+
+/// Collapsed strip Back and Forward buttons remain wired to Chromium navigation, and toggling Find
+/// while open closes it cleanly.
+#[test]
+fn collapsed_strip_nav_controls_and_find_toggle() {
+    let more = [
+        Command::Back(TAB),
+        Command::Forward(TAB),
+        Command::ClosePopover,
+        Command::StopFinding(TAB),
+        Command::FocusPage(TAB),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: true, secure: true });
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+    for _ in 0..40 {
+        rt.frame(1.0 / 60.0);
+    }
+    click_label(&mut rt, "Back");
+    click_label(&mut rt, "Forward");
+    // Open then toggle closed via find::toggle (covers both open and close branches).
+    rt.update(|s, tx| lointain::find::toggle(s, tx));
+    settle(&mut rt);
+    assert!(rt.state.bar.open && rt.state.bar.mode == lointain::state::BarMode::Find);
+    rt.update(|s, tx| lointain::find::toggle(s, tx));
+    settle(&mut rt);
+    assert!(!rt.state.bar.open);
+    played_to_the_end(&replay, "collapsed-strip-nav-and-toggle");
+}
+
+// ---- horizontal sidebar drag-and-drop invariants ----------------------------------------------
+
+fn assert_rect_eq(actual: [f32; 4], expected: [f32; 4], msg: &str) {
+    for i in 0..4 {
+        assert!(
+            (actual[i] - expected[i]).abs() < 0.05,
+            "{msg}: rect {actual:?} drifted from resting {expected:?}"
+        );
+    }
+}
+
+/// Horizontal Space dots keep their exact resting positions throughout drag, hover across two
+/// adjacent Spaces (Work and Reading), drop, undo, and Escape cancel — with no expanding chips
+/// or visible overlay text, target-only halo & enlarged center dot, centered floating favicon
+/// above the target without covering it, and generous hit areas.
+#[test]
+fn horizontal_space_dots_stay_invariant_and_target_adjacent_spaces_with_undo_and_cancel() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, |s| {
+        three_tabs()(s);
+        s.b.new_space("Reading");
+        s.b.switch_space(lointain_core::SpaceId(1)).unwrap();
+    });
+    settle(&mut rt);
+
+    let id1 = rt.state.b.spaces[0].id;
+    let id2 = rt.state.b.spaces[1].id;
+    let id3 = rt.state.b.spaces[2].id;
+    let k1 = format!("space-{}", id1.0);
+    let k2 = format!("space-{}", id2.0);
+    let k3 = format!("space-{}", id3.0);
+    let dk2 = format!("space-dot-{}", id2.0);
+    let dk3 = format!("space-dot-{}", id3.0);
+
+    // Record exact resting horizontal coordinates for all three Spaces.
+    let rest1 = rect_of(&rt, &k1);
+    let rest2 = rect_of(&rt, &k2);
+    let rest3 = rect_of(&rt, &k3);
+    assert!((rest1[1] - rest2[1]).abs() < 0.05 && (rest2[1] - rest3[1]).abs() < 0.05, "space dots must align horizontally");
+    assert!(rest1[0] < rest2[0] && rest2[0] < rest3[0], "space dots stay in horizontal left-to-right order");
+    assert_eq!((rest1[2], rest1[3]), (28.0, 28.0));
+    assert_eq!((rest2[2], rest2[3]), (28.0, 28.0));
+    assert_eq!((rest3[2], rest3[3]), (28.0, 28.0));
+
+    let check_invariant = |rt: &Runtime<State>, stage: &str| {
+        assert_rect_eq(rect_of(rt, &k1), rest1, &format!("{stage}: space-1"));
+        assert_rect_eq(rect_of(rt, &k2), rest2, &format!("{stage}: space-2"));
+        assert_rect_eq(rect_of(rt, &k3), rest3, &format!("{stage}: space-3"));
+        assert!(texts_in(rt, "spaces").is_empty(), "{stage}: no visible labels or chips in spaces bar");
+    };
+
+    // 1. Start drag: dots do not move, accessible labels update, floating favicon has no visible text.
+    lift(&mut rt, "tab-5");
+    settle_held(&mut rt);
+    check_invariant(&rt, "drag-start");
+    assert!(texts_in(&rt, "lifted").is_empty(), "floating favicon has no visible overlay text");
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some(k2.as_str()) && e.label.as_deref() == Some("Move to Work")));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some(k3.as_str()) && e.label.as_deref() == Some("Move to Reading")));
+
+    // 2. Hover Work: only Work is tinted & enlarged, favicon centered cleanly above it.
+    let (x2, y2) = (rest2[0] + rest2[2] / 2.0, rest2[1] + rest2[3] / 2.0);
+    rt.pointer_move(x2, y2);
+    settle_held(&mut rt);
+    check_invariant(&rt, "hover-work");
+    assert_eq!(rt.state.drag.unwrap().over, Some(lointain::drag::Spot::Space(id2)));
+    let fav2 = rect_of(&rt, "lifted");
+    assert_eq!((fav2[2], fav2[3]), (lointain::view::LIFTED_SIZE, lointain::view::LIFTED_SIZE));
+    let fav2_cx = fav2[0] + fav2[2] / 2.0;
+    assert!((fav2_cx - x2).abs() < 1.0, "favicon centered horizontally above Work dot: {fav2:?} vs {rest2:?}");
+    assert!(fav2[1] + fav2[3] <= rest2[1] - 4.0, "favicon sits above Work dot without covering it: {fav2:?} vs {rest2:?}");
+    let scale2 = rt.presented_pose(&dk2).expect("work center dot").scale();
+    let scale3 = rt.presented_pose(&dk3).expect("reading center dot").scale();
+    assert!(scale2 > 1.25, "hovered Work center dot must enlarge (scale={scale2})");
+    assert!((scale3 - 1.0).abs() < 0.05, "unhovered Reading center dot must stay 1.0 (scale={scale3})");
+
+    // 3. Cross the 4pt gap between Work and Reading (generous hit area) onto Reading.
+    let gap_near_reading = (rest3[0] - 1.0, rest3[1] + rest3[3] / 2.0);
+    rt.pointer_move(gap_near_reading.0, gap_near_reading.1);
+    settle_held(&mut rt);
+    assert_eq!(rt.state.drag.unwrap().over, Some(lointain::drag::Spot::Space(id3)), "generous hit area near Reading dot targets Reading");
+
+    let (x3, y3) = (rest3[0] + rest3[2] / 2.0, rest3[1] + rest3[3] / 2.0);
+    rt.pointer_move(x3, y3);
+    settle_held(&mut rt);
+    check_invariant(&rt, "hover-reading");
+    assert_eq!(rt.state.drag.unwrap().over, Some(lointain::drag::Spot::Space(id3)));
+    let fav3 = rect_of(&rt, "lifted");
+    let fav3_cx = fav3[0] + fav3[2] / 2.0;
+    assert!((fav3_cx - x3).abs() < 1.0, "favicon centered horizontally above Reading dot: {fav3:?} vs {rest3:?}");
+    assert!(fav3[1] + fav3[3] <= rest3[1] - 4.0, "favicon sits above Reading dot without covering it: {fav3:?} vs {rest3:?}");
+    assert!(fav3_cx > fav2_cx + 20.0, "favicon moved from Work to Reading");
+    let scale2_after = rt.presented_pose(&dk2).expect("work dot").scale();
+    let scale3_after = rt.presented_pose(&dk3).expect("reading dot").scale();
+    assert!((scale2_after - 1.0).abs() < 0.05, "Work center dot returns to 1.0 (scale={scale2_after})");
+    assert!(scale3_after > 1.25, "Reading center dot enlarges (scale={scale3_after})");
+
+    // 4. Drop on Reading -> moves tab, shows Undo toast, dots stay invariant -> click Undo restores tab.
+    let before_tabs = rt.state.b.current().tabs.clone();
+    drop_at(&mut rt, (x3, y3));
+    check_invariant(&rt, "after-drop-reading");
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, id3);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Reading"));
+    click_label(&mut rt, "Undo the move");
+    settle(&mut rt);
+    check_invariant(&rt, "after-undo");
+    assert_eq!(rt.state.b.current().tabs, before_tabs);
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)));
+
+    // 5. Lift again, hover Work, press Escape -> cancels cleanly and dots stay invariant.
+    lift(&mut rt, "tab-5");
+    rt.pointer_move(x2, y2);
+    settle_held(&mut rt);
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    check_invariant(&rt, "after-cancel");
+    assert!(rt.state.drag.is_none());
+    assert_eq!(rt.state.b.current().tabs, before_tabs);
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("lifted") && !e.exiting));
+}
+
+/// Thin insertion line (2pt) with 6pt leading dot during reorder, subtle dashed pin slots (both
+/// empty and populated) with no visible overlay text, and full reorder + pin + unpin + Escape cancel.
+#[test]
+fn thin_insertion_line_with_leading_dot_and_subtle_dashed_pin_slots() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, three_tabs());
+    settle(&mut rt);
+
+    // 1. Reorder: verify thin 2pt insertion line + 6pt leading dot + 30×30 favicon with no text.
+    let r3 = rect_of(&rt, "tab-3");
+    lift(&mut rt, "tab-5");
+    rt.pointer_move(r3[0] + 80.0, r3[1] + 8.0);
+    settle_held(&mut rt);
+    let line = rect_of(&rt, "slot-line");
+    let dot = rect_of(&rt, "slot-dot");
+    let fav = rect_of(&rt, "lifted");
+    assert!((line[3] - 2.0).abs() < 0.1, "insertion line must be thin 2pt: {line:?}");
+    assert!((dot[2] - 6.0).abs() < 0.1 && (dot[3] - 6.0).abs() < 0.1, "leading dot must be 6×6: {dot:?}");
+    assert!((dot[0] - line[0]).abs() < 0.5, "leading dot sits at left edge of insertion line");
+    assert!(texts_in(&rt, "slot").is_empty(), "insertion slot has no visible text");
+    assert!(texts_in(&rt, "lifted").is_empty(), "floating favicon has no visible text");
+    assert_eq!((fav[2], fav[3]), (lointain::view::LIFTED_SIZE, lointain::view::LIFTED_SIZE));
+    assert!(fav[0] >= dot[0] + dot[2], "floating favicon clears leading dot");
+    drop_at(&mut rt, (r3[0] + 80.0, r3[1] + 8.0));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(5), TabId(3), TabId(4)]);
+
+    // 2. Empty pin slot: no visible text, retains accessible name, dropping pins the tab.
+    lift(&mut rt, "tab-4");
+    let pz = rect_of(&rt, "pin-zone");
+    assert!(texts_in(&rt, "pin-zone").is_empty(), "empty pin slot has no visible text");
+    assert!((pz[3] - 42.0).abs() < 0.5, "empty pin slot matches 42pt pin height: {pz:?}");
+    let (px, py) = (pz[0] + pz[2] / 2.0, pz[1] + pz[3] / 2.0);
+    rt.pointer_move(px, py);
+    settle_held(&mut rt);
+    let fav_pin = rect_of(&rt, "lifted");
+    assert!((fav_pin[0] + fav_pin[2] / 2.0 - px).abs() < 1.5, "floating favicon centers in empty pin slot");
+    drop_at(&mut rt, (px, py));
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(4)]);
+
+    // 3. Populated pin slot: drag tab-3 into pins -> dashed 42pt slot, drop pins it -> unpin it back.
+    lift(&mut rt, "tab-3");
+    let p4 = rect_of(&rt, "pin-4");
+    rt.pointer_move(p4[0] + p4[2] * 0.2, p4[1] + p4[3] / 2.0);
+    settle_held(&mut rt);
+    let pslot = rect_of(&rt, "slot");
+    assert!((pslot[3] - 42.0).abs() < 0.5, "pin slot height is 42pt");
+    assert!(texts_in(&rt, "slot").is_empty(), "pin slot has no visible text");
+    drop_at(&mut rt, (p4[0] + p4[2] * 0.2, p4[1] + p4[3] / 2.0));
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(3), TabId(4)]);
+
+    // 4. Unpin tab-3 back to today's list.
+    let tab5 = rect_of(&rt, "tab-5");
+    lift(&mut rt, "pin-3");
+    drop_at(&mut rt, (tab5[0] + 60.0, tab5[1] + 6.0));
+    assert_eq!(rt.state.b.current().pinned, vec![TabId(4)]);
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(5)]);
+}
+
+/// Compact (720×480) left and right sidebars keep Space dots horizontal and invariant, center the
+/// floating favicon cleanly above target dots inside window bounds, agree between inline and live
+/// overlay positioning, and preserve on-page split drop previews.
+#[test]
+fn compact_left_and_right_sidebar_drag_and_split_preview_parity() {
+    for (label, side) in [("compact-left", "left"), ("compact-right", "right")] {
+        let mut s = State::demo();
+        s.config.sidebar.side = side.into();
+        s.bar_inline = true;
+        lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = App::new(lointain::spec()).headless_runtime((720.0, 480.0), Env::new(true, 1.0));
+        settle(&mut rt);
+
+        let id1 = rt.state.b.spaces[0].id;
+        let id2 = rt.state.b.spaces[1].id;
+        let id3 = rt.state.b.spaces[2].id;
+        let k1 = format!("space-{}", id1.0);
+        let k2 = format!("space-{}", id2.0);
+        let k3 = format!("space-{}", id3.0);
+        let rest1 = rect_of(&rt, &k1);
+        let rest2 = rect_of(&rt, &k2);
+        let rest3 = rect_of(&rt, &k3);
+        assert!((rest1[1] - rest2[1]).abs() < 0.05 && (rest2[1] - rest3[1]).abs() < 0.05, "{label}: dots horizontal");
+        if side == "right" {
+            assert!(rest1[0] >= 720.0 - 252.0, "{label}: dots sit inside right sidebar");
+        } else {
+            assert!(rest3[0] + rest3[2] <= 252.0, "{label}: dots sit inside left sidebar");
+        }
+
+        let tabs = rt.state.b.current().tabs.clone();
+        let tab_key = format!("tab-{}", tabs[0].0);
+        lift(&mut rt, &tab_key);
+        let (x2, y2) = (rest2[0] + rest2[2] / 2.0, rest2[1] + rest2[3] / 2.0);
+        rt.pointer_move(x2, y2);
+        settle_held(&mut rt);
+
+        assert_rect_eq(rect_of(&rt, &k1), rest1, &format!("{label} space-1"));
+        assert_rect_eq(rect_of(&rt, &k2), rest2, &format!("{label} space-2"));
+        assert_rect_eq(rect_of(&rt, &k3), rest3, &format!("{label} space-3"));
+        let fav = rect_of(&rt, "lifted");
+        assert!(fav[0] >= 0.0 && fav[0] + fav[2] <= 720.0, "{label}: favicon fits 720pt width: {fav:?}");
+        assert!(fav[1] >= 0.0 && fav[1] + fav[3] <= rest2[1] - 4.0, "{label}: favicon sits cleanly above Work dot: {fav:?}");
+        assert!((fav[0] + fav[2] / 2.0 - x2).abs() < 1.0, "{label}: favicon centered above Work dot");
+        // Verify inline and live overlay positioning agree identically.
+        let d = rt.state.drag.unwrap();
+        assert_eq!(
+            rt.presented("lifted").unwrap().0,
+            fav,
+            "{label}: presented lifted rect matches"
+        );
+        assert!(
+            !rt.state.drag_overlay_shown,
+            "{label}: hovering a Space dot inside the sidebar does not trigger page overlay"
+        );
+        assert_eq!(d.over, Some(lointain::drag::Spot::Space(id2)));
+
+        // Pull onto the page card: approved split drop preview activates and lifted hands off.
+        let card = rt.state.slot.unwrap();
+        rt.pointer_move(card[0] + card[2] * 0.75, card[1] + card[3] * 0.5);
+        for _ in 0..12 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(rt.state.drop_preview.is_some(), "{label}: on-page split preview activates");
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("lifted") && !e.exiting), "{label}: lifted hands off to split preview");
+        key(&mut rt, Key::Escape, false);
+        settle(&mut rt);
+        assert_rect_eq(rect_of(&rt, &k2), rest2, &format!("{label} after cancel"));
+    }
+}
+
+/// Under reduced motion, hovering a target Space dot snaps its center dot scale immediately on
+/// the first frame while keeping Space dot coordinates invariant.
+#[test]
+fn reduced_motion_snaps_space_dot_scale_immediately() {
+    let mut s = State::demo();
+    s.bar_inline = true;
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+    rt.set_system_reduced_motion(true);
+    settle(&mut rt);
+
+    let id2 = rt.state.b.spaces[1].id;
+    let k2 = format!("space-{}", id2.0);
+    let dk2 = format!("space-dot-{}", id2.0);
+    let rest2 = rect_of(&rt, &k2);
+    let tabs = rt.state.b.current().tabs.clone();
+    lift(&mut rt, &format!("tab-{}", tabs[0].0));
+    rt.pointer_move(rest2[0] + rest2[2] / 2.0, rest2[1] + rest2[3] / 2.0);
+    // Single frame: under reduced motion the scale lands immediately at 1.32 without tweening.
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    assert_rect_eq(rect_of(&rt, &k2), rest2, "reduced motion dot stays stationary");
+    let scale = rt.presented_pose(&dk2).expect("work center dot").scale();
+    assert!((scale - 1.32).abs() < 0.02, "reduced motion snaps scale to 1.32 immediately (got {scale})");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+}
+
+/// Private boundaries during horizontal-dot drag:
+/// - In Private Night, normal Space dots stay horizontal and stationary, never highlight, and
+///   reject drops of private tabs; reordering within Private still works with no overlay text.
+/// - In a normal Space while Private is open, dragging a normal tab over the Private mask dot
+///   never highlights or drops into Private.
+#[test]
+fn private_boundary_blocks_cross_space_drag_both_ways_while_keeping_dots_invariant() {
+    let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
+    let (mut rt, _replay) = app_with(started(5, THIRD), world, three_tabs());
+    settle(&mut rt);
+
+    // Open a private session with two private tabs.
+    private_key(&mut rt);
+    open_from_bar(&mut rt, HOME);
+    open_from_bar(&mut rt, NEXT);
+    settle(&mut rt);
+    let priv_space = rt.state.b.active_space;
+    let priv_tabs = rt.state.b.current().tabs.clone();
+    let rest1 = rect_of(&rt, "space-1");
+    let rest2 = rect_of(&rt, "space-2");
+    let rest_priv = rect_of(&rt, &format!("space-{}", priv_space.0));
+
+    // 1. Inside Private Night: dragging a private tab over normal Space dots does nothing.
+    lift(&mut rt, &format!("tab-{}", priv_tabs[1].0));
+    rt.pointer_move(rest2[0] + rest2[2] / 2.0, rest2[1] + rest2[3] / 2.0);
+    settle_held(&mut rt);
+    assert_rect_eq(rect_of(&rt, "space-1"), rest1, "private drag space-1");
+    assert_rect_eq(rect_of(&rt, "space-2"), rest2, "private drag space-2");
+    assert_rect_eq(rect_of(&rt, &format!("space-{}", priv_space.0)), rest_priv, "private drag private dot");
+    assert_eq!(rt.state.drag.unwrap().over, None, "normal space dot never becomes a drop target in Private");
+    assert!((rt.presented_pose("space-dot-2").unwrap().scale() - 1.0).abs() < 0.02, "normal space dot does not enlarge in Private");
+    drop_at(&mut rt, (rest2[0] + rest2[2] / 2.0, rest2[1] + rest2[3] / 2.0));
+    assert_eq!(rt.state.b.tab(priv_tabs[1]).unwrap().space, priv_space, "private tab never leaves Private");
+
+    // 2. Reordering inside Private Night still works with thin insertion line and no overlay text.
+    let p0 = rect_of(&rt, &format!("tab-{}", priv_tabs[0].0));
+    lift(&mut rt, &format!("tab-{}", priv_tabs[1].0));
+    rt.pointer_move(p0[0] + 60.0, p0[1] + 6.0);
+    settle_held(&mut rt);
+    assert!(rt.presented("slot-line").is_some() && rt.presented("slot-dot").is_some());
+    assert!(texts_in(&rt, "lifted").is_empty());
+    drop_at(&mut rt, (p0[0] + 60.0, p0[1] + 6.0));
+    assert_eq!(rt.state.b.current().tabs, vec![priv_tabs[1], priv_tabs[0]]);
+
+    // 3. Switch back to normal space Personal: dragging a normal tab over the Private mask dot does nothing.
+    click_key(&mut rt, "space-1");
+    settle(&mut rt);
+    let normal_tab = rt.state.b.current().tabs[0];
+    lift(&mut rt, &format!("tab-{}", normal_tab.0));
+    rt.pointer_move(rest_priv[0] + rest_priv[2] / 2.0, rest_priv[1] + rest_priv[3] / 2.0);
+    settle_held(&mut rt);
+    assert_eq!(rt.state.drag.unwrap().over, None, "Private mask dot never accepts a normal tab");
+    drop_at(&mut rt, (rest_priv[0] + rest_priv[2] / 2.0, rest_priv[1] + rest_priv[3] / 2.0));
+    assert_eq!(rt.state.b.tab(normal_tab).unwrap().space, lointain_core::SpaceId(1), "normal tab never enters Private");
+}
+
+// ---- sleeping tabs (the flows in full: tests/sleeping_tabs.rs) ----------------------------------
+
+/// A tab out of view for two hours (`[tabs] sleep_after`, on Rune's clock) is asked whether it
+/// is busy; on "not busy" its page is closed and its row stays, saying it is asleep. Chromium's
+/// `Closed` for that page does not close the tab, and ⇧⌘T has nothing to reopen. Selecting it
+/// makes the page again. Chromium is scripted here (the question and its answer are trace
+/// steps); no trace was recorded for it yet.
+#[test]
+fn a_tab_out_of_view_for_two_hours_sleeps_and_keeps_its_row() {
+    let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 4, url: next.clone() }),
+        // ⌘1 shows tab 3 (its page is made); it loads; ⌘2 goes back to tab 4.
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::FocusPage(3)),
+        Step::Got(Event::Title(3, "Home".into())),
+        Step::Got(Event::Loading { tab: 3, loading: false, back: false, forward: false, secure: false }),
+        Step::Sent(Command::FetchFavicon { tab: 3, url: "http://127.0.0.1:47183/favicon.ico".into() }),
+        Step::Sent(Command::FocusPage(4)),
+        // Two hours out of view: asked, not busy, closed.
+        Step::Sent(Command::AskBusy { tab: 3, req: 1 }),
+        Step::Got(Event::Busy { tab: 3, req: 1, busy: false }),
+        Step::Sent(Command::CloseTab(3)),
+        Step::Got(Event::Closed(3)),
+        // ⌘1 again: awake.
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::FocusPage(3)),
+    ];
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
+    settle(&mut rt);
+    key(&mut rt, Key::Command('1'), true);
+    settle(&mut rt);
+    key(&mut rt, Key::Command('2'), true);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    assert!(!rt.state.is_asleep(TabId(3)));
+    // Its page has a fresh Snapshot already (as after a hover), so it sleeps with no capture
+    // (the last Snapshot before sleep is in tests/sleeping_tabs.rs).
+    rt.update(|s, _| s.hover_preview.seed_thumbnail(TabId(3), home.clone(), rune::Pixels::from_rgba(1, 1, vec![0; 4]), 4));
+
+    // Just short of two hours: still awake, nothing asked.
+    rt.frame(119.0 * 60.0);
+    settle(&mut rt);
+    assert_eq!(replay.borrow().expected(), Some(&Command::AskBusy { tab: 3, req: 1 }), "not asked before two hours");
+
+    rt.frame(2.0 * 60.0);
+    settle(&mut rt);
+    assert!(rt.state.is_asleep(TabId(3)), "asked, not busy: asleep");
+    assert!(!rt.state.created.contains(&TabId(3)));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4)], "the row stays after Chromium's Closed");
+    assert!(rt.state.closed.is_empty(), "⇧⌘T has nothing to reopen");
+    assert_eq!(texts_in(&rt, "tab-3"), vec!["Home"], "its title stays");
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("tab-3") && e.label.as_deref() == Some("Home, asleep")), "the row says it is asleep");
+
+    key(&mut rt, Key::Command('1'), true);
+    settle(&mut rt);
+    assert!(!rt.state.is_asleep(TabId(3)));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("tab-3") && e.label.as_deref() == Some("Home")));
+    played_to_the_end(&replay, "sleep after two hours, wake on select");
+}
+
+/// A busy page is not put to sleep, and a `Closed` for a page the app did not close for sleep
+/// still closes its tab. "Sleep other tabs" (the command, here by its id as a key would send
+/// it) closes every page of the space that is out of view, with no question, and says how many.
+#[test]
+fn a_busy_page_stays_awake_and_sleep_other_tabs_says_how_many() {
+    const FIND: &str = "127.0.0.1:47183/find.html";
+    let (home, next, find) = (format!("http://{HOME}"), format!("http://{NEXT}"), format!("http://{FIND}"));
+    let loaded = |tab| Step::Got(Event::Loading { tab, loading: false, back: false, forward: false, secure: false });
+    let icon = |tab| Step::Sent(Command::FetchFavicon { tab, url: "http://127.0.0.1:47183/favicon.ico".into() });
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 5, url: find.clone() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::FocusPage(3)),
+        loaded(3),
+        icon(3),
+        Step::Sent(Command::CreateTab { tab: 4, url: next.clone() }),
+        Step::Sent(Command::FocusPage(4)),
+        loaded(4),
+        icon(4),
+        Step::Sent(Command::FocusPage(5)),
+        // Two hours: both asked, in tab order. Tab 3 is busy (it plays), tab 4 does not answer.
+        Step::Sent(Command::AskBusy { tab: 3, req: 1 }),
+        Step::Got(Event::Busy { tab: 3, req: 1, busy: true }),
+        Step::Sent(Command::AskBusy { tab: 4, req: 2 }),
+        // Sleep other tabs: both closed, explicitly.
+        Step::Sent(Command::CloseTab(3)),
+        Step::Sent(Command::CloseTab(4)),
+    ];
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT, FIND]));
+    settle(&mut rt);
+    for n in ['1', '2', '3'] {
+        key(&mut rt, Key::Command(n), true);
+        settle(&mut rt);
+    }
+    rt.frame(121.0 * 60.0);
+    settle(&mut rt);
+    assert!(!rt.state.is_asleep(TabId(3)), "a busy page stays awake");
+    assert!(!rt.state.is_asleep(TabId(4)), "a page that did not answer stays awake");
+    assert!(rt.state.created.contains(&TabId(3)) && rt.state.created.contains(&TabId(4)));
+
+    // Both pages have a fresh Snapshot already, so they sleep with no capture.
+    rt.update(|s, _| {
+        for (id, url) in [(3, home.clone()), (4, next.clone())] {
+            s.hover_preview.seed_thumbnail(TabId(id), url, rune::Pixels::from_rgba(1, 1, vec![0; 4]), 4);
+        }
+    });
+    shortcut(&mut rt, &replay, "tabs.sleep_others");
+    assert!(rt.state.is_asleep(TabId(3)) && rt.state.is_asleep(TabId(4)));
+    assert!(!rt.state.is_asleep(TabId(5)), "the tab in view stays awake");
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()), Some("2 tabs asleep".into()));
+    // Chromium's news of the two closed pages: the rows stay.
+    deliver(&mut rt, &replay, Event::Closed(3));
+    deliver(&mut rt, &replay, Event::Closed(4));
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4), TabId(5)]);
+    assert!(rt.state.closed.is_empty());
+    played_to_the_end(&replay, "busy stays awake, sleep other tabs");
+
+    // One awake tab out of view: the note counts one. None: it says so, and closes nothing.
+    let sent = replay.borrow().sent.len();
+    rt.update(|s, _| s.select(TabId(3)));
+    settle(&mut rt);
+    shortcut(&mut rt, &replay, "tabs.sleep_others");
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()), Some("1 tab asleep".into()));
+    assert!(rt.state.is_asleep(TabId(5)));
+    shortcut(&mut rt, &replay, "tabs.sleep_others");
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()), Some("No other tab is awake here".into()));
+    assert_eq!(replay.borrow().sent[sent..].iter().filter(|c| matches!(c, Command::CloseTab(_))).count(), 1);
+
+    // A page that closes itself still closes its tab (it was not closed for sleep).
+    deliver(&mut rt, &replay, Event::Closed(5));
+    deliver(&mut rt, &replay, Event::Closed(3));
+    assert!(rt.state.b.tab(TabId(3)).is_none(), "a page that closed itself closes its tab");
+    assert!(rt.state.b.tab(TabId(5)).is_some(), "the slept tab's row stays");
 }

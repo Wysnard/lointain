@@ -3,11 +3,36 @@
 /// Lointain's built-in native Settings tab URL.
 pub const SETTINGS_URL: &str = "lointain://settings";
 
+/// Lointain's built-in native History tab URL.
+pub const HISTORY_URL: &str = "lointain://history";
+
+/// Lointain's built-in native Extensions tab URL.
+pub const EXTENSIONS_URL: &str = "lointain://extensions";
+
 /// True when `url` names Lointain's native Settings tab (`lointain://settings` with optional `/`, `?…`, or `#…`).
 pub fn is_settings(url: &str) -> bool {
     let t = url.trim();
     let base = t.split(['?', '#']).next().unwrap_or(t).trim_end_matches('/');
     base.eq_ignore_ascii_case(SETTINGS_URL)
+}
+
+/// True when `url` names Lointain's native History tab (`lointain://history` with optional `/`, `?…`, or `#…`).
+pub fn is_history(url: &str) -> bool {
+    let t = url.trim();
+    let base = t.split(['?', '#']).next().unwrap_or(t).trim_end_matches('/');
+    base.eq_ignore_ascii_case(HISTORY_URL)
+}
+
+/// True when `url` names Lointain's native Extensions tab (`lointain://extensions` with optional `/`, `?…`, or `#…`).
+pub fn is_extensions(url: &str) -> bool {
+    let t = url.trim();
+    let base = t.split(['?', '#']).next().unwrap_or(t).trim_end_matches('/');
+    base.eq_ignore_ascii_case(EXTENSIONS_URL)
+}
+
+/// True when `url` is a built-in native Rune tab (never creating a Chromium process).
+pub fn is_native(url: &str) -> bool {
+    is_settings(url) || is_history(url) || is_extensions(url)
 }
 
 /// True when `url` uses Lointain's internal `lointain://` scheme.
@@ -341,6 +366,12 @@ mod tests {
         assert!(is_settings("lointain://settings?q=glass"));
         assert!(is_internal("lointain://settings"));
         assert!(!is_settings("https://example.com"));
+        assert_eq!(interpret("lointain://history"), Some(Typed::Url("lointain://history".into())));
+        assert!(is_history("lointain://history"));
+        assert!(is_history("lointain://history/"));
+        assert!(is_history("lointain://history?q=alps"));
+        assert!(is_native("lointain://history"));
+        assert!(!is_history("https://example.com"));
         assert_eq!(interpret("rust lang"), Some(Typed::Search("rust lang".into())));
         assert_eq!(interpret("wik"), Some(Typed::Search("wik".into())));
         assert_eq!(interpret("file.c"), Some(Typed::Search("file.c".into())));

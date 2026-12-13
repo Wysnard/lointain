@@ -111,8 +111,11 @@ fn main() {
 
     let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
     let mut session_problem = None;
-    let restored = if loaded.config.restore_session && std::env::var("LOINTAIN_FRESH").is_err() {
+    let restored = if std::env::var("LOINTAIN_FRESH").is_err() {
         match files::read_session(&dir) {
+            Ok(Some(saved)) if !loaded.config.restore_session => {
+                Some((session::fresh_with_archives(&loaded.config.spaces, &saved), vec![]))
+            }
             Ok(s) => s.and_then(|s| session::restore(&s)),
             Err(e) => {
                 session_problem = Some(e);
@@ -130,9 +133,13 @@ fn main() {
     // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
     let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, history, mods, engine::seam::live());
     state.saver = Some(files::Saver::new(&dir));
+    // Chromium is starting: restored tabs out of view show asleep from the first frame, not
+    // only once Chromium says it is ready (they would dim a moment after the window appears).
+    state.sleep.starting = true;
     state.extension_icons = lointain::extensions::load_icons(&extension_list);
     state.extensions = extension_list;
     state.unpacked_extensions = unpacked_extensions;
+    state.refresh_extension_access();
     match files::load_keys(&dir) {
         Ok(k) => state.set_keymap(k),
         Err(e) => {
@@ -170,6 +177,7 @@ fn main() {
 
     let mut app = App::new(lointain::spec())
         .on_quit(lointain::on_quit)
+        .on_focus(lointain::on_focus)
         .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true })
         // Transparent, so `transparency` in config.toml can let the desktop show through the
         // frame. At "none" the frame fills the whole window, so it draws as an opaque one.
@@ -184,8 +192,20 @@ fn main() {
     lointain::BAR_WINDOW.with(|b| *b.borrow_mut() = Some(bar));
     let drag = app.shared_window(lointain::drag_window());
     lointain::DRAG_WINDOW.with(|d| *d.borrow_mut() = Some(drag));
+    let hover = app.shared_window(lointain::hover_window());
+    lointain::HOVER_WINDOW.with(|h| *h.borrow_mut() = Some(hover));
+    let status_w = app.shared_window(lointain::status_window());
+    lointain::STATUS_WINDOW.with(|w| *w.borrow_mut() = Some(status_w));
     let toast_w = app.shared_window(lointain::toast_window());
     lointain::TOAST_WINDOW.with(|t| *t.borrow_mut() = Some(toast_w));
+    let peek_w = app.shared_window(lointain::peek_window());
+    lointain::PEEK_WINDOW.with(|p| *p.borrow_mut() = Some(peek_w));
+    let preview_w = app.shared_window(lointain::preview_window());
+    lointain::PREVIEW_WINDOW.with(|p| *p.borrow_mut() = Some(preview_w));
+    let quick_w = app.shared_window(lointain::quick_window());
+    lointain::QUICK_WINDOW.with(|q| *q.borrow_mut() = Some(quick_w));
+    let nav_history_w = app.shared_window(lointain::nav_history_window());
+    lointain::NAV_HISTORY_WINDOW.with(|n| *n.borrow_mut() = Some(nav_history_w));
     let h = app.handle();
     engine::set_waker(move || h.wake());
     let h_files = app.handle();
@@ -204,6 +224,8 @@ fn main() {
     );
     let h = app.handle();
     lointain::ipc::start_server(ipc_sock, move || h.wake());
+    let h = app.handle();
+    lointain::hover_preview::set_waker(move || h.wake());
     let h = app.handle();
     lointain::SUGGESTER.with(|c| *c.borrow_mut() = Some(lointain::suggest::Suggester::new(move || h.wake())));
     lointain::HAS_SUGGESTER.store(true, std::sync::atomic::Ordering::Release);

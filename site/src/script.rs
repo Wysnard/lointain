@@ -12,9 +12,8 @@ const OPEN_AT: f64 = 0.5;
 const TYPE_AT: f64 = 0.9;
 /// Seconds per letter.
 const LETTER: f64 = 0.11;
-/// After the last letter: arrow down, arrow up, Enter, close, end of turn.
+/// Web search leads all three queries. Step down once to the history, tab or Space result.
 const DOWN: f64 = 0.7;
-const UP: f64 = 1.3;
 const CHOOSE: f64 = 1.9;
 const CLOSE: f64 = 2.3;
 const END: f64 = 3.1;
@@ -75,7 +74,7 @@ pub fn beat(t: f64) -> Beat {
     let typed_end = TYPE_AT + n as f64 * LETTER;
     let typed = if local < TYPE_AT { 0 } else { (((local - TYPE_AT) / LETTER).floor() as usize + 1).min(n) };
     let after = local - typed_end;
-    let sel = usize::from((DOWN..UP).contains(&after));
+    let sel = usize::from(after >= DOWN);
     Beat {
         query,
         open: local >= OPEN_AT && after < CLOSE,
@@ -93,7 +92,7 @@ pub fn next_change(t: f64) -> f64 {
     let typed_end = TYPE_AT + n as f64 * LETTER;
     let mut marks = vec![OPEN_AT];
     marks.extend((0..n).map(|i| TYPE_AT + i as f64 * LETTER));
-    marks.extend([DOWN, UP, CHOOSE, CLOSE].map(|m| typed_end + m));
+    marks.extend([DOWN, CHOOSE, CLOSE].into_iter().map(|m| typed_end + m));
     // Past the last mark, the next change is the next turn.
     let next = marks.into_iter().find(|&m| m > local + 1e-9).unwrap_or(turn(query));
     start + next
@@ -111,13 +110,24 @@ mod tests {
         assert_eq!(at(0.9 + 0.11 * 4.0).text(), "zoom");
         let typed_end = 0.9 + 4.0 * 0.11;
         assert_eq!(at(typed_end + 0.8).sel, 1, "arrow down");
-        assert_eq!(at(typed_end + 1.4).sel, 0, "arrow up");
+        assert_eq!(at(typed_end + 1.4).sel, 1, "stay on Zoom Earth");
         assert!(at(typed_end + 2.0).chosen);
         assert!(!at(typed_end + 2.4).open, "closes after Enter");
         assert_eq!(at(turn(0) + 0.01).query, 1, "then the next query");
         assert_eq!(at(turn(0) + turn(1) + 0.01).query, 2, "turns of different lengths add up");
         assert_eq!(at(turn(0) + turn(1) - 0.01).query, 1);
         assert_eq!(at(cycle() + 0.01).query, 0, "and round again");
+    }
+
+    #[test]
+    fn a_space_name_is_picked_one_row_down() {
+        let work = QUERIES.iter().position(|q| *q == "work").unwrap();
+        let start: f64 = (0..work).map(turn).sum();
+        let typed_end = start + TYPE_AT + letters(work) as f64 * LETTER;
+        assert_eq!(beat(typed_end + 0.1).sel, 0, "search is the top row");
+        assert_eq!(beat(typed_end + 1.4).sel, 1, "no arrow up");
+        let chosen = beat(typed_end + 2.0);
+        assert!(chosen.chosen && chosen.sel == 1, "Enter on the Space row: {chosen:?}");
     }
 
     #[test]

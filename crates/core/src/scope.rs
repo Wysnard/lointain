@@ -18,12 +18,12 @@ use crate::commands::{self, Action, Item, Kind, Target};
 use crate::config::Config;
 use crate::config_edit::{SEARCH_PRESETS, TomlValue};
 use crate::keys::{Chord, Keymap};
-use crate::model::{Browser, SpaceId, TabId};
+use crate::model::{ArchiveId, Browser, Section, SpaceId, TabId, TabKind};
 use crate::settings::{self, SettingKind};
 use crate::url::{self, Typed};
 
-/// Maximum length (in Unicode scalar values) of a new space name entered from the bar.
-pub const MAX_SPACE_NAME: usize = 40;
+/// Maximum length (in Unicode scalar values) of a space name entered from the bar or inline editor.
+pub use crate::model::MAX_SPACE_NAME;
 
 /// A search target chosen from `BarScope::SearchPicker`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +54,8 @@ pub enum BarScope {
     SearchQuery { target: SearchTarget },
     /// Follow-up Command + Tab: locked to a command-specific follow-up flow.
     Command(CommandScope),
+    /// Space row + Tab (or Enter on current Space): scoped actions, open tabs, and kept links.
+    Space(SpaceId),
 }
 
 /// Which command follow-up flow is active inside `BarScope::Command`.
@@ -61,6 +63,12 @@ pub enum BarScope {
 pub enum CommandScope {
     /// Name a new space before creating it.
     NewSpace,
+    /// Rename an existing normal space (defaults to active space when `space` is `None`).
+    RenameSpace { space: Option<SpaceId>, from_space_scope: bool },
+    /// Name a new kept folder before creating it.
+    NewKeptFolder,
+    /// Name a new regular folder before creating it.
+    NewRegularFolder,
     /// Pick a palette colour, custom `#hex`, or transparency level.
     Appearance,
     /// Pick another tab of this space to open beside the active one.
@@ -71,6 +79,12 @@ pub enum CommandScope {
     MoveTab,
     /// Explicit confirmation before deleting the active space / ending private browsing.
     DeleteSpace,
+    /// Explicit confirmation before archiving a normal space (warns about unsaved edits).
+    ArchiveSpace { space: Option<SpaceId>, from_space_scope: bool },
+    /// Searchable picker of archived Spaces (Restore via Enter/click, or direct permanent delete).
+    ArchivedSpaces,
+    /// Separate danger confirmation before permanently deleting a specific archived Space.
+    DeleteArchivedSpace(ArchiveId),
     /// Pick Zoom in, Zoom out, or Actual size (stays open for repeated steps).
     Zoom,
     /// Jump to any normal space.
@@ -104,8 +118,18 @@ pub enum FollowupTarget {
     SearchPrivate(String),
     /// Create a new space with the given name and switch to it.
     CreateSpace(String),
+    /// Rename an existing normal space in place without changing its identity, order, or tabs.
+    RenameSpace { space: SpaceId, name: String },
+    /// Create a new single-level folder in the current space with the given name and section.
+    CreateFolder { name: String, kept: bool },
     /// Confirmed deletion of the current space.
     ConfirmDeleteSpace,
+    /// Confirmed archiving of a specific normal space.
+    ConfirmArchiveSpace(SpaceId),
+    /// Restore an archived space back to active browsing.
+    RestoreArchivedSpace(ArchiveId),
+    /// Confirmed permanent deletion of an archived space.
+    ConfirmDeleteArchivedSpace(ArchiveId),
     /// Pair the active tab with this tab in a split.
     SplitWithTab(TabId),
     /// Run a built-in action.
@@ -114,6 +138,13 @@ pub enum FollowupTarget {
     Mod(String),
     /// Switch to a space.
     Space(SpaceId),
+    /// Keep the current space's active page as a resting kept link in this space (preserving the
+    /// original tab in its space; deduplicating if already kept).
+    KeepCurrentInSpace(SpaceId),
+    /// Move the current space's active regular tab to this space (preserving Regular tier, with Undo).
+    MoveActiveTabToSpace(SpaceId),
+    /// Switch to (or reopen if closed kept/pinned) a tab inside a scoped space.
+    SelectTab(TabId),
     /// Transition into a nested `CommandScope` without closing the command bar.
     EnterScope(CommandScope),
     /// Apply and persist a single `Config` parameter change.
@@ -160,8 +191,9 @@ pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &st
     if let Some(sc) = scope {
         return match sc {
             BarScope::SearchPicker | BarScope::SearchQuery { .. } => VisualMode::Query,
-            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings) => VisualMode::Danger,
+            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_)) => VisualMode::Danger,
             BarScope::Command(_) => VisualMode::Command,
+            BarScope::Space(_) => VisualMode::Neutral,
         };
     }
     if query.trim().is_empty() && sel == 0 {
@@ -184,11 +216,16 @@ pub fn command_scope_for_item(item: &Item) -> Option<CommandScope> {
     match &item.target {
         Target::Action(a) => match a {
             Action::NewSpace => Some(CommandScope::NewSpace),
+            Action::RenameSpace => Some(CommandScope::RenameSpace { space: None, from_space_scope: false }),
+            Action::NewKeptFolder => Some(CommandScope::NewKeptFolder),
+            Action::NewRegularFolder => Some(CommandScope::NewRegularFolder),
             Action::Appearance => Some(CommandScope::Appearance),
             Action::SplitWith => Some(CommandScope::SplitWith),
             Action::NewTabInSplit => Some(CommandScope::NewTabInSplit),
             Action::MoveTabUp | Action::MoveTabDown => Some(CommandScope::MoveTab),
             Action::DeleteSpace | Action::EndPrivate => Some(CommandScope::DeleteSpace),
+            Action::ArchiveSpace => Some(CommandScope::ArchiveSpace { space: None, from_space_scope: false }),
+            Action::ArchivedSpaces => Some(CommandScope::ArchivedSpaces),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => Some(CommandScope::Zoom),
             Action::NextSpace | Action::PrevSpace => Some(CommandScope::Spaces),
             Action::Extensions | Action::LoadExtension => Some(CommandScope::Extensions),
@@ -210,6 +247,17 @@ pub fn command_scope_for_item(item: &Item) -> Option<CommandScope> {
                 None
             }
         }
+        _ => None,
+    }
+}
+
+/// Maps a space row to its `SpaceId` when eligible for Space options (never inside private browsing).
+pub fn space_scope_for_item(item: &Item, in_private: bool) -> Option<SpaceId> {
+    if in_private || item.kind != Kind::Space {
+        return None;
+    }
+    match item.target {
+        Target::Space(id) => Some(id),
         _ => None,
     }
 }
@@ -245,6 +293,11 @@ pub fn enter_scope(
         && let Some(cmd) = command_scope_for_item(item)
     {
         return Some((BarScope::Command(cmd), query.to_string()));
+    }
+    if let Some(item) = selected
+        && let Some(space_id) = space_scope_for_item(item, false)
+    {
+        return Some((BarScope::Space(space_id), query.to_string()));
     }
     if empty {
         return Some((BarScope::SearchPicker, String::new()));
@@ -289,7 +342,16 @@ pub fn pop_scope(
         BarScope::Command(CommandScope::ShortcutEdit(_)) => {
             Some((Some(BarScope::Command(CommandScope::Shortcuts)), String::new(), saved_query.to_string()))
         }
-        BarScope::Command(_) => Some((None, saved_query.to_string(), String::new())),
+        BarScope::Command(CommandScope::RenameSpace { space: Some(id), from_space_scope: true }) => {
+            Some((Some(BarScope::Space(*id)), String::new(), saved_query.to_string()))
+        }
+        BarScope::Command(CommandScope::ArchiveSpace { space: Some(id), from_space_scope: true }) => {
+            Some((Some(BarScope::Space(*id)), String::new(), saved_query.to_string()))
+        }
+        BarScope::Command(CommandScope::DeleteArchivedSpace(_)) => {
+            Some((Some(BarScope::Command(CommandScope::ArchivedSpaces)), String::new(), saved_query.to_string()))
+        }
+        BarScope::Command(_) | BarScope::Space(_) => Some((None, saved_query.to_string(), String::new())),
     }
 }
 
@@ -374,6 +436,9 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> Stri
         },
         BarScope::Command(cmd) => match cmd {
             CommandScope::NewSpace => "New space".into(),
+            CommandScope::RenameSpace { .. } => "Rename Space".into(),
+            CommandScope::NewKeptFolder => "New kept folder".into(),
+            CommandScope::NewRegularFolder => "New regular folder".into(),
             CommandScope::Appearance => "Colour & transparency".into(),
             CommandScope::SplitWith => "Split with".into(),
             CommandScope::NewTabInSplit => "New tab in split".into(),
@@ -381,6 +446,9 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> Stri
             CommandScope::DeleteSpace => {
                 if in_private { "End private browsing".into() } else { "Delete space".into() }
             }
+            CommandScope::ArchiveSpace { .. } => "Archive Space".into(),
+            CommandScope::ArchivedSpaces => "Archived Spaces".into(),
+            CommandScope::DeleteArchivedSpace(_) => "Delete permanently".into(),
             CommandScope::Zoom => "Zoom".into(),
             CommandScope::Spaces => "Switch space".into(),
             CommandScope::Extensions => "Extensions".into(),
@@ -390,6 +458,7 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> Stri
             CommandScope::ShortcutEdit(id) => settings::shortcut_title(id).into(),
             CommandScope::ResetSettings => "Reset settings".into(),
         },
+        BarScope::Space(_) => "Space".into(),
     }
 }
 
@@ -407,6 +476,9 @@ pub fn field_label(scope: Option<&BarScope>, in_private: bool) -> String {
         },
         BarScope::Command(cmd) => match cmd {
             CommandScope::NewSpace => "New space name".into(),
+            CommandScope::RenameSpace { .. } => "Rename Space".into(),
+            CommandScope::NewKeptFolder => "New kept folder name".into(),
+            CommandScope::NewRegularFolder => "New regular folder name".into(),
             CommandScope::Appearance => "Filter colour or transparency".into(),
             CommandScope::SplitWith => "Filter tabs to open beside".into(),
             CommandScope::NewTabInSplit => "Address or search to open beside".into(),
@@ -414,6 +486,9 @@ pub fn field_label(scope: Option<&BarScope>, in_private: bool) -> String {
             CommandScope::DeleteSpace => {
                 if in_private { "Confirm ending private browsing".into() } else { "Confirm deleting this space".into() }
             }
+            CommandScope::ArchiveSpace { .. } => "Confirm archiving this Space".into(),
+            CommandScope::ArchivedSpaces => "Filter archived Spaces".into(),
+            CommandScope::DeleteArchivedSpace(_) => "Confirm permanently deleting archived Space".into(),
             CommandScope::Zoom => "Filter zoom options".into(),
             CommandScope::Spaces => "Filter spaces".into(),
             CommandScope::Extensions => "Filter extensions".into(),
@@ -423,6 +498,7 @@ pub fn field_label(scope: Option<&BarScope>, in_private: bool) -> String {
             CommandScope::ShortcutEdit(id) => format!("Edit shortcut for {}", settings::shortcut_title(id)),
             CommandScope::ResetSettings => "Confirm resetting all settings to defaults".into(),
         },
+        BarScope::Space(_) => "Find a page or action".into(),
     }
 }
 
@@ -438,11 +514,17 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
         },
         BarScope::Command(cmd) => match cmd {
             CommandScope::NewSpace => "Name this space…",
+            CommandScope::RenameSpace { .. } => "Type a new Space name…",
+            CommandScope::NewKeptFolder => "Name this kept folder…",
+            CommandScope::NewRegularFolder => "Name this regular folder…",
             CommandScope::Appearance => "Colour, #hex, or transparency…",
             CommandScope::SplitWith => "Pick a tab to open beside…",
             CommandScope::NewTabInSplit => "Address or search to open beside…",
             CommandScope::MoveTab => "Choose a space or tab action…",
             CommandScope::DeleteSpace => "Press Enter to confirm, or Esc to cancel",
+            CommandScope::ArchiveSpace { .. } => "Press Enter to archive, or Esc to cancel",
+            CommandScope::ArchivedSpaces => "Filter by Space name",
+            CommandScope::DeleteArchivedSpace(_) => "Type delete to confirm, or Esc to cancel",
             CommandScope::Zoom => "Zoom in, out, or actual size…",
             CommandScope::Spaces => "Filter spaces…",
             CommandScope::Extensions => "Pick an extension or manage…",
@@ -454,12 +536,14 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
                 Some(SettingKind::Suggest) => "Type auto, off, or a suggest URL with {}…",
                 Some(SettingKind::DownloadsFolder) => "Type a folder path, e.g. ~/Downloads…",
                 Some(SettingKind::EndpointUrl) => "Type http://… or leave empty to clear…",
+                Some(SettingKind::Minutes(_)) => "Choose, or type minutes (90, 3 h, never)…",
                 _ => "Type a new value…",
             },
             CommandScope::Shortcuts => "Filter commands or keys…",
             CommandScope::ShortcutEdit(_) => "Type a chord (e.g. cmd+b), or choose unbind / reset…",
             CommandScope::ResetSettings => "Press Enter to reset, or Esc to cancel",
         },
+        BarScope::Space(_) => "Find a page or action",
     }
 }
 
@@ -473,6 +557,8 @@ pub fn empty_prompt(scope: &BarScope, default_name: &str) -> Option<String> {
             SearchTarget::Site(name) => format!("Type what to search on {name}"),
         }),
         BarScope::Command(CommandScope::NewTabInSplit) => Some("Type an address or search to open beside this tab".into()),
+        BarScope::Command(CommandScope::NewKeptFolder) => Some("Type a name for this kept folder".into()),
+        BarScope::Command(CommandScope::NewRegularFolder) => Some("Type a name for this regular folder".into()),
         _ => None,
     }
 }
@@ -487,9 +573,10 @@ pub fn tab_hint(selected: Option<&Item>, query: &str, sel: usize) -> Option<&'st
         && let Some(cmd) = command_scope_for_item(item)
     {
         return Some(match cmd {
-            CommandScope::NewSpace => "name",
+            CommandScope::NewSpace | CommandScope::RenameSpace { .. } | CommandScope::NewKeptFolder | CommandScope::NewRegularFolder => "name",
             CommandScope::Appearance => "pick",
-            CommandScope::DeleteSpace => "review",
+            CommandScope::DeleteSpace | CommandScope::ArchiveSpace { .. } | CommandScope::DeleteArchivedSpace(_) => "review",
+            CommandScope::ArchivedSpaces => "open",
             CommandScope::NewTabInSplit => "open beside",
             CommandScope::Settings | CommandScope::SettingEdit(_) => "edit",
             CommandScope::Shortcuts | CommandScope::ShortcutEdit(_) => "rebind",
@@ -497,6 +584,11 @@ pub fn tab_hint(selected: Option<&Item>, query: &str, sel: usize) -> Option<&'st
             CommandScope::Extensions if matches!(&item.target, Target::Mod(m) if m.starts_with("ext:")) => "all extensions",
             CommandScope::SplitWith | CommandScope::MoveTab | CommandScope::Zoom | CommandScope::Spaces | CommandScope::Extensions => "options",
         });
+    }
+    if let Some(item) = selected
+        && item.kind == Kind::Space
+    {
+        return Some("options");
     }
     if empty {
         return Some("search engines");
@@ -780,6 +872,148 @@ pub fn new_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem>
     }]
 }
 
+/// Builds the follow-up row for `CommandScope::RenameSpace`, aligning validation with Space
+/// creation (trimming whitespace, rejecting empty names, capping to [`MAX_SPACE_NAME`] chars,
+/// refusing private or missing spaces, and noting duplicate names honestly).
+pub fn rename_space_followups(browser: &Browser, target: Option<SpaceId>, filter: &str) -> Vec<FollowupItem> {
+    if browser.in_private() {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: "Leave private browsing to rename a Space".into(),
+            subtitle: "Return to the command bar".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: Some("Protected"),
+            group: None,
+            danger: false,
+        }];
+    }
+    let sid = target.unwrap_or(browser.active_space);
+    let Some(sp) = browser.space(sid).filter(|s| !s.private) else {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: "Space is no longer available".into(),
+            subtitle: "Return to the command bar".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    };
+    let raw = filter.trim();
+    if raw.is_empty() {
+        return vec![FollowupItem {
+            kind: Kind::Space,
+            title: format!("Type a new name for “{}”", sp.name),
+            subtitle: "Space name cannot be empty · Esc to cancel".into(),
+            action_label: "",
+            target: FollowupTarget::Prompt,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    }
+    let trimmed = raw.chars().count() > MAX_SPACE_NAME;
+    let capped: String = raw.chars().take(MAX_SPACE_NAME).collect();
+    let name = capped.trim().to_string();
+    if name.is_empty() {
+        return vec![FollowupItem {
+            kind: Kind::Space,
+            title: format!("Type a new name for “{}”", sp.name),
+            subtitle: "Space name cannot be empty · Esc to cancel".into(),
+            action_label: "",
+            target: FollowupTarget::Prompt,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    }
+    if name == sp.name {
+        return vec![FollowupItem {
+            kind: Kind::Space,
+            title: format!("Already named “{name}”"),
+            subtitle: "Type a different name, or Esc to cancel".into(),
+            action_label: "",
+            target: FollowupTarget::Prompt,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    }
+    let duplicate = browser
+        .spaces
+        .iter()
+        .any(|s| !s.private && s.id != sid && s.name.eq_ignore_ascii_case(&name));
+    let subtitle = if trimmed && duplicate {
+        format!("Trimmed to {MAX_SPACE_NAME} characters · “{name}” already exists")
+    } else if trimmed {
+        format!("Trimmed to {MAX_SPACE_NAME} characters")
+    } else if duplicate {
+        format!("Another space is already named “{name}”")
+    } else {
+        format!("Keeps tabs, folders, colour, and position")
+    };
+    vec![FollowupItem {
+        kind: Kind::Space,
+        title: format!("Rename “{}” to “{name}”", sp.name),
+        subtitle,
+        action_label: "Rename",
+        target: FollowupTarget::RenameSpace { space: sid, name },
+        badge: None,
+        group: None,
+        danger: false,
+    }]
+}
+
+/// Builds the follow-up row for `CommandScope::NewKeptFolder` or `CommandScope::NewRegularFolder`,
+/// validating non-empty unique names within the current space (capped to `MAX_FOLDER_NAME` chars).
+pub fn new_folder_followups(browser: &Browser, kept: bool, filter: &str) -> Vec<FollowupItem> {
+    let raw = filter.trim();
+    if raw.is_empty() {
+        return vec![];
+    }
+    let max = crate::model::MAX_FOLDER_NAME;
+    let trimmed = raw.chars().count() > max;
+    let capped: String = raw.chars().take(max).collect();
+    let name = capped.trim().to_string();
+    if name.is_empty() {
+        return vec![];
+    }
+    let sp = browser.current();
+    let duplicate = sp.folders.iter().any(|f| f.name.eq_ignore_ascii_case(&name));
+    if duplicate {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: format!("“{name}” already exists in {}", sp.name),
+            subtitle: "Choose a different folder name".into(),
+            action_label: "",
+            target: FollowupTarget::Prompt,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    }
+    let kind_word = if kept { "kept" } else { "regular" };
+    let subtitle = if trimmed {
+        format!("Trimmed to {max} characters · New {kind_word} folder in {}", sp.name)
+    } else if kept {
+        format!("New kept folder in {}", sp.name)
+    } else {
+        format!("New regular folder in {}", sp.name)
+    };
+    vec![FollowupItem {
+        kind: Kind::Command,
+        title: format!("Create {kind_word} folder “{name}”"),
+        subtitle,
+        action_label: "Create",
+        target: FollowupTarget::CreateFolder { name, kept },
+        badge: None,
+        group: None,
+        danger: false,
+    }]
+}
+
 /// Builds the confirmation rows for `CommandScope::DeleteSpace`.
 ///
 /// Safety invariant: **never** removes `Cancel` regardless of what is typed, and if the user types
@@ -992,6 +1226,467 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
     filter_followups(rows, filter)
 }
 
+/// True when `url` is a user-keepable page URL (excludes empty URLs and internal browser/app pages
+/// such as `lointain://settings`, `lointain://history`, `chrome://…`, `about:…`, `data:…`, `blob:…`).
+pub fn is_keepable_url(url: &str) -> bool {
+    let t = url.trim();
+    if t.is_empty() {
+        return false;
+    }
+    let lower = t.to_ascii_lowercase();
+    !(url::is_internal(t)
+        || lower.starts_with("chrome://")
+        || lower.starts_with("chrome-extension://")
+        || lower.starts_with("devtools://")
+        || lower.starts_with("about:")
+        || lower.starts_with("data:")
+        || lower.starts_with("blob:")
+        || lower.starts_with("javascript:")
+        || lower.starts_with("view-source:"))
+}
+
+/// Builds follow-up rows for `BarScope::Space(target)`: Space-specific actions (switch, keep
+/// current page without duplicating or disturbing the original tab, move current regular tab;
+/// or useful current-Space actions), followed by the Space's open regular tabs and kept links
+/// (including closed kept links), all searchable by `filter`.
+pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -> Vec<FollowupItem> {
+    let Some(sp) = browser.space(target) else {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: "Space is no longer available".into(),
+            subtitle: "Return to the command bar".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    };
+    if sp.private {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: "Space is no longer available".into(),
+            subtitle: "Return to the command bar".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    }
+
+    let same_space = target == browser.active_space;
+    let same_side = sp.private == browser.in_private();
+    let active_id = browser.current().active;
+    let active_tab = active_id.and_then(|id| browser.tab(id));
+    let active_kind = active_id.and_then(|id| browser.current().tab_kind(id));
+
+    let open_regular: Vec<&crate::model::Tab> = if same_side {
+        sp.folders_in(Section::Regular)
+            .flat_map(|f| f.tabs.iter())
+            .chain(sp.tabs.iter())
+            .filter_map(|id| browser.tab(*id))
+            .filter(|t| t.open)
+            .collect()
+    } else {
+        vec![]
+    };
+    let kept_links: Vec<&crate::model::Tab> = if same_side {
+        sp.pinned
+            .iter()
+            .chain(sp.kept.iter())
+            .chain(sp.folders_in(Section::Kept).flat_map(|f| f.tabs.iter()))
+            .filter_map(|id| browser.tab(*id))
+            .collect()
+    } else {
+        vec![]
+    };
+
+    let mut rows: Vec<FollowupItem> = Vec::with_capacity(4 + open_regular.len() + kept_links.len());
+
+    if !same_space {
+        let switch_sub = if !same_side {
+            "Leave private browsing and switch Space".to_string()
+        } else {
+            match (open_regular.len(), kept_links.len()) {
+                (0, 0) => "Empty Space".to_string(),
+                (o, 0) => format!("{o} open tab{}", if o == 1 { "" } else { "s" }),
+                (0, k) => format!("{k} kept link{}", if k == 1 { "" } else { "s" }),
+                (o, k) => format!("{o} open · {k} kept"),
+            }
+        };
+        rows.push(FollowupItem {
+            kind: Kind::Space,
+            title: format!("Switch to {}", sp.name),
+            subtitle: switch_sub,
+            action_label: "Switch",
+            target: FollowupTarget::Space(target),
+            badge: None,
+            group: Some("ACTIONS"),
+            danger: false,
+        });
+        if same_side
+            && let Some(t) = active_tab
+            && is_keepable_url(&t.url)
+            && !browser.has_kept_url(target, &t.url)
+        {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: format!("Keep this page in {}", sp.name),
+                subtitle: url::display(&t.url),
+                action_label: "Keep link",
+                target: FollowupTarget::KeepCurrentInSpace(target),
+                badge: None,
+                group: Some("ACTIONS"),
+                danger: false,
+            });
+        }
+        if same_side
+            && active_kind == Some(TabKind::Regular)
+            && let Some(t) = active_tab
+        {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: format!("Move this tab to {}", sp.name),
+                subtitle: t.label(),
+                action_label: "Move tab",
+                target: FollowupTarget::MoveActiveTabToSpace(target),
+                badge: None,
+                group: Some("ACTIONS"),
+                danger: false,
+            });
+        }
+        if same_side {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: "Rename Space".into(),
+                subtitle: format!("Rename {}", sp.name),
+                action_label: "Rename",
+                target: FollowupTarget::EnterScope(CommandScope::RenameSpace { space: Some(target), from_space_scope: true }),
+                badge: None,
+                group: Some("ACTIONS"),
+                danger: false,
+            });
+        }
+        if same_side && browser.can_archive_normal() {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: "Archive Space…".into(),
+                subtitle: format!("Close tabs and stow {} out of view", sp.name),
+                action_label: "Review",
+                target: FollowupTarget::EnterScope(CommandScope::ArchiveSpace { space: Some(target), from_space_scope: true }),
+                badge: None,
+                group: Some("ACTIONS"),
+                danger: false,
+            });
+        }
+    } else {
+        if same_side
+            && let Some(t) = active_tab
+            && is_keepable_url(&t.url)
+            && !browser.has_kept_url(target, &t.url)
+        {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: format!("Keep this page in {}", sp.name),
+                subtitle: url::display(&t.url),
+                action_label: "Keep link",
+                target: FollowupTarget::KeepCurrentInSpace(target),
+                badge: None,
+                group: Some("ACTIONS"),
+                danger: false,
+            });
+        }
+        if same_side {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: "Rename Space".into(),
+                subtitle: format!("Rename {}", sp.name),
+                action_label: "Rename",
+                target: FollowupTarget::EnterScope(CommandScope::RenameSpace { space: Some(target), from_space_scope: true }),
+                badge: None,
+                group: Some("ACTIONS"),
+                danger: false,
+            });
+        }
+        rows.push(FollowupItem {
+            kind: Kind::Command,
+            title: Action::Appearance.title().into(),
+            subtitle: format!("Change {}’s colour or glass", sp.name),
+            action_label: "Customize",
+            target: FollowupTarget::Action(Action::Appearance),
+            badge: None,
+            group: Some("ACTIONS"),
+            danger: false,
+        });
+        rows.push(FollowupItem {
+            kind: Kind::Command,
+            title: Action::NewKeptFolder.title().into(),
+            subtitle: format!("Organize kept links in {}", sp.name),
+            action_label: "Create",
+            target: FollowupTarget::Action(Action::NewKeptFolder),
+            badge: None,
+            group: Some("ACTIONS"),
+            danger: false,
+        });
+        if same_side {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: "Rename Space".into(),
+                subtitle: format!("Rename {}", sp.name),
+                action_label: "Rename",
+                target: FollowupTarget::EnterScope(CommandScope::RenameSpace { space: Some(target), from_space_scope: true }),
+                badge: None,
+                group: Some("ACTIONS"),
+                danger: false,
+            });
+        }
+        if same_side && browser.can_archive_normal() {
+            rows.push(FollowupItem {
+                kind: Kind::Command,
+                title: "Archive Space…".into(),
+                subtitle: format!("Close tabs and stow {} out of view", sp.name),
+                action_label: "Review",
+                target: FollowupTarget::EnterScope(CommandScope::ArchiveSpace { space: Some(target), from_space_scope: true }),
+                badge: None,
+                group: Some("ACTIONS"),
+                danger: false,
+            });
+        }
+    }
+
+    for t in open_regular {
+        let disp = url::display(&t.url);
+        let subtitle = match sp.folder_of(t.id) {
+            Some(f) => format!("{} · {disp}", f.name),
+            None => disp,
+        };
+        rows.push(FollowupItem {
+            kind: Kind::Tab,
+            title: t.label(),
+            subtitle,
+            action_label: "Switch to tab",
+            target: FollowupTarget::SelectTab(t.id),
+            badge: (same_space && sp.active == Some(t.id)).then_some("Active"),
+            group: Some("OPEN TABS"),
+            danger: false,
+        });
+    }
+
+    for t in kept_links {
+        let is_pinned = sp.pinned.contains(&t.id);
+        let disp = url::display(if t.open { &t.url } else { t.original_url() });
+        let subtitle = match (is_pinned, sp.folder_of(t.id)) {
+            (true, _) => format!("Pinned · {disp}"),
+            (false, Some(f)) => format!("{} · {disp}", f.name),
+            (false, None) => disp,
+        };
+        let badge = if !t.open {
+            Some("Closed")
+        } else if is_pinned {
+            Some("Pinned")
+        } else {
+            None
+        };
+        rows.push(FollowupItem {
+            kind: Kind::Tab,
+            title: t.label(),
+            subtitle,
+            action_label: if t.open { "Switch to tab" } else { "Open" },
+            target: FollowupTarget::SelectTab(t.id),
+            badge,
+            group: Some("KEPT LINKS"),
+            danger: false,
+        });
+    }
+
+    filter_followups_limit(rows, filter, 32)
+}
+
+/// Builds confirmation rows for `CommandScope::ArchiveSpace`.
+///
+/// Safety invariants:
+/// - Never archives inside private browsing, a private space, a missing space, or the final normal space.
+/// - Always keeps `Cancel` present, and typing anything other than `""`, `"archive"`, or the space's
+///   name puts `Cancel` on row 0 so pressing Enter safely cancels.
+pub fn archive_space_followups(browser: &Browser, target: Option<SpaceId>, filter: &str) -> Vec<FollowupItem> {
+    if browser.in_private() {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: "Leave private browsing to archive a Space".into(),
+            subtitle: "Return to the command bar".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: Some("Protected"),
+            group: None,
+            danger: false,
+        }];
+    }
+    let sid = target.unwrap_or(browser.active_space);
+    let Some(sp) = browser.space(sid).filter(|s| !s.private) else {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: "Space is no longer available".into(),
+            subtitle: "Return to the command bar".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    };
+    if !browser.can_archive_normal() {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: format!("“{}” is your only space", sp.name),
+            subtitle: "Create another space before archiving this one".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: Some("Protected"),
+            group: None,
+            danger: false,
+        }];
+    }
+    let archive_row = FollowupItem {
+        kind: Kind::Command,
+        title: format!("Archive “{}”", sp.name),
+        subtitle: "Tabs will close, and unsaved edits may be lost".into(),
+        action_label: "Archive",
+        target: FollowupTarget::ConfirmArchiveSpace(sid),
+        badge: None,
+        group: None,
+        danger: false,
+    };
+    let cancel = FollowupItem {
+        kind: Kind::Command,
+        title: "Cancel".into(),
+        subtitle: format!("Keep {} active and return", sp.name),
+        action_label: "Back",
+        target: FollowupTarget::Cancel,
+        badge: None,
+        group: None,
+        danger: false,
+    };
+    let q = filter.trim();
+    let confirmed_text = q.is_empty() || q.eq_ignore_ascii_case("archive") || q.eq_ignore_ascii_case(&sp.name);
+    if confirmed_text {
+        vec![archive_row, cancel]
+    } else {
+        vec![cancel, archive_row]
+    }
+}
+
+/// Builds searchable rows for `CommandScope::ArchivedSpaces` (most recently archived first).
+/// Returns empty inside private browsing so private mode never accesses archived normal Spaces.
+pub fn archived_spaces_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
+    if browser.in_private() {
+        return vec![];
+    }
+    let q = filter.trim();
+    if q.is_empty() {
+        return browser
+            .archived
+            .iter()
+            .rev()
+            .map(|a| FollowupItem {
+                kind: Kind::Space,
+                title: a.name.clone(),
+                subtitle: a.counts_label(),
+                action_label: "Restore",
+                target: FollowupTarget::RestoreArchivedSpace(a.id),
+                badge: None,
+                group: None,
+                danger: false,
+            })
+            .collect();
+    }
+    let mut scored: Vec<(i64, usize, FollowupItem)> = browser
+        .archived
+        .iter()
+        .rev()
+        .enumerate()
+        .filter_map(|(idx, a)| {
+            let (s, _) = commands::score(q, &a.name)?;
+            Some((
+                s,
+                idx,
+                FollowupItem {
+                    kind: Kind::Space,
+                    title: a.name.clone(),
+                    subtitle: a.counts_label(),
+                    action_label: "Restore",
+                    target: FollowupTarget::RestoreArchivedSpace(a.id),
+                    badge: None,
+                    group: None,
+                    danger: false,
+                },
+            ))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    scored.into_iter().map(|(_, _, it)| it).collect()
+}
+
+/// Builds separate danger confirmation rows for `CommandScope::DeleteArchivedSpace(id)`.
+///
+/// Safety invariants:
+/// - Never deletes inside private browsing or for a missing archive.
+/// - Always keeps `Cancel` present and puts `Cancel` on row 0 by default (and for any non-confirming
+///   text such as `"no"` or `"cancel"`), promoting `Delete permanently` to row 0 only when the user
+///   explicitly types `"delete"` or the archived Space's name (or arrows/clicks it).
+pub fn delete_archived_space_followups(browser: &Browser, id: ArchiveId, filter: &str) -> Vec<FollowupItem> {
+    if browser.in_private() {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: "Leave private browsing to manage archived Spaces".into(),
+            subtitle: "Return to the command bar".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: Some("Protected"),
+            group: None,
+            danger: false,
+        }];
+    }
+    let Some(arch) = browser.archived_space(id) else {
+        return vec![FollowupItem {
+            kind: Kind::Command,
+            title: "Archived Space is no longer available".into(),
+            subtitle: "Return to Archived Spaces".into(),
+            action_label: "Back",
+            target: FollowupTarget::Cancel,
+            badge: None,
+            group: None,
+            danger: false,
+        }];
+    };
+    let cancel = FollowupItem {
+        kind: Kind::Command,
+        title: "Cancel".into(),
+        subtitle: format!("Keep {} in Archived Spaces", arch.name),
+        action_label: "Back",
+        target: FollowupTarget::Cancel,
+        badge: None,
+        group: None,
+        danger: false,
+    };
+    let delete_row = FollowupItem {
+        kind: Kind::Command,
+        title: format!("Delete “{}” permanently", arch.name),
+        subtitle: "Removes Space permanently · Browsing history is unchanged".into(),
+        action_label: "Delete",
+        target: FollowupTarget::ConfirmDeleteArchivedSpace(id),
+        badge: None,
+        group: None,
+        danger: true,
+    };
+    let q = filter.trim();
+    if q.eq_ignore_ascii_case("delete") || q.eq_ignore_ascii_case(&arch.name) {
+        vec![delete_row, cancel]
+    } else {
+        vec![cancel, delete_row]
+    }
+}
+
 /// Builds follow-up rows for `CommandScope::Settings`: every `Config` parameter grouped by
 /// section, plus Keyboard shortcuts and Reset settings to defaults.
 pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
@@ -1009,7 +1704,7 @@ pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
                     },
                 )
             }
-            SettingKind::Enum(_) => ("Choose", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
+            SettingKind::Enum(_) | SettingKind::Minutes(_) => ("Choose", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
             _ => ("Edit", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
         };
         let search_blob = format!("{} {} {} {} {}", spec.title, spec.key, disp, spec.keywords, spec.description);
@@ -1070,11 +1765,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
         if settings::value_of(cfg, spec) == def {
             return None;
         }
-        let def_raw = match &def {
-            TomlValue::Str(s) => s.clone(),
-            TomlValue::Bool(b) => b.to_string(),
-            TomlValue::StrArray(v) => serde_json::to_string(v).unwrap_or_default(),
-        };
+        let def_raw = settings::raw_value(&def);
         let cur_disp = settings::display_value(cfg, spec);
         Some(FollowupItem {
             kind: Kind::Command,
@@ -1143,6 +1834,62 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 rows.push(reset);
             }
             filter_followups(rows, q)
+        }
+        SettingKind::Minutes(choices) => {
+            let current = match settings::value_of(cfg, spec) {
+                TomlValue::Int(n) => n,
+                _ => 0,
+            };
+            let row = |minutes: u32, title: String, custom: bool| {
+                let active = minutes == current;
+                FollowupItem {
+                    kind: Kind::Command,
+                    title,
+                    subtitle: format!("{} = {minutes}", spec.key),
+                    action_label: if active { "Current" } else { "Apply" },
+                    target: FollowupTarget::SetConfig { key: spec.key, raw: minutes.to_string() },
+                    badge: if active { Some("Current") } else if custom { Some("Custom") } else { None },
+                    group: None,
+                    danger: false,
+                }
+            };
+            let mut rows: Vec<FollowupItem> = choices.iter().map(|(minutes, label)| row(*minutes, (*label).to_string(), false)).collect();
+            // A value from the file that is none of the choices is listed as it is, and current.
+            if !choices.iter().any(|(m, _)| *m == current) {
+                let at = choices.iter().position(|(m, _)| *m > current).unwrap_or(choices.len());
+                rows.insert(at, row(current, settings::minutes_label(current), true));
+            }
+            if let Some(reset) = default_reset_row() {
+                rows.push(reset);
+            }
+            // Typed minutes that are none of the rows ("90", "3 h") lead as their own row; words
+            // that are no number of minutes narrow the choices, or say what is expected.
+            match settings::parse_minutes(q) {
+                Some(typed) if !q.is_empty() => {
+                    let listed = rows.iter().position(|r| r.target == FollowupTarget::SetConfig { key: spec.key, raw: typed.to_string() } && r.group.is_none());
+                    match listed {
+                        Some(i) => vec![rows.remove(i)],
+                        None => vec![row(typed, settings::minutes_label(typed), true)],
+                    }
+                }
+                _ => {
+                    let narrowed = filter_followups(rows, q);
+                    if narrowed.is_empty() {
+                        vec![FollowupItem {
+                            kind: Kind::Command,
+                            title: format!("Invalid value for {}", spec.key),
+                            subtitle: "Type whole minutes (90), hours (3 h), or never".into(),
+                            action_label: "Fix input",
+                            target: FollowupTarget::Prompt,
+                            badge: Some("Invalid"),
+                            group: None,
+                            danger: false,
+                        }]
+                    } else {
+                        narrowed
+                    }
+                }
+            }
         }
         SettingKind::Suggest => {
             let mut rows = Vec::new();
@@ -1352,11 +2099,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
 
             let def = settings::default_value(spec);
             if settings::value_of(cfg, spec) != def {
-                let def_raw = match &def {
-                    TomlValue::Str(s) => s.clone(),
-                    TomlValue::Bool(b) => b.to_string(),
-                    TomlValue::StrArray(v) => serde_json::to_string(v).unwrap_or_default(),
-                };
+                let def_raw = settings::raw_value(&def);
                 rows.push(FollowupItem {
                     kind: Kind::Command,
                     title: format!("Reset {} to default", spec.title),
@@ -1591,9 +2334,13 @@ fn cancel_row(in_private: bool) -> FollowupItem {
 
 /// Filters `rows` by `filter` using the command bar's own scorer, preserving order on ties.
 pub fn filter_followups(rows: Vec<FollowupItem>, filter: &str) -> Vec<FollowupItem> {
+    filter_followups_limit(rows, filter, 12)
+}
+
+fn filter_followups_limit(rows: Vec<FollowupItem>, filter: &str, limit: usize) -> Vec<FollowupItem> {
     let q = filter.trim();
     if q.is_empty() {
-        return rows.into_iter().take(12).collect();
+        return rows.into_iter().take(limit).collect();
     }
     let mut scored: Vec<(i64, usize, FollowupItem)> = rows
         .into_iter()
@@ -1605,7 +2352,7 @@ pub fn filter_followups(rows: Vec<FollowupItem>, filter: &str) -> Vec<FollowupIt
         })
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    scored.into_iter().take(12).map(|(_, _, it)| it).collect()
+    scored.into_iter().take(limit).map(|(_, _, it)| it).collect()
 }
 
 #[cfg(test)]
@@ -1826,6 +2573,47 @@ mod tests {
         }
     }
 
+    /// "Sleep tabs after…" in the bar: the same six choices as Settings, the current one marked,
+    /// a value from the file listed truthfully, and typed minutes taken as they are.
+    #[test]
+    fn sleep_after_scope_offers_the_choices_and_takes_typed_minutes() {
+        let key = "tabs.sleep_after";
+        let set = |minutes: u32| FollowupTarget::SetConfig { key, raw: minutes.to_string() };
+        let mut cfg = Config::default();
+
+        // Listed in the Settings scope with its value, and it opens the choices.
+        let listed = settings_followups(&cfg, "sleep tabs");
+        assert_eq!(listed[0].title, "Sleep tabs after");
+        assert_eq!(listed[0].subtitle, "tabs.sleep_after · 2 h");
+        assert_eq!(listed[0].target, FollowupTarget::EnterScope(CommandScope::SettingEdit(key)));
+
+        let rows = setting_edit_followups(&cfg, key, "");
+        assert_eq!(rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Never", "30 min", "1 h", "2 h", "4 h", "12 h"]);
+        assert_eq!(rows.iter().map(|r| r.target.clone()).collect::<Vec<_>>(), [0, 30, 60, 120, 240, 720].map(set));
+        assert_eq!(rows.iter().filter(|r| r.badge == Some("Current")).map(|r| r.title.as_str()).collect::<Vec<_>>(), ["2 h"]);
+
+        // A custom value from the file sits in order among the choices, marked current, and the
+        // default can be had back.
+        cfg.tabs.sleep_after = 45;
+        let rows = setting_edit_followups(&cfg, key, "");
+        assert_eq!(rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Never", "30 min", "45 min", "1 h", "2 h", "4 h", "12 h", "Reset Sleep tabs after to default"]);
+        assert_eq!(rows[2].badge, Some("Current"));
+        assert_eq!(rows[7].target, set(120));
+
+        // Typed minutes: a choice by its number, any other whole number as its own row.
+        assert_eq!(setting_edit_followups(&cfg, key, "never").iter().map(|r| r.target.clone()).collect::<Vec<_>>(), [set(0)]);
+        assert_eq!(setting_edit_followups(&cfg, key, "240").iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["4 h"]);
+        let typed = setting_edit_followups(&cfg, key, "3 h");
+        assert_eq!((typed[0].title.as_str(), typed[0].target.clone()), ("3 h", set(180)));
+        // Words narrow the choices; nonsense says what is expected and sets nothing.
+        let narrowed = setting_edit_followups(&cfg, key, "30 m");
+        assert_eq!(narrowed[0].title, "30 min");
+        assert!(narrowed.iter().all(|r| r.title != "Never" && r.title != "12 h"), "{:?}", narrowed.iter().map(|r| &r.title).collect::<Vec<_>>());
+        let bad = setting_edit_followups(&cfg, key, "soonish");
+        assert_eq!(bad.len(), 1);
+        assert_eq!(bad[0].target, FollowupTarget::Prompt);
+    }
+
     proptest! {
         #[test]
         fn scope_state_machine_properties(
@@ -1896,7 +2684,7 @@ mod tests {
                         prop_assert_eq!(restored, query);
                         prop_assert_eq!(kept, "");
                     }
-                    BarScope::SearchQuery { .. } => prop_assert!(false),
+                    BarScope::SearchQuery { .. } | BarScope::Space(_) => prop_assert!(false),
                 }
             }
 

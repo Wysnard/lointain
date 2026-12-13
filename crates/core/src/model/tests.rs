@@ -461,3 +461,246 @@ fn a_space_takes_a_palette_colour_or_its_own_and_refuses_a_bad_one() {
     assert_eq!(b.set_color(SpaceId(999), SpaceColor::Palette(0)), Err(Refused::NoSuchSpace));
     assert_eq!(b, before, "a refused colour leaves the state alone");
 }
+
+#[test]
+fn default_first_space_is_grey_while_work_reading_and_blue_stay_intact() {
+    let theme = crate::theme::Theme::default_theme();
+    let mut b = Browser::first_run(&["Personal".into(), "Work".into(), "Reading".into()]);
+    assert_eq!(b.spaces[0].hue, crate::theme::DEFAULT_SPACE_HUE);
+    assert_eq!(b.spaces[0].color(&theme), "#C8C8C8", "Personal defaults to neutral Grey");
+    assert_eq!(b.spaces[1].hue, 1);
+    assert_eq!(b.spaces[1].color(&theme), "#E7A3B1", "Work stays Pink");
+    assert_eq!(b.spaces[2].hue, 2);
+    assert_eq!(b.spaces[2].color(&theme), "#8CCB9B", "Reading stays Green");
+    // Blue stays explicitly selectable at palette index 0 without shifting other Spaces.
+    let personal = b.spaces[0].id;
+    b.set_color(personal, SpaceColor::Palette(0)).unwrap();
+    assert_eq!(b.spaces[0].color(&theme), "#8FB3E6");
+    assert_eq!(b.spaces[1].color(&theme), "#E7A3B1");
+    assert_eq!(b.spaces[2].color(&theme), "#8CCB9B");
+}
+
+#[test]
+fn markers_lifecycle_original_url_close_page_lazy_reopen_and_split() {
+    let mut b = Browser::new("Dolomites");
+    let s = b.active_space;
+    let pin = b.new_tab(s, "https://meteo.example/forecast").unwrap();
+    b.tab_mut(pin).unwrap().title = "Dolomites Weather".into();
+    b.pin(pin).unwrap();
+
+    let kept = b.new_tab(s, "https://rifugi.example/lagazuoi").unwrap();
+    b.tab_mut(kept).unwrap().title = "Rifugio Lagazuoi".into();
+    b.keep_tab(kept).unwrap();
+
+    let reg = b.new_tab(s, "https://trains.example/bolzano").unwrap();
+    b.tab_mut(reg).unwrap().title = "Bolzano Trains".into();
+
+    assert_eq!(b.current().tab_kind(pin), Some(TabKind::Pinned));
+    assert_eq!(b.current().tab_kind(kept), Some(TabKind::Kept));
+    assert_eq!(b.current().tab_kind(reg), Some(TabKind::Regular));
+    assert!(b.check().is_empty());
+
+    // Navigating within kept and pinned tabs leaves saved_url/saved_title intact and marks is_away().
+    b.tab_mut(kept).unwrap().url = "https://rifugi.example/lagazuoi/sunset-ridge".into();
+    b.tab_mut(kept).unwrap().title = "Walking the ridgeline".into();
+    assert!(b.tab(kept).unwrap().is_away());
+    assert_eq!(b.tab(kept).unwrap().original_url(), "https://rifugi.example/lagazuoi");
+
+    // Return to original restores saved URL and saved title.
+    let orig = b.return_to_original(kept).unwrap();
+    assert_eq!(orig, "https://rifugi.example/lagazuoi");
+    assert!(!b.tab(kept).unwrap().is_away());
+    assert_eq!(b.tab(kept).unwrap().title, "Rifugio Lagazuoi");
+
+    // Navigate away again, then explicitly update saved URL.
+    b.tab_mut(kept).unwrap().url = "https://rifugi.example/nuvolau".into();
+    b.tab_mut(kept).unwrap().title = "Rifugio Nuvolau".into();
+    assert!(b.tab(kept).unwrap().is_away());
+    b.update_saved_url(kept).unwrap();
+    assert!(!b.tab(kept).unwrap().is_away());
+    assert_eq!(b.tab(kept).unwrap().original_url(), "https://rifugi.example/nuvolau");
+
+    // Closing one side of a split with a preserved tab unsplits and keeps the link muted.
+    b.split(kept, reg, Side::Right).unwrap();
+    b.tab_mut(kept).unwrap().url = "https://rifugi.example/nuvolau/trails".into();
+    assert_eq!(b.close_page(kept), Ok(CloseOutcome::KeptClosed));
+    assert!(b.current().splits.is_empty());
+    assert!(!b.tab(kept).unwrap().open);
+    assert_eq!(b.tab(kept).unwrap().url, "https://rifugi.example/nuvolau");
+    assert_eq!(b.current().active, Some(reg));
+    assert!(b.check().is_empty());
+
+    // Closing regular tab removes it completely; closing last open pinned leaves muted link & Start screen.
+    assert_eq!(b.close_page(reg), Ok(CloseOutcome::Removed));
+    assert!(b.tab(reg).is_none());
+    assert_eq!(b.current().active, Some(pin));
+    assert_eq!(b.close_page(pin), Ok(CloseOutcome::KeptClosed));
+    assert!(!b.tab(pin).unwrap().open);
+    assert_eq!(b.current().active, None, "closing last open tab returns Start screen");
+    assert!(b.check().is_empty());
+
+    // Reopening muted kept link activates it at its original URL.
+    b.select_tab(kept).unwrap();
+    assert!(b.tab(kept).unwrap().open);
+    assert_eq!(b.tab(kept).unwrap().url, "https://rifugi.example/nuvolau");
+    assert_eq!(b.current().active, Some(kept));
+
+    // Releasing a kept tab moves it to regular tabs and drops saved_url.
+    b.release_tab(kept).unwrap();
+    assert_eq!(b.current().tab_kind(kept), Some(TabKind::Regular));
+    assert!(b.tab(kept).unwrap().saved_url.is_none());
+    assert!(b.check().is_empty());
+}
+
+#[test]
+fn markers_folders_convert_reorder_cross_space_bulk_and_dissolve() {
+    let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
+    let p = b.spaces[0].id;
+    let w = b.spaces[1].id;
+
+    let t1 = b.new_tab(p, "https://a.example").unwrap();
+    let t2 = b.new_tab(p, "https://b.example").unwrap();
+    let t3 = b.new_tab(p, "https://c.example").unwrap();
+    b.keep_tab(t1).unwrap();
+
+    // Create kept folder & regular folder; enforce unique case-insensitive names & non-empty.
+    let kf = b.create_folder(p, "Trail Notes", Section::Kept, &[t1]).unwrap();
+    assert_eq!(b.create_folder(p, "trail notes", Section::Regular, &[]), Err(Refused::DuplicateFolderName));
+    assert_eq!(b.create_folder(p, "   ", Section::Regular, &[]), Err(Refused::EmptyFolderName));
+    let rf = b.create_folder(p, "Session", Section::Regular, &[t2]).unwrap();
+    assert!(b.check().is_empty());
+
+    // Drop regular tab into kept folder -> inherits Kept type.
+    b.place_tab_at(t3, p, Placement::Folder(kf), 1).unwrap();
+    assert_eq!(b.space(p).unwrap().tab_kind(t3), Some(TabKind::Kept));
+    assert!(b.tab(t3).unwrap().saved_url.is_some());
+
+    // Close all keeping links in kept folder closes both running pages, keeps both links muted.
+    let closed_ids = b.close_all_keeping_links(p, kf).unwrap();
+    assert_eq!(closed_ids.len(), 2);
+    assert!(!b.tab(t1).unwrap().open && !b.tab(t3).unwrap().open);
+    assert!(b.check().is_empty());
+
+    // Open all in kept folder reopens both lazily in model.
+    let opened = b.open_all_in_folder(p, kf).unwrap();
+    assert_eq!(opened, vec![t1, t3]);
+    assert!(b.tab(t1).unwrap().open && b.tab(t3).unwrap().open);
+
+    // Converting kept folder to Regular converts all members (drops saved_url, ensures open).
+    b.close_page(t3).unwrap();
+    assert!(!b.tab(t3).unwrap().open);
+    b.convert_folder(p, kf, Section::Regular).unwrap();
+    assert_eq!(b.space(p).unwrap().folder(kf).unwrap().section, Section::Regular);
+    assert!(b.tab(t3).unwrap().open, "regular tabs are always open");
+    assert!(b.tab(t1).unwrap().saved_url.is_none());
+    assert!(b.tab(t3).unwrap().saved_url.is_none());
+    assert!(b.check().is_empty());
+
+    // Convert back to Kept and move whole folder to Work -> retains Kept section, never auto-keeps regular.
+    b.convert_folder(p, kf, Section::Kept).unwrap();
+    b.move_folder_to_space(kf, w).unwrap();
+    assert!(b.space(p).unwrap().folder(kf).is_none());
+    assert_eq!(b.space(w).unwrap().folder(kf).unwrap().section, Section::Kept);
+    assert_eq!(b.tab(t1).unwrap().space, w);
+    assert_eq!(b.tab(t3).unwrap().space, w);
+    assert!(b.check().is_empty());
+
+    // Cross-space move of a regular tab retains Regular (never auto-keeps).
+    b.move_tab_to_space(t2, w).unwrap();
+    assert_eq!(b.space(w).unwrap().tab_kind(t2), Some(TabKind::Regular));
+    assert!(b.tab(t2).unwrap().saved_url.is_none());
+
+    // Dissolve ("Remove folder only") retains members in the folder's section.
+    b.dissolve_folder(w, kf).unwrap();
+    assert!(b.space(w).unwrap().folder(kf).is_none());
+    assert_eq!(b.space(w).unwrap().kept, vec![t1, t3]);
+    assert!(b.check().is_empty());
+
+    // Close all regular tabs in a regular folder removes its tabs (and empty folder).
+    let t4 = b.new_tab(p, "https://d.example").unwrap();
+    b.place_tab_at(t4, p, Placement::Folder(rf), 0).unwrap();
+    let removed = b.close_all_regular_in_folder(p, rf).unwrap();
+    assert_eq!(removed, vec![t4]);
+    assert!(b.tab(t4).is_none());
+    assert!(b.check().is_empty());
+}
+
+#[test]
+fn markers_private_isolation_for_kept_links_and_folders() {
+    let mut b = Browser::new("Personal");
+    let home = b.active_space;
+    let (priv_id, _) = b.open_private("Private");
+    let pt = b.new_tab(priv_id, "https://secret.example/docs").unwrap();
+    b.keep_tab(pt).unwrap();
+    let pf = b.create_folder(priv_id, "Vault", Section::Kept, &[pt]).unwrap();
+    assert_eq!(b.move_tab_to_space(pt, home), Err(Refused::AcrossPrivate));
+    assert_eq!(b.move_folder_to_space(pf, home), Err(Refused::AcrossPrivate));
+    let ht = b.new_tab(home, "https://public.example").unwrap();
+    assert_eq!(b.move_tab_to_space(ht, priv_id), Err(Refused::AcrossPrivate));
+    assert!(b.check().is_empty());
+}
+
+#[test]
+fn reorder_space_preserves_identities_active_space_private_tail_archives_and_targeted_undo() {
+    let mut b = Browser::first_run(&["Personal".into(), "Work".into(), "Reading".into(), "Travel".into()]);
+    let ids = b.normal_space_order();
+    let [p, w, r, t] = [ids[0], ids[1], ids[2], ids[3]];
+    let p_tab = b.new_tab(p, "https://personal.example").unwrap();
+    let w_tab = b.new_tab(w, "https://work.example").unwrap();
+    b.set_color(w, SpaceColor::Own("#E7A3B1".into())).unwrap();
+    b.switch_space(p).unwrap();
+    // Open a private session and archive nothing yet (add an archived space to prove archives stay untouched).
+    let extra = b.new_space_background("Temp");
+    let (arch_id, _, _) = b.archive_space(extra, 100).unwrap();
+    let (priv_id, _) = b.open_private("Private");
+    b.switch_space(p).unwrap();
+
+    // Private space cannot be reordered.
+    assert_eq!(b.reorder_space(priv_id, 0), Err(Refused::AcrossPrivate));
+
+    // Reorder Work (index 1) to index 3 (clamped before Private).
+    let prev_order = b.normal_space_order();
+    assert_eq!(b.reorder_space(w, 99), Ok(true));
+    assert_eq!(b.normal_space_order(), vec![p, r, t, w]);
+    assert_eq!(b.spaces.last().unwrap().id, priv_id, "Private space stays last");
+    assert_eq!(b.active_space, p, "active Space unchanged");
+    assert_eq!(b.current().active, Some(p_tab), "active tab unchanged");
+    assert_eq!(b.space(w).unwrap().color.as_deref(), Some("#E7A3B1"), "colour preserved");
+    assert_eq!(b.tab(w_tab).unwrap().space, w, "tab space id preserved");
+    assert_eq!(b.archived.len(), 1);
+    assert_eq!(b.archived[0].id, arch_id);
+    assert!(b.check().is_empty());
+
+    // Keyboard cycling follows the new visual order.
+    b.cycle_space(1);
+    assert_eq!(b.active_space, r);
+    b.cycle_space(1);
+    assert_eq!(b.active_space, t);
+    b.cycle_space(1);
+    assert_eq!(b.active_space, w);
+    b.switch_space(p).unwrap();
+
+    // Unrelated edits after reorder (rename, new tab, new space) survive targeted Undo.
+    b.rename_space(w, "Work Studio").unwrap();
+    let new_tab_in_r = b.new_tab(r, "https://reading.example").unwrap();
+    b.switch_space(p).unwrap();
+    let added = b.new_space_background("Design");
+    assert!(b.restore_space_order(&prev_order));
+    assert_eq!(b.normal_space_order(), vec![p, w, r, t, added]);
+    assert_eq!(b.spaces.last().unwrap().id, priv_id);
+    assert_eq!(b.space(w).unwrap().name, "Work Studio");
+    assert_eq!(b.tab(new_tab_in_r).unwrap().space, r);
+    assert_eq!(b.active_space, p);
+    assert!(b.check().is_empty());
+
+    // Reordering persists across session save/restore without private data.
+    assert_eq!(b.reorder_space(t, 0), Ok(true));
+    let saved = crate::session::save(&b, &[]);
+    let (restored, _) = crate::session::restore(&saved).unwrap();
+    let names: Vec<&str> = restored.spaces.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, vec!["Travel", "Personal", "Work Studio", "Reading", "Design"]);
+    assert_eq!(restored.current().name, "Personal", "active Space preserved across restart");
+    assert!(restored.private_space().is_none(), "private space never persisted");
+    assert_eq!(restored.archived.len(), 1);
+    assert!(restored.check().is_empty());
+}

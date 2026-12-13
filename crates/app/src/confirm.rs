@@ -1,0 +1,663 @@
+//! Native Close & Undo helpers and compact confirmation popups for Space archiving and permanent
+//! Space deletion (spec 14).
+//!
+//! - Single and bulk tab close always execute immediately without an added confirmation dialog,
+//!   posting a small Undo notification pill with targeted restore (preserving unrelated edits,
+//!   kept/pinned links, and private isolation).
+//! - Archiving a normal Space and permanently deleting a Space use compact centered confirmation
+//!   popups with truthful consequences, safe cancellation (`Cancel`, `Escape`, backdrop click,
+//!   and initial focus on `Cancel` so accidental `Enter` never destroys data), and dispatch
+//!   through Lointain's existing `archive_space`, `delete_archived_space`, and `DeleteSpace` paths.
+//!
+//! Live runs render the popup inside the shared full-window overlay (`bar_window`) above native
+//! CEF child windows; headless snapshots and tests (`s.bar_inline`) draw the identical layer
+//! inline in the main window.
+
+use lointain_core::commands::Action;
+use lointain_core::{ArchiveId, ArchivedSpace, Placement, Section, Space, SpaceId, Split, Tab, TabId};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text};
+
+use crate::drag::{ClosedTabRestore, Undo, UndoKind};
+use crate::icons;
+use crate::look::{Edges, Look, color};
+use crate::state::State;
+
+/// Compact confirmation popup target for destructive or Space-hiding actions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpaceConfirm {
+    /// Confirm archiving a normal Space (recoverable via Archived Spaces or immediate Undo).
+    Archive {
+        space: SpaceId,
+        return_focus: Option<String>,
+    },
+    /// Confirm permanently deleting an archived Space (irreversible; history stays intact).
+    DeleteArchived {
+        archive: ArchiveId,
+        /// Optional Archived Spaces search filter to restore if cancelled.
+        return_archived_filter: Option<String>,
+        return_focus: Option<String>,
+    },
+    /// Confirm permanently deleting an active normal Space.
+    DeleteSpace {
+        space: SpaceId,
+        return_focus: Option<String>,
+    },
+}
+
+/// Pre-close snapshot of a single tab so targeted Undo can restore exact placement, folder
+/// membership, splits, and activity without clobbering unrelated edits.
+#[derive(Clone, Debug)]
+pub struct SingleCloseCapture {
+    pub space: SpaceId,
+    pub private: bool,
+    pub tab: Tab,
+    pub placement: Placement,
+    pub index: usize,
+    pub fallback_section: Section,
+    pub splits: Vec<Split>,
+    pub was_active: Option<TabId>,
+}
+
+/// Captures a single tab's pre-close context before `Browser::close_page` mutates the model.
+pub fn capture_single_close(s: &State, id: TabId) -> Option<SingleCloseCapture> {
+    let tab = s.b.tab(id)?.clone();
+    let sp = s.b.space(tab.space)?;
+    let (placement, index) = sp.placement_of(id)?;
+    let fallback_section = if sp.is_preserved(id) { Section::Kept } else { Section::Regular };
+    let splits = sp
+        .splits
+        .iter()
+        .copied()
+        .filter(|split| split.a == id || split.b == id)
+        .collect();
+    let was_active = sp.active.filter(|&a| a == id);
+    Some(SingleCloseCapture {
+        space: tab.space,
+        private: sp.private,
+        tab,
+        placement,
+        index,
+        fallback_section,
+        splits,
+        was_active,
+    })
+}
+
+/// Builds a targeted `Undo` entry for a single closed tab (regular removal or preserved link close).
+pub fn single_close_undo(cap: SingleCloseCapture, kept_closed: bool) -> (Undo, &'static str) {
+    let note = single_close_undo_note(kept_closed);
+    let entry = if kept_closed {
+        ClosedTabRestore::KeptClosed {
+            id: cap.tab.id,
+            prev_url: cap.tab.url,
+            prev_title: cap.tab.title,
+        }
+    } else {
+        ClosedTabRestore::Removed {
+            tab: cap.tab,
+            placement: cap.placement,
+            index: cap.index,
+            fallback_section: cap.fallback_section,
+            had_closed_entry: true,
+        }
+    };
+    let undo = Undo {
+        kind: UndoKind::BulkCloseTabs {
+            space: cap.space,
+            private: cap.private,
+            entries: vec![entry],
+            splits: cap.splits,
+            was_active: cap.was_active,
+        },
+        note: note.into(),
+        landed: None,
+    };
+    (undo, note)
+}
+
+/// Short, calm Undo toast label for closing a single tab.
+pub fn single_close_undo_note(kept_closed: bool) -> &'static str {
+    if kept_closed { "Tab closed · Link kept" } else { "Tab closed" }
+}
+
+/// Short, calm Undo toast label for closing one or more selected tabs in bulk.
+pub fn bulk_close_undo_note(count: usize, kept_closed_any: bool) -> String {
+    match (count, kept_closed_any) {
+        (1, true) => "Tab closed · Link kept".to_string(),
+        (1, false) => "Tab closed".to_string(),
+        (n, true) => format!("{n} tabs closed · Links kept"),
+        (n, false) => format!("{n} tabs closed"),
+    }
+}
+
+/// Formats truthful item counts (kept/pinned links, regular tabs, folders) as natural English.
+pub fn truthful_counts(kept_and_pinned: usize, regular_tabs: usize, folders: usize) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    if kept_and_pinned > 0 {
+        parts.push(format!("{kept_and_pinned} kept link{}", if kept_and_pinned == 1 { "" } else { "s" }));
+    }
+    if regular_tabs > 0 {
+        parts.push(format!("{regular_tabs} tab{}", if regular_tabs == 1 { "" } else { "s" }));
+    }
+    if folders > 0 {
+        parts.push(format!("{folders} folder{}", if folders == 1 { "" } else { "s" }));
+    }
+    match parts.len() {
+        0 => None,
+        1 => Some(parts.remove(0)),
+        2 => Some(format!("{} and {}", parts[0], parts[1])),
+        _ => Some(format!("{}, {} and {}", parts[0], parts[1], parts[2])),
+    }
+}
+
+fn space_item_counts(sp: &Space) -> (usize, usize, usize) {
+    let kept_and_pinned = sp.pinned.len()
+        + sp.kept.len()
+        + sp.folders.iter().filter(|f| f.section == Section::Kept).map(|f| f.tabs.len()).sum::<usize>();
+    let regular_tabs = sp.tabs.len()
+        + sp.folders.iter().filter(|f| f.section == Section::Regular).map(|f| f.tabs.len()).sum::<usize>();
+    let folders = sp.folders.len();
+    (kept_and_pinned, regular_tabs, folders)
+}
+
+fn archived_item_counts(arch: &ArchivedSpace) -> (usize, usize, usize) {
+    let kept_and_pinned = arch.kept_link_count();
+    let regular_tabs = arch.regular_tab_count();
+    let folders = arch.folder_count();
+    (kept_and_pinned, regular_tabs, folders)
+}
+
+/// Truthful heading and consequence copy for archiving a normal Space.
+pub fn archive_copy(sp: &Space) -> (String, String) {
+    let title = format!("Archive {}?", sp.name);
+    let (kept, tabs, folders) = space_item_counts(sp);
+    let body = match truthful_counts(kept, tabs, folders) {
+        Some(items) => format!(
+            "{items} will leave the sidebar, and unsaved page edits may be lost. Restore them from Archived Spaces in the command bar."
+        ),
+        None => "This Space will leave the sidebar. Restore it from Archived Spaces in the command bar.".into(),
+    };
+    (title, body)
+}
+
+/// Truthful heading and consequence copy for permanently deleting an archived Space.
+pub fn delete_archived_copy(arch: &ArchivedSpace) -> (String, String) {
+    let title = format!("Delete {} permanently?", arch.name);
+    let (kept, tabs, folders) = archived_item_counts(arch);
+    let body = match truthful_counts(kept, tabs, folders) {
+        Some(items) => format!("{items} will be deleted. Browsing history is unchanged. This can’t be undone."),
+        None => "This archived Space will be deleted. Browsing history is unchanged. This can’t be undone.".into(),
+    };
+    (title, body)
+}
+
+/// Truthful heading and consequence copy for permanently deleting an active normal Space.
+pub fn delete_space_copy(sp: &Space) -> (String, String) {
+    let title = format!("Delete {} permanently?", sp.name);
+    let (kept, tabs, folders) = space_item_counts(sp);
+    let body = match truthful_counts(kept, tabs, folders) {
+        Some(items) => format!("{items} will be removed. Browsing history is unchanged. This can’t be undone."),
+        None => "This Space will be deleted. Browsing history is unchanged. This can’t be undone.".into(),
+    };
+    (title, body)
+}
+
+impl State {
+    /// Opens the compact confirmation popup for archiving normal Space `space`.
+    /// Refuses in Private browsing or when `space` is the last normal Space.
+    pub fn open_archive_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
+            return false;
+        }
+        if !self.b.can_archive_normal() {
+            self.notify("The last space stays: make another one first");
+            return false;
+        }
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::Archive { space, return_focus });
+        self.show_confirm_overlay(tx);
+        true
+    }
+
+    /// Opens the compact confirmation popup for permanently deleting an archived Space.
+    /// Refuses in Private browsing or when the archive no longer exists.
+    pub fn open_delete_archived_space_popup(
+        &mut self,
+        archive: ArchiveId,
+        return_archived_filter: Option<String>,
+        return_focus: Option<String>,
+        tx: &mut Tx,
+    ) -> bool {
+        if self.b.in_private() || self.b.archived_space(archive).is_none() {
+            return false;
+        }
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::DeleteArchived { archive, return_archived_filter, return_focus });
+        self.show_confirm_overlay(tx);
+        true
+    }
+
+    /// Opens the compact confirmation popup for permanently deleting normal Space `space`.
+    /// Refuses in Private browsing or when `space` is the last normal Space.
+    pub fn open_delete_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
+            return false;
+        }
+        if !self.b.can_archive_normal() {
+            self.notify("The last space stays: make another one first");
+            return false;
+        }
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::DeleteSpace { space, return_focus });
+        self.show_confirm_overlay(tx);
+        true
+    }
+
+    fn prepare_for_confirm(&mut self, tx: &mut Tx) {
+        if self.bar.open {
+            self.close_bar(tx);
+        }
+        self.dismiss_tab_menu_quiet();
+        self.hover_preview.dismiss_hard();
+        self.close_appearance();
+        self.close_site_info();
+        self.close_zoom_popover();
+        self.close_nav_history();
+        self.renaming = None;
+        self.folder_editor = None;
+    }
+
+    fn show_confirm_overlay(&mut self, tx: &mut Tx) {
+        self.engine.send(lointain_engine::Command::FocusUi);
+        if let Some(w) = &self.bar_window {
+            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, live overlay window absent in headless runs
+        }
+        // Safe default: focus Cancel first so an accidental Enter never archives or deletes.
+        tx.focus_when_shown("confirm-cancel", false);
+        tx.animated();
+    }
+
+    /// Safely cancels the active confirmation popup without mutating any Space or archive.
+    pub fn cancel_confirm(&mut self, tx: &mut Tx) -> bool {
+        let Some(c) = self.confirm.take() else { return false };
+        if let Some(w) = &self.bar_window {
+            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
+        }
+        match c {
+            SpaceConfirm::DeleteArchived { return_archived_filter: Some(filter), .. } if !self.b.in_private() => {
+                self.open_archived_spaces_picker(tx);
+                if !filter.is_empty() {
+                    self.bar.query = rune::TextEdit::new(&filter);
+                    self.bar.query.focused = true;
+                }
+            }
+            SpaceConfirm::Archive { return_focus, .. }
+            | SpaceConfirm::DeleteArchived { return_focus, .. }
+            | SpaceConfirm::DeleteSpace { return_focus, .. } => {
+                if let Some(key) = return_focus {
+                    self.restore_focus = Some(key.clone());
+                    tx.focus(key, false);
+                } else {
+                    self.keys_to_page(self.b.current().active.is_some());
+                }
+            }
+        }
+        tx.animated();
+        true
+    }
+
+    /// Quietly drops any open confirmation popup (e.g. on Private end or Space switch).
+    pub fn dismiss_confirm_quiet(&mut self) {
+        if self.confirm.take().is_some()
+            && !self.bar.open
+            && self.tab_menu.is_none()
+            && let Some(w) = &self.bar_window
+        {
+            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
+        }
+    }
+
+    /// Executes the confirmed Space action via Lointain's existing dispatch paths.
+    pub fn accept_confirm(&mut self, tx: &mut Tx) -> bool {
+        let Some(c) = self.confirm.take() else { return false };
+        if let Some(w) = &self.bar_window {
+            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
+        }
+        match c {
+            SpaceConfirm::Archive { space, .. } => {
+                self.archive_space(space);
+            }
+            SpaceConfirm::DeleteArchived { archive, .. } => {
+                self.delete_archived_space(archive);
+            }
+            SpaceConfirm::DeleteSpace { space, .. } => {
+                if !self.b.in_private() && self.b.space(space).is_some_and(|s| !s.private) {
+                    if self.b.active_space == space {
+                        self.run(Action::DeleteSpace, tx);
+                    } else if self.b.switch_space(space).is_ok() {
+                        self.run(Action::DeleteSpace, tx);
+                    }
+                }
+            }
+        }
+        tx.animated();
+        true
+    }
+}
+
+/// Keyboard handler while a compact confirmation popup is open.
+pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.confirm.is_none() {
+        return false;
+    }
+    match ev.key {
+        Key::Escape => {
+            s.cancel_confirm(tx);
+            true
+        }
+        Key::Left => {
+            tx.focus("confirm-cancel", true);
+            true
+        }
+        Key::Right => {
+            tx.focus("confirm-primary", true);
+            true
+        }
+        Key::Tab => {
+            if ev.mods.shift {
+                tx.focus("confirm-cancel", true);
+            } else {
+                tx.focus("confirm-primary", true);
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Visual tokens for the compact confirmation popup in Air light and dark/Private Night modes.
+#[derive(Clone, Copy, Debug)]
+pub struct ConfirmPalette {
+    pub scrim: Color,
+    pub bg: Color,
+    pub border: Color,
+    pub tile_bg: Color,
+    pub tile_danger_bg: Color,
+    pub ink: Color,
+    pub muted: Color,
+    pub cancel_fill: Color,
+    pub cancel_hover: Color,
+    pub accent_bg: Color,
+    pub accent_hover: Color,
+    pub accent_fg: Color,
+    pub danger_bg: Color,
+    pub danger_hover: Color,
+    pub danger_fg: Color,
+    pub danger_ink: Color,
+    pub shadow: (f32, f32, Color),
+}
+
+pub fn palette(dark: bool) -> ConfirmPalette {
+    if dark {
+        ConfirmPalette {
+            scrim: color("#05040A").alpha(0.54),
+            bg: color("#1E1B2A").alpha(0.96),
+            border: color("#FFFFFF").alpha(0.14),
+            tile_bg: color("#FFFFFF").alpha(0.08),
+            tile_danger_bg: color("#D93829").alpha(0.22),
+            ink: color("#F4F0FD"),
+            muted: color("#C2BBD0"),
+            cancel_fill: color("#FFFFFF").alpha(0.08),
+            cancel_hover: color("#FFFFFF").alpha(0.14),
+            accent_bg: color("#C6B7FF"),
+            accent_hover: color("#D5C9FF"),
+            accent_fg: color("#171223"),
+            // WCAG AA >= 4.5:1 with pure white text.
+            danger_bg: color("#C5342B"),
+            danger_hover: color("#B02B23"),
+            danger_fg: Color::WHITE,
+            danger_ink: color("#FFAFA4"),
+            shadow: (20.0, 56.0, color("#000000").alpha(0.62)),
+        }
+    } else {
+        ConfirmPalette {
+            scrim: color("#172331").alpha(0.16),
+            bg: color("#FFFFFF").alpha(0.97),
+            border: color("#121A20").alpha(0.10),
+            tile_bg: color("#171717").alpha(0.055),
+            tile_danger_bg: color("#B42318").alpha(0.10),
+            ink: color("#191A1D"),
+            muted: color("#5A5D64"),
+            cancel_fill: color("#171717").alpha(0.055),
+            cancel_hover: color("#171717").alpha(0.10),
+            accent_bg: color("#191A1D"),
+            accent_hover: color("#2E3036"),
+            accent_fg: Color::WHITE,
+            // WCAG AA >= 5.5:1 with pure white text.
+            danger_bg: color("#A6372A"),
+            danger_hover: color("#8F2E22"),
+            danger_fg: Color::WHITE,
+            danger_ink: color("#A6372A"),
+            shadow: (18.0, 52.0, color("#142135").alpha(0.18)),
+        }
+    }
+}
+
+/// Renders the compact centered confirmation popup over a soft backdrop scrim.
+pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    let Some(confirm) = s.confirm.as_ref() else {
+        return el().w_full().h_full();
+    };
+    let reduced_motion = cx.system_reduced_motion();
+    cx.reduced_motion(reduced_motion);
+    let l = if s.b.in_private() {
+        crate::private::look(s)
+    } else {
+        Look::new(&s.theme, s.b.current().color(&s.theme))
+    };
+    let pal = palette(l.dark);
+    let (win_w, _win_h) = cx.window_size();
+    let card_w = (win_w - 32.0).clamp(280.0, 398.0);
+
+    let (title, body, primary_label, danger, space_name, space_dot) = match confirm {
+        SpaceConfirm::Archive { space, .. } => {
+            let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
+                return el().w_full().h_full();
+            };
+            let (t, b) = archive_copy(sp);
+            (t, b, "Archive Space", false, sp.name.clone(), color(sp.color(&s.theme)))
+        }
+        SpaceConfirm::DeleteArchived { archive, .. } => {
+            let Some(arch) = s.b.archived_space(*archive) else {
+                return el().w_full().h_full();
+            };
+            let (t, b) = delete_archived_copy(arch);
+            (t, b, "Delete permanently", true, arch.name.clone(), color(arch.color(&s.theme)))
+        }
+        SpaceConfirm::DeleteSpace { space, .. } => {
+            let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
+                return el().w_full().h_full();
+            };
+            let (t, b) = delete_space_copy(sp);
+            (t, b, "Delete permanently", true, sp.name.clone(), color(sp.color(&s.theme)))
+        }
+    };
+
+    let tile_icon = if danger { &icons::TRASH } else { &icons::ARCHIVE };
+    let tile_color = if danger { pal.danger_ink } else { pal.ink };
+    let tile_bg = if danger { pal.tile_danger_bg } else { pal.tile_bg };
+
+    let header = row()
+        .w_full()
+        .center_y()
+        .gap(10.0)
+        .child(
+            row()
+                .size(36.0, 36.0)
+                .center()
+                .radius(10.0)
+                .fill(tile_bg)
+                .shrink_by(0.0)
+                .child(icon(tile_icon, 16.5).color(tile_color)),
+        )
+        .child(
+            row()
+                .h(24.0)
+                .px(9.0)
+                .gap(6.0)
+                .center_y()
+                .radius(12.0)
+                .fill(pal.tile_bg)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(space_dot).border(1.0, pal.border).shrink_by(0.0))
+                .child(text(space_name).font(l.font(11.5, 540.0)).color(pal.muted).truncate().max_w(card_w - 110.0)),
+        );
+
+    let cancel_btn = row()
+        .key("confirm-cancel")
+        .role("button")
+        .label("Cancel")
+        .h(32.0)
+        .px(14.0)
+        .center()
+        .radius(8.0)
+        .fill(pal.cancel_fill)
+        .hover_fill(pal.cancel_hover)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .press_on_return()
+        .tab_always(true)
+        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+            s.cancel_confirm(tx);
+        })
+        .child(text("Cancel").font(l.font(12.5, 520.0)).color(pal.ink));
+
+    let primary_btn = row()
+        .key("confirm-primary")
+        .role("button")
+        .label(primary_label)
+        .h(32.0)
+        .px(15.0)
+        .center()
+        .radius(8.0)
+        .fill(if danger { pal.danger_bg } else { pal.accent_bg })
+        .hover_fill(if danger { pal.danger_hover } else { pal.accent_hover })
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .press_on_return()
+        .tab_always(true)
+        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+            s.accept_confirm(tx);
+        })
+        .child(text(primary_label).font(l.font(12.5, 580.0)).color(if danger { pal.danger_fg } else { pal.accent_fg }));
+
+    let dialog = col()
+        .key("confirm-dialog")
+        .role("dialog")
+        .label(title.clone())
+        .w(card_w)
+        .px(18.0)
+        .py(18.0)
+        .gap(10.0)
+        .radius(15.0)
+        .fill(pal.bg)
+        .edge((1.0, pal.border))
+        .shade(Some(pal.shadow))
+        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
+        .on_press(|_: &mut State| {})
+        .child(header)
+        .child(
+            text(title)
+                .key("confirm-title")
+                .font(l.font(16.0, 620.0))
+                .color(pal.ink)
+                .wrap()
+                .w_full()
+                .mt(2.0),
+        )
+        .child(
+            text(body)
+                .key("confirm-body")
+                .font(l.font(13.0, 440.0))
+                .color(pal.muted)
+                .wrap()
+                .w_full(),
+        )
+        .child(
+            row()
+                .key("confirm-actions")
+                .w_full()
+                .mt(8.0)
+                .gap(8.0)
+                .center_y()
+                .child(spacer())
+                .child(cancel_btn)
+                .child(primary_btn),
+        );
+
+    col()
+        .key("confirm-scrim")
+        .w_full()
+        .h_full()
+        .center()
+        .fill(pal.scrim)
+        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+            s.cancel_confirm(tx);
+        })
+        .child(dialog)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wcag_contrast(a: Color, b: Color) -> f32 {
+        let la = a.luminance();
+        let lb = b.luminance();
+        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    fn blend(fg: Color, bg: Color) -> Color {
+        Color {
+            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
+            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
+            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
+            a: 1.0,
+        }
+    }
+
+    #[test]
+    fn confirm_palettes_meet_wcag_aa_contrast_in_light_and_dark() {
+        for (label, dark, page_bg) in [
+            ("air-light", false, Color::WHITE),
+            ("night-dark", true, color("#12101A")),
+        ] {
+            let p = palette(dark);
+            let surf = blend(p.bg, page_bg);
+            assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: heading ink contrast < 7.0");
+            assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: body muted contrast < 4.5");
+            assert!(wcag_contrast(p.accent_fg, p.accent_bg) >= 7.0, "{label}: archive button contrast < 7.0");
+            assert!(wcag_contrast(p.danger_fg, p.danger_bg) >= 4.5, "{label}: danger button contrast < 4.5");
+            assert!(wcag_contrast(p.danger_fg, p.danger_hover) >= 4.5, "{label}: danger hover contrast < 4.5");
+        }
+    }
+
+    #[test]
+    fn truthful_counts_formats_singular_plural_and_empty() {
+        assert_eq!(truthful_counts(0, 0, 0), None);
+        assert_eq!(truthful_counts(1, 0, 0).as_deref(), Some("1 kept link"));
+        assert_eq!(truthful_counts(12, 3, 0).as_deref(), Some("12 kept links and 3 tabs"));
+        assert_eq!(truthful_counts(1, 1, 1).as_deref(), Some("1 kept link, 1 tab and 1 folder"));
+        assert_eq!(truthful_counts(0, 3, 2).as_deref(), Some("3 tabs and 2 folders"));
+    }
+
+    #[test]
+    fn close_undo_notes_match_single_bulk_and_kept_semantics() {
+        assert_eq!(single_close_undo_note(false), "Tab closed");
+        assert_eq!(single_close_undo_note(true), "Tab closed · Link kept");
+        assert_eq!(bulk_close_undo_note(1, false), "Tab closed");
+        assert_eq!(bulk_close_undo_note(1, true), "Tab closed · Link kept");
+        assert_eq!(bulk_close_undo_note(3, false), "3 tabs closed");
+        assert_eq!(bulk_close_undo_note(3, true), "3 tabs closed · Links kept");
+    }
+}

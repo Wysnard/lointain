@@ -338,6 +338,10 @@ pub fn icon_for_command<'a>(s: &'a State, id: &str) -> Option<&'a rune::Pixels> 
 /// Runs `id` when it is an extension command. False for anything else.
 pub fn run(s: &mut State, id: &str) -> bool {
     let Some(url) = id.strip_prefix(PREFIX) else { return false };
+    if lointain_core::url::is_extensions(url) {
+        s.open_extensions_page();
+        return true;
+    }
     match extension_id_of_url(url)
         .and_then(|ext_id| s.extensions.iter().find(|e| e.id == ext_id))
         .map(|e| e.id.clone())
@@ -430,7 +434,19 @@ pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f
 /// (up to 8; when more than 8 exist, the fixed first 7 plus a `+N` overflow tile). Overflow
 /// extensions live as named tab rows when opened so they never duplicate or jump between grid and list.
 fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
-    let all: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
+    if s.ext_manager.pins_cleared {
+        return (vec![], 0);
+    }
+    let all: Vec<&Extension> = if !s.config.sidebar.pinned_extensions.is_empty() {
+        s.config
+            .sidebar
+            .pinned_extensions
+            .iter()
+            .filter_map(|id| s.extensions.iter().find(|e| e.id == *id && e.page.is_some()))
+            .collect()
+    } else {
+        s.extensions.iter().filter(|e| e.page.is_some()).collect()
+    };
     if all.is_empty() {
         return (vec![], 0);
     }
@@ -445,7 +461,7 @@ fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
 /// Phi-style tile grid (first 8 when ≤ 8 extensions exist, else first 7; never swaps on active,
 /// and never hides in Private browsing or when the tab is in a split). Zero heap allocation.
 pub fn is_tile_owned_tab(s: &State, tab_id: lointain_core::TabId) -> bool {
-    if !s.config.sidebar.extensions || s.extensions.is_empty() || s.b.in_private() {
+    if !s.config.sidebar.extensions || s.extensions.is_empty() || s.b.in_private() || s.ext_manager.pins_cleared {
         return false;
     }
     if s.b.current().split_of(tab_id).is_some() {
@@ -454,6 +470,11 @@ pub fn is_tile_owned_tab(s: &State, tab_id: lointain_core::TabId) -> bool {
     let Some(ext_id) = s.b.tab(tab_id).and_then(|t| extension_id_of_url(&t.url)) else {
         return false;
     };
+    if !s.config.sidebar.pinned_extensions.is_empty() {
+        let total = s.config.sidebar.pinned_extensions.iter().filter(|id| s.extensions.iter().any(|e| e.id == **id && e.page.is_some())).count();
+        let fixed_limit = if total > 8 { 7 } else { 8 };
+        return s.config.sidebar.pinned_extensions.iter().filter(|id| s.extensions.iter().any(|e| e.id == **id && e.page.is_some())).take(fixed_limit).any(|id| id == ext_id);
+    }
     let total = s.extensions.iter().filter(|e| e.page.is_some()).count();
     let fixed_limit = if total > 8 { 7 } else { 8 };
     s.extensions.iter().filter(|e| e.page.is_some()).take(fixed_limit).any(|e| e.id == ext_id)
@@ -588,16 +609,7 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
         return vec![];
     }
     let mut out = vec![];
-    let all: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
-    let limit = if all.len() > 4 { 3 } else { all.len() };
-    let mut shown: Vec<&Extension> = all.iter().take(limit).copied().collect();
-    if let Some(active) = all.iter().find(|e| is_active(s, &e.id))
-        && !shown.iter().any(|e| e.id == active.id)
-        && !shown.is_empty()
-    {
-        shown.pop();
-        shown.push(active);
-    }
+    let (shown, more) = crate::ext_manager::toolbar_extensions(s);
     let active_color = if s.b.in_private() { crate::private::mark(l) } else { l.space };
     for e in shown.iter().copied() {
         let active = is_active(s, &e.id);
@@ -622,7 +634,6 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
         };
         out.push(b);
     }
-    let more = all.len().saturating_sub(shown.len());
     if more > 0 {
         out.push(
             row()

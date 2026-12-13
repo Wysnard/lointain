@@ -13,14 +13,15 @@ pub mod pointer;
 pub mod pump;
 pub mod seam;
 
+pub use pointer::PeekZone;
 pub use seam::{Command, Engine};
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::path::PathBuf;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use cef::*;
 
@@ -43,6 +44,26 @@ pub const POPOVER: TabKey = u64::MAX - 2;
 /// see a normal window. Stays invisible (`orderOut` + `alpha 0`) until an extension opens a tab
 /// inside it via `chrome.tabs.create`, then reveals centered and hides again when closed.
 pub const ANCHOR: TabKey = u64::MAX - 3;
+
+/// Base key for ephemeral Link Preview and external lightweight browser windows. Keys in
+/// `[LINK_PREVIEW_BASE, POPOVER)` never collide with real `TabId`s and never appear in the
+/// sidebar, session, or recents until promoted via [`seam::Command::PromoteTab`].
+pub const LINK_PREVIEW_BASE: TabKey = 1 << 61;
+
+/// True when `key` belongs to an ephemeral Link Preview or external lightweight window.
+pub fn is_preview_key(key: TabKey) -> bool {
+    (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR
+}
+
+type SharedKey = Arc<AtomicU64>;
+
+fn shared_key(key: TabKey) -> SharedKey {
+    Arc::new(AtomicU64::new(key))
+}
+
+fn key_of(key: &SharedKey) -> TabKey {
+    key.load(Ordering::Relaxed)
+}
 
 thread_local! {
     /// Stray browsers already handed over, by Chromium's browser id.
@@ -127,8 +148,12 @@ pub enum Event {
     PageFocused(TabKey),
     /// The page's main frame failed to load (no such host, offline, refused).
     LoadFailed(TabKey, String),
+    /// Truthful CEF error metadata accompanying [`Event::LoadFailed`].
+    LoadFailedDetail { tab: TabKey, url: String, code: i32, error: String },
     /// The page's renderer stopped (crashed, killed, out of memory).
     Crashed(TabKey),
+    /// Truthful CEF termination metadata accompanying [`Event::Crashed`].
+    CrashedDetail { tab: TabKey, status: String, code: i32, error: String },
     /// The page's main frame finished loading from the network (an HTTP status came back).
     Loaded(TabKey),
     /// Another app asked to open this address (a clicked link, `open https://…`).
@@ -140,7 +165,285 @@ pub enum Event {
     Download(Download),
     /// The JSON response to a [`Command::Cdp`] call.
     CdpResult { id: u64, tab: TabKey, ok: bool, result: String },
+    /// Real origin-bound permission state read from `tab`'s CEF RequestContext.
+    SitePermissions {
+        tab: TabKey,
+        origin: String,
+        req: u64,
+        permissions: Option<SitePermissions>,
+        error: Option<String>,
+    },
+    /// Real cookie count for `origin`/`url` inside `tab`'s RequestContext (`None` if unavailable).
+    SiteCookies {
+        tab: TabKey,
+        origin: String,
+        req: u64,
+        count: Option<u32>,
+    },
+    /// Real origin storage usage in bytes from CDP `Storage.getUsageAndQuota` (`None` if unavailable).
+    SiteStorage {
+        tab: TabKey,
+        origin: String,
+        req: u64,
+        bytes: Option<u64>,
+    },
+    /// Real completion result of clearing cookies and origin-bound site storage.
+    SiteDataCleared {
+        tab: TabKey,
+        origin: String,
+        req: u64,
+        ok: bool,
+        cookies_deleted: Option<u32>,
+        storage_cleared: bool,
+        error: Option<String>,
+    },
+    /// Native AppKit / CEF signal for hidden-sidebar auto-reveal (edge trigger, card enter/leave,
+    /// outside click dismissal, Escape while a CEF page holds focus, or drag/blur cancel).
+    Peek(PeekSignal),
+    /// The answer to [`seam::Command::AskBusy`]: `busy` when the page is playing sound or video,
+    /// uses the camera or the microphone, or is the source of a running download (see
+    /// [`ask_busy`] for what it cannot see).
+    Busy { tab: TabKey, req: u64, busy: bool },
+    /// Chromium reports that `tab` started (`playing: true`) or stopped (`playing: false`)
+    /// producing audio. Emitted only on state transitions.
+    Audio { tab: TabKey, playing: bool },
+    /// Actual page zoom level read back from Chromium (`CefBrowserHost::zoom_level`), emitted
+    /// only when a tab's zoom percentage or zoom bounds change.
+    Zoom {
+        tab: TabKey,
+        percent: u32,
+        #[serde(default = "default_true")]
+        can_in: bool,
+        #[serde(default = "default_true")]
+        can_out: bool,
+    },
+    /// User chose a Zoom item from `tab`'s native CEF right-click context menu.
+    ZoomMenu { tab: TabKey },
+    /// Plain Escape or a click on a CEF page while the zoom popover is open.
+    ZoomDismiss,
+    /// A web link requested Link Preview (outbound click from a pinned tab, Shift+click in any
+    /// tab, or native link context menu "Preview link").
+    LinkPreview {
+        from: TabKey,
+        url: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        private: bool,
+    },
+    /// Plain Escape pressed while a live Link Preview or lightweight external window had focus.
+    LinkPreviewEscape { key: TabKey },
+    /// Chromium reported a hovered link destination (`url` empty when leaving a link or page).
+    /// `pointer` is the optional pointer position in browser-window top-left content points.
+    LinkStatus {
+        tab: TabKey,
+        url: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pointer: Option<[f32; 2]>,
+    },
+    /// Pointer crossed into (`dodge: true`) or out of (`dodge: false`) the bottom-left
+    /// link-status overlap zone while a status pill is visible for `tab`.
+    LinkStatusDodge { tab: TabKey, dodge: bool },
+    /// True per-tab Chromium navigation history stack returned for [`seam::Command::NavHistory`].
+    NavHistory { tab: TabKey, req: u64, current_index: usize, entries: Vec<NavHistoryEntry> },
+    /// Plain Escape or a click on a CEF page while the Back/Forward history popover is open.
+    NavHistoryDismiss,
+    /// Lightweight Ctrl+Tab switcher stepped forward or backward while a CEF page had focus.
+    SwitcherStep { reverse: bool },
+    /// Control key released (or Enter pressed) while the Ctrl+Tab switcher is active.
+    SwitcherCommit,
+    /// Escape pressed while the Ctrl+Tab switcher is active and a CEF page had focus.
+    SwitcherCancel,
+    /// Native Lointain page/link context menu triggered by right-clicking a CEF web page.
+    PageContextMenu(PageContextMenu),
+    /// Chromium dismissed the active page context menu on its own (e.g. page navigated or closed).
+    PageContextMenuDismiss { req: u64 },
     Ready,
+}
+
+/// One native Chromium context-menu item captured from CEF's `MenuModel`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ContextMenuItem {
+    pub command_id: i32,
+    pub label: String,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub checked: bool,
+    #[serde(default)]
+    pub separator: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub submenu: Vec<ContextMenuItem>,
+}
+
+/// Context captured from CEF when right-clicking a web page, link, selection, editable field, or
+/// media element.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PageContextMenu {
+    pub req: u64,
+    pub tab: TabKey,
+    /// Click position in browser-window top-left points.
+    pub pos: [f32; 2],
+    /// Click position in page-view DIPs (for `InspectElement`).
+    pub page_x: i32,
+    pub page_y: i32,
+    #[serde(default)]
+    pub private: bool,
+    #[serde(default)]
+    pub can_back: bool,
+    #[serde(default)]
+    pub can_forward: bool,
+    #[serde(default)]
+    pub is_loading: bool,
+    #[serde(default = "default_zoom_percent")]
+    pub zoom_percent: u32,
+    #[serde(default = "default_true")]
+    pub zoom_can_in: bool,
+    #[serde(default = "default_true")]
+    pub zoom_can_out: bool,
+    #[serde(default)]
+    pub page_url: String,
+    #[serde(default)]
+    pub link_url: String,
+    #[serde(default)]
+    pub source_url: String,
+    #[serde(default)]
+    pub selection_text: String,
+    #[serde(default)]
+    pub is_editable: bool,
+    #[serde(default)]
+    pub has_image: bool,
+    /// CEF media type (`0`=none, `1`=image, `2`=video, `3`=audio, `4`=canvas, `5`=file, `6`=plugin).
+    #[serde(default)]
+    pub media_type: u8,
+    /// Native Chromium menu items preserved from CEF's `MenuModel` with their exact `command_id`s.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub native_items: Vec<ContextMenuItem>,
+}
+
+fn default_zoom_percent() -> u32 {
+    100
+}
+
+/// One entry in a tab's real Chromium navigation history stack (`Page.getNavigationHistory`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NavHistoryEntry {
+    pub id: i32,
+    pub url: String,
+    pub title: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Native auto-reveal transitions emitted by AppKit / CEF only on real region/input changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum PeekSignal {
+    EdgeEnter,
+    EdgeLeave,
+    CardEnter,
+    CardLeave,
+    ToggleEnter,
+    ToggleLeave,
+    OutsidePress,
+    Escape,
+    Cancel,
+}
+
+/// Origin-bound site permission kinds exposed in Site Information.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum SitePermission {
+    Camera,
+    Microphone,
+    Location,
+    Notifications,
+}
+
+impl SitePermission {
+    pub const ALL: [SitePermission; 4] = [
+        SitePermission::Camera,
+        SitePermission::Microphone,
+        SitePermission::Location,
+        SitePermission::Notifications,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SitePermission::Camera => "Camera",
+            SitePermission::Microphone => "Microphone",
+            SitePermission::Location => "Location",
+            SitePermission::Notifications => "Notifications",
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            SitePermission::Camera => "camera",
+            SitePermission::Microphone => "microphone",
+            SitePermission::Location => "location",
+            SitePermission::Notifications => "notifications",
+        }
+    }
+}
+
+/// Per-origin setting for a [`SitePermission`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum PermissionSetting {
+    #[default]
+    Ask,
+    Allow,
+    Block,
+}
+
+impl PermissionSetting {
+    pub const ALL: [PermissionSetting; 3] = [
+        PermissionSetting::Ask,
+        PermissionSetting::Allow,
+        PermissionSetting::Block,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PermissionSetting::Ask => "Ask",
+            PermissionSetting::Allow => "Allow",
+            PermissionSetting::Block => "Block",
+        }
+    }
+}
+
+/// Snapshot of the four origin-bound permissions read from CEF's RequestContext.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SitePermissions {
+    pub camera: PermissionSetting,
+    pub microphone: PermissionSetting,
+    pub location: PermissionSetting,
+    pub notifications: PermissionSetting,
+}
+
+impl SitePermissions {
+    pub fn get(self, p: SitePermission) -> PermissionSetting {
+        match p {
+            SitePermission::Camera => self.camera,
+            SitePermission::Microphone => self.microphone,
+            SitePermission::Location => self.location,
+            SitePermission::Notifications => self.notifications,
+        }
+    }
+
+    pub fn set(&mut self, p: SitePermission, v: PermissionSetting) {
+        match p {
+            SitePermission::Camera => self.camera = v,
+            SitePermission::Microphone => self.microphone = v,
+            SitePermission::Location => self.location = v,
+            SitePermission::Notifications => self.notifications = v,
+        }
+    }
+
+    pub fn all_ask(self) -> bool {
+        self.camera == PermissionSetting::Ask
+            && self.microphone == PermissionSetting::Ask
+            && self.location == PermissionSetting::Ask
+            && self.notifications == PermissionSetting::Ask
+    }
 }
 
 /// A download, as the sidebar shows it.
@@ -166,6 +469,7 @@ pub struct Download {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DownloadState {
     Going,
+    Paused,
     Done,
     Canceled,
     Failed,
@@ -566,7 +870,7 @@ wrap_browser_process_handler! {
             // for OAuth sign-in like NordVPN) must keep their Chromium tab id alive so
             // `chrome.tabs.onUpdated` and `chrome.tabs.onRemoved` work; keep them as framed popup
             // windows instead of destroying and recreating them via `STRAY`.
-            Some(LointainClient::new(POPUP))
+            Some(LointainClient::new(shared_key(POPUP)))
         }
     }
 }
@@ -601,11 +905,16 @@ struct TabWin {
     visible: bool,
     #[allow(dead_code)]
     cdp_reg: Option<Registration>,
+    shared_key: SharedKey,
 }
 
 thread_local! {
     static TABS: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
     static PENDING: RefCell<Vec<(TabKey, String, bool)>> = const { RefCell::new(Vec::new()) };
+    /// Currently pinned tab keys (`Placement::Pinned`) reported by the app via `Host::PinnedTabs`.
+    static PINNED_TABS: RefCell<std::collections::HashSet<TabKey>> = RefCell::new(std::collections::HashSet::new());
+    /// Active preview tab key attached per host Rune window number (for cleanup/hiding).
+    static PREVIEW_HOST_TAB: RefCell<HashMap<u32, TabKey>> = RefCell::new(HashMap::new());
     /// The private session's request context: an in-memory profile (no cache path), made with
     /// the first private tab and let go by [`end_private`].
     static PRIVATE: RefCell<Option<RequestContext>> = const { RefCell::new(None) };
@@ -666,7 +975,73 @@ pub fn set_parent_from_key_window_once() {
 static NOT_PARENT: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
 pub fn exclude_from_parent(window_number: u32) {
-    NOT_PARENT.lock().unwrap().push(window_number as isize);
+    let n = window_number as isize;
+    let mut list = NOT_PARENT.lock().unwrap();
+    if !list.contains(&n) {
+        list.push(n);
+    }
+}
+
+pub(crate) fn is_excluded_window(window_number: isize) -> bool {
+    NOT_PARENT.lock().unwrap().contains(&window_number)
+}
+
+thread_local! {
+    static PEEK_ZONE: std::cell::Cell<Option<PeekZone>> = const { std::cell::Cell::new(None) };
+    static PEEK_WINDOW: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
+    static NAV_HISTORY_WINDOW: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
+    static PEEK_REGION: std::cell::Cell<pointer::PeekRegion> = const { std::cell::Cell::new(pointer::PeekRegion::Outside) };
+    static LAST_LINK_STATUS: RefCell<HashMap<TabKey, String>> = RefCell::new(HashMap::new());
+    static STATUS_DODGE_ZONE: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    static STATUS_DODGING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn status_dodge_zone() -> Option<(TabKey, [f64; 4])> {
+    STATUS_DODGE_ZONE.with(|z| z.get())
+}
+
+pub(crate) fn update_status_dodge(local: (f64, f64)) {
+    let Some((tab, rect)) = STATUS_DODGE_ZONE.with(|z| z.get()) else { return };
+    let inside = pointer::inside(local, rect);
+    let prev = STATUS_DODGING.with(|d| d.replace(inside));
+    if prev != inside {
+        emit(Event::LinkStatusDodge { tab, dodge: inside });
+    }
+}
+
+pub(crate) fn peek_zone() -> Option<PeekZone> {
+    PEEK_ZONE.with(|z| z.get())
+}
+
+pub(crate) fn peek_window_number() -> Option<isize> {
+    PEEK_WINDOW.with(|w| w.get())
+}
+
+pub(crate) fn nav_history_window_number() -> Option<isize> {
+    NAV_HISTORY_WINDOW.with(|w| w.get())
+}
+
+pub(crate) fn peek_card_visible() -> bool {
+    PEEK_ZONE.with(|z| z.get().is_some_and(|zone| zone.card.is_some()))
+}
+
+pub(crate) fn peek_region() -> pointer::PeekRegion {
+    PEEK_REGION.with(|r| r.get())
+}
+
+pub(crate) fn set_peek_region(next: pointer::PeekRegion) -> pointer::PeekRegion {
+    PEEK_REGION.with(|r| r.replace(next))
+}
+
+pub(crate) fn emit_peek(sig: PeekSignal) {
+    emit(Event::Peek(sig));
+}
+
+pub(crate) fn parent_window() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    #[cfg(target_os = "macos")]
+    return parent();
+    #[cfg(not(target_os = "macos"))]
+    None
 }
 
 /// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
@@ -734,7 +1109,8 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
         PENDING.with(|p| p.borrow_mut().push((key, url.into(), private)));
         return;
     }
-    let mut client = LointainClient::new(key);
+    let sk = shared_key(key);
+    let mut client = LointainClient::new(sk.clone());
     let mut delegate = LointainBrowserViewDelegate::new(key);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
     let mut ctx = if private {
@@ -766,8 +1142,12 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
             if let Some(n) = ns.as_ref() {
                 mac::set_visible(n, false);
             }
-        } else if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
+        } else if !is_preview_key(key)
+            && let (Some(p), Some(n)) = (parent(), ns.as_ref())
+        {
             mac::adopt(&p, n, *RADIUS.lock().unwrap());
+            mac::set_visible(n, false);
+        } else if let Some(n) = ns.as_ref() {
             mac::set_visible(n, false);
         }
         ns
@@ -782,7 +1162,73 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
             eprintln!("[shadow] bound Lointain tab {key} <-> shadow browser id={sid}");
         }
     }
-    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, cdp_reg: None }));
+    TABS.with(|t| t.borrow_mut().insert(key, TabWin { view, window, ns, visible: false, cdp_reg: None, shared_key: sk }));
+}
+
+/// Updates the set of pinned tab keys so CEF's synchronous navigation handlers know which tabs
+/// auto-preview outbound cross-site link clicks.
+pub fn set_pinned_tabs(tabs: Vec<TabKey>) {
+    PINNED_TABS.with(|p| {
+        let mut set = p.borrow_mut();
+        set.clear();
+        set.extend(tabs);
+    });
+}
+
+fn is_pinned_tab(key: TabKey) -> bool {
+    PINNED_TABS.with(|p| p.borrow().contains(&key))
+}
+
+/// Promotes a live ephemeral preview browser (`from`) into a real browser tab (`to`) without
+/// reloading, keeping its WebContents, scroll position, DOM state, and navigation history intact.
+pub fn promote_tab(from: TabKey, to: TabKey) {
+    // If the preview was still queued before Chromium became ready, rename the pending entry.
+    PENDING.with(|p| {
+        for (k, _, _) in p.borrow_mut().iter_mut() {
+            if *k == from {
+                *k = to;
+            }
+        }
+    });
+    PREVIEW_HOST_TAB.with(|m| {
+        m.borrow_mut().retain(|_, k| *k != from);
+    });
+    TABS.with(|t| {
+        let mut map = t.borrow_mut();
+        if let Some(mut win) = map.remove(&from) {
+            win.shared_key.store(to, Ordering::Relaxed);
+            #[cfg(target_os = "macos")]
+            if let Some(ns) = &win.ns {
+                mac::detach_child(ns);
+                mac::set_visible(ns, false);
+            }
+            win.visible = false;
+            map.insert(to, win);
+        }
+    });
+    TAB_ZOOM.with(|z| {
+        let mut map = z.borrow_mut();
+        if let Some(v) = map.remove(&from) {
+            map.insert(to, v);
+        }
+    });
+    PENDING_MUTE.with(|m| {
+        let mut map = m.borrow_mut();
+        if let Some(v) = map.remove(&from) {
+            map.insert(to, v);
+        }
+    });
+    AUDIO_CDP_REG.with(|r| {
+        let mut map = r.borrow_mut();
+        if let Some(v) = map.remove(&from) {
+            map.insert(to, v);
+        }
+    });
+    if let Ok(mut media) = MEDIA_ACCESS.lock()
+        && media.remove(&from)
+    {
+        media.insert(to);
+    }
 }
 
 /// Creates the tabs that were asked for before Chromium was ready. True when it made any,
@@ -811,6 +1257,529 @@ pub(crate) fn pointer_over_page(over: bool) {
     if debug() {
         eprintln!("[pointer] over page: {over}");
     }
+    if !over {
+        STATUS_DODGING.with(|d| d.set(false));
+        let stale: Vec<TabKey> = LAST_LINK_STATUS.with(|m| {
+            let mut m = m.borrow_mut();
+            let keys: Vec<TabKey> = m.keys().copied().collect();
+            m.clear();
+            keys
+        });
+        for tab in stale {
+            emit(Event::LinkStatus { tab, url: String::new(), pointer: None });
+        }
+    }
+}
+
+static ZOOM_POPOVER_OPEN: AtomicBool = AtomicBool::new(false);
+static NAV_HISTORY_OPEN: AtomicBool = AtomicBool::new(false);
+static SWITCHER_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// Updates whether the lightweight Ctrl+Tab switcher is armed or visible so AppKit `FlagsChanged`
+/// (Control release) and CEF keyboard hooks work with zero idle polling.
+pub fn set_switcher_active(active: bool) {
+    SWITCHER_ACTIVE.store(active, Ordering::Release);
+}
+
+pub(crate) fn switcher_active() -> bool {
+    SWITCHER_ACTIVE.load(Ordering::Acquire)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn emit_switcher_commit() {
+    emit(Event::SwitcherCommit);
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn emit_switcher_step(reverse: bool) {
+    emit(Event::SwitcherStep { reverse });
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn emit_switcher_cancel() {
+    emit(Event::SwitcherCancel);
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn is_page_window(window_number: isize) -> bool {
+    TABS.with(|t| {
+        t.try_borrow()
+            .map(|t| {
+                t.iter().any(|(&k, w)| {
+                    k != POPOVER
+                        && k != POPUP
+                        && !is_preview_key(k)
+                        && w.visible
+                        && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == window_number)
+                })
+            })
+            .unwrap_or(false)
+    })
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn page_window_by_number(window_number: isize) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    TABS.with(|t| {
+        t.try_borrow().ok().and_then(|t| {
+            t.iter().find_map(|(&k, w)| {
+                if k != POPOVER && k != POPUP && !is_preview_key(k) {
+                    w.ns.as_ref().filter(|ns| ns.windowNumber() == window_number).cloned()
+                } else {
+                    None
+                }
+            })
+        })
+    })
+}
+
+/// Decision for a macOS `KeyDown` directed at a normal tab page window with respect to the
+/// lightweight `Ctrl+Tab` MRU switcher. Intercepting at `NSApplication::sendEvent:` keeps
+/// Chromium's `RenderWidgetHostImpl::PreHandleKeyboardEvent` from setting
+/// `suppress_events_until_keydown_`, which would otherwise drop the subsequent `Control`/`Shift`
+/// `FlagsChanged` keyup events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SwitcherKeyAction {
+    Pass,
+    StartAndStep { reverse: bool },
+    Step { reverse: bool },
+    Commit,
+    Cancel,
+}
+
+/// macOS virtual key codes used by the switcher and modifier ledger.
+pub(crate) const MAC_VK_RETURN: u16 = 36;
+pub(crate) const MAC_VK_TAB: u16 = 48;
+pub(crate) const MAC_VK_ESCAPE: u16 = 53;
+pub(crate) const MAC_VK_SHIFT: u16 = 56;
+pub(crate) const MAC_VK_CONTROL: u16 = 59;
+pub(crate) const MAC_VK_RIGHT_SHIFT: u16 = 60;
+pub(crate) const MAC_VK_RIGHT_CONTROL: u16 = 62;
+pub(crate) const MAC_VK_LEFT: u16 = 123;
+pub(crate) const MAC_VK_RIGHT: u16 = 124;
+pub(crate) const MAC_VK_DOWN: u16 = 125;
+pub(crate) const MAC_VK_UP: u16 = 126;
+
+pub(crate) fn is_switcher_key_code(code: u16) -> bool {
+    matches!(
+        code,
+        MAC_VK_TAB
+            | MAC_VK_ESCAPE
+            | MAC_VK_RETURN
+            | MAC_VK_LEFT
+            | MAC_VK_RIGHT
+            | MAC_VK_UP
+            | MAC_VK_DOWN
+    )
+}
+
+/// Which page `NSWindow` currently believes a modifier key (`Control` or `Shift`) is held down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HeldMod {
+    pub window: isize,
+    pub key_code: u16,
+}
+
+/// Synthetic `NSEventType::FlagsChanged` event to send directly to an originating page window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SyntheticFlags {
+    pub target_window: isize,
+    pub key_code: u16,
+    pub ctrl: bool,
+    pub shift: bool,
+}
+
+/// Decision produced by [`ModifierLedger::on_flags_changed`] for one incoming AppKit
+/// `FlagsChanged` event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FlagsDecision {
+    pub synthesize: Vec<SyntheticFlags>,
+    pub suppress_incoming: bool,
+}
+
+/// Pure per-page ledger tracking which Chromium page window currently believes `Control` or
+/// `Shift` is pressed.
+///
+/// Guarantees that across `Ctrl+Tab` / `Ctrl+Shift+Tab` (releasing Control before Shift or Shift
+/// before Control, pressing Shift while the overlay holds focus, committing with Return then
+/// releasing Control, canceling with Escape, switching tabs/split panes, or the macOS app
+/// resigning active):
+/// 1. Every page that received a modifier keydown receives a matching keyup (never stuck).
+/// 2. No page ever receives an orphan modifier keyup for a modifier it never saw pressed.
+/// 3. Synthesized `FlagsChanged` events never invent a modifier flag that is `false` on the real
+///    incoming OS event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ModifierLedger {
+    pub ctrl: Option<HeldMod>,
+    pub shift: Option<HeldMod>,
+}
+
+impl ModifierLedger {
+    pub(crate) const fn new() -> Self {
+        Self { ctrl: None, shift: None }
+    }
+
+    fn has_ctrl(&self, window: isize) -> bool {
+        self.ctrl.is_some_and(|h| h.window == window)
+    }
+
+    fn has_shift(&self, window: isize) -> bool {
+        self.shift.is_some_and(|h| h.window == window)
+    }
+
+    /// Processes an incoming `FlagsChanged` event directed at `target_window`.
+    pub(crate) fn on_flags_changed(
+        &mut self,
+        target_window: isize,
+        target_is_page: bool,
+        key_code: u16,
+        ctrl_flag: bool,
+        shift_flag: bool,
+    ) -> FlagsDecision {
+        let mut synthesize = Vec::new();
+        match key_code {
+            MAC_VK_CONTROL | MAC_VK_RIGHT_CONTROL => {
+                // Reconcile Shift first if the real OS event says Shift is no longer held.
+                if !shift_flag && let Some(held) = self.shift.take() {
+                    synthesize.push(SyntheticFlags {
+                        target_window: held.window,
+                        key_code: held.key_code,
+                        ctrl: ctrl_flag && self.has_ctrl(held.window),
+                        shift: false,
+                    });
+                }
+                if ctrl_flag {
+                    if target_is_page {
+                        if let Some(prev) = self.ctrl.replace(HeldMod { window: target_window, key_code })
+                            && prev.window != target_window
+                        {
+                            synthesize.push(SyntheticFlags {
+                                target_window: prev.window,
+                                key_code: prev.key_code,
+                                ctrl: false,
+                                shift: shift_flag && self.has_shift(prev.window),
+                            });
+                        }
+                    }
+                    FlagsDecision { synthesize, suppress_incoming: false }
+                } else {
+                    let prev = self.ctrl.take();
+                    match prev {
+                        Some(held) if target_is_page && held.window == target_window => {
+                            // If Shift is physically held (e.g. pressed on the overlay) while this
+                            // page never saw Shift keydown, synthesize with shift=false and suppress
+                            // the raw event. Never invent shift=true when shift_flag is false.
+                            let effective_shift = shift_flag && self.has_shift(target_window);
+                            if shift_flag != effective_shift {
+                                synthesize.push(SyntheticFlags {
+                                    target_window,
+                                    key_code: held.key_code,
+                                    ctrl: false,
+                                    shift: effective_shift,
+                                });
+                                FlagsDecision { synthesize, suppress_incoming: true }
+                            } else {
+                                FlagsDecision { synthesize, suppress_incoming: false }
+                            }
+                        }
+                        Some(held) => {
+                            synthesize.push(SyntheticFlags {
+                                target_window: held.window,
+                                key_code: held.key_code,
+                                ctrl: false,
+                                shift: shift_flag && self.has_shift(held.window),
+                            });
+                            FlagsDecision { synthesize, suppress_incoming: target_is_page }
+                        }
+                        None => FlagsDecision { synthesize, suppress_incoming: target_is_page },
+                    }
+                }
+            }
+            MAC_VK_SHIFT | MAC_VK_RIGHT_SHIFT => {
+                // Reconcile Control first if the real OS event says Control is no longer held.
+                if !ctrl_flag && let Some(held) = self.ctrl.take() {
+                    synthesize.push(SyntheticFlags {
+                        target_window: held.window,
+                        key_code: held.key_code,
+                        ctrl: false,
+                        shift: shift_flag && self.has_shift(held.window),
+                    });
+                }
+                if shift_flag {
+                    if target_is_page {
+                        if let Some(prev) = self.shift.replace(HeldMod { window: target_window, key_code })
+                            && prev.window != target_window
+                        {
+                            synthesize.push(SyntheticFlags {
+                                target_window: prev.window,
+                                key_code: prev.key_code,
+                                ctrl: ctrl_flag && self.has_ctrl(prev.window),
+                                shift: false,
+                            });
+                        }
+                    }
+                    FlagsDecision { synthesize, suppress_incoming: false }
+                } else {
+                    let prev = self.shift.take();
+                    match prev {
+                        Some(held) if target_is_page && held.window == target_window => {
+                            let effective_ctrl = ctrl_flag && self.has_ctrl(target_window);
+                            if ctrl_flag != effective_ctrl {
+                                synthesize.push(SyntheticFlags {
+                                    target_window,
+                                    key_code: held.key_code,
+                                    ctrl: effective_ctrl,
+                                    shift: false,
+                                });
+                                FlagsDecision { synthesize, suppress_incoming: true }
+                            } else {
+                                FlagsDecision { synthesize, suppress_incoming: false }
+                            }
+                        }
+                        Some(held) => {
+                            synthesize.push(SyntheticFlags {
+                                target_window: held.window,
+                                key_code: held.key_code,
+                                ctrl: ctrl_flag && self.has_ctrl(held.window),
+                                shift: false,
+                            });
+                            FlagsDecision { synthesize, suppress_incoming: target_is_page }
+                        }
+                        None => FlagsDecision { synthesize, suppress_incoming: target_is_page },
+                    }
+                }
+            }
+            _ => {
+                // Another modifier changed (e.g. Command/Option/CapsLock): if Control or Shift was
+                // cleared without its own FlagsChanged, release the owner cleanly without inventing
+                // any flag absent on this event.
+                if !shift_flag && let Some(held) = self.shift.take() {
+                    synthesize.push(SyntheticFlags {
+                        target_window: held.window,
+                        key_code: held.key_code,
+                        ctrl: ctrl_flag && self.has_ctrl(held.window),
+                        shift: false,
+                    });
+                }
+                if !ctrl_flag && let Some(held) = self.ctrl.take() {
+                    synthesize.push(SyntheticFlags {
+                        target_window: held.window,
+                        key_code: held.key_code,
+                        ctrl: false,
+                        shift: shift_flag && self.has_shift(held.window),
+                    });
+                }
+                FlagsDecision { synthesize, suppress_incoming: false }
+            }
+        }
+    }
+
+    /// Flushes any modifiers held on any page window (e.g. when macOS resigns active).
+    pub(crate) fn flush_all(&mut self) -> Vec<SyntheticFlags> {
+        self.flush_other_windows(None)
+    }
+
+    /// Flushes any modifiers currently held on `window` (called immediately before hiding a page
+    /// window so Chromium delivers balanced keyups while the page is still visible and awake).
+    pub(crate) fn flush_window(&mut self, window: isize) -> Vec<SyntheticFlags> {
+        let mut out = Vec::new();
+        if self.shift.is_some_and(|h| h.window == window) {
+            let held = self.shift.take().unwrap();
+            out.push(SyntheticFlags {
+                target_window: window,
+                key_code: held.key_code,
+                ctrl: self.has_ctrl(window),
+                shift: false,
+            });
+        }
+        if self.ctrl.is_some_and(|h| h.window == window) {
+            let held = self.ctrl.take().unwrap();
+            out.push(SyntheticFlags {
+                target_window: window,
+                key_code: held.key_code,
+                ctrl: false,
+                shift: self.has_shift(window),
+            });
+        }
+        out
+    }
+
+    /// Flushes any modifiers held on any page window OTHER than `keep_window` (e.g. when focus
+    /// moves directly to another split pane).
+    pub(crate) fn flush_other_windows(&mut self, keep_window: Option<isize>) -> Vec<SyntheticFlags> {
+        let mut windows = Vec::new();
+        if let Some(h) = self.shift
+            && Some(h.window) != keep_window
+        {
+            windows.push(h.window);
+        }
+        if let Some(h) = self.ctrl
+            && Some(h.window) != keep_window
+            && !windows.contains(&h.window)
+        {
+            windows.push(h.window);
+        }
+        let mut out = Vec::new();
+        for w in windows {
+            out.extend(self.flush_window(w));
+        }
+        out
+    }
+
+    /// Drops tracking for a closing window without sending synthetic events to a dead window.
+    pub(crate) fn drop_window(&mut self, window: isize) {
+        if self.ctrl.is_some_and(|h| h.window == window) {
+            self.ctrl = None;
+        }
+        if self.shift.is_some_and(|h| h.window == window) {
+            self.shift = None;
+        }
+    }
+}
+
+/// Compact 128-bit set of macOS virtual key codes whose `KeyDown` was consumed by the switcher
+/// so their matching `KeyUp` never leaks an orphan `keyup` into any Chromium page window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SwitcherKeyupGuard(u128);
+
+impl SwitcherKeyupGuard {
+    pub(crate) const fn new() -> Self {
+        Self(0)
+    }
+
+    pub(crate) fn record_down(&mut self, key_code: u16) {
+        if key_code < 128 {
+            self.0 |= 1u128 << key_code;
+        }
+    }
+
+    /// Consumes a tracked `KeyUp`. Returns `true` iff `key_code` was recorded and `target_is_page`
+    /// (meaning the `KeyUp` must be dropped before reaching the page).
+    pub(crate) fn take_up(&mut self, key_code: u16, target_is_page: bool) -> bool {
+        if key_code >= 128 {
+            return false;
+        }
+        let bit = 1u128 << key_code;
+        if (self.0 & bit) != 0 {
+            self.0 &= !bit;
+            target_is_page
+        } else {
+            false
+        }
+    }
+}
+
+pub(crate) fn classify_switcher_key_down(
+    active: bool,
+    key_code: u16,
+    ctrl: bool,
+    shift: bool,
+    cmd_or_alt: bool,
+    ctrl_tab_bound: bool,
+) -> SwitcherKeyAction {
+    if cmd_or_alt {
+        return SwitcherKeyAction::Pass;
+    }
+    if active {
+        return match key_code {
+            MAC_VK_ESCAPE => SwitcherKeyAction::Cancel,
+            MAC_VK_RETURN => SwitcherKeyAction::Commit,
+            MAC_VK_LEFT | MAC_VK_UP => SwitcherKeyAction::Step { reverse: true },
+            MAC_VK_RIGHT | MAC_VK_DOWN => SwitcherKeyAction::Step { reverse: false },
+            MAC_VK_TAB => SwitcherKeyAction::Step { reverse: shift },
+            _ => SwitcherKeyAction::Pass,
+        };
+    }
+    if key_code == MAC_VK_TAB && ctrl && ctrl_tab_bound {
+        return SwitcherKeyAction::StartAndStep { reverse: shift };
+    }
+    SwitcherKeyAction::Pass
+}
+
+/// Arms the macOS source-side file-drag pasteboard guard immediately before Rune starts an
+/// outgoing file drag so even a renamed `NSDraggingSource` class is sanitized and diagnosed.
+pub fn arm_file_drag_guard() {
+    #[cfg(target_os = "macos")]
+    mac::file_drag_guard::arm_file_drag();
+}
+
+/// Updates whether the sidebar zoom popover is open so CEF keyboard/click hooks can dismiss it
+/// cleanly when a page holds focus, with zero idle polling.
+pub fn set_zoom_popover_open(open: bool) {
+    ZOOM_POPOVER_OPEN.store(open, Ordering::Relaxed);
+}
+
+pub(crate) fn zoom_popover_open() -> bool {
+    ZOOM_POPOVER_OPEN.load(Ordering::Relaxed)
+}
+
+/// Updates whether the Back/Forward history popover is open so CEF keyboard/click hooks can
+/// dismiss it cleanly when a page holds focus, with zero idle polling.
+pub fn set_nav_history_open(open: bool) {
+    NAV_HISTORY_OPEN.store(open, Ordering::Relaxed);
+}
+
+pub(crate) fn nav_history_open() -> bool {
+    NAV_HISTORY_OPEN.load(Ordering::Relaxed)
+}
+
+/// Converts a Chromium/Blink zoom level (`0.0` = 100%, base `1.2`) to the integer percentage
+/// Chromium displays (e.g. `1.2239` -> `125`, `-1.2239` -> `80`).
+pub fn zoom_level_to_percent(level: f64) -> u32 {
+    if !level.is_finite() {
+        return 100;
+    }
+    (1.2_f64.powf(level) * 100.0).round().clamp(1.0, 1000.0) as u32
+}
+
+thread_local! {
+    /// Last emitted `(percent, can_in, can_out)` per tab. Unseen tabs default to `(100, true, true)`
+    /// so normal 100% pages emit zero zoom events and zero idle work.
+    static TAB_ZOOM: RefCell<HashMap<TabKey, (u32, bool, bool)>> = RefCell::new(HashMap::new());
+}
+
+fn read_browser_zoom(b: &Browser) -> Option<(u32, bool, bool)> {
+    let h = b.host()?;
+    let percent = zoom_level_to_percent(h.zoom_level());
+    let can_in = h.can_zoom(ZoomCommand::IN) != 0;
+    let can_out = h.can_zoom(ZoomCommand::OUT) != 0;
+    Some((percent, can_in, can_out))
+}
+
+fn sync_tab_zoom(key: TabKey, b: &Browser) {
+    if key == POPOVER || key == POPUP || key == STRAY {
+        return;
+    }
+    let Some(next) = read_browser_zoom(b) else { return };
+    let changed = TAB_ZOOM.with(|z| {
+        let mut map = z.borrow_mut();
+        let prev = map.get(&key).copied().unwrap_or((100, true, true));
+        if prev == next {
+            false
+        } else {
+            map.insert(key, next);
+            true
+        }
+    });
+    if changed {
+        emit(Event::Zoom { tab: key, percent: next.0, can_in: next.1, can_out: next.2 });
+    }
+}
+
+fn sync_all_tabs_zoom() {
+    let browsers: Vec<(TabKey, Browser)> = TABS.with(|t| {
+        t.borrow()
+            .iter()
+            .filter_map(|(&k, tab)| tab.view.browser().map(|b| (k, b)))
+            .collect()
+    });
+    for (k, b) in browsers {
+        sync_tab_zoom(k, &b);
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sync_all_tabs_zoom_later(_: *mut c_void) {
+    sync_all_tabs_zoom();
 }
 
 pub fn has_tab(key: TabKey) -> bool {
@@ -825,9 +1794,18 @@ pub fn close_tab(key: TabKey) {
         }
     }
     let tab = TABS.with(|t| t.borrow_mut().remove(&key));
+    // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
+    MEDIA_ACCESS.lock().unwrap().remove(&key);
+    forget_busy_questions(key);
+    clear_tab_audio(key, false);
+    PENDING_MUTE.with(|m| m.borrow_mut().remove(&key));
+    AUDIO_CDP_REG.with(|r| r.borrow_mut().remove(&key));
+    TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
+    cancel_page_menu_for_tab(key);
     if let Some(tab) = tab {
         #[cfg(target_os = "macos")]
         if let Some(ns) = &tab.ns {
+            mac::drop_page_modifiers_for_window(ns.windowNumber());
             mac::set_visible(ns, false);
             mac::close(ns);
         }
@@ -865,14 +1843,37 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
         }
         SHOWN.with(|s| s.set(key.map(|k| (k, rect))));
         ANCHOR_WIN.with(|a| {
-        if let Some(a) = a.borrow_mut().take()
-            && let Some(h) = a.browser.host()
-        {
-            h.close_browser(1);
+            if let Some(a) = a.borrow_mut().take()
+                && let Some(h) = a.browser.host()
+            {
+                h.close_browser(1);
+            }
+        });
+        // Collect visible page windows about to hide BEFORE taking a mutable borrow of `TABS`,
+        // then flush held modifiers outside any `TABS` borrow so AppKit `sendEvent:` cannot hit
+        // a reentrant `RefCell` borrow panic.
+        let hiding_windows: Vec<_> = TABS.with(|t| {
+            t.borrow()
+                .iter()
+                .filter_map(|(k, tab)| {
+                    if is_preview_key(*k) || !tab.visible {
+                        return None;
+                    }
+                    let want = Some(*k) == key || partner.is_some_and(|(pk, _)| pk == *k);
+                    (!want).then(|| tab.ns.clone()).flatten()
+                })
+                .collect()
+        });
+        for ns in &hiding_windows {
+            mac::flush_page_modifiers_on_window(ns);
         }
-    });
-    TABS.with(|t| {
+        TABS.with(|t| {
             for (k, tab) in t.borrow_mut().iter_mut() {
+                // Ephemeral preview tabs are owned by `show_preview` (either the in-app Link
+                // Preview overlay or the standalone lightweight external window), never by `show`.
+                if is_preview_key(*k) {
+                    continue;
+                }
                 let Some(ns) = tab.ns.clone() else { continue };
                 let rect = match partner {
                     Some((pk, pr)) if pk == *k => pr,
@@ -934,6 +1935,9 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
         });
         if key.is_none() || !TABS.with(|t| t.borrow().values().any(|w| w.visible)) {
             mac::page_left_screen(&p);
+        }
+        for k in key.into_iter().chain(partner.map(|(t, _)| t)) {
+            with_browser(k, |b| sync_tab_zoom(k, b));
         }
         place_popover();
     }
@@ -1049,7 +2053,7 @@ fn ensure_anchor_window() {
         runtime_style: RuntimeStyle::CHROME,
         ..Default::default()
     };
-    let mut client = LointainClient::new(ANCHOR);
+    let mut client = LointainClient::new(shared_key(ANCHOR));
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
     let ok = browser_host_create_browser(
         Some(&wi),
@@ -1157,7 +2161,7 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
         let b = format!("[{},{},{},{}]", target.x, target.y, target.width, target.height);
         d.set_string(Some(&CefString::from("lointain_target")), Some(&CefString::from(b.as_str())));
     }
-    let mut client = LointainClient::new(POPOVER);
+    let mut client = LointainClient::new(shared_key(POPOVER));
     let mut delegate = LointainBrowserViewDelegate::new(POPOVER);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), None, Some(&mut delegate)) else {
@@ -1236,6 +2240,26 @@ pub(crate) fn mouse_down_in(n: isize) {
             }
             // Not inside the event dispatch: the click goes on to its window first.
             mac::on_main_after(0, close_popover_now);
+        }
+        if zoom_popover_open() {
+            let on_page = TABS.with(|t| {
+                t.try_borrow()
+                    .map(|t| t.values().any(|w| w.visible && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == n)))
+                    .unwrap_or(false)
+            });
+            if on_page {
+                emit(Event::ZoomDismiss);
+            }
+        }
+        if nav_history_open() && nav_history_window_number() != Some(n) {
+            let on_page = TABS.with(|t| {
+                t.try_borrow()
+                    .map(|t| t.values().any(|w| w.visible && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == n)))
+                    .unwrap_or(false)
+            });
+            if on_page {
+                emit(Event::NavHistoryDismiss);
+            }
         }
     }
 }
@@ -1437,11 +2461,36 @@ pub fn back(key: TabKey) {
 pub fn forward(key: TabKey) {
     with_browser(key, |b| b.go_forward());
 }
+
+/// Queries the true per-tab Chromium navigation history stack via CDP `Page.getNavigationHistory`.
+/// Answered by [`Event::NavHistory`] with the same `req`.
+pub fn nav_history(key: TabKey, req: u64) {
+    // Drop older unanswered nav-history queries for the same tab so they cannot pile up.
+    PENDING_SITE_CDP
+        .lock()
+        .unwrap()
+        .retain(|_, op| !matches!(op, SiteCdpOp::NavHistory { tab, .. } if *tab == key));
+    if !send_internal_site_cdp(key, "Page.getNavigationHistory", serde_json::json!({}), SiteCdpOp::NavHistory { tab: key, req }) {
+        emit(Event::NavHistory { tab: key, req, current_index: 0, entries: Vec::new() });
+    }
+}
+
+/// Jumps directly to `entry_id` in `key`'s Chromium navigation history stack via CDP
+/// `Page.navigateToHistoryEntry`, preserving both back and forward history in the same tab.
+pub fn nav_history_jump(key: TabKey, entry_id: i32) {
+    let _ = send_internal_site_cdp(
+        key,
+        "Page.navigateToHistoryEntry",
+        serde_json::json!({ "entryId": entry_id }),
+        SiteCdpOp::NavHistoryJump,
+    );
+}
 pub fn reload(key: TabKey) {
     with_browser(key, |b| b.reload());
 }
 
 /// Zooms the page in (`1`), out (`-1`) or back to 100 % (`0`), as Chrome's ⌘+ / ⌘- / ⌘0.
+/// Reads back the actual Chromium zoom level for `key` and any other open tabs on the same host.
 pub fn zoom(key: TabKey, dir: i32) {
     let cmd = match dir {
         d if d > 0 => ZoomCommand::IN,
@@ -1453,6 +2502,9 @@ pub fn zoom(key: TabKey, dir: i32) {
             h.zoom(cmd);
         }
     });
+    sync_all_tabs_zoom();
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(50, sync_all_tabs_zoom_later);
 }
 
 /// Whether the page on screen came over a valid secure connection: https with a certificate
@@ -1488,6 +2540,16 @@ pub fn dev_tools(key: TabKey) {
         }
     });
 }
+
+/// Opens Chromium's developer tools targeting the DOM element at `(x, y)` (page DIPs) inside `key`.
+pub fn inspect_element(key: TabKey, x: i32, y: i32) {
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            let pt = Point { x, y };
+            h.show_dev_tools(None, None, None, Some(&pt));
+        }
+    });
+}
 pub fn stop(key: TabKey) {
     with_browser(key, |b| b.stop_load());
 }
@@ -1513,12 +2575,19 @@ pub fn focus_page(key: TabKey) {
     // Hidden (the trace check): Chromium's focus only, no window made key.
     #[cfg(target_os = "macos")]
     if !HIDDEN.load(Ordering::SeqCst) {
-        let shown = TABS.with(|t| {
+        let target_ns = TABS.with(|t| {
             let t = t.borrow();
             let tab = t.get(&key)?;
             let ns = tab.ns.as_ref()?;
-            tab.visible.then(|| mac::focus(ns))
+            tab.visible.then(|| ns.clone())
         });
+        let shown = if let Some(ns) = target_ns {
+            mac::flush_other_page_modifiers(Some(ns.windowNumber()));
+            mac::focus(&ns);
+            Some(())
+        } else {
+            None
+        };
         let legacy = std::env::var("LOINTAIN_FOCUS").is_ok_and(|v| v == "legacy");
         FOCUS_ON_SHOW.with(|f| f.set(if shown.is_some() || legacy { None } else { Some(key) }));
     }
@@ -1596,32 +2665,512 @@ wrap_download_image_callback! {
 
 wrap_client! {
     struct LointainClient {
-        key: TabKey,
+        key: SharedKey,
     }
     impl Client {
         fn display_handler(&self) -> Option<DisplayHandler> {
-            Some(LointainDisplay::new(self.key))
+            Some(LointainDisplay::new(self.key.clone()))
         }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
-            Some(LointainLifeSpan::new(self.key))
+            Some(LointainLifeSpan::new(self.key.clone()))
         }
         fn load_handler(&self) -> Option<LoadHandler> {
-            Some(LointainLoad::new(self.key))
+            Some(LointainLoad::new(self.key.clone()))
         }
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
-            Some(LointainKeys::new(self.key))
+            Some(LointainKeys::new(self.key.clone()))
         }
         fn find_handler(&self) -> Option<FindHandler> {
-            Some(LointainFind::new(self.key))
+            Some(LointainFind::new(self.key.clone()))
         }
         fn request_handler(&self) -> Option<RequestHandler> {
-            Some(LointainRequests::new(self.key))
+            Some(LointainRequests::new(self.key.clone()))
         }
         fn focus_handler(&self) -> Option<FocusHandler> {
-            Some(LointainFocus::new(self.key))
+            Some(LointainFocus::new(self.key.clone()))
         }
         fn download_handler(&self) -> Option<DownloadHandler> {
-            Some(LointainDownloads::new(self.key))
+            Some(LointainDownloads::new(self.key.clone()))
+        }
+        fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
+            let k = key_of(&self.key);
+            if k == POPOVER || k == POPUP || k == STRAY {
+                None
+            } else {
+                Some(LointainContextMenu::new(self.key.clone()))
+            }
+        }
+    }
+}
+
+const MENU_ID_ZOOM_IN: i32 = cef::sys::cef_menu_id_t::MENU_ID_USER_FIRST as i32 + 11;
+const MENU_ID_ZOOM_OUT: i32 = cef::sys::cef_menu_id_t::MENU_ID_USER_FIRST as i32 + 12;
+const MENU_ID_ZOOM_RESET: i32 = cef::sys::cef_menu_id_t::MENU_ID_USER_FIRST as i32 + 13;
+const MENU_ID_ZOOM_CONTROLS: i32 = cef::sys::cef_menu_id_t::MENU_ID_USER_FIRST as i32 + 14;
+const MENU_ID_LINK_PREVIEW: i32 = cef::sys::cef_menu_id_t::MENU_ID_USER_FIRST as i32 + 20;
+
+static NEXT_PAGE_MENU_REQ: AtomicU64 = AtomicU64::new(1);
+
+struct PendingPageMenu {
+    req: u64,
+    tab: TabKey,
+    callback: RunContextMenuCallback,
+    allowed_commands: std::collections::HashSet<i32>,
+}
+
+/// Decision for dispatching a `Command::PageMenuCommand` against the currently pending CEF menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PageMenuDispatch {
+    /// Forward `command_id` to `RunContextMenuCallback::cont`.
+    Execute(i32),
+    /// Reject an invalid/disabled/fabricated command by calling `RunContextMenuCallback::cancel`.
+    Cancel,
+    /// `req` does not match the active pending menu (already dismissed/cancelled/superseded).
+    IgnoreStale,
+}
+
+/// Chromium `RuntimeStyle::CHROME` extension context-menu command ID range
+/// (`chrome/app/chrome_command_ids.h`: `IDC_EXTENSIONS_CONTEXT_CUSTOM_FIRST = 49000`,
+/// `chrome/browser/extensions/context_menu_matcher.cc`: `kMaxExtensionCustomCommands = 1000`,
+/// `IDC_EXTENSIONS_CONTEXT_CUSTOM_LAST = 50000`, verified against pinned Chromium 158.0.8127.108).
+pub const IDC_EXTENSIONS_CONTEXT_CUSTOM_FIRST: i32 = 49000;
+pub const IDC_EXTENSIONS_CONTEXT_CUSTOM_LAST: i32 = 50000;
+
+/// Returns `true` iff `command_id` lies in Chromium's `ContextMenuMatcher` extension command range.
+///
+/// In pinned Chromium 158.0.8127.108 + CEF 158.0.7:
+/// - `CefContextMenuObserver::ExecuteCommandCallback` invokes `RenderViewContextMenu::ExecuteCommand`
+///   on the root menu model.
+/// - `ContextMenuMatcher` creates every extension submenu with `delegate_ = RenderViewContextMenu`
+///   and records all nested leaves in a flat `extension_item_map_`.
+/// - `RenderViewContextMenu::ExecuteCommand` checks `ContextMenuMatcher::IsExtensionsCustomCommandId`
+///   (`49000..=50000`) and dispatches directly to `extension_items_.ExecuteCommand(...)`, never
+///   reaching `DUMP_WILL_BE_NOTREACHED()`.
+/// - By contrast, non-extension submenus backed by separate `ui::SimpleMenuModel::Delegate`s
+///   (e.g. macOS `TextServicesContextMenu` Writing Direction `103 -> 104..=106` and Speech
+///   `100 -> 101..=102`) are outside this range and trap (`SIGTRAP`) if dispatched on the root menu.
+pub fn is_extension_menu_command(command_id: i32) -> bool {
+    (IDC_EXTENSIONS_CONTEXT_CUSTOM_FIRST..=IDC_EXTENSIONS_CONTEXT_CUSTOM_LAST).contains(&command_id)
+}
+
+/// Collects every executable, enabled leaf `command_id` offered by `items` that can be safely
+/// dispatched through CEF's root `RunContextMenuCallback::cont(command_id, event_flags)`.
+///
+/// Allows:
+/// - Enabled root-level leaf commands (`command_id > 0`).
+/// - Enabled nested leaf commands inside enabled Chromium extension submenus (every ancestor
+///   submenu container and the leaf itself must be enabled and satisfy [`is_extension_menu_command`]).
+///
+/// Rejects separators, disabled items, descendants of any disabled submenu, submenu container IDs,
+/// and all non-extension submenus (such as macOS Writing Direction and Speech).
+pub fn collect_allowed_menu_commands(items: &[ContextMenuItem]) -> std::collections::HashSet<i32> {
+    fn visit_extension_submenu(items: &[ContextMenuItem], out: &mut std::collections::HashSet<i32>) {
+        for item in items {
+            if item.separator || !item.enabled || !is_extension_menu_command(item.command_id) {
+                continue;
+            }
+            if !item.submenu.is_empty() {
+                visit_extension_submenu(&item.submenu, out);
+            } else {
+                out.insert(item.command_id);
+            }
+        }
+    }
+
+    let mut out = std::collections::HashSet::new();
+    for item in items {
+        if item.separator || !item.enabled {
+            continue;
+        }
+        if !item.submenu.is_empty() {
+            if is_extension_menu_command(item.command_id) {
+                visit_extension_submenu(&item.submenu, &mut out);
+            }
+        } else if item.command_id > 0 {
+            out.insert(item.command_id);
+        }
+    }
+    out
+}
+
+/// Returns `true` iff `command_id` is in [`collect_allowed_menu_commands`].
+pub fn is_valid_menu_command(items: &[ContextMenuItem], command_id: i32) -> bool {
+    command_id > 0 && collect_allowed_menu_commands(items).contains(&command_id)
+}
+
+pub(crate) fn resolve_page_menu_command(
+    active: Option<(u64, &std::collections::HashSet<i32>)>,
+    req: u64,
+    command_id: i32,
+) -> PageMenuDispatch {
+    let Some((active_req, allowed)) = active else {
+        return PageMenuDispatch::IgnoreStale;
+    };
+    if active_req != req {
+        return PageMenuDispatch::IgnoreStale;
+    }
+    if allowed.contains(&command_id) {
+        PageMenuDispatch::Execute(command_id)
+    } else {
+        PageMenuDispatch::Cancel
+    }
+}
+
+thread_local! {
+    static PENDING_PAGE_MENU: RefCell<Option<PendingPageMenu>> = const { RefCell::new(None) };
+}
+
+/// Executes a native Chromium context-menu command (`command_id`) for the active menu `req`.
+///
+/// Only enabled root-level leaves and enabled nested extension submenu leaves (validated via
+/// [`collect_allowed_menu_commands`]) are forwarded to `RunContextMenuCallback::cont`; fabricated,
+/// disabled, disabled-ancestor, submenu-container, and unsupported non-extension submenu IDs cancel
+/// the callback cleanly instead.
+pub fn page_menu_command(req: u64, command_id: i32) {
+    let (dispatch, cb) = PENDING_PAGE_MENU.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let active = slot.as_ref().map(|p| (p.req, &p.allowed_commands));
+        let dispatch = resolve_page_menu_command(active, req, command_id);
+        let cb = match dispatch {
+            PageMenuDispatch::Execute(_) | PageMenuDispatch::Cancel => slot.take().map(|p| p.callback),
+            PageMenuDispatch::IgnoreStale => None,
+        };
+        (dispatch, cb)
+    });
+    match (dispatch, cb) {
+        (PageMenuDispatch::Execute(id), Some(cb)) => {
+            cb.cont(id, EventFlags::default());
+        }
+        (PageMenuDispatch::Cancel, Some(cb)) => {
+            if debug() {
+                eprintln!(
+                    "[page-menu] refused invalid/disabled command_id={command_id} for req={req}; cancelling callback"
+                );
+            }
+            cb.cancel();
+        }
+        _ => {}
+    }
+}
+
+/// Cancels the pending CEF context-menu callback for `req` without executing a Chromium command.
+pub fn page_menu_cancel(req: u64) {
+    let cb = PENDING_PAGE_MENU.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.as_ref().is_some_and(|p| p.req == req) {
+            slot.take().map(|p| p.callback)
+        } else {
+            None
+        }
+    });
+    if let Some(cb) = cb {
+        cb.cancel();
+    }
+}
+
+fn cancel_page_menu_for_tab(tab: TabKey) {
+    let prev = PENDING_PAGE_MENU.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.as_ref().is_some_and(|p| p.tab == tab) {
+            slot.take()
+        } else {
+            None
+        }
+    });
+    if let Some(p) = prev {
+        p.callback.cancel();
+        emit(Event::PageContextMenuDismiss { req: p.req });
+    }
+}
+
+fn strip_menu_mnemonic(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            if let Some(&next) = chars.peek() {
+                if next == '&' {
+                    out.push('&');
+                    chars.next();
+                }
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out.trim().to_string()
+}
+
+fn capture_menu_model(model: &MenuModel, depth: u8) -> Vec<ContextMenuItem> {
+    let mut items = Vec::new();
+    let count = model.count();
+    for i in 0..count {
+        if model.is_visible_at(i) == 0 {
+            continue;
+        }
+        let kind = model.type_at(i);
+        if kind == MenuItemType::SEPARATOR {
+            if !items.is_empty() && !items.last().is_some_and(|x: &ContextMenuItem| x.separator) {
+                items.push(ContextMenuItem {
+                    command_id: -1,
+                    label: String::new(),
+                    enabled: false,
+                    checked: false,
+                    separator: true,
+                    submenu: Vec::new(),
+                });
+            }
+            continue;
+        }
+        let command_id = model.command_id_at(i);
+        let label = strip_menu_mnemonic(&CefString::from(&model.label_at(i)).to_string());
+        if label.is_empty() {
+            continue;
+        }
+        let enabled = model.is_enabled_at(i) != 0;
+        let checked = matches!(kind, MenuItemType::CHECK | MenuItemType::RADIO) && model.is_checked_at(i) != 0;
+        let submenu = if kind == MenuItemType::SUBMENU {
+            if depth >= 6 {
+                continue;
+            }
+            let sub = model.sub_menu_at(i).map(|sub| capture_menu_model(&sub, depth + 1)).unwrap_or_default();
+            if sub.is_empty() {
+                continue;
+            }
+            sub
+        } else {
+            if command_id <= 0 {
+                continue;
+            }
+            Vec::new()
+        };
+        items.push(ContextMenuItem {
+            command_id,
+            label,
+            enabled,
+            checked,
+            separator: false,
+            submenu,
+        });
+    }
+    while items.last().is_some_and(|x| x.separator) {
+        items.pop();
+    }
+    items
+}
+
+fn media_type_code(m: ContextMenuMediaType) -> u8 {
+    if m == ContextMenuMediaType::IMAGE {
+        1
+    } else if m == ContextMenuMediaType::VIDEO {
+        2
+    } else if m == ContextMenuMediaType::AUDIO {
+        3
+    } else if m == ContextMenuMediaType::CANVAS {
+        4
+    } else if m == ContextMenuMediaType::FILE {
+        5
+    } else if m == ContextMenuMediaType::PLUGIN {
+        6
+    } else {
+        0
+    }
+}
+
+wrap_context_menu_handler! {
+    struct LointainContextMenu {
+        key: SharedKey,
+    }
+    impl ContextMenuHandler {
+        fn on_before_context_menu(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            params: Option<&mut ContextMenuParams>,
+            model: Option<&mut MenuModel>,
+        ) {
+            let key = key_of(&self.key);
+            if key == POPOVER || key == POPUP || key == STRAY || is_preview_key(key) {
+                return;
+            }
+            // Keep Chromium's native MenuModel intact (edit, spellcheck, selection, media, frame,
+            // extensions); `run_context_menu` intercepts display and renders the native Lointain
+            // Air / Private Night menu above CEF while forwarding Chromium commands through
+            // `RunContextMenuCallback::cont`.
+            if let Some(b) = browser {
+                sync_tab_zoom(key, b);
+            }
+            let _ = (params, model);
+        }
+        fn run_context_menu(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            params: Option<&mut ContextMenuParams>,
+            model: Option<&mut MenuModel>,
+            callback: Option<&mut RunContextMenuCallback>,
+        ) -> ::std::os::raw::c_int {
+            let key = key_of(&self.key);
+            if key == POPOVER || key == POPUP || key == STRAY || is_preview_key(key) {
+                return 0;
+            }
+            let (Some(params), Some(callback)) = (params, callback) else {
+                return 0;
+            };
+            let req = NEXT_PAGE_MENU_REQ.fetch_add(1, Ordering::Relaxed);
+            let native_items = model.map(|m| capture_menu_model(m, 0)).unwrap_or_default();
+            let allowed_commands = collect_allowed_menu_commands(&native_items);
+            if debug() {
+                let format_item = |it: &ContextMenuItem| -> String {
+                    if it.submenu.is_empty() {
+                        format!("{}:{:?}(en={})", it.command_id, it.label, it.enabled)
+                    } else {
+                        let kids: Vec<String> = it
+                            .submenu
+                            .iter()
+                            .filter(|c| !c.separator)
+                            .map(|c| format!("{}:{:?}(en={},sub={})", c.command_id, c.label, c.enabled, c.submenu.len()))
+                            .collect();
+                        format!("{}:{:?}(en={},sub=[{}])", it.command_id, it.label, it.enabled, kids.join(", "))
+                    }
+                };
+                let summary: Vec<String> = native_items
+                    .iter()
+                    .filter(|it| !it.separator)
+                    .map(format_item)
+                    .collect();
+                eprintln!(
+                    "[page-menu] req={req} tab={key} editable={} sel={} link={} items=[{}]",
+                    params.is_editable() != 0,
+                    !CefString::from(&params.selection_text()).to_string().is_empty(),
+                    !CefString::from(&params.link_url()).to_string().is_empty(),
+                    summary.join(", "),
+                );
+            }
+            let prev = PENDING_PAGE_MENU.with(|cell| {
+                cell.borrow_mut().replace(PendingPageMenu {
+                    req,
+                    tab: key,
+                    callback: callback.clone(),
+                    allowed_commands,
+                })
+            });
+            if let Some(old) = prev {
+                old.callback.cancel();
+                emit(Event::PageContextMenuDismiss { req: old.req });
+            }
+
+            let page_x = params.xcoord();
+            let page_y = params.ycoord();
+            let pos = if let Some([rx, ry, _, _]) = page_rect(key) {
+                [(rx + page_x as f64) as f32, (ry + page_y as f64) as f32]
+            } else {
+                #[cfg(target_os = "macos")]
+                let fallback = mac::pointer_in_parent_top_left().unwrap_or([page_x as f32, page_y as f32]);
+                #[cfg(not(target_os = "macos"))]
+                let fallback = [page_x as f32, page_y as f32];
+                fallback
+            };
+
+            let (private, can_back, can_forward, is_loading, zoom_percent, zoom_can_in, zoom_can_out) =
+                match browser {
+                    Some(b) => {
+                        sync_tab_zoom(key, b);
+                        let (zp, ci, co) = read_browser_zoom(b).unwrap_or((100, true, true));
+                        (
+                            in_private(b),
+                            b.can_go_back() != 0,
+                            b.can_go_forward() != 0,
+                            b.is_loading() != 0,
+                            zp,
+                            ci,
+                            co,
+                        )
+                    }
+                    None => (false, false, false, false, 100, true, true),
+                };
+
+            let ctx = PageContextMenu {
+                req,
+                tab: key,
+                pos,
+                page_x,
+                page_y,
+                private,
+                can_back,
+                can_forward,
+                is_loading,
+                zoom_percent,
+                zoom_can_in,
+                zoom_can_out,
+                page_url: CefString::from(&params.page_url()).to_string(),
+                link_url: CefString::from(&params.link_url()).to_string(),
+                source_url: CefString::from(&params.source_url()).to_string(),
+                selection_text: CefString::from(&params.selection_text()).to_string(),
+                is_editable: params.is_editable() != 0,
+                has_image: params.has_image_contents() != 0,
+                media_type: media_type_code(params.media_type()),
+                native_items,
+            };
+            emit(Event::PageContextMenu(ctx));
+            1
+        }
+        fn on_context_menu_dismissed(&self, _browser: Option<&mut Browser>, _frame: Option<&mut Frame>) {
+            let key = key_of(&self.key);
+            let dropped = PENDING_PAGE_MENU.with(|cell| {
+                let mut slot = cell.borrow_mut();
+                if slot.as_ref().is_some_and(|p| p.tab == key) {
+                    slot.take().map(|p| p.req)
+                } else {
+                    None
+                }
+            });
+            if let Some(req) = dropped {
+                emit(Event::PageContextMenuDismiss { req });
+            }
+        }
+        fn on_context_menu_command(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            params: Option<&mut ContextMenuParams>,
+            command_id: ::std::os::raw::c_int,
+            _event_flags: EventFlags,
+        ) -> ::std::os::raw::c_int {
+            let key = key_of(&self.key);
+            match command_id {
+                MENU_ID_LINK_PREVIEW => {
+                    if let Some(p) = params {
+                        let url = CefString::from(&p.link_url()).to_string();
+                        if lointain_core::link_preview::is_web_url(&url) {
+                            let private = browser.is_some_and(|b| in_private(b));
+                            emit(Event::LinkPreview { from: key, url, private });
+                            return 1;
+                        }
+                    }
+                    0
+                }
+                MENU_ID_ZOOM_IN => {
+                    zoom(key, 1);
+                    emit(Event::ZoomMenu { tab: key });
+                    1
+                }
+                MENU_ID_ZOOM_OUT => {
+                    zoom(key, -1);
+                    emit(Event::ZoomMenu { tab: key });
+                    1
+                }
+                MENU_ID_ZOOM_RESET => {
+                    zoom(key, 0);
+                    emit(Event::ZoomMenu { tab: key });
+                    1
+                }
+                MENU_ID_ZOOM_CONTROLS => {
+                    emit(Event::ZoomMenu { tab: key });
+                    1
+                }
+                _ => 0,
+            }
         }
     }
 }
@@ -1665,16 +3214,32 @@ pub fn unique_path(dir: &std::path::Path, name: &str) -> PathBuf {
     (1..10_000).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).unwrap_or(first)
 }
 
-/// Stops a running download.
+/// Stops a running or paused download.
 pub fn cancel_download(id: u32) {
     if let Some(cb) = DOWNLOADS.with(|d| d.borrow_mut().remove(&id)) {
         cb.cancel();
     }
 }
 
+/// Pauses a running download (keeps its callback so it can be resumed or canceled).
+pub fn pause_download(id: u32) {
+    let cb = DOWNLOADS.with(|d| d.borrow().get(&id).cloned());
+    if let Some(cb) = cb {
+        cb.pause();
+    }
+}
+
+/// Resumes a paused download.
+pub fn resume_download(id: u32) {
+    let cb = DOWNLOADS.with(|d| d.borrow().get(&id).cloned());
+    if let Some(cb) = cb {
+        cb.resume();
+    }
+}
+
 wrap_download_handler! {
     struct LointainDownloads {
-        key: TabKey,
+        key: SharedKey,
     }
     impl DownloadHandler {
         fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> i32 {
@@ -1704,15 +3269,20 @@ wrap_download_handler! {
                 DownloadState::Canceled
             } else if item.is_interrupted() != 0 {
                 DownloadState::Failed
+            } else if item.is_paused() != 0 {
+                DownloadState::Paused
             } else {
                 DownloadState::Going
             };
-            if state == DownloadState::Going {
+            if matches!(state, DownloadState::Going | DownloadState::Paused) {
                 if let Some(cb) = callback {
                     DOWNLOADS.with(|d| d.borrow_mut().insert(id, cb.clone()));
                 }
+                // The page it came from stays awake while it runs (see `ask_busy`).
+                DOWNLOAD_TABS.lock().unwrap().insert(id, key_of(&self.key));
             } else {
                 DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
+                DOWNLOAD_TABS.lock().unwrap().remove(&id);
             }
             let path = CefString::from(&item.full_path()).to_string();
             let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());
@@ -1747,27 +3317,28 @@ fn debug() -> bool {
 
 wrap_display_handler! {
     struct LointainDisplay {
-        key: TabKey,
+        key: SharedKey,
     }
     impl DisplayHandler {
         fn on_address_change(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
-            if self.key == POPOVER {
+            let key = key_of(&self.key);
+            if key == POPOVER {
                 if debug() && frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                     eprintln!("[popover] url {}", url.map(|u| u.to_string()).unwrap_or_default());
                 }
                 return;
             }
-            if self.key == POPUP {
+            if key == POPUP {
                 return;
             }
             let main = frame.map(|f| f.is_main() != 0).unwrap_or(false);
-            if self.key == ANCHOR {
+            if key == ANCHOR {
                 if main && let (Some(b), Some(u)) = (_browser, url) {
                     handoff_shadow_tab(b, &u.to_string());
                 }
                 return;
             }
-            if self.key == STRAY {
+            if key == STRAY {
                 if main && let (Some(b), Some(u)) = (_browser, url) {
                     adopt_stray(b, &u.to_string());
                 }
@@ -1775,30 +3346,35 @@ wrap_display_handler! {
             }
             if main {
                 let u = url.map(|u| u.to_string()).unwrap_or_default();
-                mirror_url_to_shadow(self.key, &u);
-                emit(Event::Url(self.key, u));
+                mirror_url_to_shadow(key, &u);
+                emit(Event::Url(key, u));
+                if let Some(b) = _browser {
+                    sync_tab_zoom(key, b);
+                }
             }
         }
         fn on_cursor_change(&self, _browser: Option<&mut Browser>, cursor: *mut u8, _type: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
+            let key = key_of(&self.key);
             #[cfg(target_os = "macos")]
-            if self.key != POPOVER && self.key != POPUP && self.key != STRAY && self.key != ANCHOR {
+            if key != POPOVER && key != POPUP && key != STRAY && key != ANCHOR {
                 mac::page_cursor(cursor.cast());
             }
             // Chromium still sets it itself whenever the page's window is key.
             0
         }
         fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
+            let key = key_of(&self.key);
             let title = title.map(|t| t.to_string()).unwrap_or_default();
-            if self.key == POPOVER {
+            if key == POPOVER {
                 if debug() {
                     eprintln!("[popover] title {title}");
                 }
                 return;
             }
-            if self.key == ANCHOR {
+            if key == ANCHOR {
                 return;
             }
-            if self.key == POPUP {
+            if key == POPUP {
                 // A popup's window says what it is and where it really is: "Sign in — github.com".
                 if let Some(b) = browser {
                     let url = b.main_frame().map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
@@ -1817,10 +3393,11 @@ wrap_display_handler! {
             if title.starts_with("BENCH:") && std::env::var_os("LOINTAIN_PERF").is_some() {
                 eprintln!("perf: page {}", &title[6..]);
             }
-            emit(Event::Title(self.key, title));
+            emit(Event::Title(key, title));
         }
         fn on_favicon_urlchange(&self, _browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
-            if self.key == POPOVER || self.key == POPUP || self.key == ANCHOR {
+            let key = key_of(&self.key);
+            if key == POPOVER || key == POPUP || key == ANCHOR {
                 return;
             }
             if let Some(list) = icon_urls {
@@ -1828,12 +3405,29 @@ wrap_display_handler! {
                     if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
                         eprintln!("[favicon] url {u}");
                     }
-                    emit(Event::Favicon(self.key, u.to_string()));
+                    emit(Event::Favicon(key, u.to_string()));
                 }
             }
         }
+        fn on_media_access_change(&self, _browser: Option<&mut Browser>, has_video_access: ::std::os::raw::c_int, has_audio_access: ::std::os::raw::c_int) {
+            let key = key_of(&self.key);
+            // A page using the camera or the microphone (a call) is busy: kept for `ask_busy`.
+            if key == POPOVER || key == POPUP || key == STRAY {
+                return;
+            }
+            let using = has_video_access != 0 || has_audio_access != 0;
+            if debug() {
+                eprintln!("[media] tab={} camera={} microphone={}", key, has_video_access != 0, has_audio_access != 0);
+            }
+            let mut tabs = MEDIA_ACCESS.lock().unwrap();
+            if using {
+                tabs.insert(key);
+            } else {
+                tabs.remove(&key);
+            }
+        }
         fn on_auto_resize(&self, _browser: Option<&mut Browser>, new_size: Option<&Size>) -> i32 {
-            if self.key != POPOVER {
+            if key_of(&self.key) != POPOVER {
                 return 0;
             }
             if let Some(sz) = new_size {
@@ -1852,16 +3446,66 @@ wrap_display_handler! {
             if debug() {
                 let msg = message.map(|m| m.to_string()).unwrap_or_default();
                 let src = source.map(|s| s.to_string()).unwrap_or_default();
-                eprintln!("[console key={} {:?}] {src}:{line} {msg}", self.key, level);
+                eprintln!("[console key={} {:?}] {src}:{line} {msg}", key_of(&self.key), level);
             }
             0
+        }
+        fn on_status_message(&self, _browser: Option<&mut Browser>, value: Option<&CefString>) {
+            let key = key_of(&self.key);
+            if key == POPOVER || key == POPUP || key == STRAY || key == ANCHOR || is_preview_key(key) {
+                return;
+            }
+            let url = value.map(|v| v.to_string()).unwrap_or_default();
+            let changed = LAST_LINK_STATUS.with(|m| {
+                let mut m = m.borrow_mut();
+                if url.is_empty() {
+                    m.remove(&key).is_some()
+                } else if m.get(&key).is_some_and(|prev| prev == &url) {
+                    false
+                } else {
+                    m.insert(key, url.clone());
+                    true
+                }
+            });
+            if !changed {
+                return;
+            }
+            #[cfg(target_os = "macos")]
+            let pointer = if url.is_empty() { None } else { mac::pointer_in_parent_top_left() };
+            #[cfg(not(target_os = "macos"))]
+            let pointer = None;
+            emit(Event::LinkStatus { tab: key, url, pointer });
         }
     }
 }
 
+fn map_disposition(d: WindowOpenDisposition) -> lointain_core::link_preview::NavigationDisposition {
+    use lointain_core::link_preview::NavigationDisposition as N;
+    if d == WindowOpenDisposition::CURRENT_TAB {
+        N::CurrentTab
+    } else if d == WindowOpenDisposition::NEW_FOREGROUND_TAB {
+        N::NewForegroundTab
+    } else if d == WindowOpenDisposition::NEW_BACKGROUND_TAB {
+        N::NewBackgroundTab
+    } else if d == WindowOpenDisposition::NEW_WINDOW {
+        N::NewWindow
+    } else if d == WindowOpenDisposition::NEW_POPUP {
+        N::NewPopup
+    } else {
+        N::Other
+    }
+}
+
+fn current_modifiers() -> lointain_core::link_preview::ClickModifiers {
+    #[cfg(target_os = "macos")]
+    return mac::current_modifiers();
+    #[cfg(not(target_os = "macos"))]
+    lointain_core::link_preview::ClickModifiers::default()
+}
+
 wrap_life_span_handler! {
     struct LointainLifeSpan {
-        key: TabKey,
+        key: SharedKey,
     }
     impl LifeSpanHandler {
         fn on_before_popup(
@@ -1872,7 +3516,7 @@ wrap_life_span_handler! {
             target_url: Option<&CefString>,
             target_frame_name: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
-            _user_gesture: i32,
+            user_gesture: i32,
             popup_features: Option<&PopupFeatures>,
             _window_info: Option<&mut WindowInfo>,
             client: Option<&mut Option<Client>>,
@@ -1880,6 +3524,7 @@ wrap_life_span_handler! {
             _extra_info: Option<&mut Option<DictionaryValue>>,
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
+            let key = key_of(&self.key);
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
             let frame_name = target_frame_name.map(|n| n.to_string()).unwrap_or_default();
             let unnamed_blank = frame_name.is_empty() || frame_name.eq_ignore_ascii_case("_blank");
@@ -1897,7 +3542,7 @@ wrap_life_span_handler! {
             {
                 NEXT_POPUP_STRAY.with(|s| s.set(true));
                 if let Some(c) = client {
-                    *c = Some(LointainClient::new(STRAY));
+                    *c = Some(LointainClient::new(shared_key(STRAY)));
                 }
                 return 0;
             }
@@ -1914,19 +3559,62 @@ wrap_life_span_handler! {
                 NEXT_POPUP_SIZE.with(|s| s.set(size.unwrap_or((0, 0))));
                 if let Some(c) = client {
                     // Its own client, so its title and closing never reach the tab that opened it.
-                    *c = Some(LointainClient::new(POPUP));
+                    *c = Some(LointainClient::new(shared_key(POPUP)));
                 }
                 return 0;
+            }
+            // Inside a Link Preview or lightweight window, plain target=_blank web links navigate
+            // inside the preview itself instead of spawning a surprise background tab.
+            if is_preview_key(key)
+                && target_disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB
+                && current_modifiers().is_plain()
+                && lointain_core::link_preview::is_web_url(&url)
+            {
+                if let Some(f) = browser.and_then(|b| b.main_frame()) {
+                    f.load_url(Some(&CefString::from(url.as_str())));
+                }
+                return 1;
+            }
+            let source_url = browser
+                .as_deref()
+                .and_then(|b| b.main_frame())
+                .map(|f| CefString::from(&f.url()).to_string())
+                .unwrap_or_default();
+            let private = browser.is_some_and(in_private);
+            if !is_preview_key(key) && key != POPOVER && key != POPUP && key != STRAY {
+                let source_kind = if is_pinned_tab(key) {
+                    lointain_core::link_preview::SourceTabKind::Pinned
+                } else {
+                    lointain_core::link_preview::SourceTabKind::Regular
+                };
+                let req = lointain_core::link_preview::LinkRequest {
+                    source_kind,
+                    source_url: &source_url,
+                    target_url: &url,
+                    disposition: map_disposition(target_disposition),
+                    modifiers: current_modifiers(),
+                    user_gesture: user_gesture != 0,
+                    is_redirect: false,
+                    is_link_transition: true,
+                    is_get_or_head: true,
+                    is_main_frame: true,
+                    is_spa_placeholder: is_spa_placeholder_url(&url),
+                    from_context_menu: false,
+                };
+                if lointain_core::link_preview::route_link(&req) == lointain_core::link_preview::LinkRoute::Preview {
+                    emit(Event::LinkPreview { from: key, url, private });
+                    return 1;
+                }
             }
             let foreground = target_disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB;
             // Which side of the private line the asking page is on, from its own profile: the
             // app places the new tab by this, never by the space on screen.
-            let private = browser.is_some_and(|b| in_private(b));
-            emit(Event::OpenTab { from: self.key, url, foreground, private });
+            emit(Event::OpenTab { from: key, url, foreground, private });
             1
         }
         fn on_after_created(&self, browser: Option<&mut Browser>) {
-            if self.key == ANCHOR {
+            let key = key_of(&self.key);
+            if key == ANCHOR {
                 ANCHOR_PENDING.with(|p| p.set(false));
                 if let Some(b) = browser {
                     let is_initial = ANCHOR_WIN.with(|a| a.borrow().is_none());
@@ -1961,25 +3649,34 @@ wrap_life_span_handler! {
                 return;
             }
             // A private page's popup window (a sign-in) closes when private browsing ends.
-            if self.key == POPUP
+            if key == POPUP
                 && let Some(b) = browser.as_deref()
                 && in_private(&mut b.clone())
             {
                 PRIVATE_POPUPS.with(|p| p.borrow_mut().push(b.clone()));
             }
-            if self.key == POPOVER
-                && let Some(h) = browser.and_then(|b| b.host())
+            if key == POPOVER
+                && let Some(h) = browser.as_deref().and_then(|b| b.host())
             {
                 // Chrome sizes a popup to its page, from 25x25 to 800x600.
                 h.set_auto_resize_enabled(1, Some(&Size { width: 25, height: 25 }), Some(&Size { width: 800, height: 600 }));
             }
+            if key != POPUP && key != POPOVER && key != STRAY
+                && let Some(h) = browser.and_then(|b| b.host())
+            {
+                if PENDING_MUTE.with(|m| m.borrow().get(&key).copied()).unwrap_or(false) {
+                    h.set_audio_muted(1);
+                }
+                subscribe_audio_events(key, &h);
+            }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
-            if self.key == POPOVER {
+            let key = key_of(&self.key);
+            if key == POPOVER {
                 popover_gone();
                 return;
             }
-            if self.key == ANCHOR {
+            if key == ANCHOR {
                 let closing_id = _browser.map(|b| b.identifier());
                 let is_initial = ANCHOR_WIN.with(|a| a.borrow().as_ref().is_some_and(|w| Some(w.browser.identifier()) == closing_id));
                 if is_initial {
@@ -1998,39 +3695,150 @@ wrap_life_span_handler! {
                 }
                 return;
             }
-            if self.key == STRAY || self.key == POPUP {
+            if key == STRAY || key == POPUP {
                 return;
             }
-            emit(Event::Closed(self.key));
+            clear_tab_audio(key, false);
+            PENDING_MUTE.with(|m| m.borrow_mut().remove(&key));
+            AUDIO_CDP_REG.with(|r| r.borrow_mut().remove(&key));
+            TAB_ZOOM.with(|z| z.borrow_mut().remove(&key));
+            emit(Event::Closed(key));
         }
     }
 }
 
 wrap_request_handler! {
     struct LointainRequests {
-        key: TabKey,
+        key: SharedKey,
     }
     impl RequestHandler {
-        fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, _status: TerminationStatus, _error_code: i32, _error_string: Option<&CefString>) {
-            if self.key == POPOVER {
+        fn on_before_browse(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            user_gesture: ::std::os::raw::c_int,
+            is_redirect: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let key = key_of(&self.key);
+            if is_preview_key(key) || key == POPOVER || key == POPUP || key == STRAY {
+                return 0;
+            }
+            let (Some(frame), Some(request)) = (frame, request) else { return 0 };
+            let is_main = frame.is_main() != 0;
+            if !is_main || user_gesture == 0 || is_redirect != 0 {
+                return 0;
+            }
+            let target_url = CefString::from(&request.url()).to_string();
+            let method = CefString::from(&request.method()).to_string();
+            let is_get_or_head = method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD");
+            let tt_raw: u32 = request.transition_type().get_raw() as u32;
+            let source_type = tt_raw & (cef::sys::cef_transition_type_t::TT_SOURCE_MASK as u32);
+            let is_redirect_flag = (tt_raw & (cef::sys::cef_transition_type_t::TT_IS_REDIRECT_MASK as u32)) != 0;
+            let is_link_transition = source_type == (cef::sys::cef_transition_type_t::TT_LINK as u32) && !is_redirect_flag;
+            let source_url = CefString::from(&frame.url()).to_string();
+            let source_kind = if is_pinned_tab(key) {
+                lointain_core::link_preview::SourceTabKind::Pinned
+            } else {
+                lointain_core::link_preview::SourceTabKind::Regular
+            };
+            let req = lointain_core::link_preview::LinkRequest {
+                source_kind,
+                source_url: &source_url,
+                target_url: &target_url,
+                disposition: lointain_core::link_preview::NavigationDisposition::CurrentTab,
+                modifiers: current_modifiers(),
+                user_gesture: true,
+                is_redirect: false,
+                is_link_transition,
+                is_get_or_head,
+                is_main_frame: true,
+                is_spa_placeholder: is_spa_placeholder_url(&target_url),
+                from_context_menu: false,
+            };
+            if lointain_core::link_preview::route_link(&req) == lointain_core::link_preview::LinkRoute::Preview {
+                let private = browser.is_some_and(in_private);
+                emit(Event::LinkPreview { from: key, url: target_url, private });
+                return 1;
+            }
+            0
+        }
+        fn on_open_urlfrom_tab(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            target_url: Option<&CefString>,
+            target_disposition: WindowOpenDisposition,
+            user_gesture: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let key = key_of(&self.key);
+            if is_preview_key(key) || key == POPOVER || key == POPUP || key == STRAY {
+                return 0;
+            }
+            let Some(target) = target_url.map(|u| u.to_string()) else { return 0 };
+            let is_main = frame.as_deref().map(|f| f.is_main() != 0).unwrap_or(true);
+            let source_url = frame
+                .map(|f| CefString::from(&f.url()).to_string())
+                .or_else(|| browser.as_deref().and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()))
+                .unwrap_or_default();
+            let source_kind = if is_pinned_tab(key) {
+                lointain_core::link_preview::SourceTabKind::Pinned
+            } else {
+                lointain_core::link_preview::SourceTabKind::Regular
+            };
+            let req = lointain_core::link_preview::LinkRequest {
+                source_kind,
+                source_url: &source_url,
+                target_url: &target,
+                disposition: map_disposition(target_disposition),
+                modifiers: current_modifiers(),
+                user_gesture: user_gesture != 0,
+                is_redirect: false,
+                is_link_transition: true,
+                is_get_or_head: true,
+                is_main_frame: is_main,
+                is_spa_placeholder: is_spa_placeholder_url(&target),
+                from_context_menu: false,
+            };
+            if lointain_core::link_preview::route_link(&req) == lointain_core::link_preview::LinkRoute::Preview {
+                let private = browser.is_some_and(in_private);
+                emit(Event::LinkPreview { from: key, url: target, private });
+                return 1;
+            }
+            0
+        }
+        fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, status: TerminationStatus, error_code: i32, error_string: Option<&CefString>) {
+            let key = key_of(&self.key);
+            if key == POPOVER {
                 close_popover();
                 return;
             }
-            emit(Event::Crashed(self.key));
+            if key == POPUP || key == STRAY {
+                return;
+            }
+            clear_tab_audio(key, true);
+            emit(Event::Crashed(key));
+            emit(Event::CrashedDetail {
+                tab: key,
+                status: termination_status_summary(status).to_string(),
+                code: error_code,
+                error: error_string.map(|s| s.to_string()).unwrap_or_default(),
+            });
         }
     }
 }
 
 wrap_load_handler! {
     struct LointainLoad {
-        key: TabKey,
+        key: SharedKey,
     }
     impl LoadHandler {
         fn on_loading_state_change(&self, browser: Option<&mut Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
+            let key = key_of(&self.key);
             // Chromium skips the address-change call for some pages (plain http after an
             // https-first try, certificate error pages): when a load ends, the main frame's
             // address is the truth.
-            if self.key == STRAY {
+            if key == STRAY {
                 if let Some(b) = browser
                     && let Some(u) = b.main_frame().map(|f| CefString::from(&f.url()).to_string())
                 {
@@ -2038,14 +3846,14 @@ wrap_load_handler! {
                 }
                 return;
             }
-            if self.key == POPOVER {
+            if key == POPOVER {
                 if debug() {
                     let u = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
                     eprintln!("[popover] loading={} url={u}", is_loading != 0);
                 }
                 return;
             }
-            if self.key == ANCHOR {
+            if key == ANCHOR {
                 if let Some(b) = browser
                     && let Some(u) = b.main_frame().map(|f| CefString::from(&f.url()).to_string())
                 {
@@ -2053,40 +3861,63 @@ wrap_load_handler! {
                 }
                 return;
             }
-            if self.key == POPUP {
+            if key == POPUP {
                 return;
             }
             if is_loading == 0
-                && let Some(u) = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string())
-                && !u.is_empty()
-                && !u.starts_with("chrome-error:")
+                && let Some(b) = browser.as_deref()
             {
-                emit(Event::Url(self.key, u));
+                if let Some(u) = b.main_frame().map(|f| CefString::from(&f.url()).to_string())
+                    && !u.is_empty()
+                    && !u.starts_with("chrome-error:")
+                {
+                    emit(Event::Url(key, u));
+                }
+                sync_tab_zoom(key, b);
             }
-            emit(Event::Loading { tab: self.key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(self.key) });
+            emit(Event::Loading { tab: key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(key) });
+        }
+        fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+            let key = key_of(&self.key);
+            if key != POPOVER && key != POPUP && key != STRAY
+                && frame.map(|f| f.is_main() != 0).unwrap_or(false)
+            {
+                clear_tab_audio(key, true);
+            }
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
-            if self.key == POPOVER || self.key == POPUP || self.key == ANCHOR {
+            let key = key_of(&self.key);
+            if key == POPOVER || key == POPUP || key == ANCHOR {
                 return;
             }
             if http_status_code > 0 && frame.map(|f| f.is_main() != 0).unwrap_or(false) {
-                emit(Event::Loaded(self.key));
+                emit(Event::Loaded(key));
+                if let Some(b) = _browser {
+                    sync_tab_zoom(key, b);
+                }
             }
         }
-        fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, error_code: Errorcode, _error_text: Option<&CefString>, failed_url: Option<&CefString>) {
-            // A stopped or replaced load (ERR_ABORTED) is not a failure.
-            let aborted = error_code == Errorcode::from(cef::sys::cef_errorcode_t::ERR_ABORTED);
-            if aborted || self.key == POPOVER || self.key == POPUP || self.key == ANCHOR || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+        fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, error_code: Errorcode, error_text: Option<&CefString>, failed_url: Option<&CefString>) {
+            let key = key_of(&self.key);
+            if key == POPOVER || key == POPUP || key == STRAY || key == ANCHOR || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                 return;
             }
-            emit(Event::LoadFailed(self.key, failed_url.map(|u| u.to_string()).unwrap_or_default()));
+            let code = error_code.get_raw() as i32;
+            let text = error_text.map(|s| s.to_string()).unwrap_or_default();
+            if is_ignored_load_error(code, &text) {
+                return;
+            }
+            let url = failed_url.map(|u| u.to_string()).unwrap_or_default();
+            let error = error_code_name(code, &text);
+            emit(Event::LoadFailed(key, url.clone()));
+            emit(Event::LoadFailedDetail { tab: key, url, code, error });
         }
     }
 }
 
 wrap_find_handler! {
     struct LointainFind {
-        key: TabKey,
+        key: SharedKey,
     }
     impl FindHandler {
         fn on_find_result(
@@ -2098,21 +3929,25 @@ wrap_find_handler! {
             active_match_ordinal: i32,
             final_update: i32,
         ) {
-            emit(Event::Found { tab: self.key, count: count.max(0) as u32, active: active_match_ordinal.max(0) as u32, last: final_update != 0 });
+            emit(Event::Found { tab: key_of(&self.key), count: count.max(0) as u32, active: active_match_ordinal.max(0) as u32, last: final_update != 0 });
         }
     }
 }
 
 wrap_focus_handler! {
     struct LointainFocus {
-        key: TabKey,
+        key: SharedKey,
     }
     impl FocusHandler {
-        fn on_got_focus(&self, _browser: Option<&mut Browser>) {
-            if self.key == POPOVER {
+        fn on_got_focus(&self, browser: Option<&mut Browser>) {
+            let key = key_of(&self.key);
+            if key == POPOVER {
                 return;
             }
-            emit(Event::PageFocused(self.key));
+            if let Some(b) = browser {
+                sync_tab_zoom(key, b);
+            }
+            emit(Event::PageFocused(key));
         }
     }
 }
@@ -2131,18 +3966,19 @@ pub fn shortcut_for(code: i32, mods: u32) -> Option<String> {
 
 wrap_keyboard_handler! {
     struct LointainKeys {
-        key: TabKey,
+        key: SharedKey,
     }
     impl KeyboardHandler {
-        fn on_pre_key_event(&self, _browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: *mut u8, _is_shortcut: Option<&mut i32>) -> i32 {
+        fn on_pre_key_event(&self, browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: *mut u8, _is_shortcut: Option<&mut i32>) -> i32 {
+            let key = key_of(&self.key);
             let Some(e) = event else { return 0 };
             if debug() {
-                eprintln!("[key] page={} type={:?} code={:#x} mods={}", self.key, e.type_, e.windows_key_code, e.modifiers);
+                eprintln!("[key] page={} type={:?} code={:#x} mods={}", key, e.type_, e.windows_key_code, e.modifiers);
             }
             if e.type_ != KeyEventType::RAWKEYDOWN {
                 return 0;
             }
-            if self.key == POPOVER {
+            if key == POPOVER {
                 // Escape, ⌘W or the popup's own key closes the extension popup. Any other browser
                 // key closes it too and then does its job (⌘T opens the bar, ⌘2 goes to a tab);
                 // the rest are the popup's.
@@ -2161,15 +3997,82 @@ wrap_keyboard_handler! {
                     None => 0,
                 };
             }
-            if self.key == POPUP {
+            if key == POPUP {
                 // In a popup, ⌘W closes the popup; the browser's own keys stay with the browser.
                 if shortcut_for(e.windows_key_code, e.modifiers).as_deref() == Some("tab.close") {
-                    if let Some(h) = _browser.and_then(|b| b.host()) {
+                    if let Some(h) = browser.and_then(|b| b.host()) {
                         h.close_browser(0);
                     }
                     return 1;
                 }
                 return 0;
+            }
+            // In a Link Preview or lightweight external window, Escape or ⌘W dismisses the
+            // preview without closing the originating browser tab.
+            if is_preview_key(key) {
+                if (e.windows_key_code == 0x1B && (e.modifiers & (CMD | CTRL | ALT)) == 0)
+                    || shortcut_for(e.windows_key_code, e.modifiers).as_deref() == Some("tab.close")
+                {
+                    emit(Event::LinkPreviewEscape { key });
+                    return 1;
+                }
+                return 0;
+            }
+            // Plain Escape while the Back/Forward history popover is open above a focused CEF page
+            // dismisses it instead of leaking to the web page.
+            if e.windows_key_code == 0x1B && (e.modifiers & (CMD | CTRL | ALT)) == 0 && nav_history_open() {
+                emit(Event::NavHistoryDismiss);
+                return 1;
+            }
+            // Plain Escape while the zoom popover is open above/beside a focused CEF page
+            // dismisses it instead of leaking to the web page.
+            if e.windows_key_code == 0x1B && (e.modifiers & (CMD | CTRL | ALT)) == 0 && zoom_popover_open() {
+                emit(Event::ZoomDismiss);
+                return 1;
+            }
+            // Plain Escape while the floating sidebar peek card is visible above a focused CEF page
+            // dismisses peek (or its nested sidebar overlay) instead of leaking to the web page.
+            if e.windows_key_code == 0x1B && (e.modifiers & (CMD | CTRL | ALT)) == 0 && peek_card_visible() {
+                emit(Event::Peek(PeekSignal::Escape));
+                return 1;
+            }
+            // While the lightweight Ctrl+Tab switcher is armed or visible above a focused CEF page,
+            // intercept navigation, commit, and cancel keys so they never leak to the web page.
+            if switcher_active() {
+                let no_cmd_alt = (e.modifiers & (CMD | ALT)) == 0;
+                if e.windows_key_code == 0x1B && no_cmd_alt {
+                    set_switcher_active(false);
+                    emit(Event::SwitcherCancel);
+                    return 1;
+                }
+                if e.windows_key_code == 0x0D && no_cmd_alt {
+                    set_switcher_active(false);
+                    emit(Event::SwitcherCommit);
+                    return 1;
+                }
+                if matches!(e.windows_key_code, 0x25 | 0x26) && no_cmd_alt {
+                    emit(Event::SwitcherStep { reverse: true });
+                    return 1;
+                }
+                if matches!(e.windows_key_code, 0x27 | 0x28) && no_cmd_alt {
+                    emit(Event::SwitcherStep { reverse: false });
+                    return 1;
+                }
+                if e.windows_key_code == 0x09 && no_cmd_alt {
+                    emit(Event::SwitcherStep { reverse: (e.modifiers & SHIFT) != 0 });
+                    return 1;
+                }
+            }
+            // Ctrl+Tab / Ctrl+Shift+Tab invokes the lightweight MRU tab switcher when bound to
+            // tab.next / tab.prev (keeping Cmd+Opt+Down/Up as direct sidebar-order cycling).
+            if e.windows_key_code == 0x09
+                && (e.modifiers & CTRL) != 0
+                && (e.modifiers & (CMD | ALT)) == 0
+                && matches!(shortcut_for(e.windows_key_code, e.modifiers).as_deref(), Some("tab.next" | "tab.prev"))
+            {
+                set_switcher_active(true);
+                emit(Event::SwitcherStep { reverse: (e.modifiers & SHIFT) != 0 });
+                return 1;
             }
             match shortcut_for(e.windows_key_code, e.modifiers) {
                 Some(s) => {
@@ -2297,6 +4200,76 @@ mod tests {
         assert_eq!(shortcut_for('T' as i32, 0), None);
     }
 
+    /// The page's answer to "is anything playing?": only a boolean counts; a script that threw
+    /// or an answer of another shape is no answer.
+    #[test]
+    fn the_playing_answer_is_read_from_a_runtime_evaluate_result() {
+        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":true}}"#), Some(true));
+        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":false}}"#), Some(false));
+        assert_eq!(page_says_playing(r#"{"result":{"type":"object","subtype":"error"},"exceptionDetails":{"text":"Uncaught"}}"#), None);
+        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":false},"exceptionDetails":{}}"#), None);
+        assert_eq!(page_says_playing(r#"{"result":{"type":"string","value":"false"}}"#), None);
+        assert_eq!(page_says_playing("{}"), None);
+        assert_eq!(page_says_playing("not json"), None);
+        // The question reaches the page's own frames and reports media that is not paused.
+        assert!(PLAYING_JS.contains("video, audio") && PLAYING_JS.contains("!m.paused && !m.ended") && PLAYING_JS.contains("contentDocument"));
+    }
+
+    /// The busy answer errs on the side of awake: busy unless the page clearly said nothing is
+    /// playing. A tab with no page is not busy, and a question asked again drops the one before.
+    #[test]
+    fn a_page_is_busy_unless_it_clearly_says_nothing_plays() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        take_events();
+        let answer = |id: i32, ok: bool, text: &str| {
+            assert!(handle_site_cdp_result(id, ok, text), "the answer belongs to the busy question");
+            let mut got = take_events();
+            assert_eq!(got.len(), 1, "{got:?}");
+            got.remove(0)
+        };
+        let ask = |id: i32, tab: TabKey, req: u64| {
+            PENDING_SITE_CDP.lock().unwrap().insert(id, SiteCdpOp::Busy { tab, req });
+        };
+        let (a, b, c, d) = (SITE_CDP_BASE + 900_001, SITE_CDP_BASE + 900_002, SITE_CDP_BASE + 900_003, SITE_CDP_BASE + 900_004);
+        ask(a, 71, 1);
+        assert_eq!(answer(a, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: 71, req: 1, busy: false });
+        ask(b, 71, 2);
+        assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":true}}"#), Event::Busy { tab: 71, req: 2, busy: true });
+        ask(c, 71, 3);
+        assert_eq!(answer(c, false, r#"{"code":-32000,"message":"Cannot find context"}"#), Event::Busy { tab: 71, req: 3, busy: true });
+        ask(d, 71, 4);
+        assert_eq!(answer(d, true, r#"{"result":{"type":"undefined"}}"#), Event::Busy { tab: 71, req: 4, busy: true });
+        // Answered once: the same id again is not a busy answer.
+        assert!(!handle_site_cdp_result(a, true, "{}"));
+
+        // A tab Chromium has no page for has nothing to keep awake.
+        ask_busy(72, 9);
+        assert_eq!(take_events(), vec![Event::Busy { tab: 72, req: 9, busy: false }]);
+
+        // A page that never answered: its question is dropped when the tab closes, and a late
+        // answer then says nothing.
+        ask(a, 73, 5);
+        ask(b, 74, 6);
+        close_tab(73);
+        assert!(!handle_site_cdp_result(a, true, r#"{"result":{"type":"boolean","value":false}}"#));
+        assert_eq!(take_events(), vec![]);
+        assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: 74, req: 6, busy: false });
+    }
+
+    /// The camera or the microphone in use, and a running download, are remembered per tab and
+    /// forgotten when the page closes or the download ends.
+    #[test]
+    fn calls_and_downloads_are_kept_per_tab() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        MEDIA_ACCESS.lock().unwrap().insert(81);
+        assert!(MEDIA_ACCESS.lock().unwrap().contains(&81));
+        close_tab(81);
+        assert!(!MEDIA_ACCESS.lock().unwrap().contains(&81), "a closed page holds no camera");
+        DOWNLOAD_TABS.lock().unwrap().insert(5, 82);
+        assert!(DOWNLOAD_TABS.lock().unwrap().values().any(|t| *t == 82));
+        DOWNLOAD_TABS.lock().unwrap().remove(&5);
+    }
+
     #[test]
     fn spa_placeholder_urls_are_recognized() {
         assert!(is_spa_placeholder_url(""));
@@ -2333,6 +4306,43 @@ mod tests {
         assert!(!quits(q, CMD), "keys.toml gave ⌘Q another job: the keymap has it");
         set_page_keys(vec![]);
     }
+
+    #[test]
+    fn site_origin_and_insecure_permission_guards() {
+        assert_eq!(canonical_origin("https://Fieldwork.Press/docs/alps?a=1"), Some("https://fieldwork.press".into()));
+        assert_eq!(canonical_origin("http://localhost:8080/app"), Some("http://localhost:8080".into()));
+        assert_eq!(canonical_origin("file:///Users/me/doc.pdf"), None);
+        assert_eq!(canonical_origin("lointain://settings"), None);
+        assert_eq!(canonical_origin("chrome://version"), None);
+        assert!(same_origin("https://Example.COM/a", "https://example.com/b"));
+        assert!(!same_origin("http://example.com/a", "https://example.com/a"));
+        assert!(!same_origin("https://example.com:8443/a", "https://example.com/a"));
+
+        // Never grant Allow on insecure pages (http or invalid-cert https).
+        assert!(!can_grant_permission("http://example.com", false, PermissionSetting::Allow));
+        assert!(!can_grant_permission("http://example.com", true, PermissionSetting::Allow));
+        assert!(!can_grant_permission("https://self-signed.test", false, PermissionSetting::Allow));
+        assert!(can_grant_permission("https://fieldwork.press", true, PermissionSetting::Allow));
+        assert!(can_grant_permission("http://example.com", false, PermissionSetting::Block));
+        assert!(can_grant_permission("http://example.com", false, PermissionSetting::Ask));
+
+        assert_eq!(parse_cdp_usage_bytes(r#"{"usage": 2516582.4, "quota": 10000000}"#), Some(2516582));
+        assert_eq!(parse_cdp_usage_bytes(r#"{"usage": 0}"#), Some(0));
+        assert_eq!(parse_cdp_usage_bytes(r#"{"usage": -5}"#), None);
+        assert_eq!(parse_cdp_usage_bytes(r#"{}"#), None);
+
+        // Origin-wide cookie matching across all paths without touching sibling domains or HTTPS-only cookies from HTTP.
+        assert!(cookie_matches_origin("fieldwork.press", true, "https://fieldwork.press"));
+        assert!(cookie_matches_origin("fieldwork.press", false, "https://fieldwork.press"));
+        assert!(cookie_matches_origin(".fieldwork.press", true, "https://fieldwork.press"));
+        assert!(cookie_matches_origin(".fieldwork.press", true, "https://docs.fieldwork.press:8443"));
+        assert!(!cookie_matches_origin("fieldwork.press", true, "https://docs.fieldwork.press"));
+        assert!(!cookie_matches_origin(".fieldwork.press", true, "https://evilfieldwork.press"));
+        assert!(!cookie_matches_origin("fieldwork.press", true, "http://fieldwork.press"));
+        assert!(cookie_matches_origin("fieldwork.press", false, "http://fieldwork.press"));
+        assert!(cookie_matches_origin("::1", false, "http://[::1]:8080"));
+        assert!(!cookie_matches_origin("", false, "https://fieldwork.press"));
+    }
 }
 
 /// Shows (or hides) a UI window, by its window number, over the whole browser window and above
@@ -2353,6 +4363,42 @@ pub fn drag_overlay(window_number: u32, visible: bool) {
     }
 }
 
+/// Shows or hides the click-through hover preview overlay above every page window without taking
+/// keyboard focus or intercepting pointer events.
+pub fn hover_overlay(window_number: u32, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::drag_overlay(&p, &w, visible);
+    }
+}
+
+/// Shows or hides the click-through link-status overlay above every page window without taking
+/// keyboard focus or intercepting pointer events.
+pub fn status_overlay(window_number: u32, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::drag_overlay(&p, &w, visible);
+    }
+}
+
+/// Updates the active bottom-left dodge zone for the hovered link status pill (`None` when hidden).
+pub fn set_status_dodge_zone(zone: Option<(TabKey, [f64; 4])>) {
+    STATUS_DODGE_ZONE.with(|z| z.set(zone));
+    match zone {
+        None => STATUS_DODGING.with(|d| d.set(false)),
+        Some((_, rect)) => {
+            #[cfg(target_os = "macos")]
+            let inside = mac::pointer_in_parent_top_left()
+                .is_some_and(|[px, py]| pointer::inside((px as f64, py as f64), rect));
+            #[cfg(not(target_os = "macos"))]
+            let inside = false;
+            STATUS_DODGING.with(|d| d.set(inside));
+        }
+    }
+}
+
 /// Shows (or hides) the non-activating toast overlay window at `rect` (top-left content-view
 /// coordinates) above every page window without taking keyboard focus.
 pub fn toast_overlay(window_number: u32, rect: Option<[f64; 4]>) {
@@ -2360,6 +4406,124 @@ pub fn toast_overlay(window_number: u32, rect: Option<[f64; 4]>) {
     {
         let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
         mac::toast_overlay(&p, &w, rect);
+    }
+}
+
+/// Shows (or hides) the non-activating interactive sidebar peek panel at `rect` (top-left
+/// content-view coordinates) above every CEF page window without stealing keyboard focus.
+pub fn peek_overlay(window_number: u32, rect: Option<[f64; 4]>) {
+    PEEK_WINDOW.with(|w| w.set(rect.map(|_| window_number as isize)));
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::peek_overlay(&p, &w, rect);
+    }
+}
+
+/// Shows (or hides) the non-activating interactive Back/Forward history popover at `rect`
+/// (top-left content-view coordinates) above every CEF page window without stealing keyboard focus.
+pub fn nav_history_overlay(window_number: u32, rect: Option<[f64; 4]>) {
+    NAV_HISTORY_WINDOW.with(|w| w.set(rect.map(|_| window_number as isize)));
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::nav_history_overlay(&p, &w, rect);
+    }
+}
+
+/// Places (or hides) the in-app Link Preview overlay window above every normal CEF page window.
+pub fn preview_overlay(window_number: u32, rect: Option<[f64; 4]>) {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::preview_overlay(&p, &w, rect);
+    }
+}
+
+/// Attaches a live CEF preview browser (`tab`) as a bottom-rounded child of `host_window` (either
+/// the in-app Link Preview overlay or the standalone lightweight external window) at `rect`.
+pub fn show_preview(host_window: u32, key: Option<TabKey>, rect: [f64; 4], corner_radius: f64) {
+    #[cfg(target_os = "macos")]
+    {
+        let prev = PREVIEW_HOST_TAB.with(|m| m.borrow().get(&host_window).copied());
+        if let Some(old_k) = prev
+            && Some(old_k) != key
+        {
+            TABS.with(|t| {
+                if let Some(tab) = t.borrow_mut().get_mut(&old_k)
+                    && let Some(ns) = tab.ns.clone()
+                {
+                    let b = tab.window.bounds();
+                    tab.window.set_bounds(Some(&Rect { x: -30000, ..b }));
+                    mac::set_visible(&ns, false);
+                    if let Some(h) = tab.view.browser().and_then(|b| b.host()) {
+                        h.was_hidden(1);
+                    }
+                    tab.visible = false;
+                }
+            });
+        }
+        let Some(k) = key else {
+            PREVIEW_HOST_TAB.with(|m| m.borrow_mut().remove(&host_window));
+            return;
+        };
+        let Some(host) = mac::window_numbered(host_window as isize) else { return };
+        PREVIEW_HOST_TAB.with(|m| m.borrow_mut().insert(host_window, k));
+        TABS.with(|t| {
+            let mut map = t.borrow_mut();
+            let Some(tab) = map.get_mut(&k) else { return };
+            let Some(ns) = tab.ns.clone() else { return };
+            if ns.parentWindow().as_deref() != Some(&*host) {
+                mac::adopt_bottom_rounded(&host, &ns, corner_radius);
+            }
+            if let Some([x, y, w, h]) = mac::screen_rect(&host, rect) {
+                let r = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
+                let now = tab.window.bounds();
+                if (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
+                    tab.window.set_bounds(Some(&r));
+                }
+            }
+            if !tab.visible {
+                mac::set_visible(&ns, true);
+                if let Some(h) = tab.view.browser().and_then(|b| b.host()) {
+                    h.was_hidden(0);
+                }
+                tab.visible = true;
+            }
+            if FOCUS_ON_SHOW.with(|f| f.get()) == Some(k) {
+                FOCUS_ON_SHOW.with(|f| f.set(None));
+                mac::focus(&ns);
+                if let Some(h) = tab.view.browser().and_then(|b| b.host()) {
+                    h.set_focus(1);
+                }
+            }
+        });
+    }
+}
+
+/// Shows (or hides) the standalone lightweight browser window for external macOS HTTP(S) URLs.
+pub fn quick_window(window_number: u32, rect: Option<[f64; 4]>) {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(w) = mac::window_numbered(window_number as isize) else { return };
+        mac::quick_window(&w, rect);
+    }
+}
+
+/// Brings a specific Rune window to the front and gives it keyboard focus.
+pub fn focus_window(window_number: u32) {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(w) = mac::window_numbered(window_number as isize) else { return };
+        mac::focus_window(&w);
+    }
+}
+
+/// Updates the active hidden-sidebar auto-reveal hit zones (`None` when the sidebar is docked).
+pub fn set_peek_zone(zone: Option<PeekZone>) {
+    let was_some = PEEK_ZONE.with(|z| z.replace(zone).is_some());
+    if zone.is_none() && was_some {
+        PEEK_REGION.with(|r| r.set(pointer::PeekRegion::Outside));
     }
 }
 
@@ -2401,9 +4565,671 @@ wrap_dev_tools_message_observer! {
     impl DevToolsMessageObserver {
         fn on_dev_tools_method_result(&self, _browser: Option<&mut Browser>, message_id: i32, success: i32, result: Option<&[u8]>) {
             let text = result.map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_else(|| "{}".into());
+            if handle_site_cdp_result(message_id, success != 0, &text) {
+                return;
+            }
             emit(Event::CdpResult { id: message_id as u64, tab: self.key, ok: success != 0, result: text });
         }
+        fn on_dev_tools_event(&self, _browser: Option<&mut Browser>, method: Option<&CefString>, params: Option<&[u8]>) {
+            let Some(m) = method.map(|s| s.to_string()) else { return };
+            if !m.starts_with("Media.") && !m.starts_with("WebAudio.") {
+                return;
+            }
+            let text = params.map(|b| String::from_utf8_lossy(b)).unwrap_or_default();
+            if let Some(playing) = on_audio_cdp_event(self.key, &m, &text) {
+                emit(Event::Audio { tab: self.key, playing });
+            }
+        }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Origin-bound site permissions & site data (RequestContext + CookieManager + internal CDP)
+
+/// Internal CDP message-id base for Site Info storage queries/clearing, disjoint from IPC CDP IDs.
+const SITE_CDP_BASE: i32 = 1_000_000_000;
+
+enum SiteCdpOp {
+    Usage { tab: TabKey, origin: String, req: u64 },
+    ClearStorage { req: u64 },
+    /// The page's answer to "is anything playing?" for [`ask_busy`].
+    Busy { tab: TabKey, req: u64 },
+    /// Fire-and-forget `Media.enable` / `WebAudio.enable` subscription acknowledgement.
+    AudioSubscribe,
+    /// Per-tab `Page.getNavigationHistory` query for Back/Forward history popover.
+    NavHistory { tab: TabKey, req: u64 },
+    /// Fire-and-forget `Page.navigateToHistoryEntry` direct jump acknowledgement.
+    NavHistoryJump,
+}
+
+struct PendingClearOp {
+    tab: TabKey,
+    origin: String,
+    req: u64,
+    cookies_done: bool,
+    cookies_deleted: Option<u32>,
+    storage_done: bool,
+    storage_cleared: bool,
+    error: Option<String>,
+}
+
+static PENDING_SITE_CDP: LazyLock<Mutex<HashMap<i32, SiteCdpOp>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static PENDING_CLEAR_OPS: LazyLock<Mutex<HashMap<u64, PendingClearOp>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+thread_local! {
+    static NEXT_SITE_CDP_ID: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
+
+fn next_site_cdp_id() -> i32 {
+    NEXT_SITE_CDP_ID.with(|c| {
+        let n = c.get().wrapping_add(1) & 0x1FFF_FFFF;
+        c.set(n);
+        SITE_CDP_BASE + n
+    })
+}
+
+/// Extracts canonical `scheme://host[:port]` for `http://` or `https://` URLs.
+pub fn canonical_origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let scheme_l = scheme.to_ascii_lowercase();
+    if scheme_l != "http" && scheme_l != "https" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty())?;
+    let host_port = authority.rsplit('@').next().filter(|h| !h.is_empty())?;
+    Some(format!("{scheme_l}://{}", host_port.to_ascii_lowercase()))
+}
+
+fn same_origin(a: &str, b: &str) -> bool {
+    match (canonical_origin(a), canonical_origin(b)) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Security invariant: `Allow` may only be granted on a verified HTTPS origin (`secure == true`).
+pub fn can_grant_permission(origin: &str, is_secure: bool, setting: PermissionSetting) -> bool {
+    if setting != PermissionSetting::Allow {
+        return true;
+    }
+    is_secure && canonical_origin(origin).is_some_and(|o| o.starts_with("https://"))
+}
+
+/// Extracts `(is_https, host_without_port_or_brackets)` from a canonical `http://` or `https://` origin.
+fn origin_host_parts(origin: &str) -> Option<(bool, String)> {
+    let canon = canonical_origin(origin)?;
+    let (scheme, authority) = canon.split_once("://")?;
+    let host = if let Some(rest) = authority.strip_prefix('[') {
+        rest.split(']').next().filter(|h| !h.is_empty())?
+    } else {
+        authority.split(':').next().filter(|h| !h.is_empty())?
+    };
+    Some((scheme == "https", host.trim_end_matches('.').to_ascii_lowercase()))
+}
+
+/// True when a CEF cookie (`domain`, `secure`) applies to `origin` across any path on that host.
+/// Domain cookies (`.example.com`) match the bare domain and subdomains; host cookies match only
+/// the exact host; `Secure` cookies are never matched for plain `http://` origins.
+pub fn cookie_matches_origin(cookie_domain: &str, cookie_secure: bool, origin: &str) -> bool {
+    let Some((is_https, host)) = origin_host_parts(origin) else { return false };
+    if cookie_secure && !is_https {
+        return false;
+    }
+    let dom = cookie_domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    if dom.is_empty() {
+        return false;
+    }
+    if let Some(bare) = dom.strip_prefix('.') {
+        !bare.is_empty() && (host == bare || host.ends_with(&dom))
+    } else {
+        host == dom
+    }
+}
+
+fn content_setting_type(p: SitePermission) -> ContentSettingTypes {
+    match p {
+        SitePermission::Camera => ContentSettingTypes::MEDIASTREAM_CAMERA,
+        SitePermission::Microphone => ContentSettingTypes::MEDIASTREAM_MIC,
+        SitePermission::Location => ContentSettingTypes::GEOLOCATION,
+        SitePermission::Notifications => ContentSettingTypes::NOTIFICATIONS,
+    }
+}
+
+fn from_cef_setting(v: ContentSettingValues) -> PermissionSetting {
+    if v == ContentSettingValues::ALLOW {
+        PermissionSetting::Allow
+    } else if v == ContentSettingValues::BLOCK {
+        PermissionSetting::Block
+    } else {
+        PermissionSetting::Ask
+    }
+}
+
+fn to_cef_setting(s: PermissionSetting) -> ContentSettingValues {
+    match s {
+        PermissionSetting::Ask => ContentSettingValues::DEFAULT,
+        PermissionSetting::Allow => ContentSettingValues::ALLOW,
+        PermissionSetting::Block => ContentSettingValues::BLOCK,
+    }
+}
+
+fn read_permissions(ctx: &RequestContext, origin: &str) -> SitePermissions {
+    let o = CefString::from(origin);
+    let mut perms = SitePermissions::default();
+    for p in SitePermission::ALL {
+        let v = ctx.content_setting(Some(&o), Some(&o), content_setting_type(p));
+        perms.set(p, from_cef_setting(v));
+    }
+    perms
+}
+
+fn parse_cdp_usage_bytes(json_text: &str) -> Option<u64> {
+    let v: serde_json::Value = serde_json::from_str(json_text).ok()?;
+    let usage = v.get("usage")?;
+    if let Some(n) = usage.as_u64() {
+        return Some(n);
+    }
+    usage.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|f| f.round() as u64)
+}
+
+fn send_internal_site_cdp(key: TabKey, method: &str, params: serde_json::Value, op: SiteCdpOp) -> bool {
+    let id = next_site_cdp_id();
+    let msg = serde_json::json!({
+        "id": id,
+        "method": method,
+        "params": params,
+    })
+    .to_string();
+    PENDING_SITE_CDP.lock().unwrap().insert(id, op);
+    let sent = TABS.with(|t| {
+        let mut map = t.borrow_mut();
+        let Some(tab) = map.get_mut(&key) else { return false };
+        let Some(browser) = tab.view.browser() else { return false };
+        let Some(host) = browser.host() else { return false };
+        if tab.cdp_reg.is_none() {
+            let mut obs = LointainDevToolsObserver::new(key);
+            tab.cdp_reg = host.add_dev_tools_message_observer(Some(&mut obs));
+        }
+        host.send_dev_tools_message(Some(msg.as_bytes())) != 0
+    });
+    if !sent {
+        PENDING_SITE_CDP.lock().unwrap().remove(&id);
+    }
+    sent
+}
+
+fn finish_clear_if_ready(req: u64) {
+    let ready = {
+        let mut map = PENDING_CLEAR_OPS.lock().unwrap();
+        if map.get(&req).is_some_and(|op| op.cookies_done && op.storage_done) {
+            map.remove(&req)
+        } else {
+            None
+        }
+    };
+    if let Some(op) = ready {
+        let ok = op.cookies_deleted.is_some() && op.storage_cleared;
+        let error = if ok {
+            None
+        } else {
+            op.error.or_else(|| {
+                if op.cookies_deleted.is_none() && !op.storage_cleared {
+                    Some("Could not clear cookies or site storage".into())
+                } else if op.cookies_deleted.is_none() {
+                    Some("Cleared site storage, but could not access cookies".into())
+                } else {
+                    Some("Cleared cookies, but Chromium could not clear site storage".into())
+                }
+            })
+        };
+        emit(Event::SiteDataCleared {
+            tab: op.tab,
+            origin: op.origin,
+            req: op.req,
+            ok,
+            cookies_deleted: op.cookies_deleted,
+            storage_cleared: op.storage_cleared,
+            error,
+        });
+    }
+}
+
+fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> bool {
+    let Some(op) = PENDING_SITE_CDP.lock().unwrap().remove(&message_id) else {
+        return false;
+    };
+    match op {
+        SiteCdpOp::Usage { tab, origin, req } => {
+            let bytes = if ok { parse_cdp_usage_bytes(text) } else { None };
+            emit(Event::SiteStorage { tab, origin, req, bytes });
+        }
+        SiteCdpOp::ClearStorage { req } => {
+            if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
+                st.storage_done = true;
+                st.storage_cleared = ok;
+                if !ok && st.error.is_none() {
+                    st.error = Some("Chromium rejected clearing origin storage".into());
+                }
+            }
+            finish_clear_if_ready(req);
+        }
+        SiteCdpOp::Busy { tab, req } => {
+            // A page that answered with an error is left awake: only a clear "nothing is
+            // playing" lets it sleep.
+            let busy = !ok || page_says_playing(text) != Some(false);
+            if debug() {
+                eprintln!("[busy] tab={tab} req={req} ok={ok} busy={busy} {text}");
+            }
+            emit(Event::Busy { tab, req, busy });
+        }
+        SiteCdpOp::AudioSubscribe => {}
+        SiteCdpOp::NavHistory { tab, req } => {
+            let (current_index, entries) = if ok {
+                parse_nav_history_result(text).unwrap_or_default()
+            } else {
+                (0, Vec::new())
+            };
+            emit(Event::NavHistory { tab, req, current_index, entries });
+        }
+        SiteCdpOp::NavHistoryJump => {}
+    }
+    true
+}
+
+// ---------------------------------------------------------------------------------------------
+// Busy pages (asked before a tab goes to sleep)
+
+/// Tabs whose page uses the camera or the microphone now (`on_media_access_change`).
+static MEDIA_ACCESS: LazyLock<Mutex<std::collections::HashSet<TabKey>>> = LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
+/// Running downloads, by id, and the tab each came from.
+static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, TabKey>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// What the page is asked: true when a `video` or `audio` element is playing (not paused, not
+/// ended), in the page or in a frame of its own origin. A frame of another origin cannot be
+/// read from here and counts as not playing.
+const PLAYING_JS: &str = r#"(() => {
+  const playing = (doc) => {
+    for (const m of doc.querySelectorAll('video, audio')) {
+      if (!m.paused && !m.ended) return true;
+    }
+    for (const f of doc.querySelectorAll('iframe, frame')) {
+      try {
+        if (f.contentDocument && playing(f.contentDocument)) return true;
+      } catch (e) {}
+    }
+    return false;
+  };
+  return playing(document);
+})()"#;
+
+/// Reads the page's answer to [`PLAYING_JS`] from a `Runtime.evaluate` result: `Some(true)`
+/// playing, `Some(false)` not, `None` when the page gave no boolean (the script threw).
+fn page_says_playing(result_json: &str) -> Option<bool> {
+    let v: serde_json::Value = serde_json::from_str(result_json).ok()?;
+    if v.get("exceptionDetails").is_some() {
+        return None;
+    }
+    v.get("result")?.get("value")?.as_bool()
+}
+
+/// Drops the questions `key`'s page has not answered, so they do not pile up behind a page that
+/// never answers. A late answer to one of them is then no busy answer at all.
+fn forget_busy_questions(key: TabKey) {
+    PENDING_SITE_CDP.lock().unwrap().retain(|_, op| !matches!(op, SiteCdpOp::Busy { tab, .. } if *tab == key));
+}
+
+/// Answers [`seam::Command::AskBusy`] with an [`Event::Busy`]: is `key`'s page doing something
+/// a person would miss if the page were let go?
+///
+/// Busy at once when the page uses the camera or the microphone, or a download that came from
+/// it is still running. Otherwise the page itself is asked, over the DevTools channel, whether
+/// a `video` or `audio` element is playing. CEF has no "audible" callback, and its audio handler
+/// mutes the page's sound while it listens, so this is the only way to know.
+///
+/// Known limits, accepted: a player inside a frame of another origin (an embedded video from
+/// another site) is not seen, nor is sound made without a media element (Web Audio), nor an
+/// element inside a shadow root. A page that cannot run script now (a JavaScript dialog is
+/// open) does not answer, and the app leaves a tab that did not answer awake.
+pub fn ask_busy(key: TabKey, req: u64) {
+    if !has_tab(key) {
+        // No page to keep: nothing is busy.
+        emit(Event::Busy { tab: key, req, busy: false });
+        return;
+    }
+    let in_call = MEDIA_ACCESS.lock().unwrap().contains(&key);
+    let downloading = DOWNLOAD_TABS.lock().unwrap().values().any(|t| *t == key);
+    if in_call || downloading {
+        if debug() {
+            eprintln!("[busy] tab={key} req={req} in_call={in_call} downloading={downloading}");
+        }
+        emit(Event::Busy { tab: key, req, busy: true });
+        return;
+    }
+    // One question a page: an earlier one it never answered is dropped.
+    forget_busy_questions(key);
+    let asked = send_internal_site_cdp(
+        key,
+        "Runtime.evaluate",
+        serde_json::json!({ "expression": PLAYING_JS, "returnByValue": true }),
+        SiteCdpOp::Busy { tab: key, req },
+    );
+    if !asked {
+        // The question could not be put: leave the page awake.
+        emit(Event::Busy { tab: key, req, busy: true });
+    }
+}
+
+struct CookieCountGuard {
+    tab: TabKey,
+    origin: String,
+    req: u64,
+    armed: AtomicBool,
+    count: std::sync::atomic::AtomicU32,
+}
+
+impl Drop for CookieCountGuard {
+    fn drop(&mut self) {
+        if self.armed.swap(false, Ordering::SeqCst) {
+            emit(Event::SiteCookies {
+                tab: self.tab,
+                origin: self.origin.clone(),
+                req: self.req,
+                count: Some(self.count.load(Ordering::SeqCst)),
+            });
+        }
+    }
+}
+
+wrap_cookie_visitor! {
+    struct SiteCookieCounter {
+        guard: std::sync::Arc<CookieCountGuard>,
+    }
+    impl CookieVisitor {
+        fn visit(&self, cookie: Option<&Cookie>, _count: i32, _total: i32, _delete_cookie: Option<&mut i32>) -> i32 {
+            if let Some(c) = cookie
+                && cookie_matches_origin(&c.domain.to_string(), c.secure != 0, &self.guard.origin)
+            {
+                self.guard.count.fetch_add(1, Ordering::SeqCst);
+            }
+            1
+        }
+    }
+}
+
+struct CookieDeleteGuard {
+    origin: String,
+    req: u64,
+    armed: AtomicBool,
+    deleted: std::sync::atomic::AtomicU32,
+    flush: Mutex<Option<CookieManager>>,
+}
+
+impl Drop for CookieDeleteGuard {
+    fn drop(&mut self) {
+        if self.armed.swap(false, Ordering::SeqCst) {
+            if let Some(cm) = self.flush.lock().unwrap().take() {
+                cm.flush_store(None);
+            }
+            let deleted = self.deleted.load(Ordering::SeqCst);
+            if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&self.req) {
+                st.cookies_done = true;
+                st.cookies_deleted = Some(deleted);
+            }
+            finish_clear_if_ready(self.req);
+        }
+    }
+}
+
+wrap_cookie_visitor! {
+    struct SiteCookieDeleter {
+        guard: std::sync::Arc<CookieDeleteGuard>,
+    }
+    impl CookieVisitor {
+        fn visit(&self, cookie: Option<&Cookie>, _count: i32, _total: i32, delete_cookie: Option<&mut i32>) -> i32 {
+            if let (Some(c), Some(del)) = (cookie, delete_cookie)
+                && cookie_matches_origin(&c.domain.to_string(), c.secure != 0, &self.guard.origin)
+            {
+                *del = 1;
+                self.guard.deleted.fetch_add(1, Ordering::SeqCst);
+            }
+            1
+        }
+    }
+}
+
+fn tab_context_for_origin(key: TabKey, origin: &str) -> Result<(RequestContext, bool), String> {
+    let mut found: Result<(RequestContext, bool), String> = Err("Tab not ready in Chromium".into());
+    with_browser(key, |b| {
+        let Some(frame_url) = b.main_frame().map(|f| CefString::from(&f.url()).to_string()) else {
+            found = Err("Page is not loaded".into());
+            return;
+        };
+        if !same_origin(&frame_url, origin) {
+            found = Err("Page navigated to another site".into());
+            return;
+        }
+        let Some(ctx) = b.host().and_then(|h| h.request_context()) else {
+            found = Err("Browser profile context unavailable".into());
+            return;
+        };
+        let is_priv = in_private(&mut b.clone());
+        found = Ok((ctx, is_priv));
+    });
+    found
+}
+
+/// Inspects real origin-bound permissions, cookie count, and origin storage usage for `key`.
+pub fn inspect_site(key: TabKey, origin: &str, url: &str, req: u64) {
+    let Some(canon) = canonical_origin(origin) else {
+        emit(Event::SitePermissions {
+            tab: key,
+            origin: origin.to_string(),
+            req,
+            permissions: None,
+            error: Some("Site settings are available for http and https pages only".into()),
+        });
+        emit(Event::SiteCookies { tab: key, origin: origin.to_string(), req, count: None });
+        emit(Event::SiteStorage { tab: key, origin: origin.to_string(), req, bytes: None });
+        return;
+    };
+    let (ctx, _is_priv) = match tab_context_for_origin(key, &canon) {
+        Ok(v) => v,
+        Err(err) => {
+            emit(Event::SitePermissions { tab: key, origin: canon.clone(), req, permissions: None, error: Some(err) });
+            emit(Event::SiteCookies { tab: key, origin: canon.clone(), req, count: None });
+            emit(Event::SiteStorage { tab: key, origin: canon, req, bytes: None });
+            return;
+        }
+    };
+    let perms = read_permissions(&ctx, &canon);
+    emit(Event::SitePermissions { tab: key, origin: canon.clone(), req, permissions: Some(perms), error: None });
+
+    // Real origin-wide cookie count from this tab's own RequestContext (private tabs read only the
+    // private jar; visit_all_cookies catches path-scoped cookies on other paths of the same origin).
+    let _ = url;
+    if let Some(cm) = ctx.cookie_manager(None) {
+        let guard = std::sync::Arc::new(CookieCountGuard {
+            tab: key,
+            origin: canon.clone(),
+            req,
+            armed: AtomicBool::new(true),
+            count: std::sync::atomic::AtomicU32::new(0),
+        });
+        let mut visitor = SiteCookieCounter::new(guard.clone());
+        if cm.visit_all_cookies(Some(&mut visitor)) == 0 {
+            guard.armed.store(false, Ordering::SeqCst);
+            emit(Event::SiteCookies { tab: key, origin: canon.clone(), req, count: None });
+        }
+    } else {
+        emit(Event::SiteCookies { tab: key, origin: canon.clone(), req, count: None });
+    }
+
+    // Real origin storage usage from Chromium's QuotaManager via internal CDP on this tab's host.
+    let ok = send_internal_site_cdp(
+        key,
+        "Storage.getUsageAndQuota",
+        serde_json::json!({ "origin": canon }),
+        SiteCdpOp::Usage { tab: key, origin: canon.clone(), req },
+    );
+    if !ok {
+        emit(Event::SiteStorage { tab: key, origin: canon, req, bytes: None });
+    }
+}
+
+/// Applies one origin-bound permission setting to `key`'s RequestContext and reads back the truth.
+pub fn set_site_permission(key: TabKey, origin: &str, permission: SitePermission, setting: PermissionSetting, req: u64) {
+    let Some(canon) = canonical_origin(origin) else {
+        emit(Event::SitePermissions {
+            tab: key,
+            origin: origin.to_string(),
+            req,
+            permissions: None,
+            error: Some("Site permissions require an http or https origin".into()),
+        });
+        return;
+    };
+    let (ctx, _is_priv) = match tab_context_for_origin(key, &canon) {
+        Ok(v) => v,
+        Err(err) => {
+            emit(Event::SitePermissions { tab: key, origin: canon, req, permissions: None, error: Some(err) });
+            return;
+        }
+    };
+    if !can_grant_permission(&canon, secure(key), setting) {
+        let perms = read_permissions(&ctx, &canon);
+        emit(Event::SitePermissions {
+            tab: key,
+            origin: canon,
+            req,
+            permissions: Some(perms),
+            error: Some("Permissions cannot be allowed on an insecure connection".into()),
+        });
+        return;
+    }
+    let o = CefString::from(canon.as_str());
+    ctx.set_content_setting(Some(&o), Some(&o), content_setting_type(permission), to_cef_setting(setting));
+    let perms = read_permissions(&ctx, &canon);
+    let actual = perms.get(permission);
+    let error = if actual != setting {
+        Some(format!("{} remained {} for this site", permission.label(), actual.label()))
+    } else {
+        None
+    };
+    emit(Event::SitePermissions { tab: key, origin: canon, req, permissions: Some(perms), error });
+}
+
+/// Resets Camera, Microphone, Location and Notifications for `origin` back to Chromium's default (Ask).
+pub fn reset_site_permissions(key: TabKey, origin: &str, req: u64) {
+    let Some(canon) = canonical_origin(origin) else {
+        emit(Event::SitePermissions {
+            tab: key,
+            origin: origin.to_string(),
+            req,
+            permissions: None,
+            error: Some("Site permissions require an http or https origin".into()),
+        });
+        return;
+    };
+    let (ctx, _is_priv) = match tab_context_for_origin(key, &canon) {
+        Ok(v) => v,
+        Err(err) => {
+            emit(Event::SitePermissions { tab: key, origin: canon, req, permissions: None, error: Some(err) });
+            return;
+        }
+    };
+    let o = CefString::from(canon.as_str());
+    for p in SitePermission::ALL {
+        ctx.set_content_setting(Some(&o), Some(&o), content_setting_type(p), ContentSettingValues::DEFAULT);
+    }
+    let perms = read_permissions(&ctx, &canon);
+    emit(Event::SitePermissions { tab: key, origin: canon, req, permissions: Some(perms), error: None });
+}
+
+/// Clears real cookies (host + domain matching `url`) and origin-bound storage in `key`'s RequestContext.
+pub fn clear_site_data(key: TabKey, origin: &str, url: &str, req: u64) {
+    let Some(canon) = canonical_origin(origin) else {
+        emit(Event::SiteDataCleared {
+            tab: key,
+            origin: origin.to_string(),
+            req,
+            ok: false,
+            cookies_deleted: None,
+            storage_cleared: false,
+            error: Some("Site data can only be cleared for web origins".into()),
+        });
+        return;
+    };
+    let (ctx, is_priv) = match tab_context_for_origin(key, &canon) {
+        Ok(v) => v,
+        Err(err) => {
+            emit(Event::SiteDataCleared {
+                tab: key,
+                origin: canon,
+                req,
+                ok: false,
+                cookies_deleted: None,
+                storage_cleared: false,
+                error: Some(err),
+            });
+            return;
+        }
+    };
+    PENDING_CLEAR_OPS.lock().unwrap().insert(
+        req,
+        PendingClearOp {
+            tab: key,
+            origin: canon.clone(),
+            req,
+            cookies_done: false,
+            cookies_deleted: None,
+            storage_done: false,
+            storage_cleared: false,
+            error: None,
+        },
+    );
+
+    // Leg 1: delete all matching host & domain cookies for this origin across all paths via
+    // CookieVisitor in this tab's own RequestContext (normal vs. private jar isolated).
+    let _ = url;
+    if let Some(cm) = ctx.cookie_manager(None) {
+        let guard = std::sync::Arc::new(CookieDeleteGuard {
+            origin: canon.clone(),
+            req,
+            armed: AtomicBool::new(true),
+            deleted: std::sync::atomic::AtomicU32::new(0),
+            flush: Mutex::new((!is_priv).then(|| cm.clone())),
+        });
+        let mut visitor = SiteCookieDeleter::new(guard.clone());
+        if cm.visit_all_cookies(Some(&mut visitor)) == 0 {
+            guard.armed.store(false, Ordering::SeqCst);
+            if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
+                st.cookies_done = true;
+                st.cookies_deleted = None;
+            }
+        }
+    } else if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
+        st.cookies_done = true;
+        st.cookies_deleted = None;
+    }
+
+    // Leg 2: clear origin-bound web storage (localStorage, IndexedDB, CacheStorage, ServiceWorkers,
+    // cookies, storage buckets, etc.) via internal CDP on this tab's StoragePartition.
+    let cdp_sent = send_internal_site_cdp(
+        key,
+        "Storage.clearDataForOrigin",
+        serde_json::json!({ "origin": canon, "storageTypes": "all" }),
+        SiteCdpOp::ClearStorage { req },
+    );
+    if !cdp_sent {
+        if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
+            st.storage_done = true;
+            st.storage_cleared = false;
+            if st.error.is_none() {
+                st.error = Some("Chromium could not run origin storage clearing".into());
+            }
+        }
+    }
+    finish_clear_if_ready(req);
 }
 
 /// Sends a Chrome DevTools Protocol method to `key`'s tab. The JSON result arrives as
@@ -2864,4 +5690,965 @@ pub fn click_page(key: TabKey) {
             mac::post_click(&ns, objc2_foundation::NSPoint::new(f.size.width / 2.0, f.size.height / 2.0));
         }
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tab audio mute & event-driven audio signals (CefBrowserHost::SetAudioMuted + CDP Media/WebAudio)
+
+thread_local! {
+    /// Desired mute state for tabs before `on_after_created` finishes (or while queued in `PENDING`).
+    static PENDING_MUTE: RefCell<HashMap<TabKey, bool>> = RefCell::new(HashMap::new());
+    /// DevTools observer registrations created on `on_after_created` for event-driven audio signals.
+    static AUDIO_CDP_REG: RefCell<HashMap<TabKey, Registration>> = RefCell::new(HashMap::new());
+}
+
+static AUDIO_TRACKERS: LazyLock<Mutex<HashMap<TabKey, TabAudioTracker>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Mutes (`true`) or unmutes (`false`) `key`'s Chromium page via `CefBrowserHost::SetAudioMuted`.
+/// If the browser is still starting, the state is remembered and applied in `on_after_created`.
+pub fn set_audio_muted(key: TabKey, muted: bool) {
+    PENDING_MUTE.with(|m| {
+        if muted {
+            m.borrow_mut().insert(key, true);
+        } else {
+            m.borrow_mut().remove(&key);
+        }
+    });
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            h.set_audio_muted(if muted { 1 } else { 0 });
+        }
+    });
+    if debug() {
+        eprintln!("[audio] tab={key} set_audio_muted={muted}");
+    }
+}
+
+/// Attaches the DevTools observer and subscribes to `Media.enable` and `WebAudio.enable` so
+/// Chromium pushes real audio-playback transitions without any polling.
+fn subscribe_audio_events(key: TabKey, host: &BrowserHost) {
+    AUDIO_CDP_REG.with(|regs| {
+        if regs.borrow().contains_key(&key) {
+            return;
+        }
+        let mut obs = LointainDevToolsObserver::new(key);
+        if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
+            regs.borrow_mut().insert(key, reg);
+            for method in ["Media.enable", "WebAudio.enable"] {
+                let id = next_site_cdp_id();
+                PENDING_SITE_CDP.lock().unwrap().insert(id, SiteCdpOp::AudioSubscribe);
+                let msg = serde_json::json!({ "id": id, "method": method, "params": {} }).to_string();
+                if host.send_dev_tools_message(Some(msg.as_bytes())) == 0 {
+                    PENDING_SITE_CDP.lock().unwrap().remove(&id);
+                }
+            }
+        }
+    });
+}
+
+/// Clears tracked audio state for `key` (navigation, crash, or close). When `emit_stop` is true
+/// and the tab was previously reported as playing, emits `Event::Audio { tab: key, playing: false }`.
+fn clear_tab_audio(key: TabKey, emit_stop: bool) {
+    let was_playing = AUDIO_TRACKERS.lock().unwrap().remove(&key).is_some_and(|t| t.emitted_playing);
+    if emit_stop && was_playing {
+        emit(Event::Audio { tab: key, playing: false });
+    }
+}
+
+fn on_audio_cdp_event(key: TabKey, method: &str, params_json: &str) -> Option<bool> {
+    let mut map = AUDIO_TRACKERS.lock().unwrap();
+    let tracker = map.entry(key).or_default();
+    let changed = tracker.handle_event(method, params_json);
+    if let Some(playing) = changed && debug() {
+        eprintln!("[audio] tab={key} playing={playing} ({method})");
+    }
+    changed
+}
+
+#[derive(Default)]
+struct MediaPlayerState {
+    playing: bool,
+    /// `Some(true)` once audio tracks/codec are reported, `Some(false)` for confirmed video-only
+    /// players with empty audio tracks, `None` before track metadata arrives.
+    has_audio: Option<bool>,
+}
+
+/// Pure, event-driven per-tab tracker combining Chromium's CDP `Media` and `WebAudio` events.
+/// Returns `Some(playing)` strictly when the tab's aggregate audible state transitions.
+#[derive(Default)]
+struct TabAudioTracker {
+    players: HashMap<String, MediaPlayerState>,
+    webaudio_running: std::collections::HashSet<String>,
+    emitted_playing: bool,
+}
+
+impl TabAudioTracker {
+    fn is_playing(&self) -> bool {
+        !self.webaudio_running.is_empty()
+            || self.players.values().any(|p| p.playing && p.has_audio != Some(false))
+    }
+
+    fn handle_event(&mut self, method: &str, params_json: &str) -> Option<bool> {
+        let v: serde_json::Value = serde_json::from_str(params_json).ok()?;
+        match method {
+            "Media.playerEventsAdded" => {
+                let pid = v.get("playerId")?.as_str()?;
+                let events = v.get("events")?.as_array()?;
+                let mut destroyed = false;
+                let entry = self.players.entry(pid.to_string()).or_default();
+                for ev in events {
+                    let raw = ev.get("value").and_then(|x| x.as_str()).unwrap_or("");
+                    let val = raw.trim().trim_matches('"');
+                    match val {
+                        "kPlay" => entry.playing = true,
+                        "kPause" | "kEnded" | "kSuspended" => entry.playing = false,
+                        "kWebMediaPlayerDestroyed" => {
+                            entry.playing = false;
+                            destroyed = true;
+                        }
+                        _ => {}
+                    }
+                }
+                if destroyed {
+                    self.players.remove(pid);
+                }
+            }
+            "Media.playerPropertiesChanged" => {
+                let pid = v.get("playerId")?.as_str()?;
+                let props = v.get("properties")?.as_array()?;
+                let entry = self.players.entry(pid.to_string()).or_default();
+                for prop in props {
+                    let name = prop.get("name").and_then(|x| x.as_str()).unwrap_or("");
+                    let val = prop.get("value").and_then(|x| x.as_str()).unwrap_or("").trim();
+                    match name {
+                        "kAudioTracks" => {
+                            let empty = val.is_empty() || val == "[]" || val == "null";
+                            entry.has_audio = Some(!empty);
+                        }
+                        "kAudioCodecName" | "kAudioDecoderName" => {
+                            if !val.is_empty() && val != "unknown" && val != "\"\"" {
+                                entry.has_audio = Some(true);
+                            }
+                        }
+                        "kIsAudioDecodingUnsupported" if val == "true" => {
+                            entry.has_audio = Some(false);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "Media.playerErrorsRaised" => {
+                if let Some(pid) = v.get("playerId").and_then(|x| x.as_str())
+                    && let Some(p) = self.players.get_mut(pid)
+                {
+                    p.playing = false;
+                }
+            }
+            "WebAudio.contextCreated" | "WebAudio.contextChanged" => {
+                let ctx = v.get("context")?;
+                let cid = ctx.get("contextId")?.as_str()?;
+                let state = ctx.get("contextState").and_then(|x| x.as_str()).unwrap_or("");
+                if state == "running" {
+                    self.webaudio_running.insert(cid.to_string());
+                } else {
+                    self.webaudio_running.remove(cid);
+                }
+            }
+            "WebAudio.contextWillBeDestroyed" => {
+                if let Some(cid) = v.get("contextId").and_then(|x| x.as_str()) {
+                    self.webaudio_running.remove(cid);
+                }
+            }
+            _ => return None,
+        }
+        let now = self.is_playing();
+        if now != self.emitted_playing {
+            self.emitted_playing = now;
+            Some(now)
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod audio_tracker_tests {
+    use super::TabAudioTracker;
+
+    #[test]
+    fn media_play_pause_ended_and_dedup_emit_only_on_transitions() {
+        let mut t = TabAudioTracker::default();
+        assert_eq!(
+            t.handle_event(
+                "Media.playerEventsAdded",
+                r#"{"playerId":"p1","events":[{"value":"\"kPlay\""}]}"#,
+            ),
+            Some(true)
+        );
+        // Repeated kPlay does not emit a duplicate event.
+        assert_eq!(
+            t.handle_event(
+                "Media.playerEventsAdded",
+                r#"{"playerId":"p1","events":[{"value":"\"kPlay\""}]}"#,
+            ),
+            None
+        );
+        assert_eq!(
+            t.handle_event(
+                "Media.playerEventsAdded",
+                r#"{"playerId":"p1","events":[{"value":"\"kPause\""}]}"#,
+            ),
+            Some(false)
+        );
+        // Repeated pause does not emit.
+        assert_eq!(
+            t.handle_event(
+                "Media.playerEventsAdded",
+                r#"{"playerId":"p1","events":[{"value":"\"kEnded\""}]}"#,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn video_only_player_with_empty_audio_tracks_is_not_audible() {
+        let mut t = TabAudioTracker::default();
+        assert_eq!(
+            t.handle_event(
+                "Media.playerPropertiesChanged",
+                r#"{"playerId":"v1","properties":[{"name":"kAudioTracks","value":"[]"}]}"#,
+            ),
+            None
+        );
+        assert_eq!(
+            t.handle_event(
+                "Media.playerEventsAdded",
+                r#"{"playerId":"v1","events":[{"value":"\"kPlay\""}]}"#,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn webaudio_running_and_suspended_transitions() {
+        let mut t = TabAudioTracker::default();
+        assert_eq!(
+            t.handle_event(
+                "WebAudio.contextCreated",
+                r#"{"context":{"contextId":"c1","contextState":"suspended"}}"#,
+            ),
+            None
+        );
+        assert_eq!(
+            t.handle_event(
+                "WebAudio.contextChanged",
+                r#"{"context":{"contextId":"c1","contextState":"running"}}"#,
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            t.handle_event("WebAudio.contextWillBeDestroyed", r#"{"contextId":"c1"}"#),
+            Some(false)
+        );
+    }
+}
+
+#[cfg(test)]
+mod zoom_tests {
+    use super::{Event, zoom_level_to_percent};
+
+    #[test]
+    fn zoom_level_to_percent_matches_chromium_steps() {
+        assert_eq!(zoom_level_to_percent(0.0), 100);
+        // Blink kTextSizeMultiplierRatio = 1.2: log_1.2(factor)
+        let lvl = |factor: f64| factor.ln() / 1.2_f64.ln();
+        for pct in [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500] {
+            assert_eq!(zoom_level_to_percent(lvl(pct as f64 / 100.0)), pct);
+        }
+        assert_eq!(zoom_level_to_percent(f64::NAN), 100);
+        assert_eq!(zoom_level_to_percent(f64::INFINITY), 100);
+    }
+
+    #[test]
+    fn zoom_events_round_trip_in_trace_format() {
+        let ev = Event::Zoom { tab: 3, percent: 125, can_in: true, can_out: true };
+        let json = serde_json::to_string(&ev).unwrap();
+        assert_eq!(serde_json::from_str::<Event>(&json).unwrap(), ev);
+        let menu = Event::ZoomMenu { tab: 4 };
+        assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&menu).unwrap()).unwrap(), menu);
+        assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&Event::ZoomDismiss).unwrap()).unwrap(), Event::ZoomDismiss);
+    }
+
+    #[test]
+    fn nav_history_parse_and_round_trip() {
+        let json = r#"{"currentIndex":2,"entries":[{"id":10,"url":"https://a.example/","title":"Alpha"},{"id":11,"url":"https://b.example/path","title":""},{"id":12,"url":"https://c.example/","title":"Gamma"},{"id":13,"url":"https://d.example/","title":"Delta"}]}"#;
+        let (idx, entries) = crate::parse_nav_history_result(json).expect("valid CDP nav history");
+        assert_eq!(idx, 2);
+        assert_eq!(entries.len(), 4);
+        assert_eq!(entries[0], crate::NavHistoryEntry { id: 10, url: "https://a.example/".into(), title: "Alpha".into() });
+        assert_eq!(entries[1], crate::NavHistoryEntry { id: 11, url: "https://b.example/path".into(), title: "".into() });
+        assert_eq!(entries[3].id, 13);
+
+        // Out-of-bounds or negative currentIndex clamps safely.
+        assert!(crate::parse_nav_history_result(r#"{"currentIndex":-1,"entries":[]}"#).is_none());
+        let (clamped, _) = crate::parse_nav_history_result(r#"{"currentIndex":99,"entries":[{"id":1,"url":"https://x.test","title":"X"}]}"#).unwrap();
+        assert_eq!(clamped, 0);
+
+        let ev = Event::NavHistory { tab: 7, req: 3, current_index: idx, entries };
+        assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&ev).unwrap()).unwrap(), ev);
+        assert_eq!(
+            serde_json::from_str::<Event>(&serde_json::to_string(&Event::NavHistoryDismiss).unwrap()).unwrap(),
+            Event::NavHistoryDismiss
+        );
+    }
+}
+
+/// Parses CDP `Page.getNavigationHistory` JSON into `(current_index, entries)`.
+pub fn parse_nav_history_result(json_text: &str) -> Option<(usize, Vec<NavHistoryEntry>)> {
+    let v: serde_json::Value = serde_json::from_str(json_text).ok()?;
+    let raw_entries = v.get("entries")?.as_array()?;
+    let mut entries = Vec::with_capacity(raw_entries.len());
+    for item in raw_entries {
+        let id = item.get("id")?.as_i64().and_then(|n| i32::try_from(n).ok())?;
+        let url = item.get("url").and_then(|u| u.as_str()).unwrap_or_default().to_string();
+        let title = item.get("title").and_then(|t| t.as_str()).unwrap_or_default().to_string();
+        entries.push(NavHistoryEntry { id, url, title });
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    let idx = v.get("currentIndex")?.as_u64()? as usize;
+    Some((idx.min(entries.len() - 1), entries))
+}
+
+/// True when a Chromium `cef_errorcode_t` represents a certificate, TLS/SSL, or security/policy
+/// interstitial that must remain owned by Chromium rather than replaced by Lointain's recovery UI.
+pub fn is_protected_security_error(code: i32, error_text: &str) -> bool {
+    // Certificate errors (-200..-299) and certificate verifier/database changes.
+    if (-299..=-200).contains(&code) || matches!(code, -714 | -716) {
+        return true;
+    }
+    // SSL/TLS protocol, handshake, cipher, pinning, and CT errors.
+    if matches!(
+        code,
+        -107 | -110 | -113 | -114 | -123 | -125 | -126 | -134 | -135 | -136 | -141 | -150 | -153
+            | -156 | -159 | -164 | -167 | -168 | -169 | -171 | -172 | -177 | -181 | -182
+    ) {
+        return true;
+    }
+    // Security/policy blocks (HSTS/cleartext, unsafe port/redirect, CSP/ORB/admin blocks, insecure response).
+    if matches!(code, -22 | -27 | -29 | -30 | -32 | -34 | -35 | -311 | -312 | -385 | -501) {
+        return true;
+    }
+    let upper = error_text.trim().to_ascii_uppercase();
+    upper.starts_with("ERR_CERT_")
+        || upper.starts_with("ERR_SSL_")
+        || upper.starts_with("ERR_INSECURE_")
+        || upper.starts_with("ERR_BLOCKED_BY_")
+        || upper.starts_with("ERR_UNSAFE_")
+        || upper.starts_with("ERR_CLEARTEXT_")
+        || upper.starts_with("ERR_CERTIFICATE_")
+}
+
+/// True when a Chromium load error should NOT trigger Lointain's page recovery view:
+/// - `ERR_NONE` (0)
+/// - `ERR_ABORTED` (-3): intentional user stop, replaced navigation, or navigation handed off to a download
+/// - Any certificate / TLS / security interstitial ([`is_protected_security_error`]).
+pub fn is_ignored_load_error(code: i32, error_text: &str) -> bool {
+    code == 0 || code == -3 || is_protected_security_error(code, error_text)
+}
+
+/// True ONLY when Chromium reported genuine offline evidence (`ERR_INTERNET_DISCONNECTED` / `-106`).
+pub fn is_offline_error(code: i32, error_text: &str) -> bool {
+    code == -106 || error_text.trim().eq_ignore_ascii_case("ERR_INTERNET_DISCONNECTED")
+}
+
+/// Canonical Chromium error symbol for truthful technical details.
+pub fn error_code_name(code: i32, error_text: &str) -> String {
+    let known = match code {
+        -2 => Some("ERR_FAILED"),
+        -6 => Some("ERR_FILE_NOT_FOUND"),
+        -7 => Some("ERR_TIMED_OUT"),
+        -20 => Some("ERR_BLOCKED_BY_CLIENT"),
+        -21 => Some("ERR_NETWORK_CHANGED"),
+        -33 => Some("ERR_NETWORK_ACCESS_REVOKED"),
+        -100 => Some("ERR_CONNECTION_CLOSED"),
+        -101 => Some("ERR_CONNECTION_RESET"),
+        -102 => Some("ERR_CONNECTION_REFUSED"),
+        -103 => Some("ERR_CONNECTION_ABORTED"),
+        -104 => Some("ERR_CONNECTION_FAILED"),
+        -105 => Some("ERR_NAME_NOT_RESOLVED"),
+        -106 => Some("ERR_INTERNET_DISCONNECTED"),
+        -108 => Some("ERR_ADDRESS_INVALID"),
+        -109 => Some("ERR_ADDRESS_UNREACHABLE"),
+        -111 => Some("ERR_TUNNEL_CONNECTION_FAILED"),
+        -118 => Some("ERR_CONNECTION_TIMED_OUT"),
+        -130 => Some("ERR_PROXY_CONNECTION_FAILED"),
+        -137 => Some("ERR_NAME_RESOLUTION_FAILED"),
+        -138 => Some("ERR_NETWORK_ACCESS_DENIED"),
+        -300 => Some("ERR_INVALID_URL"),
+        -301 => Some("ERR_DISALLOWED_URL_SCHEME"),
+        -302 => Some("ERR_UNKNOWN_URL_SCHEME"),
+        -310 => Some("ERR_TOO_MANY_REDIRECTS"),
+        -320 => Some("ERR_INVALID_RESPONSE"),
+        -324 => Some("ERR_EMPTY_RESPONSE"),
+        -331 => Some("ERR_NETWORK_IO_SUSPENDED"),
+        -370 => Some("ERR_INVALID_HTTP_RESPONSE"),
+        -379 => Some("ERR_HTTP_RESPONSE_CODE_FAILURE"),
+        -800 => Some("ERR_DNS_MALFORMED_RESPONSE"),
+        -803 => Some("ERR_DNS_TIMED_OUT"),
+        -817 => Some("ERR_DNS_SERVER_FAILURE"),
+        -819 => Some("ERR_DNS_REFUSED"),
+        _ => None,
+    };
+    if let Some(name) = known {
+        return name.to_string();
+    }
+    let trimmed = error_text.trim();
+    if !trimmed.is_empty() {
+        return trimmed.to_string();
+    }
+    if code != 0 {
+        return format!("ERR_CODE_{code}");
+    }
+    String::new()
+}
+
+fn termination_status_summary(status: TerminationStatus) -> &'static str {
+    use cef::sys::cef_termination_status_t as T;
+    match *status.as_ref() {
+        T::TS_PROCESS_WAS_KILLED => "The page process was terminated.",
+        T::TS_PROCESS_CRASHED => "The page process crashed.",
+        T::TS_PROCESS_OOM => "The page ran out of memory.",
+        T::TS_LAUNCH_FAILED => "The page process failed to start.",
+        T::TS_INTEGRITY_FAILURE => "The page process was terminated due to an integrity failure.",
+        T::TS_EVICTED_FOR_MEMORY => "The page process was terminated to reclaim memory.",
+        _ => "The page process ended unexpectedly.",
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+
+    #[test]
+    fn certificate_and_security_interstitials_are_protected() {
+        for code in [-200, -201, -202, -206, -207, -214, -107, -113, -150, -501, -29, -30, -312] {
+            assert!(is_protected_security_error(code, ""), "code {code} must be protected");
+            assert!(is_ignored_load_error(code, ""), "code {code} must not trigger Lointain recovery");
+        }
+        assert!(is_protected_security_error(-999, "ERR_CERT_AUTHORITY_INVALID"));
+        assert!(is_protected_security_error(-999, "ERR_SSL_PROTOCOL_ERROR"));
+        assert!(is_ignored_load_error(-3, "ERR_ABORTED"), "ERR_ABORTED (cancel/download) must be ignored");
+        assert!(is_ignored_load_error(0, "ERR_NONE"), "ERR_NONE must be ignored");
+    }
+
+    #[test]
+    fn ordinary_network_errors_trigger_recovery_and_only_disconnected_is_offline() {
+        for (code, expected) in [
+            (-105, "ERR_NAME_NOT_RESOLVED"),
+            (-102, "ERR_CONNECTION_REFUSED"),
+            (-118, "ERR_CONNECTION_TIMED_OUT"),
+            (-109, "ERR_ADDRESS_UNREACHABLE"),
+            (-324, "ERR_EMPTY_RESPONSE"),
+        ] {
+            assert!(!is_ignored_load_error(code, ""), "code {code} should trigger recovery");
+            assert!(!is_offline_error(code, expected), "code {code} must not be classified as offline");
+            assert_eq!(error_code_name(code, ""), expected);
+        }
+        assert!(!is_ignored_load_error(-106, ""));
+        assert!(is_offline_error(-106, ""));
+        assert!(is_offline_error(0, "ERR_INTERNET_DISCONNECTED"));
+        assert_eq!(error_code_name(-106, ""), "ERR_INTERNET_DISCONNECTED");
+    }
+
+    #[test]
+    fn recovery_detail_events_round_trip_without_breaking_legacy_traces() {
+        let d = Event::LoadFailedDetail {
+            tab: 3,
+            url: "https://fieldnotes.travel/".into(),
+            code: -105,
+            error: "ERR_NAME_NOT_RESOLVED".into(),
+        };
+        assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&d).unwrap()).unwrap(), d);
+
+        let c = Event::CrashedDetail {
+            tab: 3,
+            status: "The page process crashed.".into(),
+            code: 11,
+            error: String::new(),
+        };
+        assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&c).unwrap()).unwrap(), c);
+
+        // Legacy trace events still deserialize cleanly.
+        assert_eq!(
+            serde_json::from_str::<Event>(r#"{"LoadFailed":[3,"http://127.0.0.1:1/nothing.html"]}"#).unwrap(),
+            Event::LoadFailed(3, "http://127.0.0.1:1/nothing.html".into())
+        );
+        assert_eq!(serde_json::from_str::<Event>(r#"{"Crashed":3}"#).unwrap(), Event::Crashed(3));
+    }
+
+    #[test]
+    fn page_menu_command_validation_allows_root_and_extension_submenus_but_rejects_unsupported_submenus() {
+        // Uses real Chromium 158.0.8127.108 RuntimeStyle::CHROME IDs observed on macOS editable
+        // fields: root edit commands (50154 Undo, 50156 Select All, 50164 Language Settings),
+        // extension root (49000) and nested submenus (49001 -> 49002..49007), plus macOS
+        // TextServicesContextMenu submenus (103 Writing Direction, 100 Speech) whose separate
+        // submenu delegates SIGTRAP if dispatched via root RunContextMenuCallback::cont(id).
+        let items = vec![
+            ContextMenuItem {
+                command_id: 50154,
+                label: "Undo".into(),
+                enabled: false,
+                checked: false,
+                separator: false,
+                submenu: vec![],
+            },
+            ContextMenuItem {
+                command_id: 50156,
+                label: "Select All".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![],
+            },
+            ContextMenuItem {
+                command_id: 50164,
+                label: "Language Settings".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![],
+            },
+            ContextMenuItem {
+                command_id: -1,
+                label: String::new(),
+                enabled: false,
+                checked: false,
+                separator: true,
+                submenu: vec![],
+            },
+            ContextMenuItem {
+                command_id: 49000,
+                label: "Single Ext Root".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![],
+            },
+            ContextMenuItem {
+                command_id: 49001,
+                label: "Multi Ext Submenu".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![
+                    ContextMenuItem {
+                        command_id: 49002,
+                        label: "Ext Leaf One".into(),
+                        enabled: true,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                    ContextMenuItem {
+                        command_id: 49003,
+                        label: "Ext Leaf Disabled".into(),
+                        enabled: false,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                    ContextMenuItem {
+                        command_id: 49004,
+                        label: "Ext Nested Group".into(),
+                        enabled: true,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![ContextMenuItem {
+                            command_id: 49005,
+                            label: "Ext Deep Leaf".into(),
+                            enabled: true,
+                            checked: true,
+                            separator: false,
+                            submenu: vec![],
+                        }],
+                    },
+                    ContextMenuItem {
+                        command_id: 49006,
+                        label: "Ext Disabled Nested Group".into(),
+                        enabled: false,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![ContextMenuItem {
+                            command_id: 49007,
+                            label: "Child Of Disabled Group".into(),
+                            enabled: true,
+                            checked: false,
+                            separator: false,
+                            submenu: vec![],
+                        }],
+                    },
+                    // Non-extension command spoofed inside an extension submenu must still be rejected.
+                    ContextMenuItem {
+                        command_id: 105,
+                        label: "Spoofed Non-Ext Child".into(),
+                        enabled: true,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                ],
+            },
+            ContextMenuItem {
+                command_id: 49010,
+                label: "Disabled Root Ext Submenu".into(),
+                enabled: false,
+                checked: false,
+                separator: false,
+                submenu: vec![ContextMenuItem {
+                    command_id: 49011,
+                    label: "Child Of Disabled Root Ext".into(),
+                    enabled: true,
+                    checked: false,
+                    separator: false,
+                    submenu: vec![],
+                }],
+            },
+            ContextMenuItem {
+                command_id: 103,
+                label: "Writing Direction".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![
+                    ContextMenuItem {
+                        command_id: 104,
+                        label: "Default".into(),
+                        enabled: true,
+                        checked: true,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                    ContextMenuItem {
+                        command_id: 105,
+                        label: "Left to Right".into(),
+                        enabled: true,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                    ContextMenuItem {
+                        command_id: 106,
+                        label: "Right to Left".into(),
+                        enabled: true,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                    // Extension-range ID inside a non-extension submenu must still be rejected.
+                    ContextMenuItem {
+                        command_id: 49099,
+                        label: "Spoofed Ext Inside Native Submenu".into(),
+                        enabled: true,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                ],
+            },
+            ContextMenuItem {
+                command_id: 100,
+                label: "Speech".into(),
+                enabled: true,
+                checked: false,
+                separator: false,
+                submenu: vec![
+                    ContextMenuItem {
+                        command_id: 101,
+                        label: "Start Speaking".into(),
+                        enabled: true,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                    ContextMenuItem {
+                        command_id: 102,
+                        label: "Stop Speaking".into(),
+                        enabled: false,
+                        checked: false,
+                        separator: false,
+                        submenu: vec![],
+                    },
+                ],
+            },
+        ];
+
+        let allowed = collect_allowed_menu_commands(&items);
+        assert!(allowed.contains(&50156), "enabled root Chrome Select All must be allowed");
+        assert!(allowed.contains(&50164), "enabled root Language Settings must be allowed");
+        assert!(allowed.contains(&49000), "enabled root extension leaf must be allowed");
+        assert!(allowed.contains(&49002), "enabled nested extension leaf must be allowed");
+        assert!(allowed.contains(&49005), "enabled deeply nested extension leaf must be allowed");
+
+        assert!(!allowed.contains(&50154), "disabled root item must be rejected");
+        assert!(!allowed.contains(&49001), "extension submenu container must never execute as leaf");
+        assert!(!allowed.contains(&49003), "disabled nested extension leaf must be rejected");
+        assert!(!allowed.contains(&49004), "nested extension submenu container must never execute as leaf");
+        assert!(!allowed.contains(&49006), "disabled nested extension container must be rejected");
+        assert!(!allowed.contains(&49007), "child of disabled nested extension submenu must be rejected");
+        assert!(!allowed.contains(&49010), "disabled root extension submenu container must be rejected");
+        assert!(!allowed.contains(&49011), "child of disabled root extension submenu must be rejected");
+        assert!(!allowed.contains(&49099), "extension-range child inside non-extension submenu must be rejected");
+        assert!(!allowed.contains(&103), "Writing Direction submenu container must be rejected");
+        assert!(!allowed.contains(&104), "Writing Direction submenu leaf must be rejected");
+        assert!(!allowed.contains(&105), "Writing Direction / spoofed non-ext leaf must be rejected");
+        assert!(!allowed.contains(&106), "Writing Direction > Right to Left must be rejected");
+        assert!(!allowed.contains(&100), "Speech submenu container must be rejected");
+        assert!(!allowed.contains(&101), "Speech > Start Speaking must be rejected");
+        assert!(!allowed.contains(&102), "Speech > Stop Speaking must be rejected");
+        assert!(!allowed.contains(&117), "fabricated Alloy MENU_ID_SELECT_ALL must be rejected");
+        assert!(!allowed.contains(&-1), "separator sentinel must be rejected");
+
+        // Matching req + allowed root or extension leaf -> Execute.
+        for ok_id in [50156, 50164, 49000, 49002, 49005] {
+            assert_eq!(resolve_page_menu_command(Some((7, &allowed)), 7, ok_id), PageMenuDispatch::Execute(ok_id));
+            assert!(is_valid_menu_command(&items, ok_id));
+        }
+        // Matching req + fabricated/disabled/disabled-ancestor/submenu-container/non-ext-submenu -> Cancel.
+        for bad in [117, 50154, 49001, 49003, 49004, 49006, 49007, 49010, 49011, 49099, 103, 104, 105, 106, 100, 101, 102] {
+            assert_eq!(
+                resolve_page_menu_command(Some((7, &allowed)), 7, bad),
+                PageMenuDispatch::Cancel,
+                "command {bad} must cancel instead of executing"
+            );
+            assert!(!is_valid_menu_command(&items, bad));
+        }
+        // Stale req or already dismissed/consumed -> IgnoreStale.
+        assert_eq!(resolve_page_menu_command(Some((8, &allowed)), 7, 49002), PageMenuDispatch::IgnoreStale);
+        assert_eq!(resolve_page_menu_command(None, 7, 49002), PageMenuDispatch::IgnoreStale);
+    }
+
+    #[test]
+    fn switcher_key_down_classification_intercepts_before_cef_suppresses_keyup() {
+        assert_eq!(
+            classify_switcher_key_down(false, MAC_VK_TAB, true, false, false, true),
+            SwitcherKeyAction::StartAndStep { reverse: false }
+        );
+        assert_eq!(
+            classify_switcher_key_down(false, MAC_VK_TAB, true, true, false, true),
+            SwitcherKeyAction::StartAndStep { reverse: true }
+        );
+        assert_eq!(
+            classify_switcher_key_down(false, MAC_VK_TAB, true, false, false, false),
+            SwitcherKeyAction::Pass,
+            "unbound Ctrl+Tab must pass through to the page"
+        );
+        assert_eq!(
+            classify_switcher_key_down(false, MAC_VK_TAB, false, false, false, true),
+            SwitcherKeyAction::Pass,
+            "plain Tab must pass through to the page"
+        );
+        assert_eq!(
+            classify_switcher_key_down(true, MAC_VK_TAB, true, true, false, false),
+            SwitcherKeyAction::Step { reverse: true }
+        );
+        assert_eq!(
+            classify_switcher_key_down(true, MAC_VK_ESCAPE, true, false, false, false),
+            SwitcherKeyAction::Cancel
+        );
+        assert_eq!(
+            classify_switcher_key_down(true, MAC_VK_RETURN, true, false, false, false),
+            SwitcherKeyAction::Commit
+        );
+        assert_eq!(
+            classify_switcher_key_down(true, MAC_VK_LEFT, true, false, false, false),
+            SwitcherKeyAction::Step { reverse: true }
+        );
+        assert_eq!(
+            classify_switcher_key_down(true, MAC_VK_RIGHT, true, false, false, false),
+            SwitcherKeyAction::Step { reverse: false }
+        );
+        assert_eq!(
+            classify_switcher_key_down(true, MAC_VK_TAB, true, false, true, true),
+            SwitcherKeyAction::Pass,
+            "Cmd/Alt chords must not hijack switcher"
+        );
+    }
+
+    #[test]
+    fn modifier_ledger_balances_ctrl_and_shift_across_all_switcher_and_focus_sequences() {
+        const P1: isize = 101;
+        const P2: isize = 102;
+        const OVERLAY: isize = 200;
+
+        // T5: Ctrl+Shift+Tab on P1, release Ctrl BEFORE Shift, switch to P2, then release Shift.
+        let mut m = ModifierLedger::default();
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_CONTROL, true, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_SHIFT, true, true),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+        // Ctrl released on P1 while Shift still held -> P1 gets native Ctrl keyup.
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_CONTROL, false, true),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+        // Commit hides P1 -> flushes held Shift cleanly to P1 before hiding.
+        assert_eq!(
+            m.flush_window(P1),
+            vec![SyntheticFlags { target_window: P1, key_code: MAC_VK_SHIFT, ctrl: false, shift: false }]
+        );
+        // Physical Shift release arrives at newly focused P2 -> suppressed (zero orphan on P2!).
+        assert_eq!(
+            m.on_flags_changed(P2, true, MAC_VK_SHIFT, false, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: true }
+        );
+        assert_eq!(m, ModifierLedger::default());
+
+        // T5 variant (split view, P1 NOT hidden when Shift releases on P2): forwards Shift up to P1, suppresses P2.
+        let mut m = ModifierLedger::default();
+        m.on_flags_changed(P1, true, MAC_VK_CONTROL, true, false);
+        m.on_flags_changed(P1, true, MAC_VK_SHIFT, true, true);
+        m.on_flags_changed(P1, true, MAC_VK_CONTROL, false, true);
+        assert_eq!(
+            m.on_flags_changed(P2, true, MAC_VK_SHIFT, false, false),
+            FlagsDecision {
+                synthesize: vec![SyntheticFlags { target_window: P1, key_code: MAC_VK_SHIFT, ctrl: false, shift: false }],
+                suppress_incoming: true,
+            }
+        );
+
+        // T6: Hold Ctrl on P2, overlay opens, press Shift on overlay, release Ctrl on overlay,
+        // commit returns to P2, release Shift on P2.
+        let mut m = ModifierLedger::default();
+        assert_eq!(
+            m.on_flags_changed(P2, true, MAC_VK_CONTROL, true, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+        // Shift pressed while overlay holds focus -> P2 never saw Shift down.
+        assert_eq!(
+            m.on_flags_changed(OVERLAY, false, MAC_VK_SHIFT, true, true),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+        // Ctrl released while overlay holds focus -> synthesizes Ctrl up to P2 with shift=false!
+        assert_eq!(
+            m.on_flags_changed(OVERLAY, false, MAC_VK_CONTROL, false, true),
+            FlagsDecision {
+                synthesize: vec![SyntheticFlags { target_window: P2, key_code: MAC_VK_CONTROL, ctrl: false, shift: false }],
+                suppress_incoming: false,
+            }
+        );
+        // Shift released after focus returns to P2 -> suppressed (zero orphan Shift up on P2!).
+        assert_eq!(
+            m.on_flags_changed(P2, true, MAC_VK_SHIFT, false, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: true }
+        );
+
+        // T7: Hold Ctrl on P2, overlay opens, Return commits to P1 (hiding P2), then release Ctrl on P1.
+        let mut m = ModifierLedger::default();
+        m.on_flags_changed(P2, true, MAC_VK_CONTROL, true, false);
+        // P2 hides on commit -> flushes Ctrl up to P2 while P2 is still visible.
+        assert_eq!(
+            m.flush_window(P2),
+            vec![SyntheticFlags { target_window: P2, key_code: MAC_VK_CONTROL, ctrl: false, shift: false }]
+        );
+        // Ctrl released later over newly focused P1 -> suppressed (zero orphan Ctrl up on P1!).
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_CONTROL, false, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: true }
+        );
+
+        // Cancel (Escape): Ctrl down on P1, overlay opens, Shift pressed on overlay, Esc cancels
+        // back to P1, then Shift released on P1 (suppressed!), then Ctrl released on P1 (balanced!).
+        let mut m = ModifierLedger::default();
+        m.on_flags_changed(P1, true, MAC_VK_CONTROL, true, false);
+        m.on_flags_changed(OVERLAY, false, MAC_VK_SHIFT, true, true);
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_SHIFT, true, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: true }
+        );
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_CONTROL, false, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+
+        // KeyUp guard: overlapping Tab + Return consumed by switcher never leak to page windows.
+        let mut guard = SwitcherKeyupGuard::default();
+        guard.record_down(MAC_VK_TAB);
+        guard.record_down(MAC_VK_RETURN);
+        assert!(guard.take_up(MAC_VK_TAB, true), "consumed Tab keyup must not leak to page");
+        assert!(guard.take_up(MAC_VK_RETURN, true), "consumed Return keyup must not leak to page");
+        assert!(!guard.take_up(MAC_VK_TAB, true), "subsequent normal Tab keyup must pass");
+
+        // T14: Control held on P1, app resigns active (Finder in front), Control released in Finder,
+        // user returns to P1 and presses Shift+P -> resign-active flushed Control cleanly, so Shift
+        // down/up sees zero stale Control and zero invented flags.
+        let mut m = ModifierLedger::default();
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_CONTROL, true, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+        assert_eq!(
+            m.flush_all(),
+            vec![SyntheticFlags { target_window: P1, key_code: MAC_VK_CONTROL, ctrl: false, shift: false }]
+        );
+        assert_eq!(m, ModifierLedger::default());
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_SHIFT, false, true),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+        assert_eq!(
+            m.on_flags_changed(P1, true, MAC_VK_SHIFT, false, false),
+            FlagsDecision { synthesize: vec![], suppress_incoming: false }
+        );
+        assert_eq!(m, ModifierLedger::default());
+
+        // Stale-modifier reconciliation without resign-active: even if Control was somehow cleared
+        // outside Lointain without resign-active firing, a subsequent Shift down/up with ctrl_flag=false
+        // reconciles Control up cleanly and NEVER invents ctrl=true on any synthetic event.
+        let mut m = ModifierLedger::default();
+        m.on_flags_changed(P1, true, MAC_VK_CONTROL, true, false);
+        let d_down = m.on_flags_changed(P1, true, MAC_VK_SHIFT, false, true);
+        assert_eq!(
+            d_down,
+            FlagsDecision {
+                synthesize: vec![SyntheticFlags { target_window: P1, key_code: MAC_VK_CONTROL, ctrl: false, shift: false }],
+                suppress_incoming: false,
+            }
+        );
+        let d_up = m.on_flags_changed(P1, true, MAC_VK_SHIFT, false, false);
+        assert_eq!(d_up, FlagsDecision { synthesize: vec![], suppress_incoming: false });
+        assert_eq!(m, ModifierLedger::default());
+
+        // Never-invent-flags property: if a real event has ctrl_flag=false (or shift_flag=false),
+        // no synthesized event may ever set ctrl=true (or shift=true).
+        for &(ctrl_owner, shift_owner) in &[(None, None), (Some(P1), None), (None, Some(P1)), (Some(P1), Some(P1)), (Some(P1), Some(P2))] {
+            for &(target, is_page) in &[(P1, true), (P2, true), (OVERLAY, false)] {
+                for &vk in &[MAC_VK_CONTROL, MAC_VK_RIGHT_CONTROL, MAC_VK_SHIFT, MAC_VK_RIGHT_SHIFT, 55 /* Cmd */] {
+                    for &cf in &[false, true] {
+                        for &sf in &[false, true] {
+                            let mut ledger = ModifierLedger {
+                                ctrl: ctrl_owner.map(|window| HeldMod { window, key_code: MAC_VK_CONTROL }),
+                                shift: shift_owner.map(|window| HeldMod { window, key_code: MAC_VK_SHIFT }),
+                            };
+                            let dec = ledger.on_flags_changed(target, is_page, vk, cf, sf);
+                            for syn in &dec.synthesize {
+                                if !cf {
+                                    assert!(!syn.ctrl, "must never invent ctrl=true when real ctrl_flag=false: {syn:?}");
+                                }
+                                if !sf {
+                                    assert!(!syn.shift, "must never invent shift=true when real shift_flag=false: {syn:?}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

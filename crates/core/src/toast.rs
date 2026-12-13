@@ -59,7 +59,7 @@ impl ToastAction {
         match self {
             ToastAction::Undo => "Undo",
             ToastAction::RetryDownload(_) => "Retry",
-            ToastAction::RevealDownload(_) => "Show",
+            ToastAction::RevealDownload(_) => "Show in Finder",
             ToastAction::ReloadPage(_) => "Reload",
             ToastAction::OpenConfig => "Open",
         }
@@ -365,6 +365,16 @@ impl ToastQueue {
         a || b
     }
 
+    /// Clears any active or held toast with the given [`ToastSource`] in only the specified lane
+    /// (`private == true` touches only the private lane; `false` touches only the normal lane).
+    pub fn clear_source_for(&mut self, private: bool, source: ToastSource) -> bool {
+        if private {
+            self.private.clear_source(source)
+        } else {
+            self.normal.clear_source(source)
+        }
+    }
+
     /// Clears both lanes completely.
     pub fn clear_all(&mut self) -> bool {
         let a = self.normal.clear_all();
@@ -558,6 +568,25 @@ mod tests {
         q.push(Toast::error("Download failed").with_source(ToastSource::Download(1)));
         assert!(!q.clear_source(ToastSource::Config), "clean config reload must not clear download error");
         assert_eq!(q.active().unwrap().message, "Download failed");
+        assert_invariants(&q);
+    }
+
+    #[test]
+    fn clear_source_for_respects_private_lane_boundary() {
+        let mut q = ToastQueue::new();
+        q.push(Toast::error("Download failed · normal.zip").with_source(ToastSource::Download(7)).with_private(false));
+        q.push(Toast::error("Download failed · secret.pdf").with_source(ToastSource::Download(7)).with_private(true));
+        // Clearing normal lane must leave the private lane intact even with the same download id.
+        assert!(q.clear_source_for(false, ToastSource::Download(7)));
+        assert!(q.active_for(false).is_none());
+        assert_eq!(q.active_for(true).map(|t| t.message.as_str()), Some("Download failed · secret.pdf"));
+
+        // Clearing private lane leaves a normal toast untouched.
+        q.push(Toast::error("Download failed · normal.zip").with_source(ToastSource::Download(8)).with_private(false));
+        assert!(q.clear_source_for(true, ToastSource::Download(7)));
+        assert_eq!(q.active_for(false).map(|t| t.message.as_str()), Some("Download failed · normal.zip"));
+        assert_eq!(q.active_for(true).map(|t| t.message.as_str()), Some("Download failed · normal.zip"));
+        assert_eq!(ToastAction::RevealDownload(1).label(), "Show in Finder");
         assert_invariants(&q);
     }
 

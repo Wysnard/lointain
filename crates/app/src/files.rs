@@ -46,6 +46,28 @@ pub fn load_keys(dir: &Path) -> Result<lointain_core::keys::Keymap, String> {
     }
 }
 
+/// Minimal local UI state marker for the copy-link shortcut hint (no URL stored).
+pub const COPY_HINT_LEARNED_FILE: &str = ".copy-shortcut-learned";
+
+/// True when the user has already copied a valid URL using the keyboard shortcut in normal mode.
+pub fn read_copy_hint_learned(dir: &Path) -> bool {
+    dir.as_os_str() != "/nonexistent" && dir.join(COPY_HINT_LEARNED_FILE).exists()
+}
+
+/// Persists the copy-shortcut learned marker off the UI thread (atomic write, no URL stored).
+pub fn save_copy_hint_learned(dir: &Path) {
+    if dir.as_os_str() == "/nonexistent" || !dir.is_dir() {
+        return;
+    }
+    let file = dir.join(COPY_HINT_LEARNED_FILE);
+    std::thread::spawn(move || {
+        let tmp = file.with_extension("tmp");
+        if std::fs::write(&tmp, "1\n").is_ok() {
+            let _ = std::fs::rename(&tmp, &file);
+        }
+    });
+}
+
 /// The window's place from the last run (`window.json`), if there is one.
 pub fn read_window(dir: &Path) -> Option<lointain_core::window::Saved> {
     serde_json::from_slice(&std::fs::read(dir.join("window.json")).ok()?).ok()
@@ -215,7 +237,13 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
                 // The session is ours, written every few seconds: it is not a config change.
                 let ours = p.file_name().is_some_and(|n| {
                     let n = n.to_string_lossy();
-                    n.starts_with("session.") || n.starts_with("window.") || n.starts_with("auth.") || n == ".theme-notice-shown" || n == ".welcome-done"
+                    n.starts_with("session.")
+                        || n.starts_with("window.")
+                        || n.starts_with("auth.")
+                        || n == ".theme-notice-shown"
+                        || n == ".welcome-done"
+                        || n == COPY_HINT_LEARNED_FILE
+                        || n == ".copy-shortcut-learned.tmp"
                 });
                 if p.is_file()
                     && !ours

@@ -16,8 +16,14 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         _ if cmd && alt && !shift && code == 0xDC => "split.flip",
         // Added with the Settings screen: ⌘, (standard macOS Preferences).
         _ if cmd && !shift && !alt && !ctrl && code == 0xBC => "settings.open",
+        // Added with the History Timeline tab: ⌘Y (standard macOS browser History).
+        _ if cmd && !shift && !alt && !ctrl && key('Y') => "history.open",
         // Added with toast notifications: ⌃⌘. dismisses the active notification from any page.
         _ if cmd && ctrl && !shift && !alt && code == 0xBE => "toast.dismiss",
+        // Added with page zoom controls: ⌘= / ⌘+ zoom in, ⌘- zoom out, ⌘0 actual size.
+        _ if cmd && !alt && !ctrl && code == 0xBB => "page.zoom_in",
+        _ if cmd && !shift && !alt && !ctrl && code == 0xBD => "page.zoom_out",
+        _ if cmd && !shift && !alt && !ctrl && code == 0x30 => "page.zoom_reset",
         _ if cmd && !shift && key('T') => "bar.open",
         _ if cmd && !shift && key('F') => "find.open",
         _ if cmd && shift && key('T') => "tab.reopen",
@@ -128,6 +134,8 @@ fn mistakes_are_named_and_refused() {
 #[test]
 fn chord_forms() {
     assert_eq!(Chord::parse("Cmd+Shift+T").unwrap().glyphs(), "⇧⌘T");
+    assert_eq!(Chord::parse("Cmd+Shift+C").unwrap().keycaps(), vec!["⇧", "⌘", "C"]);
+    assert_eq!(Chord::parse("ctrl+alt+shift+cmd+space").unwrap().keycaps(), vec!["⌃", "⌥", "⇧", "⌘", "Space"]);
     assert_eq!(Chord::parse("alt+cmd+down").unwrap().glyphs(), "⌥⌘↓");
     assert_eq!(Chord::parse("cmd++").unwrap(), Chord::parse("cmd+shift+=").unwrap(), "⌘+ is typed with shift");
     assert_eq!(Chord::parse("cmd+{").unwrap(), Chord::parse("cmd+shift+[").unwrap());

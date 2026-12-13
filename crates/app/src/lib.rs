@@ -2,30 +2,54 @@
 
 pub mod ai;
 pub mod appearance;
+pub mod audio;
 pub mod bar;
+pub mod bookmark_import;
 pub mod cli;
+pub mod confirm;
+pub mod copy_hint;
 pub mod default_browser;
 pub mod downloads;
+pub mod downloads_drawer;
 pub mod drag;
+pub mod ext_manager;
 pub mod extensions;
+pub mod file_drag;
 pub mod files;
 pub mod find;
+pub mod history;
+pub mod hover_preview;
 pub mod icons;
 pub mod ipc;
+pub mod link_preview;
+pub mod link_status;
 pub mod look;
 pub mod migrate;
 pub mod mods;
 pub mod moves;
+pub mod nav_history;
 pub mod overlay;
+pub mod page_menu;
 pub mod poke;
 pub mod private;
+pub mod recovery;
+pub mod selection_drag;
 pub mod settings;
+pub mod sidebar_peek;
+pub mod site_info;
+pub mod sleep;
+pub mod spaces_footer;
 pub mod split;
+pub mod start;
 pub mod state;
 pub mod suggest;
+pub mod switcher;
+pub mod tab_menu;
+pub mod tab_selection;
 pub mod toast;
 pub mod view;
 pub mod welcome;
+pub mod zoom;
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,7 +67,13 @@ thread_local! {
     pub static INITIAL: RefCell<Option<State>> = const { RefCell::new(None) };
     pub static BAR_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static DRAG_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static HOVER_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static STATUS_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static TOAST_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static PEEK_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static PREVIEW_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static QUICK_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    pub static NAV_HISTORY_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
     pub static SUGGESTER: RefCell<Option<suggest::Suggester>> = const { RefCell::new(None) };
 }
 
@@ -79,6 +109,29 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("rust async");
         s.bar.last_len = s.bar.query.text.len();
+    }),
+    // 04: General tab & kept-link search across Spaces and folders (Search first, context labels, Switch/Open).
+    ("bar-tab-search", |s| {
+        demo_tab_search(s, 0);
+    }),
+    // 04: Same search with a closed kept link selected (Open ↵ cue).
+    ("bar-tab-search-kept", |s| {
+        demo_tab_search(s, 1);
+    }),
+    // 04: Private Night dark mode tab search (verifies Private Night styling and private isolation).
+    ("bar-tab-search-private", |s| {
+        demo_tab_search(s, 0);
+        demo_private(s);
+        let priv_sp = s.b.active_space;
+        let pt = s.b.new_tab(priv_sp, "https://fieldnotes.co/private-notes").unwrap();
+        let tab = s.b.tab_mut(pt).unwrap();
+        tab.title = "Dolomites private notes".into();
+        tab.loading = false;
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("dolomites");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 1;
     }),
     // Inline host completion from visited history ("gi" -> "github.com" with "thub.com" muted).
     ("bar-complete", |s| {
@@ -123,6 +176,20 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::SettingEdit("pages.scheme")));
         s.bar.query = rune::TextEdit::new("");
+    }),
+    // Native 12: Settings → General showing the Import bookmarks entry card.
+    ("settings-general-import", |s| {
+        s.open_settings_section(settings::Section::General);
+    }),
+    // Native 12: Settings → General → Import inline folder preview & Space destination picker.
+    ("settings-general-import-preview", |s| {
+        s.open_settings_section(settings::Section::General);
+        bookmark_import::seed_demo_preview(s);
+    }),
+    // Native 12: Settings → General → Import post-import confirmation ("Kept in …").
+    ("settings-general-import-done", |s| {
+        s.open_settings_section(settings::Section::General);
+        bookmark_import::seed_demo_done(s);
     }),
     // Shortcuts Tab follow-up scope in the command bar.
     ("bar-shortcuts", |s| {
@@ -229,11 +296,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // A tab held directly over its drop slot (honest real-drag alignment, not staged apart).
     ("drag-reorder", |s| {
         let t = s.b.current().tabs[2];
-        s.drag = Some(drag::Drag { at: Some([128.0, 260.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
+        s.drag = Some(drag::Drag { at: Some([128.0, 256.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
     }),
     ("drag-pin", |s| {
         let t = s.b.current().tabs[0];
-        s.drag = Some(drag::Drag { at: Some([126.0, 148.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }) });
+        s.drag = Some(drag::Drag { at: Some([126.0, 147.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 1 }) });
     }),
     // A tab dragged over the bottom seam of a split row in today's list (landing after both split tabs).
     ("drag-split-row", |s| {
@@ -244,7 +311,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let tabs: Vec<_> = s.b.current().tabs.clone();
         s.b.split(tabs[0], tabs[1], lointain_core::Side::Right).unwrap();
         // Drag the last tab (index 3) up to gap 2 (right below the split row).
-        s.drag = Some(drag::Drag { at: Some([128.0, 326.0]), ..drag::Drag::at(tabs[3], drag::Spot::Gap { pinned: false, gap: 2 }) });
+        s.drag = Some(drag::Drag { at: Some([128.0, 336.0]), ..drag::Drag::at(tabs[3], drag::Spot::Gap { pinned: false, gap: 2 }) });
     }),
     // A pinned tab dragged over a pinned split pair (`pin_pair`), opening a slot beside it.
     ("drag-pin-pair", |s| {
@@ -257,12 +324,37 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let w = s.b.spaces[1].id;
         s.b.switch_space(w).unwrap();
         let t = s.b.current().tabs[1];
-        s.drag = Some(drag::Drag { at: Some([126.0, 108.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 0 }) });
+        s.drag = Some(drag::Drag { at: Some([126.0, 113.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 0 }) });
     }),
     ("drag-space", |s| {
         let t = s.b.current().tabs[1];
         let w = s.b.spaces[1].id;
-        s.drag = Some(drag::Drag { at: Some([78.0, 834.0]), ..drag::Drag::at(t, drag::Spot::Space(w)) });
+        s.drag = Some(drag::Drag { at: Some([60.0, 834.0]), ..drag::Drag::at(t, drag::Spot::Space(w)) });
+    }),
+    // Hovering the third horizontal Space dot (Reading — green halo + enlarged dot + favicon above).
+    ("drag-space-reading", |s| {
+        let t = s.b.current().tabs[1];
+        let r = s.b.spaces[2].id;
+        s.drag = Some(drag::Drag { at: Some([92.0, 834.0]), ..drag::Drag::at(t, drag::Spot::Space(r)) });
+    }),
+    // Right-side sidebar hovering Work's horizontal Space dot.
+    ("drag-space-right", |s| {
+        s.config.sidebar.side = "right".into();
+        let t = s.b.current().tabs[1];
+        let w = s.b.spaces[1].id;
+        s.drag = Some(drag::Drag { at: Some([1128.0, 834.0]), ..drag::Drag::at(t, drag::Spot::Space(w)) });
+    }),
+    // Right-side sidebar reordering in today's list.
+    ("drag-reorder-right", |s| {
+        s.config.sidebar.side = "right".into();
+        let t = s.b.current().tabs[2];
+        s.drag = Some(drag::Drag { at: Some([1194.0, 256.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
+    }),
+    // Private Night dark mode sidebar reorder (verifies dark/private insertion line & dot invariants).
+    ("drag-private", |s| {
+        demo_private(s);
+        let t = s.b.current().tabs[2];
+        s.drag = Some(drag::Drag { at: Some([128.0, 224.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
     }),
     ("bar-empty", |s| {
         s.bar.open = true;
@@ -273,11 +365,35 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
     }),
-    // Two of today's tabs in a split: one row in the sidebar for the pair.
+    // Two of today's tabs in a split: one row in the sidebar for the pair (right pane focused).
     ("split-group", |s| {
         let tabs: Vec<_> = s.b.current().tabs.clone();
         s.b.split(tabs[1], tabs[0], lointain_core::Side::Left).unwrap();
         let _ = s.b.select_tab(tabs[1]);
+    }),
+    // Two of today's tabs in a split with the left pane focused.
+    ("split-group-left", |s| {
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        s.b.split(tabs[1], tabs[0], lointain_core::Side::Left).unwrap();
+    }),
+    // Two of today's tabs stacked (top pane focused).
+    ("split-group-stacked", |s| {
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        s.b.split(tabs[0], tabs[1], lointain_core::Side::Bottom).unwrap();
+        let _ = s.b.select_tab(tabs[0]);
+    }),
+    // Private Night dark mode split view (verifies dark/private contrast).
+    ("split-private", |s| {
+        demo_private(s);
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        s.b.split(tabs[0], tabs[1], lointain_core::Side::Right).unwrap();
+    }),
+    // Work space (pink pastel) split view (verifies dynamic space colour tokens).
+    ("split-work", |s| {
+        let w = s.b.spaces[1].id;
+        s.b.switch_space(w).unwrap();
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        s.b.split(tabs[0], tabs[1], lointain_core::Side::Right).unwrap();
     }),
     ("split-stacked", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
@@ -287,19 +403,19 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // onto the page at x=252, a reachable live state).
     ("drag-out-of-sidebar", |s| {
         let t = s.b.current().tabs[2];
-        s.drag = Some(drag::Drag { tab: t, over: None, last: None, at: Some([246.0, 260.0]), grab: [110.0, 17.0] });
+        s.drag = Some(drag::Drag { item: drag::DragItem::Tab(t), tab: t, over: None, last: None, at: Some([246.0, 260.0]), grab: [110.0, 17.0] });
     }),
     // A tab dragged over the page's right edge: the page keeps the left half.
     ("split-drop", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
-        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
+        s.drag = Some(drag::Drag { item: drag::DragItem::Tab(tabs[2]), tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
         s.preview_t = 1.0;
     }),
     // A tab dragged near the page's top edge: stacked split preview.
     ("split-drop-top", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
-        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([780.0, 90.0]), grab: [110.0, 17.0] });
+        s.drag = Some(drag::Drag { item: drag::DragItem::Tab(tabs[2]), tab: tabs[2], over: None, last: None, at: Some([780.0, 90.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Top));
         s.preview_t = 1.0;
     }),
@@ -307,7 +423,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("split-drop-replace", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
-        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
+        s.drag = Some(drag::Drag { item: drag::DragItem::Tab(tabs[2]), tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
         s.preview_t = 1.0;
     }),
@@ -315,7 +431,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("split-drop-swap", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
-        s.drag = Some(drag::Drag { tab: tabs[1], over: None, last: None, at: Some([440.0, 420.0]), grab: [110.0, 17.0] });
+        s.drag = Some(drag::Drag { item: drag::DragItem::Tab(tabs[1]), tab: tabs[1], over: None, last: None, at: Some([440.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[1], lointain_core::Side::Left));
         s.preview_t = 1.0;
     }),
@@ -323,21 +439,21 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("split-drop-private", |s| {
         demo_private(s);
         let tabs: Vec<_> = s.b.current().ordered().collect();
-        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
+        s.drag = Some(drag::Drag { item: drag::DragItem::Tab(tabs[2]), tab: tabs[2], over: None, last: None, at: Some([980.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Right));
         s.preview_t = 1.0;
     }),
     // Half way through the page's move aside (static mid-slide frame for snapshots.sh).
     ("split-drop-moving", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
-        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
+        s.drag = Some(drag::Drag { item: drag::DragItem::Tab(tabs[2]), tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
         s.preview_t = 0.55;
     }),
     // Live animated slide from 0 to 1 over PREVIEW_SECS (sample at --at 0.04, 0.10, 0.20).
     ("split-drop-slide", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
-        s.drag = Some(drag::Drag { tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
+        s.drag = Some(drag::Drag { item: drag::DragItem::Tab(tabs[2]), tab: tabs[2], over: None, last: None, at: Some([420.0, 420.0]), grab: [110.0, 17.0] });
         s.drop_preview = Some((tabs[2], lointain_core::Side::Left));
         s.preview_t = 0.0;
         s.preview_start = Some(f64::NAN);
@@ -359,6 +475,62 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("browser");
         s.find.searched = "browser".into();
         s.find.found = Some(find::Found { count: 12, active: 3 });
+        s.bar_inline = true;
+    }),
+    ("focused-find", |s| {
+        demo_extensions(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        if let Some(id) = s.b.current().active {
+            s.secure.insert(id, true);
+            s.nav.insert(id, state::Nav { back: true, forward: false });
+        }
+        s.bar.open = true;
+        s.bar.mode = state::BarMode::Find;
+        s.bar.query = rune::TextEdit::new("light");
+        s.find.searched = "light".into();
+        s.find.found = Some(find::Found { count: 3, active: 1 });
+        s.bar_inline = true;
+    }),
+    ("focused-find-empty", |s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        if let Some(id) = s.b.current().active {
+            s.secure.insert(id, true);
+        }
+        s.bar.open = true;
+        s.bar.mode = state::BarMode::Find;
+        s.bar.query = rune::TextEdit::new("");
+        s.find.searched.clear();
+        s.find.found = None;
+        s.bar_inline = true;
+    }),
+    ("focused-find-no-matches", |s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        if let Some(id) = s.b.current().active {
+            s.secure.insert(id, true);
+        }
+        s.bar.open = true;
+        s.bar.mode = state::BarMode::Find;
+        s.bar.query = rune::TextEdit::new("quartz");
+        s.find.searched = "quartz".into();
+        s.find.found = Some(find::Found { count: 0, active: 0 });
+        s.bar_inline = true;
+    }),
+    ("private-focused-find", |s| {
+        demo_private(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        if let Some(id) = s.b.current().active {
+            s.secure.insert(id, true);
+            s.nav.insert(id, state::Nav { back: true, forward: false });
+        }
+        s.bar.open = true;
+        s.bar.mode = state::BarMode::Find;
+        s.bar.query = rune::TextEdit::new("light");
+        s.find.searched = "light".into();
+        s.find.found = Some(find::Found { count: 3, active: 1 });
         s.bar_inline = true;
     }),
     ("extensions", |s| {
@@ -436,9 +608,118 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             });
         }
     }),
+    ("ext-manager-air", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
+        s.open_extensions_page();
+    }),
+    ("ext-manager-popup", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), Some(0));
+        s.open_extensions_page();
+        s.popover = s.extensions.first().map(|e| e.id.clone());
+    }),
+    ("ext-manager-popup-left", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), Some(1));
+        s.config.sidebar.popup = "left".into();
+        s.open_extensions_page();
+        s.popover = s.extensions.get(1).map(|e| e.id.clone());
+    }),
+    ("ext-manager-private", |s| {
+        demo_private(s);
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), Some(1));
+        s.open_extensions_page();
+        s.popover = s.extensions.get(1).map(|e| e.id.clone());
+    }),
+    ("settings-extensions-09", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
+        s.open_settings_section(settings::Section::Extensions);
+    }),
     ("downloads", |s| {
         demo_extensions(s);
         demo_downloads(s);
+    }),
+    // Approved Air Refined downloads panel + failure Beacon pill (desktop & compact 720×480).
+    ("downloads-air-fail", |s| {
+        demo_extensions(s);
+        demo_downloads_showcase(s, false);
+        let toast = lointain_core::toast::Toast::error("Download failed · Alta Via.gpx")
+            .with_source(lointain_core::toast::ToastSource::Download(1))
+            .with_action(lointain_core::toast::ToastAction::RetryDownload(1));
+        s.push_toast(toast);
+    }),
+    // Approved Air Refined downloads panel + success Beacon pill with Show in Finder.
+    ("downloads-air-done", |s| {
+        demo_extensions(s);
+        demo_downloads_showcase(s, false);
+        let toast = lointain_core::toast::Toast::success("Downloaded Trail guide.pdf")
+            .with_source(lointain_core::toast::ToastSource::Download(2))
+            .with_action(lointain_core::toast::ToastAction::RevealDownload(2));
+        s.push_toast(toast);
+    }),
+    // Approved Private Night downloads panel + dark Beacon failure pill with coral icon.
+    ("downloads-private-fail", |s| {
+        demo_private(s);
+        demo_downloads_showcase(s, true);
+        let toast = lointain_core::toast::Toast::error("Download failed · Alta Via.gpx")
+            .with_source(lointain_core::toast::ToastSource::Download(1))
+            .with_private(true);
+        s.push_toast(toast);
+    }),
+    // Approved Private Night downloads panel + dark Beacon success pill with Show in Finder.
+    ("downloads-private-done", |s| {
+        demo_private(s);
+        demo_downloads_showcase(s, true);
+        let toast = lointain_core::toast::Toast::success("Downloaded Trail guide.pdf")
+            .with_source(lointain_core::toast::ToastSource::Download(2))
+            .with_action(lointain_core::toast::ToastAction::RevealDownload(2))
+            .with_private(true);
+        s.push_toast(toast);
+    }),
+    // Overflow downloads list (>3 items) showing grouped panel + Show all downloads footer.
+    ("downloads-overflow", |s| {
+        demo_extensions(s);
+        demo_downloads_showcase(s, false);
+        let at = std::time::Instant::now();
+        for (id, name, bytes) in [
+            (4, "Field notes 2026.pdf", 4_200_000),
+            (5, "Elevation-profile.svg", 640_000),
+            (6, "Quarterly-report-for-the-board-meeting-2026.zip", 18_400_000),
+        ] {
+            s.downloads.insert(
+                0,
+                downloads::Item {
+                    id,
+                    name: name.into(),
+                    path: format!("/Users/you/Downloads/{name}"),
+                    received: bytes,
+                    total: bytes,
+                    speed: 0,
+                    state: lointain_engine::DownloadState::Done,
+                    started: at,
+                    started_unix: downloads::now_unix(),
+                    url: format!("https://example.com/{name}"),
+                    private: false,
+                },
+            );
+        }
+    }),
+    // In-place Downloads sidebar view (approved 11 downloads.html) — Air light, Paused, Search, Empty, Private Night.
+    ("downloads-drawer", |s| {
+        demo_downloads_drawer(s, false, false);
+    }),
+    ("downloads-drawer-paused", |s| {
+        demo_downloads_drawer(s, false, true);
+    }),
+    ("downloads-drawer-search", |s| {
+        demo_downloads_drawer(s, false, false);
+        s.downloads_drawer.query = rune::TextEdit::new("pdf");
+    }),
+    ("downloads-drawer-empty", |s| {
+        s.downloads.clear();
+        s.downloads_drawer.open = true;
+    }),
+    ("downloads-drawer-private", |s| {
+        demo_private(s);
+        demo_downloads_drawer(s, true, false);
     }),
     ("pdf-tab", |s| {
         let sp = s.b.active_space;
@@ -459,6 +740,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             speed: 0,
             state: lointain_engine::DownloadState::Done,
             started: std::time::Instant::now(),
+            started_unix: downloads::now_unix(),
             url: "https://example.com/Q4-Invoice.pdf".into(),
             private: false,
         });
@@ -507,6 +789,39 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("appearance", |s| {
         s.appearance_open = true;
     }),
+    // Inline custom colour picker open with a transient custom preview draft.
+    ("appearance-custom", |s| {
+        s.appearance_open = true;
+        s.appearance.open_for(s.b.active_space, "#C8C8C8");
+        s.appearance.h = 217.0;
+        s.appearance.s = 0.43;
+        s.appearance.v = 0.91;
+        s.appearance.paint(true);
+    }),
+    // Inline custom picker open after clicking a recommended swatch (Pink): stays open, synced.
+    ("appearance-preset-open", |s| {
+        s.appearance_open = true;
+        s.appearance.open_for(s.b.active_space, "#C8C8C8");
+        let pink = s.theme.space_color(1).to_string();
+        s.appearance.preview_swatch(s.b.active_space, &pink);
+    }),
+    // Inline custom picker showing inline hex validation error.
+    ("appearance-error", |s| {
+        s.appearance_open = true;
+        s.appearance.open_for(s.b.active_space, "#C8C8C8");
+        s.appearance.hex_input = rune::TextEdit::new("#12");
+        s.appearance.error = true;
+    }),
+    // Right-side sidebar with the inline custom colour picker open.
+    ("appearance-right", |s| {
+        s.config.sidebar.side = "right".into();
+        s.appearance_open = true;
+        s.appearance.open_for(s.b.active_space, "#C8C8C8");
+        s.appearance.h = 152.0;
+        s.appearance.s = 0.36;
+        s.appearance.v = 0.86;
+        s.appearance.paint(true);
+    }),
     // The appearance panel inside private browsing: swatches hidden, only transparency shown.
     ("appearance-private", |s| {
         demo_private(s);
@@ -537,6 +852,30 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("private-start", |s| {
         s.b.open_private("Private");
     }),
+    ("private-start-expanded", |s| {
+        s.b.open_private("Private");
+        s.private_info_open = true;
+    }),
+    ("private-start-collapsed", |s| {
+        s.b.open_private("Private");
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }),
+    ("private-start-collapsed-expanded", |s| {
+        s.b.open_private("Private");
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.private_info_open = true;
+    }),
+    ("private-start-theme", |s| {
+        s.config.private.look = "theme".into();
+        s.b.open_private("Private");
+    }),
+    ("private-start-theme-expanded", |s| {
+        s.config.private.look = "theme".into();
+        s.b.open_private("Private");
+        s.private_info_open = true;
+    }),
     ("private-theme", |s| {
         s.config.private.look = "theme".into();
         demo_private(s);
@@ -555,6 +894,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("private-ended", |s| {
         demo_private(s);
         s.end_private(); // sweep: allow, a headless scene's starting state, not app behaviour
+    }),
+    ("downloads-private-ended", |s| {
+        demo_downloads_showcase(s, false);
+        demo_private(s);
+        s.end_private(); // sweep: allow, a headless scene's starting state, not app behaviour
+        if let Some(&id) = s.b.current().tabs.iter().find(|&&id| Some(id) != s.b.current().active) {
+            s.failed.insert(id);
+        }
     }),
     ("no-sidebar", |s| {
         demo_extensions(s);
@@ -599,26 +946,41 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome", |s| {
         s.welcome.seed_demo(welcome::Step::Welcome);
     }),
+    ("welcome-sidebar", |s| {
+        s.welcome.seed_demo(welcome::Step::Welcome);
+        s.welcome.demo = welcome::DemoView::Sidebar;
+    }),
+    ("welcome-split", |s| {
+        s.welcome.seed_demo(welcome::Step::Welcome);
+        s.welcome.demo = welcome::DemoView::Split;
+    }),
+    ("welcome-motion", |s| {
+        s.welcome.seed_demo(welcome::Step::Welcome);
+        s.welcome.demo = welcome::DemoView::Split;
+        s.welcome.trigger_reveal(welcome::RevealKind::Split);
+    }),
     ("welcome-look", |s| {
-        s.welcome.seed_demo(welcome::Step::LookAndSearch);
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
     }),
-    ("welcome-migrate", |s| {
-        s.welcome.seed_demo(welcome::Step::Migrate);
+    ("welcome-look-blue", |s| {
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
+        let id = welcome::personal_space_id(s);
+        let _ = s.b.set_color(id, lointain_core::SpaceColor::Palette(0));
     }),
-    ("welcome-ai", |s| {
-        s.welcome.seed_demo(welcome::Step::Ai);
+    ("welcome-look-menu", |s| {
+        s.welcome.seed_demo(welcome::Step::MakeItYours);
+        s.welcome.open_dropdown = Some(welcome::Dropdown::Search);
     }),
-    ("welcome-default", |s| {
-        s.welcome.seed_demo(welcome::Step::DefaultBrowser);
+    ("welcome-ready", |s| {
+        s.welcome.seed_demo(welcome::Step::Ready);
     }),
     // Bottom-center Beacon monochrome toast scenes (Light, Dark, Collapsed Sidebar).
     ("toast-light-done", |s| {
         s.notify_success("Copied the page address");
     }),
     ("toast-light-undo", |s| {
-        let sp = s.b.active_space;
         let tab = s.b.current().tabs[0];
-        s.undo = Some(drag::Undo { tab, space: sp, pinned: false, index: 0, active: false, note: "Moved to Work".into() });
+        s.undo = Some(s.snapshot_undo("Moved to Work", Some(tab)));
         s.notify_undo("Moved to Work");
     }),
     ("toast-light-error", |s| {
@@ -644,7 +1006,2293 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_private(s);
         s.warn_config("config.toml: line 14 syntax error");
     }),
+    // Native sidebar tab context menu scenes (Air, pinned, submenus, Private Night, right sidebar).
+    ("tab-menu", |s| {
+        let target = s.b.current().tabs[2];
+        s.open_tab_menu_at(target, tab_menu::Section::Root, [10.0, 311.0, 232.0, 34.0], format!("tab-{}", target.0), false);
+    }),
+    ("tab-menu-pinned", |s| {
+        let target = s.b.current().pinned[0];
+        s.open_tab_menu_at(target, tab_menu::Section::Root, [10.0, 126.0, 113.0, 42.0], format!("pin-{}", target.0), false);
+    }),
+    ("tab-menu-space", |s| {
+        let target = s.b.current().tabs[2];
+        s.open_tab_menu_at(target, tab_menu::Section::MoveToSpace, [10.0, 311.0, 232.0, 34.0], format!("tab-{}", target.0), true);
+    }),
+    ("tab-menu-split", |s| {
+        let target = s.b.current().tabs[2];
+        s.open_tab_menu_at(target, tab_menu::Section::SplitWith, [10.0, 311.0, 232.0, 34.0], format!("tab-{}", target.0), true);
+    }),
+    ("tab-menu-private", |s| {
+        demo_private(s);
+        let target = s.b.current().tabs[2];
+        s.open_tab_menu_at(target, tab_menu::Section::Root, [10.0, 265.0, 232.0, 34.0], format!("tab-{}", target.0), false);
+    }),
+    ("tab-menu-right", |s| {
+        s.config.sidebar.side = "right".into();
+        let target = s.b.current().tabs[2];
+        s.open_tab_menu_at(target, tab_menu::Section::Root, [1078.0, 311.0, 232.0, 34.0], format!("tab-{}", target.0), false);
+    }),
+    // Site Information & Permissions (Variant 01 — Sidebar) scenes: Air, Insecure, Site Data,
+    // inline permission selector, Private Night, and right sidebar.
+    ("site-info", |s| {
+        demo_site_tab(s, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", true);
+        let perms = lointain_engine::SitePermissions {
+            camera: lointain_engine::PermissionSetting::Ask,
+            microphone: lointain_engine::PermissionSetting::Ask,
+            location: lointain_engine::PermissionSetting::Allow,
+            notifications: lointain_engine::PermissionSetting::Block,
+        };
+        s.seed_site_info(site_info::Step::Overview, true, Some(perms), Some(Some(4)), Some(Some(2_516_582)), false, None);
+    }),
+    ("site-info-insecure", |s| {
+        demo_site_tab(s, "http://archive.local/notes", "Field archive — local mirror", false);
+        s.seed_site_info(site_info::Step::Overview, false, Some(Default::default()), Some(Some(3)), Some(Some(0)), false, None);
+    }),
+    ("site-info-select", |s| {
+        demo_site_tab(s, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", true);
+        let perms = lointain_engine::SitePermissions {
+            camera: lointain_engine::PermissionSetting::Ask,
+            microphone: lointain_engine::PermissionSetting::Ask,
+            location: lointain_engine::PermissionSetting::Allow,
+            notifications: lointain_engine::PermissionSetting::Block,
+        };
+        s.seed_site_info(
+            site_info::Step::Overview,
+            true,
+            Some(perms),
+            Some(Some(4)),
+            Some(Some(2_516_582)),
+            false,
+            Some(lointain_engine::SitePermission::Location),
+        );
+    }),
+    ("site-info-data", |s| {
+        demo_site_tab(s, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", true);
+        let perms = lointain_engine::SitePermissions {
+            camera: lointain_engine::PermissionSetting::Ask,
+            microphone: lointain_engine::PermissionSetting::Ask,
+            location: lointain_engine::PermissionSetting::Allow,
+            notifications: lointain_engine::PermissionSetting::Block,
+        };
+        s.seed_site_info(site_info::Step::SiteData, true, Some(perms), Some(Some(4)), Some(Some(2_516_582)), false, None);
+    }),
+    ("site-info-data-cleared", |s| {
+        demo_site_tab(s, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", true);
+        s.seed_site_info(site_info::Step::SiteData, true, Some(Default::default()), Some(Some(0)), Some(Some(0)), true, None);
+    }),
+    ("site-info-private", |s| {
+        demo_private(s);
+        let perms = lointain_engine::SitePermissions {
+            camera: lointain_engine::PermissionSetting::Ask,
+            microphone: lointain_engine::PermissionSetting::Ask,
+            location: lointain_engine::PermissionSetting::Block,
+            notifications: lointain_engine::PermissionSetting::Block,
+        };
+        s.seed_site_info(site_info::Step::Overview, true, Some(perms), Some(Some(2)), Some(Some(131_072)), false, None);
+    }),
+    ("site-info-private-data", |s| {
+        demo_private(s);
+        s.seed_site_info(site_info::Step::SiteData, true, Some(Default::default()), Some(Some(2)), Some(Some(131_072)), false, None);
+    }),
+    ("site-info-right", |s| {
+        s.config.sidebar.side = "right".into();
+        demo_site_tab(s, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", true);
+        let perms = lointain_engine::SitePermissions {
+            camera: lointain_engine::PermissionSetting::Ask,
+            microphone: lointain_engine::PermissionSetting::Ask,
+            location: lointain_engine::PermissionSetting::Allow,
+            notifications: lointain_engine::PermissionSetting::Block,
+        };
+        s.seed_site_info(site_info::Step::Overview, true, Some(perms), Some(Some(4)), Some(Some(2_516_582)), false, None);
+    }),
+    // Page Zoom scenes (approved zoom.html): Air 125% popover, Private Night 125% popover, Air 100% default.
+    ("zoom-air", |s| {
+        demo_site_tab(s, "https://fieldnotes.travel/dolomites", "The Dolomites", true);
+        s.seed_zoom(125, true, true, true);
+    }),
+    ("zoom-private", |s| {
+        demo_private(s);
+        s.seed_zoom(125, true, true, true);
+    }),
+    ("zoom-default", |s| {
+        demo_site_tab(s, "https://fieldnotes.travel/dolomites", "The Dolomites", true);
+        s.seed_zoom(100, true, true, false);
+    }),
+    // Approved Markers scenes: Air, Private Night, menus, inline folder editor, and command bar folder scope.
+    ("markers-air", |s| {
+        demo_markers(s);
+    }),
+    ("markers-private", |s| {
+        demo_markers_private(s);
+    }),
+    ("markers-folder-menu", |s| {
+        let (_, kf, _) = demo_markers(s);
+        s.open_folder_menu_at(kf, tab_menu::Section::Root, [10.0, 218.0, 232.0, 34.0], format!("folder-{}", kf.0), false);
+    }),
+    ("markers-tab-menu", |s| {
+        let (away_kept, _, _) = demo_markers(s);
+        s.open_tab_menu_at(away_kept, tab_menu::Section::Root, [10.0, 180.0, 232.0, 34.0], format!("tab-{}", away_kept.0), false);
+    }),
+    ("markers-inline-editor", |s| {
+        demo_markers(s);
+        s.folder_editor = Some(state::FolderEditor {
+            folder: None,
+            section: lointain_core::Section::Kept,
+            initial_tabs: vec![],
+            input: rune::TextEdit::new("Refuges"),
+            error: None,
+        });
+    }),
+    ("markers-bar-folder", |s| {
+        demo_markers(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::NewKeptFolder));
+        s.bar.query = rune::TextEdit::new("Alpine Passes");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Native History Timeline (Variant 01 — Timeline) scenes: Air, Private Night, select/bulk,
+    // custom range, by-site grouping, context menu, modals, drag-to-keep, and split view.
+    ("history", |s| {
+        demo_history(s);
+    }),
+    ("history-private", |s| {
+        demo_markers_private(s);
+        history::seed_demo_scene(s);
+        s.hovered = None;
+        s.open_history();
+    }),
+    ("history-select", |s| {
+        demo_history(s);
+        s.history_ui.multi = true;
+        s.history_ui.selected.insert("https://fieldwork.press/the-dolomites-fieldwork".into());
+        s.history_ui.selected.insert("https://komoot.com/lago-di-braies-loop".into());
+    }),
+    ("history-custom-range", |s| {
+        demo_history(s);
+        s.history_ui.date = lointain_core::history::DateFilter::Custom;
+        s.history_ui.from = rune::TextEdit::new("2026-12-10");
+        s.history_ui.to = rune::TextEdit::new("2026-12-13");
+    }),
+    ("history-by-site", |s| {
+        demo_history(s);
+        s.history_ui.group = lointain_core::history::HistoryGroup::ByWebsite;
+        s.history_ui.sort = lointain_core::history::HistorySort::MostVisited;
+    }),
+    ("history-context", |s| {
+        demo_history(s);
+        s.history_ui.context = Some(history::RowContextMenu {
+            entries: vec![(
+                "https://fieldwork.press/the-dolomites-fieldwork".into(),
+                "The Dolomites — Fieldwork".into(),
+            )],
+            primary_url: "https://fieldwork.press/the-dolomites-fieldwork".into(),
+            pos: [260.0, 178.0],
+        });
+    }),
+    ("history-keep-modal", |s| {
+        demo_history(s);
+        s.history_ui.modal = Some(history::HistoryModal::KeepInSpace {
+            entries: vec![(
+                "https://fieldwork.press/the-dolomites-fieldwork".into(),
+                "The Dolomites — Fieldwork".into(),
+            )],
+        });
+    }),
+    ("history-clear", |s| {
+        demo_history(s);
+        s.history_ui.modal = Some(history::HistoryModal::ClearHistory {
+            range: lointain_core::history::ClearRange::Today,
+            range_open: false,
+        });
+    }),
+    ("history-drag-space", |s| {
+        demo_history(s);
+        let work = s.b.spaces[1].id;
+        s.history_drag = vec![(
+            "https://fieldwork.press/the-dolomites-fieldwork".into(),
+            "The Dolomites — Fieldwork".into(),
+        )];
+        s.drag = Some(drag::Drag {
+            at: Some([60.0, 834.0]),
+            ..drag::Drag::history_at(1, drag::Spot::Space(work))
+        });
+    }),
+    ("history-drag-kept", |s| {
+        demo_history(s);
+        s.history_drag = vec![(
+            "https://fieldwork.press/the-dolomites-fieldwork".into(),
+            "The Dolomites — Fieldwork".into(),
+        )];
+        s.drag = Some(drag::Drag {
+            at: Some([126.0, 210.0]),
+            ..drag::Drag::history_at(1, drag::Spot::KeptGap(1))
+        });
+    }),
+    ("history-split", |s| {
+        let (_, _, reg) = demo_markers(s);
+        history::seed_demo_scene(s);
+        s.hovered = None;
+        s.open_history();
+        let hist = s.b.current().active.unwrap();
+        let _ = s.b.split(reg, hist, lointain_core::Side::Right);
+    }),
+    // Spaces in command bar: typing exact Space name "Work" keeps Web Search selected on row 0,
+    // with exact matching Space "Work" directly below on row 1.
+    ("bar-space-query", |s| {
+        demo_space_bar(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("Work");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 0;
+    }),
+    // Typing "Work" + Down selects Space "Work" with Space dot, ⇥ Options, and Switch to Space ↵.
+    ("bar-space-selected", |s| {
+        demo_space_bar(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("Work");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 1;
+    }),
+    // Pressing Tab / Options on "Work" locks the scoped Work Space pill with actions, open tabs,
+    // and kept links (including a closed kept link).
+    ("bar-space-scope", |s| {
+        let work = demo_space_bar(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Space(work));
+        s.bar.saved_query = "Work".into();
+        s.bar.saved_sel = 1;
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 0;
+    }),
+    // Current Space ("Personal") scoped pill showing useful current-Space actions, open tabs, and kept links.
+    ("bar-space-current", |s| {
+        let _ = demo_space_bar(s);
+        let personal = s.b.active_space;
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Space(personal));
+        s.bar.saved_query = "Personal".into();
+        s.bar.saved_sel = 1;
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 0;
+    }),
+    // Private Night dark mode typing "Work" + Down: Web Search leads, Space "Work" offers Switch
+    // only (no ⇥ Options / no cross-private keep or move).
+    ("bar-space-private", |s| {
+        demo_private(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("Work");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 1;
+    }),
+    // Snapshot 02 tab hover preview: open ordinary tab with cached thumbnail on Air.
+    ("hover-preview", |s| {
+        let (_, _, reg) = demo_markers(s);
+        s.hovered = Some(reg);
+        let url = s.b.tab(reg).unwrap().url.clone();
+        let (px, bytes) = demo_scene_thumb_alps();
+        s.hover_preview.seed_thumbnail(reg, url, px, bytes);
+        s.hover_preview.show_at(hover_preview::PreviewTarget::Tab(reg), reg, [10.0, 410.0, 232.0, 34.0]);
+    }),
+    // Snapshot 02 tab hover preview: closed kept link (text-only with "· Kept link").
+    ("hover-preview-kept", |s| {
+        let _ = demo_markers(s);
+        let closed_kept = s
+            .b
+            .current()
+            .folders_in(lointain_core::Section::Kept)
+            .flat_map(|f| f.tabs.iter().copied())
+            .find(|&id| s.b.tab(id).is_some_and(|t| !t.open))
+            .unwrap();
+        s.hovered = Some(closed_kept);
+        s.hover_preview.show_at(
+            hover_preview::PreviewTarget::Tab(closed_kept),
+            closed_kept,
+            [10.0, 290.0, 216.0, 34.0],
+        );
+    }),
+    // Snapshot 02 tab hover preview: open ordinary tab with unavailable snapshot (text-only).
+    ("hover-preview-unavailable", |s| {
+        let (_, _, reg) = demo_markers(s);
+        s.hovered = Some(reg);
+        s.hover_preview.show_at(hover_preview::PreviewTarget::Tab(reg), reg, [10.0, 410.0, 232.0, 34.0]);
+    }),
+    // Snapshot 02 tab hover preview: non-active split pair showing both panes and twin thumbnails.
+    ("hover-preview-split", |s| {
+        let (active, _, _) = demo_markers(s);
+        let sp = s.b.active_space;
+        let a = s.b.new_tab(sp, "https://www.sbb.ch/en/timetable").unwrap();
+        if let Some(t) = s.b.tab_mut(a) {
+            t.title = "Zürich HB to Bolzano — Timetable".into();
+            t.loading = false;
+        }
+        let b = s.b.new_tab(sp, "https://www.notion.so/dolomites-notes").unwrap();
+        if let Some(t) = s.b.tab_mut(b) {
+            t.title = "Trip notes · December".into();
+            t.loading = false;
+        }
+        let _ = s.b.split(a, b, lointain_core::Side::Right);
+        let _ = s.b.select_tab(active);
+        let split = *s.b.current().split_of(a).unwrap();
+        let (px_a, bytes_a) = demo_scene_thumb_alps();
+        let (px_b, bytes_b) = demo_scene_thumb_note();
+        s.hover_preview.seed_thumbnail(a, s.b.tab(a).unwrap().url.clone(), px_a, bytes_a);
+        s.hover_preview.seed_thumbnail(b, s.b.tab(b).unwrap().url.clone(), px_b, bytes_b);
+        s.hovered = Some(a);
+        s.hover_preview.show_at(hover_preview::PreviewTarget::Split(split), a, [10.0, 480.0, 232.0, 34.0]);
+    }),
+    // Snapshot 02 tab hover preview: Private Night (strictly text-only, no thumbnail).
+    ("hover-preview-private", |s| {
+        demo_private(s);
+        let bg = s.b.current().tabs[2];
+        s.hovered = Some(bg);
+        s.hover_preview.show_at(hover_preview::PreviewTarget::Tab(bg), bg, [10.0, 280.0, 232.0, 34.0]);
+    }),
+    // Snapshot 02 tab hover preview with right-side sidebar (anchored left of the sidebar).
+    ("hover-preview-right", |s| {
+        let (_, _, reg) = demo_markers(s);
+        s.config.sidebar.side = "right".into();
+        s.hovered = Some(reg);
+        let url = s.b.tab(reg).unwrap().url.clone();
+        let (px, bytes) = demo_scene_thumb_alps();
+        s.hover_preview.seed_thumbnail(reg, url, px, bytes);
+        s.hover_preview.show_at(hover_preview::PreviewTarget::Tab(reg), reg, [1038.0, 410.0, 232.0, 34.0]);
+    }),
+    // Right-click after hover: preview dismissed immediately and full tab_menu open for target.
+    ("hover-preview-menu", |s| {
+        let (_, _, reg) = demo_markers(s);
+        s.hovered = Some(reg);
+        s.open_tab_menu_at(reg, tab_menu::Section::Root, [10.0, 410.0, 232.0, 34.0], format!("tab-{}", reg.0), false);
+    }),
+    // Approved horizontal Spaces footer overflow scenes (4 fits unchanged, 6 & 10 with chevrons,
+    // scrolled window, drag-over-arrow armed, Private Night, right sidebar, and compact width).
+    ("spaces-overflow-4", |s| {
+        demo_spaces_overflow(s, 4);
+    }),
+    ("spaces-overflow-6", |s| {
+        demo_spaces_overflow(s, 6);
+    }),
+    ("spaces-overflow-10", |s| {
+        demo_spaces_overflow(s, 10);
+    }),
+    ("spaces-overflow-scrolled", |s| {
+        demo_spaces_overflow(s, 10);
+        spaces_footer::step_manual(s, 3);
+    }),
+    ("spaces-overflow-drag-arrow", |s| {
+        demo_spaces_overflow(s, 10);
+        let tab = s.b.current().tabs[0];
+        s.drag = Some(drag::Drag {
+            item: drag::DragItem::Tab(tab),
+            tab,
+            over: None,
+            last: None,
+            at: Some([149.0, 998.0]),
+            grab: [15.0, 15.0],
+        });
+        s.spaces_footer.drag_arrow = Some(spaces_footer::DragArrowHold {
+            dir: 1,
+            since: 0.80,
+            repeated: false,
+        });
+    }),
+    ("spaces-overflow-private", |s| {
+        demo_spaces_overflow(s, 8);
+        demo_private(s);
+        spaces_footer::reveal_active(s);
+    }),
+    ("spaces-overflow-right", |s| {
+        demo_spaces_overflow(s, 10);
+        s.config.sidebar.side = "right".into();
+        spaces_footer::step_manual(s, 2);
+    }),
+    ("spaces-overflow-compact", |s| {
+        demo_spaces_overflow(s, 10);
+        s.theme.layout.sidebar_width = 208.0;
+        spaces_footer::reveal_active(s);
+    }),
+    // Approved horizontal Space dot reordering scenes (lifted dot + tooltip + shifted neighbors,
+    // Undo toast after drop, compact sidebar, overflowing strip, and Private Night).
+    ("space-reorder-drag", |s| {
+        demo_spaces_overflow(s, 4);
+        let work = s.b.spaces[1].id;
+        s.spaces_footer.reorder = Some(spaces_footer::SpaceReorderDrag {
+            id: work,
+            orig_index: 1,
+            target_index: 3,
+            start_x: 56.0,
+            start_y: 834.0,
+            rail_left: 10.0,
+            sb_x: 0.0,
+            grab_x: 14.0,
+            cur_x: 115.0,
+            dx: 59.0,
+            dy: 0.0,
+            rail_x: 91.0,
+            active: true,
+            invalid: false,
+            edge_dir: 0,
+            edge_since: f64::NAN,
+            edge_repeated: false,
+        });
+    }),
+    ("space-reorder-undo", |s| {
+        demo_spaces_overflow(s, 4);
+        s.bar_inline = true;
+        let work = s.b.spaces[1].id;
+        s.commit_space_reorder(work, 3);
+    }),
+    ("space-reorder-compact", |s| {
+        demo_spaces_overflow(s, 4);
+        s.theme.layout.sidebar_width = 208.0;
+        spaces_footer::reveal_active(s);
+        let work = s.b.spaces[1].id;
+        s.spaces_footer.reorder = Some(spaces_footer::SpaceReorderDrag {
+            id: work,
+            orig_index: 1,
+            target_index: 2,
+            start_x: 60.0,
+            start_y: 454.0,
+            rail_left: 26.0,
+            sb_x: 0.0,
+            grab_x: 14.0,
+            cur_x: 88.0,
+            dx: 28.0,
+            dy: 0.0,
+            rail_x: 52.0,
+            active: true,
+            invalid: false,
+            edge_dir: 0,
+            edge_since: f64::NAN,
+            edge_repeated: false,
+        });
+    }),
+    ("space-reorder-overflow", |s| {
+        demo_spaces_overflow(s, 10);
+        let work = s.b.spaces[1].id;
+        s.spaces_footer.reorder = Some(spaces_footer::SpaceReorderDrag {
+            id: work,
+            orig_index: 1,
+            target_index: 3,
+            start_x: 70.0,
+            start_y: 834.0,
+            rail_left: 28.0,
+            sb_x: 0.0,
+            grab_x: 14.0,
+            cur_x: 122.0,
+            dx: 52.0,
+            dy: 0.0,
+            rail_x: 80.0,
+            active: true,
+            invalid: false,
+            edge_dir: 0,
+            edge_since: f64::NAN,
+            edge_repeated: false,
+        });
+    }),
+    ("space-reorder-private", |s| {
+        demo_spaces_overflow(s, 4);
+        demo_private(s);
+        spaces_footer::reveal_active(s);
+        let work = s.b.spaces[1].id;
+        s.spaces_footer.reorder = Some(spaces_footer::SpaceReorderDrag {
+            id: work,
+            orig_index: 1,
+            target_index: 2,
+            start_x: 70.0,
+            start_y: 834.0,
+            rail_left: 28.0,
+            sb_x: 0.0,
+            grab_x: 14.0,
+            cur_x: 98.0,
+            dx: 28.0,
+            dy: 0.0,
+            rail_x: 56.0,
+            active: true,
+            invalid: false,
+            edge_dir: 0,
+            edge_since: f64::NAN,
+            edge_repeated: false,
+        });
+    }),
+    // Archived Spaces scenes: confirm warning, normal exact-name invisibility, explicit picker,
+    // empty picker, permanent delete danger confirmation, Undo toast, and Private Night isolation.
+    ("archive-confirm", |s| {
+        let dolomites = demo_archived_spaces(s, false);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
+            lointain_core::scope::CommandScope::ArchiveSpace { space: Some(dolomites), from_space_scope: true },
+        ));
+        s.bar.saved_query = "Dolomites".into();
+        s.bar.saved_sel = 1;
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 0;
+    }),
+    ("archive-normal-search", |s| {
+        let _ = demo_archived_spaces(s, true);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("Dolomites");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 0;
+    }),
+    ("archive-picker", |s| {
+        let _ = demo_archived_spaces(s, true);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
+            lointain_core::scope::CommandScope::ArchivedSpaces,
+        ));
+        s.bar.saved_query = "Archived Spaces".into();
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 0;
+    }),
+    ("archive-picker-empty", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
+            lointain_core::scope::CommandScope::ArchivedSpaces,
+        ));
+        s.bar.saved_query = "Archived Spaces".into();
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 0;
+    }),
+    ("archive-delete-confirm", |s| {
+        let _ = demo_archived_spaces(s, true);
+        let kyoto_id = s
+            .b
+            .archived
+            .iter()
+            .find(|a| a.name == "Kyoto")
+            .map(|a| a.id)
+            .expect("Kyoto archived");
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
+            lointain_core::scope::CommandScope::DeleteArchivedSpace(kyoto_id),
+        ));
+        s.bar.saved_query = "Archived Spaces".into();
+        s.bar.query = rune::TextEdit::new("");
+        s.bar.sel = 0;
+    }),
+    ("archive-toast-undo", |s| {
+        let dolomites = demo_archived_spaces(s, false);
+        s.archive_space(dolomites); // sweep: allow, headless scene starting state, not app behaviour
+    }),
+    ("archive-private", |s| {
+        let _ = demo_archived_spaces(s, true);
+        demo_private(s);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("Archived Spaces");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 0;
+    }),
+    // Auto-reveal floating sidebar ("peek") scenes for focused mode (`target/peek-native/`).
+    ("peek-focused", |s| {
+        let _ = demo_markers(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+    }),
+    ("peek-air", |s| {
+        let _ = demo_markers(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+        s.peek.show_sticky();
+    }),
+    ("peek-right", |s| {
+        let _ = demo_markers(s);
+        s.config.sidebar.side = "right".into();
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+        s.peek.show_sticky();
+    }),
+    ("peek-private", |s| {
+        demo_private(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+        s.peek.show_sticky();
+    }),
+    ("peek-split", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+        s.peek.show_sticky();
+    }),
+    ("peek-menu", |s| {
+        let (_, _, reg) = demo_markers(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+        s.peek.show_sticky();
+        s.open_tab_menu_at(reg, tab_menu::Section::Root, [16.0, 392.0, 232.0, 34.0], format!("tab-{}", reg.0), false);
+    }),
+    ("peek-hover", |s| {
+        let (_, _, reg) = demo_markers(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+        s.peek.show_sticky();
+        s.hovered = Some(reg);
+        let url = s.b.tab(reg).unwrap().url.clone();
+        let (px, bytes) = demo_scene_thumb_alps();
+        s.hover_preview.seed_thumbnail(reg, url, px, bytes);
+        s.hover_preview.show_at(hover_preview::PreviewTarget::Tab(reg), reg, [16.0, 392.0, 232.0, 34.0]);
+    }),
+    // Sleeping tabs, the quiet look (`target/tabs-review/sleeping.html`): one space with the tab
+    // in view, two sleeping tabs, an awake one and a closed kept link. A sleeping row dims
+    // exactly as the resting link does (faded icon, muted title) and gets no icon of its own.
+    ("sleeping-tabs", |s| {
+        let _ = demo_sleeping(s);
+    }),
+    // The Snapshot of a sleeping tab: its cached thumbnail, faded, and "Asleep · last seen 2 h ago".
+    ("sleeping-tabs-preview", |s| {
+        let (asleep, _) = demo_sleeping(s);
+        s.hovered = Some(asleep);
+        let url = s.b.tab(asleep).unwrap().url.clone();
+        let (px, bytes) = demo_scene_thumb_alps();
+        s.hover_preview.seed_thumbnail(asleep, url, px, bytes);
+        s.hover_preview.show_at(hover_preview::PreviewTarget::Tab(asleep), asleep, [10.0, 232.0, 232.0, 34.0]);
+    }),
+    // The right-click menu of an awake tab out of view: "Put to sleep" and "Sleep other tabs".
+    ("sleeping-tabs-menu", |s| {
+        let (_, awake) = demo_sleeping(s);
+        s.hovered = Some(awake);
+        s.open_tab_menu_at(awake, tab_menu::Section::Root, [10.0, 270.0, 232.0, 34.0], format!("tab-{}", awake.0), false);
+    }),
+    // Tab audio controls on Air: playing & muted kept/regular rows, silent rows with no gutter,
+    // playing pin (favicon slot), and a split pair with one playing half.
+    ("audio-tabs", |s| {
+        let sp = s.b.active_space;
+        let pins = s.b.current().pinned.clone();
+        let regs = s.b.current().tabs.clone();
+        if let Some(&pin0) = pins.first() {
+            s.audio.seed_playing(pin0);
+        }
+        if let Some(&t0) = regs.first() {
+            if let Some(t) = s.b.tab_mut(t0) {
+                t.url = "https://www.nts.live/".into();
+                t.title = "NTS Radio".into();
+                t.loading = false;
+            }
+            let _ = s.b.keep_tab(t0);
+            s.audio.seed_playing(t0);
+        }
+        if let Some(&t1) = regs.get(1) {
+            if let Some(t) = s.b.tab_mut(t1) {
+                t.url = "https://studio.example.com/session".into();
+                t.title = "Studio session".into();
+                t.loading = false;
+            }
+            let _ = s.b.keep_tab(t1);
+            s.audio.seed_site_muted("studio.example.com", false);
+        }
+        let active_id = regs.get(2).copied().unwrap_or_else(|| s.b.new_tab(sp, "https://en.wikipedia.org/wiki/Horizon").unwrap());
+        if let Some(t) = s.b.tab_mut(active_id) {
+            t.url = "https://en.wikipedia.org/wiki/Horizon".into();
+            t.title = "Horizon — Wikipedia".into();
+            t.loading = false;
+        }
+        let sc = s.b.new_tab(sp, "https://soundcloud.com/discover").unwrap();
+        if let Some(t) = s.b.tab_mut(sc) {
+            t.title = "SoundCloud".into();
+            t.loading = false;
+        }
+        s.audio.seed_playing(sc);
+        let notes = s.b.new_tab(sp, "https://notes.example.com/field").unwrap();
+        if let Some(t) = s.b.tab_mut(notes) {
+            t.title = "Field notes".into();
+            t.loading = false;
+        }
+        let sp_a = s.b.new_tab(sp, "https://radio.garden/").unwrap();
+        if let Some(t) = s.b.tab_mut(sp_a) {
+            t.title = "Radio Garden".into();
+            t.loading = false;
+        }
+        s.audio.seed_playing(sp_a);
+        let sp_b = s.b.new_tab(sp, "https://docs.rs/").unwrap();
+        if let Some(t) = s.b.tab_mut(sp_b) {
+            t.title = "Docs.rs".into();
+            t.loading = false;
+        }
+        let _ = s.b.split(sp_a, sp_b, lointain_core::Side::Right);
+        let _ = s.b.select_tab(active_id);
+        s.hovered = Some(sc);
+    }),
+    // Right-click exact target tab menu on a site-muted kept tab while other tabs are audible.
+    ("audio-menu", |s| {
+        let sp = s.b.active_space;
+        let regs = s.b.current().tabs.clone();
+        let nts = regs[0];
+        if let Some(t) = s.b.tab_mut(nts) {
+            t.url = "https://www.nts.live/".into();
+            t.title = "NTS Radio".into();
+            t.loading = false;
+        }
+        let _ = s.b.keep_tab(nts);
+        s.audio.seed_playing(nts);
+
+        let studio = regs[1];
+        if let Some(t) = s.b.tab_mut(studio) {
+            t.url = "https://studio.example.com/session".into();
+            t.title = "Studio session".into();
+            t.loading = false;
+        }
+        let _ = s.b.keep_tab(studio);
+        s.audio.seed_site_muted("studio.example.com", false);
+
+        let active_id = regs[2];
+        if let Some(t) = s.b.tab_mut(active_id) {
+            t.url = "https://en.wikipedia.org/wiki/Horizon".into();
+            t.title = "Horizon — Wikipedia".into();
+            t.loading = false;
+        }
+        let sc = s.b.new_tab(sp, "https://soundcloud.com/discover").unwrap();
+        if let Some(t) = s.b.tab_mut(sc) {
+            t.title = "SoundCloud".into();
+            t.loading = false;
+        }
+        s.audio.seed_playing(sc);
+        let _ = s.b.select_tab(active_id);
+        s.hovered = Some(studio);
+        s.open_tab_menu_at(studio, tab_menu::Section::Root, [10.0, 224.0, 232.0, 34.0], format!("tab-{}", studio.0), false);
+    }),
+    // Tab audio controls in Private Night: lavender speaker glyphs, isolated private session.
+    ("audio-private", |s| {
+        s.open_private();
+        let sp = s.b.active_space;
+        let nts = s.b.new_tab(sp, "https://www.nts.live/").unwrap();
+        if let Some(t) = s.b.tab_mut(nts) {
+            t.title = "NTS Radio".into();
+            t.loading = false;
+        }
+        let _ = s.b.keep_tab(nts);
+        s.audio.seed_playing(nts);
+
+        let studio = s.b.new_tab(sp, "https://studio.example.com/session").unwrap();
+        if let Some(t) = s.b.tab_mut(studio) {
+            t.title = "Studio session".into();
+            t.loading = false;
+        }
+        let _ = s.b.keep_tab(studio);
+        s.audio.seed_muted(studio);
+
+        let active_id = s.b.new_tab(sp, "https://en.wikipedia.org/wiki/Horizon").unwrap();
+        if let Some(t) = s.b.tab_mut(active_id) {
+            t.title = "Horizon — Wikipedia".into();
+            t.loading = false;
+        }
+        let sc = s.b.new_tab(sp, "https://soundcloud.com/discover").unwrap();
+        if let Some(t) = s.b.tab_mut(sc) {
+            t.title = "SoundCloud".into();
+            t.loading = false;
+        }
+        s.audio.seed_playing(sc);
+        let notes = s.b.new_tab(sp, "https://notes.example.com/field").unwrap();
+        if let Some(t) = s.b.tab_mut(notes) {
+            t.title = "Field notes".into();
+            t.loading = false;
+        }
+        let _ = s.b.select_tab(active_id);
+        s.hovered = Some(sc);
+    }),
+    // Native 01 Horizon page recovery scenes (Air light, split, focused mode, Private Night).
+    ("recovery-unavailable", |s| {
+        if let Some(id) = s.b.current().active {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.url = "https://fieldnotes.travel/dolomites".into();
+                t.title = "The Dolomites".into();
+                t.loading = false;
+            }
+            s.failed.insert(id);
+            let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
+            rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
+            s.recovery.insert(id, rec);
+        }
+    }),
+    ("recovery-offline", |s| {
+        if let Some(id) = s.b.current().active {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.url = "https://fieldnotes.travel/dolomites".into();
+                t.title = "The Dolomites".into();
+                t.loading = false;
+            }
+            s.failed.insert(id);
+            let rec = recovery::RecoveryState::offline("https://fieldnotes.travel/dolomites");
+            s.recovery.insert(id, rec);
+        }
+    }),
+    ("recovery-crashed", |s| {
+        if let Some(id) = s.b.current().active {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.url = "https://fieldnotes.travel/dolomites".into();
+                t.title = "The Dolomites".into();
+                t.loading = false;
+            }
+            s.failed.insert(id);
+            let rec = recovery::RecoveryState::crashed("https://fieldnotes.travel/dolomites");
+            s.recovery.insert(id, rec);
+        }
+    }),
+    ("recovery-details", |s| {
+        if let Some(id) = s.b.current().active {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.url = "https://fieldnotes.travel/dolomites".into();
+                t.title = "The Dolomites".into();
+                t.loading = false;
+            }
+            s.failed.insert(id);
+            let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
+            rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
+            rec.details_open = true;
+            s.recovery.insert(id, rec);
+        }
+    }),
+    ("recovery-split", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        if tabs.len() >= 2 {
+            let left = tabs[0];
+            let right = tabs[1];
+            let _ = s.b.split(left, right, lointain_core::Side::Right);
+            if let Some(t) = s.b.tab_mut(right) {
+                t.url = "https://fieldnotes.travel/dolomites".into();
+                t.title = "The Dolomites".into();
+                t.loading = false;
+            }
+            s.failed.insert(right);
+            let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
+            rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
+            s.recovery.insert(right, rec);
+            let _ = s.b.select_tab(right);
+        }
+    }),
+    ("recovery-focused", |s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        if let Some(id) = s.b.current().active {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.url = "https://fieldnotes.travel/dolomites".into();
+                t.title = "The Dolomites".into();
+                t.loading = false;
+            }
+            s.failed.insert(id);
+            let mut rec = recovery::RecoveryState::unavailable("https://fieldnotes.travel/dolomites");
+            rec.apply_load_detail("https://fieldnotes.travel/dolomites", -105, "ERR_NAME_NOT_RESOLVED");
+            s.recovery.insert(id, rec);
+        }
+    }),
+    ("recovery-private", |s| {
+        demo_private(s);
+        if let Some(id) = s.b.current().active {
+            if let Some(t) = s.b.tab_mut(id) {
+                t.url = "https://fieldnotes.travel/dolomites".into();
+                t.title = "The Dolomites".into();
+                t.loading = false;
+            }
+            s.failed.insert(id);
+            let rec = recovery::RecoveryState::crashed("https://fieldnotes.travel/dolomites");
+            s.recovery.insert(id, rec);
+        }
+    }),
+    ("link-preview", |s| {
+        s.bar_inline = true;
+        let sp = s.b.active_space;
+        let src = s.b.current().active;
+        s.link_preview = Some(crate::link_preview::LinkPreview {
+            key: lointain_engine::LINK_PREVIEW_BASE,
+            source_tab: src,
+            source_space: sp,
+            private: false,
+            url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
+            title: "Seceda ridge trail".into(),
+            loading: false,
+            secure: true,
+            failed: false,
+            demo: Some(crate::link_preview::DemoPreviewContent {
+                kicker: "VAL GARDENA  /  HIKING".into(),
+                heading: "Seceda ridge trail".into(),
+                meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
+                paragraphs: vec![
+                    "Follow the path east from the upper cable car station. The first lookout is a short walk across open grassland, with views of the entire ridge.".into(),
+                    "At the fork, take the lower path toward Pieralongia and follow the signs for Col Raiser.".into(),
+                ],
+            }),
+        });
+    }),
+    ("link-preview-compact", |s| {
+        s.bar_inline = true;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        let sp = s.b.active_space;
+        let src = s.b.current().active;
+        s.link_preview = Some(crate::link_preview::LinkPreview {
+            key: lointain_engine::LINK_PREVIEW_BASE,
+            source_tab: src,
+            source_space: sp,
+            private: false,
+            url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
+            title: "Seceda ridge trail".into(),
+            loading: false,
+            secure: true,
+            failed: false,
+            demo: Some(crate::link_preview::DemoPreviewContent {
+                kicker: "VAL GARDENA  /  HIKING".into(),
+                heading: "Seceda ridge trail".into(),
+                meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
+                paragraphs: vec![
+                    "Follow the path east from the upper cable car station. The first lookout is a short walk across open grassland, with views of the entire ridge.".into(),
+                ],
+            }),
+        });
+    }),
+    ("link-preview-private", |s| {
+        s.bar_inline = true;
+        demo_private(s);
+        let pid = s.b.active_space;
+        let src = s.b.current().active;
+        s.link_preview = Some(crate::link_preview::LinkPreview {
+            key: lointain_engine::LINK_PREVIEW_BASE,
+            source_tab: src,
+            source_space: pid,
+            private: true,
+            url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
+            title: "Seceda ridge trail".into(),
+            loading: false,
+            secure: true,
+            failed: false,
+            demo: Some(crate::link_preview::DemoPreviewContent {
+                kicker: "VAL GARDENA  /  HIKING".into(),
+                heading: "Seceda ridge trail".into(),
+                meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
+                paragraphs: vec![
+                    "Private preview stays in-memory and isolated from history, session, and normal spaces.".into(),
+                ],
+            }),
+        });
+    }),
+    ("quick-preview-window", |s| {
+        s.bar_inline = true;
+        s.quick_preview = Some(crate::link_preview::QuickPreview {
+            key: lointain_engine::LINK_PREVIEW_BASE + 1,
+            url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
+            title: "Seceda ridge trail".into(),
+            loading: false,
+            secure: true,
+            failed: false,
+            frame: [220.0, 110.0, crate::link_preview::QUICK_DEFAULT_W, crate::link_preview::QUICK_DEFAULT_H],
+            demo: Some(crate::link_preview::DemoPreviewContent {
+                kicker: "VAL GARDENA  /  HIKING".into(),
+                heading: "Seceda ridge trail".into(),
+                meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
+                paragraphs: vec![
+                    "Opened from another macOS app in a lightweight window. Promote into a tab anytime, or press Escape to dismiss.".into(),
+                ],
+            }),
+        });
+    }),
+    // Approved 01 Page corner hovered link destination pill (Air, bottom-left).
+    ("link-status", |s| {
+        s.bar_inline = true;
+        if let Some(id) = s.b.current().active {
+            s.link_status.set_demo(id, "https://www.valgardena.it/en/hiking/seceda-ridge-trail/", false);
+        }
+    }),
+    // Hovered link destination pill dodged to bottom-right when pointer overlaps bottom-left.
+    ("link-status-right", |s| {
+        s.bar_inline = true;
+        if let Some(id) = s.b.current().active {
+            s.link_status.set_demo(id, "https://en.wikipedia.org/wiki/Val_Gardena?oldid=42#Geography", true);
+        }
+    }),
+    // Hovered link destination pill in Focused Mode (sidebar hidden).
+    ("link-status-focused", |s| {
+        s.bar_inline = true;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        if let Some(id) = s.b.current().active {
+            s.secure.insert(id, true);
+            s.link_status.set_demo(id, "https://www.seceda.it/en/timetable-and-prices", false);
+        }
+    }),
+    // Hovered link destination pill inside the right pane of a Split View.
+    ("link-status-split", |s| {
+        s.bar_inline = true;
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        s.link_status.set_demo(tabs[1], "https://docs.rs/tokio/latest/tokio/sync/struct.Mutex.html", false);
+    }),
+    // Hovered link destination pill in Private Night dark mode.
+    ("link-status-private", |s| {
+        demo_private(s);
+        s.bar_inline = true;
+        if let Some(id) = s.b.current().active {
+            s.link_status.set_demo(id, "https://www.valgardena.it/en/hiking/seceda-ridge-trail/", false);
+        }
+    }),
+    // Very long URL truncated cleanly within bounds (desktop & compact 720×480).
+    ("link-status-long", |s| {
+        s.bar_inline = true;
+        if let Some(id) = s.b.current().active {
+            s.link_status.set_demo(
+                id,
+                "https://analytics.example.org/reports/2026/q4/regional-trails/dolomites/seceda-ridge-elevation-profile?utm_source=fieldnotes&region=south-tyrol&format=detailed#elevation-chart",
+                false,
+            );
+        }
+    }),
+    // Hover-driven Back/Forward tab navigation history popover (Air light, left sidebar).
+    ("nav-history-back", |s| {
+        s.bar_inline = true;
+        if let Some(id) = s.b.current().active {
+            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.nav_history.seed_open(id, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
+        }
+    }),
+    // Forward history popover (Air light, left sidebar).
+    ("nav-history-forward", |s| {
+        s.bar_inline = true;
+        if let Some(id) = s.b.current().active {
+            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.nav_history.seed_open(id, nav_history::NavDirection::Forward, [194.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
+        }
+    }),
+    // Back history popover in Private Night dark mode.
+    ("nav-history-private", |s| {
+        demo_private(s);
+        s.bar_inline = true;
+        if let Some(id) = s.b.current().active {
+            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.nav_history.seed_open(id, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
+        }
+    }),
+    // Back history popover in focused mode (collapsed top strip).
+    ("nav-history-strip", |s| {
+        s.bar_inline = true;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        if let Some(id) = s.b.current().active {
+            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.nav_history.seed_open(id, nav_history::NavDirection::Back, [105.0, 5.0, 27.0, 27.0], true, demo_nav_stack(), 4);
+        }
+    }),
+    // Back history popover with sidebar on the right (clamped within right window edge).
+    ("nav-history-right", |s| {
+        s.bar_inline = true;
+        s.config.sidebar.side = "right".into();
+        if let Some(id) = s.b.current().active {
+            s.nav.insert(id, state::Nav { back: true, forward: true });
+            s.nav_history.seed_open(id, nav_history::NavDirection::Back, [1184.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
+        }
+    }),
+    // Long scrollable Back history list (tests scroll clamping on desktop and 720×480).
+    ("nav-history-long", |s| {
+        s.bar_inline = true;
+        if let Some(id) = s.b.current().active {
+            s.nav.insert(id, state::Nav { back: true, forward: false });
+            let mut stack = demo_nav_stack();
+            for i in 1..=10 {
+                stack.push(lointain_engine::NavHistoryEntry {
+                    id: 100 + i,
+                    url: format!("https://stage{i}.dolomites.guide/trail-{i}"),
+                    title: format!("Dolomites Stage {i} — High Route Notes"),
+                });
+            }
+            let cur = stack.len() - 1;
+            s.nav_history.seed_open(id, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, stack, cur);
+        }
+    }),
+    // Back history popover over a split view.
+    ("nav-history-split", |s| {
+        s.bar_inline = true;
+        let sp = s.b.active_space;
+        let a = s.b.current().active.unwrap();
+        let b = s.b.new_tab(sp, "https://www.valgardena.it/en/").unwrap();
+        if let Some(t) = s.b.tab_mut(b) {
+            t.title = "Val Gardena trails".into();
+            t.loading = false;
+        }
+        let _ = s.b.split(a, b, lointain_core::Side::Right);
+        let _ = s.b.select_tab(a);
+        s.nav.insert(a, state::Nav { back: true, forward: true });
+        s.nav_history.seed_open(a, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
+    }),
+    // Quiet noninteractive "Copy link" shortcut discovery tooltip below the address (Air light).
+    ("copy-hint", |s| {
+        if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
+            s.secure.insert(t.0, true);
+            s.copy_hint.show_for_scene(t.0, t.1);
+        }
+    }),
+    // "Copy link" shortcut discovery tooltip in Private Night dark mode.
+    ("copy-hint-private", |s| {
+        demo_private(s);
+        if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
+            s.secure.insert(t.0, true);
+            s.copy_hint.show_for_scene(t.0, t.1);
+        }
+    }),
+    // "Copy link" tooltip reflecting a customized page.copy_url shortcut (⌥⌘K).
+    ("copy-hint-custom", |s| {
+        let actions: Vec<&str> = lointain_core::commands::Action::ALL.iter().map(|a| a.id()).collect();
+        let km = lointain_core::keys::Keymap::parse("\"page.copy_url\" = \"cmd+alt+k\"\n", &actions).unwrap();
+        s.set_keymap(km);
+        if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
+            s.secure.insert(t.0, true);
+            s.copy_hint.show_for_scene(t.0, t.1);
+        }
+    }),
+    // "Copy link" tooltip with sidebar on the right.
+    ("copy-hint-right", |s| {
+        s.config.sidebar.side = "right".into();
+        if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
+            s.secure.insert(t.0, true);
+            s.copy_hint.show_for_scene(t.0, t.1);
+        }
+    }),
+    // "Copy link" tooltip inside the peeking sidebar in focused mode.
+    ("copy-hint-peek", |s| {
+        s.bar_inline = true;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.peek.show_sticky();
+        if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
+            s.secure.insert(t.0, true);
+            s.copy_hint.show_for_scene(t.0, t.1);
+        }
+    }),
+    // Multi-tab sidebar selection on Air light mode (active white tab distinct from 3 grey selected tabs + tray).
+    ("selection-air", |s| {
+        setup_selection_scene(s, false);
+    }),
+    // Multi-tab sidebar selection with right-click bulk context menu open.
+    ("selection-menu", |s| {
+        setup_selection_scene(s, false);
+        s.bar_inline = true;
+        let mut tx = rune::Tx::default();
+        s.open_selection_menu_at(tab_menu::Section::Root, [10.0, 290.0, 232.0, 34.0], "tab-4", false, &mut tx);
+    }),
+    // Multi-tab sidebar selection in Private Night dark mode (Move to Space guarded/disabled).
+    ("selection-night", |s| {
+        setup_selection_scene(s, true);
+    }),
+    // Multi-tab sidebar selection with sidebar placed on the right.
+    ("selection-right", |s| {
+        s.config.sidebar.side = "right".into();
+        setup_selection_scene(s, false);
+    }),
+    // Multi-tab sidebar selection inside the floating peeking sidebar in focused mode.
+    ("selection-peek", |s| {
+        s.bar_inline = true;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.peek.show_sticky();
+        setup_selection_scene(s, false);
+    }),
+    // Mixed Kept + Regular multi-selection showing New folder guarded/disabled while Move stays enabled.
+    ("selection-mixed", |s| {
+        setup_selection_scene(s, false);
+        let sp = s.b.active_space;
+        if let Some(&kept_id) = s.b.current().kept.first() {
+            s.tab_selection.tabs.insert(kept_id);
+            s.tab_selection.space = Some(sp);
+        }
+    }),
+    // Multi-tab drag over the Work Space dot (stacked 30pt badge + count, haloed dot, dimmed sources, hidden tray).
+    ("selection-drag-space", |s| {
+        setup_selection_drag_scene(s, false, false);
+        let work = s.b.spaces[1].id;
+        let ordered = s.ordered_selected_tabs();
+        let lead = ordered[0];
+        s.drag_tabs = ordered.clone();
+        s.drag = Some(drag::Drag {
+            at: Some([56.0, 826.0]),
+            ..drag::Drag::tabs_at(lead, ordered.len(), drag::Spot::Space(work))
+        });
+    }),
+    // Multi-tab drag over a collapsed eligible regular folder ("Summer trip") with dashed highlight.
+    ("selection-drag-folder", |s| {
+        let fid = setup_selection_drag_scene(s, false, true).expect("folder");
+        let ordered = s.ordered_selected_tabs();
+        let lead = ordered[0];
+        s.drag_tabs = ordered.clone();
+        s.drag = Some(drag::Drag {
+            at: Some([178.0, 316.0]),
+            ..drag::Drag::tabs_at(lead, ordered.len(), drag::Spot::FolderTab { folder: fid, gap: 1, on_header: true })
+        });
+    }),
+    // Multi-tab drag reordering selected tabs with thin 2pt insertion guide + 6pt dot and dimmed sources.
+    ("selection-drag-reorder", |s| {
+        setup_selection_drag_scene(s, false, false);
+        let ordered = s.ordered_selected_tabs();
+        let lead = ordered[0];
+        let gap = s.b.current().tabs.len().saturating_sub(1);
+        s.drag_tabs = ordered.clone();
+        s.drag = Some(drag::Drag {
+            at: Some([178.0, 544.0]),
+            ..drag::Drag::tabs_at(lead, ordered.len(), drag::Spot::Gap { pinned: false, gap })
+        });
+    }),
+    // Compact-window multi-tab drag reorder (fits 720×480 cleanly).
+    ("selection-drag-compact", |s| {
+        setup_selection_drag_scene(s, false, false);
+        let ordered = s.ordered_selected_tabs();
+        let lead = ordered[0];
+        s.drag_tabs = ordered.clone();
+        s.drag = Some(drag::Drag {
+            at: Some([178.0, 326.0]),
+            ..drag::Drag::tabs_at(lead, ordered.len(), drag::Spot::Gap { pinned: false, gap: 2 })
+        });
+    }),
+    // Multi-tab drag in Private Night dark mode (lavender count badge & insertion guide, private isolation).
+    ("selection-drag-night", |s| {
+        setup_selection_drag_scene(s, true, false);
+        let ordered = s.ordered_selected_tabs();
+        let lead = ordered[0];
+        let gap = s.b.current().tabs.len().saturating_sub(1);
+        s.drag_tabs = ordered.clone();
+        s.drag = Some(drag::Drag {
+            at: Some([178.0, 340.0]),
+            ..drag::Drag::tabs_at(lead, ordered.len(), drag::Spot::Gap { pinned: false, gap })
+        });
+    }),
+    // Multi-tab drag with sidebar placed on the right over the Work Space dot.
+    ("selection-drag-right", |s| {
+        s.config.sidebar.side = "right".into();
+        setup_selection_drag_scene(s, false, false);
+        let work = s.b.spaces[1].id;
+        let ordered = s.ordered_selected_tabs();
+        let lead = ordered[0];
+        s.drag_tabs = ordered.clone();
+        s.drag = Some(drag::Drag {
+            at: Some([1124.0, 826.0]),
+            ..drag::Drag::tabs_at(lead, ordered.len(), drag::Spot::Space(work))
+        });
+    }),
+    // Inline Space rename in the sidebar header (preselected text, dot preserved, compact check button).
+    ("space-rename-inline", |s| {
+        let sp = s.b.active_space;
+        let mut ed = rune::TextEdit::new("Dolomites trip");
+        ed.set_selection(0, ed.text.len());
+        ed.focused = true;
+        s.renaming = Some((sp, ed));
+    }),
+    // Right-click Space header context menu showing Rename Space alongside folder & archive actions.
+    ("space-rename-menu", |s| {
+        s.bar_inline = true;
+        s.tab_menu = Some(tab_menu::TabMenu {
+            target: tab_menu::MenuTarget::Sidebar(None),
+            tab: lointain_core::TabId(0),
+            section: tab_menu::Section::Root,
+            sel: 0,
+            highlight: true,
+            anchor: [10.0, 102.0, 232.0, 22.0],
+            return_key: "space-name".into(),
+            keyboard: false,
+            blurred: None,
+            last_pointer: None,
+            pointer_pos: None,
+        });
+    }),
+    // Command bar Rename Space scope with prefilled/typed new name.
+    ("space-rename-bar", |s| {
+        let sp = s.b.active_space;
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
+            lointain_core::scope::CommandScope::RenameSpace { space: Some(sp), from_space_scope: false },
+        ));
+        s.bar.saved_query = "rename space".into();
+        s.bar.query = rune::TextEdit::new("Dolomites trip");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    // Space renamed confirmation toast with targeted Undo button.
+    ("space-rename-toast", |s| {
+        let sp = s.b.active_space;
+        let _ = s.rename_space_to(sp, "Dolomites trip");
+    }),
+    // Right-side sidebar inline Space rename.
+    ("space-rename-right", |s| {
+        s.config.sidebar.side = "right".into();
+        let sp = s.b.active_space;
+        let mut ed = rune::TextEdit::new("Dolomites trip");
+        ed.set_selection(0, ed.text.len());
+        ed.focused = true;
+        s.renaming = Some((sp, ed));
+    }),
+    // Collapsed sidebar peek held open during inline Space rename.
+    ("space-rename-peek", |s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+        s.peek.phase = sidebar_peek::Phase::Visible;
+        let sp = s.b.active_space;
+        let mut ed = rune::TextEdit::new("Dolomites trip");
+        ed.set_selection(0, ed.text.len());
+        ed.focused = true;
+        s.renaming = Some((sp, ed));
+    }),
+    // Inline New Space creation in the sidebar header (opened by footer +, empty placeholder, next automatic palette dot).
+    ("space-create-inline", |s| {
+        let mut ed = rune::TextEdit::new("");
+        ed.focused = true;
+        s.creating_space = Some(ed);
+    }),
+    // Inline New Space creation with typed name ready to commit on Enter or checkmark.
+    ("space-create-typed", |s| {
+        let mut ed = rune::TextEdit::new("Italy trip");
+        ed.focused = true;
+        s.creating_space = Some(ed);
+    }),
+    // Inline New Space creation opened from Private Night (previews next normal Space palette dot).
+    ("space-create-private", |s| {
+        let _ = s.b.open_private("Private");
+        let mut ed = rune::TextEdit::new("Research");
+        ed.focused = true;
+        s.creating_space = Some(ed);
+    }),
+    // Right-side sidebar inline New Space creation.
+    ("space-create-right", |s| {
+        s.config.sidebar.side = "right".into();
+        let mut ed = rune::TextEdit::new("Italy trip");
+        ed.focused = true;
+        s.creating_space = Some(ed);
+    }),
+    // Spec 14: single tab closed immediately with small Undo notification pill (Air).
+    ("confirm-tab-closed", |s| {
+        if let Some(id) = s.b.current().tabs.last().copied() {
+            s.close(id);
+        }
+    }),
+    // Spec 14: 3 tabs bulk-closed immediately with small Undo notification pill (Air).
+    ("confirm-bulk-closed", |s| {
+        let sp = s.b.active_space;
+        let t1 = s.b.new_tab(sp, "https://fieldnotes.travel/dolomites").unwrap();
+        let t2 = s.b.new_tab(sp, "https://trenitalia.it/bolzano").unwrap();
+        let t3 = s.b.new_tab(sp, "https://valgardena.it/trail-conditions").unwrap();
+        s.tab_selection.space = Some(sp);
+        s.tab_selection.tabs.extend([t1, t2, t3]);
+        s.close_selected_tabs();
+    }),
+    // Spec 14: compact Archive Space confirmation popup with truthful consequences (Air).
+    ("confirm-archive-space", |s| {
+        let sp = s.b.active_space;
+        s.confirm = Some(confirm::SpaceConfirm::Archive { space: sp, return_focus: None });
+    }),
+    // Spec 14: compact Permanent Space deletion confirmation popup with truthful counts (Air).
+    ("confirm-delete-archived", |s| {
+        let trip = s.b.new_space("Italy trip");
+        let _ = s.b.set_color(trip, lointain_core::SpaceColor::Own("#8CCB9B".into()));
+        for i in 1..=12 {
+            let _ = s.b.add_kept_link(trip, &format!("https://italy.example/link-{i}"), &format!("Kept link {i}"), None, None);
+        }
+        for i in 1..=3 {
+            let tid = s.b.new_tab(trip, &format!("https://italy.example/tab-{i}")).unwrap();
+            if let Some(t) = s.b.tab_mut(tid) {
+                t.title = format!("Italy tab {i}");
+                t.loading = false;
+            }
+        }
+        if let Ok((aid, _, _)) = s.b.archive_space(trip, 1_797_125_000) {
+            let personal = s.b.spaces[0].id;
+            let _ = s.b.switch_space(personal);
+            s.confirm = Some(confirm::SpaceConfirm::DeleteArchived {
+                archive: aid,
+                return_archived_filter: None,
+                return_focus: None,
+            });
+        }
+    }),
+    // Spec 14: Private Night tab closed immediately with private-lane Undo notification pill.
+    ("confirm-tab-closed-private", |s| {
+        let (priv_id, _) = s.b.open_private("Private");
+        let _ = s.b.new_tab(priv_id, "https://private.example/notes");
+        let extra = s.b.new_tab(priv_id, "https://private.example/draft").unwrap();
+        s.close(extra);
+    }),
+    // Right-click active Space dot context menu (Rename Space, Change colour, Archive Space…).
+    ("space-context-dot", |s| {
+        s.bar_inline = true;
+        let sp = s.b.active_space;
+        s.open_space_menu_at(sp, [10.0, 982.0, 28.0, 28.0], format!("space-{}", sp.0), false);
+    }),
+    // Right-click background Space dot context menu targeting Work while Personal stays active.
+    ("space-context-bg-dot", |s| {
+        s.bar_inline = true;
+        let work = s.b.spaces[1].id;
+        s.open_space_menu_at(work, [42.0, 982.0, 28.0, 28.0], format!("space-{}", work.0), false);
+    }),
+    // Persistent Appearance picker opened for background Space Work without switching off Personal.
+    ("space-context-bg-colour", |s| {
+        s.bar_inline = true;
+        let work = s.b.spaces[1].id;
+        s.appearance_space = Some(work);
+        s.appearance_open = true;
+    }),
+    // Expanded empty Kept folder showing the subtle "Drag tabs here" drop hint.
+    ("empty-folder", |s| {
+        let sp = s.b.active_space;
+        let _ = s.b.create_folder(sp, "Italy trip", lointain_core::Section::Kept, &[]);
+    }),
+    // Dragging a tab directly over an expanded empty folder's "Drag tabs here" hint.
+    ("empty-folder-drag", |s| {
+        let sp = s.b.active_space;
+        if let Ok(fid) = s.b.create_folder(sp, "Italy trip", lointain_core::Section::Kept, &[])
+            && let Some(&tab) = s.b.current().tabs.first()
+        {
+            s.drag = Some(drag::Drag {
+                at: Some([120.0, 260.0]),
+                ..drag::Drag::at(tab, drag::Spot::FolderTab { folder: fid, gap: 0, on_header: false })
+            });
+        }
+    }),
+    // History tab with a non-matching search query showing "No pages found" and "Clear search".
+    ("history-no-match", |s| {
+        history::seed_demo_scene(s);
+        s.open_history();
+        s.history_ui.search = rune::TextEdit::new("Venice");
+    }),
+    // Truly empty History tab showing "No browsing history yet." with no filter-reset controls.
+    ("history-empty", |s| {
+        s.history.clear();
+        s.open_history();
+    }),
+    // 05 Duplicate tabs (Air light): exact already-open URL offers Open in a new tab first,
+    // then Already open / Switch rows with Space context.
+    ("bar-duplicate", |s| {
+        let personal = s.b.active_space;
+        let t1 = s.b.new_tab(personal, "https://fieldnotes.co/dolomites").unwrap();
+        let tab = s.b.tab_mut(t1).unwrap();
+        tab.title = "The Dolomites".into();
+        tab.loading = false;
+        let _ = s.b.select_tab(t1);
+        if let Some(work) = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id) {
+            let t2 = s.b.new_tab(work, "https://fieldnotes.co/dolomites").unwrap();
+            let tab2 = s.b.tab_mut(t2).unwrap();
+            tab2.title = "The Dolomites — Notes".into();
+            tab2.loading = false;
+            let _ = s.b.create_folder(work, "Italy trip", lointain_core::Section::Regular, &[t2]);
+        }
+        let _ = s.b.switch_space(personal);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("fieldnotes.co/dolomites");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 0;
+    }),
+    // 05 Duplicate tabs (Air light): Down arrow selects the Already open row ("Switch ↵").
+    ("bar-duplicate-switch", |s| {
+        let personal = s.b.active_space;
+        let t1 = s.b.new_tab(personal, "https://fieldnotes.co/dolomites").unwrap();
+        let tab = s.b.tab_mut(t1).unwrap();
+        tab.title = "The Dolomites".into();
+        tab.loading = false;
+        let _ = s.b.select_tab(t1);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("fieldnotes.co/dolomites");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 1;
+    }),
+    // 05 Duplicate tabs (Private Night): isolated to private tabs only, with "Private" Space context.
+    ("bar-duplicate-private", |s| {
+        let personal = s.b.active_space;
+        let n1 = s.b.new_tab(personal, "https://fieldnotes.co/dolomites").unwrap();
+        s.b.tab_mut(n1).unwrap().title = "Personal Dolomites (hidden)".into();
+        let (priv_sp, _) = s.b.open_private("Private");
+        let p1 = s.b.new_tab(priv_sp, "https://fieldnotes.co/dolomites").unwrap();
+        let tab = s.b.tab_mut(p1).unwrap();
+        tab.title = "The Dolomites".into();
+        tab.loading = false;
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("fieldnotes.co/dolomites");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.sel = 0;
+    }),
+    // 06 Lightweight Ctrl+Tab switcher (Air desktop & compact): cached preview + lightweight cards.
+    ("switcher", |s| {
+        let sp = s.b.active_space;
+        // Build the 3 Study 06 tabs in MRU order: "The Dolomites" (active, cached Alps preview),
+        // "Train to Bolzano" (selected next MRU), "Trail conditions".
+        let t3 = s.b.new_tab(sp, "https://fieldnotes.co/trail-conditions").unwrap();
+        s.b.tab_mut(t3).unwrap().title = "Trail conditions".into();
+        s.b.tab_mut(t3).unwrap().loading = false;
+        s.created.insert(t3);
+        let t2 = s.b.new_tab(sp, "https://www.trenitalia.com/bolzano").unwrap();
+        s.b.tab_mut(t2).unwrap().title = "Train to Bolzano".into();
+        s.b.tab_mut(t2).unwrap().loading = false;
+        s.created.insert(t2);
+        let t1 = s.b.new_tab(sp, "https://fieldnotes.co/dolomites").unwrap();
+        s.b.tab_mut(t1).unwrap().title = "The Dolomites".into();
+        s.b.tab_mut(t1).unwrap().loading = false;
+        s.created.insert(t1);
+        let (px, bytes) = demo_scene_thumb_alps();
+        s.hover_preview.seed_thumbnail(t1, "https://fieldnotes.co/dolomites", px, bytes);
+        // Keep only these three open so the 3-card Study 06 grid is crystal clear.
+        let keep = [t1, t2, t3];
+        let others: Vec<_> = s.b.current().ordered().filter(|id| !keep.contains(id)).collect();
+        for id in others {
+            let _ = s.b.close_tab(id);
+        }
+        let _ = s.b.select_tab(t1);
+        switcher::show_for_scene(s, 1);
+    }),
+    // 06 Lightweight Ctrl+Tab switcher (Private Night): strictly no thumbnails, lavender focus rim.
+    ("switcher-private", |s| {
+        demo_private(s);
+        switcher::show_for_scene(s, 1);
+    }),
+    // 06 Lightweight Ctrl+Tab switcher with a sleeping tab: shows sleeping state without waking.
+    ("switcher-sleeping", |s| {
+        s.engine_live = true;
+        let sp = s.b.active_space;
+        let t3 = s.b.new_tab(sp, "https://fieldnotes.co/trail-conditions").unwrap();
+        s.b.tab_mut(t3).unwrap().title = "Trail conditions".into();
+        s.b.tab_mut(t3).unwrap().loading = false;
+        // t3 intentionally NOT in s.created => sleeping!
+        let t2 = s.b.new_tab(sp, "https://www.trenitalia.com/bolzano").unwrap();
+        s.b.tab_mut(t2).unwrap().title = "Train to Bolzano".into();
+        s.b.tab_mut(t2).unwrap().loading = false;
+        s.created.insert(t2);
+        let t1 = s.b.new_tab(sp, "https://fieldnotes.co/dolomites").unwrap();
+        s.b.tab_mut(t1).unwrap().title = "The Dolomites".into();
+        s.b.tab_mut(t1).unwrap().loading = false;
+        s.created.insert(t1);
+        let (px, bytes) = demo_scene_thumb_alps();
+        s.hover_preview.seed_thumbnail(t1, "https://fieldnotes.co/dolomites", px, bytes);
+        let keep = [t1, t2, t3];
+        let others: Vec<_> = s.b.current().ordered().filter(|id| !keep.contains(id)).collect();
+        for id in others {
+            let _ = s.b.close_tab(id);
+        }
+        let _ = s.b.select_tab(t1);
+        switcher::show_for_scene(s, 2);
+    }),
+    // 07: Native Air & Private Night web page and link context menus above CEF.
+    ("page-menu", |s| {
+        let t = s.b.current().active.unwrap();
+        s.nav.insert(t, state::Nav { back: true, forward: false });
+        s.page_menu = Some(page_menu::PageMenu {
+            ctx: lointain_engine::PageContextMenu {
+                req: 1,
+                tab: t.0,
+                pos: [520.0, 200.0],
+                page_x: 260,
+                page_y: 180,
+                private: false,
+                can_back: true,
+                can_forward: false,
+                is_loading: false,
+                zoom_percent: 100,
+                zoom_can_in: true,
+                zoom_can_out: true,
+                page_url: "https://fieldnotes.co/dolomites".into(),
+                link_url: String::new(),
+                source_url: String::new(),
+                selection_text: String::new(),
+                is_editable: false,
+                has_image: false,
+                media_type: 0,
+                native_items: vec![],
+            },
+            tab: t,
+            section: page_menu::Section::Root,
+            sel: 0,
+            highlight: false,
+            blurred: None,
+            last_pointer: None,
+        });
+    }),
+    ("page-menu-link", |s| {
+        let t = s.b.current().active.unwrap();
+        s.page_menu = Some(page_menu::PageMenu {
+            ctx: lointain_engine::PageContextMenu {
+                req: 2,
+                tab: t.0,
+                pos: [520.0, 210.0],
+                page_x: 260,
+                page_y: 190,
+                private: false,
+                can_back: true,
+                can_forward: false,
+                is_loading: false,
+                zoom_percent: 100,
+                zoom_can_in: true,
+                zoom_can_out: true,
+                page_url: "https://fieldnotes.co/dolomites".into(),
+                link_url: "https://fieldnotes.co/seceda-ridge".into(),
+                source_url: String::new(),
+                selection_text: String::new(),
+                is_editable: false,
+                has_image: false,
+                media_type: 0,
+                native_items: vec![],
+            },
+            tab: t,
+            section: page_menu::Section::Root,
+            sel: 0,
+            highlight: true,
+            blurred: None,
+            last_pointer: None,
+        });
+    }),
+    ("page-menu-zoom", |s| {
+        let t = s.b.current().active.unwrap();
+        s.zoom.insert(t, zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
+        s.page_menu = Some(page_menu::PageMenu {
+            ctx: lointain_engine::PageContextMenu {
+                req: 3,
+                tab: t.0,
+                pos: [520.0, 200.0],
+                page_x: 260,
+                page_y: 180,
+                private: false,
+                can_back: true,
+                can_forward: true,
+                is_loading: false,
+                zoom_percent: 125,
+                zoom_can_in: true,
+                zoom_can_out: true,
+                page_url: "https://fieldnotes.co/dolomites".into(),
+                link_url: String::new(),
+                source_url: String::new(),
+                selection_text: String::new(),
+                is_editable: false,
+                has_image: false,
+                media_type: 0,
+                native_items: vec![],
+            },
+            tab: t,
+            section: page_menu::Section::Zoom,
+            sel: 1,
+            highlight: true,
+            blurred: None,
+            last_pointer: None,
+        });
+    }),
+    ("page-menu-edit", |s| {
+        let t = s.b.current().active.unwrap();
+        s.page_menu = Some(page_menu::PageMenu {
+            ctx: lointain_engine::PageContextMenu {
+                req: 4,
+                tab: t.0,
+                pos: [520.0, 180.0],
+                page_x: 260,
+                page_y: 160,
+                private: false,
+                can_back: true,
+                can_forward: false,
+                is_loading: false,
+                zoom_percent: 100,
+                zoom_can_in: true,
+                zoom_can_out: true,
+                page_url: "https://fieldnotes.co/dolomites".into(),
+                link_url: String::new(),
+                source_url: String::new(),
+                selection_text: "Seceda ridge".into(),
+                is_editable: true,
+                has_image: false,
+                media_type: 0,
+                native_items: vec![
+                    lointain_engine::ContextMenuItem { command_id: 110, label: "Undo".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                    lointain_engine::ContextMenuItem { command_id: 112, label: "Cut".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                    lointain_engine::ContextMenuItem { command_id: 113, label: "Copy".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                    lointain_engine::ContextMenuItem { command_id: 114, label: "Paste".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                    lointain_engine::ContextMenuItem { command_id: 117, label: "Select All".into(), enabled: true, checked: false, separator: false, submenu: vec![] },
+                ],
+            },
+            tab: t,
+            section: page_menu::Section::Root,
+            sel: 0,
+            highlight: true,
+            blurred: None,
+            last_pointer: None,
+        });
+    }),
+    ("page-menu-private", |s| {
+        let (p, _) = s.b.open_private("Private");
+        let t = s.b.new_tab(p, "https://fieldnotes.co/dolomites").unwrap();
+        if let Some(tab) = s.b.tab_mut(t) {
+            tab.title = "The Dolomites".into();
+            tab.loading = false;
+        }
+        s.nav.insert(t, state::Nav { back: true, forward: false });
+        s.page_menu = Some(page_menu::PageMenu {
+            ctx: lointain_engine::PageContextMenu {
+                req: 5,
+                tab: t.0,
+                pos: [520.0, 200.0],
+                page_x: 260,
+                page_y: 180,
+                private: true,
+                can_back: true,
+                can_forward: false,
+                is_loading: false,
+                zoom_percent: 100,
+                zoom_can_in: true,
+                zoom_can_out: true,
+                page_url: "https://fieldnotes.co/dolomites".into(),
+                link_url: "https://fieldnotes.co/seceda-ridge".into(),
+                source_url: String::new(),
+                selection_text: String::new(),
+                is_editable: false,
+                has_image: false,
+                media_type: 0,
+                native_items: vec![],
+            },
+            tab: t,
+            section: page_menu::Section::Root,
+            sel: 0,
+            highlight: true,
+            blurred: None,
+            last_pointer: None,
+        });
+    }),
+    ("page-menu-split", |s| {
+        let sp = s.b.active_space;
+        let left = s.b.current().active.unwrap();
+        let right = s.b.new_tab(sp, "https://www.trenitalia.com/bolzano").unwrap();
+        if let Some(tab) = s.b.tab_mut(right) {
+            tab.title = "Train to Bolzano".into();
+            tab.loading = false;
+        }
+        let _ = s.b.split(left, right, lointain_core::Side::Right);
+        let _ = s.b.select_tab(left);
+        s.nav.insert(right, state::Nav { back: true, forward: true });
+        s.page_menu = Some(page_menu::PageMenu {
+            ctx: lointain_engine::PageContextMenu {
+                req: 6,
+                tab: right.0,
+                pos: [860.0, 210.0],
+                page_x: 140,
+                page_y: 170,
+                private: false,
+                can_back: true,
+                can_forward: true,
+                is_loading: false,
+                zoom_percent: 110,
+                zoom_can_in: true,
+                zoom_can_out: true,
+                page_url: "https://www.trenitalia.com/bolzano".into(),
+                link_url: String::new(),
+                source_url: String::new(),
+                selection_text: String::new(),
+                is_editable: false,
+                has_image: false,
+                media_type: 0,
+                native_items: vec![],
+            },
+            tab: right,
+            section: page_menu::Section::Root,
+            sel: 0,
+            highlight: true,
+            blurred: None,
+            last_pointer: None,
+        });
+    }),
 ];
+
+fn setup_selection_drag_scene(s: &mut State, private: bool, with_folder: bool) -> Option<lointain_core::FolderId> {
+    setup_selection_scene(s, private);
+    if !with_folder {
+        return None;
+    }
+    let sp = s.b.active_space;
+    let prev_active = s.b.current().active;
+    let note_tab = s.b.new_tab(sp, "https://notes.local/field-notes").unwrap();
+    if let Some(t) = s.b.tab_mut(note_tab) {
+        t.title = "Field notes".into();
+        t.loading = false;
+    }
+    let fid = s.b.create_folder(sp, "Summer trip", lointain_core::Section::Regular, &[note_tab]).unwrap();
+    let _ = s.b.set_folder_open(sp, fid, false);
+    if let Some(a) = prev_active {
+        let _ = s.b.select_tab(a);
+    }
+    Some(fid)
+}
+
+fn setup_selection_scene(s: &mut State, private: bool) {
+    if private {
+        let (pid, _) = s.b.open_private("Private");
+        let tabs = [
+            ("https://fieldnotes.travel/dolomites", "The Dolomites"),
+            ("https://seceda.it/ridge-trail", "Seceda ridge trail"),
+            ("https://maps.google.com/val-gardena", "Val Gardena map"),
+            ("https://trenitalia.com/bolzano", "Train times"),
+            ("https://rifugiofirenze.com/", "Rifugio Firenze"),
+        ];
+        let mut ids = Vec::new();
+        for (u, title) in tabs {
+            let id = s.b.new_tab(pid, u).unwrap();
+            let t = s.b.tab_mut(id).unwrap();
+            t.title = title.into();
+            t.loading = false;
+            ids.push(id);
+        }
+        s.b.select_tab(ids[0]).unwrap();
+        s.tab_selection.tabs.extend([ids[1], ids[2], ids[4]]);
+        s.tab_selection.anchor = Some(ids[1]);
+        s.tab_selection.space = Some(pid);
+        return;
+    }
+    let sp = s.b.active_space;
+    let kept_id = s.b.new_tab(sp, "https://fieldnotes.travel/italy").unwrap();
+    if let Some(t) = s.b.tab_mut(kept_id) {
+        t.title = "Italy itinerary".into();
+        t.loading = false;
+    }
+    let _ = s.b.keep_tab(kept_id);
+    let extra = [
+        ("https://fieldnotes.travel/dolomites", "The Dolomites"),
+        ("https://seceda.it/ridge-trail", "Seceda ridge trail"),
+        ("https://maps.google.com/val-gardena", "Val Gardena map"),
+        ("https://trenitalia.com/bolzano", "Train times"),
+        ("https://rifugiofirenze.com/", "Rifugio Firenze"),
+    ];
+    let mut ids = Vec::new();
+    for (u, title) in extra {
+        let id = s.b.new_tab(sp, u).unwrap();
+        let t = s.b.tab_mut(id).unwrap();
+        t.title = title.into();
+        t.loading = false;
+        ids.push(id);
+    }
+    let _ = s.b.new_space_background("Reading");
+    s.b.select_tab(ids[0]).unwrap();
+    s.tab_selection.tabs.extend([ids[1], ids[2], ids[4]]);
+    s.tab_selection.anchor = Some(ids[1]);
+    s.tab_selection.space = Some(sp);
+}
+
+fn demo_nav_stack() -> Vec<lointain_engine::NavHistoryEntry> {
+    vec![
+        lointain_engine::NavHistoryEntry { id: 1, url: "https://notes.local/south-tyrol".into(), title: "South Tyrol itinerary".into() },
+        lointain_engine::NavHistoryEntry { id: 2, url: "https://suedtirolmobil.info/bolzano-ortisei".into(), title: "Bolzano to Ortisei".into() },
+        lointain_engine::NavHistoryEntry { id: 3, url: "https://en.wikipedia.org/wiki/Val_Gardena".into(), title: "Val Gardena".into() },
+        lointain_engine::NavHistoryEntry { id: 4, url: "https://valgardena.it/summer-hiking-routes".into(), title: "Summer hiking routes".into() },
+        lointain_engine::NavHistoryEntry { id: 5, url: "https://fieldnotes.travel/dolomites".into(), title: "The Dolomites".into() },
+        lointain_engine::NavHistoryEntry { id: 6, url: "https://valgardena.it/seceda-ridge".into(), title: "Seceda ridge trail".into() },
+        lointain_engine::NavHistoryEntry { id: 7, url: "https://seceda.it/timetable".into(), title: "Cable car timetable".into() },
+    ]
+}
+
+/// One space ("Dolomites") as the sleeping-tabs prototype has it: a closed kept link, the tab in
+/// view, an awake tab out of view, and two sleeping tabs (one seen two hours ago, one restored
+/// asleep). Chromium counts as running, with pages for the two awake tabs only. Returns the tab
+/// asleep since two hours ago and the awake tab out of view.
+fn demo_sleeping(s: &mut State) -> (lointain_core::TabId, lointain_core::TabId) {
+    let sp = s.b.active_space;
+    let existing: Vec<lointain_core::TabId> = s.b.current().ordered().collect();
+    for id in existing {
+        let _ = s.b.close_tab(id);
+    }
+    let _ = s.b.rename_space(sp, "Dolomites");
+    let _ = s.b.set_color(sp, lointain_core::SpaceColor::Palette(lointain_core::theme::DEFAULT_SPACE_HUE));
+    let make = |s: &mut State, url: &str, title: &str| {
+        let id = s.b.new_tab(sp, url).unwrap();
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = title.into();
+            t.loading = false;
+        }
+        s.secure.insert(id, true);
+        id
+    };
+    let kept = make(s, "https://www.schgaguler.com/en/", "Hotel Schgaguler");
+    let _ = s.b.keep_tab(kept);
+    let _ = s.b.close_page(kept);
+    let active = make(s, "https://fieldwork.press/alta-via-1", "Alta Via 1 — Trail notes");
+    let asleep = make(s, "https://rifugiolagazuoi.com/EN/booking", "Rifugio Lagazuoi — Booking");
+    let awake = make(s, "https://www.trenitalia.com/en.html", "Trenitalia — Bolzano");
+    let _restored = make(s, "https://meteo.example/cortina", "Weather — Cortina d’Ampezzo");
+    let _ = s.b.select_tab(active);
+    s.hovered = None;
+    // Chromium runs: the tab in view and the awake one have their pages, the others none.
+    s.engine_live = true;
+    s.created.insert(active);
+    s.created.insert(awake);
+    // Last in view two hours before the snapshot's clock; `restored` was never seen this session.
+    s.sleep.seed_last_seen(asleep, -7200.0);
+    (asleep, awake)
+}
+
+/// Seeds the approved `archived-spaces.html` scenario (Personal, Work, Dolomites with kept folder
+/// & tabs, Research, plus archived Kyoto and Studio move). When `archive_dolomites` is true,
+/// Dolomites is also archived and independent history remains available.
+fn demo_archived_spaces(s: &mut State, archive_dolomites: bool) -> lointain_core::SpaceId {
+    let first = s.b.spaces[0].id;
+    let _ = s.b.rename_space(first, "Personal");
+    while s.b.spaces.len() > 1 {
+        let id = s.b.spaces.last().unwrap().id;
+        let _ = s.b.close_space(id);
+    }
+
+    let work = s.b.new_space("Work");
+    let _ = s.b.set_color(work, lointain_core::SpaceColor::Own("#E7A3B1".into()));
+    let w1 = s.b.new_tab(work, "https://github.com/lointain/issues").unwrap();
+    if let Some(t) = s.b.tab_mut(w1) {
+        t.title = "Lointain · Issues".into();
+        t.loading = false;
+    }
+    let _ = s.b.add_kept_link(work, "https://www.figma.com/design/air-components", "Air · Component library", None, None);
+
+    let dolomites = s.b.new_space("Dolomites");
+    let _ = s.b.set_color(dolomites, lointain_core::SpaceColor::Own("#B8B3A8".into()));
+    let d_kept1 = s.b.add_kept_link(dolomites, "https://fieldwork.press/the-dolomites", "The Dolomites — Fieldwork", None, None).unwrap();
+    let d_stay1 = s.b.add_kept_link(dolomites, "https://forestis.it/rooms", "Forestis — Rooms and suites", None, None).unwrap();
+    let d_stay2 = s.b.add_kept_link(dolomites, "https://schgaguler.com/hotel", "Hotel Schgaguler", None, None).unwrap();
+    let _ = s.b.create_folder(dolomites, "Places to stay", lointain_core::Section::Kept, &[d_stay1, d_stay2]);
+    let _ = d_kept1;
+    for (u, title) in [
+        ("https://fieldwork.press/alps-guide", "A guide to the Alps"),
+        ("https://notion.so/trip-notes-december", "Trip notes · December"),
+        ("https://sbb.ch/zurich-bolzano", "Zürich HB to Bolzano"),
+    ] {
+        let tid = s.b.new_tab(dolomites, u).unwrap();
+        if let Some(t) = s.b.tab_mut(tid) {
+            t.title = title.into();
+            t.loading = false;
+        }
+    }
+
+    let research = s.b.new_space("Research");
+    let _ = s.b.set_color(research, lointain_core::SpaceColor::Own("#8FB3E6".into()));
+    let r1 = s.b.new_tab(research, "https://are.na/designing-for-focus").unwrap();
+    if let Some(t) = s.b.tab_mut(r1) {
+        t.title = "Designing for focus".into();
+        t.loading = false;
+    }
+
+    // Pre-archive Studio move (older) and Kyoto (newer).
+    let studio = s.b.new_space("Studio move");
+    let _ = s.b.set_color(studio, lointain_core::SpaceColor::Own("#89BBA7".into()));
+    let st1 = s.b.new_tab(studio, "https://github.com/lointain/studio").unwrap();
+    if let Some(t) = s.b.tab_mut(st1) {
+        t.title = "Studio floorplan".into();
+        t.loading = false;
+    }
+    let _ = s.b.add_kept_link(studio, "https://developer.apple.com/hig", "Human Interface Guidelines", None, None);
+    let _ = s.b.archive_space(studio, 1_797_100_000);
+
+    let kyoto = s.b.new_space("Kyoto");
+    let _ = s.b.set_color(kyoto, lointain_core::SpaceColor::Own("#DF9E88".into()));
+    let k1 = s.b.new_tab(kyoto, "https://schgaguler.com/kyoto-ryokan").unwrap();
+    if let Some(t) = s.b.tab_mut(k1) {
+        t.title = "Kyoto Ryokan notes".into();
+        t.loading = false;
+    }
+    let _ = s.b.add_kept_link(kyoto, "https://fonts.google.com/specimen/Inter", "Inter — Google Fonts", None, None);
+    let _ = s.b.add_kept_link(kyoto, "https://github.com/lointain/kyoto", "Kyoto itinerary", None, None);
+    let _ = s.b.archive_space(kyoto, 1_797_110_000);
+
+    // Independent browsing history stays available even after Spaces are archived.
+    s.history.clear();
+    lointain_core::session::visit(&mut s.history, "https://fieldwork.press/the-dolomites", "The Dolomites — Fieldwork", 1_797_120_000, 1000);
+    lointain_core::session::visit(&mut s.history, "https://komoot.com/lago-di-braies-loop", "Lago di Braies loop", 1_797_119_000, 1000);
+
+    let _ = s.b.switch_space(dolomites);
+    if archive_dolomites {
+        let _ = s.b.archive_space(dolomites, 1_797_125_000);
+        let _ = s.b.switch_space(first);
+    }
+    s.hovered = None;
+    spaces_footer::reveal_active(s);
+    dolomites
+}
+
+fn demo_spaces_overflow(s: &mut State, count: usize) {
+    let _ = demo_markers(s);
+    let extra = [
+        ("Work", "#E7A3B1"),
+        ("Dolomites", "#B8B3A8"),
+        ("Research", "#8FB3E6"),
+        ("Reading", "#8CCB9B"),
+        ("Studio", "#B9A3E3"),
+        ("Kyoto", "#E2C27F"),
+        ("Garden", "#649A87"),
+        ("Music", "#E28D6D"),
+        ("Writing", "#88ABC9"),
+    ];
+    let first = s.b.spaces[0].id;
+    let _ = s.b.rename_space(first, "Personal");
+    // Remove extra demo spaces beyond index 0 first so the list is exact and deterministic.
+    while s.b.spaces.len() > 1 {
+        let id = s.b.spaces.last().unwrap().id;
+        let _ = s.b.close_space(id);
+    }
+    for (name, hex) in extra.iter().take(count.saturating_sub(1)) {
+        let id = s.b.new_space(name);
+        let _ = s.b.set_color(id, lointain_core::SpaceColor::Own((*hex).into()));
+    }
+    let active_idx = if count >= 3 { 2 } else { 0 };
+    let target = s.b.spaces[active_idx].id;
+    let _ = s.b.switch_space(target);
+    let tab = s.b.new_tab(target, "https://fieldwork.press/dolomites").unwrap();
+    if let Some(t) = s.b.tab_mut(tab) {
+        t.title = "The Dolomites — Fieldwork".into();
+        t.loading = false;
+    }
+    s.secure.insert(tab, true);
+    let _ = s.b.select_tab(tab);
+    s.hovered = None;
+    spaces_footer::reveal_active(s);
+}
+
+/// Tooling/scene-only thumbnail decoded from bundled `assets/start/alps.jpg` for headless snapshots.
+fn demo_scene_thumb_alps() -> (rune::Pixels, usize) {
+    let cache = rune::ImageCache::new(std::sync::Arc::new(|| {}));
+    let img = cache.load_scaled(start::ALPS_JPG, hover_preview::PREVIEW_W, 2.0);
+    let _ = img.wait();
+    if let Some((w, h, rgba)) = img.to_rgba() {
+        let bytes = rgba.len();
+        return (rune::Pixels::from_rgba(w, h, rgba), bytes);
+    }
+    demo_scene_thumb_note()
+}
+
+/// Tooling/scene-only clean editorial card bitmap for headless split-pair snapshots.
+fn demo_scene_thumb_note() -> (rune::Pixels, usize) {
+    let (w, h) = (300u32, 180u32);
+    let mut rgba = vec![255u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let idx = ((y * w + x) * 4) as usize;
+            let (r, g, b) = if y < 34 {
+                (245, 246, 248)
+            } else if y == 34 {
+                (226, 228, 232)
+            } else if (52..62).contains(&y) && (22..164).contains(&x) {
+                (38, 42, 50)
+            } else if ((78..84).contains(&y) && (22..252).contains(&x))
+                || ((98..104).contains(&y) && (22..224).contains(&x))
+                || ((118..124).contains(&y) && (22..240).contains(&x))
+                || ((138..144).contains(&y) && (22..192).contains(&x))
+            {
+                (172, 176, 184)
+            } else {
+                (255, 255, 255)
+            };
+            rgba[idx] = r;
+            rgba[idx + 1] = g;
+            rgba[idx + 2] = b;
+            rgba[idx + 3] = 255;
+        }
+    }
+    let bytes = rgba.len();
+    (rune::Pixels::from_rgba(w, h, rgba), bytes)
+}
+
+fn demo_space_bar(s: &mut State) -> lointain_core::SpaceId {
+    let work = s.b.spaces[1].id;
+    let _ = s.b.add_kept_link(work, "https://www.figma.com/design/air-components", "Air · Component library", None, None);
+    let _ = s.b.add_kept_link(work, "https://developer.apple.com/design/human-interface-guidelines/", "Human Interface Guidelines", None, None);
+    let personal = s.b.active_space;
+    let _ = s.b.add_kept_link(personal, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", None, None);
+    work
+}
+
+fn demo_history(s: &mut State) {
+    demo_markers(s);
+    history::seed_demo_scene(s);
+    s.hovered = None;
+    s.open_history();
+}
+
+fn demo_markers(s: &mut State) -> (lointain_core::TabId, lointain_core::FolderId, lointain_core::TabId) {
+    let sp = s.b.active_space;
+    // Clear default demo tabs in Personal and build a clean Dolomites Markers space.
+    let existing: Vec<lointain_core::TabId> = s.b.current().ordered().collect();
+    for id in existing {
+        let _ = s.b.close_tab(id);
+    }
+    let _ = s.b.rename_space(sp, "Dolomites");
+    let _ = s.b.set_color(sp, lointain_core::SpaceColor::Palette(lointain_core::theme::DEFAULT_SPACE_HUE));
+
+    let make = |s: &mut State, url: &str, title: &str| {
+        let id = s.b.new_tab(sp, url).unwrap();
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = title.into();
+            t.loading = false;
+        }
+        s.secure.insert(id, true);
+        id
+    };
+
+    // Pinned tiles: 2 open + 1 resting (muted closed).
+    let p1 = make(s, "https://meteo.provincia.bz.it/default_e.asp", "South Tyrol Weather");
+    let p2 = make(s, "https://www.openstreetmap.org/#map=12/46.54/12.13", "Cortina Topo");
+    let p3 = make(s, "https://www.suedtirolmobil.info/en/", "Südtirolmobil");
+    let _ = s.b.pin(p1);
+    let _ = s.b.pin(p2);
+    let _ = s.b.pin(p3);
+    let _ = s.b.close_page(p3);
+
+    // Loose kept link navigated away (active tab, shows return arrow + minus).
+    let away = make(s, "https://fieldwork.press/dolomites", "Fieldwork — Dolomites");
+    let _ = s.b.keep_tab(away);
+    if let Some(t) = s.b.tab_mut(away) {
+        t.url = "https://fieldwork.press/dolomites/ridgeline".into();
+        t.title = "Walking the ridgeline".into();
+    }
+
+    // Open kept folder ("Huts") with 1 open + 1 muted closed member.
+    let h1 = make(s, "https://rifugiolagazuoi.com/EN/", "Rifugio Lagazuoi");
+    let h2 = make(s, "https://rifugionuvolau.it/", "Rifugio Nuvolau");
+    let kf_open = s.b.create_folder(sp, "Huts", lointain_core::Section::Kept, &[h1, h2]).unwrap();
+    let _ = s.b.close_page(h2);
+
+    // Collapsed kept folder ("Passes") with 2 members (shows count "2").
+    let m1 = make(s, "https://passogiau.it/", "Passo Giau");
+    let m2 = make(s, "https://passofalzarego.it/", "Passo Falzarego");
+    let kf_closed = s.b.create_folder(sp, "Passes", lointain_core::Section::Kept, &[m1, m2]).unwrap();
+    let _ = s.b.close_page(m1);
+    let _ = s.b.close_page(m2);
+    let _ = s.b.set_folder_open(sp, kf_closed, false);
+
+    // Open regular folder ("Transit") with 1 regular tab.
+    let r_fold = make(s, "https://www.trenitalia.com/en.html", "Trenitalia — Bolzano");
+    let _ = s.b.create_folder(sp, "Transit", lointain_core::Section::Regular, &[r_fold]).unwrap();
+
+    // Loose regular tabs (hover one so hover outline bookmark + × can be verified).
+    let r1 = make(s, "https://www.cai.it/sentieri/", "Alta Via 1 Trail Notes");
+    let r2 = make(s, "https://www.dolomiti.org/en/cortina/", "Cortina d'Ampezzo");
+    let _ = s.b.select_tab(away);
+    s.hovered = Some(r1);
+    s.nav.insert(away, state::Nav { back: true, forward: false });
+    let _ = r2;
+    (away, kf_open, r1)
+}
+
+fn demo_markers_private(s: &mut State) {
+    let (sp, _) = s.b.open_private("Private");
+    let make = |s: &mut State, url: &str, title: &str| {
+        let id = s.b.new_tab(sp, url).unwrap();
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = title.into();
+            t.loading = false;
+        }
+        s.secure.insert(id, true);
+        id
+    };
+    let p1 = make(s, "https://proton.me/mail", "Proton Mail");
+    let p2 = make(s, "https://vault.bitwarden.com/", "Bitwarden Vault");
+    let _ = s.b.pin(p1);
+    let _ = s.b.pin(p2);
+    let _ = s.b.close_page(p2);
+
+    let k1 = make(s, "https://bankofexample.com/statements", "Account Statements");
+    let _ = s.b.keep_tab(k1);
+    if let Some(t) = s.b.tab_mut(k1) {
+        t.url = "https://bankofexample.com/statements/2026".into();
+        t.title = "2026 Tax Summary".into();
+    }
+
+    let f1 = make(s, "https://docs.example.org/contracts", "Lease Agreement");
+    let f2 = make(s, "https://docs.example.org/insurance", "Travel Insurance");
+    let _ = s.b.create_folder(sp, "Documents", lointain_core::Section::Kept, &[f1, f2]).unwrap();
+    let _ = s.b.close_page(f2);
+
+    let c1 = make(s, "https://flight.example/booking", "Flight Confirmation");
+    let c2 = make(s, "https://hotel.example/receipt", "Hotel Receipt");
+    let kf_c = s.b.create_folder(sp, "Receipts", lointain_core::Section::Kept, &[c1, c2]).unwrap();
+    let _ = s.b.close_page(c1);
+    let _ = s.b.close_page(c2);
+    let _ = s.b.set_folder_open(sp, kf_c, false);
+
+    let r1 = make(s, "https://search.example/?q=private+check", "Search — Private check");
+    let _ = s.b.select_tab(k1);
+    s.hovered = Some(r1);
+    s.nav.insert(k1, state::Nav { back: true, forward: false });
+}
+
+fn demo_site_tab(s: &mut State, url: &str, title: &str, secure: bool) {
+    let sp = s.b.active_space;
+    let active = s.b.current().active;
+    if let Some(id) = active {
+        if let Some(t) = s.b.tab_mut(id) {
+            t.url = url.into();
+            t.title = title.into();
+            t.loading = false;
+        }
+        s.secure.insert(id, secure);
+    }
+    // Add extra sidebar tabs below the floating 232pt panel so Air/right screenshots clearly show
+    // the card anchored inside the live sidebar list rather than over empty space.
+    for (u, t) in [
+        ("https://www.openstreetmap.org/", "OpenStreetMap"),
+        ("https://developer.mozilla.org/en-US/docs/Web/API/Permissions_API", "Permissions API — MDN"),
+        ("https://linear.app/changelog", "Linear Changelog"),
+    ] {
+        if let Ok(extra) = s.b.new_tab(sp, u) {
+            if let Some(tab) = s.b.tab_mut(extra) {
+                tab.title = t.into();
+                tab.loading = false;
+            }
+            s.secure.insert(extra, true);
+        }
+    }
+    if let Some(id) = active {
+        let _ = s.b.select_tab(id);
+    }
+}
+
+/// Demo setup for 04: general tab and kept-link search across Spaces and folders.
+fn demo_tab_search(s: &mut State, sel: usize) {
+    let personal = s.b.spaces[0].id;
+    let work = s.b.spaces.get(1).map(|sp| sp.id).unwrap_or_else(|| s.b.new_space("Work"));
+    let reading = s.b.spaces.get(2).map(|sp| sp.id).unwrap_or_else(|| s.b.new_space("Reading"));
+
+    let dolomites = s.b.new_tab(personal, "https://fieldnotes.co/dolomites").unwrap();
+    if let Some(t) = s.b.tab_mut(dolomites) {
+        t.title = "The Dolomites".into();
+        t.loading = false;
+    }
+
+    let hotels = s.b.new_tab(personal, "https://booking.com/dolomites-hotels").unwrap();
+    if let Some(t) = s.b.tab_mut(hotels) {
+        t.title = "Dolomites hotels".into();
+        t.loading = false;
+    }
+    let _ = s.b.keep_tab(hotels);
+    let _ = s.b.close_page(hotels);
+
+    let trail = s.b.new_tab(reading, "https://alpenverein.it/trail-conditions").unwrap();
+    if let Some(t) = s.b.tab_mut(trail) {
+        t.title = "Trail conditions".into();
+        t.loading = false;
+    }
+
+    let _ = s.b.switch_space(work);
+    let itin = s.b.new_tab(work, "https://notion.so/dolomites-itinerary").unwrap();
+    if let Some(t) = s.b.tab_mut(itin) {
+        t.title = "Dolomites itinerary".into();
+        t.loading = false;
+    }
+    let _ = s.b.create_folder(work, "Italy trip", lointain_core::model::Section::Kept, &[itin]);
+
+    let _ = s.b.switch_space(personal);
+    let _ = s.b.select_tab(dolomites);
+    s.config.search.name = "Google".into();
+    s.config.search.url = "https://www.google.com/search?q={}".into();
+    s.bar.open = true;
+    s.bar_inline = true;
+    s.bar.query = rune::TextEdit::new("dolomites");
+    s.bar.last_len = s.bar.query.text.len();
+    s.bar.sel = sel;
+}
 
 /// A private session with three pages, the second one active.
 fn demo_private(s: &mut State) {
@@ -694,7 +3342,8 @@ fn demo_extensions(s: &mut State) {
 fn demo_downloads(s: &mut State) {
     use lointain_engine::DownloadState as D;
     let at = std::time::Instant::now();
-    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at, url: format!("https://example.com/{name}"), private: false };
+    let now = downloads::now_unix();
+    let item = |id, name: &str, received, total, speed, state| downloads::Item { id, name: name.into(), path: format!("/Users/you/Downloads/{name}"), received, total, speed, state, started: at, started_unix: now, url: format!("https://example.com/{name}"), private: false };
     s.downloads = vec![
         item(1, "old-invoice.pdf", 0, 0, 0, D::Failed),
         item(2, "Quarterly report.zip", 6_000_000, 6_000_000, 0, D::Done),
@@ -702,24 +3351,115 @@ fn demo_downloads(s: &mut State) {
     ];
 }
 
+fn demo_downloads_drawer(s: &mut State, private: bool, paused: bool) {
+    use lointain_engine::DownloadState as D;
+    let at = std::time::Instant::now();
+    let now = downloads::now_unix();
+    let yesterday = now.saturating_sub(86_400);
+    let make = |id, name: &str, received, total, speed, state, started_unix, is_priv: bool| downloads::Item {
+        id,
+        name: name.into(),
+        path: format!("/Users/you/Downloads/{name}"),
+        received,
+        total,
+        speed,
+        state,
+        started: at,
+        started_unix,
+        url: if is_priv { String::new() } else { format!("https://example.com/{name}") },
+        private: is_priv,
+    };
+    s.downloads = vec![
+        make(1, "Alta Via.gpx", 0, 18_400, 0, D::Failed, yesterday, private),
+        make(2, "Route notes.txt", 1_240, 1_240, 0, D::Done, yesterday, private),
+        make(3, "Train tickets.pdf", 316_000, 316_000, 0, D::Done, now, private),
+        make(4, "Hotel booking.pdf", 142_000, 142_000, 0, D::Done, now, private),
+        make(5, "Seceda ridge.jpg", 94_000, 94_000, 0, D::Done, now, private),
+        make(
+            6,
+            "Trail maps.zip",
+            12_000_000,
+            26_000_000,
+            if paused { 0 } else { 2_400_000 },
+            if paused { D::Paused } else { D::Going },
+            now,
+            private,
+        ),
+    ];
+    s.downloads_drawer.open = true;
+}
+
+fn demo_downloads_showcase(s: &mut State, private: bool) {
+    use lointain_engine::DownloadState as D;
+    let at = std::time::Instant::now();
+    let now = downloads::now_unix();
+    let item = |id, name: &str, received, total, speed, state| downloads::Item {
+        id,
+        name: name.into(),
+        path: format!("/Users/you/Downloads/{name}"),
+        received,
+        total,
+        speed,
+        state,
+        started: at,
+        started_unix: now,
+        url: if private { String::new() } else { format!("https://example.com/{name}") },
+        private,
+    };
+    // Newest last in Vec (sidebar renders newest first): active .zip, finished .pdf, failed .gpx.
+    s.downloads = vec![
+        item(1, "Alta Via.gpx", 0, 1_200_000, 0, D::Failed),
+        item(2, "Trail guide.pdf", 8_100_000, 8_100_000, 0, D::Done),
+        item(3, "Dolomites.zip", 48_500_000, 131_000_000, 11_800_000, D::Going),
+    ];
+}
+
 fn root(s: &State, cx: &mut Cx<State>) -> El {
     let main = view::view(s, cx).key("main-layer");
-    let want_bar = s.bar_inline && s.bar.open;
-    let want_toast = s.bar_inline && s.visible_toast().is_some();
     // With the bar inline (headless runs), the window is always this stack, the bar or not: a
     // root that became a wrapper only while the bar showed moved the whole window under a new
     // parent on every open and close, cross-fading it and painting every node afresh.
     if s.bar_inline {
+        let want_bar = s.bar.open;
+        let want_confirm = !s.bar.open && s.confirm.is_some();
+        let want_switcher = !s.bar.open && !want_confirm && s.switcher.is_visible();
+        let want_menu = !s.bar.open && !want_confirm && !want_switcher && s.tab_menu.is_some();
+        let want_page_menu = !s.bar.open && !want_confirm && !want_switcher && s.tab_menu.is_none() && s.page_menu.is_some();
+        let want_hover = !s.bar.open && !want_confirm && !want_switcher && s.tab_menu.is_none() && s.page_menu.is_none() && s.hover_preview.is_visible();
+        let want_status = s.link_status.is_visible();
+        let want_toast = s.visible_toast().is_some();
         let mut stack = rune::el().key("inline-root").w_full().h_full().child(main);
+        if want_status
+            && let Some(layer) = link_status::inline_layer(s, cx)
+        {
+            stack = stack.child(layer.absolute(0.0, 0.0));
+        }
         if want_toast {
             let l = if s.b.in_private() {
                 crate::private::look(s)
             } else {
                 look::Look::new(&s.theme, s.b.current().color(&s.theme))
             };
-            if let Some(layer) = toast::inline_layer(s, &l) {
+            if let Some(layer) = toast::inline_layer(s, &l, cx.system_reduced_motion()) {
                 stack = stack.child(layer.absolute(0.0, 0.0));
             }
+        }
+        if want_hover
+            && let Some(layer) = hover_preview::inline_layer(s, cx)
+        {
+            stack = stack.child(layer.absolute(0.0, 0.0));
+        }
+        if want_menu {
+            stack = stack.child(tab_menu::view(s, cx).key("tab-menu-layer").absolute(0.0, 0.0));
+        }
+        if want_page_menu {
+            stack = stack.child(page_menu::view(s, cx).key("page-menu-layer").absolute(0.0, 0.0));
+        }
+        if want_confirm {
+            stack = stack.child(confirm::view(s, cx).key("confirm-layer").absolute(0.0, 0.0));
+        }
+        if want_switcher {
+            stack = stack.child(switcher::view(s, cx).key("switcher-layer").absolute(0.0, 0.0));
         }
         if want_bar {
             // Headless snapshots draw the bar inside the main window (live, it has its own window).
@@ -800,13 +3540,36 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
         E::Found { .. } => "Found",
         E::PageFocused(..) => "PageFocused",
         E::LoadFailed(..) => "LoadFailed",
+        E::LoadFailedDetail { .. } => "LoadFailedDetail",
         E::Crashed(..) => "Crashed",
+        E::CrashedDetail { .. } => "CrashedDetail",
         E::Loaded(..) => "Loaded",
         E::OpenUrl(..) => "OpenUrl",
         E::Closed(..) => "Closed",
         E::PopoverClosed => "PopoverClosed",
         E::Download(..) => "Download",
         E::CdpResult { .. } => "CdpResult",
+        E::SitePermissions { .. } => "SitePermissions",
+        E::SiteCookies { .. } => "SiteCookies",
+        E::SiteStorage { .. } => "SiteStorage",
+        E::SiteDataCleared { .. } => "SiteDataCleared",
+        E::Peek(..) => "Peek",
+        E::Busy { .. } => "Busy",
+        E::Audio { .. } => "Audio",
+        E::Zoom { .. } => "Zoom",
+        E::ZoomMenu { .. } => "ZoomMenu",
+        E::ZoomDismiss => "ZoomDismiss",
+        E::LinkPreview { .. } => "LinkPreview",
+        E::LinkPreviewEscape { .. } => "LinkPreviewEscape",
+        E::LinkStatus { .. } => "LinkStatus",
+        E::LinkStatusDodge { .. } => "LinkStatusDodge",
+        E::NavHistory { .. } => "NavHistory",
+        E::NavHistoryDismiss => "NavHistoryDismiss",
+        E::SwitcherStep { .. } => "SwitcherStep",
+        E::SwitcherCommit => "SwitcherCommit",
+        E::SwitcherCancel => "SwitcherCancel",
+        E::PageContextMenu(..) => "PageContextMenu",
+        E::PageContextMenuDismiss { .. } => "PageContextMenuDismiss",
         E::Ready => "Ready",
     }
 }
@@ -825,6 +3588,24 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the drag overlay window, which a headless run has none of
         }
     }
+    if s.hover_window.is_none() {
+        s.hover_window = HOVER_WINDOW.with(|h| h.borrow_mut().take());
+    }
+    if !s.hover_excluded
+        && let Some(n) = s.hover_window.as_ref().and_then(|w| w.window_number())
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the hover preview overlay window, which a headless run has none of
+        s.hover_excluded = true;
+    }
+    if s.link_status.window.is_none() {
+        s.link_status.window = STATUS_WINDOW.with(|w| w.borrow_mut().take());
+    }
+    if !s.link_status.excluded
+        && let Some(n) = s.link_status.window.as_ref().and_then(|w| w.window_number())
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the link-status overlay window, which a headless run has none of
+        s.link_status.excluded = true;
+    }
     if s.toast_window.is_none() {
         s.toast_window = TOAST_WINDOW.with(|t| t.borrow_mut().take());
     }
@@ -834,6 +3615,42 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the toast overlay window, which a headless run has none of
         s.toast_excluded = true;
     }
+    if s.peek_window.is_none() {
+        s.peek_window = PEEK_WINDOW.with(|p| p.borrow_mut().take());
+    }
+    if !s.peek.excluded
+        && let Some(n) = s.peek_window.as_ref().and_then(|w| w.window_number())
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the peek overlay window, which a headless run has none of
+        s.peek.excluded = true;
+    }
+    if s.preview_window.is_none() {
+        s.preview_window = PREVIEW_WINDOW.with(|p| p.borrow_mut().take());
+    }
+    if !s.preview_excluded
+        && let Some(n) = s.preview_window.as_ref().and_then(|w| w.window_number())
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the preview overlay window, which a headless run has none of
+        s.preview_excluded = true;
+    }
+    if s.quick_window.is_none() {
+        s.quick_window = QUICK_WINDOW.with(|q| q.borrow_mut().take());
+    }
+    if !s.quick_excluded
+        && let Some(n) = s.quick_window.as_ref().and_then(|w| w.window_number())
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the quick external window, which a headless run has none of
+        s.quick_excluded = true;
+    }
+    if s.nav_history.overlay_window.is_none() {
+        s.nav_history.overlay_window = NAV_HISTORY_WINDOW.with(|n| n.borrow_mut().take());
+    }
+    if !s.nav_history.overlay_excluded
+        && let Some(n) = s.nav_history.overlay_window.as_ref().and_then(|w| w.window_number())
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the nav-history overlay window, which a headless run has none of
+        s.nav_history.overlay_excluded = true;
+    }
     if let Some(d) = &mut s.drag
         && let Some(at) = tx.active_app_drag().and_then(|info| info.pointer())
         && d.at != Some(at)
@@ -842,6 +3659,17 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
     }
     if s.drag.is_some() && s.sync_drag_after_scroll() {
+        changed = true;
+    }
+    if s.drag_folder_hover.is_some() && s.step_drag_folder_hover(clock, tx) {
+        changed = true;
+    }
+    if s.spaces_footer.drag_arrow.is_some() && spaces_footer::step_drag_arrow(s, clock, tx) {
+        changed = true;
+    }
+    if s.spaces_footer.reorder.is_some_and(|r| r.active && r.edge_dir != 0)
+        && spaces_footer::step_reorder_edge_scroll(s, clock, tx)
+    {
         changed = true;
     }
     let want_drag_overlay = s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none();
@@ -873,12 +3701,27 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     follow_theme_appearance(s, tx);
     changed |= bar::settle_focus(s, clock, tx);
+    changed |= switcher::poll(s, clock, tx);
+    changed |= tab_menu::settle_focus(s, clock, tx);
+    changed |= page_menu::settle_focus(s, clock, tx);
+    changed |= sidebar_peek::poll(s, clock, tx);
+    changed |= hover_preview::poll(s, clock, tx);
+    changed |= copy_hint::poll(s, clock, tx);
+    changed |= zoom::poll(s, clock, tx);
+    changed |= nav_history::poll(s, clock, tx);
+    changed |= sleep::poll(s, clock, tx);
+    if let Some(key) = s.restore_focus.take() {
+        tx.focus(key, true);
+    }
     changed |= ipc::poll(s, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= suggest::poll(s);
-    changed |= welcome::poll(s, tx);
+    changed |= history::poll(s, tx);
+    changed |= welcome::poll(s, clock, tx);
+    changed |= bookmark_import::poll(s, tx);
     changed |= keychain_hint(s, tx);
+    spaces_footer::sync(s);
     // With more tabs than fit, the one you are on is always in sight.
     let active = s.b.current().active;
     if active != s.revealed {
@@ -931,8 +3774,16 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             tx.wake_after(Duration::from_millis(500));
         }
     }
+    changed |= link_status::reconcile(s);
     keep_window_place(s, tx);
+    sync_pinned_tabs(s);
     place_page(s);
+    place_link_preview(s);
+    place_quick_preview(s);
+    sidebar_peek::place_overlay(s, clock, tx);
+    place_nav_history_overlay(s);
+    place_hover_overlay(s);
+    link_status::place_overlay(s);
     place_toast(s, clock, tx);
     s.save_session();
     if changed {
@@ -1043,6 +3894,9 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     tx.set_color_scheme(scheme);
     let Some(bar) = &s.bar_window else { return };
     bar.set_color_scheme(scheme);
+    if let Some(peek) = &s.peek_window {
+        peek.set_color_scheme(scheme);
+    }
     s.scheme = Some(dark);
 }
 
@@ -1050,7 +3904,7 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
 /// the card is worked out from this frame's slide, as the view lays it out; the page then moves
 /// with the card instead of trailing it. At rest it equals the laid-out slot; debug runs log
 /// `[place] mismatch` when it does not.
-fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
+pub(crate) fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
@@ -1070,6 +3924,124 @@ fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
         let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
         let y = lerp(38.0, g);
         [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
+    }
+}
+
+fn sync_pinned_tabs(s: &mut State) {
+    let mut count = 0usize;
+    let mut same = true;
+    for sp in &s.b.spaces {
+        for id in &sp.pinned {
+            if s.pinned_tabs_sent.get(count) != Some(&id.0) {
+                same = false;
+                break;
+            }
+            count += 1;
+        }
+        if !same {
+            break;
+        }
+    }
+    if same && count == s.pinned_tabs_sent.len() {
+        return;
+    }
+    let next: Vec<lointain_engine::TabKey> = s.b.spaces.iter().flat_map(|sp| sp.pinned.iter().map(|id| id.0)).collect();
+    s.pinned_tabs_sent = next.clone();
+    s.engine.host(Host::PinnedTabs(next));
+}
+
+fn place_link_preview(s: &mut State) {
+    if s.bar_inline {
+        return;
+    }
+    let want_overlay = s.link_preview.as_ref().map(|p| {
+        let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
+        let card = card_rect(s, laid);
+        let area = [card[0] as f64, card[1] as f64, card[2] as f64, card[3] as f64];
+        let win_w = s.engine.window_frame().map(|f| f[2]).unwrap_or(WINDOW.0 as f64);
+        let cef = link_preview::cef_rect_in_overlay(area, win_w);
+        (p.key, area, cef)
+    });
+    match want_overlay {
+        Some((key, area, cef)) => {
+            let win_num = if s.preview_overlay_rect != Some(area) {
+                s.preview_overlay_rect = Some(area);
+                s.preview_window.as_ref().and_then(|w| overlay::show_preview_overlay(s.engine.as_mut(), w, Some(area)))
+            } else {
+                s.preview_window.as_ref().and_then(|w| w.window_number())
+            };
+            if let Some(n) = win_num {
+                let target = (n, key, cef);
+                if s.preview_cef_rect != Some(target) {
+                    s.preview_cef_rect = Some(target);
+                    s.engine.host(Host::ShowPreview {
+                        host_window: n,
+                        tab: Some(key),
+                        rect: cef,
+                        corner_radius: link_preview::CARD_RADIUS as f64,
+                    });
+                }
+            }
+        }
+        None => {
+            if let Some((n, _, _)) = s.preview_cef_rect.take() {
+                s.engine.host(Host::ShowPreview {
+                    host_window: n,
+                    tab: None,
+                    rect: [0.0; 4],
+                    corner_radius: link_preview::CARD_RADIUS as f64,
+                });
+            }
+            if s.preview_overlay_rect.take().is_some()
+                && let Some(w) = &s.preview_window
+            {
+                let _ = overlay::show_preview_overlay(s.engine.as_mut(), w, None);
+            }
+        }
+    }
+}
+
+fn place_quick_preview(s: &mut State) {
+    if s.bar_inline {
+        return;
+    }
+    let want = s.quick_preview.as_ref().map(|q| (q.key, q.frame, link_preview::quick_cef_rect(q.frame)));
+    match want {
+        Some((key, frame, cef)) => {
+            let win_num = if s.quick_window_rect != Some(frame) {
+                s.quick_window_rect = Some(frame);
+                s.quick_window.as_ref().and_then(|w| overlay::show_quick_window(s.engine.as_mut(), w, Some(frame)))
+            } else {
+                s.quick_window.as_ref().and_then(|w| w.window_number())
+            };
+            if let Some(n) = win_num {
+                let target = (n, key, cef);
+                if s.quick_cef_rect != Some(target) {
+                    s.quick_cef_rect = Some(target);
+                    s.engine.host(Host::ShowPreview {
+                        host_window: n,
+                        tab: Some(key),
+                        rect: cef,
+                        corner_radius: link_preview::CARD_RADIUS as f64,
+                    });
+                }
+            }
+        }
+        None => {
+            if let Some((n, _, _)) = s.quick_cef_rect.take() {
+                s.engine.host(Host::ShowPreview {
+                    host_window: n,
+                    tab: None,
+                    rect: [0.0; 4],
+                    corner_radius: link_preview::CARD_RADIUS as f64,
+                });
+            }
+            if s.quick_window_rect.take().is_some()
+                && let Some(w) = &s.quick_window
+            {
+                let _ = overlay::show_quick_window(s.engine.as_mut(), w, None);
+            }
+        }
     }
 }
 
@@ -1172,6 +4144,57 @@ fn place_page(s: &mut State) {
         if switched_page && s.toast_overlay_rect.is_some() {
             s.toast_overlay_attached = false;
         }
+        if switched_page && s.hover_overlay_shown {
+            s.hover_overlay_attached = false;
+        }
+        if switched_page && s.link_status.overlay_shown {
+            s.link_status.overlay_attached = false;
+        }
+        if switched_page && s.peek.overlay_rect.is_some() {
+            s.peek.overlay_attached = false;
+        }
+        if switched_page && s.nav_history.overlay_rect.is_some() {
+            s.nav_history.overlay_attached = false;
+        }
+    }
+}
+
+fn place_nav_history_overlay(s: &mut State) {
+    let want_rect = if s.nav_history.is_visible() && !s.bar_inline {
+        s.nav_history.open.as_ref().map(|m| {
+            let r = nav_history::compute_panel_rect(m.anchor, m.items.len(), s.nav_history.win_size.get());
+            [r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64]
+        })
+    } else {
+        None
+    };
+    if want_rect != s.nav_history.overlay_rect || (want_rect.is_some() && !s.nav_history.overlay_attached) {
+        s.nav_history.overlay_rect = want_rect;
+        s.nav_history.overlay_attached = false;
+        if let Some(w) = &s.nav_history.overlay_window {
+            let called = overlay::show_nav_history(s.engine.as_mut(), w, want_rect); // sweep: allow, needs the nav-history overlay window, which a headless run has none of
+            s.nav_history.overlay_attached = want_rect.is_some() && called;
+        }
+    }
+}
+
+fn place_hover_overlay(s: &mut State) {
+    let want = s.hover_preview.is_visible() && hover_preview::can_show_previews(s) && !s.bar_inline;
+    if want != s.hover_overlay_shown {
+        s.hover_overlay_shown = want;
+        s.hover_overlay_attached = false;
+        if let Some(w) = &s.hover_window {
+            let called = overlay::show_hover(s.engine.as_mut(), w, want); // sweep: allow, needs the hover overlay window, which a headless run has none of
+            s.hover_overlay_attached = want && called;
+        }
+    } else if s.hover_overlay_shown
+        && !s.hover_overlay_attached
+        && let Some(w) = &s.hover_window
+        && let Some(n) = w.window_number()
+    {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the hover overlay window, which a headless run has none of
+        s.engine.host(Host::HoverOverlay(n, true)); // sweep: allow, needs the hover overlay window, which a headless run has none of
+        s.hover_overlay_attached = true;
     }
 }
 
@@ -1211,19 +4234,114 @@ pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
 
 /// Keys that reach the browser window itself (the page has its own handler in the engine).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.confirm.is_some() && confirm::on_key(s, ev, tx) {
+        return true;
+    }
+    if s.switcher.is_active() && switcher::on_key(s, ev, tx) {
+        return true;
+    }
     if ev.key == rune::Key::Escape && s.bar.open {
         s.close_bar(tx); // sweep: allow, Escape reaches the window only when the bar field lost the keys; the field's own Escape is tested
+        return true;
+    }
+    if ev.key == rune::Key::Escape && s.link_preview.is_some() {
+        s.dismiss_link_preview(tx);
+        return true;
+    }
+    if s.tab_menu.is_some() && tab_menu::on_key(s, ev, tx) {
+        return true;
+    }
+    if s.page_menu.is_some() && page_menu::on_key(s, ev, tx) {
+        return true;
+    }
+    if s.renaming.is_some() {
+        if s.renaming.as_ref().is_some_and(|(_, ed)| ed.preedit().is_some()) {
+            return false;
+        }
+        if ev.key == rune::Key::Escape {
+            s.cancel_space_rename(tx);
+            return true;
+        }
+        return false;
+    }
+    if s.creating_space.is_some() {
+        if s.creating_space.as_ref().is_some_and(|ed| ed.preedit().is_some()) {
+            return false;
+        }
+        if ev.key == rune::Key::Escape {
+            s.cancel_new_space(tx);
+            return true;
+        }
+        return false;
+    }
+    if s.folder_editor.is_some() {
+        if ev.key == rune::Key::Escape {
+            s.cancel_folder_editor();
+            tx.animated();
+            return true;
+        }
+        return false;
+    }
+    if welcome::on_key(s, ev, tx) {
+        return true;
+    }
+    if s.settings.recording_key.is_some() && settings::on_key(s, ev, tx) {
+        return true;
+    }
+    if site_info::on_key(s, ev, tx) {
+        return true;
+    }
+    if zoom::on_key(s, ev, tx) {
+        return true;
+    }
+    if nav_history::on_key(s, ev, tx) {
+        return true;
+    }
+    if ev.key == rune::Key::Escape && s.downloads_drawer.open {
+        s.close_downloads_drawer(tx);
+        return true;
+    }
+    if ev.key == rune::Key::Escape && s.appearance_open {
+        if s.appearance.open {
+            s.close_appearance_picker();
+            tx.focus("swatch-own", true);
+        } else {
+            s.close_appearance();
+            tx.focus("appearance-button", true);
+        }
+        tx.animated();
+        return true;
+    }
+    if ev.key == rune::Key::Escape && s.copy_hint.is_active() {
+        let was_visible = s.copy_hint.dismiss_escape();
+        if was_visible {
+            tx.animated();
+            return true;
+        }
+    }
+    if ev.key == rune::Key::Escape && s.hover_preview.is_visible() {
+        s.hover_preview.dismiss_escape(s.hovered);
+        tx.animated();
+        return true;
+    }
+    if ev.key == rune::Key::Escape && (s.drag.is_some() || s.spaces_footer.reorder.is_some()) {
+        s.cancel_drag();
+        tx.animated();
+        return true;
+    }
+    if ev.key == rune::Key::Escape && !s.tab_selection.is_empty() {
+        s.clear_tab_selection();
+        tx.animated();
+        return true;
+    }
+    if ev.key == rune::Key::Escape && s.peek.is_visible() {
+        sidebar_peek::dismiss(s, tx);
         return true;
     }
     if settings::on_key(s, ev, tx) {
         return true;
     }
-    if welcome::on_key(s, ev, tx) {
-        return true;
-    }
-    if ev.key == rune::Key::Escape && s.appearance_open {
-        s.close_appearance();
-        tx.animated();
+    if history::on_key(s, ev, tx) {
         return true;
     }
     if ev.key == rune::Key::Escape && s.visible_toast().is_some() {
@@ -1231,9 +4349,57 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.animated();
         return true;
     }
+    if ev.key == rune::Key::Escape && s.private_info_open && s.b.in_private() && s.b.current().active.is_none() {
+        s.private_info_open = false;
+        tx.animated();
+        return true;
+    }
+    if ev.mods.alt
+        && !ev.mods.cmd
+        && !ev.mods.ctrl
+        && !ev.mods.shift
+        && let Some(id) = s.spaces_footer.focused_space
+    {
+        let dir: isize = match ev.key {
+            rune::Key::Left => -1,
+            rune::Key::Right => 1,
+            _ => 0,
+        };
+        if dir != 0 {
+            let _ = s.cancel_space_reorder();
+            if spaces_footer::reorder_space_step(s, id, dir, false, tx) {
+                tx.focus(format!("space-{}", id.0), true);
+            }
+            return true;
+        }
+    }
+    if let Some(reverse) = switcher::is_ctrl_tab_chord(s, ev) {
+        switcher::step(s, reverse, tx);
+        return true;
+    }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };
     s.shortcut(&id, tx);
     true
+}
+
+/// Main window focus changes: cancels any pending peek reveal or hides a visible peek card when
+/// Lointain loses app activation.
+pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
+    if !focused {
+        if s.link_status.clear() {
+            tx.instant();
+        }
+        if s.close_nav_history() {
+            tx.instant();
+        }
+        if s.copy_hint.dismiss_clear_interaction() {
+            tx.instant();
+        }
+        if s.cancel_space_reorder() {
+            tx.instant();
+        }
+    }
+    sidebar_peek::on_main_focus(s, focused, tx);
 }
 
 /// The command bar's window, sharing the browser's state.
@@ -1263,6 +4429,38 @@ pub fn drag_window() -> rune::SharedWindowSpec<State> {
         )
 }
 
+/// The click-through hover preview overlay window, sharing the browser's state so Snapshot 02
+/// preview cards float above live Chromium page windows without stealing keyboard focus or
+/// intercepting pointer events.
+pub fn hover_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(overlay::HOVER_KEY, "Lointain hover preview", WINDOW, hover_preview::overlay_view)
+        .options(
+            rune::WindowOptions::default()
+                .visible(false)
+                .borderless(true)
+                .transparent(true)
+                .click_through(true)
+                .resizable(false)
+                .min_size((0.0, 0.0)),
+        )
+}
+
+/// The click-through link-status overlay window, sharing the browser's state so the subtle
+/// page-corner hovered link destination pill floats above live Chromium page windows without
+/// stealing keyboard focus or intercepting pointer events.
+pub fn status_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(overlay::STATUS_KEY, "Lointain link status", WINDOW, link_status::overlay_view)
+        .options(
+            rune::WindowOptions::default()
+                .visible(false)
+                .borderless(true)
+                .transparent(true)
+                .click_through(true)
+                .resizable(false)
+                .min_size((0.0, 0.0)),
+        )
+}
+
 /// The non-activating toast overlay panel, sharing the browser's state so the bottom-center
 /// monochrome toast pill floats above live Chromium page windows without stealing keyboard focus
 /// or blocking pointer events outside its rounded capsule bounds.
@@ -1277,6 +4475,89 @@ pub fn toast_window() -> rune::SharedWindowSpec<State> {
                 .min_size((0.0, 0.0))
                 .macos(|m| m.nonactivating_panel(true).corner_radius(20.0).shadow(true)),
         )
+}
+
+/// The non-activating interactive sidebar peek panel, sharing the browser's state so the floating
+/// 252pt sidebar card floats cleanly above live Chromium page windows without altering page
+/// geometry or stealing focus on hover.
+pub fn peek_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(
+        overlay::PEEK_KEY,
+        "Lointain sidebar peek",
+        (252.0, WINDOW.1 - sidebar_peek::TOP_INSET - sidebar_peek::BOTTOM_INSET),
+        sidebar_peek::overlay_view,
+    )
+    .options(
+        rune::WindowOptions::default()
+            .visible(false)
+            .borderless(true)
+            .transparent(true)
+            .resizable(false)
+            .min_size((0.0, 0.0))
+            .macos(|m| m.nonactivating_panel(true).corner_radius(sidebar_peek::CARD_RADIUS).shadow(true)),
+    )
+    .on_key(sidebar_peek::on_key)
+    .on_focus(sidebar_peek::on_focus)
+}
+
+/// The in-app floating Link Preview overlay window, sitting above normal CEF page windows.
+pub fn preview_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(
+        overlay::PREVIEW_KEY,
+        "Lointain link preview",
+        WINDOW,
+        link_preview::overlay_view,
+    )
+    .options(
+        rune::WindowOptions::default()
+            .visible(false)
+            .borderless(true)
+            .transparent(true)
+            .resizable(false)
+            .min_size((0.0, 0.0)),
+    )
+    .on_key(link_preview::on_overlay_key)
+}
+
+/// The standalone lightweight browser window for HTTP(S) links opened from other macOS apps.
+pub fn quick_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(
+        overlay::QUICK_WINDOW_KEY,
+        "Lointain",
+        (link_preview::QUICK_DEFAULT_W as f32, link_preview::QUICK_DEFAULT_H as f32),
+        link_preview::quick_window_view,
+    )
+    .options(
+        rune::WindowOptions::default()
+            .visible(false)
+            .borderless(true)
+            .transparent(true)
+            .resizable(true)
+            .min_size((360.0, 320.0))
+            .macos(|m| m.corner_radius(link_preview::CARD_RADIUS).shadow(true)),
+    )
+    .on_key(link_preview::on_quick_key)
+}
+
+/// The non-activating floating Back/Forward history popover window, sitting above live Chromium
+/// page windows so the 275pt list never clips behind CEF in left/right sidebar, strip, peek, or split.
+pub fn nav_history_window() -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(
+        overlay::NAV_HISTORY_KEY,
+        "Lointain navigation history",
+        (nav_history::PANEL_WIDTH, 260.0),
+        nav_history::overlay_view,
+    )
+    .options(
+        rune::WindowOptions::default()
+            .visible(false)
+            .borderless(true)
+            .transparent(true)
+            .resizable(false)
+            .min_size((0.0, 0.0))
+            .macos(|m| m.nonactivating_panel(true).corner_radius(nav_history::PANEL_RADIUS).shadow(true)),
+    )
+    .on_key(nav_history::on_key)
 }
 
 #[cfg(test)]

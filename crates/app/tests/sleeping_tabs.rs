@@ -1,0 +1,1080 @@
+//! Sleeping tabs, driven headlessly against a replayed Chromium (`crates/app/src/sleep.rs`):
+//! - a tab out of view for `[tabs] sleep_after` minutes (Rune's clock) is asked whether it is
+//!   busy and, on "no", lets its page go and keeps its row, dimmed as a resting link is;
+//! - the tab in view and its split partner never sleep; a tab opened in the background counts
+//!   from when it opened; a split partner counts from when the split ended;
+//! - a busy page, a silent page and a loading page stay awake and are looked at again after
+//!   ten minutes (or one interval when that is shorter); a late answer puts nothing to sleep;
+//! - private tabs never sleep and the private space offers none of it;
+//! - "Put to sleep", "Wake tab" and "Sleep other tabs" from the tab menu, "Sleep other tabs"
+//!   from the command bar; explicit sleep does not ask the page;
+//! - waking by a click, by ⌃Tab, from the command bar and by a split makes the page again;
+//! - Chromium's `Closed` for a slept page keeps the row and adds nothing to ⇧⌘T;
+//! - the setting applies live from the command bar, Settings and config.toml; 0 = never;
+//! - the Snapshot preview of a sleeping tab never wakes it and says "Asleep · last seen …";
+//! - nothing reads as asleep in a browser with no Chromium, and a starting one does not flicker;
+//! - idle frames, counting or all asleep, send nothing, place nothing and redraw nothing.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use lointain::state::{BarMode, State};
+use lointain_core::commands::{Action, Target};
+use lointain_core::config::Config;
+use lointain_core::theme::Theme;
+use lointain_core::{Browser, Side, TabId};
+use lointain_engine::seam::{Command, Replay, Step, World};
+use lointain_engine::Event;
+use rune::{App, Color, ElementInfo, Env, Pixels, Runtime};
+
+const HOME: &str = "http://127.0.0.1:47183/home.html";
+const NEXT: &str = "http://127.0.0.1:47183/next.html";
+const THIRD: &str = "http://127.0.0.1:47183/find.html";
+const MIN: f64 = 60.0;
+
+fn app_with(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    let (engine, replay) = Replay::shared(steps);
+    replay.borrow_mut().world = World::default();
+    let name = std::thread::current().name().unwrap_or("sleep").replace("::", "-");
+    let dir = std::env::temp_dir().join(format!("lointain-sleeping-tabs-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    s.set_keymap(Default::default());
+    s.bar_inline = true;
+    tweak(&mut s);
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    (rt, replay)
+}
+
+/// A restored session in the first space: these addresses as tabs 3, 4, ... with no page made
+/// yet, the last one active.
+fn session(urls: &[&str]) -> impl FnOnce(&mut State) {
+    let urls: Vec<String> = urls.iter().map(|u| u.to_string()).collect();
+    move |s: &mut State| {
+        let space = s.b.active_space;
+        for u in &urls {
+            s.b.new_tab(space, u).unwrap();
+        }
+    }
+}
+
+fn settle(rt: &mut Runtime<State>) {
+    for _ in 0..6 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+/// Lets `secs` pass on Rune's clock in one step, then a few frames for answers to arrive.
+fn pass(rt: &mut Runtime<State>, secs: f64) {
+    rt.frame(secs);
+    settle(rt);
+}
+
+fn select(rt: &mut Runtime<State>, id: u64) {
+    rt.update(|s, _| s.select(TabId(id)));
+    settle(rt);
+}
+
+fn deliver(rt: &mut Runtime<State>, replay: &RefCell<Replay>, e: Event) {
+    replay.borrow_mut().deliver(e);
+    settle(rt);
+}
+
+/// A browser started on a restored session of `urls` (tabs 3..), Chromium ready (it answers
+/// nothing by itself: tests deliver the answers), with a page made for every tab by selecting
+/// each once, ending on the last. So every tab but the last is awake and out of view from now.
+fn awake(urls: &[&str]) -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], session(urls));
+    settle(&mut rt);
+    let last = 2 + urls.len() as u64;
+    for id in 3..last {
+        select(&mut rt, id);
+    }
+    select(&mut rt, last);
+    for id in 3..=last {
+        loaded(&mut rt, &replay, id);
+    }
+    assert_eq!(rt.state.created.len(), urls.len(), "every tab has its page");
+    // Every page already has a fresh Snapshot (as after a hover), so a tab sent to sleep goes
+    // at once. The tests of the last Snapshot before sleep clear this first.
+    rt.update(|s, _| {
+        for id in 3..=last {
+            let url = s.b.tab(TabId(id)).unwrap().url.clone();
+            s.hover_preview.seed_thumbnail(TabId(id), url, Pixels::from_rgba(1, 1, vec![0; 4]), 4);
+        }
+    });
+    (rt, replay)
+}
+
+/// Chromium says tab `id`'s page finished loading (a page still loading is never put to sleep).
+fn loaded(rt: &mut Runtime<State>, replay: &RefCell<Replay>, id: u64) {
+    deliver(rt, replay, Event::Loading { tab: id, loading: false, back: false, forward: false, secure: false });
+    assert!(!rt.state.b.tab(TabId(id)).unwrap().loading);
+}
+
+fn mark(replay: &RefCell<Replay>) -> usize {
+    replay.borrow().sent.len()
+}
+
+/// What the app sent to Chromium since `mark`.
+fn sent_since(replay: &RefCell<Replay>, mark: usize) -> Vec<Command> {
+    replay.borrow().sent[mark..].to_vec()
+}
+
+fn element(rt: &Runtime<State>, key: &str) -> Option<ElementInfo> {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting)
+}
+
+fn label_of(rt: &Runtime<State>, key: &str) -> String {
+    element(rt, key).unwrap_or_else(|| panic!("missing element {key:?}")).label.unwrap_or_default()
+}
+
+/// The ink of a sidebar row's title.
+fn title_ink(rt: &Runtime<State>, id: u64) -> Color {
+    let all = rt.elements();
+    let row = all.iter().find(|e| e.key.as_deref() == Some(&format!("tab-{id}")) && !e.exiting).unwrap_or_else(|| panic!("no row for tab {id}"));
+    let [x, y, w, h] = row.rect;
+    let inside = |r: [f32; 4]| r[0] >= x && r[1] >= y && r[0] + r[2] <= x + w + 0.5 && r[1] + r[3] <= y + h + 0.5;
+    all.iter()
+        .find(|e| !e.exiting && e.text.is_some() && inside(e.rect))
+        .and_then(|e| e.text_color)
+        .unwrap_or_else(|| panic!("tab {id}'s row has no title"))
+}
+
+fn texts(rt: &Runtime<State>) -> Vec<String> {
+    rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.text).collect()
+}
+
+fn click_key(rt: &mut Runtime<State>, key: &str) {
+    let r = element(rt, key).unwrap_or_else(|| panic!("missing element {key:?}")).rect;
+    let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+/// Right-clicks a sidebar row: its menu opens.
+fn open_menu(rt: &mut Runtime<State>, key: &str) {
+    let r = element(rt, key).unwrap_or_else(|| panic!("missing element {key:?}")).rect;
+    let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    rt.pointer_move(x, y);
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0);
+    assert!(rt.state.tab_menu.is_some(), "the menu of {key} opened");
+}
+
+/// The open menu's rows, as (label, enabled, hint).
+fn menu_rows(rt: &Runtime<State>) -> Vec<(String, bool, String)> {
+    let menu = rt.state.tab_menu.as_ref().expect("a menu is open");
+    let look = lointain::view::look(&rt.state);
+    lointain::tab_menu::entries(&rt.state, &look, menu).into_iter().map(|e| (e.label, e.enabled, e.shortcut)).collect()
+}
+
+fn menu_row(rt: &Runtime<State>, label: &str) -> Option<(bool, String)> {
+    menu_rows(rt).into_iter().find(|(l, _, _)| l == label).map(|(_, enabled, hint)| (enabled, hint))
+}
+
+/// Clicks the open menu's row with this label.
+fn menu_click(rt: &mut Runtime<State>, label: &str) {
+    let idx = menu_rows(rt).iter().position(|(l, _, _)| l == label).unwrap_or_else(|| panic!("the menu has no {label:?}: {:?}", menu_rows(rt)));
+    click_key(rt, &format!("tab-menu-item-{idx}"));
+}
+
+fn redraws() -> u64 {
+    lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws))
+}
+
+fn ask(tab: u64, req: u64) -> Command {
+    Command::AskBusy { tab, req }
+}
+
+fn not_busy(tab: u64, req: u64) -> Event {
+    Event::Busy { tab, req, busy: false }
+}
+
+fn asleep(rt: &Runtime<State>, id: u64) -> bool {
+    rt.state.is_asleep(TabId(id))
+}
+
+// ---- automatic sleep ---------------------------------------------------------------------------
+
+/// The whole flow against a scripted Chromium, command for command: a restored session, a tab
+/// shown once and left, two hours out of view, the busy question, Chromium's "not busy", the
+/// page closed, Chromium's `Closed` for it, and the page made again when its row is clicked.
+#[test]
+fn a_tab_out_of_view_sleeps_after_the_interval_and_wakes_on_a_click() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: 4, url: NEXT.into() }),
+        // Tab 3 shown once (its page is made), then back to tab 4.
+        Step::Sent(Command::CreateTab { tab: 3, url: HOME.into() }),
+        Step::Sent(Command::FocusPage(3)),
+        // Its page loads (the test delivers that news), and its icon is fetched.
+        Step::Sent(Command::FetchFavicon { tab: 3, url: "http://127.0.0.1:47183/favicon.ico".into() }),
+        Step::Sent(Command::FocusPage(4)),
+        // Two hours later: asked, answered, put to sleep.
+        Step::Sent(ask(3, 1)),
+        Step::Got(not_busy(3, 1)),
+        Step::Sent(Command::CloseTab(3)),
+        Step::Got(Event::Closed(3)),
+        // Its row clicked: the page is made again at its address and takes the keys.
+        Step::Sent(Command::CreateTab { tab: 3, url: HOME.into() }),
+        Step::Sent(Command::FocusPage(3)),
+    ];
+    let (mut rt, replay) = app_with(steps, |s| {
+        session(&[HOME, NEXT])(s);
+        // A closed kept link (tab 5), to compare the dimming with.
+        let space = s.b.active_space;
+        s.b.add_kept_link(space, "http://127.0.0.1:47183/kept.html", "Kept link", None, None).unwrap();
+    });
+    settle(&mut rt);
+    assert!(asleep(&rt, 3), "a restored tab not shown yet is asleep");
+    assert_eq!(label_of(&rt, "tab-3"), format!("{}, asleep", rt.state.b.tab(TabId(3)).unwrap().label()));
+    select(&mut rt, 3);
+    loaded(&mut rt, &replay, 3);
+    replay.borrow_mut().deliver(Event::Title(3, "Home page".into()));
+    replay.borrow_mut().deliver(Event::FaviconRgba(3, 1, 1, vec![10, 20, 30, 255]));
+    select(&mut rt, 4);
+    let left = rt.state.sleep.away_since(TabId(3)).expect("tab 3 counts from when it left view");
+    assert_eq!(rt.state.sleep.away_since(TabId(4)), None, "the tab in view counts nothing");
+    assert_eq!(rt.state.sleep.next_deadline(), Some(left + 120.0 * MIN));
+    assert!(!asleep(&rt, 3));
+    assert_eq!(label_of(&rt, "tab-3"), "Home page");
+    let (awake_ink, resting_ink) = (title_ink(&rt, 3), title_ink(&rt, 5));
+    assert_ne!(awake_ink, resting_ink);
+    // Its page already has a fresh Snapshot (as after a hover): it will sleep with no capture.
+    rt.update(|s, _| s.hover_preview.seed_thumbnail(TabId(3), HOME, Pixels::from_rgba(1, 1, vec![0; 4]), 4));
+
+    // One minute short of two hours: nothing is asked.
+    let before = mark(&replay);
+    pass(&mut rt, 119.0 * MIN - 1.0);
+    assert_eq!(sent_since(&replay, before), vec![]);
+    assert!(!asleep(&rt, 3));
+
+    // Two hours: asked, and on "not busy" the page is closed. The row stays, dimmed exactly as
+    // the resting link is, and says it is asleep. Title and icon stay; ⇧⌘T gains nothing.
+    pass(&mut rt, 2.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1), Command::CloseTab(3)]);
+    assert!(asleep(&rt, 3));
+    assert!(!rt.state.created.contains(&TabId(3)));
+    let tab = rt.state.b.tab(TabId(3)).expect("the tab is still there");
+    assert!(tab.open, "asleep is open with no page, not closed");
+    assert_eq!(tab.title, "Home page");
+    assert_eq!(tab.url, HOME);
+    assert!(rt.state.favicons.contains_key(&TabId(3)), "the icon stays");
+    assert!(rt.state.closed.is_empty(), "sleep is not a closed tab: ⇧⌘T has nothing to reopen");
+    assert_eq!(rt.state.b.current().tabs, vec![TabId(3), TabId(4)]);
+    assert_eq!(label_of(&rt, "tab-3"), "Home page, asleep");
+    assert_eq!(title_ink(&rt, 3), resting_ink, "a sleeping row's title is the resting link's muted ink");
+    assert_eq!(rt.state.sleep.next_deadline(), None, "nothing left to fall due");
+    assert_eq!(rt.state.sleep.last_seen(TabId(3)), Some(left));
+    assert!(!rt.state.dirty || rt.state.saver.is_none());
+
+    // A click wakes it: the page is made again and the row reads as before.
+    click_key(&mut rt, "tab-3");
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    assert!(!asleep(&rt, 3));
+    assert_eq!(label_of(&rt, "tab-3"), "Home page");
+    assert_ne!(title_ink(&rt, 3), resting_ink);
+    let r = replay.borrow();
+    assert!(r.mismatches.is_empty(), "the app went off script: {:#?}\nsent: {:#?}", r.mismatches, r.sent);
+    assert!(r.finished(), "the script was not played to its end; next expected: {:?}", r.expected());
+}
+
+/// In view is the active tab and its split partner: neither is ever asked. The partner starts
+/// counting when the split ends, not before.
+#[test]
+fn the_tab_in_view_and_its_split_partner_never_sleep() {
+    let (mut rt, replay) = awake(&[HOME, NEXT, THIRD]);
+    rt.update(|s, _| s.split_with(TabId(4), Side::Right));
+    settle(&mut rt);
+    assert_eq!(lointain::sleep::in_view(&rt.state).iter().flatten().count(), 2);
+    assert!(lointain::sleep::in_view(&rt.state).contains(&Some(TabId(4))) && lointain::sleep::in_view(&rt.state).contains(&Some(TabId(5))));
+    assert_eq!(rt.state.sleep.away_since(TabId(4)), None);
+    assert_eq!(rt.state.sleep.away_since(TabId(5)), None);
+
+    let before = mark(&replay);
+    pass(&mut rt, 121.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1)], "only the tab out of view is asked");
+    deliver(&mut rt, &replay, not_busy(3, 1));
+    assert!(asleep(&rt, 3));
+
+    // Ten more hours: the two pages on screen are never asked and never close.
+    let before = mark(&replay);
+    pass(&mut rt, 600.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![]);
+    assert!(rt.state.created.contains(&TabId(4)) && rt.state.created.contains(&TabId(5)));
+
+    // The split ends: the page that left the screen counts from now.
+    rt.update(|s, _| s.end_split());
+    settle(&mut rt);
+    let active = rt.state.b.current().active.unwrap().0;
+    let partner = if active == 4 { 5 } else { 4 };
+    let left = rt.state.sleep.away_since(TabId(partner)).expect("the partner counts from the split's end");
+    assert!((left - rt.state.sleep.now()).abs() < 1.0);
+    let before = mark(&replay);
+    pass(&mut rt, 119.0 * MIN);
+    assert!(!sent_since(&replay, before).iter().any(|c| matches!(c, Command::AskBusy { .. })));
+    pass(&mut rt, 2.0 * MIN);
+    assert_eq!(sent_since(&replay, before).iter().filter(|c| matches!(c, Command::AskBusy { .. })).collect::<Vec<_>>(), vec![&ask(partner, 2)]);
+}
+
+/// A tab opened in the background (a link opened in a new tab) counts from when it opened.
+#[test]
+fn a_tab_opened_in_the_background_counts_from_when_it_opened() {
+    let (mut rt, replay) = awake(&[HOME]);
+    pass(&mut rt, 50.0 * MIN);
+    deliver(&mut rt, &replay, Event::OpenTab { from: 3, url: NEXT.into(), foreground: false, private: false });
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)), "it opened behind");
+    assert!(rt.state.created.contains(&TabId(4)));
+    let opened = rt.state.sleep.away_since(TabId(4)).expect("it counts at once");
+    assert!((opened - 50.0 * MIN).abs() < 2.0, "from when it opened: {opened}");
+    loaded(&mut rt, &replay, 4);
+    let before = mark(&replay);
+    pass(&mut rt, 119.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![]);
+    pass(&mut rt, 1.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(4, 1)]);
+}
+
+/// A busy page stays awake and is asked again ten minutes later; so is a page that never
+/// answers (a dialog holds it). An answer to an earlier question changes nothing. Coming back
+/// to the tab forgets the question.
+#[test]
+fn a_busy_or_silent_page_stays_awake_and_is_asked_again() {
+    let (mut rt, replay) = awake(&[HOME, NEXT]);
+    let before = mark(&replay);
+    pass(&mut rt, 120.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1)]);
+    deliver(&mut rt, &replay, Event::Busy { tab: 3, req: 1, busy: true });
+    assert!(!asleep(&rt, 3), "a busy page stays awake");
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1)], "and its page stays open");
+
+    // Not before ten minutes, then again.
+    pass(&mut rt, 9.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1)]);
+    pass(&mut rt, 1.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1), ask(3, 2)]);
+
+    // No answer at all (a dialog is open): awake, and asked again after ten more minutes.
+    pass(&mut rt, 10.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1), ask(3, 2), ask(3, 3)]);
+    assert!(!asleep(&rt, 3));
+
+    // The dialog is dismissed and the old question is answered at last: it is not the latest
+    // question, so nothing sleeps on it. A repeated answer to an answered question neither.
+    deliver(&mut rt, &replay, not_busy(3, 2));
+    deliver(&mut rt, &replay, not_busy(3, 1));
+    assert!(!asleep(&rt, 3));
+    assert_eq!(sent_since(&replay, before).len(), 3);
+
+    // The tab is looked at while its question is out: the answer, coming once it is out of
+    // view again, puts nothing to sleep (it has not been away two hours any more).
+    select(&mut rt, 3);
+    select(&mut rt, 4);
+    deliver(&mut rt, &replay, not_busy(3, 3));
+    assert!(!asleep(&rt, 3));
+    assert!(!sent_since(&replay, before).contains(&Command::CloseTab(3)));
+
+    // Two more hours away, the latest question answered "not busy": asleep.
+    let before = mark(&replay);
+    pass(&mut rt, 120.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 4)]);
+    deliver(&mut rt, &replay, not_busy(3, 4));
+    assert!(asleep(&rt, 3));
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 4), Command::CloseTab(3)]);
+}
+
+/// The app asks to be woken at the earliest deadline, once: a browser left alone (one long step
+/// of the clock, no frame of its own in between) asks the page at the deadline itself and again
+/// every ten minutes while it does not answer, not whenever a frame happens to come.
+#[test]
+fn the_rules_wake_at_their_deadlines_by_themselves() {
+    let (mut rt, replay) = awake(&[HOME, NEXT]);
+    let left = rt.state.sleep.away_since(TabId(3)).unwrap();
+    let before = mark(&replay);
+    rt.frame(495.0 * MIN);
+    let asks: Vec<Command> = sent_since(&replay, before).into_iter().filter(|c| matches!(c, Command::AskBusy { .. })).collect();
+    // At 120 minutes, then every 10 until 495: 120, 130, ..., 490.
+    assert_eq!(asks, (1..=38).map(|req| ask(3, req)).collect::<Vec<_>>());
+    assert_eq!(rt.state.sleep.next_deadline(), Some(left + 120.0 * MIN + 38.0 * 10.0 * MIN));
+    assert!(!asleep(&rt, 3), "no answer, no sleep");
+}
+
+/// A page still loading is not asked; it is looked at again later, and asked once loaded.
+#[test]
+fn a_loading_page_is_left_alone_until_it_has_loaded() {
+    let (mut rt, replay) = awake(&[HOME, NEXT]);
+    deliver(&mut rt, &replay, Event::Loading { tab: 3, loading: true, back: false, forward: false, secure: false });
+    assert!(rt.state.b.tab(TabId(3)).unwrap().loading);
+    let before = mark(&replay);
+    pass(&mut rt, 121.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![], "a loading page is not asked");
+    rt.update(|s, _| s.b.tab_mut(TabId(3)).unwrap().loading = false);
+    pass(&mut rt, 10.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1)]);
+    // It starts loading again before it answers: the answer does not put it to sleep.
+    rt.update(|s, _| s.b.tab_mut(TabId(3)).unwrap().loading = true);
+    deliver(&mut rt, &replay, not_busy(3, 1));
+    assert!(!asleep(&rt, 3));
+}
+
+/// Private tabs never sleep, whatever the clock says, and the private space offers no sleep:
+/// no menu rows, no command, and the explicit calls refuse. Normal tabs behind it still do.
+#[test]
+fn private_tabs_never_sleep() {
+    let (mut rt, replay) = awake(&[HOME]);
+    rt.update(|s, _| {
+        s.open_private();
+        s.open_tab(NEXT);
+        s.open_tab(THIRD);
+    });
+    settle(&mut rt);
+    assert!(rt.state.b.in_private());
+    let private: Vec<TabId> = rt.state.b.current().tabs.clone();
+    assert_eq!(private.len(), 2);
+    assert!(private.iter().all(|t| rt.state.created.contains(t)));
+    assert!(private.iter().all(|t| rt.state.sleep.away_since(*t).is_none()), "private tabs count nothing");
+
+    let before = mark(&replay);
+    pass(&mut rt, 13.0 * 60.0 * MIN);
+    let sent = sent_since(&replay, before);
+    // The normal tab left behind is out of view and falls due as any other.
+    assert!(sent.contains(&ask(3, 1)), "{sent:?}");
+    for t in &private {
+        assert!(!sent.iter().any(|c| matches!(c, Command::AskBusy { tab, .. } | Command::CloseTab(tab) if *tab == t.0)), "private tab {t:?} was touched: {sent:?}");
+        assert!(rt.state.created.contains(t));
+        assert!(!asleep(&rt, t.0));
+    }
+
+    // Explicit sleep refuses, the command is not offered and does nothing, the menu has no row.
+    let background = private.iter().copied().find(|t| Some(*t) != rt.state.b.current().active).unwrap();
+    let before = mark(&replay);
+    rt.update(|s, tx| {
+        assert!(!s.sleep_tab(background, tx.clock()));
+        assert_eq!(s.sleep_others(tx.clock()), 0);
+        s.open_bar(BarMode::NewTab, tx);
+        s.bar.query = rune::TextEdit::new("sleep other tabs");
+        assert!(!s.results().iter().any(|i| i.target == Target::Action(Action::SleepOthers)), "the private space does not offer it");
+        s.close_bar(tx);
+        s.run(Action::SleepOthers, tx);
+    });
+    settle(&mut rt);
+    assert!(!sent_since(&replay, before).iter().any(|c| matches!(c, Command::CloseTab(_))));
+    open_menu(&mut rt, &format!("tab-{}", background.0));
+    let rows = menu_rows(&rt);
+    assert!(!rows.iter().any(|(l, _, _)| l.contains("sleep") || l.contains("Sleep") || l.contains("Wake")), "{rows:?}");
+}
+
+// ---- explicit sleep ----------------------------------------------------------------------------
+
+/// "Put to sleep" from a tab's menu closes its page at once, without asking it. The tab in view
+/// shows the row disabled with "In view". A sleeping tab's menu offers "Wake tab", which selects it.
+#[test]
+fn put_to_sleep_and_wake_from_the_tab_menu() {
+    let (mut rt, replay) = awake(&[HOME, NEXT]);
+
+    // The tab in view: disabled, and it says why.
+    open_menu(&mut rt, "tab-4");
+    assert_eq!(menu_row(&rt, "Put to sleep"), Some((false, "In view".into())));
+    assert_eq!(menu_row(&rt, "Wake tab"), None);
+    rt.update(|s, tx| s.close_tab_menu(tx, false));
+    settle(&mut rt);
+
+    // A tab out of view: enabled, no hint. Choosing it closes the page with no question.
+    open_menu(&mut rt, "tab-3");
+    assert_eq!(menu_row(&rt, "Put to sleep"), Some((true, String::new())));
+    let before = mark(&replay);
+    menu_click(&mut rt, "Put to sleep");
+    assert!(rt.state.tab_menu.is_none());
+    let sent = sent_since(&replay, before);
+    assert!(sent.contains(&Command::CloseTab(3)), "{sent:?}");
+    assert!(!sent.iter().any(|c| matches!(c, Command::AskBusy { .. })), "explicit sleep does not ask the page: {sent:?}");
+    assert!(asleep(&rt, 3));
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)), "the page in view stays");
+    assert!(label_of(&rt, "tab-3").ends_with(", asleep"));
+    assert!(rt.state.closed.is_empty());
+
+    // Asleep: the menu offers to wake it, and no "Put to sleep".
+    open_menu(&mut rt, "tab-3");
+    assert_eq!(menu_row(&rt, "Wake tab"), Some((true, String::new())));
+    assert_eq!(menu_row(&rt, "Put to sleep"), None);
+    let before = mark(&replay);
+    menu_click(&mut rt, "Wake tab");
+    assert_eq!(sent_since(&replay, before), vec![Command::CreateTab { tab: 3, url: HOME.into() }, Command::FocusPage(3)]);
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    assert!(!asleep(&rt, 3));
+}
+
+/// "Sleep other tabs" on a tab's menu takes every tab of the space with a page but the ones in
+/// view and the tab the menu is on; from the command bar, every one but the ones in view. Tabs
+/// of another space are left alone.
+#[test]
+fn sleep_other_tabs_from_the_menu_and_the_command_bar() {
+    let (mut rt, replay) = awake(&[HOME, NEXT, THIRD, "http://127.0.0.1:47183/four.html"]);
+    // A tab with a page in the other space.
+    rt.update(|s, tx| {
+        s.run(Action::NextSpace, tx);
+        s.open_tab("http://127.0.0.1:47183/work.html");
+        s.run(Action::PrevSpace, tx);
+    });
+    settle(&mut rt);
+    let work = TabId(7);
+    assert!(rt.state.created.contains(&work));
+    assert_eq!(rt.state.b.current().active, Some(TabId(6)));
+
+    // On tab 4's menu: 3 and 5 sleep; 4 (the menu's tab) and 6 (in view) stay awake.
+    open_menu(&mut rt, "tab-4");
+    assert_eq!(menu_row(&rt, "Sleep other tabs"), Some((true, String::new())));
+    let before = mark(&replay);
+    menu_click(&mut rt, "Sleep other tabs");
+    let closed: Vec<Command> = sent_since(&replay, before).into_iter().filter(|c| matches!(c, Command::CloseTab(_))).collect();
+    assert_eq!(closed, vec![Command::CloseTab(3), Command::CloseTab(5)]);
+    assert!(!sent_since(&replay, before).iter().any(|c| matches!(c, Command::AskBusy { .. })));
+    assert_eq!([3, 4, 5, 6].map(|t| asleep(&rt, t)), [true, false, true, false]);
+    assert!(rt.state.created.contains(&work), "another space's tab is left alone");
+
+    // Nothing else to take: on tab 4's menu the row is now disabled.
+    open_menu(&mut rt, "tab-4");
+    assert_eq!(menu_row(&rt, "Sleep other tabs"), Some((false, String::new())));
+    rt.update(|s, tx| s.close_tab_menu(tx, false));
+    settle(&mut rt);
+
+    // From the command bar: the last awake tab out of view goes too, and a note says so.
+    let before = mark(&replay);
+    rt.update(|s, tx| {
+        s.open_bar(BarMode::NewTab, tx);
+        s.bar.query = rune::TextEdit::new("sleep other tabs");
+        let row = s.results().into_iter().find(|i| i.target == Target::Action(Action::SleepOthers)).expect("the command bar offers Sleep other tabs");
+        assert_eq!(row.title, "Sleep other tabs");
+        s.choose(Some(row), false, tx);
+    });
+    settle(&mut rt);
+    assert!(sent_since(&replay, before).contains(&Command::CloseTab(4)));
+    assert_eq!([3, 4, 5, 6].map(|t| asleep(&rt, t)), [true, true, true, false]);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()), Some("1 tab asleep".into()));
+    assert!(rt.state.created.contains(&work));
+    assert!(rt.state.closed.is_empty());
+
+    // Again, with nothing left: it says so and closes nothing.
+    let before = mark(&replay);
+    rt.update(|s, tx| s.run(Action::SleepOthers, tx));
+    settle(&mut rt);
+    assert!(!sent_since(&replay, before).iter().any(|c| matches!(c, Command::CloseTab(_))));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()), Some("No other tab is awake here".into()));
+    // It is a command like the others, with no key of its own.
+    assert_eq!(Action::from_id("tabs.sleep_others"), Some(Action::SleepOthers));
+    assert_eq!(rt.state.keymap.hint("tabs.sleep_others"), "");
+}
+
+// ---- waking -------------------------------------------------------------------------------------
+
+/// Every way of selecting a sleeping tab makes its page again at its address: ⌃Tab, the command
+/// bar's tab row, and a split. Each sends exactly the create and the focus.
+#[test]
+fn selecting_a_sleeping_tab_any_way_wakes_it() {
+    let (mut rt, replay) = awake(&[HOME, NEXT, THIRD]);
+    let sleep_all = |rt: &mut Runtime<State>| {
+        rt.update(|s, tx| {
+            s.sleep_others(tx.clock());
+        });
+        settle(rt);
+    };
+    sleep_all(&mut rt);
+    assert_eq!([3, 4, 5].map(|t| asleep(&rt, t)), [true, true, false]);
+
+    // ⌃Tab from the last tab wraps to the first.
+    let before = mark(&replay);
+    deliver(&mut rt, &replay, Event::Shortcut("tab.next".into()));
+    assert_eq!(rt.state.b.current().active, Some(TabId(3)));
+    assert_eq!(sent_since(&replay, before), vec![Command::CreateTab { tab: 3, url: HOME.into() }, Command::FocusPage(3)]);
+    assert!(!asleep(&rt, 3));
+
+    // The command bar: the sleeping tab's own row.
+    sleep_all(&mut rt);
+    assert_eq!([3, 4, 5].map(|t| asleep(&rt, t)), [false, true, true]);
+    let before = mark(&replay);
+    rt.update(|s, tx| {
+        s.open_bar(BarMode::NewTab, tx);
+        s.bar.query = rune::TextEdit::new("next.html");
+        let row = s.results().into_iter().find(|i| i.target == Target::Tab(TabId(4))).expect("the sleeping tab is listed");
+        s.choose(Some(row), false, tx);
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    assert!(sent_since(&replay, before).contains(&Command::CreateTab { tab: 4, url: NEXT.into() }));
+    assert!(!asleep(&rt, 4));
+
+    // A split with a sleeping tab: its page is made to stand beside the one in view.
+    assert!(asleep(&rt, 5));
+    let before = mark(&replay);
+    rt.update(|s, _| s.split_with(TabId(5), Side::Right));
+    settle(&mut rt);
+    assert!(sent_since(&replay, before).contains(&Command::CreateTab { tab: 5, url: THIRD.into() }));
+    assert!(!asleep(&rt, 5));
+    assert_eq!(label_of(&rt, "tab-5"), rt.state.b.tab(TabId(5)).unwrap().label());
+}
+
+/// Chromium reports the page the app closed for sleep as `Closed`: the row stays and ⇧⌘T gains
+/// nothing, even when the tab was woken before that news came. A page that closes itself still
+/// closes its tab.
+#[test]
+fn a_closed_for_a_slept_page_keeps_the_row() {
+    let (mut rt, replay) = awake(&[HOME, NEXT]);
+    rt.update(|s, tx| assert!(s.sleep_tab(TabId(3), tx.clock())));
+    settle(&mut rt);
+    let before = redraws();
+    deliver(&mut rt, &replay, Event::Closed(3));
+    assert!(rt.state.b.tab(TabId(3)).is_some(), "the row stays");
+    assert!(asleep(&rt, 3));
+    assert!(rt.state.closed.is_empty(), "nothing to reopen");
+    assert_eq!(redraws(), before, "and that news redraws nothing");
+
+    // Slept and woken at once: the old page's `Closed` comes after the new page was made.
+    select(&mut rt, 3);
+    select(&mut rt, 4);
+    rt.update(|s, tx| assert!(s.sleep_tab(TabId(3), tx.clock())));
+    select(&mut rt, 3);
+    assert!(rt.state.created.contains(&TabId(3)));
+    deliver(&mut rt, &replay, Event::Closed(3));
+    assert!(rt.state.b.tab(TabId(3)).is_some(), "the woken tab is not closed by its old page's news");
+    assert!(rt.state.created.contains(&TabId(3)));
+
+    // A page that closes itself (window.close()) closes its tab, as before.
+    deliver(&mut rt, &replay, Event::Closed(3));
+    assert!(rt.state.b.tab(TabId(3)).is_none());
+    assert_eq!(rt.state.closed.len(), 1);
+}
+
+// ---- the setting -------------------------------------------------------------------------------
+
+/// The setting applies live: a shorter interval makes a tab already away that long fall due at
+/// once, a longer one moves the deadline out, a busy page is asked again under the new
+/// interval, and 0 (never) asks nothing however long the tab stays away.
+#[test]
+fn the_setting_changes_deadlines_live_and_zero_is_never() {
+    let (mut rt, replay) = awake(&[HOME, NEXT]);
+    let left = rt.state.sleep.away_since(TabId(3)).unwrap();
+    assert_eq!(rt.state.config.tabs.sleep_after, 120);
+    assert_eq!(rt.state.sleep.next_deadline(), Some(left + 120.0 * MIN));
+    let before = mark(&replay);
+    pass(&mut rt, 31.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![]);
+
+    // From the command bar, as a person types it: `set tabs.sleep_after 30`.
+    let set = |rt: &mut Runtime<State>, value: &str| {
+        let query = format!("set tabs.sleep_after {value}");
+        rt.update(|s, tx| {
+            s.open_bar(BarMode::NewTab, tx);
+            s.bar.query = rune::TextEdit::new(&query);
+            let row = s.results().into_iter().next();
+            assert!(matches!(row.as_ref().map(|r| &r.target), Some(Target::Mod(m)) if m.starts_with("setting:set:")), "{row:?}");
+            s.choose(row, false, tx);
+        });
+        settle(rt);
+    };
+    set(&mut rt, "30");
+    assert_eq!(rt.state.config.tabs.sleep_after, 30);
+    assert_eq!(sent_since(&replay, before).iter().filter(|c| matches!(c, Command::AskBusy { .. })).collect::<Vec<_>>(), vec![&ask(3, 1)], "away 31 minutes, due at 30: asked at once");
+    deliver(&mut rt, &replay, Event::Busy { tab: 3, req: 1, busy: true });
+
+    // Longer: the busy page's ten-minute look is dropped with the old interval, and the new
+    // deadline is four hours from when it left view.
+    set(&mut rt, "4 h");
+    assert_eq!(rt.state.config.tabs.sleep_after, 240);
+    assert_eq!(rt.state.sleep.next_deadline(), Some(left + 240.0 * MIN));
+    let before = mark(&replay);
+    pass(&mut rt, 60.0 * MIN);
+    assert!(!sent_since(&replay, before).iter().any(|c| matches!(c, Command::AskBusy { .. })));
+
+    // Shorter again: judged afresh at once, though it was found busy a moment ago.
+    set(&mut rt, "30");
+    assert!(sent_since(&replay, before).contains(&ask(3, 2)));
+    deliver(&mut rt, &replay, Event::Busy { tab: 3, req: 2, busy: true });
+
+    // Never: nothing falls due, nothing is asked, however long. An answer still out puts
+    // nothing to sleep either.
+    set(&mut rt, "never");
+    assert_eq!(rt.state.config.tabs.sleep_after, 0);
+    assert_eq!(rt.state.sleep.next_deadline(), None);
+    let before = mark(&replay);
+    pass(&mut rt, 100.0 * 60.0 * MIN);
+    assert!(!sent_since(&replay, before).iter().any(|c| matches!(c, Command::AskBusy { .. } | Command::CloseTab(_))));
+    deliver(&mut rt, &replay, not_busy(3, 2));
+    assert!(!asleep(&rt, 3));
+
+    // config.toml, saved by hand with a value that is none of the choices: picked up on reload,
+    // and the tab (long past five minutes away) is asked at once. A five-minute interval looks
+    // again after five minutes, not ten.
+    let file = rt.state.dir.join("config.toml");
+    let text = std::fs::read_to_string(&file).expect("the bar saved config.toml");
+    assert!(text.contains("[tabs]") && text.contains("sleep_after = 0"), "{text}");
+    std::fs::write(&file, text.replace("sleep_after = 0", "sleep_after = 5")).unwrap();
+    let before = mark(&replay);
+    rt.state.reload_files = true;
+    settle(&mut rt);
+    assert_eq!(rt.state.config.tabs.sleep_after, 5);
+    assert_eq!(sent_since(&replay, before).iter().filter(|c| matches!(c, Command::AskBusy { .. })).collect::<Vec<_>>(), vec![&ask(3, 3)]);
+    pass(&mut rt, 4.0 * MIN);
+    assert!(!sent_since(&replay, before).contains(&ask(3, 4)));
+    pass(&mut rt, 1.0 * MIN);
+    assert!(sent_since(&replay, before).contains(&ask(3, 4)));
+    deliver(&mut rt, &replay, not_busy(3, 4));
+    assert!(asleep(&rt, 3));
+}
+
+/// "Sleep tabs after…" in the command bar: typing `sleep tabs` lists the setting with its value;
+/// choosing it opens the same six choices as Settings, and choosing one applies and saves it.
+#[test]
+fn the_command_bar_offers_sleep_tabs_after_with_the_same_choices() {
+    use lointain_core::scope::{BarScope, CommandScope, FollowupTarget};
+    let (mut rt, _replay) = awake(&[HOME, NEXT]);
+    rt.update(|s, tx| {
+        s.open_bar(BarMode::NewTab, tx);
+        s.bar.query = rune::TextEdit::new("sleep tabs");
+        let row = s.results().into_iter().find(|i| i.target == Target::Mod("setting:open:tabs.sleep_after".into())).expect("the bar lists the setting");
+        assert_eq!(row.title, "Sleep tabs after: 2 h");
+        s.choose(Some(row), false, tx);
+        assert!(s.bar.open, "the bar stays open on the choices");
+        assert_eq!(s.bar.scope, Some(BarScope::Command(CommandScope::SettingEdit("tabs.sleep_after"))));
+        let rows = s.scope_items();
+        assert_eq!(rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Never", "30 min", "1 h", "2 h", "4 h", "12 h"]);
+        assert_eq!(rows.iter().find(|r| r.badge == Some("Current")).map(|r| r.title.as_str()), Some("2 h"));
+        let four_hours = rows.into_iter().find(|r| r.title == "4 h");
+        assert_eq!(four_hours.as_ref().map(|r| r.target.clone()), Some(FollowupTarget::SetConfig { key: "tabs.sleep_after", raw: "240".into() }));
+        s.choose_followup(four_hours, false, false, tx);
+    });
+    settle(&mut rt);
+    assert!(!rt.state.bar.open);
+    assert_eq!(rt.state.config.tabs.sleep_after, 240);
+    let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();
+    assert_eq!(Config::parse(&saved).unwrap().tabs.sleep_after, 240);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()), Some("Sleep tabs after: 4 h".into()));
+    let left = rt.state.sleep.away_since(TabId(3)).unwrap();
+    assert_eq!(rt.state.sleep.next_deadline(), Some(left + 240.0 * MIN), "and the deadline moved with it");
+}
+
+/// Settings → General → "Sleep tabs after": the six choices, the current one checked; a click
+/// applies and saves it; a value from the file that is none of them is shown as it is.
+#[test]
+fn settings_offers_the_choices_and_shows_a_custom_value_truthfully() {
+    let (mut rt, _replay) = awake(&[HOME]);
+    rt.update(|s, tx| {
+        s.run(Action::Settings, tx);
+        s.settings.search = rune::TextEdit::new("sleep tabs");
+    });
+    settle(&mut rt);
+    assert!(texts(&rt).contains(&"Sleep tabs after".to_string()), "{:?}", texts(&rt));
+    let choices = ["0", "30", "60", "120", "240", "720"];
+    let labels: Vec<String> = choices.iter().map(|c| label_of(&rt, &format!("settings-sleep-after-{c}"))).collect();
+    assert_eq!(labels, ["Never", "30 min", "1 h", "2 h", "4 h", "12 h"]);
+    let weight = |rt: &Runtime<State>, c: &str| {
+        let all = rt.elements();
+        let seg = all.iter().find(|e| e.key.as_deref() == Some(&format!("settings-sleep-after-{c}"))).unwrap().rect;
+        all.iter()
+            .find(|e| e.text.is_some() && e.rect[0] >= seg[0] && e.rect[1] >= seg[1] && e.rect[0] + e.rect[2] <= seg[0] + seg[2] + 0.5 && e.rect[1] + e.rect[3] <= seg[1] + seg[3] + 0.5)
+            .and_then(|e| e.text_style.as_ref().map(|t| t.weight))
+            .unwrap()
+    };
+    let chosen = |rt: &Runtime<State>| choices.iter().filter(|c| weight(rt, c) >= 600.0).map(|c| c.to_string()).collect::<Vec<_>>();
+    assert_eq!(chosen(&rt), ["120"], "the default, two hours, is the chosen one");
+    assert!(element(&rt, "settings-sleep-after-custom").is_none());
+
+    click_key(&mut rt, "settings-sleep-after-240");
+    assert_eq!(rt.state.config.tabs.sleep_after, 240);
+    assert_eq!(chosen(&rt), ["240"]);
+    let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();
+    assert_eq!(Config::parse(&saved).unwrap().tabs.sleep_after, 240);
+    click_key(&mut rt, "settings-sleep-after-0");
+    assert_eq!(rt.state.config.tabs.sleep_after, 0);
+    assert_eq!(chosen(&rt), ["0"]);
+
+    // 45 minutes, from the file: no choice is lit, and a line says what the value is.
+    std::fs::write(rt.state.dir.join("config.toml"), "[tabs]\nsleep_after = 45\n").unwrap();
+    rt.state.reload_files = true;
+    settle(&mut rt);
+    assert_eq!(rt.state.config.tabs.sleep_after, 45);
+    assert_eq!(chosen(&rt), Vec::<String>::new());
+    assert_eq!(element(&rt, "settings-sleep-after-custom").and_then(|e| e.text), Some("Now 45 min, set in config.toml.".into()));
+}
+
+// ---- the Snapshot preview ----------------------------------------------------------------------
+
+/// Hovering a sleeping tab never wakes it and takes no screenshot: the preview says "Asleep ·
+/// last seen 2 h ago" (still showing a Snapshot cached before), or just "Asleep" for a tab not
+/// seen this session.
+#[test]
+fn the_snapshot_of_a_sleeping_tab_says_asleep_and_never_wakes_it() {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], session(&[HOME, NEXT, THIRD]));
+    settle(&mut rt);
+    // Tab 4 is shown once and left (tab 3 stays as restored: never seen).
+    select(&mut rt, 4);
+    loaded(&mut rt, &replay, 4);
+    select(&mut rt, 5);
+    rt.update(|s, _| {
+        let px = rune::Pixels::from_rgba(2, 2, vec![200; 16]);
+        s.hover_preview.seed_thumbnail(TabId(4), NEXT, px, 16);
+    });
+    pass(&mut rt, 120.0 * MIN);
+    deliver(&mut rt, &replay, not_busy(4, 1));
+    assert!(asleep(&rt, 4) && asleep(&rt, 3));
+
+    let hover = |rt: &mut Runtime<State>, key: &str| {
+        let r = element(rt, key).unwrap().rect;
+        rt.pointer_move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        for _ in 0..40 {
+            rt.frame(1.0 / 60.0);
+        }
+    };
+    let before = mark(&replay);
+    hover(&mut rt, "tab-4");
+    assert!(rt.state.hover_preview.is_visible());
+    assert_eq!(element(&rt, "hover-preview-status-0").and_then(|e| e.text), Some("Asleep · last seen 2 h ago".into()));
+    assert!(element(&rt, "hover-preview-shot").is_some(), "the Snapshot cached while it was awake still shows");
+    assert_eq!(sent_since(&replay, before), vec![], "no page made, no screenshot asked");
+    assert!(asleep(&rt, 4));
+
+    hover(&mut rt, "tab-3");
+    assert!(rt.state.hover_preview.is_visible());
+    assert_eq!(element(&rt, "hover-preview-status-0").and_then(|e| e.text), Some("Asleep".into()));
+    assert!(element(&rt, "hover-preview-shot").is_none());
+    assert_eq!(sent_since(&replay, before), vec![]);
+    assert!(asleep(&rt, 3));
+}
+
+// ---- start-up and headless states --------------------------------------------------------------
+
+/// A browser with no Chromium (headless scenes, the first frames of a test) shows nothing as
+/// asleep. A live one that is starting shows restored tabs out of view asleep from its first
+/// frame, the tab in view awake, and Chromium becoming ready changes neither: no flicker.
+#[test]
+fn nothing_flickers_asleep_while_chromium_starts() {
+    // No Chromium at all: every row reads as before this feature.
+    let (rt, _replay) = app_with(vec![], session(&[HOME, NEXT]));
+    assert!(!rt.state.engine_live);
+    assert_eq!([3, 4].map(|t| asleep(&rt, t)), [false, false]);
+    assert!(!label_of(&rt, "tab-3").contains("asleep"));
+
+    // A live browser, as `main` starts it: before Chromium is ready and after, the same.
+    let (mut rt, replay) = app_with(vec![], |s| {
+        session(&[HOME, NEXT])(s);
+        s.sleep.starting = true;
+    });
+    settle(&mut rt);
+    assert!(!rt.state.engine_live);
+    let looks = |rt: &Runtime<State>| ([3, 4].map(|t| asleep(rt, t)), label_of(rt, "tab-3"), label_of(rt, "tab-4"), title_ink(rt, 3), title_ink(rt, 4));
+    let starting = looks(&rt);
+    assert_eq!(starting.0, [true, false], "the restored tab out of view is asleep, the one in view is not");
+    assert!(starting.1.ends_with(", asleep") && !starting.2.contains("asleep"));
+    deliver(&mut rt, &replay, Event::Ready);
+    assert!(rt.state.engine_live);
+    assert!(rt.state.created.contains(&TabId(4)));
+    assert_eq!(looks(&rt), starting, "Chromium becoming ready changes no row");
+}
+
+// ---- cost --------------------------------------------------------------------------------------
+
+/// The sleep timer adds no per-frame work: while tabs count toward sleep, and once everything
+/// is asleep, idle frames send nothing to Chromium, make no window call and ask for no redraw.
+#[test]
+fn idle_frames_cost_nothing_counting_or_asleep() {
+    let (mut rt, replay) = awake(&[HOME, NEXT, THIRD]);
+    let idle = |rt: &mut Runtime<State>, what: &str| {
+        let (sent, host) = {
+            let r = replay.borrow();
+            (r.sent.len(), r.host.len())
+        };
+        let before = redraws();
+        for _ in 0..240 {
+            rt.frame(1.0 / 120.0);
+        }
+        let r = replay.borrow();
+        assert_eq!(redraws() - before, 0, "{what}: 240 idle frames asked for redraws");
+        assert_eq!(r.sent.len(), sent, "{what}: 240 idle frames sent {:?}", &r.sent[sent..]);
+        assert_eq!(r.host.len(), host, "{what}: 240 idle frames made window calls {:?}", &r.host[host..]);
+    };
+    settle(&mut rt);
+    assert!(rt.state.sleep.next_deadline().is_some());
+    idle(&mut rt, "two tabs counting toward sleep");
+
+    // Both fall due, one is busy: a question is out and a look is scheduled.
+    pass(&mut rt, 120.0 * MIN);
+    deliver(&mut rt, &replay, Event::Busy { tab: 3, req: 1, busy: true });
+    deliver(&mut rt, &replay, not_busy(4, 2));
+    deliver(&mut rt, &replay, Event::Closed(4));
+    assert_eq!([3, 4, 5].map(|t| asleep(&rt, t)), [false, true, false]);
+    idle(&mut rt, "one asleep, one busy and waiting for its next look");
+
+    // Everything out of view asleep.
+    pass(&mut rt, 10.0 * MIN);
+    deliver(&mut rt, &replay, not_busy(3, 3));
+    deliver(&mut rt, &replay, Event::Closed(3));
+    assert_eq!([3, 4, 5].map(|t| asleep(&rt, t)), [true, true, false]);
+    assert_eq!(rt.state.sleep.next_deadline(), None);
+    idle(&mut rt, "everything out of view asleep");
+
+    // And the rules do not wake up for nothing: a day later, still nothing sent.
+    let before = mark(&replay);
+    pass(&mut rt, 24.0 * 60.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![]);
+}
+
+// ---- the last Snapshot before sleep ------------------------------------------------------------
+
+/// The capture requests sent since `mark`: (request, tab).
+fn captures_since(replay: &RefCell<Replay>, mark: usize) -> Vec<(u64, u64)> {
+    sent_since(replay, mark)
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::Cdp { id, tab, method, .. } if method == "Page.captureScreenshot" => Some((id, tab)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// Chromium's answer to a capture: a small real PNG.
+fn screenshot() -> String {
+    let (w, h) = (32u32, 20u32);
+    let mut bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut bytes, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&[90, 120, 40, 255].repeat((w * h) as usize)).unwrap();
+    }
+    format!(r#"{{"data":"{}"}}"#, base64(&bytes))
+}
+
+/// Three awake tabs with no Snapshot yet, tab 5 in view.
+fn awake_without_snapshots() -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    let (mut rt, replay) = awake(&[HOME, NEXT, THIRD]);
+    rt.update(|s, _| s.hover_preview.cache.clear());
+    (rt, replay)
+}
+
+/// A tab that falls due with no fresh Snapshot hands one over before its page is let go: the
+/// capture is asked for once, the page stays until it is answered, and the sleeping row then
+/// shows that picture. Nothing is asked of the page a second time.
+#[test]
+fn a_tab_with_no_snapshot_takes_one_before_it_sleeps() {
+    let (mut rt, replay) = awake_without_snapshots();
+    rt.update(|s, _| s.hover_preview.seed_thumbnail(TabId(4), NEXT, Pixels::from_rgba(1, 1, vec![0; 4]), 4));
+    let before = mark(&replay);
+    pass(&mut rt, 120.0 * MIN);
+    deliver(&mut rt, &replay, not_busy(3, 1));
+    deliver(&mut rt, &replay, not_busy(4, 2));
+    // Tab 4 had a fresh Snapshot: asleep at once. Tab 3 had none: its page is asked for one.
+    assert!(asleep(&rt, 4));
+    let asked = captures_since(&replay, before);
+    assert_eq!(asked.iter().map(|(_, tab)| *tab).collect::<Vec<_>>(), vec![3]);
+    assert!(!asleep(&rt, 3), "the page stays while its Snapshot is on its way");
+    assert!(rt.state.sleep.is_snapping(TabId(3)));
+    assert!(rt.state.created.contains(&TabId(3)));
+    assert!(!sent_since(&replay, before).contains(&Command::CloseTab(3)));
+
+    deliver(&mut rt, &replay, Event::CdpResult { id: asked[0].0, tab: 3, ok: true, result: screenshot() });
+    assert!(asleep(&rt, 3), "the Snapshot came: asleep");
+    assert!(!rt.state.sleep.is_snapping(TabId(3)));
+    assert!(sent_since(&replay, before).contains(&Command::CloseTab(3)));
+    assert_eq!(label_of(&rt, "tab-3"), format!("{}, asleep", rt.state.b.tab(TabId(3)).unwrap().label()));
+    deliver(&mut rt, &replay, Event::Closed(3));
+    // Decoded off the UI thread, then kept for the sleeping row.
+    let mut cached = false;
+    for _ in 0..80 {
+        let nav = rt.state.hover_preview.nav_gen(TabId(3));
+        cached = rt.state.hover_preview.cache.peek(TabId(3), HOME, nav).is_some();
+        if cached {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(cached, "the last Snapshot is kept for the sleeping tab");
+    assert!(asleep(&rt, 3));
+    assert_eq!(captures_since(&replay, before).len(), 1, "one capture, once");
+}
+
+/// A page that gives no picture still sleeps: on a failed capture at once, and with no answer
+/// at all after two seconds, by a wake the rules asked for themselves.
+#[test]
+fn a_page_that_gives_no_snapshot_sleeps_without_one() {
+    let (mut rt, replay) = awake_without_snapshots();
+    let before = mark(&replay);
+    pass(&mut rt, 120.0 * MIN);
+    deliver(&mut rt, &replay, not_busy(3, 1));
+    deliver(&mut rt, &replay, not_busy(4, 2));
+    let asked = captures_since(&replay, before);
+    assert_eq!(asked.len(), 2);
+    assert_eq!([3, 4].map(|t| asleep(&rt, t)), [false, false]);
+    // Tab 3: Chromium says it could not capture.
+    let (request, _) = asked.iter().copied().find(|(_, tab)| *tab == 3).unwrap();
+    deliver(&mut rt, &replay, Event::CdpResult { id: request, tab: 3, ok: false, result: String::new() });
+    assert_eq!([3, 4].map(|t| asleep(&rt, t)), [true, false]);
+    // Tab 4: no answer. Short of two seconds it waits; after, it sleeps.
+    rt.frame(1.0);
+    assert!(!asleep(&rt, 4));
+    // One step of the clock with no frame of its own in between: the rules' own wake does it.
+    rt.frame(1.5);
+    assert!(asleep(&rt, 4), "no Snapshot in two seconds: asleep without one");
+    assert!(!rt.state.sleep.is_snapping(TabId(4)));
+    assert!(sent_since(&replay, before).contains(&Command::CloseTab(4)));
+    // A late answer changes nothing and is not taken for anyone else's.
+    let (late, _) = asked.iter().copied().find(|(_, tab)| *tab == 4).unwrap();
+    deliver(&mut rt, &replay, Event::CdpResult { id: late, tab: 4, ok: true, result: screenshot() });
+    assert_eq!([3, 4, 5].map(|t| asleep(&rt, t)), [true, true, false]);
+}
+
+/// A tab shown again while its last Snapshot is on its way stays awake, and "Put to sleep" and
+/// "Sleep other tabs" take the same Snapshot first.
+#[test]
+fn a_tab_shown_again_stays_awake_and_explicit_sleep_takes_a_snapshot_too() {
+    let (mut rt, replay) = awake_without_snapshots();
+    let before = mark(&replay);
+    rt.update(|s, tx| assert!(s.sleep_tab(TabId(3), tx.clock()), "taken: it will sleep"));
+    settle(&mut rt);
+    let asked = captures_since(&replay, before);
+    assert_eq!(asked.iter().map(|(_, tab)| *tab).collect::<Vec<_>>(), vec![3]);
+    assert!(!asleep(&rt, 3) && rt.state.sleep.is_snapping(TabId(3)));
+    // Asked again while waiting: still one capture.
+    rt.update(|s, tx| assert!(s.sleep_tab(TabId(3), tx.clock())));
+    assert_eq!(captures_since(&replay, before).len(), 1);
+
+    // The person goes back to it before the picture comes: it stays awake.
+    select(&mut rt, 3);
+    deliver(&mut rt, &replay, Event::CdpResult { id: asked[0].0, tab: 3, ok: true, result: screenshot() });
+    assert!(!asleep(&rt, 3));
+    assert!(rt.state.created.contains(&TabId(3)));
+    assert!(!sent_since(&replay, before).contains(&Command::CloseTab(3)));
+    pass(&mut rt, 5.0);
+    assert!(!asleep(&rt, 3), "and the deadline does not take it either");
+
+    // Sleep other tabs: both others hand over a Snapshot, then sleep.
+    let before = mark(&replay);
+    rt.update(|s, tx| assert_eq!(s.sleep_others(tx.clock()), 2));
+    settle(&mut rt);
+    let asked = captures_since(&replay, before);
+    assert_eq!(asked.len(), 2);
+    for (request, tab) in asked {
+        deliver(&mut rt, &replay, Event::CdpResult { id: request, tab, ok: true, result: screenshot() });
+    }
+    assert_eq!([3, 4, 5].map(|t| asleep(&rt, t)), [false, true, true]);
+}

@@ -1,0 +1,721 @@
+//! Air Refined atmospheric start screen: bottom-anchored alpine horizon over white, keeping
+//! the native Space title, "Go anywhere" command bar pill, recent pages, and all interactions.
+//!
+//! Cut: drop this file, `pub mod start;` in `lib.rs`, and the single call in `view::single_card`.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
+
+use lointain_core::url;
+use rune::{Cursor, El, ImageCache, Pixels, SurfaceFit, col, el, icon, row, text};
+
+use crate::icons;
+use crate::look::Look;
+use crate::state::{BarMode, State};
+
+/// Original alpine horizon JPEG bundled verbatim from `target/air-refined/.stitch/designs/alps.png`.
+pub(crate) const ALPS_JPG: &[u8] = include_bytes!("../assets/start/alps.jpg");
+
+/// Height of the bottom-anchored horizon as a fraction of window width (`height: 29vw`).
+pub const HORIZON_WIDTH_RATIO: f32 = 0.29;
+/// Upper cap as a fraction of the page card height so short windows never let the horizon rise
+/// over the upper half or crowd the Space title and controls.
+pub const HORIZON_MAX_CARD_RATIO: f32 = 0.48;
+/// CSS `filter: saturate(0.5)` saturation multiplier applied in sRGB space.
+pub const HORIZON_SATURATION: f32 = 0.50;
+/// Bottom-edge opacity (`opacity: 0.27`), ramping linearly from 0% at the top edge of the box.
+pub const HORIZON_BOTTOM_OPACITY: f32 = 0.27;
+
+/// Computes the horizon band height in points: 29% of window width, capped at 48% of the card
+/// height on short windows so the horizon stays anchored to the lower band.
+pub fn horizon_height(window_w: f32, card_h: f32) -> f32 {
+    if !window_w.is_finite() || !card_h.is_finite() || window_w <= 0.0 || card_h <= 0.0 {
+        return 0.0;
+    }
+    (window_w * HORIZON_WIDTH_RATIO).min(card_h * HORIZON_MAX_CARD_RATIO).max(0.0)
+}
+
+/// Applies the CSS Filter Effects Level 1 `saturate(s)` matrix in sRGB space in-place, preserving
+/// each pixel's alpha channel.
+pub fn apply_saturation(rgba: &mut [u8], saturation: f32) {
+    let s = if saturation.is_finite() { saturation.max(0.0) } else { 1.0 };
+    let inv = 1.0 - s;
+    for px in rgba.chunks_exact_mut(4) {
+        let r = f32::from(px[0]);
+        let g = f32::from(px[1]);
+        let b = f32::from(px[2]);
+        let lum = 0.213 * r + 0.715 * g + 0.072 * b;
+        px[0] = (lum * inv + r * s).round().clamp(0.0, 255.0) as u8;
+        px[1] = (lum * inv + g * s).round().clamp(0.0, 255.0) as u8;
+        px[2] = (lum * inv + b * s).round().clamp(0.0, 255.0) as u8;
+    }
+}
+
+struct HorizonLoader {
+    pixels: Pixels,
+    ready: Arc<(Mutex<bool>, Condvar)>,
+    started: Once,
+    triggered: AtomicBool,
+}
+
+impl HorizonLoader {
+    fn new() -> Self {
+        Self {
+            pixels: Pixels::new(),
+            ready: Arc::new((Mutex::new(false), Condvar::new())),
+            started: Once::new(),
+            triggered: AtomicBool::new(false),
+        }
+    }
+
+    fn pixels(&self) -> &Pixels {
+        &self.pixels
+    }
+
+    fn ensure_started(&self) {
+        self.started.call_once(|| {
+            self.triggered.store(true, Ordering::Release);
+            let target = self.pixels.clone();
+            let ready = Arc::clone(&self.ready);
+            let spawned = std::thread::Builder::new()
+                .name("lointain-start-horizon".into())
+                .spawn(move || prepare_horizon_into(target, ready));
+            if spawned.is_err() {
+                mark_ready(&self.ready);
+            }
+        });
+    }
+
+    #[cfg(test)]
+    fn ensure_started_gated(&self, gate: std::sync::mpsc::Receiver<()>) {
+        self.started.call_once(|| {
+            self.triggered.store(true, Ordering::Release);
+            let target = self.pixels.clone();
+            let ready = Arc::clone(&self.ready);
+            let spawned = std::thread::Builder::new()
+                .name("lointain-start-horizon-test".into())
+                .spawn(move || {
+                    if gate.recv().is_ok() {
+                        prepare_horizon_into(target, ready);
+                    } else {
+                        mark_ready(&ready);
+                    }
+                });
+            if spawned.is_err() {
+                mark_ready(&self.ready);
+            }
+        });
+    }
+
+    fn wait_ready(&self) {
+        let (lock, cv) = &*self.ready;
+        let mut done = lock.lock().unwrap_or_else(|e| e.into_inner());
+        while !*done {
+            done = cv.wait(done).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    #[cfg(test)]
+    fn is_started(&self) -> bool {
+        self.triggered.load(Ordering::Acquire)
+    }
+}
+
+fn mark_ready(ready: &(Mutex<bool>, Condvar)) {
+    let mut done = ready.0.lock().unwrap_or_else(|e| e.into_inner());
+    if !*done {
+        *done = true;
+        ready.1.notify_all();
+    }
+}
+
+/// Releases any waiter on drop even if decoding fails, panics, or an image job is aborted.
+struct ReadyGuard(Arc<(Mutex<bool>, Condvar)>);
+
+impl Drop for ReadyGuard {
+    fn drop(&mut self) {
+        mark_ready(&self.0);
+    }
+}
+
+/// Decodes, desaturates (`saturate(0.50)`), and submits mipmap generation into `target` off the UI
+/// thread. When Rune's decoder worker finishes `try_rgba_into`, `target` publishes the mip chain
+/// and calls `target.source.notify()` for a single one-shot live redraw on any window showing it.
+fn prepare_horizon_into(target: Pixels, ready: Arc<(Mutex<bool>, Condvar)>) {
+    let mut guard = Some(ReadyGuard(Arc::clone(&ready)));
+    let decode_cache = ImageCache::new(Arc::new(|| {}));
+    let raw = decode_cache.load(ALPS_JPG);
+    if raw.wait().is_err() {
+        return;
+    }
+    let Some((w, h, mut rgba)) = raw.to_rgba() else {
+        return;
+    };
+    apply_saturation(&mut rgba, HORIZON_SATURATION);
+
+    let mip_guard = guard.take().expect("ready guard held");
+    let mip_cache = ImageCache::new(Arc::new(move || mark_ready(&mip_guard.0)));
+    if mip_cache.try_rgba_into(&target, w, h, rgba).is_err() {
+        mark_ready(&ready);
+    }
+}
+
+fn global_horizon() -> &'static HorizonLoader {
+    static HORIZON: OnceLock<HorizonLoader> = OnceLock::new();
+    HORIZON.get_or_init(HorizonLoader::new)
+}
+
+/// Returns the alpine horizon pixel handle without blocking the UI thread.
+///
+/// Preparation starts lazily on the first Air start-screen display so normal browsing, Private
+/// Night, and dark themes pay zero startup or background cost. Completion wakes only subscribed
+/// windows once via Rune's `Pixels::source` live lane, with zero idle polling.
+///
+/// Headless CLI tooling runs (`--snap`, `--tree`, `--scene`) wait synchronously so snapshots
+/// remain deterministic regardless of decode timing.
+pub fn horizon_pixels() -> &'static Pixels {
+    let loader = global_horizon();
+    loader.ensure_started();
+    if rune::tooling::headless_run().is_some() {
+        loader.wait_ready();
+    }
+    loader.pixels()
+}
+
+/// Renders the normal-space start screen inside `card` (solid white on Air, no glass).
+pub fn view(s: &State, l: &Look, card: El, window_w: f32, card_h: f32) -> El {
+    view_with_horizon(s, l, card, window_w, card_h, horizon_pixels)
+}
+
+fn view_with_horizon<'a>(
+    s: &State,
+    l: &Look,
+    mut card: El,
+    window_w: f32,
+    card_h: f32,
+    pixels: impl FnOnce() -> &'a Pixels,
+) -> El {
+    // Bottom-anchored cover horizon sits behind all foreground controls and never intercepts input.
+    if !l.dark {
+        let h = horizon_height(window_w, card_h);
+        if h > 0.0 {
+            let r = s.theme.radius.page;
+            card = card.child(
+                el().key("start-horizon")
+                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(h)
+                    .inert()
+                    .clip_fade_linear(0.0, h, 0.0, 0.0)
+                    .child(
+                        el().key("start-horizon-image")
+                            .w_full()
+                            .h_full()
+                            .corners([0.0, 0.0, r, r])
+                            .pixels_fit(pixels(), SurfaceFit::Fill)
+                            .opacity(HORIZON_BOTTOM_OPACITY),
+                    ),
+            );
+        }
+    }
+
+    // Native foreground controls: Space dot, Space title, "Go anywhere" command bar pill, recents.
+    let hint = row()
+        .key("start-go")
+        .gap(10.0)
+        .center_y()
+        .px(16.0)
+        .h(44.0)
+        .radius(s.theme.radius.control + 4.0)
+        .fill(l.wash(0.06))
+        .hover_fill(l.wash(0.10))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
+        .child(icon(&icons::SEARCH, 17.0).color(l.muted))
+        .child(text("Go anywhere").font(l.body()).color(l.muted))
+        .child(el().w(40.0))
+        .child(crate::view::chord(l, &s.keymap.hint("bar.open")));
+
+    let mut recent = row().key("start-recents").gap(8.0).flex_wrap().justify_center().max_w(560.0);
+    let mut hist = s.history.clone();
+    hist.sort_by_key(|h| std::cmp::Reverse(h.last));
+    // Only pages that loaded (they have a title): a failed address is no place to go back to.
+    for h in hist.into_iter().filter(|h| !h.title.is_empty()).take(6) {
+        let u = h.url.clone();
+        let label = if h.title.is_empty() { url::display(&h.url) } else { h.title.clone() };
+        recent = recent.child(
+            row()
+                .h(30.0)
+                .px(12.0)
+                .center_y()
+                .radius(15.0)
+                .fill(l.page)
+                .border(1.0, l.line)
+                .hover_fill(l.wash(0.06))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut State| s.open_tab(&u))
+                .child(text(label).font(l.small()).color(l.muted).truncate().max_w(220.0)),
+        );
+    }
+
+    // Gentle upward optical lift (up to 48pt padding-bottom -> 24pt center shift, matching the
+    // approved reference's `-mt-12`) so the controls rest calmly above the lower mist.
+    let lift = if card_h.is_finite() && card_h > 0.0 { (card_h * 0.06).min(48.0) } else { 0.0 };
+    let dot_border = if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) };
+    card.child(
+        col()
+            .key("start-content")
+            .w_full()
+            .grow(1.0)
+            .px(24.0)
+            .pb(lift)
+            .items_center()
+            .justify_center()
+            .gap(22.0)
+            .child(el().size(10.0, 10.0).radius(5.0).fill(l.space).border(1.0, dot_border))
+            .child(text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink).max_w(480.0).truncate())
+            .child(hint)
+            .child(recent),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use super::*;
+    use crate::state::State;
+    use rune::{App, Env, Runtime};
+
+    #[test]
+    fn horizon_height_is_29_percent_of_window_width_and_caps_on_short_windows() {
+        // Default desktop window: 29% of 1320 = 382.8 (< 48% of 844 = 405.12).
+        assert!((horizon_height(1320.0, 844.0) - 382.8).abs() < 0.01);
+        // Minimum window: 29% of 720 = 208.8 (< 48% of 464 = 222.72).
+        assert!((horizon_height(720.0, 464.0) - 208.8).abs() < 0.01);
+        // Wide short window: 29% of 1320 = 382.8, capped at 48% of 464 = 222.72.
+        assert!((horizon_height(1320.0, 464.0) - 222.72).abs() < 0.01);
+        // Degenerate dimensions never produce NaN or negative heights.
+        assert_eq!(horizon_height(0.0, 800.0), 0.0);
+        assert_eq!(horizon_height(1200.0, 0.0), 0.0);
+        assert_eq!(horizon_height(f32::NAN, 800.0), 0.0);
+        assert_eq!(horizon_height(1200.0, -10.0), 0.0);
+    }
+
+    #[test]
+    fn saturation_matches_css_filter_spec_and_preserves_alpha() {
+        // Pure red at saturate(0.5): lum = 0.213 * 255 = 54.315;
+        // r' = 54.315*0.5 + 255*0.5 = 154.6575 -> 155, g'=b'= 27.1575 -> 27.
+        let mut px = [255u8, 0, 0, 128, 120, 120, 120, 255];
+        apply_saturation(&mut px, 0.5);
+        assert_eq!(&px[0..4], &[155, 27, 27, 128]);
+        // Neutral gray stays identical at any saturation.
+        assert_eq!(&px[4..8], &[120, 120, 120, 255]);
+    }
+
+    fn mean_chroma(buf: &[u8]) -> f64 {
+        buf.chunks_exact(4)
+            .map(|c| {
+                let max = c[0].max(c[1]).max(c[2]) as f64;
+                let min = c[0].min(c[1]).min(c[2]) as f64;
+                max - min
+            })
+            .sum::<f64>()
+            / (buf.len() / 4) as f64
+    }
+
+    #[test]
+    fn bundled_alps_decodes_to_expected_dimensions_and_reduces_chroma() {
+        let loader = HorizonLoader::new();
+        loader.ensure_started();
+        loader.wait_ready();
+        let px = loader.pixels();
+        assert_eq!(px.size(), (1376, 768), "bundled alps JPEG must decode at full 1376x768 resolution");
+
+        // Verify the actual published mipmapped pixels are desaturated to ~50% of the raw JPEG.
+        let (pw, ph, published_rgba) = px.to_rgba().expect("published horizon pixels readable as RGBA");
+        assert_eq!((pw, ph), (1376, 768));
+
+        let cache = ImageCache::new(Arc::new(|| {}));
+        let raw = cache.load(ALPS_JPG);
+        assert_eq!(raw.wait(), Ok([1376, 768]));
+        let (_, _, raw_rgba) = raw.to_rgba().unwrap();
+
+        let raw_c = mean_chroma(&raw_rgba);
+        let pub_c = mean_chroma(&published_rgba);
+        assert!(raw_c > 20.0, "source image should have colour");
+        assert!(
+            (pub_c / raw_c - 0.5).abs() < 0.03,
+            "expected ~50% chroma ratio in published pixels, got {:.3}",
+            pub_c / raw_c
+        );
+    }
+
+    fn empty_space_state(private: bool) -> State {
+        let mut s = State::demo();
+        if private {
+            s.b.open_private("Private");
+        } else if let Some(id) = s.b.spaces.iter().find(|sp| sp.tabs.is_empty() && sp.pinned.is_empty()).map(|sp| sp.id) {
+            let _ = s.b.switch_space(id);
+        }
+        s.bar_inline = true;
+        s
+    }
+
+    fn start_runtime(size: (f32, f32), private: bool) -> Runtime<State> {
+        let s = empty_space_state(private);
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = App::new(crate::spec()).headless_runtime(size, Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        rt
+    }
+
+    fn ui_perf_counts() -> (u64, u64) {
+        crate::UI_PERF.with(|g| {
+            let g = g.borrow();
+            let p = g.as_ref().expect("UI_PERF must be populated by poll frames");
+            (p.polls, p.redraws)
+        })
+    }
+
+    fn rect_of<S: 'static>(rt: &Runtime<S>, key: &str) -> Option<[f32; 4]> {
+        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
+    }
+
+    fn click_point(rt: &mut Runtime<State>, x: f32, y: f32) {
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+    }
+
+    struct IsolatedStartState {
+        app: State,
+        loader: Arc<HorizonLoader>,
+        gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    }
+
+    fn isolated_start_view(s: &IsolatedStartState, cx: &mut rune::Cx<IsolatedStartState>) -> El {
+        let (win_w, win_h) = cx.window_size();
+        let l = crate::view::look(&s.app);
+        let card = col()
+            .key(crate::view::PAGE)
+            .w_full()
+            .h_full()
+            .radius(s.app.theme.radius.page)
+            .fill(l.page);
+        if s.app.b.current().active.is_some() {
+            return card;
+        }
+        if s.app.b.in_private() {
+            return crate::private::start(&s.app, &l, card, win_w, win_h, win_h, false);
+        }
+        view_with_horizon(&s.app, &l, card, win_w, win_h, || {
+            let gate = s.gate.lock().unwrap().take();
+            match gate {
+                Some(rx) => s.loader.ensure_started_gated(rx),
+                None => s.loader.ensure_started(),
+            }
+            s.loader.pixels()
+        })
+    }
+
+    #[test]
+    fn first_frame_does_not_block_and_wakes_once_when_horizon_completes() {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let loader = Arc::new(HorizonLoader::new());
+        let state = IsolatedStartState {
+            app: empty_space_state(false),
+            loader: Arc::clone(&loader),
+            gate: Mutex::new(Some(rx)),
+        };
+
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let wakes_w = Arc::clone(&wakes);
+        let mut rt = Runtime::new(state, isolated_start_view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.set_live_waker(Arc::new(move || {
+            wakes_w.fetch_add(1, Ordering::Relaxed);
+        }));
+
+        // Frame 0 renders immediately while the background worker is still gated (never blocks).
+        rt.frame(0.0);
+        assert!(loader.is_started(), "Air start screen must trigger async horizon preparation");
+        assert_eq!(loader.pixels().size(), (0, 0), "first frame must not block waiting for decode");
+        assert_eq!(rt.images.copies, 0, "no texture uploaded before decode finishes");
+        assert_eq!(wakes.load(Ordering::Relaxed), 0, "no live wake before pixels publish");
+        assert!(!rt.live_pending());
+
+        let horizon_before = rect_of(&rt, "start-horizon").expect("horizon container laid out on frame 0");
+        let image_before = rect_of(&rt, "start-horizon-image").expect("horizon image box laid out on frame 0");
+
+        // Release the background worker: decode + saturate + mip chain finish off-thread and
+        // notify Rune once via `Pixels::source`.
+        tx.send(()).unwrap();
+        loader.wait_ready();
+
+        assert_eq!(loader.pixels().size(), (1376, 768), "eventual horizon image must reach full resolution");
+        assert_eq!(wakes.load(Ordering::Relaxed), 1, "completion must trigger exactly one live redraw wake");
+        assert!(rt.live_pending(), "Rune runtime must have live_pending armed for the woken redraw");
+
+        // The single woken redraw uploads and paints the mipmapped horizon with zero layout shift.
+        rt.frame(1.0 / 60.0);
+        assert!(!rt.live_pending(), "woken redraw must clear live_pending");
+        assert!(rt.images.copies > 0, "eventual horizon image must upload to the image atlas");
+        assert_eq!(rect_of(&rt, "start-horizon"), Some(horizon_before), "horizon layout must not shift");
+        assert_eq!(rect_of(&rt, "start-horizon-image"), Some(image_before), "image rect must not shift");
+
+        // Steady state: 120 idle frames ask for zero extra wakes, zero uploads, zero animations.
+        let copies_after = rt.images.copies;
+        for _ in 0..120 {
+            assert!(!rt.frame(1.0 / 120.0), "idle start screen must not animate");
+            assert!(!rt.live_pending(), "idle start screen must keep live_pending false");
+        }
+        assert_eq!(wakes.load(Ordering::Relaxed), 1, "idle start screen must trigger zero further live wakes");
+        assert_eq!(rt.images.copies, copies_after, "idle start screen must not re-upload horizon pixels");
+    }
+
+    #[test]
+    fn leaving_start_screen_before_completion_skips_wake_and_reuses_ready_image_on_return() {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let loader = Arc::new(HorizonLoader::new());
+        let state = IsolatedStartState {
+            app: empty_space_state(false),
+            loader: Arc::clone(&loader),
+            gate: Mutex::new(Some(rx)),
+        };
+
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let wakes_w = Arc::clone(&wakes);
+        let mut rt = Runtime::new(state, isolated_start_view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.set_live_waker(Arc::new(move || {
+            wakes_w.fetch_add(1, Ordering::Relaxed);
+        }));
+
+        rt.frame(0.0);
+        assert!(loader.is_started());
+        assert_eq!(loader.pixels().size(), (0, 0));
+
+        // User opens a tab before decode completes: start screen unmounts and finishes exiting.
+        rt.update(|s, tx| {
+            let sp = s.app.b.active_space;
+            let _ = s.app.b.new_tab(sp, "https://example.com/");
+            tx.settle();
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(
+            !rt.elements().iter().any(|e| e.key.as_deref() == Some("start-horizon-image")),
+            "opening a tab removes start-horizon-image from the scene"
+        );
+
+        // Completing while browsing must not wake the browsing window.
+        tx.send(()).unwrap();
+        loader.wait_ready();
+        assert_eq!(loader.pixels().size(), (1376, 768));
+        assert_eq!(wakes.load(Ordering::Relaxed), 0, "completion after leaving start screen must not wake browsing view");
+        assert!(!rt.live_pending());
+
+        // Returning to the empty space paints the already-ready image immediately.
+        rt.update(|s, _| {
+            if let Some(tab) = s.app.b.current().active {
+                let _ = s.app.b.close_tab(tab);
+            }
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(rect_of(&rt, "start-horizon").is_some());
+        assert!(rt.images.copies > 0, "returning to start screen immediately paints the ready horizon");
+    }
+
+    #[test]
+    fn normal_browsing_private_night_and_dark_theme_never_start_horizon_work() {
+        let check_no_work = |state: State, label: &str| {
+            let loader = Arc::new(HorizonLoader::new());
+            let isolated = IsolatedStartState {
+                app: state,
+                loader: Arc::clone(&loader),
+                gate: Mutex::new(None),
+            };
+            let mut rt = Runtime::new(isolated, isolated_start_view, (1320.0, 860.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(1.0 / 60.0);
+            assert!(!loader.is_started(), "{label}: must never start horizon preparation");
+            assert_eq!(loader.pixels().size(), (0, 0), "{label}: horizon pixels must stay empty");
+            assert!(rect_of(&rt, "start-horizon").is_none(), "{label}: must not mount start-horizon");
+        };
+
+        // 1. Normal browsing with an open active tab (`State::demo()`).
+        check_no_work(State::demo(), "normal browsing");
+
+        // 2. Private Night empty start screen.
+        check_no_work(empty_space_state(true), "Private Night start");
+
+        // 3. Custom dark theme empty start screen.
+        let mut dark = empty_space_state(false);
+        dark.theme = lointain_core::theme::parse("extends = \"air\"\nappearance = \"dark\"\n").unwrap();
+        check_no_work(dark, "dark theme start");
+
+        // 4. Degenerate zero-size viewport.
+        let loader = Arc::new(HorizonLoader::new());
+        let s = empty_space_state(false);
+        let l = crate::view::look(&s);
+        let _ = view_with_horizon(&s, &l, col(), 0.0, 0.0, || {
+            loader.ensure_started();
+            loader.pixels()
+        });
+        assert!(!loader.is_started(), "zero-size viewport must never start horizon preparation");
+    }
+
+    #[test]
+    fn start_screen_horizon_is_bottom_anchored_clipped_and_absent_in_private_night() {
+        for (size, expected_h) in [((1320.0, 860.0), 382.8f32), ((720.0, 480.0), 208.8), ((1320.0, 480.0), 222.72)] {
+            let rt = start_runtime(size, false);
+            let card = rect_of(&rt, crate::view::PAGE).expect("page card laid out");
+            let horizon = rect_of(&rt, "start-horizon").expect("air start horizon laid out");
+            let content = rect_of(&rt, "start-content").expect("start content laid out");
+            // Anchored flush to left, right, and bottom of the page card.
+            assert!((horizon[0] - card[0]).abs() < 0.5, "horizon left {horizon:?} vs card {card:?}");
+            assert!((horizon[2] - card[2]).abs() < 0.5, "horizon width {horizon:?} vs card {card:?}");
+            assert!(((horizon[1] + horizon[3]) - (card[1] + card[3])).abs() < 0.5, "horizon bottom {horizon:?} vs card {card:?}");
+            assert!((horizon[3] - expected_h).abs() < 1.0, "size {size:?}: horizon height {} != expected {expected_h}", horizon[3]);
+            // Content fills card and stays inside bounds.
+            assert!(content[1] >= card[1] - 0.5 && content[1] + content[3] <= card[1] + card[3] + 0.5);
+        }
+        // Private Night keeps its own start screen with no alpine horizon.
+        let priv_rt = start_runtime((1320.0, 860.0), true);
+        assert!(rect_of(&priv_rt, "start-horizon").is_none(), "Private Night must not draw Air horizon");
+        assert!(rect_of(&priv_rt, "private-badge").is_some(), "Private Night badge must remain");
+    }
+
+    #[test]
+    fn start_screen_hides_horizon_on_dark_theme_and_stays_idle_with_zero_redraws() {
+        // A custom dark theme skips the light-over-white alpine horizon.
+        let mut dark_state = empty_space_state(false);
+        dark_state.theme = lointain_core::theme::parse("extends = \"air\"\nappearance = \"dark\"\n").unwrap();
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(dark_state));
+        let mut dark_rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+        dark_rt.frame(0.0);
+        assert!(rect_of(&dark_rt, "start-horizon").is_none(), "dark themes must not paint light-over-white horizon");
+        assert!(rect_of(&dark_rt, "start-go").is_some(), "dark theme start screen still shows Go anywhere");
+
+        // Hidden sidebar still anchors the horizon flush to the full-width card bottom.
+        let mut no_sb = empty_space_state(false);
+        no_sb.sidebar = false;
+        no_sb.sidebar_shown = 0.0;
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(no_sb));
+        crate::UI_PERF.with(|g| *g.borrow_mut() = None);
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let wakes_w = Arc::clone(&wakes);
+        let mut no_sb_rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+        no_sb_rt.set_live_waker(Arc::new(move || {
+            wakes_w.fetch_add(1, Ordering::Relaxed);
+        }));
+        no_sb_rt.frame(0.0);
+        let card = rect_of(&no_sb_rt, crate::view::PAGE).expect("page card laid out");
+        let horizon = rect_of(&no_sb_rt, "start-horizon").expect("horizon laid out with hidden sidebar");
+        assert!((horizon[2] - card[2]).abs() < 0.5, "horizon covers full card width with sidebar hidden");
+        assert!(((horizon[1] + horizon[3]) - (card[1] + card[3])).abs() < 0.5, "horizon stays bottom-anchored");
+
+        // Let the async horizon finish and consume its one-shot live redraw before measuring idle.
+        global_horizon().wait_ready();
+        for _ in 0..5 {
+            no_sb_rt.frame(1.0 / 60.0);
+        }
+        assert_eq!(global_horizon().pixels().size(), (1376, 768), "global horizon must finish preparing");
+
+        // Idle start screen genuinely runs poll on every frame and asks for zero redraws or live wakes.
+        let (polls_before, redraws_before) = ui_perf_counts();
+        let wakes_before = wakes.load(Ordering::Relaxed);
+        for _ in 0..120 {
+            assert!(!no_sb_rt.frame(1.0 / 120.0), "idle Air start screen must not animate");
+            assert!(!no_sb_rt.live_pending(), "idle Air start screen must have no pending live wake");
+        }
+        let (polls_after, redraws_after) = ui_perf_counts();
+        assert_eq!(polls_after - polls_before, 120, "all 120 idle frames must run poll");
+        assert_eq!(redraws_after - redraws_before, 0, "idle Air start screen must ask for zero poll redraws");
+        assert_eq!(wakes.load(Ordering::Relaxed) - wakes_before, 0, "idle Air start screen must trigger zero live wakes");
+
+        // Negative check: a real change increments both polls and redraws, proving the gate cannot trivially pass.
+        no_sb_rt.state.reload_files = true;
+        no_sb_rt.frame(1.0 / 120.0);
+        let (polls_mut, redraws_mut) = ui_perf_counts();
+        assert_eq!(polls_mut - polls_after, 1, "mutation frame must run poll once");
+        assert_eq!(redraws_mut - redraws_after, 1, "a real change must increment UI_PERF.redraws");
+    }
+
+    #[test]
+    fn start_screen_interactions_still_work_over_horizon() {
+        // 1. Interactions work immediately on frame 0 while the horizon is still decoding (gated).
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let loader = Arc::new(HorizonLoader::new());
+        let gated_state = IsolatedStartState {
+            app: empty_space_state(false),
+            loader: Arc::clone(&loader),
+            gate: Mutex::new(Some(rx)),
+        };
+        let mut gated_rt = Runtime::new(gated_state, isolated_start_view, (1320.0, 860.0), Env::new(true, 1.0));
+        gated_rt.frame(0.0);
+        assert_eq!(loader.pixels().size(), (0, 0), "horizon is still pending on frame 0");
+        let go0 = rect_of(&gated_rt, "start-go").expect("Go anywhere pill laid out before decode");
+        assert!(go0[2] > 0.0 && go0[3] > 0.0);
+        tx.send(()).unwrap();
+        loader.wait_ready();
+
+        // 2. Full AppSpec interactions work over the loaded horizon.
+        let mut rt = start_runtime((1320.0, 860.0), false);
+        global_horizon().wait_ready();
+        rt.frame(1.0 / 60.0);
+        // Clicking "Go anywhere" opens the command bar in NewTab mode.
+        let go = rect_of(&rt, "start-go").expect("Go anywhere pill laid out");
+        click_point(&mut rt, go[0] + go[2] * 0.5, go[1] + go[3] * 0.5);
+        assert!(rt.state.bar.open, "clicking Go anywhere must open the command bar");
+        // Close bar and verify a recent chip opens its tab.
+        rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+        rt.frame(1.0 / 60.0);
+        assert!(!rt.state.bar.open, "Escape must dismiss the command bar");
+        let recents = rect_of(&rt, "start-recents").expect("recents laid out");
+        assert!(recents[2] > 0.0 && recents[3] > 0.0, "demo recents must be visible");
+        // Click near the left chip inside recents.
+        click_point(&mut rt, recents[0] + 40.0, recents[1] + recents[3] * 0.5);
+        assert!(rt.state.b.current().active.is_some(), "clicking a recent chip must open a tab");
+        assert!(rect_of(&rt, "start-horizon").is_none(), "opening a tab must hide the start screen horizon");
+    }
+
+    #[test]
+    fn cold_start_first_frame_does_not_wait_for_jpeg_decode() {
+        // Measure an isolated cold-start first frame against an isolated browsing first frame
+        // using the real ALPS_JPG background preparation path (no gate).
+        let browsing_loader = Arc::new(HorizonLoader::new());
+        let browsing_state = IsolatedStartState {
+            app: State::demo(),
+            loader: Arc::clone(&browsing_loader),
+            gate: Mutex::new(None),
+        };
+        let mut browsing_rt = Runtime::new(browsing_state, isolated_start_view, (1320.0, 860.0), Env::new(true, 1.0));
+        let tb = std::time::Instant::now();
+        browsing_rt.frame(0.0);
+        let browsing_ms = tb.elapsed().as_secs_f64() * 1000.0;
+        assert!(!browsing_loader.is_started(), "browsing must not start horizon preparation");
+
+        let loader = Arc::new(HorizonLoader::new());
+        let start_state = IsolatedStartState {
+            app: empty_space_state(false),
+            loader: Arc::clone(&loader),
+            gate: Mutex::new(None),
+        };
+        let mut start_rt = Runtime::new(start_state, isolated_start_view, (1320.0, 860.0), Env::new(true, 1.0));
+        let t0 = std::time::Instant::now();
+        start_rt.frame(0.0);
+        let first_frame_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        eprintln!("cold start first frame: {first_frame_ms:.2} ms vs browsing: {browsing_ms:.2} ms");
+        assert!(loader.is_started(), "cold start must kick off background decode");
+        assert!(
+            first_frame_ms < 25.0,
+            "cold Air start first frame took {first_frame_ms:.2} ms (must not block on synchronous decode)"
+        );
+
+        // Eventual image still finishes cleanly and uploads on the next frame.
+        loader.wait_ready();
+        assert_eq!(loader.pixels().size(), (1376, 768));
+        start_rt.frame(1.0 / 60.0);
+        assert!(start_rt.images.copies > 0, "eventual image must upload to the atlas");
+    }
+}

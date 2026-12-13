@@ -16,11 +16,12 @@ path = "src/bin/bundle.rs"
 
 [dependencies]
 cef = { workspace = true }
+lointain-core = { workspace = true }
 semver = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { workspace = true }
-objc2-foundation = { workspace = true, features = ["NSAppleEventManager", "NSAppleEventDescriptor", "objc2-core-services"] }
-objc2-app-kit = { workspace = true, features = ["NSApplication", "NSEvent", "NSResponder", "NSView", "NSWindow", "NSGraphics", "NSColor", "NSRunningApplication", "NSScreen", "NSGraphicsContext"] }
+objc2-foundation = { workspace = true, features = ["NSAppleEventManager", "NSAppleEventDescriptor", "NSData", "NSNotification", "NSURL", "objc2-core-services"] }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSEvent", "NSResponder", "NSView", "NSWindow", "NSGraphics", "NSColor", "NSRunningApplication", "NSScreen", "NSGraphicsContext", "NSDraggingItem", "NSDraggingSession", "NSPasteboard", "NSPasteboardItem"] }

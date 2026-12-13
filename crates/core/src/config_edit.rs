@@ -14,6 +14,8 @@ use crate::keys::Keymap;
 pub enum TomlValue {
     Str(String),
     Bool(bool),
+    /// A whole number (minutes for `tabs.sleep_after`).
+    Int(u32),
     StrArray(Vec<String>),
 }
 
@@ -22,6 +24,7 @@ impl TomlValue {
         match self {
             TomlValue::Str(s) => format!("\"{}\"", escape_toml_str(s)),
             TomlValue::Bool(b) => if *b { "true" } else { "false" }.to_string(),
+            TomlValue::Int(n) => n.to_string(),
             TomlValue::StrArray(items) => {
                 let inner: Vec<String> = items.iter().map(|s| format!("\"{}\"", escape_toml_str(s))).collect();
                 format!("[{}]", inner.join(", "))

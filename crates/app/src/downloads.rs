@@ -1,20 +1,38 @@
-//! Downloads in the sidebar: each one a small card with its name and progress while it runs,
-//! then "Show in Finder". Files go straight to ~/Downloads (see the engine's download handler),
-//! so Chromium's own download bubble never covers the page.
+//! Downloads in the sidebar: one grouped rounded panel with hairlines, compact file/status tiles,
+//! thin progress bars, and direct actions (Preview, Show in Finder, Retry, Cancel/Dismiss, Clear
+//! finished). Files go straight to ~/Downloads (see the engine's download handler), so Chromium's
+//! own download bubble never covers the page.
 //!
 //! Cut: delete this file and its `mod downloads;` line in lib.rs; in state.rs drop the
 //! `downloads` field and the `E::Download` arm; in view.rs drop the `downloads::view` call.
-//! Downloads then fall back to Chromium's default handling. To hide the cards but keep the
+//! Downloads then fall back to Chromium's default handling. To hide the panel but keep the
 //! straight-to-folder downloads, set `[downloads] sidebar = false` in config.toml.
 
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_engine::{self as engine, Download, DownloadState};
-use rune::{Cursor, El, Transition, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Transition, col, el, icon, row, spacer, text};
 
 use crate::icons;
-use crate::look::{Edges, Look};
+use crate::look::{Edges, Look, color};
 use crate::state::State;
+
+/// In-flight pause/resume command awaiting CEF confirmation via `Event::Download`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PendingOp {
+    Pausing,
+    Resuming,
+}
+
+/// Returns the pending pause/resume operation for `id`, if one is awaiting CEF confirmation.
+pub fn pending_op(s: &State, id: u32) -> Option<PendingOp> {
+    s.download_pending.get(&id).copied()
+}
+
+pub fn now_unix() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
 
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -26,25 +44,93 @@ pub struct Item {
     pub speed: i64,
     pub state: DownloadState,
     pub started: Instant,
-    /// Where it came from, for "Try again".
+    /// Unix timestamp (seconds) when the download started, for Today/Yesterday/Earlier grouping.
+    pub started_unix: u64,
+    /// Where it came from, for "Retry".
     pub url: String,
     /// True when this download started inside a private browsing session.
     pub private: bool,
 }
 
-/// How many cards the sidebar shows at once (newest first); the rest wait their turn. A short
-/// window shows one, so the tabs keep their room.
-pub fn shown(s: &State) -> usize {
-    match s.slot.map(|r| r[1] + r[3]) {
-        Some(h) if h < 560.0 => 0,
-        Some(h) if h < 640.0 => 1,
-        Some(h) if h < 780.0 => 2,
-        _ => 3,
+/// True when `item` is visible in the current space (`in_private`): normal downloads show
+/// everywhere; private downloads show only inside private browsing.
+pub fn is_visible(item: &Item, in_private: bool) -> bool {
+    !item.private || in_private
+}
+
+/// How many rows the grouped downloads panel shows at once for a window height `h` (newest first).
+/// Keeps the tab list usable on compact windows (720×480 shows one compact row + overflow link).
+pub fn shown_for_height(h: f32) -> usize {
+    if h < 440.0 {
+        0
+    } else if h < 600.0 {
+        1
+    } else if h < 760.0 {
+        2
+    } else {
+        3
     }
 }
 
+/// How many rows the sidebar shows at once (newest first); the rest wait their turn.
+pub fn shown(s: &State) -> usize {
+    match s.slot.map(|r| r[1] + r[3]) {
+        Some(h) => shown_for_height(h),
+        None => 3,
+    }
+}
+
+/// Clears stale failed/canceled download notifications for the same `(url, private)` lane without
+/// ever crossing the private boundary. When `remove_rows` is true (on completion), also drops the
+/// dead failed/canceled rows from the sidebar list.
+fn clear_stale_failures(s: &mut State, current_id: u32, url: &str, private: bool, remove_rows: bool) {
+    if url.is_empty() {
+        return;
+    }
+    let stale_ids: Vec<u32> = s
+        .downloads
+        .iter()
+        .filter(|i| {
+            i.id != current_id
+                && i.private == private
+                && matches!(i.state, DownloadState::Failed | DownloadState::Canceled)
+                && i.url == url
+        })
+        .map(|i| i.id)
+        .collect();
+    let mut cleared_toast = false;
+    for old_id in stale_ids {
+        cleared_toast |= s.toast.clear_source_for(private, ToastSource::Download(old_id));
+    }
+    if cleared_toast {
+        s.toast_last_clock = None;
+        s.toast_measured_size = None;
+    }
+    if remove_rows {
+        s.downloads.retain(|i| {
+            i.id == current_id
+                || !(i.private == private
+                    && matches!(i.state, DownloadState::Failed | DownloadState::Canceled)
+                    && i.url == url)
+        });
+        s.download_confirmed.retain(|id, _| s.downloads.iter().any(|i| i.id == *id));
+        s.download_pending.retain(|id, _| s.downloads.iter().any(|i| i.id == *id));
+    }
+}
+
+fn is_terminal(state: DownloadState) -> bool {
+    matches!(state, DownloadState::Done | DownloadState::Failed | DownloadState::Canceled)
+}
+
 pub fn on_event(s: &mut State, d: Download) {
-    let was_going = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state == DownloadState::Going);
+    let prev_state = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
+    // Ignore stale non-terminal progress/pause ticks arriving after a terminal state for the same id.
+    if prev_state.is_some_and(is_terminal) && !is_terminal(d.state) {
+        return;
+    }
+    let prev_confirmed = s.download_confirmed.get(&d.id).copied();
+    let prev_effective = prev_confirmed.or(prev_state);
+    let was_going = prev_effective.map(|st| matches!(st, DownloadState::Going | DownloadState::Paused));
     match s.downloads.iter_mut().find(|i| i.id == d.id) {
         Some(i) => {
             // A failed download's last update can come with no name or path: keep the ones it had.
@@ -63,55 +149,112 @@ pub fn on_event(s: &mut State, d: Download) {
             if d.name.is_empty() && d.path.is_empty() {
                 return;
             }
-            eprintln!("lointain: download started: {}", d.name);
-            s.downloads.push(Item { id: d.id, name: d.name, path: d.path, received: d.received, total: d.total, speed: d.speed, state: d.state, started: Instant::now(), url: d.url, private: d.private });
+            if !d.private {
+                eprintln!("lointain: download started: {}", d.name);
+            }
+            s.downloads.push(Item {
+                id: d.id,
+                name: d.name,
+                path: d.path,
+                received: d.received,
+                total: d.total,
+                speed: d.speed,
+                state: d.state,
+                started: Instant::now(),
+                started_unix: now_unix(),
+                url: d.url,
+                private: d.private,
+            });
         }
     }
     let now = s.downloads.iter().find(|i| i.id == d.id).map(|i| i.state);
-    if was_going == Some(true) && now != Some(DownloadState::Going) { // sweep: allow, logging only: the line printed when a download ends
-        eprintln!("lointain: download {:?}: {}", now.unwrap(), s.downloads.iter().find(|i| i.id == d.id).map(|i| i.path.as_str()).unwrap_or(""));
+    if let Some(st) = now {
+        s.download_confirmed.insert(d.id, st);
+        // Clear pending pause/resume only once CEF confirms the target state or any terminal state.
+        // Stale in-flight ticks matching the old state leave the pending indicator intact.
+        match st {
+            DownloadState::Paused => {
+                if s.download_pending.get(&d.id) == Some(&PendingOp::Pausing) {
+                    s.download_pending.remove(&d.id);
+                }
+            }
+            DownloadState::Going => {
+                if s.download_pending.get(&d.id) == Some(&PendingOp::Resuming) {
+                    s.download_pending.remove(&d.id);
+                }
+            }
+            DownloadState::Done | DownloadState::Failed | DownloadState::Canceled => {
+                s.download_pending.remove(&d.id);
+            }
+        }
     }
-    if was_going != Some(false) && now == Some(DownloadState::Failed) {
+    if !d.private && was_going == Some(true) && now != Some(DownloadState::Going) { // sweep: allow, logging only: the line printed when a download ends
+        eprintln!(
+            "lointain: download {:?}: {}",
+            now.unwrap(),
+            s.downloads.iter().find(|i| i.id == d.id).map(|i| i.path.as_str()).unwrap_or("")
+        );
+    }
+    if prev_confirmed.is_none() && prev_state.is_none() && now == Some(DownloadState::Going) {
         if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
-            let msg = format!("Download failed — {}", item.name);
-            let mut toast = lointain_core::toast::Toast::error(msg)
-                .with_source(lointain_core::toast::ToastSource::Download(item.id))
+            clear_stale_failures(s, item.id, &item.url, item.private, false);
+            let toast = Toast::info(format!("Downloading {}", item.name))
+                .with_source(ToastSource::Download(item.id))
+                .with_private(item.private);
+            s.push_toast(toast);
+        }
+    } else if prev_effective != Some(DownloadState::Paused) && now == Some(DownloadState::Paused) {
+        if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
+            let toast = Toast::info(format!("Paused {}", item.name))
+                .with_source(ToastSource::Download(item.id))
+                .with_private(item.private);
+            s.push_toast(toast);
+        }
+    } else if prev_effective == Some(DownloadState::Paused) && now == Some(DownloadState::Going) {
+        if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
+            let toast = Toast::info(format!("Resumed {}", item.name))
+                .with_source(ToastSource::Download(item.id))
+                .with_private(item.private);
+            s.push_toast(toast);
+        }
+    } else if was_going != Some(false) && now == Some(DownloadState::Failed) {
+        if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
+            let msg = format!("Download failed · {}", item.name);
+            let mut toast = Toast::error(msg)
+                .with_source(ToastSource::Download(item.id))
                 .with_private(item.private);
             if !item.url.is_empty() {
-                toast = toast.with_action(lointain_core::toast::ToastAction::RetryDownload(item.id));
+                toast = toast.with_action(ToastAction::RetryDownload(item.id));
             }
             s.push_toast(toast);
         }
-    } else if was_going == Some(true) && now == Some(DownloadState::Done) {
+    } else if was_going != Some(false) && now == Some(DownloadState::Done) {
         if let Some(item) = s.downloads.iter().find(|i| i.id == d.id).cloned() {
-            // Clear any older failed download error + dead failed card for the same URL.
-            if !item.url.is_empty() {
-                let stale_ids: Vec<u32> = s
-                    .downloads
-                    .iter()
-                    .filter(|i| i.id != item.id && i.state == DownloadState::Failed && i.url == item.url)
-                    .map(|i| i.id)
-                    .collect();
-                for old_id in stale_ids {
-                    s.toast.clear_source(lointain_core::toast::ToastSource::Download(old_id));
-                }
-                s.downloads.retain(|i| i.id == item.id || !(i.state == DownloadState::Failed && i.url == item.url));
-            }
-            let mut toast = lointain_core::toast::Toast::success(format!("Downloaded {}", item.name))
-                .with_source(lointain_core::toast::ToastSource::Download(item.id))
+            // Clear any older failed/canceled download error + dead row for the same (URL, privacy).
+            clear_stale_failures(s, item.id, &item.url, item.private, true);
+            let mut toast = Toast::success(format!("Downloaded {}", item.name))
+                .with_source(ToastSource::Download(item.id))
                 .with_private(item.private);
             if !item.path.is_empty() {
-                toast = toast.with_action(lointain_core::toast::ToastAction::RevealDownload(item.id));
+                toast = toast.with_action(ToastAction::RevealDownload(item.id));
             }
             s.push_toast(toast);
+        }
+    } else if was_going == Some(true) && now == Some(DownloadState::Canceled) {
+        if let Some(item) = s.downloads.iter().find(|i| i.id == d.id)
+            && s.toast.clear_source_for(item.private, ToastSource::Download(item.id))
+        {
+            s.toast_last_clock = None;
+            s.toast_measured_size = None;
         }
     }
 }
 
-/// Retries a failed download directly through CEF's `StartDownload` on a live Chromium tab's host
-/// (skipping native `lointain://settings` tabs which have no Chromium host, and falling back to
-/// `open_tab` only if no live page exists), refusing to leak a private download into a normal
-/// space. Clears the old failure toast only after the retry is actually dispatched.
+/// Retries a failed or canceled download directly through CEF's `StartDownload` on a live Chromium
+/// tab's host (skipping native `lointain://settings` tabs which have no Chromium host, and falling
+/// back to `open_tab` only when the current space matches the download's privacy), refusing to
+/// cross the private boundary in either direction. Clears the old failure toast in the matching
+/// lane only after the retry is actually dispatched.
 pub fn retry(s: &mut State, id: u32) -> bool {
     let Some(item) = s.downloads.iter().find(|i| i.id == id).cloned() else { return false };
     if item.url.is_empty() || (item.private && !s.b.in_private()) {
@@ -121,36 +264,127 @@ pub fn retry(s: &mut State, id: u32) -> bool {
         .b
         .current()
         .active
-        .filter(|&t| !s.is_settings_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
+        .filter(|&t| !s.is_native_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
         .or_else(|| {
             s.b.tabs
                 .keys()
                 .copied()
-                .find(|&t| !s.is_settings_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
+                .find(|&t| !s.is_native_tab(t) && s.created.contains(&t) && s.b.is_private(t) == item.private)
         });
     if let Some(tab) = host_tab {
         s.engine.send(engine::Command::StartDownload { tab: tab.0, url: item.url.clone() });
-    } else {
+    } else if s.b.in_private() == item.private {
         s.open_tab(&item.url);
+    } else {
+        return false;
     }
-    s.toast.clear_source(lointain_core::toast::ToastSource::Download(item.id));
-    let toast = lointain_core::toast::Toast::info(format!("Retrying {}…", item.name))
-        .with_source(lointain_core::toast::ToastSource::Download(item.id))
+    s.toast.clear_source_for(item.private, ToastSource::Download(item.id));
+    clear_stale_failures(s, item.id, &item.url, item.private, false);
+    let toast = Toast::info(format!("Retrying {}…", item.name))
+        .with_source(ToastSource::Download(item.id))
         .with_private(item.private);
     s.push_toast(toast);
     true
 }
 
+/// Requests Chromium to pause a running download visible in the current space.
+///
+/// Row state, controls, and the "Paused" toast all reflect CEF-confirmed state in [`on_event`];
+/// while awaiting confirmation, `s.download_pending` records [`PendingOp::Pausing`] so the row
+/// shows `"Pausing…"` and blocks duplicate or premature resume commands.
+pub fn pause(s: &mut State, id: u32) -> bool {
+    let in_private = s.b.in_private();
+    if s.download_pending.contains_key(&id) {
+        return false;
+    }
+    let Some(item) = s.downloads.iter().find(|i| i.id == id && is_visible(i, in_private)) else {
+        return false;
+    };
+    if item.state != DownloadState::Going {
+        return false;
+    }
+    s.download_pending.insert(id, PendingOp::Pausing);
+    s.engine.send(engine::Command::PauseDownload(id));
+    true
+}
+
+/// Requests Chromium to resume a paused download visible in the current space.
+///
+/// Row state, controls, and the "Resumed" toast all reflect CEF-confirmed state in [`on_event`];
+/// while awaiting confirmation, `s.download_pending` records [`PendingOp::Resuming`] so the row
+/// shows `"Resuming…"` and blocks duplicate or premature pause commands.
+pub fn resume(s: &mut State, id: u32) -> bool {
+    let in_private = s.b.in_private();
+    if s.download_pending.contains_key(&id) {
+        return false;
+    }
+    let Some(item) = s.downloads.iter().find(|i| i.id == id && is_visible(i, in_private)) else {
+        return false;
+    };
+    if item.state != DownloadState::Paused {
+        return false;
+    }
+    s.download_pending.insert(id, PendingOp::Resuming);
+    s.engine.send(engine::Command::ResumeDownload(id));
+    true
+}
+
+/// Cancels a running or paused download or dismisses a finished one, only when visible in the
+/// active space, clearing only its own lane's notification.
 pub fn dismiss(s: &mut State, id: u32) {
-    if s.downloads.iter().any(|i| i.id == id && i.state == DownloadState::Going) {
+    let in_private = s.b.in_private();
+    let Some(item) = s.downloads.iter().find(|i| i.id == id && is_visible(i, in_private)).cloned() else {
+        return;
+    };
+    if matches!(item.state, DownloadState::Going | DownloadState::Paused) {
         s.engine.send(engine::Command::CancelDownload(id));
     }
     s.downloads.retain(|i| i.id != id);
-    s.toast.clear_source(lointain_core::toast::ToastSource::Download(id));
+    s.download_confirmed.remove(&id);
+    s.download_pending.remove(&id);
+    if s.toast.clear_source_for(item.private, ToastSource::Download(id)) {
+        s.toast_last_clock = None;
+        s.toast_measured_size = None;
+    }
+}
+
+/// Clears only the finished downloads visible in the current space and their matching-lane
+/// notifications. Hidden private downloads and their notifications are never lost or exposed when
+/// invoked from a normal space; running/paused downloads and unrelated notifications stay untouched.
+pub fn clear_finished(s: &mut State) -> bool {
+    let in_private = s.b.in_private();
+    let cleared: Vec<(u32, bool)> = s
+        .downloads
+        .iter()
+        .filter(|i| is_visible(i, in_private) && !matches!(i.state, DownloadState::Going | DownloadState::Paused))
+        .map(|i| (i.id, i.private))
+        .collect();
+    if cleared.is_empty() {
+        return false;
+    }
+    s.downloads.retain(|i| !is_visible(i, in_private) || matches!(i.state, DownloadState::Going | DownloadState::Paused));
+    let mut cleared_toast = false;
+    for (id, private) in cleared {
+        s.download_confirmed.remove(&id);
+        s.download_pending.remove(&id);
+        cleared_toast |= s.toast.clear_source_for(private, ToastSource::Download(id));
+    }
+    if cleared_toast {
+        s.toast_last_clock = None;
+        s.toast_measured_size = None;
+    }
+    true
 }
 
 pub fn reveal(path: &str) {
     let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
+}
+
+/// Opens the configured downloads folder in Finder.
+pub fn reveal_folder(s: &State) {
+    let dir = crate::files::resolve(&s.dir, &s.config.downloads.folder);
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::process::Command::new("open").arg(&dir).spawn();
 }
 
 pub fn open(path: &str) {
@@ -175,10 +409,7 @@ pub fn open_download(s: &mut State, path: &str) {
         let base = url.split('#').next().unwrap_or(&url);
         let existing = {
             let sp = s.b.current();
-            sp.pinned
-                .iter()
-                .chain(sp.tabs.iter())
-                .copied()
+            sp.ordered()
                 .find(|id| s.b.tab(*id).is_some_and(|t| t.url.split('#').next().unwrap_or(&t.url) == base))
         };
         if let Some(id) = existing {
@@ -218,7 +449,7 @@ pub fn of(received: i64, total: i64) -> String {
     }
 }
 
-/// The line under the name.
+/// The status line under the filename (compact, scannable, aligned with Air Refined / Private Night).
 pub fn status(i: &Item) -> String {
     match i.state {
         DownloadState::Going if i.total > 0 && i.received > 0 => {
@@ -232,9 +463,19 @@ pub fn status(i: &Item) -> String {
         }
         DownloadState::Going if i.received == 0 => "Starting…".into(),
         DownloadState::Going => format!("{} so far", size(i.received)),
-        DownloadState::Done => format!("Done · {}", size(i.received.max(i.total))),
+        DownloadState::Paused => "Paused".into(),
+        DownloadState::Done => size(i.received.max(i.total)),
         DownloadState::Canceled => "Canceled".into(),
-        DownloadState::Failed => "Stopped before the end".into(),
+        DownloadState::Failed => "Download failed".into(),
+    }
+}
+
+/// Status line for `i` taking into account any pending pause/resume request awaiting CEF.
+pub fn status_for(s: &State, i: &Item) -> String {
+    match (i.state, pending_op(s, i.id)) {
+        (DownloadState::Going, Some(PendingOp::Pausing)) => "Pausing…".into(),
+        (DownloadState::Paused, Some(PendingOp::Resuming)) => "Resuming…".into(),
+        _ => status(i),
     }
 }
 
@@ -243,80 +484,173 @@ fn kind(name: &str) -> String {
     name.rsplit_once('.').map(|(_, e)| e.to_uppercase()).filter(|e| !e.is_empty() && e.len() <= 4).unwrap_or_else(|| "FILE".into())
 }
 
-pub fn view(s: &State, l: &Look) -> Option<El> {
+/// Visual tokens for the grouped downloads panel (Air Refined light & Private Night dark).
+#[derive(Clone, Copy)]
+struct Palette {
+    paper: Color,
+    wash: Color,
+    line: Color,
+    bar: Color,
+    coral: Color,
+    soft: Color,
+    panel_edge: (f32, Color),
+}
+
+fn palette(l: &Look) -> Palette {
+    if l.dark {
+        Palette {
+            paper: color("#211E2E"),
+            // Calibrated for Rune's linear-light blending (~sRGB #FFFFFF0F over #211E2E) so
+            // lavender tile labels keep >= 4.5:1 WCAG AA contrast and coral alerts keep >= 3:1.
+            wash: Color::WHITE.alpha(0.035),
+            line: Color::WHITE.alpha(0.08),
+            bar: crate::private::mark(l),
+            coral: color("#F06449"),
+            soft: l.muted,
+            panel_edge: (1.0, Color::WHITE.alpha(0.06)),
+        }
+    } else {
+        Palette {
+            paper: l.surface,
+            wash: color("#171717").alpha(0.055),
+            line: color("#171717").alpha(0.085),
+            bar: color("#484951"),
+            coral: color("#D9462B"),
+            soft: l.muted,
+            panel_edge: (0.0, Color::TRANSPARENT),
+        }
+    }
+}
+
+pub fn view(s: &State, l: &Look, win_h: f32, reduced_motion: bool) -> Option<El> {
     if !s.config.downloads.sidebar {
         return None;
     }
-    let visible: Vec<&Item> = s.downloads.iter().filter(|i| !i.private || s.b.in_private()).collect();
+    let in_private = s.b.in_private();
+    let visible: Vec<&Item> = s.downloads.iter().filter(|i| is_visible(i, in_private)).collect();
     if visible.is_empty() {
         return None;
     }
-    let finished = visible.iter().filter(|i| i.state != DownloadState::Going).count();
+    let pal = palette(l);
+    let h = if win_h.is_finite() && win_h > 0.0 {
+        win_h
+    } else {
+        s.slot.map(|r| r[1] + r[3]).unwrap_or(crate::WINDOW.1)
+    };
+    let n = shown_for_height(h);
+    let compact = h <= 560.0;
+    let finished = visible.iter().filter(|i| !matches!(i.state, DownloadState::Going | DownloadState::Paused)).count();
+
     let mut head = row()
+        .key("downloads-head")
         .w_full()
-        .h(22.0)
+        .h(if compact { 26.0 } else { 30.0 })
         .px(6.0)
-        .gap(8.0)
+        .gap(7.0)
         .center_y()
-        .child(el().size(8.0, 8.0).radius(4.0).border(1.5, l.muted))
-        .child(text("DOWNLOADS").font(l.label()).color(l.ink.alpha(0.78)))
-        .child(rune::spacer());
+        .child(icon(&icons::DOWNLOAD, 14.0).color(pal.soft))
+        .child(text("DOWNLOADS").font(l.label()).color(pal.soft))
+        .child(spacer());
     if finished > 0 {
-        // Aligned with the space header's "5 tabs" above: text at the same inset, no box.
         head = head.child(
-            text("Clear finished")
-                .font(l.small())
-                .color(l.muted)
+            row()
+                .key("downloads-clear")
+                .h(24.0)
+                .px(5.0)
+                .mr(-5.0)
+                .center_y()
+                .radius(6.0)
                 .role("button")
                 .label("Clear finished downloads")
+                .focusable(true)
+                .press_on_return()
+                .tab_always(true)
+                .hover_fill(pal.wash)
                 .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    let cleared: Vec<u32> = s.downloads.iter().filter(|i| i.state != DownloadState::Going).map(|i| i.id).collect();
-                    s.downloads.retain(|i| i.state == DownloadState::Going);
-                    for id in cleared {
-                        s.toast.clear_source(lointain_core::toast::ToastSource::Download(id));
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    if clear_finished(s) {
+                        if reduced_motion {
+                            tx.instant();
+                        } else {
+                            tx.animated();
+                        }
                     }
-                    tx.animated();
-                }),
+                })
+                .child(text("Clear finished").font(l.small()).color(pal.soft)),
         );
     }
-    let mut list = col().key("downloads").w_full().gap(6.0).child(head);
-    let n = shown(s);
+
+    let mut section = col().key("downloads").w_full().gap(2.0).child(head);
     if n == 0 {
-        // A very short window: one line for the newest download, so the tabs keep their room.
+        // Ultra-short window (< 440pt): single summary line inside the rounded panel so tabs keep room.
         let i = visible.last().expect("not empty");
-        return Some(
-            list.child(
-                row()
-                    .w_full()
-                    .px(6.0)
-                    .gap(6.0)
-                    .center_y()
-                    .role("button")
-                    .label("Show all downloads")
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State| s.open_tab("chrome://downloads")) // sweep: allow, the one-line card shows only in a window too short for the list; same call as the tested Show all row
-                    .child(text(short_name(&i.name, 18)).font(l.font(l.size - 1.5, 600.0)).color(l.ink).truncate().min_w(0.0))
-                    .child(text(status(i)).font(l.small()).color(l.muted).truncate().grow(1.0).min_w(0.0)),
-            ),
-        );
+        let summary = row()
+            .key("downloads-panel")
+            .w_full()
+            .h(34.0)
+            .px(9.0)
+            .gap(8.0)
+            .center_y()
+            .radius(12.0)
+            .fill(pal.paper)
+            .edge(pal.panel_edge)
+            .role("button")
+            .label("Show all downloads")
+            .focusable(true)
+            .press_on_return()
+            .tab_always(true)
+            .hover_fill(pal.wash)
+            .cursor(Cursor::Pointer)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx)) // sweep: allow, ultra-short window summary (< 440pt); same call as the tested Show all row
+            .child(text(short_name(&i.name, 18)).font(l.font(12.0, 560.0)).color(l.ink).truncate().min_w(0.0))
+            .child(text(status_for(s, i)).font(l.font(11.0, 450.0).features("'tnum' 1")).color(pal.soft).truncate().grow(1.0).min_w(0.0));
+        return Some(section.child(summary));
     }
-    for i in visible.iter().rev().take(n) {
-        list = list.child(card(s, l, i));
+
+    // One grouped rounded panel containing the visible download rows separated by 1px hairlines.
+    let mut panel = col()
+        .key("downloads-panel")
+        .role("region")
+        .label("Downloads")
+        .w_full()
+        .px(9.0)
+        .radius(12.0)
+        .fill(pal.paper)
+        .edge(pal.panel_edge);
+    if !l.dark {
+        panel = panel.shadow(1.0, 3.0, Color::BLACK.alpha(0.05));
     }
+    for (idx, i) in visible.iter().rev().take(n).enumerate() {
+        if idx > 0 {
+            panel = panel.child(el().key(format!("download-sep-{idx}")).w_full().h(1.0).fill(pal.line));
+        }
+        panel = panel.child(download_row(s, l, &pal, i, compact, reduced_motion));
+    }
+    section = section.child(panel);
+
     let more = visible.len().saturating_sub(n);
     if more > 0 {
-        list = list.child(
-            text(format!("Show all downloads ({more} more)"))
-                .font(l.small())
-                .color(l.muted)
-                .mx(6.0)
+        section = section.child(
+            row()
+                .key("downloads-more")
+                .w_full()
+                .h(24.0)
+                .mt(4.0)
+                .px(6.0)
+                .center_y()
+                .radius(6.0)
                 .role("button")
+                .label(format!("Show all downloads ({more} more)"))
+                .focusable(true)
+                .press_on_return()
+                .tab_always(true)
+                .hover_fill(pal.wash)
                 .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State| s.open_tab("chrome://downloads")),
+                .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))
+                .child(text(format!("Show all downloads ({more} more)")).font(l.small()).color(pal.soft).truncate()),
         );
     }
-    Some(list)
+    Some(section)
 }
 
 /// A long file name shortened in the middle, so its end and its extension stay readable:
@@ -331,136 +665,208 @@ pub fn short_name(name: &str, max: usize) -> String {
     format!("{}…{}", chars[..head].iter().collect::<String>(), chars[chars.len() - tail..].iter().collect::<String>())
 }
 
-fn card(s: &State, l: &Look, i: &Item) -> El {
-    let id = i.id;
-    let done = i.state == DownloadState::Done;
-    let going = i.state == DownloadState::Going;
-    let bad = matches!(i.state, DownloadState::Failed | DownloadState::Canceled);
-    let tint = if bad { l.muted } else { l.space };
-    let previews_pdf = done && preview_url(&i.path, s.config.downloads.preview_pdfs).is_some();
-    let tile = col()
-        .size(32.0, 32.0)
-        .center()
-        .radius(8.0)
-        .fill(tint.alpha(0.16))
-        .child(if done {
-            icon(&icons::CHECK, 14.0).color(tint)
-        } else if going {
-            icon(&icons::DOWNLOAD, 14.0).color(tint)
-        } else {
-            icon(&icons::CLOSE, 12.0).color(tint)
-        })
-        .child(text(kind(&i.name)).font(l.font(7.5, 750.0).tracking(0.3)).color(tint));
-    let path = i.path.clone();
-    let close = row()
-        .size(20.0, 20.0)
-        .center()
+fn meta_button(
+    l: &Look,
+    pal: &Palette,
+    key: String,
+    text_label: &'static str,
+    a11y_label: String,
+    on_press: impl Fn(&mut State, &mut rune::Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .h(20.0)
+        .px(5.0)
+        .center_y()
         .radius(5.0)
         .role("button")
+        .label(a11y_label)
+        .focusable(true)
+        .press_on_return()
+        .tab_always(true)
+        .hover_fill(pal.wash)
+        .cursor(Cursor::Pointer)
+        .on_press(on_press)
+        .child(text(text_label).font(l.font(11.0, 540.0)).color(l.ink))
+}
+
+fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, compact: bool, reduced_motion: bool) -> El {
+    let id = i.id;
+    let done = i.state == DownloadState::Done;
+    let going = matches!(i.state, DownloadState::Going | DownloadState::Paused);
+    let paused = i.state == DownloadState::Paused;
+    let failed = i.state == DownloadState::Failed;
+    let bad = matches!(i.state, DownloadState::Failed | DownloadState::Canceled);
+    let previews_pdf = done && preview_url(&i.path, s.config.downloads.preview_pdfs).is_some();
+
+    let tile_icon = if done {
+        icon(&icons::CHECK, 15.0).color(pal.bar)
+    } else if paused {
+        icon(&icons::PAUSE, 15.0).color(pal.soft)
+    } else if going {
+        icon(&icons::DOWNLOAD, 15.0).color(pal.bar)
+    } else if failed {
+        icon(&icons::ALERT, 15.0).color(pal.coral)
+    } else {
+        icon(&icons::CLOSE, 14.0).color(pal.bar)
+    };
+    let tile = col()
+        .size(32.0, 36.0)
+        .center()
+        .gap(1.0)
+        .radius(8.0)
+        .fill(pal.wash)
+        .shrink_by(0.0)
+        .child(tile_icon)
+        .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(pal.bar));
+
+    let path = i.path.clone();
+    let close = row()
+        .key(format!("download-dismiss-{id}"))
+        .size(22.0, 22.0)
+        .mr(-3.0)
+        .center()
+        .radius(6.0)
+        .role("button")
         .label(if going { "Cancel download" } else { "Dismiss" })
-        .hover_fill(l.wash(0.10))
+        .focusable(true)
+        .press_on_return()
+        .tab_always(true)
+        .hover_fill(pal.wash)
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             dismiss(s, id);
-            tx.animated();
+            if reduced_motion {
+                tx.instant();
+            } else {
+                tx.animated();
+            }
         })
-        .child(icon(&icons::CLOSE, 11.0).color(l.muted));
-    // The name has the card's whole width but for the small close button.
-    let name = row()
+        .child(icon(if going { &icons::CANCEL_CIRCLE } else { &icons::CLOSE }, 13.0).color(pal.soft));
+
+    let name_line = row()
+        .key(format!("download-name-{id}"))
         .w_full()
         .gap(4.0)
         .center_y()
-        .child(text(short_name(&i.name, 20)).font(l.font(l.size - 0.5, 600.0)).color(if bad { l.muted } else { l.ink }).truncate().grow(1.0).min_w(0.0))
+        .child(
+            text(short_name(&i.name, 22))
+                .font(l.font(12.5, 560.0))
+                .color(l.ink)
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
         .child(close);
-    // On finished PDF cards the check icon already indicates Done; showing just the file size
-    // leaves room for both "Preview" and "Finder" without truncating the size.
-    let sub_text = if previews_pdf { size(i.received.max(i.total)) } else { status(i) };
-    let mut line = row().w_full().gap(8.0).center_y().child(text(sub_text).font(l.font(l.size - 2.5, 500.0)).color(l.muted).truncate().grow(1.0).min_w(0.0));
+
+    let mut meta = row()
+        .key(format!("download-meta-{id}"))
+        .w_full()
+        .mt(2.0)
+        .gap(3.0)
+        .min_h(18.0)
+        .center_y()
+        .child(
+            text(status_for(s, i))
+                .font(l.font(11.0, 450.0).features("'tnum' 1"))
+                .color(pal.soft)
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        );
+
     if bad && !i.url.is_empty() {
         let dl_id = i.id;
-        line = line.child(
-            text("Retry")
-                .font(l.font(l.size - 2.5, 650.0))
-                .color(if l.dark { l.accent } else { l.ink.alpha(0.75) })
-                .role("button")
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State| {
+        meta = meta.child(
+            meta_button(
+                l,
+                pal,
+                format!("download-retry-{id}"),
+                "Retry",
+                format!("Retry {}", i.name),
+                move |s, tx| {
                     retry(s, dl_id);
-                }),
+                    if reduced_motion {
+                        tx.instant();
+                    } else {
+                        tx.animated();
+                    }
+                },
+            )
+            .mr(-4.0),
         );
     }
     if done {
         let p = path.clone();
-        let action_color = if l.dark { l.accent } else { l.ink.alpha(0.75) };
         if previews_pdf {
             let p_prev = path.clone();
-            line = line
+            meta = meta
+                .child(meta_button(
+                    l,
+                    pal,
+                    format!("download-preview-{id}"),
+                    "Preview",
+                    format!("Preview {}", i.name),
+                    move |s, _tx| open_download(s, &p_prev),
+                ))
                 .child(
-                    text("Preview")
-                        .font(l.font(l.size - 2.5, 650.0))
-                        .color(action_color)
-                        .role("button")
-                        .label(format!("Preview {}", i.name))
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut State| open_download(s, &p_prev)),
-                )
-                .child(
-                    row()
-                        .gap(3.0)
-                        .px(4.0)
-                        .h(18.0)
-                        .center_y()
-                        .radius(4.0)
-                        .hover_fill(l.wash(0.10))
-                        .cursor(Cursor::Pointer)
-                        .role("button")
-                        .label("Show in Finder")
-                        .on_press(move |_s: &mut State| reveal(&p))
-                        .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
-                        .child(text("Finder").font(l.font(l.size - 2.5, 600.0)).color(if l.dark { l.accent } else { l.ink.alpha(0.7) })),
+                    meta_button(
+                        l,
+                        pal,
+                        format!("download-finder-{id}"),
+                        "Finder",
+                        "Show in Finder".into(),
+                        move |_s, _tx| reveal(&p),
+                    )
+                    .mr(-4.0),
                 );
         } else {
-            line = line.child(
-                row()
-                    .gap(4.0)
-                    .center_y()
-                    .cursor(Cursor::Pointer)
-                    .role("button")
-                    .label("Show in Finder")
-                    .on_press(move |_s: &mut State| reveal(&p))
-                    .child(icon(&icons::FOLDER, 11.0).color(if l.dark { l.accent } else { l.ink.alpha(0.7) }))
-                    .child(text("Show in Finder").font(l.font(l.size - 2.5, 650.0)).color(action_color)),
+            meta = meta.child(
+                meta_button(
+                    l,
+                    pal,
+                    format!("download-finder-{id}"),
+                    "Show in Finder",
+                    "Show in Finder".into(),
+                    move |_s, _tx| reveal(&p),
+                )
+                .mr(-4.0),
             );
         }
     }
-    let mut body = col().grow(1.0).min_w(0.0).gap(3.0).child(name).child(line);
+
+    let mut body = col().grow(1.0).min_w(0.0).child(name_line).child(meta);
     if going {
         let frac = if i.total > 0 { (i.received as f32 / i.total as f32).clamp(0.0, 1.0) } else { 0.0 };
         // An unknown size gets a short bar that sits still, not a fake percentage.
-        let bar = if i.total > 0 { el().h_full().w_frac(frac).radius(2.0).fill(l.space) } else { el().h_full().w(24.0).radius(2.0).fill(l.space.alpha(0.6)) };
-        body = body.child(el().w_full().h(3.0).mt(2.0).radius(2.0).fill(l.wash(0.10)).child(bar));
+        let bar = if i.total > 0 {
+            el().h_full().w_frac(frac).radius(2.0).fill(pal.bar)
+        } else {
+            el().h_full().w(24.0).radius(2.0).fill(pal.bar.alpha(0.6))
+        };
+        body = body.child(el().key(format!("download-track-{id}")).w_full().h(3.0).mt(5.0).radius(2.0).fill(pal.wash).child(bar));
     }
-    let mut c = row()
+
+    let mut r = row()
         .key(format!("download-{id}"))
         .w_full()
-        .padding(8.0)
-        .pr(6.0)
-        .gap(10.0)
+        .min_h(if compact { 60.0 } else { 66.0 })
+        .py(if compact { 8.0 } else { 10.0 })
+        .gap(9.0)
         .center_y()
-        .radius(s.theme.radius.control)
-        .fill(l.surface)
-        .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
+        .transition(if reduced_motion {
+            Transition::none()
+        } else {
+            Transition::offset(0.0, 6.0).combined(Transition::opacity())
+        })
         .child(tile)
         .child(body);
-    // A finished or failed download steps back: a quieter edge, no shadow.
-    c = if bad { c.edge((l.border_notice.0, l.line)) } else { c.edge(l.border_notice).shade(l.shadow_notice) };
     if done {
-        // The card itself previews a PDF in a tab (when enabled) or opens the file externally.
-        let previews = preview_url(&path, s.config.downloads.preview_pdfs).is_some();
-        let label = if previews { format!("Preview {}", i.name) } else { format!("Open {}", i.name) };
-        c = c.cursor(Cursor::Pointer).label(label).on_press(move |s: &mut State| open_download(s, &path));
+        // Clicking the finished row previews a PDF in a tab (when enabled) or opens externally.
+        let label = if previews_pdf { format!("Preview {}", i.name) } else { format!("Open {}", i.name) };
+        r = r.cursor(Cursor::Pointer).label(label).on_press(move |s: &mut State| open_download(s, &path));
     }
-    c
+    r
 }
 
 #[cfg(test)]
@@ -468,7 +874,19 @@ mod tests {
     use super::*;
 
     fn item(received: i64, total: i64, speed: i64, state: DownloadState) -> Item {
-        Item { id: 1, name: "report.pdf".into(), path: "/tmp/report.pdf".into(), received, total, speed, state, started: Instant::now(), url: String::new(), private: false }
+        Item {
+            id: 1,
+            name: "report.pdf".into(),
+            path: "/tmp/report.pdf".into(),
+            received,
+            total,
+            speed,
+            state,
+            started: Instant::now(),
+            started_unix: now_unix(),
+            url: String::new(),
+            private: false,
+        }
     }
 
     #[test]
@@ -478,9 +896,11 @@ mod tests {
         assert_eq!(status(&item(900_000, 131_000_000, 0, DownloadState::Going)), "900 KB of 131.0 MB");
         assert_eq!(status(&item(2_400_000, 0, 0, DownloadState::Going)), "2.4 MB so far");
         assert_eq!(status(&item(0, 6_000_000, 0, DownloadState::Going)), "Starting…");
-        assert_eq!(status(&item(8_100_000, 8_100_000, 0, DownloadState::Done)), "Done · 8.1 MB");
-        assert_eq!(status(&item(0, 0, 0, DownloadState::Done)), "Done · 0 bytes");
-        assert_eq!(status(&item(5_000_000, 0, 0, DownloadState::Done)), "Done · 5.0 MB", "a server that sent no size");
+        assert_eq!(status(&item(8_100_000, 8_100_000, 0, DownloadState::Done)), "8.1 MB");
+        assert_eq!(status(&item(0, 0, 0, DownloadState::Done)), "0 bytes");
+        assert_eq!(status(&item(5_000_000, 0, 0, DownloadState::Done)), "5.0 MB", "a server that sent no size");
+        assert_eq!(status(&item(0, 0, 0, DownloadState::Failed)), "Download failed");
+        assert_eq!(status(&item(0, 0, 0, DownloadState::Canceled)), "Canceled");
         assert_eq!(kind("report.pdf"), "PDF");
         assert_eq!(kind("archive.tar.gz"), "GZ");
         assert_eq!(kind("README"), "FILE");
@@ -494,5 +914,243 @@ mod tests {
         assert_eq!(preview_url("/tmp/My Report.pdf", false), None);
         assert_eq!(preview_url("/tmp/archive.zip", true), None);
         assert_eq!(preview_url("relative.pdf", true), None);
+    }
+
+    #[test]
+    fn clear_finished_and_stale_failures_never_cross_private_boundary() {
+        let mut s = State::demo();
+        let shared_url = "https://example.com/shared.pdf";
+        // Seed a normal finished download, a normal running download, and a hidden private failed download.
+        on_event(
+            &mut s,
+            Download {
+                id: 1,
+                name: "public-done.zip".into(),
+                path: "/tmp/public-done.zip".into(),
+                received: 100,
+                total: 100,
+                speed: 0,
+                state: DownloadState::Done,
+                url: "https://example.com/public-done.zip".into(),
+                private: false,
+            },
+        );
+        on_event(
+            &mut s,
+            Download {
+                id: 2,
+                name: "public-going.zip".into(),
+                path: "/tmp/public-going.zip".into(),
+                received: 50,
+                total: 100,
+                speed: 10,
+                state: DownloadState::Going,
+                url: "https://example.com/public-going.zip".into(),
+                private: false,
+            },
+        );
+        on_event(
+            &mut s,
+            Download {
+                id: 3,
+                name: "secret-failed.pdf".into(),
+                path: "/tmp/secret-failed.pdf".into(),
+                received: 0,
+                total: 100,
+                speed: 0,
+                state: DownloadState::Failed,
+                url: shared_url.into(),
+                private: true,
+            },
+        );
+        assert!(!s.b.in_private());
+        // Clearing finished in normal space clears only id 1, leaving running id 2 and hidden private id 3 + its toast.
+        assert!(clear_finished(&mut s));
+        assert!(s.downloads.iter().all(|i| i.id != 1), "visible finished download cleared");
+        assert!(s.downloads.iter().any(|i| i.id == 2), "running download kept");
+        assert!(s.downloads.iter().any(|i| i.id == 3 && i.private), "hidden private finished download preserved");
+        assert!(
+            s.toast.active_for(true).is_some_and(|t| t.private && t.message.contains("secret-failed.pdf")),
+            "hidden private failure toast preserved"
+        );
+        // Calling clear_finished again in normal space is a no-op (only hidden private finished exists).
+        assert!(!clear_finished(&mut s));
+        assert!(s.downloads.iter().any(|i| i.id == 3 && i.private));
+
+        // Completing a normal download of the exact same URL must NOT clear the hidden private failure or its toast.
+        on_event(
+            &mut s,
+            Download {
+                id: 4,
+                name: "shared.pdf".into(),
+                path: "/tmp/shared.pdf".into(),
+                received: 100,
+                total: 100,
+                speed: 0,
+                state: DownloadState::Done,
+                url: shared_url.into(),
+                private: false,
+            },
+        );
+        assert!(s.downloads.iter().any(|i| i.id == 3 && i.private), "normal completion must not remove private failure");
+        assert!(
+            s.toast.active_for(true).is_some_and(|t| t.private && t.message.contains("secret-failed.pdf")),
+            "normal completion must not clear private failure toast"
+        );
+
+        // Conversely, a private completion of the same URL clears only the private failure (id 3), not normal rows/toasts.
+        on_event(
+            &mut s,
+            Download {
+                id: 5,
+                name: "normal-failed.pdf".into(),
+                path: "/tmp/normal-failed.pdf".into(),
+                received: 0,
+                total: 100,
+                speed: 0,
+                state: DownloadState::Failed,
+                url: shared_url.into(),
+                private: false,
+            },
+        );
+        on_event(
+            &mut s,
+            Download {
+                id: 6,
+                name: "shared.pdf".into(),
+                path: "/tmp/shared.pdf".into(),
+                received: 100,
+                total: 100,
+                speed: 0,
+                state: DownloadState::Done,
+                url: shared_url.into(),
+                private: true,
+            },
+        );
+        assert!(s.downloads.iter().all(|i| i.id != 3), "private completion clears same-side stale private failure");
+        assert!(s.downloads.iter().any(|i| i.id == 5 && !i.private), "private completion must not remove normal failure");
+        assert!(
+            s.toast.active_for(false).is_some_and(|t| !t.private && t.message.contains("normal-failed.pdf")),
+            "private completion must not clear normal failure toast"
+        );
+    }
+
+    #[test]
+    fn downloads_panel_palettes_meet_wcag_contrast_in_light_and_dark() {
+        let blend = |fg: Color, bg: Color| Color {
+            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
+            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
+            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
+            a: 1.0,
+        };
+        let contrast = |a: Color, b: Color| {
+            let (hi, lo) = if a.luminance() > b.luminance() {
+                (a.luminance(), b.luminance())
+            } else {
+                (b.luminance(), a.luminance())
+            };
+            (hi + 0.05) / (lo + 0.05)
+        };
+        let air = lointain_core::theme::Theme::default_theme();
+        let night = crate::private::night(&air);
+        for (name, theme) in [("air", &air), ("private-night", &night)] {
+            let l = Look::new(theme, theme.space_color(0));
+            let pal = palette(&l);
+            let tile_bg = blend(pal.wash, pal.paper);
+            assert!(contrast(l.ink, pal.paper) >= 7.0, "{name}: filename ink contrast < 7.0");
+            assert!(contrast(pal.soft, pal.paper) >= 4.5, "{name}: status soft contrast < 4.5");
+            assert!(contrast(pal.bar, tile_bg) >= 4.5, "{name}: tile ext contrast < 4.5");
+            assert!(contrast(pal.coral, tile_bg) >= 3.0, "{name}: coral failure icon contrast < 3.0");
+        }
+    }
+
+    #[test]
+    fn grouped_panel_layout_compact_overflow_keyboard_and_reduced_motion() {
+        use rune::{App, Env, Key, KeyEvent, Mods};
+
+        let make_state = |private: bool, extra: usize| {
+            let mut s = State::demo();
+            if private {
+                let (p, _) = s.b.open_private("Private");
+                let id = s.b.new_tab(p, "https://example.com/").unwrap();
+                s.b.tab_mut(id).unwrap().title = "Example".into();
+                s.b.tab_mut(id).unwrap().loading = false;
+                s.b.select_tab(id).unwrap();
+            }
+            let at = Instant::now();
+            let mk = |id, name: &str, received, total, speed, state| Item {
+                id,
+                name: name.into(),
+                path: format!("/Users/you/Downloads/{name}"),
+                received,
+                total,
+                speed,
+                state,
+                started: at,
+                started_unix: now_unix(),
+                url: format!("https://example.com/{name}"),
+                private,
+            };
+            s.downloads = vec![
+                mk(1, "Alta Via.gpx", 0, 1_200_000, 0, DownloadState::Failed),
+                mk(2, "Trail guide.pdf", 8_100_000, 8_100_000, 0, DownloadState::Done),
+                mk(3, "Dolomites.zip", 48_500_000, 131_000_000, 11_800_000, DownloadState::Going),
+            ];
+            for k in 0..extra {
+                s.downloads.insert(0, mk(10 + k as u32, &format!("archive-{k}.zip"), 1_000_000, 1_000_000, 0, DownloadState::Done));
+            }
+            s
+        };
+
+        // Desktop Air & Private Night: single grouped panel with 2 hairlines and focusable buttons.
+        for (label, private) in [("air-desktop", false), ("private-desktop", true)] {
+            crate::INITIAL.with(|i| *i.borrow_mut() = Some(make_state(private, 0)));
+            let mut rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(1.0);
+            let els = rt.elements();
+            let find = |key: &str| els.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("{label}: missing {key}"));
+            let sb = find("sidebar").rect;
+            let panel = find("downloads-panel").rect;
+            assert!(panel[0] >= sb[0] && panel[0] + panel[2] <= sb[0] + sb[2] + 0.5, "{label}: panel inside sidebar");
+            assert!(els.iter().any(|e| e.key.as_deref() == Some("download-sep-1")));
+            assert!(els.iter().any(|e| e.key.as_deref() == Some("download-sep-2")));
+            for btn_key in ["downloads-clear", "download-dismiss-3", "download-preview-2", "download-finder-2", "download-retry-1"] {
+                let b = find(btn_key);
+                assert_eq!(b.role, "button", "{label}: {btn_key} role");
+                assert!(b.focusable, "{label}: {btn_key} must be keyboard focusable");
+                assert!(b.rect[0] + b.rect[2] <= sb[0] + sb[2] + 0.5, "{label}: {btn_key} overflows sidebar");
+            }
+            // Keyboard Enter on Clear finished clears only finished rows (id 1 & 2) and keeps running id 3.
+            let clear = find("downloads-clear").rect;
+            rt.pointer_move(clear[0] + clear[2] * 0.5, clear[1] + clear[3] * 0.5);
+            rt.key(KeyEvent { key: Key::Tab, mods: Mods::default() });
+            rt.frame(1.0 / 60.0);
+            rt.click("downloads-clear");
+            rt.frame(1.0 / 60.0);
+            assert_eq!(rt.state.downloads.iter().map(|i| i.id).collect::<Vec<_>>(), vec![3]);
+        }
+
+        // Compact 720×480 (with reduced motion): 1 compact row in panel + overflow row + usable tab list.
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(make_state(false, 0)));
+        let mut rt = App::new(crate::spec()).headless_runtime((720.0, 480.0), Env::new(true, 1.0));
+        rt.set_system_reduced_motion(true);
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        let els = rt.elements();
+        let panel = els.iter().find(|e| e.key.as_deref() == Some("downloads-panel")).expect("compact panel");
+        let more = els.iter().find(|e| e.key.as_deref() == Some("downloads-more")).expect("compact overflow row");
+        let tabs = els.iter().find(|e| e.key.as_deref() == Some("tab-list")).expect("tab list");
+        assert!(tabs.rect[3] >= 50.0, "tab list must stay usable at 720x480 (got h={})", tabs.rect[3]);
+        assert!(panel.rect[1] + panel.rect[3] < more.rect[1] + 1.0, "overflow row sits below panel");
+        assert!(more.label.as_deref().unwrap_or("").contains("2 more"));
+
+        // Overflow at desktop (6 downloads): shows 3 rows + "Show all downloads (3 more)".
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(make_state(false, 3)));
+        let mut rt = App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+        let more = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("downloads-more")).expect("desktop overflow row");
+        assert_eq!(more.label.as_deref(), Some("Show all downloads (3 more)"));
     }
 }

@@ -96,13 +96,31 @@ fn live_ipc_handlers_control_tabs_spaces_actions_and_color() {
     assert!(resp.ok);
     assert_eq!(rt.state.b.current().name, "Research");
 
-    // Set and clear space color
+    // Set and clear space color (hex, none preserving space hue, and named palette swatches including grey/blue)
+    let research_hue = rt.state.b.current().hue;
+    assert_eq!(research_hue, 2, "Research (3rd space) stays Green");
     let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceColor { color: "#4488cc".into() });
     assert!(resp.ok);
     assert_eq!(rt.state.b.current().color.as_deref(), Some("#4488cc"));
     let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceColor { color: "none".into() });
     assert!(resp.ok);
     assert_eq!(rt.state.b.current().color, None);
+    assert_eq!(rt.state.b.current().hue, research_hue, "clearing custom color keeps the space's palette hue");
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceColor { color: "grey".into() });
+    assert!(resp.ok);
+    assert_eq!(rt.state.b.current().hue, lointain_core::theme::DEFAULT_SPACE_HUE);
+    assert_eq!(rt.state.b.current().color, None);
+    assert_eq!(resp.data.as_ref().and_then(|d| d["palette"].as_str()), Some("Grey"));
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceColor { color: "blue".into() });
+    assert!(resp.ok);
+    assert_eq!(rt.state.b.current().hue, 0);
+    assert_eq!(rt.state.b.current().color, None);
+    assert_eq!(resp.data.as_ref().and_then(|d| d["palette"].as_str()), Some("Blue"));
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceColor { color: "gray".into() });
+    assert!(resp.ok);
+    assert_eq!(rt.state.b.current().hue, lointain_core::theme::DEFAULT_SPACE_HUE);
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceColor { color: "not-a-color".into() });
+    assert!(!resp.ok);
 
     // Delete Research space
     let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceDelete { target: "Research".into() });
@@ -206,4 +224,163 @@ fn cli_binary_config_theme_extensions_mods_and_install() {
     assert!(bin_dir.join("lointain").exists());
 
     let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn long_unix_socket_path_falls_back_consistently_and_round_trips() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::symlink;
+    use std::os::unix::net::UnixListener;
+    use std::time::Duration;
+
+    // Short config dir stays in-place under its canonical directory (matching `/tmp` and `/private/tmp`).
+    let short_base = PathBuf::from("/tmp");
+    let canon_tmp = short_base.canonicalize().unwrap_or(short_base.clone());
+    let short = short_base.join("ltn-short");
+    assert_eq!(ipc::live_socket_path(&short), canon_tmp.join("ltn-short/lointain.sock"));
+    assert_eq!(ipc::live_socket_path(&short), ipc::live_socket_path(&canon_tmp.join("ltn-short")));
+    assert_eq!(ipc::session_socket_path(&short, "dev"), canon_tmp.join("ltn-short/sessions/dev.sock"));
+
+    // Deep config dir whose preferred socket path exceeds macOS 104-byte SUN_LEN.
+    let base = temp_home("long-sock");
+    let deep = base
+        .join("very-long-worktree-directory-segment-one")
+        .join("very-long-worktree-directory-segment-two")
+        .join("home-profile");
+    assert!(
+        deep.join("lointain.sock").as_os_str().as_bytes().len() > 104,
+        "test fixture must exceed macOS sun_path limit"
+    );
+
+    // Deterministic before and after directory creation.
+    let sock_before = ipc::live_socket_path(&deep);
+    std::fs::create_dir_all(&deep).unwrap();
+    let sock_after = ipc::live_socket_path(&deep);
+    assert_eq!(sock_before, sock_after, "fallback socket path must be identical before and after dir creation");
+    assert!(
+        sock_after.as_os_str().as_bytes().len() <= ipc::MAX_UNIX_SOCKET_BYTES,
+        "fallback live socket must fit SUN_LEN: {}",
+        sock_after.display()
+    );
+
+    let other_deep = base
+        .join("very-long-worktree-directory-segment-one")
+        .join("very-long-worktree-directory-segment-two")
+        .join("other-profile");
+    assert_ne!(sock_after, ipc::live_socket_path(&other_deep), "distinct config dirs must get distinct sockets");
+
+    let sess_sock = ipc::session_socket_path(&deep, "very-long-session-identifier-name");
+    assert!(
+        sess_sock.as_os_str().as_bytes().len() <= ipc::MAX_UNIX_SOCKET_BYTES,
+        "fallback session socket must fit SUN_LEN: {}",
+        sess_sock.display()
+    );
+    assert_ne!(sess_sock, sock_after);
+
+    // Bind a real Unix socket at the fallback path and round-trip an IPC request + verify CLI sees the exact same path
+    // EVEN when launched with a completely different TMPDIR!
+    ipc::ensure_socket_parent(&sock_after).expect("safe socket parent");
+    let _ = std::fs::remove_file(&sock_after);
+    let listener = UnixListener::bind(&sock_after).expect("bind fallback Unix socket");
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).expect("read");
+        let req: IpcRequest = serde_json::from_str(line.trim()).expect("parse req");
+        assert!(matches!(req, IpcRequest::Status));
+        let resp = lointain_core::cli::IpcResponse::ok(serde_json::json!({ "ok_from_fallback": true }));
+        let mut out = serde_json::to_string(&resp).unwrap();
+        out.push('\n');
+        stream.write_all(out.as_bytes()).unwrap();
+    });
+
+    let resp = ipc::send_request(&sock_after, &IpcRequest::Status, Duration::from_secs(3))
+        .expect("IPC round-trip over fallback socket");
+    assert!(resp.ok);
+    assert_eq!(resp.data.unwrap()["ok_from_fallback"], true);
+    server.join().unwrap();
+    let _ = std::fs::remove_file(&sock_after);
+
+    // CLI subprocesses with DIFFERENT TMPDIR values must compute the exact same fallback socket.
+    let alt_tmp_a = temp_home("alt-tmp-a");
+    let alt_tmp_b = temp_home("alt-tmp-b");
+    for tmp in [&alt_tmp_a, &alt_tmp_b] {
+        let out = Command::new(lointain_bin())
+            .env("LOINTAIN_HOME", &deep)
+            .env("TMPDIR", tmp)
+            .args(["--json", "status"])
+            .output()
+            .expect("run lointain status");
+        assert_eq!(out.status.code(), Some(1));
+        let st: StatusInfo = serde_json::from_slice(&out.stdout).expect("parse status json");
+        assert_eq!(
+            PathBuf::from(&st.socket),
+            sock_after,
+            "fallback socket must be deterministic across different TMPDIR ({})",
+            tmp.display()
+        );
+    }
+
+    // Normal symlinked LOINTAIN_HOME: canonicalizes to real target, passes ensure_socket_parent,
+    // and matches real target's socket path.
+    let short_real = PathBuf::from(format!("/tmp/ltn-sym-real-{}", std::process::id()));
+    let short_link = PathBuf::from(format!("/tmp/ltn-sym-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&short_real);
+    let _ = std::fs::remove_file(&short_link);
+    std::fs::create_dir_all(&short_real).unwrap();
+    symlink(&short_real, &short_link).unwrap();
+
+    let sock_from_real = ipc::live_socket_path(&short_real);
+    let sock_from_link = ipc::live_socket_path(&short_link);
+    assert_eq!(sock_from_link, sock_from_real, "symlinked profile must resolve to same socket as real dir");
+    ipc::ensure_socket_parent(&sock_from_link).expect("canonicalized symlink profile must pass ensure_socket_parent");
+
+    // Short symlink pointing to a LONG real profile must ALSO fall back identically to the long real profile.
+    let short_link_to_long = PathBuf::from(format!("/tmp/ltn-sym-long-{}", std::process::id()));
+    let _ = std::fs::remove_file(&short_link_to_long);
+    symlink(&deep, &short_link_to_long).unwrap();
+    assert_eq!(
+        ipc::live_socket_path(&short_link_to_long),
+        sock_after,
+        "short symlink -> long profile must use the same fallback socket as the long target"
+    );
+
+    // LONG symlink pointing to a short real profile must resolve to the short real target.
+    let long_link_to_short = base
+        .join("very-long-worktree-directory-segment-one")
+        .join("very-long-worktree-directory-segment-two")
+        .join("symlink-to-short-profile");
+    let _ = std::fs::remove_file(&long_link_to_short);
+    symlink(&short_real, &long_link_to_short).unwrap();
+    assert_eq!(
+        ipc::live_socket_path(&long_link_to_short),
+        sock_from_real,
+        "long symlink -> short profile must resolve to the short real target"
+    );
+
+    // Direct symlink parent passed to ensure_socket_parent (e.g. attacker-planted symlinked dir)
+    // MUST still be refused!
+    let unsafe_dir_sock = short_link.join("lointain.sock");
+    assert!(
+        ipc::ensure_socket_parent(&unsafe_dir_sock).is_err(),
+        "ensure_socket_parent must still refuse a raw symlink parent directory"
+    );
+    // Symlink at the socket path itself must also be refused.
+    let raw_sym_sock = short_real.join("evil.sock");
+    let _ = std::fs::remove_file(&raw_sym_sock);
+    symlink("/tmp/nonexistent-target", &raw_sym_sock).unwrap();
+    assert!(
+        ipc::ensure_socket_parent(&raw_sym_sock).is_err(),
+        "ensure_socket_parent must refuse a symlink at socket_path"
+    );
+
+    let _ = std::fs::remove_file(&raw_sym_sock);
+    let _ = std::fs::remove_file(&short_link);
+    let _ = std::fs::remove_file(&short_link_to_long);
+    let _ = std::fs::remove_file(&long_link_to_short);
+    let _ = std::fs::remove_dir_all(&short_real);
+    let _ = std::fs::remove_dir_all(&alt_tmp_a);
+    let _ = std::fs::remove_dir_all(&alt_tmp_b);
+    let _ = std::fs::remove_dir_all(&base);
 }

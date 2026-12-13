@@ -12,9 +12,9 @@ use lointain_core::config_edit::{
 };
 use lointain_core::keys::{BINDINGS, Chord, Keymap};
 use lointain_engine::Command;
-use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, SurfaceFit, TextEdit, Transition, Tx, col, el, icon, row, spacer, text, text_input};
 
-use crate::appearance::{SWATCHES, title as cap_title};
+use crate::appearance::{SWATCH_ORDER, SWATCHES, title as cap_title};
 use crate::files;
 use crate::icons;
 use crate::look::{Edges, Look, color, mix_oklab};
@@ -248,6 +248,9 @@ impl State {
         self.close_appearance();
         self.settings.colour_space = None;
         self.settings.section = section;
+        if section != Section::General {
+            crate::bookmark_import::close(self);
+        }
         self.settings.search = TextEdit::new("");
         self.settings.recording_key = None;
         self.settings.pending_conflict = None;
@@ -301,6 +304,9 @@ fn ensure_settings_active(s: &mut State) {
 fn switch_section(s: &mut State, sec: Section, tx: &mut Tx) {
     ensure_settings_active(s);
     s.settings.section = sec;
+    if sec != Section::General {
+        crate::bookmark_import::close(s);
+    }
     s.settings.search = TextEdit::new("");
     s.settings.recording_key = None;
     s.settings.pending_conflict = None;
@@ -386,7 +392,7 @@ pub fn apply_custom_hex(s: &mut State) {
     let space_id = target_space_id(s);
     let raw = s.settings.custom_hex.text.trim();
     if raw.is_empty() {
-        let hue = s.b.space(space_id).map(|sp| sp.hue).unwrap_or(0);
+        let hue = s.b.space(space_id).map(|sp| sp.hue).unwrap_or(lointain_core::theme::DEFAULT_SPACE_HUE);
         set_space_colour_for(s, space_id, SpaceColor::Palette(hue), SWATCHES[hue % SWATCHES.len()]);
         return;
     }
@@ -517,6 +523,18 @@ pub fn toggle_restore_session(s: &mut State) {
     let on = s.config.restore_session;
     persist_config(s, None, "restore_session", &TomlValue::Bool(on), if on { "Session restore enabled" } else { "Session restore disabled" });
 }
+
+/// "Sleep tabs after": the minutes a tab stays out of view before it sleeps (0 = never). It
+/// takes effect at once: the sleep rules read the config each time and judge every tab afresh.
+pub fn set_sleep_after(s: &mut State, minutes: u32) {
+    s.config.tabs.sleep_after = minutes;
+    let label = lointain_core::settings::minutes_label(minutes);
+    persist_config(s, Some("tabs"), "sleep_after", &TomlValue::Int(minutes), &format!("Sleep tabs after: {label}"));
+}
+
+/// The "Sleep tabs after" choices as the segmented control keys them: the minutes, as text.
+/// The same choices, in the same order, as `SLEEP_AFTER_CHOICES` (a test holds them together).
+const SLEEP_AFTER_KEYS: [&str; 6] = ["0", "30", "60", "120", "240", "720"];
 
 pub fn toggle_icon_labels(s: &mut State) {
     s.config.icon_labels = !s.config.icon_labels;
@@ -1042,8 +1060,20 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
         return out;
     }
 
-    for spec in SETTINGS {
-        let haystack = format!("{} {} {}", spec.title, spec.key, spec.keywords).to_ascii_lowercase();
+    static HAYSTACKS: std::sync::OnceLock<(String, Vec<String>)> = std::sync::OnceLock::new();
+    let (all_haystacks, haystacks) = HAYSTACKS.get_or_init(|| {
+        let each: Vec<String> = SETTINGS
+            .iter()
+            .map(|spec| format!("{} {} {}", spec.title, spec.key, spec.keywords).to_ascii_lowercase())
+            .collect();
+        let all = each.join("\n");
+        (all, each)
+    });
+    // Quick exact reject: every filter word must appear somewhere in the combined settings table.
+    if !filter.split_whitespace().all(|w| all_haystacks.contains(w)) {
+        return out;
+    }
+    for (spec, haystack) in SETTINGS.iter().zip(haystacks.iter()) {
         let matches = filter.split_whitespace().all(|w| haystack.contains(w));
         if !matches {
             continue;
@@ -1136,6 +1166,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if ev.key == Key::Escape {
+        if s.settings.section == Section::General && crate::bookmark_import::on_key(s, ev, tx) {
+            return true;
+        }
         if !s.settings.search.text.is_empty() {
             s.settings.search = TextEdit::new("");
             tx.animated();
@@ -1164,6 +1197,54 @@ fn err_border(l: &Look) -> Color {
     err_fg(l).alpha(if l.dark { 0.55 } else { 0.45 })
 }
 
+/// Quiet structural hairline used for chrome dividers and inner row separators.
+fn quiet_line(l: &Look) -> Color {
+    if l.dark { l.line } else { l.ink.alpha(0.07) }
+}
+
+/// Crisp card outline matching `border-on-surface/10` on Air and theme line in dark mode.
+fn card_border(l: &Look) -> Color {
+    if l.dark { l.line } else { l.ink.alpha(0.10) }
+}
+
+/// Accent ink for selected controls and active status labels: harmonizes with coloured spaces and
+/// falls back to Air's calm slate-blue on neutral (Grey/Stone) spaces.
+fn active_accent(l: &Look) -> Color {
+    if l.dark {
+        return l.space;
+    }
+    let lab = l.space.to_oklab();
+    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+    if chroma < 0.04 {
+        mix_oklab(color(&l.t.colors.query), l.ink, 0.52)
+    } else {
+        mix_oklab(l.space, l.ink, 0.35)
+    }
+}
+
+/// Subtle fill wash paired with `active_accent(l)`.
+fn active_tint_bg(l: &Look) -> Color {
+    if l.dark {
+        return l.space.alpha(0.20);
+    }
+    let lab = l.space.to_oklab();
+    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+    if chroma < 0.04 { color(&l.t.colors.query).alpha(0.18) } else { l.space.alpha(0.18) }
+}
+
+/// Formats a filesystem path cleanly for display, resolving `..` when possible and shortening
+/// `$HOME` to `~`.
+fn display_path(path: &std::path::Path) -> String {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+        && let Ok(rest) = resolved.strip_prefix(&home)
+    {
+        return format!("~/{}", rest.display());
+    }
+    resolved.display().to_string()
+}
+
 /// Lifted muted ink in Private night so unselected labels comfortably exceed 4.5:1 AA contrast.
 fn muted_fg(l: &Look) -> Color {
     if l.dark { mix_oklab(l.muted, l.ink, 0.22) } else { l.muted }
@@ -1183,15 +1264,16 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
     let query = s.settings.search.text.trim().to_ascii_lowercase();
     let searching = !query.is_empty();
 
+    let divider = quiet_line(l);
     let header = header_bar(s, l, compact, narrow);
     let body = if compact {
         let pills = compact_nav(s, l, narrow);
         let content = content_pane(s, l, reduced_transparency, &query, searching, true, narrow);
-        col().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(pills).child(el().w_full().h(1.0).fill(l.line)).child(content)
+        col().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(pills).child(el().w_full().h(1.0).fill(divider)).child(content)
     } else {
         let rail = nav_rail(s, l);
         let content = content_pane(s, l, reduced_transparency, &query, searching, false, false);
-        row().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(rail).child(el().w(1.0).h_full().fill(l.line)).child(content)
+        row().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(rail).child(el().w(1.0).h_full().fill(divider)).child(content)
     };
 
     col()
@@ -1208,14 +1290,20 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
         .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
         .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
         .child(header)
-        .child(el().w_full().h(1.0).fill(l.line))
+        .child(el().w_full().h(1.0).fill(divider))
         .child(body)
 }
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
-    let badge_bg = if l.dark { l.space.alpha(0.24) } else { mix_oklab(l.surface, l.space, 0.24) };
-    let badge_fg = if l.dark { l.space } else { mix_oklab(l.space, l.ink, 0.45) };
-    let badge = row().size(24.0, 24.0).center().radius(6.0).fill(badge_bg).child(icon(&icons::SETTINGS, 14.0).color(badge_fg));
+    let badge_bg = if l.dark { l.space.alpha(0.24) } else { l.wash(0.105) };
+    let badge_fg = if l.dark { l.space } else { l.ink.alpha(0.68) };
+    let badge = row()
+        .key("settings-header-badge")
+        .size(24.0, 24.0)
+        .center()
+        .radius(6.0)
+        .fill(badge_bg)
+        .child(icon(&icons::SETTINGS, 14.5).color(badge_fg));
 
     let mut search_box = row()
         .key("settings-search-box")
@@ -1224,11 +1312,11 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .gap(6.0)
         .center_y()
         .radius(s.theme.radius.control)
-        .fill(l.wash(0.055))
-        .border(1.0, l.line)
-        .child(icon(&icons::SEARCH, 13.0).color(muted_fg(l)))
+        .fill(if l.dark { l.wash(0.06) } else { l.wash(0.075) })
+        .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.09) })
+        .child(icon(&icons::SEARCH, 14.0).color(muted_fg(l)))
         .child(
-            text_input(&s.settings.search, l.small())
+            text_input(&s.settings.search, l.font(12.0, 450.0))
                 .key("settings-search")
                 .autofocus()
                 .single_line()
@@ -1284,6 +1372,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     }
 
     let mut bar = row()
+        .key("settings-header")
         .w_full()
         .min_w(0.0)
         .h(if compact { 44.0 } else { 50.0 })
@@ -1309,17 +1398,19 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         && let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {
-        let pill_bg = l.space.alpha(if l.dark { 0.22 } else { 0.14 });
-        let pill_fg = if l.dark { l.ink } else { mix_oklab(l.space, l.ink, 0.55) };
+        let pill_bg = if l.dark { l.space.alpha(0.22) } else { l.wash(0.105) };
+        let pill_fg = l.ink;
         bar = bar.child(
             row()
                 .key("settings-feedback")
                 .h(24.0)
                 .px(10.0)
+                .gap(5.0)
                 .center_y()
                 .radius(12.0)
                 .fill(pill_bg)
-                .child(text(fb.msg.clone()).font(l.font(11.5, 550.0)).color(pill_fg).truncate()),
+                .child(icon(&icons::CHECK, 11.5).color(if l.dark { l.space } else { muted_fg(l) }))
+                .child(text(fb.msg.clone()).font(l.font(12.0, 500.0)).color(pill_fg).truncate()),
         );
     }
 
@@ -1335,9 +1426,9 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .w(204.0)
         .h_full()
         .px(10.0)
-        .py(14.0)
+        .py(16.0)
         .gap(3.0)
-        .fill(l.wash(0.024));
+        .fill(l.wash(0.025));
 
     let searching = !s.settings.search.text.trim().is_empty();
     for sec in Section::ALL {
@@ -1375,16 +1466,18 @@ fn nav_rail(s: &State, l: &Look) -> El {
                 }
                 _ => false,
             });
-        let fg = if active { l.ink } else { l.ink.alpha(0.78) };
+        let fg = if active { l.ink } else { l.ink.alpha(0.82) };
         let ic = if active {
-            if l.dark { l.space } else { mix_oklab(l.space, l.ink, 0.45) }
+            if l.dark { l.space } else { l.ink.alpha(0.72) }
         } else {
             muted_fg(l)
         };
         item = if active {
-            item.fill(if l.dark { l.ink.alpha(0.11) } else { l.page }).shade(l.shadow_tab).edge(l.border_tab)
+            item.fill(if l.dark { l.ink.alpha(0.11) } else { l.page })
+                .shadow(1.0, 4.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.065) })
+                .edge(l.border_tab)
         } else {
-            item.hover_fill(l.wash(0.06))
+            item.hover_fill(l.wash(0.055))
         };
         rail = rail.child(item.child(icon(sec.icon(), 15.0).color(ic)).child(text(sec.title().to_string()).font(if active { l.strong() } else { l.body() }).color(fg).truncate()));
     }
@@ -1397,10 +1490,10 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .w_full()
         .h(32.0)
         .px(10.0)
-        .gap(8.0)
+        .gap(10.0)
         .center_y()
         .radius(s.theme.radius.control)
-        .hover_fill(l.wash(0.06))
+        .hover_fill(l.wash(0.055))
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::OpenConfig, tx))
         .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
@@ -1410,8 +1503,8 @@ fn nav_rail(s: &State, l: &Look) -> El {
             }
             _ => false,
         })
-        .child(icon(&icons::FOLDER, 14.0).color(muted_fg(l)))
-        .child(text("Config folder").font(l.small()).color(muted_fg(l)));
+        .child(icon(&icons::FOLDER, 14.5).color(muted_fg(l)))
+        .child(text("Config folder").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.ink.alpha(0.78) }));
 
     let chrome_btn = row()
         .key("settings-chrome-privacy")
@@ -1421,10 +1514,10 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .w_full()
         .h(32.0)
         .px(10.0)
-        .gap(8.0)
+        .gap(10.0)
         .center_y()
         .radius(s.theme.radius.control)
-        .hover_fill(l.wash(0.06))
+        .hover_fill(l.wash(0.055))
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::ChromiumSettings, tx))
         .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
@@ -1438,11 +1531,11 @@ fn nav_rail(s: &State, l: &Look) -> El {
             }
             _ => false,
         })
-        .child(icon(&icons::LOCK, 14.0).color(muted_fg(l)))
-        .child(text("Passwords & privacy").font(l.small()).color(muted_fg(l)).truncate());
+        .child(icon(&icons::LOCK, 14.5).color(muted_fg(l)))
+        .child(text("Passwords & privacy").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.ink.alpha(0.78) }).truncate());
 
     rail.child(spacer())
-        .child(el().w_full().h(1.0).fill(l.line).my(4.0))
+        .child(el().w_full().h(1.0).fill(quiet_line(l)).mx(8.0).mb(5.0))
         .child(chrome_btn)
         .child(config_btn)
 }
@@ -1520,8 +1613,9 @@ fn compact_nav(s: &State, l: &Look, narrow: bool) -> El {
 }
 
 fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, searching: bool, compact: bool, narrow: bool) -> El {
-    let pad = if narrow { 10.0 } else if compact { 14.0 } else { 28.0 };
-    let gap = if narrow { 10.0 } else if compact { 12.0 } else { 16.0 };
+    let pad_x = if narrow { 10.0 } else if compact { 14.0 } else { 32.0 };
+    let pad_y = if narrow { 10.0 } else if compact { 14.0 } else { 28.0 };
+    let gap = if narrow { 10.0 } else if compact { 12.0 } else { 20.0 };
 
     let mut inner = col()
         .key(if searching { "settings-search-results".to_string() } else { format!("settings-sec-{}", s.settings.section.id()) })
@@ -1610,6 +1704,8 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
                     ),
             );
         }
+    } else if s.settings.section == Section::General && s.bookmark_import.active {
+        inner = inner.child(crate::bookmark_import::view(s, l, compact, narrow));
     } else {
         let sec = s.settings.section;
         if !compact {
@@ -1617,9 +1713,9 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
                 col()
                     .w_full()
                     .min_w(0.0)
-                    .gap(4.0)
-                    .child(text(sec.title().to_string()).font(l.font(21.0, 620.0).tracking(-0.3)).color(l.ink))
-                    .child(text(sec.subtitle().to_string()).font(l.small()).color(muted_fg(l)).wrap()),
+                    .gap(3.0)
+                    .child(text(sec.title().to_string()).font(l.font(22.0, 650.0).tracking(-0.5)).color(l.ink))
+                    .child(text(sec.subtitle().to_string()).font(l.font(13.0, 450.0)).color(muted_fg(l)).wrap()),
             );
         } else if narrow {
             inner = inner.child(text(sec.title().to_string()).font(l.strong()).color(l.ink));
@@ -1634,7 +1730,7 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
         .grow(1.0)
         .min_w(0.0)
         .scroll(ScrollSpec::default())
-        .child(col().w_full().min_w(0.0).items_center().padding(pad).child(inner));
+        .child(col().w_full().min_w(0.0).items_center().px(pad_x).py(pad_y).child(inner));
     if compact {
         pane.w_full().h(0.0)
     } else {
@@ -1663,70 +1759,115 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
     let mut out = vec![];
     let r = s.theme.radius.control;
 
-    // Rich live miniature window preview (shown on desktop widths so compact opens straight onto controls).
+    // Wide live miniature browser preview (shown on desktop widths so compact opens straight onto controls).
     if query.is_none() && !compact {
-        out.push(live_window_preview(s, l, reduced_transparency, r));
+        out.push(live_window_preview(s, l, reduced_transparency));
     }
 
-    // Space colour card
-    if matches_query(query, "space colour color tint swatch palette hex appearance") {
+    // Space colour section (quiet divider, Space selector segmented switch, swatches, Custom hex/Apply).
+    if matches_query(query, "space colour color tint swatch palette hex grey gray blue appearance") {
+        let mut sec = col().key("settings-card-space-colour").w_full().min_w(0.0).gap(14.0);
+        if !compact {
+            sec = sec.child(el().key("settings-space-colour-divider").w_full().h(1.0).fill(quiet_line(l))).pt(2.0);
+        }
         if s.b.in_private() {
-            out.push(group_card(
-                s,
-                l,
-                Some("Space colour"),
-                vec![text("Private browsing keeps its own look. Switch to a normal space to pick a space colour.").font(l.small()).color(muted_fg(l)).wrap()],
-            ));
+            sec = sec
+                .child(text("Space colour").font(l.font(15.5, 650.0).tracking(-0.2)).color(l.ink))
+                .child(
+                    text("Private browsing keeps its own look. Switch to a normal space to pick a space colour.")
+                        .font(l.small())
+                        .color(muted_fg(l))
+                        .wrap(),
+                );
+            out.push(sec);
         } else {
             let space_id = target_space_id(s);
             let sp = s.b.space(space_id).unwrap_or_else(|| s.b.current());
 
-            let mut card_items: Vec<El> = vec![text("Each space has its own colour.").font(l.small()).color(muted_fg(l)).wrap()];
-
-            // Space switcher pills so any space can be recoloured without leaving Settings.
             let normal_spaces: Vec<&lointain_core::Space> = s.b.spaces.iter().filter(|sp| !sp.private).collect();
-            if normal_spaces.len() > 1 {
-                let mut picker = row().key("settings-space-picker").role("radiogroup").focus_group().label("Space to colour").w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
+            let space_picker = if normal_spaces.len() > 1 {
+                let mut picker = row()
+                    .key("settings-space-picker")
+                    .role("radiogroup")
+                    .focus_group()
+                    .label("Space to colour")
+                    .padding(2.0)
+                    .gap(2.0)
+                    .radius(r)
+                    .fill(l.wash(0.055))
+                    .border(1.0, quiet_line(l))
+                    .center_y();
+                if narrow {
+                    picker = picker.w_full().min_w(0.0);
+                }
                 for space in normal_spaces {
                     let sid = space.id;
                     let selected = sid == space_id;
-                    let dot_col = l.space_of(space);
                     let hex_for_space = space.color.clone();
-                    picker = picker.child(
-                        row()
-                            .key(format!("settings-pick-space-{}", sid.0))
-                            .role("radio")
-                            .checked(selected)
-                            .focusable(true)
-                            .focus_selected(selected)
-                            .label(format!("Colour for {}", space.name))
-                            .h(26.0)
-                            .px(9.0)
-                            .gap(6.0)
-                            .center_y()
-                            .radius(13.0)
-                            .cursor(Cursor::Pointer)
-                            .fill(if selected { l.wash(0.11) } else { l.wash(0.03) })
-                            .border(1.0, if selected { l.ink.alpha(0.35) } else { l.line })
-                            .hover_fill(l.wash(0.09))
-                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                                s.settings.colour_space = Some(sid);
-                                s.settings.custom_hex = TextEdit::new(hex_for_space.as_deref().unwrap_or(""));
-                                tx.animated();
-                            })
-                            .child(el().size(8.0, 8.0).radius(4.0).fill(dot_col))
-                            .child(text(space.name.clone()).font(l.font(11.5, if selected { 650.0 } else { 500.0 })).color(l.ink)),
-                    );
+                    let mut seg = row()
+                        .key(format!("settings-pick-space-{}", sid.0))
+                        .role("radio")
+                        .checked(selected)
+                        .focusable(true)
+                        .focus_selected(selected)
+                        .label(format!("Colour for {}", space.name))
+                        .h(26.0)
+                        .px(if narrow { 6.0 } else { 11.0 })
+                        .center()
+                        .radius((r - 2.0).max(4.0))
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                            s.settings.colour_space = Some(sid);
+                            s.settings.custom_hex = TextEdit::new(hex_for_space.as_deref().unwrap_or(""));
+                            tx.animated();
+                        })
+                        .child(
+                            text(space.name.clone())
+                                .font(l.font(if narrow { 11.0 } else { 12.0 }, if selected { 600.0 } else { 500.0 }))
+                                .color(if selected { l.ink } else { muted_fg(l) })
+                                .truncate(),
+                        );
+                    if narrow {
+                        seg = seg.grow(1.0).w(0.0).min_w(0.0);
+                    }
+                    seg = if selected {
+                        seg.fill(if l.dark { l.ink.alpha(0.16) } else { l.page })
+                            .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) })
+                    } else {
+                        seg.hover_fill(l.wash(0.05))
+                    };
+                    picker = picker.child(seg);
                 }
-                card_items.push(picker);
-            }
+                Some(picker)
+            } else {
+                None
+            };
+
+            let heading = text("Space colour").font(l.font(15.5, 650.0).tracking(-0.2)).color(l.ink);
+            let head_el = match space_picker {
+                Some(picker) if narrow => col().key("settings-space-colour-head").w_full().min_w(0.0).gap(8.0).child(heading).child(picker),
+                Some(picker) => row().key("settings-space-colour-head").w_full().min_w(0.0).gap(12.0).flex_wrap().center_y().child(heading).child(spacer()).child(picker),
+                None => row().key("settings-space-colour-head").w_full().min_w(0.0).child(heading),
+            };
+            sec = sec.child(head_el);
 
             let show_labels = s.config.icon_labels;
-            let mut swatches = row().key("settings-swatches").role("radiogroup").focus_group().label(format!("Colour for {}", sp.name)).w_full().min_w(0.0).gap(if show_labels { 6.0 } else { 10.0 }).center_y().flex_wrap();
-            for (i, name) in SWATCHES.iter().enumerate() {
+            let mut swatches = row()
+                .key("settings-swatches")
+                .role("radiogroup")
+                .focus_group()
+                .label(format!("Colour for {}", sp.name))
+                .w_full()
+                .min_w(0.0)
+                .gap(if show_labels { 6.0 } else { 8.0 })
+                .center_y()
+                .flex_wrap();
+            let ring_col = if l.dark { l.ink } else { color("#273444") };
+            let dot_hairline = if l.dark { Color::WHITE.alpha(0.14) } else { l.ink.alpha(0.11) };
+            for &i in &SWATCH_ORDER {
+                let name = SWATCHES[i];
                 let c = color(s.theme.space_color(i));
                 let on = sp.color.is_none() && sp.hue % SWATCHES.len() == i;
-                let ring = if on { l.ink } else { mix_oklab(c, l.ink, 0.34).alpha(0.55) };
                 if show_labels {
                     swatches = swatches.child(
                         row()
@@ -1744,14 +1885,14 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                             .radius(15.0)
                             .cursor(Cursor::Pointer)
                             .fill(if on { c.alpha(0.24) } else { l.wash(0.04) })
-                            .border(if on { 1.5 } else { 1.0 }, if on { ring } else { l.line })
+                            .border(if on { 1.5 } else { 1.0 }, if on { ring_col } else { card_border(l) })
                             .hover_fill(c.alpha(0.18))
                             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                                 set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
                                 s.settings.custom_hex = TextEdit::new("");
                                 tx.animated();
                             })
-                            .child(el().size(14.0, 14.0).radius(7.0).fill(c).border(1.0, l.line))
+                            .child(el().size(14.0, 14.0).radius(7.0).fill(c).border(1.0, dot_hairline))
                             .child(text(name.to_string()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.ink)),
                     );
                 } else {
@@ -1763,54 +1904,50 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                             .focusable(true)
                             .focus_selected(on)
                             .label(format!("Colour {name}"))
-                            .size(30.0, 30.0)
+                            .size(36.0, 36.0)
                             .center()
-                            .radius(15.0)
+                            .radius(18.0)
                             .cursor(Cursor::Pointer)
-                            .fill(c)
-                            .border(if on { 2.0 } else { 1.0 }, ring)
-                            .hover_fill(mix_oklab(c, l.ink, 0.08))
+                            .border(2.0, if on { ring_col } else { Color::TRANSPARENT })
+                            .hover_fill(l.wash(0.06))
                             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                                 set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
                                 s.settings.custom_hex = TextEdit::new("");
                                 tx.animated();
                             })
-                            .child(if on { icon(&icons::CHECK, 13.0).color(l.ink) } else { el() }),
+                            .child(el().size(28.0, 28.0).radius(14.0).fill(c).border(1.0, dot_hairline)),
                     );
                 }
             }
-            card_items.push(swatches);
+            sec = sec.child(swatches);
 
             let hex_err = field_has_err(s, &FeedbackField::CustomHex);
             let saved_hex = sp.color.as_deref().unwrap_or("");
             let hex_dirty = !s.settings.custom_hex.text.trim().eq_ignore_ascii_case(saved_hex);
-            let mut hex_row = row()
-                .w_full()
-                .min_w(0.0)
+            let hex_placeholder = sp.color(&s.theme).to_ascii_uppercase();
+            let mut hex_controls = row()
                 .gap(8.0)
-                .flex_wrap()
                 .center_y()
-                .child(text("Custom hex").font(l.small()).color(muted_fg(l)))
                 .child(
                     row()
-                        .w(if narrow { 104.0 } else { 124.0 })
-                        .h(30.0)
-                        .px(9.0)
+                        .w(if narrow { 98.0 } else { 114.0 })
+                        .h(32.0)
+                        .px(10.0)
                         .center_y()
                         .radius(r)
-                        .fill(l.wash(0.05))
-                        .border(1.0, if hex_err.is_some() { err_border(l) } else { l.line })
+                        .fill(l.wash(0.045))
+                        .border(1.0, if hex_err.is_some() { err_border(l) } else { card_border(l) })
                         .child(
-                            text_input(&s.settings.custom_hex, l.small())
+                            text_input(&s.settings.custom_hex, l.body())
                                 .key("settings-hex-input")
                                 .single_line()
                                 .label("Custom space hex colour")
-                                .placeholder("#RRGGBB", muted_fg(l))
+                                .placeholder(&hex_placeholder, muted_fg(l))
                                 .color(l.ink)
                                 .caret(l.accent, l.accent.alpha(0.3))
                                 .grow(1.0)
                                 .min_w(0.0)
-                                .h(26.0)
+                                .h(28.0)
                                 .align_y(rune::Align::Center)
                                 .on_edit(|s: &mut State| &mut s.settings.custom_hex)
                                 .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
@@ -1828,110 +1965,105 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                     tx.animated();
                 }));
             if hex_dirty {
-                hex_row = hex_row.child(text("Unsaved").font(l.font(11.0, 550.0)).color(muted_fg(l)));
+                hex_controls = hex_controls.child(text("Unsaved").font(l.font(11.0, 550.0)).color(muted_fg(l)));
             }
-            card_items.push(hex_row);
+            let hex_row = if narrow {
+                col()
+                    .key("settings-space-colour-hex")
+                    .w_full()
+                    .min_w(0.0)
+                    .gap(6.0)
+                    .child(text("Custom hex").font(l.body()).color(l.ink))
+                    .child(hex_controls.flex_wrap())
+            } else {
+                row()
+                    .key("settings-space-colour-hex")
+                    .w_full()
+                    .min_w(0.0)
+                    .gap(12.0)
+                    .flex_wrap()
+                    .center_y()
+                    .child(text("Custom hex").font(l.body()).color(l.ink))
+                    .child(spacer())
+                    .child(hex_controls)
+            };
+            sec = sec.child(hex_row);
             if let Some(msg) = hex_err {
-                card_items.push(inline_err_text(l, msg));
+                sec = sec.child(inline_err_text(l, msg));
             }
-
-            out.push(group_card(s, l, Some(&format!("Space colour · {}", sp.name)), card_items));
+            out.push(sec);
         }
     }
 
-    // Window & Pages card
-    let mut rows = vec![];
+    // All spaces section (quiet top divider, clean rows with hairlines matching Settings.png).
+    let mut rows: Vec<El> = vec![];
     if matches_query(query, "transparency glass frost window frame desktop shows through blur opacity appearance") {
         let solid_private = s.b.in_private() && crate::private::is_night(s);
         let disabled = solid_private || reduced_transparency;
         let note = if solid_private {
-            "Private night look stays solid; change transparency from a normal space."
+            Some("Private night look stays solid; change transparency from a normal space.")
         } else if reduced_transparency {
-            "Reduce Transparency is enabled in macOS System Settings."
+            Some("Reduce Transparency is enabled in macOS System Settings.")
         } else {
-            "How much of the desktop shows through the window frame across all spaces."
+            None
         };
         let effective_level = if solid_private || reduced_transparency { "none" } else { s.config.transparency.as_str() };
-        let seg = glass_segmented(
+        let opts: Vec<(&'static str, String)> = TRANSPARENCY.iter().map(|&(v, _)| (v, cap_title(v))).collect();
+        let seg = segmented(
             l,
             r,
             "settings-glass",
+            &opts,
             effective_level,
             disabled,
             compact || narrow,
-            s.config.icon_labels,
             |s, val, tx| {
                 set_transparency(s, val);
                 tx.animated();
             },
         );
-        let label = if solid_private || reduced_transparency {
-            "Window transparency · Solid".to_string()
-        } else {
-            format!("Window transparency · {}", cap_title(&s.config.transparency))
-        };
-        rows.push(setting_row(s, l, &label, note, seg, compact || narrow));
+        rows.push(appearance_row(l, "Window transparency", note, seg, compact || narrow));
     }
 
     if matches_query(query, "page colour color scheme light dark mode system websites macos appearance") {
-        let seg = icon_segmented(
+        let seg = segmented(
             l,
             r,
             "settings-scheme",
-            &[("light", "Light", &icons::SUN), ("system", "System", &icons::CONTRAST), ("dark", "Dark", &icons::MOON)],
+            &[("light", "Light".into()), ("system", "System".into()), ("dark", "Dark".into())],
             &s.config.pages.scheme,
             false,
             compact || narrow,
-            s.config.icon_labels,
             |s, val, tx| {
                 set_page_scheme(s, val);
                 tx.animated();
             },
         );
-        let label = format!("Page colour scheme · {}", cap_title(&s.config.pages.scheme));
-        rows.push(setting_row(
-            s,
-            l,
-            &label,
-            "Light is the default; System follows macOS.",
-            seg,
-            compact || narrow,
-        ));
+        rows.push(appearance_row(l, "Page colour scheme", None, seg, compact || narrow));
     }
 
     if matches_query(query, "private browsing look night theme dark incognito appearance") {
-        let seg = icon_segmented(
+        let seg = segmented(
             l,
             r,
             "settings-private",
-            &[("night", "Night", &icons::MASK), ("theme", "Air", &icons::AIR_LOOK)],
+            &[("night", "Night".into()), ("theme", "Air".into())],
             &s.config.private.look,
             false,
             compact || narrow,
-            s.config.icon_labels,
             |s, val, tx| {
                 set_private_look(s, val);
                 tx.animated();
             },
         );
-        let look_name = if s.config.private.look.eq_ignore_ascii_case("theme") { "Air theme" } else { "Night" };
-        let label = format!("Private browsing look · {look_name}");
-        rows.push(setting_row(
-            s,
-            l,
-            &label,
-            "Night uses a solid dark frame for private sessions; Air theme keeps your light look.",
-            seg,
-            compact || narrow,
-        ));
+        rows.push(appearance_row(l, "Private browsing look", None, seg, compact || narrow));
     }
 
     if matches_query(query, "icon labels minimalist compact captions text pickers appearance") {
-        rows.push(setting_row(
-            s,
+        rows.push(appearance_row(
             l,
             "Show labels on icon pickers",
-            "Minimalist icons by default, or add short captions.",
+            None,
             toggle_switch(l, "settings-toggle-icon-labels", "Show labels on icon pickers", s.config.icon_labels, |s, tx| {
                 toggle_icon_labels(s);
                 tx.animated();
@@ -1941,14 +2073,49 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
     }
 
     if !rows.is_empty() {
-        out.push(group_card(s, l, Some("Window & Pages"), rows));
+        let mut all_spaces = col()
+            .key("settings-card-all-spaces")
+            .w_full()
+            .min_w(0.0)
+            .gap(0.0)
+            .child(el().w_full().h(1.0).fill(quiet_line(l)))
+            .child(
+                text("All spaces")
+                    .font(l.font(15.5, 650.0).tracking(-0.2))
+                    .color(l.ink)
+                    .pt(14.0)
+                    .pb(6.0),
+            );
+        for (idx, row_el) in rows.into_iter().enumerate() {
+            if idx > 0 {
+                all_spaces = all_spaces.child(el().w_full().h(1.0).fill(quiet_line(l)));
+            }
+            all_spaces = all_spaces.child(row_el);
+        }
+        out.push(all_spaces);
     }
     out
 }
 
-/// Full-width live miniature of the Lointain window reflecting space colour, transparency level,
-/// and page colour scheme (Light / System / Dark).
-fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool, r: f32) -> El {
+fn appearance_row(l: &Look, title: &str, note: Option<&str>, control: El, stack: bool) -> El {
+    let info = match note {
+        Some(desc) => col()
+            .min_w(0.0)
+            .gap(2.0)
+            .child(text(title.to_string()).font(l.body()).color(l.ink).wrap())
+            .child(text(desc.to_string()).font(l.small()).color(muted_fg(l)).wrap()),
+        None => col().min_w(0.0).child(text(title.to_string()).font(l.body()).color(l.ink).wrap()),
+    };
+    if stack {
+        col().w_full().min_w(0.0).py(10.0).gap(8.0).child(info.w_full()).child(control)
+    } else {
+        row().w_full().min_w(0.0).py(12.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(control)
+    }
+}
+
+/// Wide live miniature browser reflecting space colour, transparency level, page colour scheme
+/// (Light / System / Dark), and the faded Alpine start screen via `start::horizon_pixels()`.
+fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let space_id = target_space_id(s);
     let sp = s.b.space(space_id).unwrap_or_else(|| s.b.current());
     let active_colour = if s.b.in_private() {
@@ -1957,7 +2124,6 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool, r: f32) 
         sp.color.clone().unwrap_or_else(|| SWATCHES[sp.hue % SWATCHES.len()].to_string())
     };
     let solid_private = s.b.in_private() && crate::private::is_night(s);
-    let effective_glass = if solid_private || reduced_transparency { 0.0 } else { s.config.glass() };
     let trans_label = if solid_private {
         "Solid (Private night)".to_string()
     } else if reduced_transparency {
@@ -1966,135 +2132,299 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool, r: f32) 
         format!("Transparency: {}", cap_title(&s.config.transparency))
     };
 
-    // Frame opacity scales inversely with transparency so the wallpaper behind shows through.
-    let frame_alpha = (1.0 - effective_glass * 0.62).clamp(0.42, 1.0);
-    let preview_space = if s.b.in_private() { l.space } else { l.space_of(sp) };
-    let preview_frame = if s.b.in_private() {
-        l.frame.alpha(frame_alpha)
+    // Strength mirrors the transparency levels (None strongest -> High lightest over white).
+    let tint_strength: f32 = if solid_private || reduced_transparency {
+        1.0
     } else {
-        let base = color(&s.theme.colors.frame);
-        mix_oklab(base, preview_space, s.theme.colors.tint.clamp(0.0, 1.0)).alpha(frame_alpha)
+        match s.config.transparency.to_ascii_lowercase().as_str() {
+            "none" => 0.96,
+            "low" => 0.80,
+            "high" => 0.44,
+            _ => 0.64,
+        }
     };
-    let thumb_border = if l.dark { l.ink.alpha(0.24) } else { l.line };
-
-    // Mini web page inside the miniature window reflects `pages.scheme` (Light / Dark / System).
-    let scheme = s.config.pages.scheme.to_ascii_lowercase();
-    let mini_page = match scheme.as_str() {
-        "dark" => col()
-            .grow(1.0)
-            .h_full()
-            .padding(8.0)
-            .gap(5.0)
-            .radius(6.0)
-            .fill(color("#1C1D22"))
-            .border(1.0, Color::WHITE.alpha(0.14))
-            .child(el().w(64.0).h(6.0).radius(3.0).fill(Color::WHITE.alpha(0.75)))
-            .child(el().w_full().h(4.0).radius(2.0).fill(Color::WHITE.alpha(0.28)))
-            .child(el().w(84.0).h(4.0).radius(2.0).fill(Color::WHITE.alpha(0.22))),
-        "system" => row()
-            .grow(1.0)
-            .h_full()
-            .radius(6.0)
-            .clip_rounded(6.0)
-            .border(1.0, thumb_border)
-            .child(
-                col()
-                    .grow(1.0)
-                    .h_full()
-                    .padding(7.0)
-                    .gap(5.0)
-                    .fill(Color::WHITE)
-                    .child(el().w(34.0).h(5.0).radius(2.5).fill(color("#1F2328").alpha(0.72)))
-                    .child(el().w_full().h(3.5).radius(2.0).fill(color("#1F2328").alpha(0.22))),
-            )
-            .child(
-                col()
-                    .grow(1.0)
-                    .h_full()
-                    .padding(7.0)
-                    .gap(5.0)
-                    .fill(color("#1C1D22"))
-                    .child(el().w(34.0).h(5.0).radius(2.5).fill(Color::WHITE.alpha(0.75)))
-                    .child(el().w_full().h(3.5).radius(2.0).fill(Color::WHITE.alpha(0.25))),
-            ),
-        _ => col()
-            .grow(1.0)
-            .h_full()
-            .padding(8.0)
-            .gap(5.0)
-            .radius(6.0)
-            .fill(Color::WHITE)
-            .border(1.0, thumb_border)
-            .child(el().w(64.0).h(6.0).radius(3.0).fill(color("#1F2328").alpha(0.72)))
-            .child(el().w_full().h(4.0).radius(2.0).fill(color("#1F2328").alpha(0.22)))
-            .child(el().w(84.0).h(4.0).radius(2.0).fill(color("#1F2328").alpha(0.16))),
+    let preview_look = if s.b.in_private() {
+        l.clone()
+    } else {
+        Look::new(&s.theme, sp.color(&s.theme))
+    };
+    let preview_space = preview_look.space;
+    let (outer_fill, mini_sidebar_fill, outer_border, window_border) = if s.b.in_private() && crate::private::is_night(s) {
+        let m = crate::private::mark(l);
+        (
+            mix_oklab(l.frame, m, 0.12),
+            l.frame,
+            m.alpha(0.32),
+            m.alpha(0.45),
+        )
+    } else if l.dark {
+        (
+            mix_oklab(l.surface, preview_space, 0.14),
+            preview_look.frame,
+            l.line,
+            l.ink.alpha(0.20),
+        )
+    } else {
+        // Use Look::new's normalized frame so Grey (#F3F3F3), Stone, pastel swatches, and custom
+        // hexes all match the real browser chrome while still responding to transparency level.
+        let lab = preview_space.to_oklab();
+        let neutral = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt() < 0.03;
+        let mat_target = if neutral { mix_oklab(preview_look.frame, color("#EAEAE7"), 0.45) } else { preview_look.frame };
+        let mat = mix_oklab(Color::WHITE, mat_target, tint_strength.clamp(0.45, 1.0));
+        let sidebar = mix_oklab(Color::WHITE, preview_look.frame, tint_strength.clamp(0.42, 1.0));
+        (mat, sidebar, l.ink.alpha(0.11), l.ink.alpha(0.10))
     };
 
-    // Soft desktop wallpaper backdrop behind the miniature window so transparency is immediately visible.
-    let wallpaper = row()
-        .w_full()
-        .h(92.0)
-        .radius(r + 2.0)
-        .clip_rounded(r + 2.0)
-        .border(1.0, thumb_border)
+    let dot_outline = if l.dark { Color::WHITE.alpha(0.24) } else { l.ink.alpha(0.22) };
+    let mini_sidebar = col()
+        .w(112.0)
+        .h_full()
+        .padding(8.0)
+        .justify_between()
+        .fill(mini_sidebar_fill)
+        .border_sides([0.0, 1.0, 0.0, 0.0], quiet_line(l))
         .child(
-            // Wallpaper bands behind the floating window frame
-            row()
+            col()
                 .w_full()
-                .h_full()
-                .fill(if l.dark { color("#161A24") } else { color("#DCE4EE") })
-                .child(el().grow(1.0).h_full().fill(if l.dark { color("#252B3B") } else { color("#C8D8EA") }))
-                .child(el().grow(1.0).h_full().fill(if l.dark { color("#31263B") } else { color("#E6D2C5") }))
-                .child(el().grow(1.0).h_full().fill(if l.dark { color("#1F3033") } else { color("#CBE0D4") })),
+                .gap(6.0)
+                .child(
+                    row()
+                        .gap(4.0)
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.ink.alpha(0.24)))
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.ink.alpha(0.24)))
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.ink.alpha(0.24))),
+                )
+                .child(el().w_full().h(14.0).mt(4.0).radius(4.0).fill(l.ink.alpha(0.09)))
+                .child(el().w(56.0).h(8.0).mt(4.0).radius(3.0).fill(l.ink.alpha(0.09)))
+                .child(el().w_full().h(12.0).mt(2.0).radius(4.0).fill(if l.dark { l.ink.alpha(0.15) } else { Color::WHITE.alpha(0.85) }))
+                .child(el().w(76.0).h(10.0).radius(3.0).fill(l.ink.alpha(0.055))),
         )
         .child(
-            // Miniature Lointain window floating over the wallpaper
             row()
-                .pin(Some(14.0), Some(10.0), Some(14.0), Some(10.0))
-                .padding(6.0)
-                .gap(6.0)
-                .radius(8.0)
-                .fill(preview_frame)
-                .border(1.0, thumb_border)
-                .child(
-                    col()
-                        .w(54.0)
-                        .h_full()
-                        .gap(4.0)
-                        .child(el().w_full().h(10.0).radius(4.0).fill(l.wash(0.14)))
-                        .child(el().w_full().h(8.0).radius(3.0).fill(preview_space.alpha(0.75)))
-                        .child(el().w(36.0).h(6.0).radius(3.0).fill(l.wash(0.14)))
-                        .child(spacer())
-                        .child(
-                            row()
-                                .gap(4.0)
-                                .child(el().size(7.0, 7.0).radius(3.5).fill(preview_space))
-                                .child(el().size(7.0, 7.0).radius(3.5).fill(l.wash(0.22))),
-                        ),
-                )
-                .child(mini_page),
+                .gap(4.0)
+                .center_y()
+                .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, dot_outline))
+                .child(el().size(6.0, 6.0).radius(3.0).fill(l.ink.alpha(0.20))),
         );
+
+    let bar_hint = s.keymap.hint("bar.open");
+    let go_label = if s.b.in_private() {
+        if bar_hint.is_empty() { "Go anywhere, privately".to_string() } else { format!("Go anywhere, privately {bar_hint}") }
+    } else if bar_hint.is_empty() {
+        "Go anywhere".to_string()
+    } else {
+        format!("Go anywhere {bar_hint}")
+    };
+
+    const MINI_H: f32 = 192.0;
+    const MINI_HORIZON_H: f32 = 119.0; // ~62% of 192px, matching Settings.html
+
+    let scheme = s.config.pages.scheme.to_ascii_lowercase();
+    let mini_page = if s.b.in_private() {
+        let page_bg = l.page;
+        let page_ink = l.ink;
+        let page_muted = muted_fg(l);
+        let mark_c = crate::private::mark_ink(l);
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .fill(page_bg)
+            .items_center()
+            .justify_center()
+            .gap(8.0)
+            .child(
+                row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(icon(&icons::MASK, 15.0).color(mark_c))
+                    .child(text("Private").font(l.font(13.0, 600.0)).color(page_ink)),
+            )
+            .child(
+                row()
+                    .h(24.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(page_ink.alpha(0.06))
+                    .border(1.0, crate::private::mark(l).alpha(0.28))
+                    .child(text(go_label).font(l.font(11.0, 500.0)).color(page_muted)),
+            )
+    } else if scheme == "dark" {
+        let dark_bg = color("#18181D");
+        let dark_ink = Color::WHITE.alpha(0.92);
+        let dark_muted = Color::WHITE.alpha(0.65);
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .fill(dark_bg)
+            .items_center()
+            .justify_center()
+            .gap(8.0)
+            .child(
+                row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, Color::WHITE.alpha(0.24)))
+                    .child(text(sp.name.clone()).font(l.font(13.0, 600.0)).color(dark_ink)),
+            )
+            .child(
+                row()
+                    .h(24.0)
+                    .w(160.0)
+                    .px(9.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(Color::WHITE.alpha(0.07))
+                    .border(1.0, Color::WHITE.alpha(0.14))
+                    .child(text(go_label).font(l.font(11.0, 500.0)).color(dark_muted)),
+            )
+    } else if scheme == "system" {
+        let mut light_half = col().grow(1.0).min_w(0.0).h_full().fill(Color::WHITE);
+        if !l.dark {
+            light_half = light_half.child(
+                el().key("settings-preview-horizon")
+                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(MINI_HORIZON_H)
+                    .inert()
+                    .clip_fade_linear(0.0, MINI_HORIZON_H, 0.0, 0.0)
+                    .child(
+                        el().key("settings-preview-horizon-image")
+                            .w_full()
+                            .h_full()
+                            .pixels_fit(crate::start::horizon_pixels(), SurfaceFit::Fill)
+                            .opacity(crate::start::HORIZON_BOTTOM_OPACITY),
+                    ),
+            );
+        }
+        let dark_half = col().grow(1.0).min_w(0.0).h_full().fill(color("#18181D"));
+        let chip_ink = color("#171717");
+        let chip_muted = color("#525257");
+        el().grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .child(row().w_full().h_full().child(light_half).child(dark_half))
+            .child(
+                col()
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .items_center()
+                    .justify_center()
+                    .gap(8.0)
+                    .child(
+                        row()
+                            .h(24.0)
+                            .px(10.0)
+                            .gap(6.0)
+                            .center_y()
+                            .radius(12.0)
+                            .fill(Color::WHITE.alpha(0.92))
+                            .border(1.0, Color::BLACK.alpha(0.08))
+                            .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, chip_ink.alpha(0.22)))
+                            .child(text(sp.name.clone()).font(l.font(12.5, 600.0)).color(chip_ink)),
+                    )
+                    .child(
+                        row()
+                            .h(24.0)
+                            .w(160.0)
+                            .px(9.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(Color::WHITE.alpha(0.92))
+                            .border(1.0, Color::BLACK.alpha(0.10))
+                            .child(text(go_label).font(l.font(11.0, 500.0)).color(chip_muted)),
+                    ),
+            )
+    } else {
+        // Light scheme (default): crisp white start screen with bottom-anchored faded Alpine horizon.
+        let page_ink = color("#171717");
+        let page_muted = color("#525257").alpha(0.75);
+        let mut page = el().grow(1.0).min_w(0.0).h_full().fill(Color::WHITE);
+        if !l.dark {
+            page = page.child(
+                el().key("settings-preview-horizon")
+                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(MINI_HORIZON_H)
+                    .inert()
+                    .clip_fade_linear(0.0, MINI_HORIZON_H, 0.0, 0.0)
+                    .child(
+                        el().key("settings-preview-horizon-image")
+                            .w_full()
+                            .h_full()
+                            .pixels_fit(crate::start::horizon_pixels(), SurfaceFit::Fill)
+                            .opacity(crate::start::HORIZON_BOTTOM_OPACITY),
+                    ),
+            );
+        }
+        page.child(
+            col()
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .items_center()
+                .justify_center()
+                .gap(8.0)
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, page_ink.alpha(0.22)))
+                        .child(text(sp.name.clone()).font(l.font(13.0, 600.0)).color(page_ink)),
+                )
+                .child(
+                    row()
+                        .h(24.0)
+                        .w(160.0)
+                        .px(9.0)
+                        .center_y()
+                        .radius(6.0)
+                        .fill(page_ink.alpha(0.05))
+                        .border(1.0, page_ink.alpha(0.10))
+                        .child(text(go_label).font(l.font(11.0, 500.0)).color(page_muted)),
+                ),
+        )
+    };
+
+    let mini_browser = row()
+        .w_full()
+        .min_w(0.0)
+        .h(MINI_H)
+        .radius(8.0)
+        .clip_rounded(8.0)
+        .border(1.0, window_border)
+        .shadow(1.0, 4.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.06) })
+        .child(mini_sidebar)
+        .child(mini_page);
+
+    let frame = col()
+        .w_full()
+        .min_w(0.0)
+        .padding(12.0)
+        .radius(12.0)
+        .fill(outer_fill)
+        .border(1.0, outer_border)
+        .child(mini_browser);
 
     let caption = row()
         .w_full()
         .min_w(0.0)
-        .gap(8.0)
+        .px(4.0)
+        .gap(12.0)
         .center_y()
-        .child(el().size(9.0, 9.0).radius(4.5).fill(preview_space))
-        .child(text(format!("{} · {}", sp.name, active_colour)).font(l.strong()).color(l.ink))
-        .child(spacer())
-        .child(text(format!("{trans_label}  ·  Pages: {}", cap_title(&s.config.pages.scheme))).font(l.small()).color(muted_fg(l)).truncate());
+        .child(
+            text(format!("{} · {} · {} · Pages: {}", sp.name, active_colour, trans_label, cap_title(&s.config.pages.scheme)))
+                .font(l.font(11.5, 500.0))
+                .color(muted_fg(l))
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(text("Live preview").font(l.font(11.5, 500.0)).color(muted_fg(l).alpha(0.75)));
 
     col()
         .key("settings-appearance-preview")
         .w_full()
         .min_w(0.0)
-        .padding(14.0)
-        .gap(10.0)
-        .radius(r + 4.0)
-        .fill(l.surface)
-        .border(1.0, l.line)
-        .child(wallpaper)
+        .gap(8.0)
+        .child(frame)
         .child(caption)
 }
 
@@ -2104,18 +2434,25 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     let mut out = vec![];
     let r = s.theme.radius.control;
 
-    // 1. Search engine (minimalist brand icon tiles; active name shown quietly in header)
+    // 1. Search engine (3-column preset grid + custom template + suggestions)
     if matches_query(query, "search engine duckduckgo kagi google brave perplexity startpage custom url query general") {
-        let mut grid = row().key("settings-search-presets").role("radiogroup").focus_group().label("Search engine presets").w_full().min_w(0.0).gap(8.0).flex_wrap();
+        let cols = if narrow { 1 } else if compact { 2 } else { 3 };
+        let tracks: Vec<GridTrack> = (0..cols).map(|_| GridTrack::new(0.0, 1.0)).collect();
+        let mut grid = col()
+            .key("settings-search-presets")
+            .role("radiogroup")
+            .focus_group()
+            .label("Search engine presets")
+            .w_full()
+            .min_w(0.0)
+            .grid_columns(&tracks)
+            .gap(10.0);
+        let accent = active_accent(l);
         for p in SEARCH_PRESETS {
             let active = s.config.search.url.eq_ignore_ascii_case(p.url);
             let name = p.name;
             let url = p.url;
-            let fg = if active {
-                if l.dark { l.space } else { mix_oklab(l.space, l.ink, 0.55) }
-            } else {
-                l.ink.alpha(0.80)
-            };
+            let host = p.host;
             let mut tile = row()
                 .key(format!("settings-preset-{}", name.to_ascii_lowercase()))
                 .role("radio")
@@ -2123,11 +2460,13 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 .focusable(true)
                 .focus_selected(active)
                 .label(format!("Search with {name}"))
-                .h(48.0)
-                .min_w(if narrow { 44.0 } else { 72.0 })
-                .grow(1.0)
-                .center()
-                .radius(r + 2.0)
+                .w_full()
+                .min_w(0.0)
+                .h(46.0)
+                .px(12.0)
+                .gap(8.0)
+                .center_y()
+                .radius(r)
                 .cursor(Cursor::Pointer)
                 .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
                     if inside {
@@ -2140,36 +2479,22 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     select_search_preset(s, name, url);
                     tx.animated();
-                });
-            tile = if active {
-                tile.fill(l.space.alpha(if l.dark { 0.24 } else { 0.16 })).border(1.5, l.space.alpha(0.75))
-            } else {
-                tile.fill(l.wash(0.035)).hover_fill(l.wash(0.075)).border(1.0, l.line)
-            };
-            let mark = match icons::site_pixels(name) {
-                Some(px) => icons::brand_el(px, if s.config.icon_labels { 20.0 } else { 24.0 }, 6.0),
-                None => icon(&icons::SEARCH, 21.0).color(fg),
-            };
-            let tile_inner = if s.config.icon_labels {
-                col()
-                    .items_center()
-                    .gap(3.0)
-                    .child(mark)
-                    .child(text(name.to_string()).font(l.font(10.5, if active { 650.0 } else { 500.0 })).color(if active { l.ink } else { muted_fg(l) }).truncate())
-            } else {
-                mark
-            };
-            tile = tile.child(tile_inner);
-            if active {
-                tile = tile.child(
-                    row()
-                        .size(14.0, 14.0)
-                        .center()
-                        .radius(7.0)
-                        .fill(if l.dark { l.space } else { mix_oklab(l.space, l.ink, 0.45) })
-                        .pin(None, Some(5.0), Some(5.0), None)
-                        .child(icon(&icons::CHECK, 8.5).color(if l.dark { color("#121016") } else { Color::WHITE })),
+                })
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(1.0)
+                        .child(text(name.to_string()).font(l.font(12.5, if active { 650.0 } else { 500.0 })).color(l.ink).truncate())
+                        .child(text(host.to_string()).font(l.font(11.0, 450.0)).color(muted_fg(l)).truncate()),
                 );
+            if active {
+                tile = tile
+                    .fill(active_tint_bg(l))
+                    .border(1.5, accent)
+                    .child(icon(&icons::CHECK, 14.0).color(accent));
+            } else {
+                tile = tile.fill(l.wash(0.032)).hover_fill(l.wash(0.068)).border(1.0, quiet_line(l));
             }
             grid = grid.child(tile);
         }
@@ -2179,20 +2504,20 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         let search_err = name_err.or(url_err);
         let search_dirty = s.settings.search_name.text.trim() != s.config.search.name
             || s.settings.search_url.text.trim() != s.config.search.url;
-        let name_border = if name_err.is_some() { err_border(l) } else { l.line };
-        let url_border = if url_err.is_some() { err_border(l) } else { l.line };
+        let name_border = if name_err.is_some() { err_border(l) } else { card_border(l) };
+        let url_border = if url_err.is_some() { err_border(l) } else { card_border(l) };
 
         let name_box = row()
-            .w(if compact { 120.0 } else { 150.0 })
+            .w(if compact { 120.0 } else { 156.0 })
             .min_w(0.0)
-            .h(32.0)
+            .h(34.0)
             .px(10.0)
             .center_y()
             .radius(r)
-            .fill(l.wash(0.05))
+            .fill(l.wash(0.04))
             .border(1.0, name_border)
             .child(
-                text_input(&s.settings.search_name, l.small())
+                text_input(&s.settings.search_name, l.body())
                     .key("settings-search-name")
                     .single_line()
                     .label("Search engine name")
@@ -2216,14 +2541,14 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         let url_box = row()
             .grow(1.0)
             .min_w(0.0)
-            .h(32.0)
+            .h(34.0)
             .px(10.0)
             .center_y()
             .radius(r)
-            .fill(l.wash(0.05))
+            .fill(l.wash(0.04))
             .border(1.0, url_border)
             .child(
-                text_input(&s.settings.search_url, l.small())
+                text_input(&s.settings.search_url, l.body())
                     .key("settings-search-url")
                     .single_line()
                     .label("Search URL template")
@@ -2244,7 +2569,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                         false
                     }),
             );
-        let save_btn = action_button(l, r, "Save", search_dirty, |s, tx| {
+        let save_btn = solid_button(l, r, "Save", |s, tx| {
             apply_custom_search(s);
             tx.animated();
         });
@@ -2259,7 +2584,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                         .w_full()
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Engine name").font(l.font(11.0, 550.0)).color(muted_fg(l)))
+                        .child(text("Engine name").font(l.font(11.5, 500.0)).color(muted_fg(l)))
                         .child(row().w_full().min_w(0.0).gap(8.0).center_y().child(name_box.grow(1.0)).child(save_btn)),
                 )
                 .child(
@@ -2267,7 +2592,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                         .w_full()
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Search URL template").font(l.font(11.0, 550.0)).color(muted_fg(l)))
+                        .child(text("Search URL template").font(l.font(11.5, 500.0)).color(muted_fg(l)))
                         .child(url_box.w_full()),
                 )
         } else {
@@ -2275,27 +2600,26 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 .key("settings-custom-search-wide")
                 .w_full()
                 .min_w(0.0)
-                .gap(8.0)
-                .child(col().w(150.0).gap(4.0).child(text("Engine name").font(l.font(11.0, 550.0)).color(muted_fg(l))).child(name_box))
-                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL template").font(l.font(11.0, 550.0)).color(muted_fg(l))).child(url_box))
-                .child(col().gap(4.0).child(text(" ").font(l.font(11.0, 550.0)).color(Color::TRANSPARENT)).child(save_btn))
+                .gap(10.0)
+                .child(col().w(156.0).gap(4.0).child(text("Engine name").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(name_box))
+                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL template").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(url_box))
+                .child(col().gap(4.0).child(text(" ").font(l.font(11.5, 500.0)).color(Color::TRANSPARENT)).child(save_btn))
         };
-        let mut hint_row = row()
-            .w_full()
-            .min_w(0.0)
-            .gap(8.0)
-            .center_y()
-            .child(text("Use {} where your search words go.").font(l.font(11.0, 450.0)).color(muted_fg(l)).wrap().grow(1.0).min_w(0.0));
+        let mut custom = col().w_full().min_w(0.0).gap(6.0).child(custom_inputs);
         if search_dirty {
-            hint_row = hint_row.child(text("Unsaved").font(l.font(11.0, 550.0)).color(muted_fg(l)));
+            custom = custom.child(
+                row()
+                    .w_full()
+                    .min_w(0.0)
+                    .gap(8.0)
+                    .center_y()
+                    .child(text("Use {} where your search words go.").font(l.font(11.0, 450.0)).color(muted_fg(l)).wrap().grow(1.0).min_w(0.0))
+                    .child(text("Unsaved").font(l.font(11.0, 550.0)).color(muted_fg(l))),
+            );
         }
-        let mut custom = col().w_full().min_w(0.0).gap(8.0).child(custom_inputs).child(hint_row);
         if let Some(msg) = search_err {
             custom = custom.child(inline_err_text(l, msg));
         }
-
-        let shown_engine = s.settings.hovered_engine.unwrap_or(s.config.search.name.as_str());
-        let card_title = format!("Search engine · {shown_engine}");
 
         // Search suggestions mode (Auto / Off / Custom URL)
         let sug_mode = match &s.config.search.suggest {
@@ -2325,12 +2649,12 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         let sug_input = row()
             .grow(1.0)
             .min_w(0.0)
-            .h(32.0)
+            .h(34.0)
             .px(10.0)
             .center_y()
             .radius(r)
-            .fill(l.wash(0.05))
-            .border(1.0, if sug_err.is_some() { err_border(l) } else { l.line })
+            .fill(l.wash(0.04))
+            .border(1.0, if sug_err.is_some() { err_border(l) } else { card_border(l) })
             .child(
                 text_input(&s.settings.search_suggest, l.small())
                     .key("settings-search-suggest-url")
@@ -2374,33 +2698,161 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             suggest_block = suggest_block.child(inline_err_text(l, msg));
         }
 
-        out.push(group_card(
+        out.push(general_card(
             s,
             l,
-            Some(&card_title),
+            "Search engine",
+            compact,
             vec![
                 grid,
-                el().w_full().h(1.0).fill(l.line),
+                el().w_full().h(1.0).fill(quiet_line(l)),
                 custom,
-                el().w_full().h(1.0).fill(l.line),
+                el().w_full().h(1.0).fill(quiet_line(l)),
                 suggest_block,
             ],
         ));
     }
 
-    // 2. Startup, Spaces & Sidebar
-    let mut startup_rows = vec![];
+    // 1b. Import bookmarks (Settings → General inline folder importer)
+    if let Some(card) = crate::bookmark_import::general_entry_card(s, l, query, compact, narrow) {
+        out.push(card);
+    }
+
+    // 2. Startup & Sidebar (matches 6.1.png top rows + preserves Sidebar side & Home page URL)
+    let mut startup_rows: Vec<El> = vec![];
     if matches_query(query, "restore previous session bring back startup tabs spaces reopen general") {
-        startup_rows.push(setting_row(
-            s,
+        startup_rows.push(compact_toggle_row(
             l,
             "Restore previous session",
-            "Bring back your open tabs and spaces when Lointain starts.",
             toggle_switch(l, "settings-toggle-restore", "Restore previous session", s.config.restore_session, |s, tx| {
                 toggle_restore_session(s);
                 tx.animated();
             }),
+        ));
+    }
+
+    if matches_query(query, "sidebar visible show hide launch default general") {
+        startup_rows.push(compact_toggle_row(
+            l,
+            "Show sidebar on launch",
+            toggle_switch(l, "settings-toggle-sidebar-visible", "Show sidebar on launch", s.config.sidebar.visible, |s, tx| {
+                toggle_sidebar_visible(s);
+                tx.animated();
+            }),
+        ));
+    }
+
+    if matches_query(query, "default spaces first run workspaces startup general") {
+        let mut chips = row().w_full().min_w(0.0).gap(8.0).flex_wrap().center_y();
+        for (i, name) in s.config.spaces.iter().enumerate() {
+            let mut chip = row()
+                .h(28.0)
+                .pl(12.0)
+                .pr(if s.config.spaces.len() > 1 { 4.0 } else { 12.0 })
+                .gap(4.0)
+                .center_y()
+                .radius(14.0)
+                .fill(l.wash(0.045))
+                .border(1.0, card_border(l))
+                .child(text(name.clone()).font(l.font(12.5, 500.0)).color(l.ink));
+            if s.config.spaces.len() > 1 {
+                chip = chip.child(
+                    row()
+                        .key(format!("settings-space-rm-{i}"))
+                        .size(22.0, 22.0)
+                        .center()
+                        .radius(11.0)
+                        .role("button")
+                        .focusable(true)
+                        .label(format!("Remove {name}"))
+                        .cursor(Cursor::Pointer)
+                        .hover_fill(l.wash(0.10))
+                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                            remove_default_space(s, i);
+                            tx.animated();
+                        })
+                        .child(icon(&icons::CLOSE, 10.0).color(muted_fg(l))),
+                );
+            }
+            chips = chips.child(chip);
+        }
+        let sp_err = field_has_err(s, &FeedbackField::NewSpace);
+        let add_row = row()
+            .w_full()
+            .min_w(0.0)
+            .gap(8.0)
+            .center_y()
+            .child(
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h(34.0)
+                    .px(10.0)
+                    .center_y()
+                    .radius(r)
+                    .fill(l.wash(0.04))
+                    .border(1.0, if sp_err.is_some() { err_border(l) } else { card_border(l) })
+                    .child(
+                        text_input(&s.settings.new_space_name, l.body())
+                            .key("settings-new-space-input")
+                            .single_line()
+                            .label("Add space name")
+                            .placeholder("Add space name…", muted_fg(l))
+                            .color(l.ink)
+                            .caret(l.accent, l.accent.alpha(0.3))
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .h(28.0)
+                            .align_y(rune::Align::Center)
+                            .on_edit(|s: &mut State| &mut s.settings.new_space_name)
+                            .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                                if ev.key == Key::Enter {
+                                    add_default_space(s);
+                                    tx.animated();
+                                    return true;
+                                }
+                                false
+                            }),
+                    ),
+            )
+            .child(action_button(l, r, "Add", false, |s, tx| {
+                add_default_space(s);
+                tx.animated();
+            }));
+        let mut block = col()
+            .w_full()
+            .min_w(0.0)
+            .gap(10.0)
+            .child(text("Spaces for a new profile").font(l.body()).color(l.ink))
+            .child(chips)
+            .child(add_row);
+        if let Some(msg) = sp_err {
+            block = block.child(inline_err_text(l, msg));
+        }
+        startup_rows.push(block);
+    }
+
+    if matches_query(query, "sidebar side position left right edge layout general") {
+        let side_seg = segmented(
+            l,
+            r,
+            "settings-sidebar-side",
+            &[("left", "Left".into()), ("right", "Right".into())],
+            &s.config.sidebar.side,
             false,
+            compact || narrow,
+            |s, val, tx| {
+                set_sidebar_side(s, val);
+                tx.animated();
+            },
+        );
+        startup_rows.push(setting_row(
+            s,
+            l,
+            "Sidebar side",
+            "Place the sidebar along the left or right edge of the window.",
+            side_seg,
+            compact || narrow,
         ));
     }
 
@@ -2409,12 +2861,12 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         let home_input = row()
             .grow(1.0)
             .min_w(0.0)
-            .h(32.0)
+            .h(34.0)
             .px(10.0)
             .center_y()
             .radius(r)
-            .fill(l.wash(0.05))
-            .border(1.0, l.line)
+            .fill(l.wash(0.04))
+            .border(1.0, card_border(l))
             .child(
                 text_input(&s.settings.home_url, l.small())
                     .key("settings-home-url")
@@ -2446,174 +2898,76 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 .w_full()
                 .min_w(0.0)
                 .gap(6.0)
-                .child(text("Home page URL").font(l.strong()).color(l.ink))
+                .child(text("Home page URL").font(l.body()).color(l.ink))
                 .child(text("Optional address opened in a new tab. Leave empty to open the command bar.").font(l.small()).color(muted_fg(l)).wrap())
                 .child(row().w_full().min_w(0.0).gap(8.0).center_y().child(home_input).child(home_save)),
         );
     }
 
-    if matches_query(query, "sidebar visible show hide launch default general") {
-        let toggle_hint = s.keymap.hint("sidebar.toggle");
-        let desc = if toggle_hint.is_empty() {
-            "You can still toggle the sidebar anytime from the command bar.".to_string()
-        } else {
-            format!("You can still toggle the sidebar anytime with {toggle_hint}.")
-        };
-        startup_rows.push(setting_row(
-            s,
-            l,
-            "Show sidebar on launch",
-            &desc,
-            toggle_switch(l, "settings-toggle-sidebar-visible", "Show sidebar on launch", s.config.sidebar.visible, |s, tx| {
-                toggle_sidebar_visible(s);
-                tx.animated();
-            }),
-            false,
-        ));
+    if !startup_rows.is_empty() {
+        out.push(general_card(s, l, "Startup & Sidebar", compact, interleave_dividers(l, startup_rows)));
     }
 
-    if matches_query(query, "sidebar side position left right edge layout general") {
-        let side_seg = segmented(
+    // 2b. Tabs: sleeping tabs
+    if matches_query(query, "tabs sleep tabs after sleeping asleep wake unload suspend memory idle never minutes hours general") {
+        let minutes = s.config.tabs.sleep_after;
+        let options: Vec<(&'static str, String)> = SLEEP_AFTER_KEYS
+            .iter()
+            .zip(lointain_core::settings::SLEEP_AFTER_CHOICES)
+            .map(|(key, (_, label))| (*key, (*label).to_string()))
+            .collect();
+        let sleep_seg = segmented(
             l,
             r,
-            "settings-sidebar-side",
-            &[("left", "Left".into()), ("right", "Right".into())],
-            &s.config.sidebar.side,
+            "settings-sleep-after",
+            &options,
+            &minutes.to_string(),
             false,
             compact || narrow,
             |s, val, tx| {
-                set_sidebar_side(s, val);
+                if let Ok(minutes) = val.parse::<u32>() {
+                    set_sleep_after(s, minutes);
+                }
                 tx.animated();
             },
         );
-        startup_rows.push(setting_row(
+        let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
             s,
             l,
-            "Sidebar side",
-            "Place the sidebar along the left or right edge of the window.",
-            side_seg,
-            compact || narrow,
+            "Sleep tabs after",
+            "A tab out of view this long lets its page go and keeps its place. Waking it loads the page again. A page that is playing or in a call stays awake; private tabs never sleep.",
+            sleep_seg,
+            true,
         ));
-    }
-
-    if matches_query(query, "default spaces first run workspaces startup general") {
-        let mut chips = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
-        for (i, name) in s.config.spaces.iter().enumerate() {
-            let mut chip = row()
-                .h(28.0)
-                .pl(10.0)
-                .pr(if s.config.spaces.len() > 1 { 4.0 } else { 10.0 })
-                .gap(4.0)
-                .center_y()
-                .radius(14.0)
-                .fill(l.wash(0.06))
-                .border(1.0, l.line)
-                .child(text(name.clone()).font(l.small()).color(l.ink));
-            if s.config.spaces.len() > 1 {
-                chip = chip.child(
-                    row()
-                        .key(format!("settings-space-rm-{i}"))
-                        .size(24.0, 24.0)
-                        .center()
-                        .radius(12.0)
-                        .role("button")
-                        .focusable(true)
-                        .label(format!("Remove {name}"))
-                        .cursor(Cursor::Pointer)
-                        .hover_fill(l.wash(0.12))
-                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                            remove_default_space(s, i);
-                            tx.animated();
-                        })
-                        .child(icon(&icons::CLOSE, 10.0).color(muted_fg(l))),
-                );
-            }
-            chips = chips.child(chip);
+        // A value from config.toml that is none of the choices is shown as it is.
+        if !lointain_core::settings::SLEEP_AFTER_CHOICES.iter().any(|(m, _)| *m == minutes) {
+            block = block.child(
+                text(format!("Now {}, set in config.toml.", lointain_core::settings::minutes_label(minutes)))
+                    .key("settings-sleep-after-custom")
+                    .font(l.small())
+                    .color(muted_fg(l))
+                    .wrap(),
+            );
         }
-        let sp_err = field_has_err(s, &FeedbackField::NewSpace);
-        let add_row = row()
-            .w_full()
-            .min_w(0.0)
-            .gap(8.0)
-            .flex_wrap()
-            .center_y()
-            .child(
-                row()
-                    .w(if narrow { 130.0 } else { 180.0 })
-                    .min_w(0.0)
-                    .h(30.0)
-                    .px(10.0)
-                    .center_y()
-                    .radius(r)
-                    .fill(l.wash(0.05))
-                    .border(1.0, if sp_err.is_some() { err_border(l) } else { l.line })
-                    .child(
-                        text_input(&s.settings.new_space_name, l.small())
-                            .key("settings-new-space-input")
-                            .single_line()
-                            .label("Add space name")
-                            .placeholder("Add space name…", muted_fg(l))
-                            .color(l.ink)
-                            .caret(l.accent, l.accent.alpha(0.3))
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .h(26.0)
-                            .align_y(rune::Align::Center)
-                            .on_edit(|s: &mut State| &mut s.settings.new_space_name)
-                            .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                                if ev.key == Key::Enter {
-                                    add_default_space(s);
-                                    tx.animated();
-                                    return true;
-                                }
-                                false
-                            }),
-                    ),
-            )
-            .child(action_button(l, r, "Add", false, |s, tx| {
-                add_default_space(s);
-                tx.animated();
-            }));
-        let mut block = col()
-            .w_full()
-            .min_w(0.0)
-            .gap(8.0)
-            .child(
-                col()
-                    .w_full()
-                    .min_w(0.0)
-                    .gap(2.0)
-                    .child(text("Spaces for a new profile").font(l.strong()).color(l.ink))
-                    .child(text("Created when Lointain starts without a saved session.").font(l.small()).color(muted_fg(l)).wrap()),
-            )
-            .child(chips)
-            .child(add_row);
-        if let Some(msg) = sp_err {
-            block = block.child(inline_err_text(l, msg));
-        }
-        startup_rows.push(block);
-    }
-
-    if !startup_rows.is_empty() {
-        out.push(group_card(s, l, Some("Startup & Sidebar"), startup_rows));
+        out.push(general_card(s, l, "Tabs", compact, vec![block]));
     }
 
     // 3. Downloads
-    let mut dl_rows = vec![];
+    let mut dl_rows: Vec<El> = vec![];
     if matches_query(query, "downloads folder path save location home folder dialog finder general") {
         let dl_err = field_has_err(s, &FeedbackField::Downloads);
         let dl_dirty = s.settings.downloads_folder.text.trim() != s.config.downloads.folder;
         let input_box = row()
             .grow(1.0)
             .min_w(0.0)
-            .h(32.0)
+            .h(34.0)
             .px(10.0)
             .center_y()
             .radius(r)
-            .fill(l.wash(0.05))
-            .border(1.0, if dl_err.is_some() { err_border(l) } else { l.line })
+            .fill(l.wash(0.04))
+            .border(1.0, if dl_err.is_some() { err_border(l) } else { card_border(l) })
             .child(
-                text_input(&s.settings.downloads_folder, l.small())
+                text_input(&s.settings.downloads_folder, l.body())
                     .key("settings-downloads-folder")
                     .single_line()
                     .label("Download folder")
@@ -2637,7 +2991,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         let mut btns = row()
             .gap(8.0)
             .center_y()
-            .child(action_button(l, r, "Save", dl_dirty, |s, tx| {
+            .child(solid_button(l, r, "Save", |s, tx| {
                 apply_downloads_folder(s);
                 tx.animated();
             }))
@@ -2651,16 +3005,15 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             btns = btns.child(text("Unsaved").font(l.font(11.0, 550.0)).color(muted_fg(l)));
         }
         let folder_row = if narrow {
-            col().w_full().min_w(0.0).gap(8.0).child(input_box.w_full()).child(btns)
+            col().w_full().min_w(0.0).gap(8.0).child(input_box.w_full()).child(btns.flex_wrap())
         } else {
             row().w_full().min_w(0.0).gap(8.0).center_y().child(input_box).child(btns)
         };
         let mut block = col()
             .w_full()
             .min_w(0.0)
-            .gap(6.0)
-            .child(text("Download folder").font(l.strong()).color(l.ink))
-            .child(text("Files save straight here without a dialog. ~ is your home folder.").font(l.small()).color(muted_fg(l)).wrap())
+            .gap(4.0)
+            .child(text("Download folder").font(l.font(11.5, 500.0)).color(muted_fg(l)))
             .child(folder_row);
         if let Some(msg) = dl_err {
             block = block.child(inline_err_text(l, msg));
@@ -2669,16 +3022,13 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     }
 
     if matches_query(query, "downloads sidebar cards progress show hide general") {
-        dl_rows.push(setting_row(
-            s,
+        dl_rows.push(compact_toggle_row(
             l,
             "Show downloads in sidebar",
-            "Show active and recent downloads at the bottom of the sidebar.",
             toggle_switch(l, "settings-toggle-downloads-sidebar", "Show downloads in sidebar", s.config.downloads.sidebar, |s, tx| {
                 toggle_downloads_sidebar(s);
                 tx.animated();
             }),
-            false,
         ));
     }
 
@@ -2697,10 +3047,53 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     }
 
     if !dl_rows.is_empty() {
-        out.push(group_card(s, l, Some("Downloads"), dl_rows));
+        out.push(general_card(s, l, "Downloads", compact, interleave_dividers(l, dl_rows)));
     }
 
-    // 4. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml)
+    // 4. Privacy & site data (explicitly names passwords, cookies, and site permissions)
+    if matches_query(query, "privacy passwords cookies site permissions security history cache chromium chrome://settings general") {
+        let mut actions = row()
+            .gap(8.0)
+            .flex_wrap()
+            .center_y()
+            .child(action_button(l, r, "Open Chromium settings", false, |s, tx| {
+                s.run(Action::ChromiumSettings, tx);
+            }));
+        if compact {
+            actions = actions.child(action_button(l, r, "Config folder", false, |s, tx| {
+                s.run(Action::OpenConfig, tx);
+            }));
+        }
+        let body = if compact || narrow {
+            col()
+                .w_full()
+                .min_w(0.0)
+                .gap(10.0)
+                .child(text("Privacy & site data").font(l.font(13.5, 650.0)).color(l.ink))
+                .child(actions)
+        } else {
+            row()
+                .w_full()
+                .min_w(0.0)
+                .gap(16.0)
+                .center_y()
+                .child(text("Privacy & site data").font(l.font(13.5, 650.0)).color(l.ink).grow(1.0).min_w(0.0))
+                .child(actions)
+        };
+        out.push(
+            col()
+                .key("settings-card-privacy-&-site-data")
+                .w_full()
+                .min_w(0.0)
+                .padding(if compact { 14.0 } else { 20.0 })
+                .radius(r + 4.0)
+                .fill(if l.dark { l.surface } else { l.page })
+                .border(1.0, card_border(l))
+                .child(body),
+        );
+    }
+
+    // 5. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml)
     if matches_query(query, "ai assistant provider model endpoint openrouter chatgpt ollama llm general") {
         let current_provider = if s.config.ai.provider.is_empty() { "none" } else { s.config.ai.provider.as_str() };
         let prov_seg = segmented(
@@ -2727,12 +3120,12 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         let model_box = row()
             .w(if compact { 120.0 } else { 170.0 })
             .min_w(0.0)
-            .h(32.0)
+            .h(34.0)
             .px(10.0)
             .center_y()
             .radius(r)
-            .fill(l.wash(0.05))
-            .border(1.0, l.line)
+            .fill(l.wash(0.04))
+            .border(1.0, card_border(l))
             .child(
                 text_input(&s.settings.ai_model, l.small())
                     .key("settings-ai-model")
@@ -2758,12 +3151,12 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         let endpoint_box = row()
             .grow(1.0)
             .min_w(0.0)
-            .h(32.0)
+            .h(34.0)
             .px(10.0)
             .center_y()
             .radius(r)
-            .fill(l.wash(0.05))
-            .border(1.0, if ep_err.is_some() { err_border(l) } else { l.line })
+            .fill(l.wash(0.04))
+            .border(1.0, if ep_err.is_some() { err_border(l) } else { card_border(l) })
             .child(
                 text_input(&s.settings.ai_endpoint, l.small())
                     .key("settings-ai-endpoint")
@@ -2811,62 +3204,37 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             .w_full()
             .min_w(0.0)
             .gap(6.0)
-            .child(text("Model & local endpoint").font(l.strong()).color(l.ink))
+            .child(text("Model & local endpoint").font(l.body()).color(l.ink))
             .child(text("API keys and OAuth tokens stay in your keychain, never in config.toml.").font(l.small()).color(muted_fg(l)).wrap())
             .child(ai_inputs);
         if let Some(msg) = ep_err {
             ai_detail_block = ai_detail_block.child(inline_err_text(l, msg));
         }
-        out.push(group_card(
+        out.push(general_card(
             s,
             l,
-            Some("AI Assistant"),
-            vec![
-                setting_row(
-                    s,
-                    l,
-                    "AI provider",
-                    "Choose the active provider for Lointain AI features.",
-                    prov_seg,
-                    compact || narrow,
-                ),
-                ai_detail_block,
-            ],
-        ));
-    }
-
-    // 5. Privacy & site data (explicitly names passwords, cookies, and site permissions)
-    if matches_query(query, "privacy passwords cookies site permissions security history cache chromium chrome://settings general") {
-        let mut actions = row()
-            .gap(8.0)
-            .flex_wrap()
-            .center_y()
-            .child(action_button(l, r, "Open Chromium settings", false, |s, tx| {
-                s.run(Action::ChromiumSettings, tx);
-            }));
-        if compact {
-            actions = actions.child(action_button(l, r, "Config folder", false, |s, tx| {
-                s.run(Action::OpenConfig, tx);
-            }));
-        }
-        out.push(group_card(
-            s,
-            l,
-            Some("Privacy & site data"),
-            vec![setting_row(
-                s,
+            "AI Assistant",
+            compact,
+            interleave_dividers(
                 l,
-                "Passwords, cookies, and site permissions",
-                "Managed in Chromium settings (chrome://settings). Opens in a new tab without closing Settings.",
-                actions,
-                compact || narrow,
-            )],
+                vec![
+                    setting_row(
+                        s,
+                        l,
+                        "AI provider",
+                        "Choose the active provider for Lointain AI features.",
+                        prov_seg,
+                        compact || narrow,
+                    ),
+                    ai_detail_block,
+                ],
+            ),
         ));
     }
 
-    // 5. Reset defaults
+    // 6. Reset defaults
     if matches_query(query, "reset defaults config restore factory general") {
-        let reset_row = if s.settings.reset_armed {
+        let reset_content = if s.settings.reset_armed {
             col()
                 .w_full()
                 .min_w(0.0)
@@ -2876,7 +3244,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                         .w_full()
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(text("Reset settings to defaults?").font(l.strong()).color(l.ink))
+                        .child(text("Reset settings to defaults?").font(l.font(13.5, 650.0)).color(l.ink))
                         .child(
                             text("Restores Lointain's default preferences. Extensions, comments, keyboard shortcuts, and space colours are not changed.")
                                 .font(l.small())
@@ -2897,8 +3265,8 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                                 .role("button")
                                 .focusable(true)
                                 .label("Confirm reset defaults")
-                                .h(30.0)
-                                .px(12.0)
+                                .h(34.0)
+                                .px(14.0)
                                 .center_y()
                                 .radius(r)
                                 .fill(err_fg(l))
@@ -2907,7 +3275,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                                     reset_all_defaults(s);
                                     tx.animated();
                                 })
-                                .child(text("Confirm reset").font(l.font(12.0, 650.0)).color(if l.dark { color("#121016") } else { Color::WHITE })),
+                                .child(text("Confirm reset").font(l.font(12.5, 650.0)).color(if l.dark { color("#121016") } else { Color::WHITE })),
                         )
                         .child(action_button(l, r, "Cancel", false, |s, tx| {
                             s.settings.reset_armed = false;
@@ -2915,37 +3283,93 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                         })),
                 )
         } else {
-            setting_row(
-                s,
-                l,
-                "Reset settings to defaults",
-                "Restores Lointain's default preferences. Extensions, comments, keyboard shortcuts, and space colours are not changed.",
+            let reset_btn = row()
+                .key("settings-reset-btn")
+                .role("button")
+                .focusable(true)
+                .label("Reset settings to defaults")
+                .h(34.0)
+                .px(14.0)
+                .center_y()
+                .radius(r)
+                .fill(err_bg(l))
+                .hover_fill(err_fg(l).alpha(if l.dark { 0.24 } else { 0.16 }))
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                    s.settings.reset_armed = true;
+                    tx.animated();
+                })
+                .child(text("Reset defaults").font(l.font(12.5, 550.0)).color(err_fg(l)));
+            if compact || narrow {
+                col()
+                    .w_full()
+                    .min_w(0.0)
+                    .gap(10.0)
+                    .child(text("Reset").font(l.font(13.5, 650.0)).color(l.ink))
+                    .child(reset_btn)
+            } else {
                 row()
-                    .key("settings-reset-btn")
-                    .role("button")
-                    .focusable(true)
-                    .label("Reset settings to defaults")
-                    .h(30.0)
-                    .px(11.0)
-                    .gap(6.0)
+                    .w_full()
+                    .min_w(0.0)
+                    .gap(16.0)
                     .center_y()
-                    .radius(r)
-                    .fill(l.wash(0.06))
-                    .hover_fill(l.wash(0.11))
-                    .border(1.0, l.line)
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        s.settings.reset_armed = true;
-                        tx.animated();
-                    })
-                    .child(icon(&icons::ROTATE_CCW, 13.0).color(muted_fg(l)))
-                    .child(text("Reset defaults").font(l.font(12.0, 550.0)).color(l.ink)),
-                compact || narrow,
-            )
+                    .child(text("Reset").font(l.font(13.5, 650.0)).color(l.ink).grow(1.0).min_w(0.0))
+                    .child(reset_btn)
+            }
         };
-        out.push(group_card(s, l, Some("Reset"), vec![reset_row]));
+        out.push(
+            col()
+                .key("settings-card-reset")
+                .w_full()
+                .min_w(0.0)
+                .padding(if compact { 14.0 } else { 20.0 })
+                .radius(r + 4.0)
+                .fill(if l.dark { l.surface } else { l.page })
+                .border(1.0, card_border(l))
+                .child(reset_content),
+        );
     }
 
+    out
+}
+
+fn general_card(s: &State, l: &Look, heading: &str, compact: bool, children: Vec<El>) -> El {
+    let pad = if compact { 14.0 } else { 20.0 };
+    let key = format!("settings-card-{}", heading.to_ascii_lowercase().replace(' ', "-"));
+    let mut c = col()
+        .key(key)
+        .w_full()
+        .min_w(0.0)
+        .padding(pad)
+        .gap(14.0)
+        .radius(s.theme.radius.control + 4.0)
+        .fill(if l.dark { l.surface } else { l.page })
+        .border(1.0, card_border(l))
+        .child(text(heading.to_string()).font(l.font(13.5, 650.0)).color(l.ink));
+    for ch in children {
+        c = c.child(ch);
+    }
+    c
+}
+
+fn compact_toggle_row(l: &Look, title: &str, control: El) -> El {
+    row()
+        .w_full()
+        .min_w(0.0)
+        .gap(16.0)
+        .center_y()
+        .child(text(title.to_string()).font(l.body()).color(l.ink).wrap().grow(1.0).min_w(0.0))
+        .child(control)
+}
+
+fn interleave_dividers(l: &Look, items: Vec<El>) -> Vec<El> {
+    let mut out = Vec::with_capacity(items.len() * 2);
+    for (idx, item) in items.into_iter().enumerate() {
+        if idx > 0 {
+            out.push(el().w_full().h(1.0).fill(quiet_line(l)));
+        }
+        out.push(item);
+    }
     out
 }
 
@@ -2963,9 +3387,21 @@ fn shortcut_group(id: &str) -> &'static str {
     }
 }
 
+fn shortcut_cap(l: &Look, keys: &str, conflict: bool) -> El {
+    row()
+        .h(22.0)
+        .px(7.0)
+        .center_y()
+        .radius(5.0)
+        .fill(if conflict { err_bg(l) } else { l.wash(0.045) })
+        .border(1.0, if conflict { err_border(l) } else { card_border(l) })
+        .child(text(keys.to_string()).font(l.font(11.5, 600.0)).color(if conflict { err_fg(l) } else { l.ink }))
+}
+
 fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
     let r = s.theme.radius.control;
     let defaults = Keymap::default();
+    let accent = active_accent(l);
 
     let mut entries: Vec<(&'static str, &'static str)> = BINDINGS.iter().map(|&(id, title, _)| (id, title)).collect();
     for a in Action::ALL {
@@ -2977,6 +3413,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
 
     let groups = ["Tabs & Command bar", "Page & Find", "Spaces & Split", "Window & Tools"];
     let mut cards: Vec<El> = vec![];
+    let row_px = if compact { 12.0 } else { 16.0 };
 
     for group_name in groups {
         let mut rows: Vec<El> = vec![];
@@ -3003,46 +3440,50 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
             let modified = !is_builtin_quit && current != default_chords;
             let recording = s.settings.recording_key.as_deref() == Some(id);
             let id_owned = id.to_string();
+            let pending = s.settings.pending_conflict.as_ref().filter(|c| c.target_id == id);
+            let has_conflict = pending.is_some();
 
-            let mut keys_view = row().gap(4.0).center_y();
+            let mut keys_view = row().gap(5.0).center_y();
             if is_builtin_quit {
-                keys_view = keys_view.child(crate::view::chord(l, "⌘Q"));
+                keys_view = keys_view.child(shortcut_cap(l, "⌘Q", false));
+            } else if let Some(conflict) = pending {
+                keys_view = keys_view.child(shortcut_cap(l, &conflict.chord.glyphs(), true));
             } else if recording {
                 // Keep existing chord visible (dimmed) while recording.
                 for ch in &current {
-                    keys_view = keys_view.child(crate::view::chord(l, &ch.glyphs()).opacity(0.45));
+                    keys_view = keys_view.child(shortcut_cap(l, &ch.glyphs(), false).opacity(0.45));
                 }
                 keys_view = keys_view.child(
                     row()
-                        .h(24.0)
-                        .px(8.0)
+                        .h(26.0)
+                        .px(11.0)
                         .center_y()
-                        .radius(6.0)
-                        .fill(l.space.alpha(if l.dark { 0.30 } else { 0.18 }))
-                        .border(1.0, l.space.alpha(0.7))
-                        .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.0, 600.0)).color(l.ink)),
+                        .radius(13.0)
+                        .fill(if l.dark { l.surface } else { l.page })
+                        .border(1.0, accent)
+                        .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.30) } else { Color::BLACK.alpha(0.06) })
+                        .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent)),
                 );
             } else if current.is_empty() {
-                keys_view = keys_view.child(text("Unbound").font(l.small()).color(muted_fg(l)));
+                keys_view = keys_view.child(text("Unbound").font(l.small()).color(muted_fg(l).alpha(0.80)));
             } else {
                 for ch in &current {
-                    keys_view = keys_view.child(crate::view::chord(l, &ch.glyphs()));
+                    keys_view = keys_view.child(shortcut_cap(l, &ch.glyphs(), false));
                 }
             }
 
-            let has_conflict = s.settings.pending_conflict.as_ref().is_some_and(|c| c.target_id == id);
-            let mut actions_row = row().gap(4.0).center_y();
+            let mut actions_row = row().gap(6.0).center_y();
             if is_builtin_quit {
-                actions_row = actions_row.child(text("Built-in").font(l.font(11.0, 500.0)).color(muted_fg(l)));
-            } else if recording {
-                if !current.is_empty() && !has_conflict {
+                actions_row = actions_row.child(text("Built-in").font(l.font(11.5, 500.0)).color(muted_fg(l)));
+            } else if recording && !has_conflict {
+                if !current.is_empty() {
                     let unb_id = id_owned.clone();
-                    actions_row = actions_row.child(small_chip_btn(
+                    actions_row = actions_row.child(shortcut_btn(
                         l,
                         format!("settings-key-unbind-{id}"),
                         "Clear",
                         format!("Clear shortcut for {title}"),
-                        false,
+                        true,
                         move |s, tx| {
                             ensure_settings_active(s);
                             unbind_key(s, &unb_id);
@@ -3050,27 +3491,25 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                         },
                     ));
                 }
-                if !has_conflict {
-                    let rec_id = id_owned.clone();
-                    actions_row = actions_row.child(small_chip_btn(
-                        l,
-                        format!("settings-key-record-{id}"),
-                        "Cancel",
-                        format!("Cancel editing {title}"),
-                        true,
-                        move |s, tx| {
-                            ensure_settings_active(s);
-                            if s.settings.recording_key.as_deref() == Some(rec_id.as_str()) {
-                                s.settings.recording_key = None;
-                                s.settings.pending_conflict = None;
-                            }
-                            tx.animated();
-                        },
-                    ));
-                }
+                let rec_id = id_owned.clone();
+                actions_row = actions_row.child(shortcut_btn(
+                    l,
+                    format!("settings-key-record-{id}"),
+                    "Cancel",
+                    format!("Cancel editing {title}"),
+                    true,
+                    move |s, tx| {
+                        ensure_settings_active(s);
+                        if s.settings.recording_key.as_deref() == Some(rec_id.as_str()) {
+                            s.settings.recording_key = None;
+                            s.settings.pending_conflict = None;
+                        }
+                        tx.animated();
+                    },
+                ));
             } else {
                 let rec_id = id_owned.clone();
-                actions_row = actions_row.child(small_chip_btn(
+                actions_row = actions_row.child(shortcut_btn(
                     l,
                     format!("settings-key-record-{id}"),
                     "Edit",
@@ -3086,7 +3525,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                 ));
                 if modified {
                     let rst_id = id_owned.clone();
-                    actions_row = actions_row.child(small_chip_btn(
+                    actions_row = actions_row.child(shortcut_btn(
                         l,
                         format!("settings-key-reset-{id}"),
                         "Reset",
@@ -3106,87 +3545,127 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(1.0)
-                    .child(text(title.to_string()).font(l.body()).color(l.ink).truncate())
+                    .child(text(title.to_string()).font(l.font(13.0, 500.0)).color(l.ink).truncate())
                     .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(muted_fg(l)).truncate())
             } else {
-                col().grow(1.0).min_w(0.0).child(text(title.to_string()).font(if compact { l.small() } else { l.body() }).color(l.ink).truncate())
+                col().grow(1.0).min_w(0.0).child(text(title.to_string()).font(if compact { l.small() } else { l.font(13.0, 500.0) }).color(l.ink).truncate())
             };
 
             let row_main = if narrow {
                 col()
                     .w_full()
                     .min_w(0.0)
-                    .gap(4.0)
+                    .gap(6.0)
                     .child(label_col)
-                    .child(row().w_full().min_w(0.0).gap(6.0).center_y().child(keys_view).child(spacer()).child(actions_row))
+                    .child(row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y().child(keys_view).child(spacer()).child(actions_row))
             } else {
                 row()
                     .w_full()
                     .min_w(0.0)
-                    .gap(if compact { 6.0 } else { 10.0 })
+                    .gap(if compact { 8.0 } else { 10.0 })
                     .center_y()
                     .child(label_col)
                     .child(keys_view)
                     .child(actions_row)
             };
 
+            let row_bg = if recording && !has_conflict { active_tint_bg(l) } else { Color::TRANSPARENT };
+            let row_hover = if recording && !has_conflict { active_tint_bg(l) } else { l.wash(0.03) };
             let mut item_col = col()
                 .key(format!("settings-key-row-{id}-{}", if narrow { "n" } else if compact { "c" } else { "w" }))
                 .w_full()
                 .min_w(0.0)
-                .py(if compact { 5.0 } else { 6.0 })
-                .gap(6.0)
-                .radius(r)
-                .fill(if recording { l.space.alpha(if l.dark { 0.16 } else { 0.10 }) } else { Color::TRANSPARENT })
-                .hover_fill(if recording { l.space.alpha(if l.dark { 0.18 } else { 0.12 }) } else { l.wash(0.04) })
+                .px(row_px)
+                .py(if compact { 8.0 } else { 11.0 })
+                .gap(8.0)
+                .fill(row_bg)
+                .hover_fill(row_hover)
                 .child(row_main);
 
             // Inline conflict prompt (with one-click Replace) or inline shortcut validation error.
-            if let Some(conflict) = &s.settings.pending_conflict
-                && conflict.target_id == id
-            {
+            if let Some(conflict) = pending {
+                let replace_btn = row()
+                    .key(format!("settings-key-replace-{id}"))
+                    .role("button")
+                    .focusable(true)
+                    .label(format!("Replace shortcut for {}", conflict.other_title))
+                    .h(26.0)
+                    .px(10.0)
+                    .center()
+                    .radius(7.0)
+                    .fill(err_fg(l))
+                    .cursor(Cursor::Pointer)
+                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                        replace_conflict_chord(s);
+                        tx.animated();
+                    })
+                    .child(text("Replace").font(l.font(11.5, 650.0)).color(if l.dark { color("#121016") } else { Color::WHITE }));
+                let cancel_btn = shortcut_btn(
+                    l,
+                    format!("settings-key-conflict-cancel-{id}"),
+                    "Cancel",
+                    "Cancel shortcut replacement".into(),
+                    true,
+                    |s, tx| {
+                        s.settings.pending_conflict = None;
+                        s.settings.feedback = None;
+                        tx.animated();
+                    },
+                );
                 item_col = item_col.child(
                     row()
                         .key(format!("settings-key-conflict-{id}"))
                         .w_full()
                         .min_w(0.0)
-                        .px(8.0)
-                        .py(6.0)
+                        .px(12.0)
+                        .py(8.0)
                         .gap(8.0)
                         .flex_wrap()
                         .center_y()
                         .radius(r)
                         .fill(err_bg(l))
                         .border(1.0, err_border(l))
+                        .child(icon(&icons::ALERT, 14.5).color(err_fg(l)))
                         .child(
                             text(format!("{} is already used by {}.", conflict.chord.glyphs(), conflict.other_title))
-                                .font(l.small())
+                                .font(l.font(12.0, 500.0))
                                 .color(err_fg(l))
                                 .wrap()
                                 .grow(1.0)
                                 .min_w(0.0),
                         )
-                        .child(small_chip_btn(l, format!("settings-key-replace-{id}"), "Replace", format!("Replace shortcut for {}", conflict.other_title), true, |s, tx| {
-                            replace_conflict_chord(s);
-                            tx.animated();
-                        }))
-                        .child(small_chip_btn(l, format!("settings-key-conflict-cancel-{id}"), "Cancel", "Cancel shortcut replacement".into(), false, |s, tx| {
-                            s.settings.pending_conflict = None;
-                            s.settings.feedback = None;
-                            tx.animated();
-                        })),
+                        .child(row().gap(6.0).center_y().child(replace_btn).child(cancel_btn)),
                 );
             } else if let Some(msg) = field_has_err(s, &FeedbackField::Shortcut(id_owned)) {
                 item_col = item_col.child(inline_err_text(l, msg));
             }
 
             if !rows.is_empty() {
-                rows.push(el().w_full().h(1.0).fill(l.line));
+                rows.push(el().w_full().h(1.0).fill(quiet_line(l)));
             }
             rows.push(item_col);
         }
         if !rows.is_empty() {
-            cards.push(group_card(s, l, Some(group_name), vec![col().w_full().min_w(0.0).gap(0.0).children(rows)]));
+            let group_key = format!("settings-card-{}", group_name.to_ascii_lowercase().replace(' ', "-"));
+            cards.push(
+                col()
+                    .key(group_key)
+                    .w_full()
+                    .min_w(0.0)
+                    .gap(8.0)
+                    .child(text(group_name.to_uppercase()).font(l.label()).color(muted_fg(l)).px(4.0))
+                    .child(
+                        col()
+                            .w_full()
+                            .min_w(0.0)
+                            .gap(0.0)
+                            .radius(r + 4.0)
+                            .clip_rounded(r + 4.0)
+                            .fill(if l.dark { l.surface } else { l.page })
+                            .border(1.0, card_border(l))
+                            .children(rows),
+                    ),
+            );
         }
     }
 
@@ -3194,19 +3673,60 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
         return vec![];
     }
 
+    let open_keys_btn = row()
+        .role("button")
+        .focusable(true)
+        .label("Open keys.toml")
+        .h(30.0)
+        .px(12.0)
+        .gap(6.0)
+        .center_y()
+        .radius(r)
+        .fill(l.wash(0.04))
+        .hover_fill(l.wash(0.09))
+        .border(1.0, card_border(l))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+            s.open_keys();
+            tx.animated();
+        })
+        .child(icon(&icons::ARROW_UP_RIGHT, 13.5).color(muted_fg(l)))
+        .child(text("Open keys.toml").font(l.font(12.0, 550.0)).color(l.ink));
+
     let footer = row()
         .w_full()
         .min_w(0.0)
+        .pt(4.0)
         .gap(10.0)
         .flex_wrap()
         .center_y()
-        .child(text("Changes save automatically and apply right away.").font(l.small()).color(muted_fg(l)).wrap().grow(1.0).min_w(0.0))
-        .child(action_button(l, r, "Open keys.toml", false, |s, tx| {
-            s.open_keys();
-            tx.animated();
-        }));
+        .child(text("Changes save automatically and apply right away.").font(l.font(12.0, 450.0)).color(muted_fg(l)).wrap().grow(1.0).min_w(0.0))
+        .child(open_keys_btn);
     cards.push(footer);
     cards
+}
+
+fn shortcut_btn(l: &Look, key: String, label: &str, aria_label: String, elevated: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    let fill = if elevated {
+        if l.dark { l.surface } else { l.page }
+    } else {
+        l.wash(0.04)
+    };
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(aria_label)
+        .h(26.0)
+        .px(10.0)
+        .center()
+        .radius(7.0)
+        .fill(fill)
+        .hover_fill(l.wash(0.09))
+        .border(1.0, card_border(l))
+        .cursor(Cursor::Pointer)
+        .on_press(f)
+        .child(text(label.to_string()).font(l.font(11.5, 500.0)).color(if elevated { l.ink } else { muted_fg(l) }))
 }
 
 // ---- Extensions & Mods section ------------------------------------------------------------------
@@ -3214,9 +3734,11 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
 fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
     let mut out = vec![];
     let r = s.theme.radius.control;
+    let pad = if compact { 12.0 } else { 16.0 };
+    let soft_bg = if l.dark { l.surface } else { l.wash(0.025) };
 
     // 1. Extension tiles & opening behaviour
-    let mut toolbar_rows = vec![];
+    let mut toolbar_rows: Vec<El> = vec![];
     if matches_query(query, "sidebar extensions tiles buttons icons address bar toolbar pinned") {
         toolbar_rows.push(setting_row(
             s,
@@ -3277,116 +3799,326 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         ));
     }
     if !toolbar_rows.is_empty() {
-        out.push(group_card(s, l, Some("Sidebar & Opening"), toolbar_rows));
-    }
-
-    // 2. Luau mods
-    if matches_query(query, "mods luau scripts commands enable disable extensions") {
-        let mut mod_rows = vec![setting_row(
-            s,
-            l,
-            "Enable Luau mods",
-            "Load custom command-bar scripts from the mods/ folder in your config directory.",
-            toggle_switch(l, "settings-toggle-mods", "Enable Luau mods", s.config.mods.enabled, |s, tx| {
-                toggle_mods_enabled(s);
-                tx.animated();
-            }),
-            false,
-        )];
-        if s.mod_commands.is_empty() {
-            mod_rows.push(text("No mod commands loaded. Add .luau files in mods/ to register custom commands.").font(l.small()).color(muted_fg(l)).wrap());
-        } else {
-            let mut list = row().w_full().min_w(0.0).gap(6.0).flex_wrap();
-            for m in &s.mod_commands {
-                list = list.child(
-                    row()
-                        .h(24.0)
-                        .px(9.0)
-                        .center_y()
-                        .radius(12.0)
-                        .fill(l.wash(0.06))
-                        .child(text(m.title.clone()).font(l.font(11.5, 500.0)).color(l.ink)),
-                );
-            }
-            mod_rows.push(list);
+        let mut card = col()
+            .key("settings-card-toolbar-&-popups")
+            .w_full()
+            .min_w(0.0)
+            .padding(pad)
+            .gap(14.0)
+            .radius(r + 4.0)
+            .fill(soft_bg)
+            .border(1.0, card_border(l))
+            .child(text("TOOLBAR & POPUPS").font(l.label()).color(muted_fg(l)));
+        for ch in interleave_dividers(l, toolbar_rows) {
+            card = card.child(ch);
         }
-        out.push(group_card(s, l, Some("Luau mods"), mod_rows));
+        out.push(card);
     }
 
-    // 3. Chrome extensions
+    // 2. Chrome extensions (matches 6.4.png card order: Chrome Extensions above Luau Mods)
     if matches_query(query, "extensions chrome unpacked addon plugin chromium") {
-        let mut ext_rows: Vec<El> = vec![];
+        let manage_btn = row()
+            .role("button")
+            .focusable(true)
+            .label("Manage extensions")
+            .h(28.0)
+            .px(10.0)
+            .gap(6.0)
+            .center_y()
+            .radius(7.0)
+            .fill(if l.dark { l.wash(0.06) } else { l.page })
+            .hover_fill(l.wash(0.09))
+            .border(1.0, card_border(l))
+            .cursor(Cursor::Pointer)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::Extensions, tx))
+            .child(icon(&icons::ARROW_UP_RIGHT, 13.5).color(muted_fg(l)))
+            .child(text("Manage extensions").font(l.font(12.0, 550.0)).color(l.ink));
+
+        let head = if narrow {
+            col()
+                .w_full()
+                .min_w(0.0)
+                .gap(6.0)
+                .child(text("CHROME EXTENSIONS").font(l.label()).color(muted_fg(l)))
+                .child(crate::ext_manager::settings_toolbar_access_button(l))
+                .child(manage_btn)
+        } else {
+            row()
+                .w_full()
+                .min_w(0.0)
+                .gap(8.0)
+                .center_y()
+                .child(text("CHROME EXTENSIONS").font(l.label()).color(muted_fg(l)).grow(1.0).min_w(0.0))
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(crate::ext_manager::settings_toolbar_access_button(l))
+                        .child(manage_btn),
+                )
+        };
+
+        let mut card = col()
+            .key("settings-card-chrome-extensions")
+            .w_full()
+            .min_w(0.0)
+            .padding(pad)
+            .gap(12.0)
+            .radius(r + 4.0)
+            .fill(soft_bg)
+            .border(1.0, card_border(l))
+            .child(head);
+
         if s.extensions.is_empty() {
-            ext_rows.push(
+            card = card.child(
                 text("No extensions loaded yet. Startup extensions listed in config.toml apply on next launch.")
                     .font(l.small())
                     .color(muted_fg(l))
                     .wrap(),
             );
         } else {
+            let mut list_rows: Vec<El> = vec![];
             for e in &s.extensions {
-                let is_open = crate::extensions::existing_tab_in_space(s, &e.id).is_some();
-                let id = e.id.clone();
-                let mut r_el = row()
-                    .key(format!("settings-ext-{}", e.id))
+                let badge = if e.popup {
+                    "Popup"
+                } else if e.page.is_some() {
+                    "Options"
+                } else {
+                    "Background"
+                };
+                let glyph = match s.extension_icons.get(&e.id) {
+                    Some(px) => el().size(18.0, 18.0).radius(4.0).pixels(px),
+                    None => icon(&icons::PUZZLE, 15.0).color(muted_fg(l)),
+                };
+                let icon_box = row()
+                    .size(28.0, 28.0)
+                    .center()
+                    .radius(7.0)
+                    .fill(l.wash(0.06))
+                    .child(glyph);
+                let title_line = row()
                     .w_full()
                     .min_w(0.0)
-                    .h(38.0)
-                    .px(10.0)
-                    .gap(10.0)
+                    .gap(7.0)
                     .center_y()
-                    .radius(r)
-                    .fill(l.wash(0.04))
-                    .child(crate::extensions::glyph(s, l, &e.id, &e.name, 18.0))
-                    .child(text(e.name.clone()).font(l.strong()).color(l.ink).truncate().grow(1.0).min_w(0.0));
-                if e.page.is_some() {
-                    let pill = if is_open {
-                        let c = if s.b.in_private() { crate::private::mark(l) } else { l.space };
-                        let fg = if l.dark { c } else { crate::look::mix_oklab(c, l.ink, 0.50) };
+                    .child(text(e.name.clone()).font(l.font(13.0, 550.0)).color(l.ink).truncate())
+                    .child(
                         row()
-                            .h(22.0)
-                            .px(8.0)
-                            .gap(5.0)
-                            .center_y()
-                            .radius(11.0)
-                            .fill(c.alpha(0.18))
-                            .child(el().size(6.0, 6.0).radius(3.0).fill(fg))
-                            .child(text("Tab open").font(l.font(11.0, 650.0)).color(fg))
-                    } else {
-                        row()
-                            .h(22.0)
+                            .h(18.0)
                             .px(6.0)
                             .center_y()
-                            .child(text("Open").font(l.font(11.5, 500.0)).color(muted_fg(l)))
-                    };
-                    r_el = r_el
-                        .role("button")
-                        .label(format!("Open {}", e.name))
-                        .hover_fill(l.wash(0.08))
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                            crate::extensions::open(s, &id);
-                            tx.animated();
-                        })
-                        .child(pill);
-                } else {
-                    r_el = r_el.child(text("Background").font(l.small()).color(muted_fg(l)));
+                            .radius(4.0)
+                            .fill(l.wash(0.06))
+                            .child(text(badge.to_string()).font(l.font(10.5, 500.0)).color(muted_fg(l))),
+                    );
+                let mut info = col().grow(1.0).min_w(0.0).gap(1.0).child(title_line);
+                if let Some(dir_path) = e.icon.as_ref().and_then(|p| p.parent()) {
+                    info = info.child(
+                        text(display_path(dir_path))
+                            .font(l.font(11.0, 450.0))
+                            .color(muted_fg(l).alpha(0.80))
+                            .truncate(),
+                    );
                 }
-                ext_rows.push(r_el);
+                let mut ext_row = row()
+                    .w_full()
+                    .min_w(0.0)
+                    .px(if narrow { 10.0 } else { 14.0 })
+                    .py(10.0)
+                    .gap(10.0)
+                    .center_y()
+                    .hover_fill(l.wash(0.03))
+                    .child(icon_box)
+                    .child(info);
+                for ctrl in crate::ext_manager::settings_row_controls(s, e, l) {
+                    ext_row = ext_row.child(ctrl);
+                }
+                if e.page.is_some() {
+                    let ext_id = e.id.clone();
+                    let ext_name = e.name.clone();
+                    ext_row = ext_row.child(
+                        row()
+                            .key(format!("settings-ext-{}", e.id))
+                            .role("button")
+                            .focusable(true)
+                            .label(format!("Open {ext_name}"))
+                            .h(28.0)
+                            .px(12.0)
+                            .center()
+                            .radius(7.0)
+                            .fill(l.wash(0.04))
+                            .hover_fill(l.wash(0.09))
+                            .border(1.0, card_border(l))
+                            .cursor(Cursor::Pointer)
+                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                                crate::extensions::open(s, &ext_id);
+                                tx.animated();
+                            })
+                            .child(text("Open").font(l.font(12.0, 500.0)).color(l.ink)),
+                    );
+                }
+                list_rows.push(ext_row);
             }
-            ext_rows.push(
-                text("Startup extension list changes in config.toml apply on next launch.")
+            card = card
+                .child(
+                    col()
+                        .w_full()
+                        .min_w(0.0)
+                        .gap(0.0)
+                        .radius(r)
+                        .clip_rounded(r)
+                        .fill(l.page)
+                        .border(1.0, card_border(l))
+                        .children(interleave_dividers(l, list_rows)),
+                )
+                .child(
+                    text("Startup extension list changes in config.toml apply on next launch.")
+                        .font(l.small())
+                        .color(muted_fg(l))
+                        .wrap(),
+                );
+        }
+        out.push(card);
+    }
+
+    // 3. Luau mods
+    if matches_query(query, "mods luau scripts commands enable disable extensions") {
+        let header = row()
+            .w_full()
+            .min_w(0.0)
+            .gap(12.0)
+            .center_y()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(text("LUAU MODS").font(l.label()).color(muted_fg(l)))
+                    .child(
+                        text("Load custom command-bar scripts from the mods/ folder in your config directory.")
+                            .font(l.small())
+                            .color(muted_fg(l))
+                            .wrap(),
+                    ),
+            )
+            .child(toggle_switch(l, "settings-toggle-mods", "Enable Luau mods", s.config.mods.enabled, |s, tx| {
+                toggle_mods_enabled(s);
+                tx.animated();
+            }));
+
+        let mut card = col()
+            .key("settings-card-luau-mods")
+            .w_full()
+            .min_w(0.0)
+            .padding(pad)
+            .gap(12.0)
+            .radius(r + 4.0)
+            .fill(soft_bg)
+            .border(1.0, card_border(l))
+            .child(header);
+
+        if s.mod_commands.is_empty() {
+            card = card.child(
+                text("No mod commands loaded. Add .luau files in mods/ to register custom commands.")
                     .font(l.small())
                     .color(muted_fg(l))
                     .wrap(),
             );
+        } else {
+            let accent = active_accent(l);
+            let mut mod_list_rows: Vec<El> = vec![];
+            for m in &s.mod_commands {
+                let label = match m.id.split_once(':') {
+                    Some((stem, _)) if !stem.is_empty() => format!("{} · {stem}.luau", m.title),
+                    _ => m.title.clone(),
+                };
+                mod_list_rows.push(
+                    row()
+                        .w_full()
+                        .min_w(0.0)
+                        .px(if narrow { 10.0 } else { 14.0 })
+                        .py(10.0)
+                        .gap(10.0)
+                        .center_y()
+                        .child(icon(&icons::TERMINAL, 15.0).color(muted_fg(l)))
+                        .child(text(label).font(l.font(13.0, 500.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
+                        .child(text("Active").font(l.font(11.5, 550.0)).color(accent)),
+                );
+            }
+            card = card.child(
+                col()
+                    .w_full()
+                    .min_w(0.0)
+                    .gap(0.0)
+                    .radius(r)
+                    .clip_rounded(r)
+                    .fill(l.page)
+                    .border(1.0, card_border(l))
+                    .children(interleave_dividers(l, mod_list_rows)),
+            );
         }
 
-        let links = row().w_full().min_w(0.0).gap(8.0).flex_wrap().child(action_button(l, r, "Manage extensions", false, |s, tx| {
-            s.run(Action::Extensions, tx);
-        }));
-        ext_rows.push(links);
-        out.push(group_card(s, l, Some("Chrome extensions"), ext_rows));
+        let mod_actions = row()
+            .w_full()
+            .min_w(0.0)
+            .gap(8.0)
+            .flex_wrap()
+            .center_y()
+            .child(
+                row()
+                    .key("settings-reload-mods")
+                    .role("button")
+                    .focusable(true)
+                    .label("Reload mods")
+                    .h(28.0)
+                    .px(11.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(7.0)
+                    .fill(if l.dark { l.wash(0.06) } else { l.page })
+                    .hover_fill(l.wash(0.09))
+                    .border(1.0, card_border(l))
+                    .cursor(Cursor::Pointer)
+                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                        if s.config.mods.enabled {
+                            s.mods = Mods::load(&s.dir.join("mods"));
+                        } else {
+                            s.mods = Mods::default();
+                        }
+                        s.mod_commands = s.mods.commands();
+                        set_feedback(s, FeedbackField::Global, "Reloaded Luau mods", false);
+                        tx.animated();
+                    })
+                    .child(icon(&icons::RELOAD, 13.5).color(muted_fg(l)))
+                    .child(text("Reload mods").font(l.font(12.0, 550.0)).color(l.ink)),
+            )
+            .child(
+                row()
+                    .key("settings-open-mods-folder")
+                    .role("button")
+                    .focusable(true)
+                    .label("Open mods folder")
+                    .h(28.0)
+                    .px(11.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(7.0)
+                    .fill(if l.dark { l.wash(0.06) } else { l.page })
+                    .hover_fill(l.wash(0.09))
+                    .border(1.0, card_border(l))
+                    .cursor(Cursor::Pointer)
+                    .on_press(|s: &mut State, _tx: &mut rune::Tx| {
+                        if s.dir.as_os_str() != "/nonexistent" {
+                            let dir = s.dir.join("mods");
+                            let _ = std::fs::create_dir_all(&dir);
+                            let _ = std::process::Command::new("open").arg(dir).spawn();
+                        }
+                    })
+                    .child(icon(&icons::FOLDER, 13.5).color(muted_fg(l)))
+                    .child(text("Open mods folder").font(l.font(12.0, 550.0)).color(l.ink)),
+            );
+        card = card.child(mod_actions);
+        out.push(card);
     }
 
     out
@@ -3398,36 +4130,12 @@ fn inline_err_text(l: &Look, msg: &str) -> El {
     text(msg.to_string()).font(l.font(11.5, 550.0)).color(err_fg(l)).wrap()
 }
 
-fn group_card(s: &State, l: &Look, heading: Option<&str>, children: Vec<El>) -> El {
-    let pad = 15.0;
-    let gap = 12.0;
-    let key = heading
-        .map(|h| format!("settings-card-{}", h.to_ascii_lowercase().replace(' ', "-")))
-        .unwrap_or_else(|| "settings-card".to_string());
-    let mut c = col()
-        .key(key)
-        .w_full()
-        .min_w(0.0)
-        .padding(pad)
-        .gap(gap)
-        .radius(s.theme.radius.control + 4.0)
-        .fill(l.surface)
-        .border(1.0, l.line);
-    if let Some(h) = heading {
-        c = c.child(text(h.to_uppercase()).font(l.label()).color(muted_fg(l)));
-    }
-    for ch in children {
-        c = c.child(ch);
-    }
-    c
-}
-
 fn setting_row(s: &State, l: &Look, title: &str, desc: &str, control: El, stack: bool) -> El {
     let _ = s;
     let info = col()
         .min_w(0.0)
         .gap(2.0)
-        .child(text(title.to_string()).font(l.strong()).color(l.ink).wrap())
+        .child(text(title.to_string()).font(l.font(13.0, 550.0)).color(l.ink).wrap())
         .child(text(desc.to_string()).font(l.small()).color(muted_fg(l)).wrap());
     if stack {
         col().w_full().min_w(0.0).gap(8.0).child(info.w_full()).child(control)
@@ -3437,31 +4145,16 @@ fn setting_row(s: &State, l: &Look, title: &str, desc: &str, control: El, stack:
 }
 
 fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    let track = if on {
-        if l.dark {
-            l.space
-        } else {
-            let lab = l.space.to_oklab();
-            let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-            if chroma < 0.04 {
-                // Stone (neutral grey) blends toward accent so the "on" track is clearly distinct.
-                mix_oklab(l.space, l.accent, 0.55)
-            } else {
-                mix_oklab(l.space, l.ink, 0.28)
-            }
-        }
-    } else {
-        l.wash(0.18)
-    };
-    let thumb_x = if on { 17.0 } else { 3.0 };
+    let track = if on { active_accent(l) } else { l.wash(0.18) };
+    let thumb_x = if on { 18.0 } else { 2.0 };
     el()
         .key(key)
         .role("switch")
         .checked(on)
         .focusable(true)
         .label(label.to_string())
-        .size(38.0, 24.0)
-        .radius(12.0)
+        .size(38.0, 22.0)
+        .radius(11.0)
         .fill(track)
         .cursor(Cursor::Pointer)
         .on_press(f)
@@ -3470,149 +4163,10 @@ fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: 
                 .size(18.0, 18.0)
                 .radius(9.0)
                 .fill(Color::WHITE)
-                .shadow(0.0, 2.0, Color::BLACK.alpha(0.22))
-                .pin(Some(thumb_x), Some(3.0), None, None)
+                .shadow(0.0, 2.0, Color::BLACK.alpha(0.20))
+                .pin(Some(thumb_x), Some(2.0), None, None)
                 .transition(Transition::none()),
         )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn icon_segmented(
-    l: &Look,
-    r: f32,
-    key_prefix: &'static str,
-    options: &[(&'static str, &'static str, &'static rune::Icon)],
-    current: &str,
-    disabled: bool,
-    stretch: bool,
-    show_labels: bool,
-    on_pick: fn(&mut State, &'static str, &mut Tx),
-) -> El {
-    let mut bar = row().role("radiogroup").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
-    if stretch {
-        bar = bar.w_full().min_w(0.0);
-    }
-    let vals: Vec<&'static str> = options.iter().map(|&(v, _, _)| v).collect();
-    for (idx, &(val, label, glyph)) in options.iter().enumerate() {
-        let on = current.eq_ignore_ascii_case(val) && !disabled;
-        let fg = if on { l.ink } else { muted_fg(l) };
-        let mut b = row()
-            .key(format!("{key_prefix}-{val}"))
-            .role("radio")
-            .checked(on)
-            .aria_disabled(disabled)
-            .focusable(!disabled)
-            .focus_selected(on)
-            .label(label.to_string())
-            .h(28.0)
-            .px(if stretch { 6.0 } else if show_labels { 9.0 } else { 12.0 })
-            .gap(5.0)
-            .center()
-            .radius((r - 2.0).max(3.0))
-            .child(icon(glyph, if show_labels { 13.5 } else { 15.0 }).color(fg));
-        if show_labels {
-            b = b.child(text(label.to_string()).font(l.font(11.5, if on { 650.0 } else { 500.0 })).color(fg).truncate());
-        }
-        if stretch {
-            b = b.grow(1.0).w(0.0).min_w(0.0);
-        }
-        if !disabled {
-            let next_val = vals[(idx + 1) % vals.len()];
-            let prev_val = vals[(idx + vals.len() - 1) % vals.len()];
-            b = b
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| on_pick(s, val, tx))
-                .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
-                    Key::Right => {
-                        on_pick(s, next_val, tx);
-                        tx.focus(format!("{key_prefix}-{next_val}"), true);
-                        true
-                    }
-                    Key::Left => {
-                        on_pick(s, prev_val, tx);
-                        tx.focus(format!("{key_prefix}-{prev_val}"), true);
-                        true
-                    }
-                    _ => false,
-                });
-        }
-        if on {
-            b = b.fill(if l.dark { l.ink.alpha(0.16) } else { l.page }).shade(l.shadow_tab);
-        } else if !disabled {
-            b = b.hover_fill(l.wash(0.06));
-        }
-        bar = bar.child(b);
-    }
-    if disabled { bar.opacity(0.55) } else { bar }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn glass_segmented(
-    l: &Look,
-    r: f32,
-    key_prefix: &'static str,
-    current: &str,
-    disabled: bool,
-    stretch: bool,
-    show_labels: bool,
-    on_pick: fn(&mut State, &'static str, &mut Tx),
-) -> El {
-    let mut bar = row().role("radiogroup").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
-    if stretch {
-        bar = bar.w_full().min_w(0.0);
-    }
-    let vals: Vec<&'static str> = TRANSPARENCY.iter().map(|&(v, _)| v).collect();
-    for (idx, &(val, _)) in TRANSPARENCY.iter().enumerate() {
-        let on = current.eq_ignore_ascii_case(val);
-        let stroke = if on && !disabled { l.ink } else { muted_fg(l) };
-        let mut b = row()
-            .key(format!("{key_prefix}-{val}"))
-            .role("radio")
-            .checked(on)
-            .aria_disabled(disabled)
-            .focusable(!disabled)
-            .focus_selected(on)
-            .label(cap_title(val))
-            .h(28.0)
-            .px(if stretch { 6.0 } else if show_labels { 8.0 } else { 11.0 })
-            .gap(4.0)
-            .center()
-            .radius((r - 2.0).max(3.0))
-            .child(icon(icons::for_glass(val), if show_labels { 13.5 } else { 15.0 }).color(stroke));
-        if show_labels {
-            b = b.child(text(cap_title(val)).font(l.font(11.0, if on { 650.0 } else { 500.0 })).color(stroke).truncate());
-        }
-        if stretch {
-            b = b.grow(1.0).w(0.0).min_w(0.0);
-        }
-        if !disabled {
-            let next_val = vals[(idx + 1) % vals.len()];
-            let prev_val = vals[(idx + vals.len() - 1) % vals.len()];
-            b = b
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| on_pick(s, val, tx))
-                .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
-                    Key::Right => {
-                        on_pick(s, next_val, tx);
-                        tx.focus(format!("{key_prefix}-{next_val}"), true);
-                        true
-                    }
-                    Key::Left => {
-                        on_pick(s, prev_val, tx);
-                        tx.focus(format!("{key_prefix}-{prev_val}"), true);
-                        true
-                    }
-                    _ => false,
-                });
-        }
-        if on {
-            b = b.fill(if l.dark { l.ink.alpha(0.16) } else { l.page }).shade(l.shadow_tab);
-        } else if !disabled {
-            b = b.hover_fill(l.wash(0.06));
-        }
-        bar = bar.child(b);
-    }
-    if disabled { bar.opacity(0.55) } else { bar }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3626,7 +4180,14 @@ fn segmented(
     stretch: bool,
     on_pick: fn(&mut State, &'static str, &mut Tx),
 ) -> El {
-    let mut bar = row().role("radiogroup").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.06));
+    let mut bar = row()
+        .role("radiogroup")
+        .focus_group()
+        .padding(2.0)
+        .gap(2.0)
+        .radius(r)
+        .fill(l.wash(0.055))
+        .border(1.0, quiet_line(l));
     if stretch {
         bar = bar.w_full().min_w(0.0);
     }
@@ -3642,10 +4203,15 @@ fn segmented(
             .focus_selected(on)
             .label(label.clone())
             .h(26.0)
-            .px(if stretch { 6.0 } else { 10.0 })
+            .px(if stretch { 5.0 } else { 11.0 })
             .center()
-            .radius((r - 2.0).max(3.0))
-            .child(text(label.clone()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(if on { l.ink } else { muted_fg(l) }).truncate());
+            .radius((r - 2.0).max(4.0))
+            .child(
+                text(label.clone())
+                    .font(l.font(if stretch { 11.0 } else { 12.0 }, if on { 600.0 } else { 500.0 }))
+                    .color(if on { l.ink } else { muted_fg(l) })
+                    .truncate(),
+            );
         if stretch {
             b = b.grow(1.0).w(0.0).min_w(0.0);
         }
@@ -3670,58 +4236,70 @@ fn segmented(
                 });
         }
         if on {
-            b = b.fill(if l.dark { l.ink.alpha(0.16) } else { l.page }).shade(l.shadow_tab);
+            b = b
+                .fill(if l.dark { l.ink.alpha(0.16) } else { l.page })
+                .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
         } else if !disabled {
-            b = b.hover_fill(l.wash(0.06));
+            b = b.hover_fill(l.wash(0.05));
         }
         bar = bar.child(b);
     }
     if disabled { bar.opacity(0.55) } else { bar }
 }
 
-fn action_button(l: &Look, r: f32, label: &str, primary: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    let bg = if primary {
-        if l.dark { l.space.alpha(0.30) } else { mix_oklab(l.surface, l.space, 0.25) }
-    } else {
-        l.wash(0.06)
-    };
-    let hover = if primary {
-        if l.dark { l.space.alpha(0.42) } else { mix_oklab(l.surface, l.space, 0.36) }
-    } else {
-        l.wash(0.11)
-    };
-    let fg = if primary && !l.dark { mix_oklab(l.space, l.ink, 0.55) } else { l.ink };
+fn solid_button(l: &Look, r: f32, label: &str, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    let fg = if l.dark { color("#121016") } else { Color::WHITE };
     row()
         .role("button")
         .focusable(true)
         .label(label.to_string())
-        .h(30.0)
-        .px(12.0)
+        .h(34.0)
+        .px(15.0)
+        .center()
+        .radius(r)
+        .fill(l.ink)
+        .hover_fill(l.ink.alpha(0.88))
+        .cursor(Cursor::Pointer)
+        .on_press(f)
+        .child(text(label.to_string()).font(l.font(12.5, 550.0)).color(fg))
+}
+
+fn action_button(l: &Look, r: f32, label: &str, primary: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    let bg = if primary {
+        if l.dark { l.space.alpha(0.30) } else { active_tint_bg(l) }
+    } else {
+        l.wash(0.06)
+    };
+    let hover = if primary {
+        if l.dark { l.space.alpha(0.42) } else { active_accent(l).alpha(0.20) }
+    } else {
+        l.wash(0.11)
+    };
+    let fg = if primary && !l.dark { active_accent(l) } else { l.ink };
+    row()
+        .role("button")
+        .focusable(true)
+        .label(label.to_string())
+        .h(32.0)
+        .px(13.0)
         .center()
         .radius(r)
         .fill(bg)
         .hover_fill(hover)
-        .border(1.0, if primary { l.space.alpha(0.45) } else { l.line })
+        .border(1.0, if primary { active_accent(l).alpha(0.45) } else { card_border(l) })
         .cursor(Cursor::Pointer)
         .on_press(f)
-        .child(text(label.to_string()).font(l.font(12.0, if primary { 650.0 } else { 550.0 })).color(fg))
+        .child(text(label.to_string()).font(l.font(12.5, if primary { 600.0 } else { 550.0 })).color(fg))
 }
 
-fn small_chip_btn(l: &Look, key: String, label: &str, aria_label: String, active: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    row()
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .label(aria_label)
-        .h(24.0)
-        .px(8.0)
-        .center()
-        .radius(5.0)
-        .fill(if active { l.space.alpha(0.24) } else { Color::TRANSPARENT })
-        .hover_fill(l.wash(0.09))
-        .cursor(Cursor::Pointer)
-        .on_press(f)
-        .child(text(label.to_string()).font(l.font(11.0, if active { 650.0 } else { 500.0 })).color(if active { l.ink } else { muted_fg(l) }))
+#[cfg(test)]
+mod sleep_after_tests {
+    /// The segmented control's keys are the registry's choices, minute for minute, in order.
+    #[test]
+    fn the_sleep_after_keys_are_the_registry_choices() {
+        let minutes: Vec<String> = lointain_core::settings::SLEEP_AFTER_CHOICES.iter().map(|(m, _)| m.to_string()).collect();
+        assert_eq!(minutes, super::SLEEP_AFTER_KEYS);
+    }
 }
 
 #[cfg(test)]
@@ -3966,6 +4544,7 @@ mod tests {
             ("sidebar.extensions", "false".into()),
             ("sidebar.extension_open", "tab".into()),
             ("sidebar.popup", "left".into()),
+            ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
             ("pages.scheme", "dark".into()),
             ("private.look", "theme".into()),
             ("downloads.folder", downloads_str.clone()),
@@ -3975,6 +4554,7 @@ mod tests {
             ("ai.provider", "ollama".into()),
             ("ai.model", "llama3.2".into()),
             ("ai.endpoint", "http://127.0.0.1:11434".into()),
+            ("tabs.sleep_after", "45".into()),
         ];
         assert_eq!(updates.len(), lointain_core::settings::SETTINGS.len());
 
@@ -4011,6 +4591,7 @@ mod tests {
         assert!(!parsed.sidebar.extensions);
         assert_eq!(parsed.sidebar.extension_open, "tab");
         assert_eq!(parsed.sidebar.popup, "left");
+        assert_eq!(parsed.sidebar.pinned_extensions, vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
         assert_eq!(parsed.pages.scheme, "dark");
         assert_eq!(parsed.private.look, "theme");
         assert_eq!(parsed.downloads.folder, downloads_str);
@@ -4020,6 +4601,8 @@ mod tests {
         assert_eq!(parsed.ai.provider, "ollama");
         assert_eq!(parsed.ai.model, "llama3.2");
         assert_eq!(parsed.ai.endpoint, "http://127.0.0.1:11434");
+        assert_eq!(parsed.tabs.sleep_after, 45);
+        assert!(raw_toml.contains("sleep_after = 45"), "written as a bare whole number");
 
         // 3. Invalid inline `set` refuses cleanly without modifying config.toml.
         rt.update(|s, tx| {
@@ -4147,5 +4730,102 @@ mod tests {
         assert_eq!(rt.state.config.ai.endpoint, "http://127.0.0.1:11434");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn common_shell_geometry_and_appearance_horizon_gating_hold_across_sections() {
+        let rect_of = |rt: &Runtime<State>, key: &str| -> Option<[f32; 4]> {
+            rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
+        };
+
+        for sec in Section::ALL {
+            let mut s = State::demo();
+            s.open_settings_section(sec);
+            let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(1.0);
+            let hdr = rect_of(&rt, "settings-header").expect("settings-header");
+            let badge = rect_of(&rt, "settings-header-badge").expect("settings-header-badge");
+            let search = rect_of(&rt, "settings-search-box").expect("settings-search-box");
+            let nav = rect_of(&rt, "settings-nav").expect("settings-nav");
+            assert!((hdr[3] - 50.0).abs() < 0.5, "{sec:?}: header height {} != 50", hdr[3]);
+            assert!((badge[2] - 24.0).abs() < 0.5 && (badge[3] - 24.0).abs() < 0.5, "{sec:?}: badge {badge:?} != 24x24");
+            assert!((search[2] - 240.0).abs() < 0.5 && (search[3] - 30.0).abs() < 0.5, "{sec:?}: search {search:?} != 240x30");
+            assert!((nav[2] - 204.0).abs() < 0.5, "{sec:?}: nav rail width {} != 204", nav[2]);
+        }
+
+        // Appearance live miniature preview mounts the Alpine horizon on Air Light and System,
+        // and omits it on Dark page scheme and Private Night.
+        let mut s = State::demo();
+        s.open_settings_section(Section::Appearance);
+        let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+        assert!(rect_of(&rt, "settings-appearance-preview").is_some());
+        assert!(rect_of(&rt, "settings-preview-horizon").is_some(), "Light scheme shows Alpine horizon");
+
+        rt.click("settings-scheme-system");
+        rt.frame(1.2);
+        assert!(rect_of(&rt, "settings-preview-horizon").is_some(), "System scheme shows Alpine horizon in light half");
+
+        rt.click("settings-scheme-dark");
+        rt.frame(1.4);
+        assert!(rect_of(&rt, "settings-preview-horizon").is_none(), "Dark scheme omits light Alpine horizon");
+
+        let mut priv_s = State::demo();
+        priv_s.b.open_private("Private");
+        priv_s.open_settings_section(Section::Appearance);
+        let mut priv_rt = Runtime::new(priv_s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
+        priv_rt.frame(0.0);
+        priv_rt.frame(1.0);
+        assert!(rect_of(&priv_rt, "settings-appearance-preview").is_some());
+        assert!(rect_of(&priv_rt, "settings-preview-horizon").is_none(), "Private Night omits light Alpine horizon");
+    }
+
+    #[test]
+    fn appearance_space_selector_hex_validation_and_extensions_order_work_interactively() {
+        let mut s = State::demo();
+        s.open_settings_section(Section::Appearance);
+        let work_id = s.b.spaces[1].id;
+        let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+
+        // Select Work space in the Space selector, then pick Green swatch (index 2).
+        rt.click(&format!("settings-pick-space-{}", work_id.0));
+        rt.frame(1.1);
+        assert_eq!(rt.state.settings.colour_space, Some(work_id));
+        rt.click("settings-swatch-2");
+        rt.frame(1.2);
+        assert_eq!(rt.state.b.space(work_id).unwrap().hue, 2);
+        assert_eq!(rt.state.b.space(work_id).unwrap().color, None);
+
+        // Invalid custom hex shows inline error without changing space colour; valid hex applies.
+        rt.update(|s, _| {
+            s.settings.custom_hex = TextEdit::new("#ZZZZZZ");
+            apply_custom_hex(s);
+        });
+        assert!(field_has_err(&rt.state, &FeedbackField::CustomHex).is_some());
+        assert_eq!(rt.state.b.space(work_id).unwrap().color, None);
+
+        rt.update(|s, _| {
+            s.settings.custom_hex = TextEdit::new("#F2A65A");
+            apply_custom_hex(s);
+        });
+        assert!(field_has_err(&rt.state, &FeedbackField::CustomHex).is_none());
+        assert_eq!(rt.state.b.space(work_id).unwrap().color.as_deref(), Some("#F2A65A"));
+
+        // Toggle icon labels and verify swatches keep working without overflow.
+        rt.click("settings-toggle-icon-labels");
+        rt.frame(1.3);
+        assert!(rt.state.config.icon_labels);
+
+        // Extensions section renders Toolbar & Popups -> Chrome Extensions -> Luau Mods in order.
+        rt.click("settings-nav-extensions");
+        rt.frame(1.4);
+        let elems = rt.elements();
+        let y_of = |key: &str| elems.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect[1]).expect(key);
+        assert!(y_of("settings-card-toolbar-&-popups") < y_of("settings-card-chrome-extensions"));
+        assert!(y_of("settings-card-chrome-extensions") < y_of("settings-card-luau-mods"));
     }
 }
