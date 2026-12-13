@@ -115,6 +115,35 @@ impl Look {
         }
     }
 
+    /// A hash of what the look draws with, for a memo's version: its colours, borders, shadows,
+    /// text size, font family, and the theme's name (the private mark reads it). Not the rest of
+    /// the theme: a memo that reads another theme value (a radius, a row height, a space's
+    /// palette colour) puts that in its own version. Take it once per view run.
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&self.t.name, &self.t.font.family).hash(&mut h);
+        self.dark.hash(&mut h);
+        self.size.to_bits().hash(&mut h);
+        let colors = [self.frame, self.surface, self.ink, self.muted, self.line, self.accent, self.page, self.scrim, self.space, self.wash];
+        let edges = [self.border_page, self.border_bar, self.border_notice, self.border_tab];
+        let shades = [self.shadow_page, self.shadow_bar, self.shadow_tab, self.shadow_notice];
+        let colors = colors
+            .into_iter()
+            .chain(edges.iter().map(|e| e.1))
+            .chain(shades.iter().flatten().map(|s| s.2));
+        for c in colors {
+            [c.r, c.g, c.b, c.a].map(f32::to_bits).hash(&mut h);
+        }
+        for e in edges {
+            e.0.to_bits().hash(&mut h);
+        }
+        for s in shades {
+            s.map(|s| (s.0.to_bits(), s.1.to_bits())).hash(&mut h);
+        }
+        h.finish()
+    }
+
     /// A space's colour: the one it picked, else its palette colour.
     pub fn space_of(&self, sp: &lointain_core::Space) -> Color {
         color(sp.color(&self.t))

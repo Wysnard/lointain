@@ -153,7 +153,7 @@ fn end_button(s: &State, l: &Look) -> El {
         .fill(mark(l).alpha(if armed { 0.22 } else { 0.0 }))
         .hover_fill(mark(l).alpha(0.16))
         .cursor(Cursor::Pointer)
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             let n = s.b.current().pinned.len() + s.b.current().tabs.len();
             if n > 1 && !s.end_armed.is_some_and(|t| t.elapsed() < ARMED) {
                 s.end_armed = Some(std::time::Instant::now());
@@ -200,7 +200,7 @@ pub fn start(s: &State, l: &Look, card: El) -> El {
         .border(1.0, m.alpha(0.25))
         .hover_fill(l.wash(0.10))
         .cursor(Cursor::Pointer)
-        .on_press_tx(|s: &mut State, tx| s.open_bar(BarMode::NewTab, tx))
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::SEARCH, 17.0).color(l.muted))
         .child(text("Go anywhere, privately").font(l.body()).color(l.muted))
         .child(el().w(40.0))

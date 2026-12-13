@@ -153,5 +153,5 @@ pub fn view(s: &State, l: &Look) -> El {
         pill = pill.transition(Transition::offset(0.0, -8.0).combined(Transition::opacity()));
     }
     let [x, y, w, _] = s.slot.unwrap_or([0.0, 0.0, 800.0, 600.0]);
-    el().w_full().h_full().on_press_tx(|s: &mut State, tx| close(s, tx)).child(pill.absolute(x + w - 340.0 - 14.0, y + 12.0)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_find checks the pair
+    el().w_full().h_full().on_press(|s: &mut State, tx: &mut rune::Tx| close(s, tx)).child(pill.absolute(x + w - 340.0 - 14.0, y + 12.0)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_find checks the pair
 }

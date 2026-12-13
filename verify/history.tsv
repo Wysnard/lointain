@@ -2452,3 +2452,58 @@ ts	id	event	commit	hash	note	result
 2026-12-12T01:40:29Z	extensions-tiles	sync	2b078b5	0b6f9b81ed62f581	added immediate unpacked extension detection in files.rs/extensions.rs and switched default extension_open to Arc-style popover; all unit and replay tests pass	holds
 2026-12-12T02:17:39Z	extensions-tiles	run	cd010fe	f37bb4b7ef1ae22f	exit 0, 0.8 s	holds
 2026-12-12T02:17:40Z	extensions-tiles	sync	cd010fe	f37bb4b7ef1ae22f	partial Secure Preferences entries without location/path no longer hide installed extensions from the directory scan	holds
+2026-12-13T02:31:46Z	rank-prefix	run	b386812	33d46e0bc39fdb3e	exit 0, 2.4 s	holds
+2026-12-13T02:31:48Z	downloads-text	run	b386812	8deb97ef6c950257	exit 0, 132.3 s	holds
+2026-12-13T02:34:03Z	rank-prefix	sync	b386812	33d46e0bc39fdb3e	score() gained an early reject (query letters and digits must appear in order in the text) in front of the unchanged body, now score_full; commands::tests passes, and score_skips_only_what_cannot_match proves score == score_full	holds
+2026-12-13T02:34:03Z	downloads-text	sync	b386812	8deb97ef6c950257	Rune bump only: on_press_tx renamed to on_press with a typed Tx; no change to download text logic; downloads::tests passes	holds
+2026-12-13T02:34:07Z	score-early-reject	add	b386812	33d46e0bc39fdb3e	score() rejects a text early only when score_full would not match it: for every query and text (capitals, punctuation, spaces, non-ASCII) both return the same score and hits	unchecked
+2026-12-13T02:34:09Z	score-early-reject	run	b386812	33d46e0bc39fdb3e	exit 0, 0.3 s	holds
+2026-12-13T02:34:26Z	score-early-reject	run	b386812	33d46e0bc39fdb3e	exit 0, 2.9 s	holds
+2026-12-13T02:34:31Z	score-early-reject	run	b386812	33d46e0bc39fdb3e	exit 0, 0.2 s	holds
+2026-12-13T02:34:46Z	seam-find	run	b386812	21597d3ceae3d47b	exit 0, 3.9 s	holds
+2026-12-13T02:34:50Z	seam-find	sync	b386812	21597d3ceae3d47b	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:34:50Z	seam-flows	run	b386812	829ab295b777f247	exit 0, 0.4 s	holds
+2026-12-13T02:34:50Z	seam-flows	sync	b386812	829ab295b777f247	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:34:50Z	seam-app-side	run	b386812	801c215bafa73687	exit 0, 0.4 s	holds
+2026-12-13T02:34:51Z	seam-app-side	sync	b386812	801c215bafa73687	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:34:51Z	seam-host	run	b386812	6293deb2a4711262	exit 0, 0.4 s	holds
+2026-12-13T02:34:52Z	seam-host	sync	b386812	6293deb2a4711262	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:34:52Z	seam-events	run	b386812	971d22be1b5dae00	exit 0, 0.3 s	holds
+2026-12-13T02:34:52Z	seam-events	sync	b386812	971d22be1b5dae00	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:34:52Z	seam-sweep	run	b386812	925c4f169de27004	exit 0, 1.3 s	holds
+2026-12-13T02:34:54Z	seam-sweep	sync	b386812	925c4f169de27004	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:34:54Z	seam-events-sweep	run	b386812	b4023578a038d8eb	exit 0, 1.4 s	holds
+2026-12-13T02:34:55Z	seam-events-sweep	sync	b386812	b4023578a038d8eb	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:34:55Z	ui-idle-no-work	run	b386812	7450011bb4076320	exit 0, 2.2 s	holds
+2026-12-13T02:34:58Z	ui-idle-no-work	sync	b386812	7450011bb4076320	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:34:58Z	site-rest-and-colours	run	b386812	df8d5592ec2a9ed7	exit 0, 198.4 s	holds
+2026-12-13T02:38:16Z	site-rest-and-colours	sync	b386812	df8d5592ec2a9ed7	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:16Z	split-layout	run	b386812	415a216d1cd1d5fb	exit 0, 4.5 s	holds
+2026-12-13T02:38:21Z	split-layout	sync	b386812	415a216d1cd1d5fb	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:21Z	split-flows	run	b386812	075743a8c75d7b35	exit 0, 0.5 s	holds
+2026-12-13T02:38:22Z	split-flows	sync	b386812	075743a8c75d7b35	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:22Z	drag-flows	run	b386812	529f947ae82b6736	exit 0, 0.7 s	holds
+2026-12-13T02:38:22Z	drag-flows	sync	b386812	529f947ae82b6736	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:23Z	private-flow	run	b386812	4f5902dd680c2298	exit 0, 0.4 s	holds
+2026-12-13T02:38:23Z	private-flow	sync	b386812	4f5902dd680c2298	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:23Z	appearance-controls	run	b386812	98b6ebd1c0ee6f16	exit 0, 5.9 s	holds
+2026-12-13T02:38:29Z	appearance-controls	sync	b386812	98b6ebd1c0ee6f16	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:29Z	bar-scope	run	b386812	cae75f31784c0223	exit 0, 0.9 s	holds
+2026-12-13T02:38:30Z	bar-scope	sync	b386812	cae75f31784c0223	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:30Z	settings-config-edit	run	b386812	474abc8c2a3bfd94	exit 0, 1 s	holds
+2026-12-13T02:38:31Z	settings-config-edit	sync	b386812	474abc8c2a3bfd94	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:31Z	pdf-preview	run	b386812	e0c24fc111ced0f0	exit 0, 1.1 s	holds
+2026-12-13T02:38:33Z	pdf-preview	sync	b386812	e0c24fc111ced0f0	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:33Z	minimal-icons	run	b386812	59eb9b859c717eb5	exit 0, 0.3 s	holds
+2026-12-13T02:38:33Z	minimal-icons	sync	b386812	59eb9b859c717eb5	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:33Z	toast-notifications	run	b386812	b9dbbd6a88fdb747	exit 0, 1.5 s	holds
+2026-12-13T02:38:35Z	toast-notifications	sync	b386812	b9dbbd6a88fdb747	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:35Z	settings-parity	run	b386812	9e77ef3d902257fb	exit 0, 0.9 s	holds
+2026-12-13T02:38:36Z	settings-parity	sync	b386812	9e77ef3d902257fb	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T02:38:36Z	extensions-tiles	run	b386812	a3675dfe734becf8	exit 0, 0.6 s	holds
+2026-12-13T02:38:37Z	extensions-tiles	sync	b386812	a3675dfe734becf8	Rune pin 554c6fd -> 9b1febe: mechanical API renames in the covered UI code (on_press_tx -> on_press with a typed &mut rune::Tx, WindowOptions builders), memoized tab rows (kept_tab_row), stable inline root in bar_inline mode; behaviour unchanged, check passes	holds
+2026-12-13T04:15:25Z	tab-row-memo	add	b386812	18a764c7031eb929	Sidebar rows match fresh builds across favicon, URL, loading and title updates and command bar typing in the replay.	unchecked
+2026-12-13T04:15:26Z	tab-row-memo	run	b386812	18a764c7031eb929	exit 0, 0.5 s	holds
+2026-12-13T04:15:26Z	score-early-reject	run	b386812	33d46e0bc39fdb3e	exit 0, 0.5 s	holds
+2026-12-13T04:15:26Z	private-jars	run	b386812	c8003e820f2e9368	exit 0, 6.9 s	holds
+2026-12-13T04:15:33Z	private-jars	sync	b386812	c8003e820f2e9368	Rebuilt with Rune 9b1febe and replayed both private traces in hidden Chromium. No engine edits in this upgrade.	holds

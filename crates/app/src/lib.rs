@@ -706,8 +706,11 @@ fn root(s: &State, cx: &mut Cx<State>) -> El {
     let main = view::view(s, cx).key("main-layer");
     let want_bar = s.bar_inline && s.bar.open;
     let want_toast = s.bar_inline && s.visible_toast().is_some();
-    if want_bar || want_toast {
-        let mut stack = rune::el().w_full().h_full().child(main);
+    // With the bar inline (headless runs), the window is always this stack, the bar or not: a
+    // root that became a wrapper only while the bar showed moved the whole window under a new
+    // parent on every open and close, cross-fading it and painting every node afresh.
+    if s.bar_inline {
+        let mut stack = rune::el().key("inline-root").w_full().h_full().child(main);
         if want_toast {
             let l = if s.b.in_private() {
                 crate::private::look(s)
@@ -1236,7 +1239,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// The command bar's window, sharing the browser's state.
 pub fn bar_window() -> rune::SharedWindowSpec<State> {
     rune::SharedWindowSpec::new(overlay::KEY, "Lointain command bar", WINDOW, bar::view)
-        .configured_options(rune::WindowOptions::launcher_panel())
+        .options(rune::WindowOptions::launcher_panel())
         .on_key(bar::on_key)
         .on_focus(bar::on_focus)
 }
@@ -1249,15 +1252,15 @@ pub fn bar_window() -> rune::SharedWindowSpec<State> {
 /// `windowNumberAtPoint:` hit-test for the entire browser window on the next drag move.
 pub fn drag_window() -> rune::SharedWindowSpec<State> {
     rune::SharedWindowSpec::new(overlay::DRAG_KEY, "Lointain drag overlay", WINDOW, view::drag_overlay)
-        .options(rune::WindowOptions {
-            visible: false,
-            borderless: true,
-            transparent: true,
-            click_through: true,
-            resizable: false,
-            min_size: Some((0.0, 0.0)),
-            ..Default::default()
-        })
+        .options(
+            rune::WindowOptions::default()
+                .visible(false)
+                .borderless(true)
+                .transparent(true)
+                .click_through(true)
+                .resizable(false)
+                .min_size((0.0, 0.0)),
+        )
 }
 
 /// The non-activating toast overlay panel, sharing the browser's state so the bottom-center
@@ -1265,21 +1268,14 @@ pub fn drag_window() -> rune::SharedWindowSpec<State> {
 /// or blocking pointer events outside its rounded capsule bounds.
 pub fn toast_window() -> rune::SharedWindowSpec<State> {
     rune::SharedWindowSpec::new(overlay::TOAST_KEY, "Lointain toast", (360.0, 40.0), toast::overlay_view)
-        .configured_options(
-            rune::WindowOptions {
-                visible: false,
-                borderless: true,
-                transparent: true,
-                resizable: false,
-                min_size: Some((0.0, 0.0)),
-                ..Default::default()
-            }
-            .macos(
-                rune::MacWindowOptions::default()
-                    .nonactivating_panel(true)
-                    .corner_radius(20.0)
-                    .shadow(true),
-            ),
+        .options(
+            rune::WindowOptions::default()
+                .visible(false)
+                .borderless(true)
+                .transparent(true)
+                .resizable(false)
+                .min_size((0.0, 0.0))
+                .macos(|m| m.nonactivating_panel(true).corner_radius(20.0).shadow(true)),
         )
 }
 

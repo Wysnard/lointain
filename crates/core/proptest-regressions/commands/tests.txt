@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 85eb3e0c72b05ef80f4d34cb6f3e93dd30bff9ce49528ac9cd665b952d83930f # shrinks to word = "axx", pad = "", other = ""
+cc 914e13f4478cc50fb8d9c819958912bf1e4b1d556b147552711615e8d9327f53 # shrinks to query = "Σ#", text = "Σ"

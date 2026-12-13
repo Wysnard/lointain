@@ -173,7 +173,7 @@ fn main() {
         .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true })
         // Transparent, so `transparency` in config.toml can let the desktop show through the
         // frame. At "none" the frame fills the whole window, so it draws as an opaque one.
-        .window_options(rune::WindowOptions { transparent: true, ..Default::default() });
+        .window_options(rune::WindowOptions::default().transparent(true));
     if background {
         // Its first open neither activates the app nor takes the keys. Not `accessory()`: that
         // sets winit's own policy at launch, over the one `engine::start` set, which can never

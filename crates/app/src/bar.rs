@@ -149,7 +149,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .fill(l.ink.alpha(0.06))
                 .hover_fill(l.ink.alpha(0.11))
                 .cursor(Cursor::Pointer)
-                .on_press_tx(|s: &mut State, tx| {
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     s.pop_bar_scope();
                     tx.instant();
                 })
@@ -382,7 +382,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // wash behind the bar is easy to judge before pressing Enter.
     let scrim = if appearance_sel { l.scrim.alpha(l.scrim.a * 0.35) } else { l.scrim };
     root.fill(scrim)
-        .on_press_tx(|s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_the_bar checks the pair
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.close_bar(tx)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_the_bar checks the pair
         .items_center()
         .pt(top)
         .child(panel)
@@ -606,7 +606,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
                 }
             }
         })
-        .on_press_tx(move |s: &mut State, tx| s.choose(Some(it.clone()), false, tx))
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose(Some(it.clone()), false, tx))
         .child(lead)
         .child(words);
     let current = matches!(&item.target, Target::Mod(m) if crate::appearance::is_active(s, m));
@@ -643,7 +643,7 @@ fn result_row(s: &State, l: &crate::look::Look, item: &Item, i: usize, selected:
                     .gap(5.0)
                     .center_y()
                     .cursor(Cursor::Pointer)
-                    .on_press_tx(|s: &mut State, tx| {
+                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
                         if s.enter_bar_scope() {
                             tx.instant();
                         }
@@ -753,7 +753,7 @@ fn followup_row(s: &State, l: &Look, item: &FollowupItem, i: usize, selected: bo
                 }
             }
         })
-        .on_press_tx(move |s: &mut State, tx| s.choose_followup(Some(it.clone()), false, false, tx))
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_followup(Some(it.clone()), false, false, tx))
         .child(tile)
         .child(text_col);
     let current = matches!(&item.target, FollowupTarget::Mod(m) if crate::appearance::is_active(s, m))

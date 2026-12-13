@@ -1,0 +1,4 @@
+# Manual summary of the seeded regression run during the Rune upgrade.
+# command: cargo test -p lointain --test engine_replay tab_rows_never_go_stale
+# defect: omit the title from the sidebar row version in crates/app/src/view.rs
+FAIL  tab-row-memo. Strict memo verification detected a stale row after the title changed.

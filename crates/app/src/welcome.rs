@@ -573,7 +573,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool) -> El {
                 .label("Skip setup")
                 .hover_fill(l.wash(0.08))
                 .cursor(Cursor::Pointer)
-                .on_press_tx(|s: &mut State, tx| {
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     s.finish_welcome();
                     tx.animated();
                 })
@@ -645,7 +645,7 @@ fn step_header(s: &State, l: &Look) -> El {
             .cursor(Cursor::Pointer)
             .role("tab")
             .label(step.label())
-            .on_press_tx(move |s: &mut State, tx| go_step(s, step, tx))
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, step, tx))
             .child(
                 row()
                     .size(18.0, 18.0)
@@ -687,7 +687,7 @@ fn step_footer(s: &State, l: &Look) -> El {
             .cursor(Cursor::Pointer)
             .role("button")
             .label("Back")
-            .on_press_tx(move |s: &mut State, tx| go_step(s, prev, tx))
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, prev, tx))
             .child(icon(&icons::BACK, 14.0).color(l.muted))
             .child(text("Back").font(l.strong()).color(l.ink)),
         None => row()
@@ -700,7 +700,7 @@ fn step_footer(s: &State, l: &Look) -> El {
             .cursor(Cursor::Pointer)
             .role("button")
             .label("Skip for now")
-            .on_press_tx(|s: &mut State, tx| {
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
                 s.finish_welcome();
                 tx.animated();
             })
@@ -727,7 +727,7 @@ fn step_footer(s: &State, l: &Look) -> El {
         .cursor(Cursor::Pointer)
         .role("button")
         .label(primary_label)
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if is_finish {
                 s.finish_welcome();
                 tx.animated();
@@ -748,7 +748,7 @@ fn step_footer(s: &State, l: &Look) -> El {
             .cursor(Cursor::Pointer)
             .role("button")
             .label("Skip this step")
-            .on_press_tx(|s: &mut State, tx| {
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
                 if let Some(next) = s.welcome.step.next() {
                     go_step(s, next, tx);
                 }
@@ -927,7 +927,7 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                 }
                 tx.instant();
             })
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 crate::settings::select_search_preset(s, name, url);
                 tx.animated();
             })
@@ -977,7 +977,7 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                 .role("radio")
                 .checked(selected)
                 .label(name)
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     crate::settings::set_space_colour_for(s, active_space, SpaceColor::Palette(i), name);
                     tx.animated();
                 })
@@ -1007,7 +1007,7 @@ fn step_look_and_search(s: &State, l: &Look) -> El {
                 .role("radio")
                 .checked(active)
                 .label(cap_title(level))
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     crate::settings::set_transparency(s, level);
                     tx.animated();
                 })
@@ -1107,7 +1107,7 @@ fn icon_segmented(
                 .role("radio")
                 .checked(active)
                 .label(label)
-                .on_press_tx(move |s: &mut State, tx| on_pick(s, val, tx))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| on_pick(s, val, tx))
                 .child(icon(glyph, 17.0).color(if active { l.ink } else { l.muted })),
         );
     }
@@ -1271,7 +1271,7 @@ fn step_migrate(s: &State, l: &Look) -> El {
             tile = tile
                 .hover_fill(l.wash(0.08))
                 .cursor(Cursor::Pointer)
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     start_import(s, kind);
                     tx.animated();
                 });
@@ -1482,7 +1482,7 @@ fn ai_provider_card(
                     .cursor(Cursor::Pointer)
                     .role("button")
                     .label(format!("Use API key for {title}"))
-                    .on_press_tx(move |s: &mut State, tx| {
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                         if s.welcome.key_entry == Some(provider) {
                             s.welcome.key_entry = None;
                         } else {
@@ -1505,7 +1505,7 @@ fn ai_provider_card(
                     .cursor(Cursor::Pointer)
                     .role("button")
                     .label(oauth_label)
-                    .on_press_tx(move |s: &mut State, tx| {
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                         start_oauth(s, provider);
                         tx.animated();
                     })
@@ -1600,7 +1600,7 @@ fn ai_provider_card(
                     .cursor(Cursor::Pointer)
                     .role("button")
                     .label("Verify and save key")
-                    .on_press_tx(move |s: &mut State, tx| {
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                         submit_api_key(s, provider);
                         tx.animated();
                     })
@@ -1653,7 +1653,7 @@ fn ollama_provider_card(s: &State, l: &Look) -> El {
             .cursor(Cursor::Pointer)
             .role("button")
             .label("Use Ollama")
-            .on_press_tx(|s: &mut State, tx| {
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
                 connect_ollama(s);
                 tx.animated();
             })
@@ -1670,7 +1670,7 @@ fn ollama_provider_card(s: &State, l: &Look) -> El {
             .cursor(Cursor::Pointer)
             .role("button")
             .label("Check again")
-            .on_press_tx(|s: &mut State, tx| {
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
                 start_ollama_probe(s);
                 tx.animated();
             })
@@ -1827,7 +1827,7 @@ fn step_default_browser(s: &State, l: &Look) -> El {
                 .cursor(Cursor::Pointer)
                 .role("button")
                 .label("Set as default browser")
-                .on_press_tx(|s: &mut State, tx| {
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     request_default_browser(s);
                     tx.animated();
                 })
@@ -1847,7 +1847,7 @@ fn step_default_browser(s: &State, l: &Look) -> El {
             .cursor(Cursor::Pointer)
             .role("button")
             .label("Open System Settings")
-            .on_press_tx(|s: &mut State, tx| {
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
                 if s.dir.as_os_str() != "/nonexistent" {
                     if let Err(e) = default_browser::open_system_settings() {
                         s.welcome.default_feedback = Some((e, true));

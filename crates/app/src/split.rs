@@ -445,7 +445,7 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
     {
         c = c
             .clip_rounded(s.theme.radius.page)
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 if s.b.current().active != Some(id) {
                     s.select(id);
                     tx.animated();
@@ -768,7 +768,7 @@ pub fn controls(s: &State, l: &Look) -> Option<El> {
             .label(label.to_string())
             .cursor(Cursor::Pointer)
             .hover_fill(l.wash(0.10))
-            .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+            .on_press(move |s: &mut State, tx: &mut Tx| {
                 f(s);
                 tx.animated();
             })

@@ -403,3 +403,23 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    /// `score`'s early reject drops only texts `score_full` would not match: the two agree on
+    /// every query and text, including capitals, punctuation, spaces and non-ASCII letters.
+    #[test]
+    fn score_skips_only_what_cannot_match(
+        query in "[a-cA-C1: #.ΣσéÉ-]{0,6}",
+        text in "[a-dA-D12: #.ΣσςéÉİ-]{0,24}",
+    ) {
+        prop_assert_eq!(score(&query, &text), score_full(&query, &text));
+    }
+}
+
+#[test]
+fn score_skips_only_what_cannot_match_on_real_titles() {
+    for (q, t) in [("theme moss", "Theme: Moss"), ("set", "Settings"), ("hn", "Hacker News"), ("rust", "Rust (programming language)"), ("zzz", "Settings"), ("#c0", "colour #c0ffee")] {
+        assert_eq!(score(q, t), score_full(q, t), "{q:?} in {t:?}");
+    }
+    assert_eq!(score("zzz", "Settings"), None);
+}

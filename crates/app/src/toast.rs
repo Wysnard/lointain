@@ -196,7 +196,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32) -> Option<El> {
                 .fill(pal.btn_fill)
                 .hover_fill(pal.btn_hover)
                 .cursor(Cursor::Pointer)
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     s.run_toast_action(&act, tx);
                     tx.animated();
                 })
@@ -215,7 +215,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32) -> Option<El> {
                 .label("Dismiss")
                 .hover_fill(pal.btn_fill)
                 .cursor(Cursor::Pointer)
-                .on_press_tx(|s: &mut State, tx| {
+                .on_press(|s: &mut State, tx: &mut rune::Tx| {
                     s.dismiss_toast();
                     tx.animated();
                 })

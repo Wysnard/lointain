@@ -440,7 +440,7 @@ fn bar(s: &State, look: &Look, bp: Bp, width: f32) -> El {
 
     let input = row().key("bar-input-row").w_full().h(input_h).px(14.0).gap(10.0).center_y()
         .cursor(Cursor::Text)
-        .on_press_tx(|s: &mut State, tx| {
+        .on_press(|s: &mut State, tx: &mut rune::Tx| {
             if !s.bar.interactive {
                 s.bar.enter_interactive();
             }
@@ -466,7 +466,7 @@ fn bar(s: &State, look: &Look, bp: Bp, width: f32) -> El {
                 let pick = item.clone();
                 row().key(format!("row-{i}")).w_full().h(row_h).px(if bp.narrow() { 10.0 } else { 12.0 }).gap(row_gap).center_y()
                     .cursor(Cursor::Pointer)
-                    .on_press_tx(move |s: &mut State, tx| {
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                         s.apply_bar_choice(&pick);
                         s.bar.after_choose(s.autoplay, &s.look);
                         tx.blur();
@@ -559,7 +559,7 @@ fn pin_tile(key: String, id: lointain_core::TabId, variant: usize, active: bool,
     let h = if bp.phone() { 32.0 } else { 36.0 };
     let r = row().key(key).w(0.0).grow(1.0).h(h).radius(look.t.radius.control + 1.0)
         .center().cursor(Cursor::Pointer)
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.select_browser_tab(id);
             s.bar.after_choose(s.autoplay, &s.look);
             tx.blur();
@@ -583,7 +583,7 @@ fn tab_row(key: String, id: lointain_core::TabId, title: &str, variant: usize, a
     let r = row().key(key).w_full().h(row_h).px(px).gap(gap).center_y()
         .radius(look.t.radius.control)
         .cursor(Cursor::Pointer)
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.select_browser_tab(id);
             s.bar.after_choose(s.autoplay, &s.look);
             tx.blur();
@@ -821,7 +821,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .w_full().h(if bp.phone() { 26.0 } else { 28.0 }).px(10.0).gap(6.0).center_y()
         .radius(look.t.radius.control).fill(look.wash(0.06))
         .cursor(Cursor::Pointer).hover(look.wash(0.09))
-        .on_press_tx(|s: &mut State, tx| {
+        .on_press(|s: &mut State, tx: &mut rune::Tx| {
             s.bar.enter_interactive();
             tx.focus(BAR_INPUT, false);
             tx.instant();
