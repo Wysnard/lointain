@@ -62,7 +62,7 @@ Lointain's design systems and reference screens live in Stitch project **`Lointa
 
 ## Settings parity: Native Settings, Command Bar, and CLI
 
-- **Every settings parameter must be changeable from all three surfaces:** the native Settings screen (`lointain://settings`, `crates/app/src/settings.rs`), the command bar (`crates/app/src/state/bar.rs` / `crates/core/src/commands.rs` / `crates/core/src/scope.rs`), and the CLI (`crates/core/src/cli.rs` / `crates/app/src/cli.rs`).
+- **Every settings parameter must be changeable from all three surfaces:** the native Settings screen (`lointain://settings`, `crates/app/src/settings/mod.rs` + `view.rs`), the command bar (`crates/app/src/state/bar.rs` / `crates/core/src/commands.rs` / `crates/core/src/scope.rs`), and the CLI (`crates/core/src/cli.rs` / `crates/app/src/cli.rs`).
 - Whenever you add, rename, or change a settings parameter, wire it through all three surfaces (and persist it to `config.toml` / `keys.toml` consistently) in the same task.
 
 ## Default: headless Rune

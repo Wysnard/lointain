@@ -558,238 +558,238 @@
   "why": "crates/app/src/private.rs:293 s.open_private() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "                self.close(existing);",
   "replace": "                { let _ = (&existing,); };",
-  "why": "crates/app/src/settings.rs:235 self.close(existing) does nothing"
+  "why": "crates/app/src/settings/mod.rs:238 self.close(existing) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "            } else {\n                self.select(existing);\n            }",
   "replace": "            } else {\n                { let _ = (&existing,); };\n            }",
-  "why": "crates/app/src/settings.rs:237 self.select(existing) does nothing"
+  "why": "crates/app/src/settings/mod.rs:240 self.select(existing) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "                self.select(existing);\n            }\n            return;\n        }\n        self.engine.send(Command::ClosePopover);\n        self.open_new_tab(lointain_core::url::SETTINGS_URL);\n    }\n\n    /// Opens or focuses the Settings tab (`lointain://settings`) in the current space and",
   "replace": "                self.select(existing);\n            }\n            return;\n        }\n        { let _ = (&Command::ClosePopover,); };\n        self.open_new_tab(lointain_core::url::SETTINGS_URL);\n    }\n\n    /// Opens or focuses the Settings tab (`lointain://settings`) in the current space and",
-  "why": "crates/app/src/settings.rs:241 self.engine.send(Command::ClosePopover) does nothing"
+  "why": "crates/app/src/settings/mod.rs:244 self.engine.send(Command::ClosePopover) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "            if self.b.current().active != Some(existing) {\n                self.select(existing);\n            } else {",
   "replace": "            if self.b.current().active != Some(existing) {\n                { let _ = (&existing,); };\n            } else {",
-  "why": "crates/app/src/settings.rs:261 self.select(existing) does nothing"
+  "why": "crates/app/src/settings/mod.rs:264 self.select(existing) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "                self.engine.send(Command::FocusUi);",
   "replace": "                { let _ = (&Command::FocusUi,); };",
-  "why": "crates/app/src/settings.rs:265 self.engine.send(Command::FocusUi) does nothing"
+  "why": "crates/app/src/settings/mod.rs:268 self.engine.send(Command::FocusUi) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "                self.engine.send(Command::FocusUi);\n            }\n            return;\n        }\n        self.engine.send(Command::ClosePopover);\n        self.open_new_tab(lointain_core::url::SETTINGS_URL);\n    }\n\n    /// Closes the active Settings tab (if any), returning to the neighbour tab.",
   "replace": "                self.engine.send(Command::FocusUi);\n            }\n            return;\n        }\n        { let _ = (&Command::ClosePopover,); };\n        self.open_new_tab(lointain_core::url::SETTINGS_URL);\n    }\n\n    /// Closes the active Settings tab (if any), returning to the neighbour tab.",
-  "why": "crates/app/src/settings.rs:269 self.engine.send(Command::ClosePopover) does nothing"
+  "why": "crates/app/src/settings/mod.rs:272 self.engine.send(Command::ClosePopover) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "        self.close(id);",
   "replace": "        { let _ = (&id,); };",
-  "why": "crates/app/src/settings.rs:278 self.close(id) does nothing"
+  "why": "crates/app/src/settings/mod.rs:281 self.close(id) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "            s.select(id);",
   "replace": "            { let _ = (&id,); };",
-  "why": "crates/app/src/settings.rs:296 s.select(id) does nothing"
+  "why": "crates/app/src/settings/mod.rs:299 s.select(id) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    s.config.pages.scheme = scheme.to_string();\n    s.apply_theme();\n    s.apply_scheme();",
   "replace": "    s.config.pages.scheme = scheme.to_string();\n    {};\n    s.apply_scheme();",
-  "why": "crates/app/src/settings.rs:366 s.apply_theme() does nothing"
+  "why": "crates/app/src/settings/mod.rs:369 s.apply_theme() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    s.apply_theme();\n    s.apply_scheme();\n    persist_config(s, Some(\"pages\"), \"scheme\", &TomlValue::Str(scheme.into()), &format!(\"Page colour scheme: {}\", cap_title(scheme)));",
   "replace": "    s.apply_theme();\n    {};\n    persist_config(s, Some(\"pages\"), \"scheme\", &TomlValue::Str(scheme.into()), &format!(\"Page colour scheme: {}\", cap_title(scheme)));",
-  "why": "crates/app/src/settings.rs:367 s.apply_scheme() does nothing"
+  "why": "crates/app/src/settings/mod.rs:370 s.apply_scheme() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    s.config.sidebar.popup = side.to_string();\n    s.apply_config();\n    let label = if side.eq_ignore_ascii_case(\"left\") { \"Top left\" } else { \"Top right\" };",
   "replace": "    s.config.sidebar.popup = side.to_string();\n    {};\n    let label = if side.eq_ignore_ascii_case(\"left\") { \"Top left\" } else { \"Top right\" };",
-  "why": "crates/app/src/settings.rs:576 s.apply_config() does nothing"
+  "why": "crates/app/src/settings/mod.rs:579 s.apply_config() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    s.settings.downloads_folder = TextEdit::new(&folder);\n    s.apply_config();\n    persist_config(s, Some(\"downloads\"), \"folder\", &TomlValue::Str(folder), \"Download folder saved\");",
   "replace": "    s.settings.downloads_folder = TextEdit::new(&folder);\n    {};\n    persist_config(s, Some(\"downloads\"), \"folder\", &TomlValue::Str(folder), \"Download folder saved\");",
-  "why": "crates/app/src/settings.rs:597 s.apply_config() does nothing"
+  "why": "crates/app/src/settings/mod.rs:600 s.apply_config() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "        let next_src = lointain_core::config_edit::set_key_binding(\"\", id, Some(&[chord_text]));\n        if let Ok(km) = Keymap::parse(&next_src, &actions) {\n            s.set_keymap(km);\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
   "replace": "        let next_src = lointain_core::config_edit::set_key_binding(\"\", id, Some(&[chord_text]));\n        if let Ok(km) = Keymap::parse(&next_src, &actions) {\n            { let _ = (&km,); };\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
-  "why": "crates/app/src/settings.rs:642 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:645 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    match save_key_binding(&path, id, Some(&[chord_text]), &actions) {\n        Ok(km) => {\n            s.set_keymap(km);\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
   "replace": "    match save_key_binding(&path, id, Some(&[chord_text]), &actions) {\n        Ok(km) => {\n            { let _ = (&km,); };\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
-  "why": "crates/app/src/settings.rs:652 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:655 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "        if let Ok(km) = Keymap::parse(&s2, &actions) {\n            s.set_keymap(km);\n            s.settings.recording_key = None;",
   "replace": "        if let Ok(km) = Keymap::parse(&s2, &actions) {\n            { let _ = (&km,); };\n            s.settings.recording_key = None;",
-  "why": "crates/app/src/settings.rs:710 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:713 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    match save_key_binding(&path, &conflict.target_id, Some(&[chord_text]), &actions) {\n        Ok(km) => {\n            s.set_keymap(km);\n            s.settings.recording_key = None;\n            set_feedback(s, FeedbackField::Global, format!(\"{target_title}: {}\", conflict.chord.glyphs()), false);",
   "replace": "    match save_key_binding(&path, &conflict.target_id, Some(&[chord_text]), &actions) {\n        Ok(km) => {\n            { let _ = (&km,); };\n            s.settings.recording_key = None;\n            set_feedback(s, FeedbackField::Global, format!(\"{target_title}: {}\", conflict.chord.glyphs()), false);",
-  "why": "crates/app/src/settings.rs:723 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:726 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "        let next_src = lointain_core::config_edit::set_key_binding(\"\", id, Some(&[]));\n        if let Ok(km) = Keymap::parse(&next_src, &actions) {\n            s.set_keymap(km);\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
   "replace": "        let next_src = lointain_core::config_edit::set_key_binding(\"\", id, Some(&[]));\n        if let Ok(km) = Keymap::parse(&next_src, &actions) {\n            { let _ = (&km,); };\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
-  "why": "crates/app/src/settings.rs:739 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:742 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    match save_key_binding(&path, id, Some(&[]), &actions) {\n        Ok(km) => {\n            s.set_keymap(km);\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
   "replace": "    match save_key_binding(&path, id, Some(&[]), &actions) {\n        Ok(km) => {\n            { let _ = (&km,); };\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
-  "why": "crates/app/src/settings.rs:749 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:752 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "        let next_src = lointain_core::config_edit::set_key_binding(\"\", id, None);\n        if let Ok(km) = Keymap::parse(&next_src, &actions) {\n            s.set_keymap(km);\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
   "replace": "        let next_src = lointain_core::config_edit::set_key_binding(\"\", id, None);\n        if let Ok(km) = Keymap::parse(&next_src, &actions) {\n            { let _ = (&km,); };\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
-  "why": "crates/app/src/settings.rs:766 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:769 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    match save_key_binding(&path, id, None, &actions) {\n        Ok(km) => {\n            s.set_keymap(km);\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
   "replace": "    match save_key_binding(&path, id, None, &actions) {\n        Ok(km) => {\n            { let _ = (&km,); };\n            s.settings.recording_key = None;\n            s.settings.pending_conflict = None;",
-  "why": "crates/app/src/settings.rs:776 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:779 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    s.mod_commands = s.mods.commands();\n    s.apply_config();\n    s.apply_theme();",
   "replace": "    s.mod_commands = s.mods.commands();\n    {};\n    s.apply_theme();",
-  "why": "crates/app/src/settings.rs:800 s.apply_config() does nothing"
+  "why": "crates/app/src/settings/mod.rs:803 s.apply_config() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    s.apply_config();\n    s.apply_theme();\n    s.apply_scheme();",
   "replace": "    s.apply_config();\n    {};\n    s.apply_scheme();",
-  "why": "crates/app/src/settings.rs:801 s.apply_theme() does nothing"
+  "why": "crates/app/src/settings/mod.rs:804 s.apply_theme() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    s.apply_theme();\n    s.apply_scheme();\n    let edits: Vec<(Option<&str>, &str, TomlValue)> = lointain_core::settings::SETTINGS",
   "replace": "    s.apply_theme();\n    {};\n    let edits: Vec<(Option<&str>, &str, TomlValue)> = lointain_core::settings::SETTINGS",
-  "why": "crates/app/src/settings.rs:802 s.apply_scheme() does nothing"
+  "why": "crates/app/src/settings/mod.rs:805 s.apply_scheme() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "            s.apply_theme();",
   "replace": "            {};",
-  "why": "crates/app/src/settings.rs:832 s.apply_theme() does nothing"
+  "why": "crates/app/src/settings/mod.rs:835 s.apply_theme() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "            s.apply_scheme();",
   "replace": "            {};",
-  "why": "crates/app/src/settings.rs:833 s.apply_scheme() does nothing"
+  "why": "crates/app/src/settings/mod.rs:836 s.apply_scheme() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "            s.apply_config();",
   "replace": "            {};",
-  "why": "crates/app/src/settings.rs:836 s.apply_config() does nothing"
+  "why": "crates/app/src/settings/mod.rs:839 s.apply_config() does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    s.notify_success(&ok_msg);",
   "replace": "    { let _ = (&&ok_msg,); };",
-  "why": "crates/app/src/settings.rs:865 s.notify_success(&ok_msg) does nothing"
+  "why": "crates/app/src/settings/mod.rs:868 s.notify_success(&ok_msg) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    };\n    s.set_keymap(km);\n    let glyphs = s.keymap.hint(id);",
   "replace": "    };\n    { let _ = (&km,); };\n    let glyphs = s.keymap.hint(id);",
-  "why": "crates/app/src/settings.rs:940 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:943 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    };\n    s.notify_success(&msg);\n    Ok(msg)",
   "replace": "    };\n    { let _ = (&&msg,); };\n    Ok(msg)",
-  "why": "crates/app/src/settings.rs:947 s.notify_success(&msg) does nothing"
+  "why": "crates/app/src/settings/mod.rs:950 s.notify_success(&msg) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "            .map_err(|e| format!(\"Couldn't save keys.toml ({e})\"))?;\n        s.set_keymap(km);\n    } else {",
   "replace": "            .map_err(|e| format!(\"Couldn't save keys.toml ({e})\"))?;\n        { let _ = (&km,); };\n    } else {",
-  "why": "crates/app/src/settings.rs:967 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/settings/mod.rs:970 s.set_keymap(km) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "        s.set_keymap(Keymap::default());",
   "replace": "        { let _ = (&Keymap::default(),); };",
-  "why": "crates/app/src/settings.rs:969 s.set_keymap(Keymap::default()) does nothing"
+  "why": "crates/app/src/settings/mod.rs:972 s.set_keymap(Keymap::default()) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/mod.rs",
   "find": "    let msg = \"All shortcuts reset to defaults\".to_string();\n    s.notify_success(&msg);\n    Ok(msg)",
   "replace": "    let msg = \"All shortcuts reset to defaults\".to_string();\n    { let _ = (&&msg,); };\n    Ok(msg)",
-  "why": "crates/app/src/settings.rs:972 s.notify_success(&msg) does nothing"
+  "why": "crates/app/src/settings/mod.rs:975 s.notify_success(&msg) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/view.rs",
   "find": "        .on_press_tx(|s: &mut State, tx| s.run(Action::OpenConfig, tx))",
   "replace": "        .on_press_tx(|s: &mut State, tx| { let _ = (&Action::OpenConfig, &tx,); })",
-  "why": "crates/app/src/settings.rs:1405 s.run(Action::OpenConfig, tx) does nothing"
+  "why": "crates/app/src/settings/view.rs:218 s.run(Action::OpenConfig, tx) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/view.rs",
   "find": "        .on_press_tx(|s: &mut State, tx| s.run(Action::ChromiumSettings, tx))",
   "replace": "        .on_press_tx(|s: &mut State, tx| { let _ = (&Action::ChromiumSettings, &tx,); })",
-  "why": "crates/app/src/settings.rs:1429 s.run(Action::ChromiumSettings, tx) does nothing"
+  "why": "crates/app/src/settings/view.rs:242 s.run(Action::ChromiumSettings, tx) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/view.rs",
   "find": "                                s.run(Action::ChromiumSettings, tx);",
   "replace": "                                { let _ = (&Action::ChromiumSettings, &tx,); };",
-  "why": "crates/app/src/settings.rs:1608 s.run(Action::ChromiumSettings, tx) does nothing"
+  "why": "crates/app/src/settings/view.rs:421 s.run(Action::ChromiumSettings, tx) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/view.rs",
   "find": "            .child(action_button(l, r, \"Open Chromium settings\", false, |s, tx| {\n                s.run(Action::ChromiumSettings, tx);\n            }));",
   "replace": "            .child(action_button(l, r, \"Open Chromium settings\", false, |s, tx| {\n                { let _ = (&Action::ChromiumSettings, &tx,); };\n            }));",
-  "why": "crates/app/src/settings.rs:2845 s.run(Action::ChromiumSettings, tx) does nothing"
+  "why": "crates/app/src/settings/view.rs:1658 s.run(Action::ChromiumSettings, tx) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/view.rs",
   "find": "                s.run(Action::OpenConfig, tx);",
   "replace": "                { let _ = (&Action::OpenConfig, &tx,); };",
-  "why": "crates/app/src/settings.rs:2849 s.run(Action::OpenConfig, tx) does nothing"
+  "why": "crates/app/src/settings/view.rs:1662 s.run(Action::OpenConfig, tx) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/view.rs",
   "find": "                            crate::extensions::open(s, &id);",
   "replace": "                            { let _ = (&s, &&id,); };",
-  "why": "crates/app/src/settings.rs:3369 crate::extensions::open(s, &id) does nothing"
+  "why": "crates/app/src/settings/view.rs:2182 crate::extensions::open(s, &id) does nothing"
  },
  {
-  "file": "crates/app/src/settings.rs",
+  "file": "crates/app/src/settings/view.rs",
   "find": "            s.run(Action::Extensions, tx);",
   "replace": "            { let _ = (&Action::Extensions, &tx,); };",
-  "why": "crates/app/src/settings.rs:3387 s.run(Action::Extensions, tx) does nothing"
+  "why": "crates/app/src/settings/view.rs:2200 s.run(Action::Extensions, tx) does nothing"
  },
  {
   "file": "crates/app/src/split.rs",
