@@ -21,8 +21,12 @@ second each, in place, the file and its time put back) and one that does not com
 out. A site left out or skipped (a call over several lines) without a `sweep: allow` mark makes
 the script exit 1: mark it with its reason, or write the call so it can be planted.
 `--no-check` skips the compile step.
+
+The compile step writes each edit into the real source file for a moment. SIGINT and SIGTERM
+are held while a file is written or put back and raise once it is whole again, so stopping the
+script mid-run puts the file back (a SIGKILL cannot be caught: check `git status` after one).
 """
-import json, os, re, subprocess, sys
+import json, os, re, signal, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,7 +115,7 @@ def main():
                 find = "\n".join(lines[lo:hi + 1])
                 repl = "\n".join(lines[lo:n] + [new] + lines[n + 1:hi + 1])
                 edits.append({"file": rel, "find": find, "replace": repl, "why": f"{rel}:{n + 1} {call} does nothing"})
-    broken = [] if "--no-check" in sys.argv else compile_check(edits)
+    broken = [] if NO_CHECK else compile_check(edits)
     edits = [e for e in edits if e["why"] not in {b["why"] for b in broken}]
     out = ROOT / "verify/edits/seam-sweep.json"
     out.write_text(json.dumps(edits, indent=1, ensure_ascii=False) + "\n")
@@ -133,18 +137,31 @@ def compile_check(edits):
     if subprocess.run(check, cwd=ROOT, capture_output=True).returncode != 0:
         sys.exit("cargo check fails on the code as it is: fix that first, or pass --no-check")
     broken = []
+    held = {signal.SIGINT, signal.SIGTERM}
     for i, e in enumerate(edits):
         path = ROOT / e["file"]
         original = path.read_text()
         st = path.stat()
+        planted = False
         try:
-            path.write_text(original.replace(e["find"], e["replace"], 1))
+            # Held while the file is written, so a stop never leaves half an edit behind.
+            signal.pthread_sigmask(signal.SIG_BLOCK, held)
+            try:
+                path.write_text(original.replace(e["find"], e["replace"], 1))
+                planted = True
+            finally:
+                signal.pthread_sigmask(signal.SIG_UNBLOCK, held)
             if subprocess.run(check, cwd=ROOT, capture_output=True).returncode != 0:
                 broken.append(e)
         finally:
-            path.write_text(original)
-            # Put the time back too: a newer source makes check-traces.sh call the bundle stale.
-            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+            signal.pthread_sigmask(signal.SIG_BLOCK, held)
+            try:
+                if planted:
+                    path.write_text(original)
+                    # Put the time back too: a newer source makes check-traces.sh call the bundle stale.
+                    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+            finally:
+                signal.pthread_sigmask(signal.SIG_UNBLOCK, held)
         print(f"\rcompiling edits {i + 1}/{len(edits)}", end="", file=sys.stderr, flush=True)
     print(file=sys.stderr)
     return broken
@@ -200,7 +217,7 @@ def events():
             if cond and " let " not in cond.group(2):
                 new = f"{cond.group(1)}!({cond.group(2)}){cond.group(3)}"
                 edits.append(unique_edit(text, lines, n, n, lambda lo, hi, n=n, new=new: lines[lo:n] + [new] + lines[n + 1:hi + 1], rel, f"{rel}:{n + 1} if {cond.group(2).strip()} turned round"))
-    broken = [] if "--no-check" in sys.argv else compile_check(edits)
+    broken = [] if NO_CHECK else compile_check(edits)
     edits = [e for e in edits if e["why"] not in {b["why"] for b in broken}]
     out = ROOT / "verify/edits/seam-events-sweep.json"
     out.write_text(json.dumps(edits, indent=1, ensure_ascii=False) + "\n")
@@ -214,7 +231,34 @@ def events():
         sys.exit("sites above are not planted and not marked: add `// sweep: allow, <reason>` to each, or rewrite it")
 
 
-if "--events" in sys.argv:
-    events()
-else:
-    main()
+USAGE = """usage: python3 -I verify/sweep.py [--events] [--no-check]
+
+Writes verify/edits/seam-sweep.json (or, with --events, verify/edits/seam-events-sweep.json)
+from the code. Unless --no-check is given, it compiles each edit once by writing it into the
+real source file and putting the file back.
+
+  --events     build the event-handling list instead of the call-site list
+  --no-check   skip the compile step (no source file is touched)
+  -h, --help   print this and exit"""
+
+
+def stop(signum, _frame):
+    # SIGTERM raises like SIGINT does, so the `finally` in compile_check puts the file back.
+    raise SystemExit(128 + signum)
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if "-h" in args or "--help" in args:
+        print(USAGE)
+        sys.exit(0)
+    unknown = [a for a in args if a not in ("--events", "--no-check")]
+    if unknown:
+        print(f"sweep.py: unknown argument {unknown[0]!r}\n\n{USAGE}", file=sys.stderr)
+        sys.exit(2)
+    NO_CHECK = "--no-check" in args
+    signal.signal(signal.SIGTERM, stop)
+    if "--events" in args:
+        events()
+    else:
+        main()
