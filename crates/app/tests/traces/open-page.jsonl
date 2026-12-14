@@ -6,7 +6,7 @@
 # so the first tab is 3).
 {"format":1}
 {"got":"Ready"}
-{"sent":{"SetColorScheme":false}}
+{"sent":{"SetColorScheme":null}}
 {"sent":"ClosePopover"}
 {"sent":"FocusUi"}
 {"sent":{"CreateTab":{"tab":3,"url":"https://www.gnu.org"}}}

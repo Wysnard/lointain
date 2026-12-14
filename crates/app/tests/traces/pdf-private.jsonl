@@ -3,7 +3,7 @@
 # with: scripts/check-traces.sh --record <script> crates/app/tests/traces/pdf-private.jsonl
 {"format":1}
 {"got":"Ready"}
-{"sent":{"SetColorScheme":false}}
+{"sent":{"SetColorScheme":null}}
 {"sent":"FocusUi"}
 {"sent":"ClosePopover"}
 {"sent":"FocusUi"}

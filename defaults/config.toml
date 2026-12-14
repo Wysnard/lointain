@@ -43,11 +43,9 @@ pinned_extensions = []
 sleep_after = 120
 
 [pages]
-# Light or dark mode for pages and extension popups: "light", "system" (the Mac's) or "dark".
-# Light is the default because in dark mode Chromium
-# (as embedded here) shows a page that sets no colours of its own as black text on dark grey;
-# "system" gives sites their own dark mode on a dark Mac, with that flaw.
-scheme = "light"
+# Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
+# own dark mode on a dark Mac), "light", "dark", or "theme" (the Lointain theme's).
+scheme = "system"
 
 [private]
 # Private browsing (⇧⌘N): "night" gives the private space its own dark frame, so you always

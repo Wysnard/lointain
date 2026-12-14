@@ -49,7 +49,7 @@ fn with_open_page(
 ) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let mut steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
     ];
     for c in extra_sent {
         steps.push(Step::Sent(c.clone()));

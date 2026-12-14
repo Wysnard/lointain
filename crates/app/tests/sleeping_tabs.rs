@@ -210,7 +210,7 @@ fn asleep(rt: &Runtime<State>, id: u64) -> bool {
 fn a_tab_out_of_view_sleeps_after_the_interval_and_wakes_on_a_click() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 4, url: NEXT.into() }),
         // Tab 3 shown once (its page is made), then back to tab 4.
         Step::Sent(Command::CreateTab { tab: 3, url: HOME.into() }),
