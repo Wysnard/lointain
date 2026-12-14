@@ -11,6 +11,8 @@ use super::pins::{insert_line_color, landing, pin_slot_style, pin_zone, pins, sp
 use super::rows::{kept_tab_row, row_slot, split_row};
 use super::{address_cow, chord, hand, icon_button, nav_sidebar_button, sidebar_hover, sidebar_icon, sidebar_ink, sidebar_on_right, sidebar_regular};
 
+// ---- Sidebar column -----------------------------------------------------------------------------
+
 pub(super) fn sidebar(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduced_motion: bool) -> El {
     sidebar_content(s, l, reduced_transparency, win_h, reduced_motion, false)
 }
@@ -659,6 +661,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     drag::fallback(s, c)
 }
 
+// ---- Height planning: rows, chrome & dock fit ---------------------------------------------------
+
 /// The regular tab list's viewport height when `rows` rows of `row_height` overflow `room`:
 /// whole rows only (at least one, the active tab revealed in it), leaving a point for the
 /// overflow hairline. `None` when every row fits or the room is not measured yet. Rows are
@@ -810,6 +814,8 @@ fn sidebar_layout_plan(
         (false, direct_dl_budget)
     }
 }
+
+// ---- Space title: name, rename & create-space editor --------------------------------------------
 
 fn space_title(s: &State, l: &Look) -> El {
     if let Some(edit) = &s.creating_space {
@@ -1045,6 +1051,8 @@ fn space_title(s: &State, l: &Look) -> El {
         .child(name_btn)
 }
 
+// ---- Insert lines & the folder editor -----------------------------------------------------------
+
 /// Subtle 2pt horizontal insertion indicator used inside kept links and folders during drag.
 fn thin_insert_line(s: &State, l: &Look, key: impl Into<String>, indent: f32) -> El {
     let c = insert_line_color(s, l);
@@ -1151,6 +1159,8 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
     }
     wrap
 }
+
+// ---- Kept & regular sections, folder blocks & the spaces bar ------------------------------------
 
 /// The Kept section between pinned tiles and the divider: loose kept links and kept folders.
 fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper_scroll: bool, reduced_motion: bool) -> Option<El> {

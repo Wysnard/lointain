@@ -182,6 +182,8 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
     root
 }
 
+// ---- Header, toolbar & custom range bars --------------------------------------------------------
+
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, short: bool) -> El {
     let badge_bg = if l.dark { l.space.alpha(0.24) } else { color("#F2F2F2") };
     let badge_fg = if l.dark { l.space } else { l.ink };
@@ -640,6 +642,8 @@ fn custom_range_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bo
     bar
 }
 
+// ---- Notices, sections & rows -------------------------------------------------------------------
+
 fn private_notice(l: &Look, compact: bool) -> El {
     row()
         .key("history-private-note")
@@ -1026,6 +1030,8 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, compact: bool, narrow: bo
         })
 }
 
+// ---- Bulk footer & empty state ------------------------------------------------------------------
+
 fn bulk_footer(s: &State, l: &Look, shown_urls: &[String], shown_count: usize, compact: bool, stacked: bool, short: bool) -> El {
     let sel_count = s.history_ui.selected.len();
     let all_selected = shown_count > 0 && shown_urls.iter().all(|u| s.history_ui.selected.contains(u));
@@ -1239,7 +1245,7 @@ fn empty_state(s: &State, l: &Look) -> El {
     box_el
 }
 
-// ---- Floating overlays: Toolbar dropdown, Context menu, Modals ---------------------------------
+// ---- Floating overlays: toolbar dropdown & context menu -----------------------------------------
 
 fn popover_shadow(l: &Look) -> (f32, f32, Color) {
     if l.dark {
@@ -1574,6 +1580,8 @@ fn context_item(
         .child(icon(glyph, 14.5).color(muted_ink(l)).group_color(hover_ink))
         .child(text(label.to_string()).font(l.font(12.0, 450.0)).color(l.ink).group_color(hover_ink))
 }
+
+// ---- Modals & dialogs ---------------------------------------------------------------------------
 
 fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, now: u64, today: LocalDate, card_w: f32, card_h: f32) -> El {
     let dialog_w = 330.0f32.min((card_w - 16.0).max(180.0));
@@ -2066,6 +2074,8 @@ fn modal_cancel_btn(l: &Look, short_modal: bool) -> El {
         })
         .child(text("Cancel").font(l.font(12.0, 500.0)).color(l.ink))
 }
+
+// ---- Demo data for scenes -----------------------------------------------------------------------
 
 /// Seeds the exact reference Timeline dataset (from `target/history-review/integrated.html`)
 /// into a headless tooling scene ONLY. Never called in normal runtime.

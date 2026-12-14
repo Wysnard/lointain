@@ -19,6 +19,8 @@ use crate::icons;
 use crate::look::{Edges, Look, color};
 use crate::state::State;
 
+// ---- Sizes & timings ----------------------------------------------------------------------------
+
 /// Fixed circular Space dot target diameter (never shrinks or stacks).
 pub const DOT_SIZE: f32 = 28.0;
 /// Gap between Space dots when all Spaces fit without overflow arrows.
@@ -43,6 +45,8 @@ pub const DRAG_ARROW_REPEAT_SECS: f64 = 0.44;
 const TRACKPAD_STEP_PTS: f32 = 24.0;
 /// Accumulated fine mouse-wheel delta (points) per single Space dot step.
 const WHEEL_STEP_PTS: f32 = 12.0;
+
+// ---- Footer state: drags, layout & window slice -------------------------------------------------
 
 /// Active drag-over-arrow hold timer state.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -366,6 +370,8 @@ impl SpacesFooterState {
     }
 }
 
+// ---- Scrolling & stepping the footer ------------------------------------------------------------
+
 /// Syncs `State::spaces_footer` in `poll` with zero redraw cost when idle.
 pub fn sync(s: &mut State) {
     if s.spaces_footer.sync(&s.b, s.theme.layout.sidebar_width) {
@@ -520,6 +526,8 @@ pub fn step_drag_arrow(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     true
 }
+
+// ---- Reordering spaces --------------------------------------------------------------------------
 
 /// Counts how many slots in the current visible footer window belong to normal (non-private) Spaces.
 fn visible_normal_count(s: &State, w: WindowSlice) -> usize {
@@ -740,6 +748,8 @@ pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> 
     )
 }
 
+// ---- Dot rects & help look ----------------------------------------------------------------------
+
 /// Deterministic fallback Space dot rect `[x, y, w, h]` in window points for a **currently visible**
 /// Space dot (returns `None` for any Space scrolled out of the visible window).
 pub fn estimated_visible_dot_rect(s: &State, space_id: SpaceId, win_w: f32, win_h: f32) -> Option<[f32; 4]> {
@@ -828,6 +838,8 @@ pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
         .fade(fade_in, fade_out, if reduced_motion { 1.0 } else { 0.96 })
         .shadows([shadow])
 }
+
+// ---- Footer view --------------------------------------------------------------------------------
 
 /// The active Space's selection ring, like the colour picker's swatch ring: 1.5pt, with a clear
 /// gap between it and the dot it holds. `size` is the ring's outer diameter.
@@ -1466,6 +1478,8 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         .child(spacer())
         .child(trailing)
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

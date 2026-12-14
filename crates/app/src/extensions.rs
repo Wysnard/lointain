@@ -16,6 +16,8 @@ use sha2::{Digest, Sha256};
 
 use crate::state::State;
 
+// ---- Reading extensions from disk & profiles ----------------------------------------------------
+
 const PREFIX: &str = "ext:";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -191,6 +193,8 @@ pub fn read_all(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> Vec<Exte
     out
 }
 
+// ---- Icons & locale strings ---------------------------------------------------------------------
+
 /// The icon file to show: the action's icon, else the extension's, the largest up to 64 px.
 fn icon_file(dir: &Path, m: &serde_json::Value) -> Option<std::path::PathBuf> {
     let pick = |v: &serde_json::Value| -> Option<String> {
@@ -266,6 +270,8 @@ fn localized(dir: &Path, locale: &str, key: &str) -> Option<String> {
     let found = m.as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(key))?.1;
     found["message"].as_str().map(str::to_string).filter(|n| !n.is_empty())
 }
+
+// ---- Opening extensions & running their commands ------------------------------------------------
 
 /// The full `chrome-extension://<id>/<page>` URL for `e`, if it has a page to open.
 pub fn url_for(e: &Extension) -> Option<String> {
@@ -430,6 +436,8 @@ fn toggle_popup_at(s: &mut State, id: &str, button: Option<[f32; 4]>) {
     }
 }
 
+// ---- Monogram glyphs ----------------------------------------------------------------------------
+
 /// The hue (degrees) of an icon-less extension's monogram: stable for its id, so two extensions
 /// with the same initial still differ, and one keeps its colour across Spaces and runs.
 pub fn monogram_hue(ext_id: &str) -> f32 {
@@ -522,6 +530,8 @@ pub enum Hint {
     Space(lointain_core::SpaceId),
 }
 
+// ---- Dock hover readouts ------------------------------------------------------------------------
+
 /// Seconds the pointer must rest on a button before the heading names it, so a pointer passing
 /// over the dock or the Spaces row changes nothing (about the system tooltip's delay).
 pub const READOUT_REST: f64 = 0.25;
@@ -593,6 +603,8 @@ fn heading_readout(s: &State, l: &crate::look::Look) -> Option<(Option<rune::Col
         Hint::Space(id) => s.b.space(*id).map(|sp| (Some(l.space_of(sp)), if sp.private { "Private browsing".into() } else { sp.name.clone() })),
     }
 }
+
+// ---- Dock window & scrolling --------------------------------------------------------------------
 
 /// The extensions the dock holds, in stable order: the pinned list when one is set (unknown or
 /// page-less ids skipped), else every extension with a page, in reading order. Empty when the
@@ -807,6 +819,8 @@ pub fn on_dock_wheel(s: &mut State, ev: rune::WheelEvent, reduced_motion: bool, 
     }
     true
 }
+
+// ---- Dock view ----------------------------------------------------------------------------------
 
 fn dock_chevron(l: &crate::look::Look, key: &'static str, label: &'static str, glyph: &'static rune::Icon, dir: isize, enabled: bool, width: f32, reduced_motion: bool) -> rune::El {
     use rune::{Cursor, icon, row};
@@ -1147,6 +1161,8 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
     }
     out
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

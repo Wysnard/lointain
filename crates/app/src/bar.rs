@@ -13,6 +13,8 @@ use crate::look::{Edges, Look, ModeTone};
 use crate::state::{BarMode, State};
 use crate::view::look;
 
+// ---- Sizes & palette helpers --------------------------------------------------------------------
+
 /// Air Refined frosted alabaster glass tint (`rgba(252, 253, 255, 0.86)`).
 const AIR_GLASS: Color = Color { r: 252.0 / 255.0, g: 253.0 / 255.0, b: 1.0, a: 0.86 };
 /// Air Refined subtle contact shadow under the panel (`#1421350C`).
@@ -78,6 +80,8 @@ fn section_upper(label: &str) -> Cow<'static, str> {
         _ => Cow::Owned(label.to_uppercase()),
     }
 }
+
+// ---- Memo keys & look hashing -------------------------------------------------------------------
 
 #[derive(Clone, Copy, Hash)]
 struct ColorKey([u32; 4]);
@@ -254,6 +258,8 @@ impl Hash for ScopeHash<'_> {
     }
 }
 
+// ---- Row favicons & group headings --------------------------------------------------------------
+
 /// Resolved icon for a result or follow-up row, computed once so the memo key and builder agree.
 enum RowFav<'a> {
     Pixels(&'a rune::Pixels, f32),
@@ -306,6 +312,8 @@ pub fn group_heading_keys(g: &str, occ: usize) -> (String, String) {
     };
     (div_key, head_key)
 }
+
+// ---- The bar view -------------------------------------------------------------------------------
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
@@ -840,6 +848,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(panel)
 }
 
+// ---- Key caps, hints & the scope chip -----------------------------------------------------------
+
 /// A small tactile key cap ("esc", "⌘T", "↵").
 pub fn key_cap(l: &crate::look::Look, keys: &str) -> El {
     let (bg, border, ink) = if l.dark {
@@ -1079,6 +1089,8 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTo
         }
     })
 }
+
+// ---- Result rows, follow-up rows & the archive card ---------------------------------------------
 
 /// The fine 2pt marker flush at the selected row's leading edge.
 fn marker(l: &Look, ink: Color, h: f32) -> El {
@@ -1609,6 +1621,8 @@ fn archive_review_card(s: &State, l: &Look, scope: Option<&BarScope>) -> Option<
     }
 }
 
+// ---- Keys & focus -------------------------------------------------------------------------------
+
 /// Keys while the field has focus: arrows move (and scroll the active row into view), Return opens,
 /// Right/Tab accept inline completion, Tab enters `SearchPicker` on an empty bar at row 0 or a
 /// follow-up scope for any selected follow-up Command, Backspace dismisses inline completion or pops
@@ -1853,6 +1867,8 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     true
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

@@ -2687,3 +2687,53 @@ ts	id	event	commit	hash	note	result
 2026-12-14T15:06:42Z	seam-sweep	sync	7de5c63	4ef37e91c65fc5df	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
 2026-12-14T15:06:42Z	split-flows	sync	7de5c63	5f1081039ac3ca5c	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
 2026-12-14T15:06:42Z	tab-row-memo	sync	7de5c63	1e0fc7eac837c513	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:13:42Z	appearance-controls	run	cb67e69	67057b529cdab053	exit 0, 11.1 s	holds
+2026-12-14T15:13:53Z	appearance-controls	sync	cb67e69	67057b529cdab053	comment-only section banners	holds
+2026-12-14T15:13:53Z	bar-scope	run	cb67e69	9df1ca001374429c	exit 0, 0.8 s	holds
+2026-12-14T15:13:54Z	bar-scope	sync	cb67e69	9df1ca001374429c	comment-only section banners	holds
+2026-12-14T15:13:54Z	drag-flows	run	cb67e69	f5f312ebce499d94	exit 0, 0.6 s	holds
+2026-12-14T15:13:54Z	drag-flows	sync	cb67e69	f5f312ebce499d94	comment-only section banners	holds
+2026-12-14T15:13:55Z	extensions-dock	run	cb67e69	01650fcb52bb392b	exit 0, 0.9 s	holds
+2026-12-14T15:13:56Z	extensions-dock	sync	cb67e69	01650fcb52bb392b	comment-only section banners	holds
+2026-12-14T15:13:56Z	model-close-neighbour	run	cb67e69	42b5abcfc4ef8549	exit 0, 0.4 s	holds
+2026-12-14T15:13:56Z	model-close-neighbour	sync	cb67e69	42b5abcfc4ef8549	comment-only section banners	holds
+2026-12-14T15:13:56Z	model-drop-undo	run	cb67e69	42b5abcfc4ef8549	exit 0, 0.2 s	holds
+2026-12-14T15:13:56Z	model-drop-undo	sync	cb67e69	42b5abcfc4ef8549	comment-only section banners	holds
+2026-12-14T15:13:56Z	model-invariants	run	cb67e69	42b5abcfc4ef8549	exit 0, 0.2 s	holds
+2026-12-14T15:13:57Z	model-invariants	sync	cb67e69	42b5abcfc4ef8549	comment-only section banners	holds
+2026-12-14T15:13:57Z	model-liveness	run	cb67e69	42b5abcfc4ef8549	exit 0, 0.1 s	holds
+2026-12-14T15:13:57Z	model-liveness	sync	cb67e69	42b5abcfc4ef8549	comment-only section banners	holds
+2026-12-14T15:13:57Z	model-place-tab	run	cb67e69	42b5abcfc4ef8549	exit 0, 0.4 s	holds
+2026-12-14T15:13:58Z	model-place-tab	sync	cb67e69	42b5abcfc4ef8549	comment-only section banners	holds
+2026-12-14T15:13:58Z	private-flow	run	cb67e69	4717b582fa13414f	exit 0, 0.3 s	holds
+2026-12-14T15:13:58Z	private-flow	sync	cb67e69	4717b582fa13414f	comment-only section banners	holds
+2026-12-14T15:13:58Z	private-model	run	cb67e69	ab91894f07d2da3e	exit 0, 0.2 s	holds
+2026-12-14T15:13:58Z	private-model	sync	cb67e69	ab91894f07d2da3e	comment-only section banners	holds
+2026-12-14T15:13:58Z	seam-app-side	run	cb67e69	f33563fdc87a3a04	exit 0, 0.3 s	holds
+2026-12-14T15:13:59Z	seam-app-side	sync	cb67e69	f33563fdc87a3a04	comment-only section banners	holds
+2026-12-14T15:13:59Z	seam-events	run	cb67e69	adb709410f346be5	exit 0, 0.3 s	holds
+2026-12-14T15:13:59Z	seam-events	sync	cb67e69	adb709410f346be5	comment-only section banners	holds
+2026-12-14T15:13:59Z	seam-flows	run	cb67e69	1fb31ece47edd45d	exit 0, 0.3 s	holds
+2026-12-14T15:14:00Z	seam-flows	sync	cb67e69	1fb31ece47edd45d	comment-only section banners	holds
+2026-12-14T15:14:00Z	seam-host	run	cb67e69	58bd7a2d74691bab	exit 0, 0.3 s	holds
+2026-12-14T15:14:00Z	seam-host	sync	cb67e69	58bd7a2d74691bab	comment-only section banners	holds
+2026-12-14T15:14:00Z	seam-open-page	run	cb67e69	2806d6613a63afde	exit 0, 1 s	holds
+2026-12-14T15:14:01Z	seam-open-page	sync	cb67e69	2806d6613a63afde	comment-only section banners	holds
+2026-12-14T15:14:01Z	seam-sweep	run	cb67e69	b043b019e7a9e310	exit 0, 1 s	holds
+2026-12-14T15:14:02Z	seam-sweep	sync	cb67e69	b043b019e7a9e310	comment-only section banners	holds
+2026-12-14T15:14:02Z	settings-config-edit	run	cb67e69	fc680a0a9b2d305f	exit 0, 0.9 s	holds
+2026-12-14T15:14:03Z	settings-config-edit	sync	cb67e69	fc680a0a9b2d305f	comment-only section banners	holds
+2026-12-14T15:14:03Z	settings-parity	run	cb67e69	e0dc77f2d3a3b927	exit 0, 0.8 s	holds
+2026-12-14T15:14:04Z	settings-parity	sync	cb67e69	e0dc77f2d3a3b927	comment-only section banners	holds
+2026-12-14T15:14:04Z	split-flows	run	cb67e69	428934a478b5d2ec	exit 0, 0.3 s	holds
+2026-12-14T15:14:05Z	split-flows	sync	cb67e69	428934a478b5d2ec	comment-only section banners	holds
+2026-12-14T15:14:05Z	split-invariants	run	cb67e69	42b5abcfc4ef8549	exit 0, 0.2 s	holds
+2026-12-14T15:14:05Z	split-invariants	sync	cb67e69	42b5abcfc4ef8549	comment-only section banners	holds
+2026-12-14T15:14:05Z	tab-row-memo	run	cb67e69	450d7d79cc8a20a8	exit 0, 0.3 s	holds
+2026-12-14T15:14:05Z	tab-row-memo	sync	cb67e69	450d7d79cc8a20a8	comment-only section banners	holds
+2026-12-14T15:14:06Z	ui-idle-no-work	run	cb67e69	0f8f07180fbd61f8	exit 0, 0.5 s	holds
+2026-12-14T15:14:06Z	ui-idle-no-work	sync	cb67e69	0f8f07180fbd61f8	comment-only section banners	holds
+2026-12-14T15:14:13Z	private-jars	run	cb67e69	110465db81f46363	exit 2, 0.3 s	broken
+2026-12-14T15:14:17Z	private-jars	run	cb67e69	110465db81f46363	exit 2, 0 s	broken
+2026-12-14T15:14:25Z	private-jars	run	cb67e69	110465db81f46363	exit 0, 6.7 s	holds
+2026-12-14T15:14:35Z	private-jars	sync	cb67e69	110465db81f46363	comment-only section banners	holds

@@ -8,7 +8,7 @@ Sessions here lose the most time to exploration: many small `sed -n` slices of t
 
 **How to read**
 - **Navigate with the `LSP` tool (rust-analyzer), not `grep`:** `goToDefinition`, `findReferences`, `incomingCalls`, `workspaceSymbol`, `hover` for a type. It reaches into Rune and CEF's bindings too. Set up in `rust-analyzer.toml` (its own `target/rust-analyzer`, so it never locks your build) and `.claude/settings.json`. The first query after a session starts waits for indexing.
-- **Read a file whole, once,** when it is under ~1,500 lines (check with `wc -l`). One full read costs less than ten slices. For longer files, read the section you need (most are split by `// ----` banners; the map below names the sections of `engine/src/lib.rs` and `app/src/state.rs`).
+- **Read a file whole, once,** when it is under ~1,500 lines (check with `wc -l`). One full read costs less than ten slices. For longer files (`scenes.rs`, `settings/view.rs`, `engine/src/lib.rs`, `bar.rs`, `tab_menu.rs`, `core/src/scope.rs`, `history/view.rs`, `extensions.rs`, `page_menu.rs`, `appearance.rs`, `settings/mod.rs`, `view/sidebar.rs`, `app/src/cli.rs`, `core/src/model/mod.rs`, `spaces_footer.rs`), grep `// ----` banners to jump straight to the section you need: every file over 1,500 lines carries a named banner per 400 lines or so (`long_files_have_named_section_banners` in `crates/app/src/lib.rs` checks it).
 - **Batch independent lookups in one message** (several reads, searches or LSP calls in parallel), not one per turn.
 - **Edit with the Edit tool,** not `python3` heredocs or `sed -i`. Mixing the two made `Write` refuse stale files.
 - Use `grep`/`rg` for text (strings, log lines, comments, `sweep: allow` marks), not for finding Rust symbols.

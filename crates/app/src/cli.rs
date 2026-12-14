@@ -24,6 +24,8 @@ use lointain_engine::{Command, Engine, Event};
 
 use crate::{extensions, files, ipc, mods};
 
+// ---- Dispatch & output helpers ------------------------------------------------------------------
+
 /// True when this CLI invocation needs `engine::boot()` in-process (one-shot `--headless` or
 /// `--headless-daemon`). Everything else runs in <10ms without loading Chromium.
 pub fn needs_chromium(parsed: &ParsedCli) -> bool {
@@ -98,6 +100,8 @@ fn emit(json: bool, val: &impl serde::Serialize, human: impl FnOnce()) {
         human();
     }
 }
+
+// ---- Page automation requests -------------------------------------------------------------------
 
 /// `--timeout` in milliseconds, as page requests carry it.
 fn timeout_ms(parsed: &ParsedCli) -> u64 {
@@ -192,6 +196,8 @@ fn response_data(resp: IpcResponse, no_error: &str) -> Result<serde_json::Value,
         Err(resp.error.unwrap_or_else(|| no_error.into()))
     }
 }
+
+// ---- Fast commands ------------------------------------------------------------------------------
 
 fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
     let json = parsed.global.json;
@@ -369,6 +375,8 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
     }
 }
 
+// ---- Sockets, session daemons & screenshots -----------------------------------------------------
+
 fn target_socket(dir: &Path, parsed: &ParsedCli) -> Result<PathBuf, String> {
     if let Some(ref name) = parsed.global.session {
         Ok(ipc::session_socket_path(dir, name))
@@ -435,8 +443,7 @@ fn write_screenshot(out: Option<&str>, bytes: &[u8]) -> Result<PathBuf, String> 
     Ok(path)
 }
 
-// ---------------------------------------------------------------------------------------------
-// App & config commands
+// ---- App & config commands ----------------------------------------------------------------------
 
 fn run_launch(urls: &[String], background: bool, fresh: bool, json: bool) -> Result<i32, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -584,6 +591,8 @@ fn get_config_field(c: &Config, key: &str) -> Result<serde_json::Value, String> 
     }
     Ok(cur.clone())
 }
+
+// ---- Keys, themes, extensions & mods ------------------------------------------------------------
 
 fn load_keymap(dir: &Path, actions: &[&str]) -> Result<Keymap, String> {
     let path = dir.join("keys.toml");
@@ -936,6 +945,8 @@ fn run_mods(dir: &Path, mc: &ModCmd, json: bool) -> Result<i32, String> {
     }
 }
 
+// ---- Sessions & installing the CLI --------------------------------------------------------------
+
 fn collect_session_names(sessions_dir: &Path) -> Vec<String> {
     let mut names = Vec::new();
     if let Ok(rd) = std::fs::read_dir(sessions_dir) {
@@ -1048,8 +1059,7 @@ fn run_install_cli(target_dir: Option<&str>, json: bool) -> Result<i32, String> 
     Ok(0)
 }
 
-// ---------------------------------------------------------------------------------------------
-// Hidden Chromium automation (one-shot `--headless` and persistent `--headless-daemon`)
+// ---- Hidden Chromium automation: one-shot `--headless` & `--headless-daemon` --------------------
 
 #[cfg(target_os = "macos")]
 struct HeadlessTab {
@@ -1420,6 +1430,8 @@ fn run_headless_daemon(dir: &Path, name: &str) -> Result<(), String> {
     let _ = std::fs::remove_file(&sock);
     result.and_then(|(inner, _)| inner)
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
