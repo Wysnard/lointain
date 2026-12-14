@@ -2614,6 +2614,205 @@ mod tests {
         assert_eq!(bad[0].target, FollowupTarget::Prompt);
     }
 
+    /// A demo browser with every row source a follow-up scope reads: pinned, kept (open and
+    /// closed), kept and regular folders, a background tab elsewhere, an empty space and an archive.
+    fn snapshot_browser() -> Browser {
+        let mut b = sample_browser();
+        let sp = b.active_space;
+        let pinned = b.new_tab(sp, "https://news.ycombinator.com").unwrap();
+        b.tab_mut(pinned).unwrap().title = "Hacker News".into();
+        b.pin(pinned).unwrap();
+        let kept = b.new_tab(sp, "https://kept.example/a").unwrap();
+        b.tab_mut(kept).unwrap().title = "Kept A".into();
+        b.keep_tab(kept).unwrap();
+        let closed = b.new_tab(sp, "https://kept.example/b").unwrap();
+        b.tab_mut(closed).unwrap().title = "Kept B".into();
+        b.keep_tab(closed).unwrap();
+        let in_kept_folder = b.new_tab(sp, "https://kept.example/c").unwrap();
+        b.create_folder(sp, "Reading", Section::Kept, &[in_kept_folder]).unwrap();
+        let in_reg_folder = b.new_tab(sp, "https://reg.example/d").unwrap();
+        b.tab_mut(in_reg_folder).unwrap().title = "Reg D".into();
+        b.create_folder(sp, "Inbox", Section::Regular, &[in_reg_folder]).unwrap();
+        let docs = b.current().tabs.iter().copied().find(|t| b.tab(*t).is_some_and(|t| t.url.contains("docs.rs"))).unwrap();
+        b.select_tab(docs).unwrap();
+        let _ = b.close_page(closed);
+        let work = b.spaces[1].id;
+        let w = b.new_tab(work, "https://work.example").unwrap();
+        b.tab_mut(w).unwrap().title = "Work page".into();
+        b.new_space_background("Empty");
+        let old = b.new_space_background("Old");
+        let o = b.new_tab(old, "https://old.example").unwrap();
+        b.tab_mut(o).unwrap().title = "Old page".into();
+        b.archive_space(old, 7).unwrap();
+        b.switch_space(sp).unwrap();
+        b.select_tab(docs).unwrap();
+        b
+    }
+
+    /// Every follow-up row as one line: kind, title, subtitle, action, target, badge, group, danger.
+    fn render_rows(out: &mut String, call: &str, rows: &[FollowupItem]) {
+        use std::fmt::Write;
+        let _ = writeln!(out, "## {call}");
+        for r in rows {
+            let _ = writeln!(
+                out,
+                "{:?} | {} | {} | {} | {:?} | {:?} | {:?} | {}",
+                r.kind, r.title, r.subtitle, r.action_label, r.target, r.badge, r.group, r.danger
+            );
+        }
+    }
+
+    /// Renders every follow-up scope's rows for fixed demo inputs and several queries.
+    fn render_all_followups() -> String {
+        use std::fmt::Write;
+        let mut out = String::new();
+        let o = &mut out;
+        let b = snapshot_browser();
+        let solo = Browser::new("Solo");
+        let mut private = sample_browser();
+        let (psid, _) = private.open_private("Private");
+        let pt = private.new_tab(psid, "https://private.example").unwrap();
+        private.tab_mut(pt).unwrap().title = "Private page".into();
+        let mut lone = Browser::new("Lone");
+        let lone_sp = lone.active_space;
+        lone.new_tab(lone_sp, "https://lone.example").unwrap();
+        let browsers: [(&str, &Browser); 4] = [("demo", &b), ("solo", &solo), ("private", &private), ("lone", &lone)];
+        let long = "x".repeat(70);
+        let names = ["", "  ", "Work", "personal", "Fresh", "Reading", long.as_str()];
+        let filters = ["", "docs", "work", "kept", "up", "in", "zzz"];
+        let engines = [("DuckDuckGo", "https://duckduckgo.com/?q={}"), ("Google", "https://www.google.com/search?q={}"), ("Custom", "https://search.example/?q={}")];
+
+        for (ename, etpl) in engines {
+            for filter in ["", "go", "gh", "ddg", "wi", "kagi pricing", "wiki rust async", "rust", "private browsing tips", "s"] {
+                for carried in ["", "carried"] {
+                    for (in_private, has_tab) in [(false, true), (true, true), (false, false)] {
+                        let rows = search_picker_followups(filter, carried, ename, etpl, in_private, has_tab);
+                        render_rows(o, &format!("search_picker {ename} {filter:?} {carried:?} private={in_private} tab={has_tab}"), &rows);
+                    }
+                }
+            }
+            for target in [SearchTarget::Split, SearchTarget::Private, SearchTarget::Site("Kagi"), SearchTarget::Site("Nope")] {
+                for q in ["", " rust async "] {
+                    render_rows(o, &format!("search_query {ename} {target:?} {q:?}"), &search_query_followups(target, q, ename, etpl));
+                    render_rows(o, &format!("pick_search_step {ename} {target:?} {q:?}"), &[]);
+                    let _ = writeln!(o, "{:?}", pick_search_step(target, q, ename, etpl));
+                }
+            }
+            for q in ["", "github.com", "rust async", "localhost:8080"] {
+                render_rows(o, &format!("new_tab_in_split {ename} {q:?}"), &new_tab_in_split_followups(q, ename, etpl));
+            }
+        }
+
+        for (bn, br) in browsers {
+            let normal: Vec<SpaceId> = br.spaces.iter().map(|s| s.id).chain([SpaceId(999)]).collect();
+            for name in names {
+                render_rows(o, &format!("new_space {bn} {name:?}"), &new_space_followups(br, name));
+                for target in std::iter::once(None).chain(normal.iter().copied().map(Some)) {
+                    render_rows(o, &format!("rename_space {bn} {target:?} {name:?}"), &rename_space_followups(br, target, name));
+                }
+                for kept in [true, false] {
+                    render_rows(o, &format!("new_folder {bn} kept={kept} {name:?}"), &new_folder_followups(br, kept, name));
+                }
+            }
+            for q in ["", "delete", "end", "no", "Personal", "solo"] {
+                render_rows(o, &format!("delete_space {bn} {q:?}"), &delete_space_followups(br, q));
+                for target in std::iter::once(None).chain(normal.iter().copied().map(Some)) {
+                    render_rows(o, &format!("archive_space {bn} {target:?} {q:?}"), &archive_space_followups(br, target, q));
+                }
+            }
+            for q in filters {
+                render_rows(o, &format!("split_with {bn} {q:?}"), &split_with_followups(br, q));
+                render_rows(o, &format!("move_tab {bn} {q:?}"), &move_tab_followups(br, q));
+                render_rows(o, &format!("spaces {bn} {q:?}"), &space_followups(br, q));
+                for &sid in &normal {
+                    render_rows(o, &format!("space_scope {bn} {sid:?} {q:?}"), &space_scope_followups(br, sid, q));
+                }
+            }
+            for q in ["", "old", "zzz"] {
+                render_rows(o, &format!("archived_spaces {bn} {q:?}"), &archived_spaces_followups(br, q));
+            }
+            let archives: Vec<ArchiveId> = br.archived.iter().map(|a| a.id).chain([ArchiveId(999)]).collect();
+            for id in archives {
+                for q in ["", "delete", "Old", "no"] {
+                    render_rows(o, &format!("delete_archived_space {bn} {id:?} {q:?}"), &delete_archived_space_followups(br, id, q));
+                }
+            }
+        }
+        for q in ["", "in", "100", "smaller", "zzz"] {
+            render_rows(o, &format!("zoom {q:?}"), &zoom_followups(q));
+        }
+        for q in ["", "reset", "Reset", "no"] {
+            render_rows(o, &format!("reset_settings {q:?}"), &reset_settings_followups(q));
+        }
+
+        // Settings: the defaults, and every setting moved off its default where one can be.
+        let def = Config::default();
+        let mut changed = Config::default();
+        for spec in settings::SETTINGS {
+            let raw = match spec.kind {
+                SettingKind::Bool => (settings::value_of(&def, spec) != TomlValue::Bool(true)).to_string(),
+                SettingKind::Enum(choices) => choices.last().map(|(c, _)| c.to_string()).unwrap_or_default(),
+                SettingKind::Minutes(_) => "45".into(),
+                SettingKind::Suggest => "off".into(),
+                SettingKind::StringList { .. } => "[\"one\",\"two\",\"three\"]".into(),
+                SettingKind::SearchUrl => "https://kagi.com/search?q={}".into(),
+                SettingKind::EndpointUrl => "https://api.example/v1".into(),
+                SettingKind::DownloadsFolder => continue,
+                SettingKind::Text { .. } | SettingKind::NonEmptyText { .. } => "Custom".into(),
+            };
+            if let Ok(val) = settings::parse_value(spec, &raw) {
+                let _ = settings::apply_to_config(&mut changed, spec, &val);
+            }
+        }
+        for (cn, cfg) in [("default", &def), ("changed", &changed)] {
+            for q in ["", "sleep", "dark", "search", "zzzz"] {
+                render_rows(o, &format!("settings {cn} {q:?}"), &settings_followups(cfg, q));
+            }
+            for spec in settings::SETTINGS {
+                if matches!(spec.kind, SettingKind::DownloadsFolder) {
+                    continue;
+                }
+                for q in ["", "on", "off", "auto", "90", "3 h", "30 m", "never", "soonish", "Kagi", "duck", "https://x.example/?q={}", "two", "bad value"] {
+                    render_rows(o, &format!("setting_edit {cn} {} {q:?}", spec.key), &setting_edit_followups(cfg, spec.key, q));
+                }
+            }
+        }
+        render_rows(o, "setting_edit missing", &setting_edit_followups(&def, "no.such.key", ""));
+
+        let km = Keymap::default();
+        for q in ["", "reload", "sidebar", "zzzz"] {
+            render_rows(o, &format!("shortcuts {q:?}"), &shortcuts_followups(&km, q));
+        }
+        for (id, _) in settings::all_shortcut_commands().into_iter().take(6) {
+            for q in ["", "cmd+b", "cmd+q", "cmd+t", "cmd+shift+y, f5", "bogus+", ",", "un", "unbind", "re", "reset", "clear"] {
+                render_rows(o, &format!("shortcut_edit {id} {q:?}"), &shortcut_edit_followups(&km, id, q));
+            }
+        }
+        out
+    }
+
+    /// Every follow-up scope's rows for fixed inputs stay exactly as recorded in
+    /// `scope/followups.snap` (set `LOINTAIN_UPDATE_SNAPSHOT=1` to record them again).
+    #[test]
+    fn followup_rows_match_the_snapshot() {
+        let got = render_all_followups();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/scope/followups.snap");
+        if std::env::var_os("LOINTAIN_UPDATE_SNAPSHOT").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &got).unwrap();
+        }
+        let want = std::fs::read_to_string(&path).expect("snapshot recorded");
+        if got != want {
+            let line = got.lines().zip(want.lines()).position(|(a, b)| a != b).unwrap_or(got.lines().count().min(want.lines().count()));
+            panic!(
+                "follow-up rows changed at line {}:\n got: {:?}\nwant: {:?}",
+                line + 1,
+                got.lines().nth(line),
+                want.lines().nth(line)
+            );
+        }
+    }
+
     proptest! {
         #[test]
         fn scope_state_machine_properties(
