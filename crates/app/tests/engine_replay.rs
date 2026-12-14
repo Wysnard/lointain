@@ -4934,7 +4934,7 @@ fn settings_controls_apply_live_and_persist() {
 /// Completed and failed action toasts: CopyUrl shows a transient success pill, a failed download
 /// shows a persistent error pill with Retry (retrying in the active tab without leaking private
 /// URLs), virtual-clock expiry restores a held error, Escape dismisses errors, reload clears only
-/// config errors, and dark/light/system/private mode resolution follows config + Engine::system_dark.
+/// config errors, and page scheme preferences leave browser feedback in Air.
 #[test]
 fn toast_completed_failed_and_system_scheme_flows() {
     let dl_url = "https://example.com/report.pdf";
@@ -4943,16 +4943,16 @@ fn toast_completed_failed_and_system_scheme_flows() {
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
 
-    // 1. Scheme resolution: light, dark, system (light & dark).
+    // 1. Air stays light even when pages request dark mode or follow a dark system.
     rt.state.config.pages.scheme = "light".into();
     assert!(!lointain::toast::is_dark(&rt.state));
     rt.state.config.pages.scheme = "dark".into();
-    assert!(lointain::toast::is_dark(&rt.state));
+    assert!(!lointain::toast::is_dark(&rt.state));
     rt.state.config.pages.scheme = "system".into();
     replay.borrow_mut().world.system_dark = false;
     assert!(!lointain::toast::is_dark(&rt.state));
     replay.borrow_mut().world.system_dark = true;
-    assert!(lointain::toast::is_dark(&rt.state));
+    assert!(!lointain::toast::is_dark(&rt.state));
 
     // 2. CopyUrl shows a non-persistent Success toast.
     rt.update(|s, tx| s.run(lointain_core::commands::Action::CopyUrl, tx));

@@ -974,9 +974,16 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-ready", |s| {
         s.welcome.seed_demo(welcome::Step::Ready);
     }),
-    // Bottom-center Beacon monochrome toast scenes (Light, Dark, Collapsed Sidebar).
+    // Space-tinted feedback in Air, Private Night and focused mode.
     ("toast-light-done", |s| {
+        s.b.set_color(s.b.active_space, lointain_core::SpaceColor::Palette(4)).unwrap();
         s.notify_success("Link copied");
+    }),
+    ("toast-space-tint", |s| {
+        s.b.set_color(s.b.active_space, lointain_core::SpaceColor::Palette(4)).unwrap();
+        if let Some(id) = s.b.current().tabs.last().copied() {
+            s.close(id);
+        }
     }),
     ("toast-light-undo", |s| {
         let tab = s.b.current().tabs[0];
@@ -3480,7 +3487,7 @@ fn root(s: &State, cx: &mut Cx<State>) -> El {
             } else {
                 look::Look::new(&s.theme, s.b.current().color(&s.theme))
             };
-            if let Some(layer) = toast::inline_layer(s, &l, cx.system_reduced_motion()) {
+            if let Some(layer) = toast::inline_layer(s, &l, cx) {
                 stack = stack.child(layer.absolute(0.0, 0.0));
             }
         }
@@ -4502,8 +4509,8 @@ pub fn status_window() -> rune::SharedWindowSpec<State> {
 }
 
 /// The non-activating toast overlay panel, sharing the browser's state so the bottom-center
-/// monochrome toast pill floats above live Chromium page windows without stealing keyboard focus
-/// or blocking pointer events outside its rounded capsule bounds.
+/// Space-tinted toast floats above live Chromium page windows without stealing keyboard focus
+/// or blocking pointer events outside its rounded bounds.
 pub fn toast_window() -> rune::SharedWindowSpec<State> {
     rune::SharedWindowSpec::new(overlay::TOAST_KEY, "Lointain toast", (360.0, 40.0), toast::overlay_view)
         .options(
@@ -4513,7 +4520,7 @@ pub fn toast_window() -> rune::SharedWindowSpec<State> {
                 .transparent(true)
                 .resizable(false)
                 .min_size((0.0, 0.0))
-                .macos(|m| m.nonactivating_panel(true).corner_radius(20.0).shadow(true)),
+                .macos(|m| m.nonactivating_panel(true).corner_radius(toast::RADIUS).shadow(true)),
         )
 }
 
