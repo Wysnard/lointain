@@ -528,3 +528,71 @@ fn pause_and_resume_update_download_toast_only_on_cef_confirmation_in_matching_l
     assert_eq!(rt.state.toast.active_for(true).map(|t| t.message.as_str()), Some("Paused private-doc.pdf"));
     assert!(replay.borrow().finished());
 }
+
+#[test]
+fn refined_row_alignment_stable_pause_resume_and_separated_footer() {
+    let now = downloads::now_unix();
+    let yesterday = now.saturating_sub(86_400);
+    let expected = [Command::PauseDownload(10), Command::ResumeDownload(10)];
+    let (mut rt, replay) = with_open_page(&expected, |s| {
+        s.downloads = vec![
+            make_item(1, "Route notes.txt", "/tmp/Route notes.txt", DownloadState::Done, yesterday, false),
+            make_item(2, "Hotel booking.pdf", "/tmp/Hotel booking.pdf", DownloadState::Done, now, false),
+            make_item(10, "Trail maps.zip", "/tmp/Trail maps.zip", DownloadState::Going, now, false),
+        ];
+        s.downloads_drawer.open = true;
+    });
+    settle(&mut rt);
+
+    // 1. Tighter row heights: completed rows ~42pt, active row ~48pt.
+    let r_done = rect_of(&rt, "dl-row-2");
+    let r_going = rect_of(&rt, "dl-row-10");
+    assert!(r_done[3] <= 44.5, "completed row height should be compact ~42pt, got {}", r_done[3]);
+    assert!(r_going[3] >= 46.0 && r_going[3] <= 54.0, "active row height should be ~48pt, got {}", r_going[3]);
+
+    // 2. Footer separates file count in the middle between Tabs (left) and Clear (right).
+    let tabs_r = rect_of(&rt, "downloads-tabs-btn");
+    let count_r = rect_of(&rt, "downloads-count");
+    let clear_r = rect_of(&rt, "downloads-drawer-clear");
+    assert!(
+        tabs_r[0] + tabs_r[2] + 8.0 < count_r[0],
+        "count {count_r:?} must be separated from Tabs {tabs_r:?}"
+    );
+    assert!(
+        count_r[0] + count_r[2] + 8.0 < clear_r[0],
+        "count {count_r:?} must be separated from Clear {clear_r:?}"
+    );
+
+    // 3. Pause / Pausing / Resume / Resuming control stays in the exact same rect.
+    let pause_going = rect_of(&rt, "dl-pause-10");
+    click_key(&mut rt, "dl-pause-10");
+    let pause_pending = rect_of(&rt, "dl-pause-10");
+    replay.borrow_mut().deliver(Event::Download(Download {
+        id: 10,
+        name: "Trail maps.zip".into(),
+        path: "/tmp/Trail maps.zip".into(),
+        received: 12_000_000,
+        total: 26_000_000,
+        speed: 0,
+        state: DownloadState::Paused,
+        url: "https://example.com/Trail maps.zip".into(),
+        private: false,
+    }));
+    settle(&mut rt);
+    let resume_paused = rect_of(&rt, "dl-resume-10");
+    click_key(&mut rt, "dl-resume-10");
+    let resume_pending = rect_of(&rt, "dl-resume-10");
+    for (tag, other) in [
+        ("pausing", pause_pending),
+        ("paused", resume_paused),
+        ("resuming", resume_pending),
+    ] {
+        for i in 0..4 {
+            assert!(
+                (pause_going[i] - other[i]).abs() <= 0.5,
+                "pause/resume button shifted on {tag}: before={pause_going:?} after={other:?}"
+            );
+        }
+    }
+    assert!(replay.borrow().finished());
+}

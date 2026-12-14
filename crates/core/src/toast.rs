@@ -80,6 +80,8 @@ pub struct Toast {
     pub remaining_ms: Option<u64>,
     /// True while the pointer is hovering over the pill (pauses auto-dismiss).
     pub hovered: bool,
+    /// True while a control inside the pill has keyboard focus (pauses auto-dismiss).
+    pub focused: bool,
 }
 
 impl Toast {
@@ -94,6 +96,7 @@ impl Toast {
             private: false,
             remaining_ms: Some(PLAIN_MS),
             hovered: false,
+            focused: false,
         }
     }
 
@@ -107,6 +110,7 @@ impl Toast {
             private: false,
             remaining_ms: Some(PLAIN_MS),
             hovered: false,
+            focused: false,
         }
     }
 
@@ -121,6 +125,7 @@ impl Toast {
             private: false,
             remaining_ms: None,
             hovered: false,
+            focused: false,
         }
     }
 
@@ -134,6 +139,7 @@ impl Toast {
             private: false,
             remaining_ms: None,
             hovered: false,
+            focused: false,
         }
     }
 
@@ -162,17 +168,25 @@ impl Toast {
     pub fn is_persistent(&self) -> bool {
         self.kind == ToastKind::Error || self.remaining_ms.is_none()
     }
+
+    /// Whether auto-dismiss is currently paused by pointer hover or keyboard focus.
+    pub fn is_paused(&self) -> bool {
+        self.hovered || self.focused
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Lane {
     active: Option<Toast>,
     held: Option<Toast>,
+    focus_mask: u8,
 }
 
 impl Lane {
     fn push(&mut self, mut toast: Toast) {
         toast.hovered = false;
+        toast.focused = false;
+        self.focus_mask = 0;
         if toast.kind == ToastKind::Error {
             toast.remaining_ms = None;
             self.held = None;
@@ -199,12 +213,13 @@ impl Lane {
 
     fn tick(&mut self, dt_ms: u64) -> bool {
         let Some(t) = self.active.as_mut() else { return false };
-        if t.hovered {
+        if t.is_paused() {
             return false;
         }
         let Some(rem) = t.remaining_ms.as_mut() else { return false };
         *rem = rem.saturating_sub(dt_ms);
         if *rem == 0 {
+            self.focus_mask = 0;
             self.active = self.held.take();
             true
         } else {
@@ -221,8 +236,38 @@ impl Lane {
         true
     }
 
+    fn set_control_focused(&mut self, control: u8, focused: bool) -> bool {
+        let Some(t) = self.active.as_mut() else {
+            self.focus_mask = 0;
+            return false;
+        };
+        let bit = 1u8.checked_shl(control as u32).unwrap_or(0);
+        if focused {
+            self.focus_mask |= bit;
+        } else {
+            self.focus_mask &= !bit;
+        }
+        let now_focused = self.focus_mask != 0;
+        if t.focused == now_focused {
+            return false;
+        }
+        t.focused = now_focused;
+        true
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.focus_mask = 0;
+        let Some(t) = self.active.as_mut() else { return false };
+        if !t.focused {
+            return false;
+        }
+        t.focused = false;
+        true
+    }
+
     fn dismiss(&mut self) -> bool {
         let Some(_prev) = self.active.take() else { return false };
+        self.focus_mask = 0;
         self.active = self.held.take();
         true
     }
@@ -234,6 +279,7 @@ impl Lane {
             changed = true;
         }
         if self.active.as_ref().is_some_and(|t| t.source == source) {
+            self.focus_mask = 0;
             self.active = self.held.take();
             changed = true;
         }
@@ -242,6 +288,7 @@ impl Lane {
 
     fn clear_all(&mut self) -> bool {
         let had = self.active.is_some() || self.held.is_some();
+        self.focus_mask = 0;
         self.active = None;
         self.held = None;
         had
@@ -249,7 +296,7 @@ impl Lane {
 
     fn next_wake_ms(&self) -> Option<u64> {
         let t = self.active.as_ref()?;
-        if t.hovered {
+        if t.is_paused() {
             return None;
         }
         t.remaining_ms
@@ -336,6 +383,34 @@ impl ToastQueue {
     /// Sets whether the pointer is hovering over the active toast (private lane if present, else normal).
     pub fn set_hovered(&mut self, hovered: bool) -> bool {
         self.set_hovered_for(self.private.active.is_some(), hovered)
+    }
+
+    /// Sets whether a focusable control (`control` bit `0..8`) inside the active toast for the
+    /// given space currently has keyboard focus. Leaving focus clears that control across both
+    /// lanes so a space switch under focus never freezes a timer.
+    pub fn set_control_focused_for(&mut self, in_private: bool, control: u8, focused: bool) -> bool {
+        if !focused {
+            let a = self.normal.set_control_focused(control, false);
+            let b = self.private.set_control_focused(control, false);
+            return a || b;
+        }
+        if in_private && self.private.active.is_some() {
+            let cleared = self.normal.clear_focus();
+            self.private.set_control_focused(control, true) || cleared
+        } else {
+            let cleared = self.private.clear_focus();
+            self.normal.set_control_focused(control, true) || cleared
+        }
+    }
+
+    /// Sets whether the active toast for the given space has keyboard focus (control bit 0).
+    pub fn set_focused_for(&mut self, in_private: bool, focused: bool) -> bool {
+        self.set_control_focused_for(in_private, 0, focused)
+    }
+
+    /// Sets whether the active toast has keyboard focus (private lane if present, else normal).
+    pub fn set_focused(&mut self, focused: bool) -> bool {
+        self.set_focused_for(self.private.active.is_some(), focused)
     }
 
     /// Dismisses the toast visible for the given space (`in_private`). In normal spaces, never
@@ -599,6 +674,33 @@ mod tests {
         assert_invariants(&q);
         assert_eq!(q.active().unwrap().message, "Second error");
         assert!(q.held_error().is_none());
+    }
+
+    #[test]
+    fn focus_pauses_auto_dismiss_and_combines_with_hover_and_control_handoff() {
+        let mut q = ToastQueue::new();
+        q.push(Toast::success("3 tabs closed").with_action(ToastAction::Undo));
+        assert!(!q.tick(2_000));
+        // Focusing action button (control 0) pauses auto-dismiss.
+        assert!(q.set_control_focused_for(false, 0, true));
+        assert_eq!(q.next_wake_ms(), None);
+        assert!(!q.tick(20_000), "must not expire while action button has keyboard focus");
+        assert!(q.active().is_some());
+        // Handing focus from action (0) to dismiss (1) in either callback order keeps pause intact.
+        assert!(!q.set_control_focused_for(false, 1, true));
+        assert!(!q.set_control_focused_for(false, 0, false));
+        assert_eq!(q.next_wake_ms(), None);
+        assert!(!q.tick(10_000), "must stay paused while dismiss button has keyboard focus");
+        // Hovering and then blurring still stays paused until hover also leaves.
+        assert!(q.set_hovered_for(false, true));
+        assert!(q.set_control_focused_for(false, 1, false));
+        assert_eq!(q.next_wake_ms(), None);
+        assert!(!q.tick(10_000), "must stay paused while hovered after blur");
+        assert!(q.set_hovered_for(false, false));
+        assert_eq!(q.next_wake_ms(), Some(ACTION_MS - 2_000));
+        assert!(q.tick(ACTION_MS - 2_000));
+        assert!(q.is_empty());
+        assert_invariants(&q);
     }
 
     #[test]

@@ -245,6 +245,18 @@ impl State {
         }
     }
 
+    /// Sets the active split's layout axis (`Axis::Row` side by side, `Axis::Column` stacked),
+    /// leaving focus, pane share, and pane identity unchanged when already on `axis`.
+    pub fn set_split_axis(&mut self, axis: Axis) {
+        let Some(sp) = self.b.active_split() else {
+            self.notify("No split here. ⌥⌘T opens a tab beside this one");
+            return;
+        };
+        if sp.axis != axis {
+            self.flip_split();
+        }
+    }
+
     pub fn swap_split(&mut self) {
         match self.b.current().active.map(|t| self.b.swap_split(t)) {
             Some(Ok(())) => self.dirty = true,
@@ -485,16 +497,18 @@ pub(crate) fn focus_ring_color(l: &Look) -> Color {
     if l.dark { l.space } else { space_tone(l.space, 0.565, 0.080) }
 }
 
-fn focused_pane_edge(s: &State, l: &Look) -> (f32, Color) {
+/// Outer active-pane outline drawn outside the pane's border box so it stays completely visible
+/// around the 1pt-inset real Chromium page window without changing pane rects or drag geometry.
+pub(crate) fn focused_pane_outline(s: &State, l: &Look) -> (f32, Color) {
     if s.b.in_private() {
         let m = crate::private::mark(l);
-        return (l.border_page.0.max(1.5), m.alpha(if l.dark { 0.80 } else { 0.65 }));
+        return (1.5, m.alpha(if l.dark { 0.85 } else { 0.72 }));
     }
     if l.dark {
-        return (l.border_page.0.max(1.5), l.space.alpha(0.75));
+        return (1.5, l.space.alpha(0.78));
     }
-    // Air Refined: subtle 1pt space-harmonized edge (rgba(53,88,126,.21) on Personal Blue).
-    (l.border_page.0.max(1.0), space_tone(l.space, 0.451, 0.075).alpha(0.21))
+    // Air: calm 1.5pt space-harmonized slate outline (matching #5b6674 on Personal Blue / neutral).
+    (1.5, space_tone(l.space, 0.451, 0.065).alpha(0.62))
 }
 
 fn focused_pane_shadow(s: &State, l: &Look) -> Option<(f32, f32, Color)> {
@@ -529,11 +543,12 @@ fn grip_colors(s: &State, l: &Look) -> (Color, Color) {
 #[allow(clippy::too_many_arguments)]
 fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: bool, axis: Axis, width_hint: Option<f32>, height_hint: Option<f32>, reduced_transparency: bool) -> El {
     let show_focus = focused && !matches!(layout(s), Layout::Single);
-    let edge = if show_focus { focused_pane_edge(s, l) } else { unfocused_pane_edge(s, l) };
+    let edge = unfocused_pane_edge(s, l);
     let shade = if show_focus { focused_pane_shadow(s, l) } else { l.shadow_page };
     let mut c = col().key(key).radius(s.theme.radius.page).fill(l.page).shade(shade).edge(edge);
     if show_focus {
-        c = c.focus_visible_within_ring(2.0, 0.0, focus_ring_color(l));
+        let (ow, oc) = focused_pane_outline(s, l);
+        c = c.outline(ow, 0.0, oc).focus_visible_within_ring(2.0, 0.0, focus_ring_color(l));
     }
     if let Some(id) = tab {
         if s.is_native_tab(id) {
@@ -542,7 +557,7 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
             } else if s.is_extensions_tab(id) {
                 crate::ext_manager::view(s, l, width_hint.unwrap_or(800.0))
             } else {
-                crate::history::view(s, l, width_hint)
+                crate::history::view(s, l, width_hint, height_hint)
             };
             c = c
                 .clip_rounded(s.theme.radius.page)
@@ -826,63 +841,87 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
     half(zone, side.axis())
 }
 
-/// While a split is on screen, a strip in the sidebar says so and holds its three controls:
-/// flip, swap, and separate. Each is also a bar command.
+/// While a split is on screen, a toolbar in the sidebar shows both layouts (highlighting the
+/// active one), swap, and a dedicated Separate tabs control that keeps both tabs open.
 pub const CONTROLS: &str = "split-controls";
+/// Element keys for the four split toolbar buttons.
+pub const BTN_SIDE_BY_SIDE: &str = "split-side-by-side";
+pub const BTN_STACK: &str = "split-stack";
+pub const BTN_SWAP: &str = "split-swap";
+pub const BTN_SEPARATE: &str = "split-separate";
 
 pub fn controls(s: &State, l: &Look) -> Option<El> {
     let sp = s.b.active_split()?;
-    let (what, flip_to) = match sp.axis {
-        Axis::Row => ("Side by side", "Stack pages"),
-        Axis::Column => ("Stacked", "Show side by side"),
-    };
     let in_private = s.b.in_private();
+    let dragging = s.drag.is_some();
     let ink = if in_private {
         if l.dark { l.ink.alpha(0.92) } else { crate::private::mark_ink(l) }
     } else {
         tray_ink(l)
     };
-    let lead_icon_color = if in_private {
-        crate::private::mark_ink(l)
-    } else if l.dark {
-        l.space
+    let active_ink = if in_private {
+        if l.dark { l.ink } else { crate::private::mark_ink(l) }
     } else {
-        ink
+        l.ink
     };
-    let btn_hover = if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.52) };
+    let btn_hover = if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.55) };
     let ring = focus_ring_color(l);
-    let button = |glyph: &'static rune::Icon, label: &str, f: fn(&mut State)| {
-        let mut g = icon(glyph, 15.5).color(ink);
-        if !l.dark {
+    let btn_radius = (s.theme.radius.control - 1.0).max(4.0);
+    let button = |key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: Option<bool>, f: fn(&mut State)| {
+        let is_on = pressed == Some(true);
+        let mut g = icon(glyph, 15.5).color(if is_on { active_ink } else { ink });
+        if !l.dark && !is_on {
             g = g.group_color(l.ink);
         }
-        row()
-            .size(29.0, 30.0)
+        let mut b = row()
+            .key(key)
+            .size(30.0, 28.0)
+            .shrink_by(0.0)
             .center()
-            .radius((s.theme.radius.control - 1.0).max(4.0))
+            .radius(btn_radius)
             .role("button")
-            .label(label.to_string())
-            .cursor(Cursor::Pointer)
+            .label(label)
+            .focusable(true)
+            .press_on_return()
+            .cursor(if dragging { Cursor::Grabbing } else { Cursor::Pointer })
             .hover_group()
-            .hover_fill(btn_hover)
             .focus_ring(2.0, 0.0, ring)
             .on_press(move |s: &mut State, tx: &mut Tx| {
                 f(s);
                 tx.animated();
             })
-            .child(g)
+            .child(g);
+        if let Some(on) = pressed {
+            b = b.checked(on);
+        }
+        if is_on {
+            b = if in_private {
+                let m = crate::private::mark(l);
+                b.fill(m.alpha(if l.dark { 0.24 } else { 0.16 })).border(1.0, m.alpha(0.45))
+            } else if l.dark {
+                b.fill(l.ink.alpha(0.14)).shade(l.shadow_tab).edge(l.border_tab)
+            } else {
+                b.fill(Color::WHITE).shade(l.shadow_tab).edge(l.border_tab)
+            };
+        } else {
+            b = b.hover_fill(btn_hover);
+        }
+        if !dragging {
+            b = b.help(label).help_side(rune::Side::Bottom);
+        }
+        b
     };
-    let (lead_icon, flip_icon, swap_icon) = match sp.axis {
-        Axis::Row => (&icons::SPLIT, &icons::SPLIT_STACK, &icons::SWAP),
-        Axis::Column => (&icons::SPLIT_STACK, &icons::SPLIT, &icons::SWAP_VERTICAL),
+    let swap_icon = match sp.axis {
+        Axis::Row => &icons::SWAP,
+        Axis::Column => &icons::SWAP_VERTICAL,
     };
-    let (fill, border) = if in_private {
+    let (fill, border, sep_color) = if in_private {
         let m = crate::private::mark(l);
-        (m.alpha(if l.dark { 0.12 } else { 0.10 }), (1.0, m.alpha(0.22)))
+        (m.alpha(if l.dark { 0.12 } else { 0.10 }), (1.0, m.alpha(0.22)), l.line)
     } else if l.dark {
-        (l.space.alpha(0.11), (1.0, l.space.alpha(0.20)))
+        (l.space.alpha(0.11), (1.0, l.space.alpha(0.20)), l.line)
     } else {
-        (tray_fill(l), (0.0, Color::TRANSPARENT))
+        (tray_fill(l), (0.0, Color::TRANSPARENT), l.line)
     };
     Some(
         row()
@@ -890,7 +929,7 @@ pub fn controls(s: &State, l: &Look) -> Option<El> {
             .transition(Transition::none())
             .w_full()
             .h(s.theme.layout.row_height)
-            .padding(2.0)
+            .padding(3.0)
             .gap(2.0)
             .center_y()
             .radius(s.theme.radius.control + 1.0)
@@ -902,14 +941,14 @@ pub fn controls(s: &State, l: &Look) -> Option<El> {
                     .min_w(0.0)
                     .h_full()
                     .pl(7.0)
-                    .gap(6.0)
                     .center_y()
-                    .child(icon(lead_icon, 15.5).color(lead_icon_color))
-                    .child(text(what).font(l.font(12.0, 550.0)).color(ink).truncate()),
+                    .child(text("Split view").font(l.font(12.0, 550.0)).color(ink).truncate()),
             )
-            .child(button(flip_icon, flip_to, State::flip_split))
-            .child(button(swap_icon, "Swap pages", State::swap_split))
-            .child(button(&icons::CLOSE, "Separate tabs", State::end_split)),
+            .child(button(BTN_SIDE_BY_SIDE, &icons::SPLIT, "Side by side", Some(sp.axis == Axis::Row), |s| s.set_split_axis(Axis::Row)))
+            .child(button(BTN_STACK, &icons::SPLIT_STACK, "Stack vertically", Some(sp.axis == Axis::Column), |s| s.set_split_axis(Axis::Column)))
+            .child(el().key("split-controls-divider").w(1.0).h(15.0).mx(2.0).shrink_by(0.0).fill(sep_color))
+            .child(button(BTN_SWAP, swap_icon, "Swap panes", None, State::swap_split))
+            .child(button(BTN_SEPARATE, &icons::SPLIT_SEPARATE, "Separate tabs", None, State::end_split)),
     )
 }
 
@@ -1012,11 +1051,11 @@ mod tests {
         }
         assert!((pa[0] + pa[2] + 8.0 - pb[0]).abs() < 0.6, "8pt gap between panes");
 
-        // Clicking Flip in sidebar controls stacks the panes and rotates the grip to 36x2.
-        let flip = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Stack pages")).expect("flip button").rect;
-        rt.pointer_move(flip[0] + flip[2] / 2.0, flip[1] + flip[3] / 2.0);
-        rt.pointer_down(flip[0] + flip[2] / 2.0, flip[1] + flip[3] / 2.0);
-        rt.pointer_up(flip[0] + flip[2] / 2.0, flip[1] + flip[3] / 2.0);
+        // Clicking Stack vertically in sidebar controls stacks the panes and rotates the grip to 36x2.
+        let stack = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Stack vertically")).expect("stack button").rect;
+        rt.pointer_move(stack[0] + stack[2] / 2.0, stack[1] + stack[3] / 2.0);
+        rt.pointer_down(stack[0] + stack[2] / 2.0, stack[1] + stack[3] / 2.0);
+        rt.pointer_up(stack[0] + stack[2] / 2.0, stack[1] + stack[3] / 2.0);
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.b.active_split().map(|sp| sp.axis), Some(Axis::Column));
         let div = rect(&rt, DIVIDER);
@@ -1024,8 +1063,8 @@ mod tests {
         assert_eq!(div[3], 8.0, "stacked divider height must be 8pt");
         assert_eq!((grip[2], grip[3]), (36.0, 2.0), "stacked grip must be 36x2pt");
 
-        // Clicking Swap swaps pane order.
-        let swap = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Swap pages")).expect("swap button").rect;
+        // Clicking Swap panes swaps pane order.
+        let swap = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Swap panes")).expect("swap button").rect;
         rt.pointer_move(swap[0] + swap[2] / 2.0, swap[1] + swap[3] / 2.0);
         rt.pointer_down(swap[0] + swap[2] / 2.0, swap[1] + swap[3] / 2.0);
         rt.pointer_up(swap[0] + swap[2] / 2.0, swap[1] + swap[3] / 2.0);
@@ -1033,13 +1072,14 @@ mod tests {
         let sp = rt.state.b.active_split().expect("still split after swap");
         assert_eq!((sp.a, sp.b), (b, a));
 
-        // Clicking Separate ends the split.
+        // Clicking Separate tabs ends the split and keeps both tabs open.
         let sep = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Separate tabs")).expect("separate button").rect;
         rt.pointer_move(sep[0] + sep[2] / 2.0, sep[1] + sep[3] / 2.0);
         rt.pointer_down(sep[0] + sep[2] / 2.0, sep[1] + sep[3] / 2.0);
         rt.pointer_up(sep[0] + sep[2] / 2.0, sep[1] + sep[3] / 2.0);
         rt.frame(1.0 / 60.0);
         assert!(rt.state.b.active_split().is_none());
+        assert!(rt.state.b.tab(a).is_some() && rt.state.b.tab(b).is_some(), "both tabs stay open");
     }
 
     #[test]
@@ -1058,11 +1098,11 @@ mod tests {
         let s = State::demo();
         let theme = lointain_core::theme::Theme::default_theme();
 
-        // Personal Blue matches the approved subtle focused edge (1pt, ~21% alpha) & shadow (0 2px 8px, ~8.5% alpha).
+        // Personal Blue matches the approved subtle 1.5pt outer active outline & soft elevation shadow.
         let blue = Look::new(&theme, theme.space_color(0));
-        let (w, edge_c) = focused_pane_edge(&s, &blue);
-        assert_eq!(w, 1.0);
-        assert!((edge_c.a - 0.21).abs() < 1e-3);
+        let (w, outline_c) = focused_pane_outline(&s, &blue);
+        assert_eq!(w, 1.5);
+        assert!((outline_c.a - 0.62).abs() < 1e-3);
         let (sy, sb, sc) = focused_pane_shadow(&s, &blue).expect("focused pane has subtle shadow");
         assert_eq!((sy, sb), (2.0, 8.0));
         assert!((sc.a - 0.085).abs() < 1e-3);
@@ -1077,12 +1117,12 @@ mod tests {
             assert!(contrast(drop_ink, drop_bg) >= 4.5, "{hex}: drop zone ink contrast < 4.5");
         }
 
-        // Private Night keeps stronger focused border contrast on its dark frame.
+        // Private Night keeps crisp lavender 1.5pt outer outline on its dark frame.
         let mut ps = State::demo();
         ps.b.open_private("Private");
         let pl = crate::private::look(&ps);
-        let (pw, pc) = focused_pane_edge(&ps, &pl);
-        assert!(pw >= 1.5 && pc.a >= 0.75, "private night focused edge must stay crisp");
+        let (pw, pc) = focused_pane_outline(&ps, &pl);
+        assert!(pw >= 1.5 && pc.a >= 0.80, "private night focused outline must stay crisp");
         assert!(contrast(tray_ink(&pl), pl.frame) >= 7.0, "private night split tray ink contrast < 7.0");
     }
 

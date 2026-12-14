@@ -411,17 +411,24 @@ fn never_wakes_closed_kept_lazy_dormant_native_or_private_tabs() {
 
     let sent0 = replay.borrow().sent.len();
 
-    // Hover closed kept link -> shows text-only card with "· Kept link", ZERO engine commands!
+    // Hover closed kept link -> shows text-only card with subtle bookmark + "Kept · Closed" cue
+    // and clean domain subtitle, ZERO engine commands!
     hover_key(&mut rt, &format!("tab-{}", kept.0));
     rt.frame(0.400);
     assert!(rt.state.hover_preview.is_visible());
     rt.frame(1.0 / 60.0);
     assert!(has_key(&rt, "hover-preview"));
     assert!(!has_key(&rt, "hover-preview-shot"), "closed kept link must be text-only");
+    assert!(has_key(&rt, "hover-preview-kept-cue-0"), "closed kept link must show kept cue");
+    assert!(has_key(&rt, "hover-preview-kept-icon-0"), "closed kept link must show subtle bookmark icon");
     let card_texts = texts_in(&rt, "hover-preview");
     assert!(
-        card_texts.iter().any(|t| t.contains("Kept link")),
-        "closed kept link must show Kept link subtitle, got {card_texts:?}"
+        card_texts.iter().any(|t| t == "Kept · Closed"),
+        "closed kept link must show 'Kept · Closed' cue, got {card_texts:?}"
+    );
+    assert!(
+        card_texts.iter().any(|t| t == "forestis.it"),
+        "closed kept link domain must stay clean without '· Kept link', got {card_texts:?}"
     );
     assert_eq!(replay.borrow().sent.len(), sent0, "hovering closed kept link must not wake or send commands");
     assert!(!rt.state.b.tab(kept).unwrap().open);
@@ -494,7 +501,7 @@ fn split_pair_shows_both_panes_and_right_click_targets_exact_half() {
     let split = rt.state.b.current().splits[0];
     let (a, b) = (split.a, split.b);
 
-    // Hovering half A shows BOTH panes in header and twin thumbnails.
+    // Hovering half A shows BOTH panes with each caption paired directly beneath its own preview.
     hover_key(&mut rt, &format!("tab-{}", a.0));
     rt.frame(0.400);
     rt.frame(1.0 / 60.0);
@@ -503,6 +510,16 @@ fn split_pair_shows_both_panes_and_right_click_targets_exact_half() {
     assert!(has_key(&rt, "hover-preview-info-1"));
     assert!(has_key(&rt, "hover-preview-shot-0"));
     assert!(has_key(&rt, "hover-preview-shot-1"));
+    let shot0 = rect_of(&rt, "hover-preview-shot-0");
+    let shot1 = rect_of(&rt, "hover-preview-shot-1");
+    let info0 = rect_of(&rt, "hover-preview-info-0");
+    let info1 = rect_of(&rt, "hover-preview-info-1");
+    assert!(info0[1] >= shot0[1] + shot0[3] - 0.5, "caption 0 must sit directly beneath shot 0");
+    assert!(info1[1] >= shot1[1] + shot1[3] - 0.5, "caption 1 must sit directly beneath shot 1");
+    assert!((info0[0] - shot0[0]).abs() < 1.0, "caption 0 must align with shot 0 horizontally");
+    assert!((info1[0] - shot1[0]).abs() < 1.0, "caption 1 must align with shot 1 horizontally");
+    assert!(shot0[0] + shot0[2] < shot1[0], "pane 0 must sit to the left of pane 1");
+    assert!((info0[1] - info1[1]).abs() < 1.0, "both split captions must align horizontally");
     let card_texts = texts_in(&rt, "hover-preview");
     assert!(card_texts.iter().any(|t| t == "Train timetable"));
     assert!(card_texts.iter().any(|t| t == "Trip notes"));
@@ -650,11 +667,13 @@ fn preserves_direct_minus_pinned_hover_native_text_only_and_drag_cancel() {
         .find(|&id| rt.state.is_native_tab(id))
         .expect("native settings tab");
 
-    // 1. Hover open kept tab -> preview appears; direct `−` closes page while keeping link and
-    //    dismisses preview without activating kept tab.
+    // 1. Hover open kept tab -> preview appears without closed cue; direct `−` closes page while
+    //    keeping link and dismisses preview without activating kept tab.
     hover_key(&mut rt, &format!("tab-{}", kept.0));
     rt.frame(0.400);
     assert!(rt.state.hover_preview.is_visible());
+    rt.frame(1.0 / 60.0);
+    assert!(!has_key(&rt, "hover-preview-kept-cue-0"), "open kept tab must not show Kept · Closed cue");
     assert!(has_key(&rt, &format!("tab-close-{}", kept.0)));
     click_key(&mut rt, &format!("tab-close-{}", kept.0));
     assert!(!rt.state.b.tab(kept).unwrap().open, "direct − must close page while keeping link");

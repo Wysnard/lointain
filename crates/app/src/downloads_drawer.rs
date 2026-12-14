@@ -183,7 +183,7 @@ fn action_icon_button(
     }
     row()
         .key(key)
-        .size(26.0, 26.0)
+        .size(25.0, 26.0)
         .center()
         .radius(6.0)
         .role("button")
@@ -209,7 +209,7 @@ fn disabled_icon_button(
     let rest = if l.dark { l.ink.alpha(0.38) } else { crate::view::sidebar_icon(l).alpha(0.42) };
     row()
         .key(key)
-        .size(26.0, 26.0)
+        .size(25.0, 26.0)
         .center()
         .radius(6.0)
         .role("button")
@@ -358,9 +358,9 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
                 list_rows.push(
                     text(group.heading())
                         .key(format!("dl-group-{:?}", group))
-                        .font(l.label())
+                        .font(l.font(10.0, 600.0).tracking(0.8))
                         .color(pal.soft)
-                        .mt(if last_group.is_none() { 6.0 } else { 12.0 })
+                        .mt(if last_group.is_none() { 4.0 } else { 9.0 })
                         .mb(3.0)
                         .px(6.0),
                 );
@@ -381,7 +381,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
         .scroll(ScrollSpec::default())
         .children(list_rows);
 
-    // Footer: "Tabs" button, spacer, optional Clear finished, and file count.
+    // Footer: "Tabs" on the left, file count separated in the middle, optional "Clear" on the right.
     let count_label = if all_visible_count == 1 {
         "1 file".to_string()
     } else {
@@ -390,7 +390,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
     let tabs_btn = row()
         .key("downloads-tabs-btn")
         .h(28.0)
-        .px(7.0)
+        .px(6.0)
         .gap(6.0)
         .center_y()
         .radius(7.0)
@@ -404,24 +404,31 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.close_downloads_drawer(tx))
         .child(icon(&icons::SIDEBAR, 15.0).color(if l.dark { l.ink.alpha(0.84) } else { crate::view::sidebar_icon(l) }))
-        .child(text("Tabs").font(l.font(12.5, 520.0)).color(l.ink));
+        .child(text("Tabs").font(l.font(12.0, 550.0)).color(l.ink));
+
+    let count_el = text(count_label)
+        .key("downloads-count")
+        .font(l.font(11.0, 400.0).features("'tnum' 1"))
+        .color(pal.soft)
+        .shrink_by(0.0);
 
     let mut footer = row()
         .key("downloads-footer")
         .w_full()
         .h(36.0)
-        .pt(6.0)
+        .pt(5.0)
         .gap(6.0)
         .center_y()
         .child(tabs_btn)
-        .child(spacer());
+        .child(spacer())
+        .child(if finished_count > 0 { count_el } else { count_el.pr(6.0) });
 
     if finished_count > 0 {
-        footer = footer.child(
+        footer = footer.child(spacer()).child(
             row()
                 .key("downloads-drawer-clear")
-                .h(24.0)
-                .px(6.0)
+                .h(26.0)
+                .px(7.0)
                 .center_y()
                 .radius(6.0)
                 .role("button")
@@ -440,17 +447,9 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
                         }
                     }
                 })
-                .child(text("Clear").font(l.font(11.5, 500.0)).color(pal.soft)),
+                .child(text("Clear").font(l.font(12.0, 550.0)).color(l.ink)),
         );
     }
-
-    footer = footer.child(
-        text(count_label)
-            .key("downloads-count")
-            .font(l.font(11.5, 450.0).features("'tnum' 1"))
-            .color(pal.soft)
-            .pr(4.0),
-    );
 
     let footer_wrap = col()
         .w_full()
@@ -491,17 +490,14 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
     let ext = extension_label(&item.name);
     let ext_col = extension_color(&ext, l.dark);
 
-    let mut badge = col()
-        .size(31.0, 35.0)
+    let badge = col()
+        .size(29.0, 33.0)
         .center()
         .radius(5.0)
         .fill(pal.doc_bg)
         .border(1.0, pal.line)
         .shrink_by(0.0)
-        .child(text(ext).font(l.font(9.0, 700.0).tracking(0.2)).color(ext_col));
-    if !l.dark {
-        badge = badge.shadow(1.0, 2.0, Color::BLACK.alpha(0.06));
-    }
+        .child(text(ext).font(l.font(9.0, 650.0).tracking(0.2)).color(ext_col));
 
     let status_text = match item.state {
         DownloadState::Failed => "Failed".to_string(),
@@ -513,16 +509,16 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
     let mut middle = col()
         .grow(1.0)
         .min_w(0.0)
-        .gap(2.0)
+        .gap(1.5)
         .child(
             text(downloads::short_name(&item.name, 22))
-                .font(l.font(12.5, 560.0))
+                .font(l.font(12.5, 500.0))
                 .color(l.ink)
                 .truncate(),
         )
         .child(
             text(status_text)
-                .font(l.font(11.0, 450.0).features("'tnum' 1"))
+                .font(l.font(11.0, 400.0).features("'tnum' 1"))
                 .color(status_color)
                 .truncate(),
         );
@@ -535,9 +531,9 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         };
         let fill_color = if paused { pal.bar.alpha(0.45) } else { pal.bar };
         let bar = if item.total > 0 {
-            el().h_full().w_frac(frac).radius(2.0).fill(fill_color)
+            el().h_full().w_frac(frac).radius(1.5).fill(fill_color)
         } else {
-            el().h_full().w(24.0).radius(2.0).fill(fill_color.alpha(0.65))
+            el().h_full().w(24.0).radius(1.5).fill(fill_color.alpha(0.65))
         };
         middle = middle.child(
             el()
@@ -545,8 +541,8 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
                 .w_full()
                 .h(3.0)
                 .mt(3.0)
-                .radius(2.0)
-                .fill(pal.wash)
+                .radius(1.5)
+                .fill(pal.line)
                 .child(bar),
         );
     }
@@ -660,17 +656,17 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
     let mut r = row()
         .key(format!("dl-row-{id}"))
         .w_full()
-        .min_h(50.0)
-        .px(5.0)
-        .py(6.0)
-        .gap(9.0)
+        .min_h(if going || paused { 48.0 } else { 42.0 })
+        .px(6.0)
+        .py(if going || paused { 5.0 } else { 4.0 })
+        .gap(10.0)
         .center_y()
         .radius(8.0)
         .role("button")
         .label(a11y_label)
         .focusable(true)
         .press_on_return()
-        .hover_fill(pal.paper)
+        .hover_fill(pal.wash)
         .transition(if reduced_motion {
             Transition::none()
         } else {

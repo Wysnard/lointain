@@ -4438,7 +4438,7 @@ impl State {
             return;
         };
         tx.copy(u);
-        self.notify_success("Copied the page address");
+        self.notify_success("Link copied");
         if from_shortcut {
             self.retire_copy_hint();
         } else {

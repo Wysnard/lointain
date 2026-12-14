@@ -97,6 +97,7 @@ stroke!(FINDER, "reveal", r#"<circle cx="10.5" cy="10.5" r="5"/><path d="M14.2 1
 stroke!(KEYBOARD, "keyboard", r#"<rect x="3.5" y="6.5" width="17" height="11" rx="2.4"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"/>"#);
 stroke!(SPLIT, "split", r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M12 5v14"/>"#);
 stroke!(SPLIT_STACK, "split-stack", r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 12h17"/>"#);
+stroke!(SPLIT_SEPARATE, "split-separate", r#"<path d="M9.5 5H6.5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3M14.5 5h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3M9.5 12H2.5M5.5 9l-3 3 3 3M14.5 12h7M18.5 9l3 3-3 3"/>"#);
 stroke!(SWAP, "swap", r#"<path d="M7 8h11.5M15 4.5L18.5 8 15 11.5"/><path d="M17 16H5.5M9 12.5L5.5 16 9 19.5"/>"#);
 stroke!(SWAP_VERTICAL, "swap-vertical", r#"<path d="M8 7v11.5M4.5 15L8 18.5 11.5 15"/><path d="M16 17V5.5M12.5 9L16 5.5 19.5 9"/>"#);
 stroke!(MASK, "private", r#"<path d="M3.5 11.5h17"/><path d="M6.2 11.5l1.7-5.4a1.6 1.6 0 0 1 2.1-1l1.4.6a1.6 1.6 0 0 0 1.2 0l1.4-.6a1.6 1.6 0 0 1 2.1 1l1.7 5.4"/><circle cx="8" cy="16.3" r="2.7"/><circle cx="16" cy="16.3" r="2.7"/><path d="M10.7 16.1c.8-.6 1.8-.6 2.6 0"/>"#);
@@ -345,7 +346,8 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::ZoomReset => &ZOOM_RESET,
         Action::Print => &PRINT,
         Action::DevTools => &TERMINAL,
-        Action::SplitWith | Action::NewTabInSplit | Action::Unsplit => &SPLIT,
+        Action::SplitWith | Action::NewTabInSplit => &SPLIT,
+        Action::Unsplit => &SPLIT_SEPARATE,
         Action::FlipSplit => &SPLIT_STACK,
         Action::SwapSplit => &SWAP,
         Action::SleepOthers => &MOON,
@@ -383,6 +385,7 @@ mod tests {
             assert_valid_svg(for_sidebar_side(side), side);
         }
         assert_valid_svg(&AIR_LOOK, "air-look");
+        assert_valid_svg(&SPLIT_SEPARATE, "split-separate");
         assert_valid_svg(&SWAP_VERTICAL, "swap-vertical");
         assert_valid_svg(&CHEVRON_UP, "chevron-up");
         assert_valid_svg(&CHEVRON_DOWN, "chevron-down");

@@ -72,7 +72,7 @@ fn exact_already_open_url_in_new_tab_bar_opens_another_copy_first_and_offers_swi
     assert!(visible_texts.iter().any(|t| t == "Open in a new tab"), "row 0 detail: {visible_texts:?}");
     assert!(visible_texts.iter().any(|t| t == "Personal"), "Personal space context: {visible_texts:?}");
     assert!(visible_texts.iter().any(|t| t == "Work · Italy trip"), "Work folder context: {visible_texts:?}");
-    assert!(visible_texts.iter().any(|t| t == "Switch"), "Switch cue visible: {visible_texts:?}");
+    assert!(!visible_texts.iter().any(|t| t == "Switch"), "Switch cue hidden on unselected rows: {visible_texts:?}");
 
     // Pressing Enter on row 0 opens a second copy (no forced switch!).
     let tabs_before = rt.state.b.current().tabs.len();
@@ -99,6 +99,7 @@ fn exact_already_open_url_in_new_tab_bar_opens_another_copy_first_and_offers_swi
     for _ in 0..work_idx {
         press(&mut rt, Key::Down);
     }
+    assert!(texts(&rt).iter().any(|t| t == "Switch"), "Switch cue visible once highlighted");
     press(&mut rt, Key::Enter);
     assert!(!rt.state.bar.open);
     assert_eq!(rt.state.b.active_space, work_id, "switched to Work Space");

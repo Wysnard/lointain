@@ -133,23 +133,27 @@ fn tab_and_kept_link_search_renders_context_labels_switch_open_and_switches_or_r
     assert!(tab_rows.iter().all(|r| !r.title.contains("archived")));
 
     let bar_text = texts_in(&rt, "bar");
+    assert!(!bar_text.iter().any(|t| t == "TOP HIT"), "no redundant TOP HIT heading: {bar_text:?}");
     assert!(bar_text.iter().any(|t| t == "TABS AND KEPT LINKS"), "section heading: {bar_text:?}");
     assert!(bar_text.iter().any(|t| t == "Work · Italy trip"), "folder context label: {bar_text:?}");
     assert!(bar_text.iter().any(|t| t == "Personal · Kept"), "kept context label: {bar_text:?}");
-    assert!(bar_text.iter().any(|t| t == "Switch"), "Switch cue on open tabs: {bar_text:?}");
-    assert!(bar_text.iter().any(|t| t == "Open"), "Open cue on closed kept link: {bar_text:?}");
+    // Trailing actions appear only on the highlighted row (currently row 0 = Search).
+    assert!(bar_text.iter().any(|t| t == "Search"), "Search cue on highlighted top row: {bar_text:?}");
+    assert!(!bar_text.iter().any(|t| t == "Switch"), "no Switch cue on unselected tab rows: {bar_text:?}");
+    assert!(!bar_text.iter().any(|t| t == "Open"), "no Open cue on unselected kept link rows: {bar_text:?}");
 
     // Arrow down to Work · Italy trip open tab and press Enter -> switches to Work Space and that tab.
     let itin_idx = rows.iter().position(|r| r.target == Target::Tab(f.itinerary_open)).unwrap();
     for _ in 0..itin_idx {
         press(&mut rt, Key::Down);
     }
+    assert!(texts_in(&rt, &format!("result-{itin_idx}")).iter().any(|t| t == "Switch"), "highlighted open tab shows Switch");
     assert!(texts_in(&rt, "bar-foot").iter().any(|t| t == "Switch"), "footer enter verb should be Switch");
     press(&mut rt, Key::Enter);
     assert_eq!(rt.state.b.active_space, f.work);
     assert_eq!(rt.state.b.current().active, Some(f.itinerary_open));
 
-    // Reopen bar, search "dolomites", select closed kept link "Dolomites hotels" -> footer says Open, Enter reopens it in Personal.
+    // Reopen bar, search "dolomites", select closed kept link "Dolomites hotels" -> row and footer say Open, Enter reopens it in Personal.
     rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
     rt.frame(1.0 / 60.0);
     type_text(&mut rt, "dolomites");
@@ -158,6 +162,7 @@ fn tab_and_kept_link_search_renders_context_labels_switch_open_and_switches_or_r
     for _ in 0..kept_idx {
         press(&mut rt, Key::Down);
     }
+    assert!(texts_in(&rt, &format!("result-{kept_idx}")).iter().any(|t| t == "Open"), "highlighted closed kept link shows Open");
     assert!(texts_in(&rt, "bar-foot").iter().any(|t| t == "Open"), "footer enter verb should be Open for closed kept link");
     press(&mut rt, Key::Enter);
     assert_eq!(rt.state.b.active_space, f.personal);

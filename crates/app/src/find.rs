@@ -12,10 +12,10 @@ use lointain_engine::Command;
 use rune::{Color, Cursor, El, Key, KeyEvent, Shadow, Transition, Tx, el, icon, row, text, text_input};
 
 use crate::icons;
-use crate::look::{Edges, Look};
+use crate::look::{Edges, Look, color};
 use crate::state::{BarMode, State};
 
-/// Compact Air Refined Find pill height (`6pt` vertical padding + `28pt` controls).
+/// Compact Air Refined Find pill height (`5pt` vertical padding + `29pt` controls + `1pt` rim).
 pub const PILL_HEIGHT: f32 = 40.0;
 /// Target width on desktop (`min(350px, 90%)` in the approved Focused Mode spec).
 pub const PILL_MAX_WIDTH: f32 = 350.0;
@@ -27,6 +27,17 @@ const AIR_FIND_GLASS: Color = Color { r: 252.0 / 255.0, g: 253.0 / 255.0, b: 1.0
 const AIR_FIND_SHADOW: (f32, f32, Color) = (9.0, 28.0, Color { r: 20.0 / 255.0, g: 33.0 / 255.0, b: 53.0 / 255.0, a: 28.0 / 255.0 });
 /// Subtle contact shadow (`0 2px 6px #1421350C`).
 const AIR_FIND_CONTACT: Color = Color { r: 20.0 / 255.0, g: 33.0 / 255.0, b: 53.0 / 255.0, a: 12.0 / 255.0 };
+
+/// Subtle warm status tint `(ink, fill)` for "No matches", keeping the rest of the pill neutral.
+/// Matches approved Proposal 04 (`#A23E1F` on `#FFF0E9` in Air light; `#FFC4A9` on `#49302B` in
+/// Private Night), preserving >= 6.7:1 WCAG AA/AAA contrast in both themes.
+pub(crate) fn no_matches_tone(dark: bool) -> (Color, Color) {
+    if dark {
+        (color("#FFC4A9"), color("#49302B"))
+    } else {
+        (color("#A23E1F"), color("#FFF0E9"))
+    }
+}
 
 /// What Chromium last reported for the current search.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -174,9 +185,9 @@ fn nav_button(
     let fg = if enabled {
         if l.dark { l.ink.alpha(0.84) } else { l.ink.alpha(0.76) }
     } else if l.dark {
-        l.muted.alpha(0.35)
+        l.muted.alpha(0.32)
     } else {
-        l.ink.alpha(0.28)
+        l.ink.alpha(0.32)
     };
     let mut glyph_el = icon(glyph, 15.0).color(fg);
     if enabled && !l.dark {
@@ -184,11 +195,12 @@ fn nav_button(
     }
     let btn = row()
         .key(key)
-        .size(27.0, 27.0)
+        .size(29.0, 29.0)
         .center()
-        .radius(6.0)
+        .radius(7.0)
         .role("button")
         .label(label)
+        .disabled(!enabled)
         .shrink_by(0.0)
         .child(glyph_el);
     if enabled {
@@ -212,25 +224,70 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .grow(1.0)
         .min_w(0.0)
         .h(28.0)
-        .px(4.0)
+        .pl(6.0)
+        .pr(4.0)
         .align_y(rune::Align::Center)
         .autofocus()
         .on_edit(|s: &mut State| &mut s.bar.query)
         .on_input_key(field_key);
-    let count = match (s.find.found, s.find.searched.is_empty()) {
-        (_, true) => String::new(),
-        (None, false) => "…".into(),
-        (Some(Found { count: 0, .. }), false) => "No matches".into(),
-        (Some(f), false) => format!("{} of {}", f.active.max(1), f.count),
-    };
-    let has_matches = s.find.found.is_some_and(|f| f.count > 0) && !s.find.searched.is_empty();
-    let none = s.find.found.is_some_and(|f| f.count == 0) && !s.find.searched.is_empty();
+    let can_step = s.find.found.is_some_and(|f| f.count >= 2) && !s.find.searched.is_empty();
 
-    let prev_btn = nav_button(l, "find-prev", &icons::CHEVRON_UP, "Previous match", has_matches, |s, tx| {
+    let count_el = if s.find.searched.is_empty() {
+        None
+    } else {
+        let count_row = row()
+            .key("find-count")
+            .role("status")
+            .h(22.0)
+            .px(7.0)
+            .center_y()
+            .radius(6.0)
+            .shrink_by(0.0);
+        match s.find.found {
+            None => Some(
+                count_row
+                    .label("Searching")
+                    .child(text("…").font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
+            ),
+            Some(Found { count: 0, .. }) => {
+                let (warn_ink, warn_fill) = no_matches_tone(l.dark);
+                Some(
+                    count_row
+                        .label("No matches")
+                        .fill(warn_fill)
+                        .child(text("No matches").font(l.font(12.0, 550.0)).color(warn_ink).shrink_by(0.0)),
+                )
+            }
+            Some(f) => {
+                let active = f.active.max(1);
+                let active_color = if l.dark { l.accent } else { l.ink };
+                Some(
+                    count_row
+                        .label(format!("{active} of {}", f.count))
+                        .child(
+                            text(active.to_string())
+                                .key("find-count-active")
+                                .font(l.font(12.0, 600.0).features("'tnum' 1"))
+                                .color(active_color)
+                                .shrink_by(0.0),
+                        )
+                        .child(
+                            text(format!(" / {}", f.count))
+                                .key("find-count-total")
+                                .font(l.font(12.0, 450.0).features("'tnum' 1"))
+                                .color(l.muted)
+                                .shrink_by(0.0),
+                        ),
+                )
+            }
+        }
+    };
+
+    let prev_btn = nav_button(l, "find-prev", &icons::CHEVRON_UP, "Previous match", can_step, |s, tx| {
         step(s, false);
         tx.focus(crate::bar::INPUT, false);
     });
-    let next_btn = nav_button(l, "find-next", &icons::CHEVRON_DOWN, "Next match", has_matches, |s, tx| {
+    let next_btn = nav_button(l, "find-next", &icons::CHEVRON_DOWN, "Next match", can_step, |s, tx| {
         step(s, true);
         tx.focus(crate::bar::INPUT, false);
     });
@@ -240,24 +297,16 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .w_full()
         .h_full()
         .pl(13.0)
-        .pr(7.0)
-        .gap(4.0)
+        .pr(6.0)
+        .gap(2.0)
         .center_y()
         .child(icon(&icons::SEARCH, 15.0).color(if l.dark { l.muted } else { l.ink.alpha(0.62) }))
         .child(field);
-    if !count.is_empty() {
-        let count_color = if none { l.danger_tone().ink } else { l.muted };
-        content = content.child(
-            text(count)
-                .key("find-count")
-                .font(l.font(12.0, if none { 550.0 } else { 450.0 }))
-                .color(count_color)
-                .pr(6.0)
-                .shrink_by(0.0),
-        );
+    if let Some(badge) = count_el {
+        content = content.child(badge);
     }
     content = content
-        .child(el().w(1.0).h(16.0).mx(2.0).fill(l.line).shrink_by(0.0))
+        .child(el().w(1.0).h(15.0).mx(3.0).fill(l.line).shrink_by(0.0))
         .child(prev_btn)
         .child(next_btn)
         .child(close_btn);
@@ -292,11 +341,9 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     }
 
     let [left, top, pill_w, pill_h] = pill_rect(s, win_w, win_h);
-    let border = if none {
-        (l.border_bar.0.max(1.0), l.danger_tone().border)
-    } else {
-        l.border_bar
-    };
+    // Proposal 04: keep the field border neutral even when there are no matches; only the status
+    // badge carries the warm no-matches tint.
+    let border = l.border_bar;
     let primary_shadow = if !l.dark && l.t.name == "Air" {
         Some(AIR_FIND_SHADOW)
     } else {
@@ -376,7 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn find_states_accessibility_and_wcag_contrast() {
+    fn find_states_accessibility_stable_arrows_and_wcag_contrast() {
         let mut s = State::demo();
         s.sidebar = false;
         s.sidebar_shown = 0.0;
@@ -389,35 +436,91 @@ mod tests {
         let mut rt = Runtime::new(s, crate::bar::view, (1320.0, 860.0), Env::new(true, 1.0));
         rt.frame(0.0);
         rt.frame(1.0);
-        // Empty state: no count element, compact buttons exist with accessible roles & labels.
+
+        let btn_rects = |rt: &Runtime<State>| -> [[f32; 4]; 3] {
+            let els = rt.elements();
+            let rect_of = |key: &str| els.iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("missing {key}")).rect;
+            [rect_of("find-prev"), rect_of("find-next"), rect_of("find-close")]
+        };
+        let btn_disabled = |rt: &Runtime<State>, key: &str| -> bool {
+            rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("missing {key}")).disabled
+        };
+
+        // Empty state: no count element, compact 29x29 buttons exist with accessible roles & labels;
+        // prev/next are disabled, close is enabled.
         assert!(rt.presented("find-count").is_none(), "empty query omits counter");
         let els = rt.elements();
         for (key, label) in [("find-prev", "Previous match"), ("find-next", "Next match"), ("find-close", "Close Find")] {
             let e = els.iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("missing {key}"));
             assert_eq!(e.role, "button");
             assert_eq!(e.label.as_deref(), Some(label));
-            assert_eq!(e.rect[2], 27.0);
-            assert_eq!(e.rect[3], 27.0);
+            assert_eq!(e.rect[2], 29.0);
+            assert_eq!(e.rect[3], 29.0);
         }
+        assert!(btn_disabled(&rt, "find-prev"), "prev disabled when empty");
+        assert!(btn_disabled(&rt, "find-next"), "next disabled when empty");
+        assert!(!btn_disabled(&rt, "find-close"), "close always enabled");
+        let baseline_rects = btn_rects(&rt);
 
-        // Matches state: counter shows "1 of 3".
+        // Single match state: compact "1 / 1" with accessible "1 of 1"; prev/next stay disabled (n < 2).
+        rt.update(|s, _| {
+            s.bar.query = rune::TextEdit::new("sole");
+            s.find.searched = "sole".into();
+            s.find.found = Some(Found { count: 1, active: 1 });
+        });
+        rt.frame(1.0);
+        let els = rt.elements();
+        let badge = els.iter().find(|e| e.key.as_deref() == Some("find-count")).expect("single match shows counter");
+        assert_eq!(badge.role, "status");
+        assert_eq!(badge.label.as_deref(), Some("1 of 1"));
+        assert!(els.iter().any(|e| e.key.as_deref() == Some("find-count-active") && e.text.as_deref() == Some("1")));
+        assert!(els.iter().any(|e| e.key.as_deref() == Some("find-count-total") && e.text.as_deref() == Some(" / 1")));
+        assert!(btn_disabled(&rt, "find-prev"), "prev disabled on single match");
+        assert!(btn_disabled(&rt, "find-next"), "next disabled on single match");
+        assert_eq!(btn_rects(&rt), baseline_rects, "arrows stay fixed on single match");
+
+        // Multiple matches state: compact "1 / 3" emphasizing current match; prev/next enabled.
         rt.update(|s, _| {
             s.bar.query = rune::TextEdit::new("light");
             s.find.searched = "light".into();
             s.find.found = Some(Found { count: 3, active: 1 });
         });
         rt.frame(1.0);
-        assert!(rt.presented("find-count").is_some(), "matches state shows counter");
-        assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("1 of 3")));
+        let els = rt.elements();
+        let badge = els.iter().find(|e| e.key.as_deref() == Some("find-count")).expect("matches state shows counter");
+        assert_eq!(badge.role, "status");
+        assert_eq!(badge.label.as_deref(), Some("1 of 3"));
+        assert!(els.iter().any(|e| e.key.as_deref() == Some("find-count-active") && e.text.as_deref() == Some("1")));
+        assert!(els.iter().any(|e| e.key.as_deref() == Some("find-count-total") && e.text.as_deref() == Some(" / 3")));
+        assert!(!btn_disabled(&rt, "find-prev"), "prev enabled when count >= 2");
+        assert!(!btn_disabled(&rt, "find-next"), "next enabled when count >= 2");
+        assert_eq!(btn_rects(&rt), baseline_rects, "arrows stay fixed on 1 / 3");
 
-        // No matches state: counter shows "No matches".
+        // Larger count state: arrows remain pixel-identical.
         rt.update(|s, _| {
+            s.find.found = Some(Found { count: 120, active: 12 });
+        });
+        rt.frame(1.0);
+        assert_eq!(btn_rects(&rt), baseline_rects, "arrows stay fixed on 12 / 120");
+
+        // No matches state: status badge shows "No matches", arrows disabled and stable.
+        rt.update(|s, _| {
+            s.bar.query = rune::TextEdit::new("quartz");
+            s.find.searched = "quartz".into();
             s.find.found = Some(Found { count: 0, active: 0 });
         });
         rt.frame(1.0);
-        assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("No matches")));
+        let els = rt.elements();
+        let badge = els.iter().find(|e| e.key.as_deref() == Some("find-count")).expect("no-matches shows status badge");
+        assert_eq!(badge.role, "status");
+        assert_eq!(badge.label.as_deref(), Some("No matches"));
+        assert!(els.iter().any(|e| e.text.as_deref() == Some("No matches")));
+        assert!(btn_disabled(&rt, "find-prev"), "prev disabled on no matches");
+        assert!(btn_disabled(&rt, "find-next"), "next disabled on no matches");
+        assert!(!btn_disabled(&rt, "find-close"), "close enabled on no matches");
+        assert_eq!(btn_rects(&rt), baseline_rects, "arrows stay fixed on No matches");
 
-        // Contrast check for counter text (normal and no-matches) on both Air light and Private Night.
+        // Contrast check for counter text (active, muted, and no-matches badge) on both Air light and Private Night.
         let contrast = |a: Color, b: Color| {
             let (hi, lo) = if a.luminance() > b.luminance() { (a.luminance(), b.luminance()) } else { (b.luminance(), a.luminance()) };
             (hi + 0.05) / (lo + 0.05)
@@ -427,8 +530,43 @@ mod tests {
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
             let bg = l.surface;
+            let active_color = if l.dark { l.accent } else { l.ink };
+            let (warn_ink, warn_fill) = no_matches_tone(l.dark);
+            assert!(contrast(active_color, bg) >= 4.5, "{name}: active match contrast < 4.5");
             assert!(contrast(l.muted, bg) >= 4.5, "{name}: count muted contrast < 4.5");
-            assert!(contrast(l.danger_tone().ink, bg) >= 4.5, "{name}: no-matches contrast < 4.5");
+            assert!(contrast(warn_ink, warn_fill) >= 4.5, "{name}: no-matches badge contrast < 4.5");
+            assert!(contrast(warn_ink, bg) >= 4.5, "{name}: no-matches vs surface contrast < 4.5");
+        }
+    }
+
+    #[test]
+    fn find_pill_fits_split_and_compact_panes_without_clipping() {
+        for (label, win, slot) in [
+            ("split-pane", (1320.0, 860.0), [8.0, 38.0, 648.0, 814.0]),
+            ("narrow-split", (900.0, 620.0), [8.0, 38.0, 310.0, 574.0]),
+            ("compact-window", (720.0, 480.0), [8.0, 38.0, 704.0, 434.0]),
+        ] {
+            let mut s = State::demo();
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+            s.slot = Some(slot);
+            s.bar.open = true;
+            s.bar.mode = BarMode::Find;
+            s.bar.query = rune::TextEdit::new("quartz");
+            s.find.searched = "quartz".into();
+            s.find.found = Some(Found { count: 0, active: 0 });
+
+            let mut rt = Runtime::new(s, crate::bar::view, win, Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(1.0);
+            let els = rt.elements();
+            let pill = els.iter().find(|e| e.key.as_deref() == Some("find")).expect("find pill rendered");
+            assert!(pill.rect[0] >= slot[0], "{label}: pill clips left of card");
+            assert!(pill.rect[0] + pill.rect[2] <= slot[0] + slot[2] + 0.5, "{label}: pill clips right of card");
+            for key in ["find-count", "find-prev", "find-next", "find-close"] {
+                let e = els.iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{label}: missing {key}"));
+                assert!(e.rect[0] >= pill.rect[0] && e.rect[0] + e.rect[2] <= pill.rect[0] + pill.rect[2] + 0.5, "{label}: {key} overflows pill");
+            }
         }
     }
 }

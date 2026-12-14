@@ -75,6 +75,7 @@ fn click_key(rt: &mut Runtime<State>, key: &str) {
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
+    rt.frame(0.25);
 }
 
 fn right_click_key(rt: &mut Runtime<State>, key: &str) {
@@ -85,6 +86,7 @@ fn right_click_key(rt: &mut Runtime<State>, key: &str) {
     rt.secondary_down(x, y);
     rt.secondary_up(x, y);
     rt.frame(1.0 / 60.0);
+    rt.frame(0.25);
 }
 
 #[test]
@@ -215,34 +217,51 @@ fn right_click_menu_site_mute_and_unmute_clarity_and_mute_other_tabs() {
     let m = rt.state.tab_menu.clone().unwrap();
     let items = lointain::tab_menu::entries(&rt.state, &l, &m);
     assert!(items.iter().any(|e| e.label == "Mute tab" && e.enabled));
-    assert!(items.iter().any(|e| e.label == "Mute site" && e.enabled));
-    assert!(items.iter().any(|e| e.label == "Mute other tabs" && e.enabled));
+    assert!(items.iter().any(|e| e.label == "More audio options" && e.submenu && e.enabled));
 
-    // Click "Mute site" via menu.
-    let mute_site_idx = items.iter().position(|e| e.label == "Mute site").unwrap();
+    // Open "More audio options" submenu and click "Mute site".
+    let more_idx = items.iter().position(|e| e.label == "More audio options").unwrap();
+    click_key(&mut rt, &format!("tab-menu-item-{more_idx}"));
+    let m_sub = rt.state.tab_menu.clone().unwrap();
+    assert_eq!(m_sub.section, lointain::tab_menu::Section::MoreAudio);
+    let sub_items = lointain::tab_menu::entries(&rt.state, &l, &m_sub);
+    assert!(sub_items.iter().any(|e| e.label == "Mute site" && e.enabled));
+    assert!(sub_items.iter().any(|e| e.label == "Mute other tabs" && e.enabled));
+
+    let mute_site_idx = sub_items.iter().position(|e| e.label == "Mute site").unwrap();
     click_key(&mut rt, &format!("tab-menu-item-{mute_site_idx}"));
     assert_eq!(rt.state.b.current().active, Some(active), "menu action must not switch active tab");
     assert!(rt.state.audio.is_site_muted(&rt.state, studio));
     assert!(rt.state.audio.effective_muted(&rt.state, studio));
 
-    // Reopen menu on `studio`: effective site mute is clear ("Unmute tab" + "Site muted", "Unmute site").
+    // Reopen menu on `studio`: effective site mute is clear ("Unmute tab" + "By site", "Unmute site" in More audio options).
     right_click_key(&mut rt, &format!("tab-{}", studio.0));
     let m2 = rt.state.tab_menu.clone().unwrap();
     let items2 = lointain::tab_menu::entries(&rt.state, &l, &m2);
     let unmute_tab_item = items2.iter().find(|e| e.label == "Unmute tab").expect("Unmute tab item");
     assert_eq!(unmute_tab_item.shortcut, "By site", "must make effective site mute clear");
-    assert!(items2.iter().any(|e| e.label == "Unmute site" && e.enabled));
 
-    // Clicking "Unmute tab" on a site-muted tab MUST actually unmute it (never do nothing!).
+    let more_idx2 = items2.iter().position(|e| e.label == "More audio options").unwrap();
+    click_key(&mut rt, &format!("tab-menu-item-{more_idx2}"));
+    let m2_sub = rt.state.tab_menu.clone().unwrap();
+    let sub_items2 = lointain::tab_menu::entries(&rt.state, &l, &m2_sub);
+    assert!(sub_items2.iter().any(|e| e.label == "Unmute site" && e.enabled));
+
+    // Return to root and click "Unmute tab" on a site-muted tab: MUST actually unmute it (never do nothing!).
+    click_key(&mut rt, "tab-menu-item-0"); // Back to root
     let unmute_idx = items2.iter().position(|e| e.label == "Unmute tab").unwrap();
     click_key(&mut rt, &format!("tab-menu-item-{unmute_idx}"));
     assert!(!rt.state.audio.effective_muted(&rt.state, studio), "Unmute tab must take effect even when site is muted");
 
-    // Reopen menu on `nts` and click "Mute other tabs": mutes `sc` (the only other audible tab), leaves `nts` audible.
+    // Reopen menu on `nts`, open "More audio options" and click "Mute other tabs": mutes `sc`, leaves `nts` audible.
     right_click_key(&mut rt, &format!("tab-{}", nts.0));
     let m3 = rt.state.tab_menu.clone().unwrap();
     let items3 = lointain::tab_menu::entries(&rt.state, &l, &m3);
-    let others_idx = items3.iter().position(|e| e.label == "Mute other tabs").unwrap();
+    let more_idx3 = items3.iter().position(|e| e.label == "More audio options").unwrap();
+    click_key(&mut rt, &format!("tab-menu-item-{more_idx3}"));
+    let m3_sub = rt.state.tab_menu.clone().unwrap();
+    let sub_items3 = lointain::tab_menu::entries(&rt.state, &l, &m3_sub);
+    let others_idx = sub_items3.iter().position(|e| e.label == "Mute other tabs").unwrap();
     click_key(&mut rt, &format!("tab-menu-item-{others_idx}"));
     assert!(!rt.state.audio.effective_muted(&rt.state, nts));
     assert!(rt.state.audio.effective_muted(&rt.state, sc));

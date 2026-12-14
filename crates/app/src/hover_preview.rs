@@ -1,5 +1,5 @@
-//! Sidebar tab hover preview (approved Snapshot 02 from `target/hover-review/preview.html` and
-//! `right-click.html`): hovering any non-active sidebar tab (regular, kept, pinned, or split pair)
+//! Sidebar tab hover preview (approved Proposal 05 from `target/polish-final/hover.html` and
+//! `proposal.html`): hovering any non-active sidebar tab (regular, kept, pinned, or split pair)
 //! shows a quiet, click-through preview card anchored beside the sidebar, floating above native
 //! Chromium page windows without stealing keyboard focus or intercepting clicks.
 //!
@@ -18,7 +18,7 @@ use lointain_core::{Split, TabId};
 use lointain_engine::Command;
 use rune::{
     Align, Color, Cx, El, ImageCache, ImageLimits, Pixels, Shadow, Spring, SurfaceFit, Transition, Tx,
-    col, el, row, text,
+    col, el, icon, row, text,
 };
 
 use crate::look::{Edges, Look, color};
@@ -967,17 +967,20 @@ pub fn card_rect(
 }
 
 fn estimate_card_height(tabs: &[TabId], has_shot: bool, is_split: bool, status_lines: usize) -> f32 {
-    // Each `.peekInfo` block is ~13+13 padding + 18-35pt title + 3pt gap + 15pt domain (~64pt avg),
-    // and a sleeping tab's status line adds 2pt gap + 15.5pt.
-    let info_h = tabs.len() as f32 * 64.0 + tabs.len().saturating_sub(1) as f32 + status_lines as f32 * 17.5;
-    let shot_h = if !has_shot {
-        0.0
-    } else if is_split {
-        TWIN_SHOT_H + 6.0
+    // Card has 6pt outer padding (12pt vertical).
+    if is_split && has_shot {
+        // Side-by-side twin previews (`TWIN_SHOT_H`) with paired captions directly beneath.
+        let caption_h = 62.0 + if status_lines > 0 { 17.5 } else { 0.0 };
+        12.0 + TWIN_SHOT_H + caption_h
     } else {
-        SHOT_H + 6.0
-    };
-    info_h + shot_h
+        // Heading block: 6pt top + 7pt bottom + ~18-36pt title + 1.5pt gap + 15.5pt domain (~52pt avg).
+        let info_h = 12.0
+            + tabs.len() as f32 * 52.0
+            + tabs.len().saturating_sub(1) as f32 * 5.0
+            + status_lines as f32 * 17.5;
+        let shot_h = if has_shot { SHOT_H } else { 0.0 };
+        info_h + shot_h
+    }
 }
 
 // ---- Palette & View ---------------------------------------------------------------------------
@@ -996,7 +999,7 @@ pub struct Palette {
     pub shadow_near: Shadow,
 }
 
-/// Snapshot 02 surface tokens harmonized with Air light and Private Night / dark themes.
+/// Proposal 05 surface tokens harmonized with Air light and Private Night / dark themes.
 pub fn palette(l: &Look, blur: bool) -> Palette {
     if l.dark {
         Palette {
@@ -1008,27 +1011,27 @@ pub fn palette(l: &Look, blur: bool) -> Palette {
             muted: l.muted,
             shot_bg: l.page,
             shot_border: Color::WHITE.alpha(0.10),
-            shadow_far: (10.0, 30.0, Color::BLACK.alpha(0.55)),
+            shadow_far: (8.0, 24.0, Color::BLACK.alpha(0.52)),
             shadow_near: Shadow {
                 x: 0.0,
                 y: 2.0,
                 blur: 6.0,
                 spread: 0.0,
-                color: Color::BLACK.alpha(0.32),
+                color: Color::BLACK.alpha(0.30),
                 inset: false,
             },
         }
     } else {
         Palette {
             bg: if blur { color("#FCFDFF").alpha(0.97) } else { color("#FCFDFF") },
-            border: Color::BLACK.alpha(0.08),
+            border: Color::BLACK.alpha(0.086),
             rim: Color::WHITE.alpha(if blur { 0.65 } else { 0.45 }),
             sep: Color::BLACK.alpha(0.08),
-            ink: color("#19191B"),
-            muted: color("#60646C"),
+            ink: color("#1A1B1D"),
+            muted: color("#61636A"),
             shot_bg: Color::WHITE,
             shot_border: Color::BLACK.alpha(0.08),
-            shadow_far: (10.0, 30.0, color("#142135").alpha(0.12)),
+            shadow_far: (6.0, 22.0, color("#142135").alpha(0.12)),
             shadow_near: Shadow {
                 x: 0.0,
                 y: 2.0,
@@ -1060,15 +1063,33 @@ fn shot_opacity(asleep: bool) -> f32 {
     if asleep { 0.62 } else { 1.0 }
 }
 
+fn is_closed_kept(s: &State, id: TabId) -> bool {
+    s.b.tab(id).is_some_and(|t| !t.open) && s.b.current().is_preserved(id)
+}
+
 fn subtitle_for(s: &State, id: TabId) -> String {
     let Some(t) = s.b.tab(id) else { return String::new() };
-    let domain = address_of(s, &t.url);
-    let closed_kept = !t.open && s.b.current().is_preserved(id);
-    if closed_kept {
-        format!("{domain} · Kept link")
-    } else {
-        domain
-    }
+    address_of(s, &t.url)
+}
+
+fn kept_closed_cue(l: &Look, pal: Palette, idx: usize) -> El {
+    row()
+        .key(format!("hover-preview-kept-cue-{idx}"))
+        .align_y(Align::Center)
+        .gap(4.0)
+        .shrink_by(0.0)
+        .child(
+            icon(&crate::icons::BOOKMARK_FILLED, 12.0)
+                .key(format!("hover-preview-kept-icon-{idx}"))
+                .color(pal.muted),
+        )
+        .child(
+            text("Kept · Closed")
+                .key(format!("hover-preview-kept-label-{idx}"))
+                .font(rune::TextStyle { line_height: 14.0, ..l.font(11.0, 400.0) })
+                .color(pal.muted)
+                .shrink_by(0.0),
+        )
 }
 
 /// Builds the Snapshot 02 preview card for `s.hover_preview` if visible, positioned inside
@@ -1128,127 +1149,185 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
         win_h,
     );
 
-    let mut content = col().w_full();
-    for (idx, &id) in tabs.iter().enumerate() {
-        let Some(t) = s.b.tab(id) else { continue };
-        let resting = !t.open;
-        let failed = s.failed.contains(&id);
-        let mut fav = if failed {
-            row()
-                .size(16.0, 16.0)
-                .center()
-                .radius(4.0)
-                .fill(l.accent.alpha(0.2))
-                .child(text("!").font(l.font(11.0, 800.0)).color(l.accent))
-        } else {
-            favicon(s, &l, id, 16.0)
-        };
-        let asleep = statuses[idx].is_some();
-        if t.loading || resting || asleep {
-            fav = fav.opacity(if t.loading && !resting && !asleep { 0.45 } else { 0.48 });
-        }
-        let mut info_text = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .child(
-                text(t.label())
-                    .key(format!("hover-preview-title-{idx}"))
-                    .font(rune::TextStyle { line_height: 17.5, ..l.font(13.0, 600.0) })
-                    .color(pal.ink)
-                    .wrap()
-                    .max_lines(2)
-                    .min_w(0.0),
-            )
-            .child(
-                text(subtitle_for(s, id))
-                    .key(format!("hover-preview-domain-{idx}"))
-                    .font(rune::TextStyle { line_height: 15.5, ..l.font(11.5, 450.0) })
-                    .color(pal.muted)
-                    .truncate()
-                    .mt(3.0)
-                    .min_w(0.0),
-            );
-        if let Some(status) = &statuses[idx] {
-            info_text = info_text.child(
-                text(status.clone())
-                    .key(format!("hover-preview-status-{idx}"))
-                    .font(rune::TextStyle { line_height: 15.5, ..l.font(11.5, 450.0) })
-                    .color(pal.muted)
-                    .truncate()
-                    .mt(2.0)
-                    .min_w(0.0),
-            );
-        }
-        if idx > 0 {
-            content = content.child(el().w_full().h(1.0).fill(pal.sep));
-        }
-        content = content.child(
-            row()
+    let mut content = col().w_full().px(6.0).py(6.0);
+    if is_split && has_shot {
+        // Proposal 05 split layout: pair each pane's preview directly above its own caption.
+        let mut twins = row().key("hover-preview-twins").w_full().gap(6.0);
+        for (idx, &id) in tabs.iter().enumerate() {
+            let Some(t) = s.b.tab(id) else { continue };
+            let failed = s.failed.contains(&id);
+            let closed_kept = is_closed_kept(s, id);
+            let pane_shot = if let Some(px) = thumbs[idx] {
+                el().key(format!("hover-preview-shot-{idx}"))
+                    .w_full()
+                    .h(TWIN_SHOT_H)
+                    .radius(8.0)
+                    .clip_rounded(8.0)
+                    .fill(pal.shot_bg)
+                    .border(1.0, pal.shot_border)
+                    .child(
+                        el().w_full()
+                            .h_full()
+                            .pixels_fit(px, SurfaceFit::Fill)
+                            .surface_anchor(Align::Center, Align::Start)
+                            .opacity(shot_opacity(statuses[idx].is_some())),
+                    )
+            } else {
+                let fallback = if failed {
+                    row()
+                        .size(20.0, 20.0)
+                        .center()
+                        .radius(5.0)
+                        .fill(l.accent.alpha(0.2))
+                        .child(text("!").font(l.font(12.0, 800.0)).color(l.accent))
+                } else {
+                    favicon(s, &l, id, 20.0).opacity(0.65)
+                };
+                row()
+                    .key(format!("hover-preview-pane-empty-{idx}"))
+                    .w_full()
+                    .h(TWIN_SHOT_H)
+                    .center()
+                    .radius(8.0)
+                    .fill(l.wash(0.04))
+                    .border(1.0, pal.shot_border)
+                    .child(fallback)
+            };
+
+            let mut caption = col()
                 .key(format!("hover-preview-info-{idx}"))
                 .w_full()
-                .px(14.0)
-                .py(13.0)
-                .gap(10.0)
-                .child(fav.mt(1.0).shrink_by(0.0))
-                .child(info_text),
-        );
-    }
-
-    if has_shot {
-        if is_split {
-            let mut twins = row().key("hover-preview-twins").w_full().px(6.0).pb(6.0).gap(4.0);
-            for (idx, &id) in tabs.iter().enumerate() {
-                let pane = if let Some(px) = thumbs[idx] {
-                    el().key(format!("hover-preview-shot-{idx}"))
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .h(TWIN_SHOT_H)
-                        .radius(8.0)
-                        .clip_rounded(8.0)
-                        .fill(pal.shot_bg)
-                        .border(1.0, pal.shot_border)
-                        .child(
-                            el().w_full()
-                                .h_full()
-                                .pixels_fit(px, SurfaceFit::Fill)
-                                .surface_anchor(Align::Center, Align::Start)
-                                .opacity(shot_opacity(statuses[idx].is_some())),
-                        )
-                } else {
-                    row()
-                        .key(format!("hover-preview-pane-empty-{idx}"))
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .h(TWIN_SHOT_H)
-                        .center()
-                        .radius(8.0)
-                        .fill(l.wash(0.04))
-                        .border(1.0, pal.shot_border)
-                        .child(favicon(s, &l, id, 20.0).opacity(0.65))
-                };
-                twins = twins.child(pane);
+                .pt(8.0)
+                .px(5.0)
+                .pb(4.0)
+                .min_w(0.0)
+                .child(
+                    text(t.label())
+                        .key(format!("hover-preview-title-{idx}"))
+                        .font(rune::TextStyle { line_height: 16.0, ..l.font(12.0, 550.0) })
+                        .color(pal.ink)
+                        .wrap()
+                        .max_lines(2)
+                        .min_w(0.0),
+                )
+                .child(
+                    text(subtitle_for(s, id))
+                        .key(format!("hover-preview-domain-{idx}"))
+                        .font(rune::TextStyle { line_height: 15.5, ..l.font(11.5, 400.0) })
+                        .color(pal.muted)
+                        .truncate()
+                        .mt(2.0)
+                        .min_w(0.0),
+                );
+            if let Some(status) = &statuses[idx] {
+                caption = caption.child(
+                    text(status.clone())
+                        .key(format!("hover-preview-status-{idx}"))
+                        .font(rune::TextStyle { line_height: 15.0, ..l.font(11.0, 400.0) })
+                        .color(pal.muted)
+                        .truncate()
+                        .mt(2.0)
+                        .min_w(0.0),
+                );
             }
-            content = content.child(twins);
-        } else if let Some(px) = thumbs[0] {
+            if closed_kept {
+                caption = caption.child(kept_closed_cue(&l, pal, idx).mt(3.0));
+            }
+
+            let figure = col()
+                .key(format!("hover-preview-pane-{idx}"))
+                .grow(1.0)
+                .min_w(0.0)
+                .child(pane_shot)
+                .child(caption);
+            twins = twins.child(figure);
+        }
+        content = content.child(twins);
+    } else {
+        for (idx, &id) in tabs.iter().enumerate() {
+            let Some(t) = s.b.tab(id) else { continue };
+            let resting = !t.open;
+            let failed = s.failed.contains(&id);
+            let closed_kept = is_closed_kept(s, id);
+            let mut fav = if failed {
+                row()
+                    .size(16.0, 16.0)
+                    .center()
+                    .radius(4.0)
+                    .fill(l.accent.alpha(0.2))
+                    .child(text("!").font(l.font(11.0, 800.0)).color(l.accent))
+            } else {
+                favicon(s, &l, id, 16.0)
+            };
+            let asleep = statuses[idx].is_some();
+            if t.loading || resting || asleep {
+                fav = fav.opacity(if t.loading && !resting && !asleep { 0.45 } else { 0.48 });
+            }
+            let mut info_text = col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(
+                    text(t.label())
+                        .key(format!("hover-preview-title-{idx}"))
+                        .font(rune::TextStyle { line_height: 18.0, ..l.font(13.0, 550.0) })
+                        .color(pal.ink)
+                        .wrap()
+                        .max_lines(2)
+                        .min_w(0.0),
+                )
+                .child(
+                    text(subtitle_for(s, id))
+                        .key(format!("hover-preview-domain-{idx}"))
+                        .font(rune::TextStyle { line_height: 15.5, ..l.font(11.5, 400.0) })
+                        .color(pal.muted)
+                        .truncate()
+                        .mt(1.5)
+                        .min_w(0.0),
+                );
+            if let Some(status) = &statuses[idx] {
+                info_text = info_text.child(
+                    text(status.clone())
+                        .key(format!("hover-preview-status-{idx}"))
+                        .font(rune::TextStyle { line_height: 15.5, ..l.font(11.5, 400.0) })
+                        .color(pal.muted)
+                        .truncate()
+                        .mt(2.0)
+                        .min_w(0.0),
+                );
+            }
+            if idx > 0 {
+                content = content.child(el().w_full().h(1.0).my(2.0).fill(pal.sep));
+            }
+            let mut heading = row()
+                .key(format!("hover-preview-info-{idx}"))
+                .w_full()
+                .pt(6.0)
+                .pb(7.0)
+                .px(8.0)
+                .gap(10.0)
+                .child(fav.mt(2.0).shrink_by(0.0))
+                .child(info_text);
+            if closed_kept {
+                heading = heading.child(kept_closed_cue(&l, pal, idx).mt(2.0));
+            }
+            content = content.child(heading);
+        }
+
+        if has_shot && let Some(px) = thumbs[0] {
             content = content.child(
                 el().key("hover-preview-shot")
                     .w_full()
-                    .px(6.0)
-                    .pb(6.0)
+                    .h(SHOT_H)
+                    .radius(8.0)
+                    .clip_rounded(8.0)
+                    .fill(pal.shot_bg)
+                    .border(1.0, pal.shot_border)
                     .child(
                         el().w_full()
-                            .h(SHOT_H)
-                            .radius(8.0)
-                            .clip_rounded(8.0)
-                            .fill(pal.shot_bg)
-                            .border(1.0, pal.shot_border)
-                            .child(
-                                el().w_full()
-                                    .h_full()
-                                    .pixels_fit(px, SurfaceFit::Fill)
-                                    .surface_anchor(Align::Center, Align::Start)
-                                    .opacity(shot_opacity(statuses[0].is_some())),
-                            ),
+                            .h_full()
+                            .pixels_fit(px, SurfaceFit::Fill)
+                            .surface_anchor(Align::Center, Align::Start)
+                            .opacity(shot_opacity(statuses[0].is_some())),
                     ),
             );
         }

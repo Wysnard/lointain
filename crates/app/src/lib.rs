@@ -976,7 +976,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Bottom-center Beacon monochrome toast scenes (Light, Dark, Collapsed Sidebar).
     ("toast-light-done", |s| {
-        s.notify_success("Copied the page address");
+        s.notify_success("Link copied");
     }),
     ("toast-light-undo", |s| {
         let tab = s.b.current().tabs[0];
@@ -1000,7 +1000,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("toast-dark-done", |s| {
         demo_private(s);
-        s.notify_success("Copied the page address");
+        s.notify_success("Link copied");
     }),
     ("toast-dark-error", |s| {
         demo_private(s);
@@ -1123,8 +1123,25 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("markers-air", |s| {
         demo_markers(s);
     }),
+    ("markers-air-collapsed", |s| {
+        let (_, kf, _) = demo_markers(s);
+        let sp = s.b.active_space;
+        let _ = s.b.set_folder_open(sp, kf, false);
+        let reg_ids: Vec<_> = s.b.current().folders_in(lointain_core::Section::Regular).map(|f| f.id).collect();
+        for rf in reg_ids {
+            let _ = s.b.set_folder_open(sp, rf, false);
+        }
+    }),
     ("markers-private", |s| {
         demo_markers_private(s);
+    }),
+    ("markers-private-collapsed", |s| {
+        demo_markers_private(s);
+        let sp = s.b.active_space;
+        let fids: Vec<_> = s.b.current().folders.iter().map(|f| f.id).collect();
+        for fid in fids {
+            let _ = s.b.set_folder_open(sp, fid, false);
+        }
     }),
     ("markers-folder-menu", |s| {
         let (_, kf, _) = demo_markers(s);
@@ -2129,19 +2146,42 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.nav.insert(a, state::Nav { back: true, forward: true });
         s.nav_history.seed_open(a, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
     }),
-    // Quiet noninteractive "Copy link" shortcut discovery tooltip below the address (Air light).
+    // Quiet noninteractive "Copy link" shortcut discovery tooltip (inline on short domain, Air light).
     ("copy-hint", |s| {
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
             s.secure.insert(t.0, true);
             s.copy_hint.show_for_scene(t.0, t.1);
         }
     }),
-    // "Copy link" shortcut discovery tooltip in Private Night dark mode.
+    // "Copy link" above-address fallback on a long domain (Air light, keeping Space name visible).
+    ("copy-hint-long", |s| {
+        if let Some(id) = s.b.current().active {
+            if let Some(tab) = s.b.tab_mut(id) {
+                tab.url = "https://fieldnotes.travel/italy/the-dolomites".into();
+                tab.title = "The Dolomites — Field Notes".into();
+            }
+            s.secure.insert(id, true);
+            s.copy_hint.show_for_scene(id, "https://fieldnotes.travel/italy/the-dolomites");
+        }
+    }),
+    // "Copy link" shortcut discovery tooltip in Private Night dark mode (long domain -> above-address fallback).
     ("copy-hint-private", |s| {
         demo_private(s);
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
             s.secure.insert(t.0, true);
             s.copy_hint.show_for_scene(t.0, t.1);
+        }
+    }),
+    // "Copy link" inline hint in Private Night dark mode on a short domain.
+    ("copy-hint-private-short", |s| {
+        demo_private(s);
+        if let Some(first) = s.b.current().tabs.first().copied() {
+            let _ = s.b.select_tab(first);
+            if let Some(tab) = s.b.tab_mut(first) {
+                tab.url = "https://proton.me/".into();
+            }
+            s.secure.insert(first, true);
+            s.copy_hint.show_for_scene(first, "https://proton.me/");
         }
     }),
     // "Copy link" tooltip reflecting a customized page.copy_url shortcut (⌥⌘K).

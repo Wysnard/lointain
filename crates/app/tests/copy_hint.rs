@@ -320,7 +320,7 @@ fn retires_only_on_real_keyboard_shortcut_not_menu_or_command_bar_and_persists_a
     let (mut rt, _replay) = app_in(dir.clone(), (1280.0, 800.0), false, |_| {});
     rt.update(|s, tx| s.run(Action::CopyUrl, tx));
     rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Copied the page address"));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Link copied"));
     assert!(!rt.state.copy_hint.learned);
     assert!(!dir.join(lointain::files::COPY_HINT_LEARNED_FILE).exists());
 
@@ -347,7 +347,7 @@ fn retires_only_on_real_keyboard_shortcut_not_menu_or_command_bar_and_persists_a
     send_key(&mut rt, Key::Command('c'), Mods { cmd: true, shift: true, ..Default::default() });
     assert!(rt.state.copy_hint.learned);
     assert!(!rt.state.copy_hint.is_visible());
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Copied the page address"));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Link copied"));
 
     // Wait briefly for background atomic marker write.
     let marker = dir.join(lointain::files::COPY_HINT_LEARNED_FILE);
@@ -397,7 +397,7 @@ fn cef_focused_shortcut_retires_hint_and_private_mode_never_persists() {
     assert!(!rt.state.copy_hint.is_visible());
     assert!(rt.state.copy_hint.learned_private);
     assert!(!rt.state.copy_hint.learned);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Copied the page address"));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Link copied"));
 
     // Give any hypothetical background writer a chance — nothing must be written.
     std::thread::sleep(std::time::Duration::from_millis(40));
@@ -475,4 +475,93 @@ fn keyboard_focus_reduced_motion_layouts_and_zero_idle_work() {
         s.copy_hint.show_for_scene(t.id, t.url.clone());
     });
     assert!(rect_of(&rt_peek, TOOLTIP_KEY).is_some(), "tooltip renders inside peeking sidebar");
+}
+
+#[test]
+fn adaptive_inline_and_above_address_placement_without_overlap_or_layout_shift() {
+    // 1. Short domain (figma.com): shows Copy + keycaps inline at trailing edge without shifting text,
+    //    and clicking the domain still opens BarMode::Edit.
+    let (mut rt, _) = app(|s| {
+        let active = s.b.current().active.unwrap();
+        s.b.tab_mut(active).unwrap().url = "https://www.figma.com/files".into();
+        s.b.tab_mut(active).unwrap().title = "Figma".into();
+    });
+    let text_before = rect_of(&rt, copy_hint::DOMAIN_TEXT_KEY).expect("domain text before hover");
+    hover_key(&mut rt, DOMAIN_KEY);
+    advance(&mut rt, DELAY_SECS + 0.1);
+    assert!(rt.state.copy_hint.is_visible());
+    let addr = rect_of(&rt, "address").expect("address pill");
+    let dom = rect_of(&rt, DOMAIN_KEY).expect("domain hit");
+    let text_after = rect_of(&rt, copy_hint::DOMAIN_TEXT_KEY).expect("domain text while hint visible");
+    let tip = rect_of(&rt, TOOLTIP_KEY).expect("inline copy hint");
+    assert_eq!(tooltip_texts(&rt), vec!["Copy", "⇧", "⌘", "C"]);
+    assert!(
+        (text_before[0] - text_after[0]).abs() < 0.5 && (text_before[2] - text_after[2]).abs() < 0.5,
+        "inline hint must not shift domain text: before={text_before:?} after={text_after:?}"
+    );
+    assert!(
+        tip[0] >= text_after[0] + text_after[2] - 0.5 && tip[0] + tip[2] <= dom[0] + dom[2] + 0.5,
+        "inline hint {tip:?} must sit at trailing edge after text {text_after:?} inside domain {dom:?}"
+    );
+    assert!(
+        tip[1] >= addr[1] - 0.5 && tip[1] + tip[3] <= addr[1] + addr[3] + 0.5,
+        "inline hint {tip:?} must stay vertically inside address pill {addr:?}"
+    );
+    // Click-to-edit still works while inline hint is visible.
+    rt.pointer_down(dom[0] + dom[2] * 0.5, dom[1] + dom[3] * 0.5);
+    rt.pointer_up(dom[0] + dom[2] * 0.5, dom[1] + dom[3] * 0.5);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.bar.open, "clicking domain with inline hint must still open BarMode::Edit");
+
+    // 2. Long domain (fieldnotes.travel in Air; bankofexample.com in Private Night):
+    //    shows labeled "Copy link" above address so Space name & Private banner stay visible.
+    for (label, private, url) in [
+        ("air-long", false, "https://fieldnotes.travel/italy/the-dolomites"),
+        ("private-long", true, "https://www.bankofexample.com/login"),
+    ] {
+        let (mut rt, _) = app(|s| {
+            if private {
+                s.b.open_private("Private");
+                let psp = s.b.active_space;
+                let pt = s.b.new_tab(psp, url).unwrap();
+                s.b.tab_mut(pt).unwrap().title = "Bank".into();
+                s.b.tab_mut(pt).unwrap().loading = false;
+                s.b.select_tab(pt).unwrap();
+                s.secure.insert(pt, true);
+            } else {
+                let active = s.b.current().active.unwrap();
+                s.b.tab_mut(active).unwrap().url = url.into();
+            }
+        });
+        hover_key(&mut rt, DOMAIN_KEY);
+        advance(&mut rt, DELAY_SECS + 0.1);
+        let addr = rect_of(&rt, "address").expect("address pill");
+        let space = rect_of(&rt, "space-title").expect("space title / private banner");
+        let tip = rect_of(&rt, TOOLTIP_KEY).expect("above-address copy hint");
+        assert_eq!(tooltip_texts(&rt), vec!["Copy link", "⇧", "⌘", "C"], "{label}");
+        assert!(
+            tip[1] + tip[3] <= addr[1] + 0.5,
+            "{label}: fallback hint {tip:?} must sit above address {addr:?}"
+        );
+        assert!(
+            tip[1] + tip[3] < space[1],
+            "{label}: fallback hint {tip:?} must keep space/private header {space:?} uncovered"
+        );
+    }
+
+    // 3. Short domain with 125% zoom badge falls back above address with zero overlap against zoom-badge.
+    let (mut rt, _) = app(|s| {
+        let active = s.b.current().active.unwrap();
+        s.b.tab_mut(active).unwrap().url = "https://www.figma.com/files".into();
+        s.zoom.insert(active, lointain::zoom::ZoomLevel { percent: 125, can_in: true, can_out: true });
+    });
+    hover_key(&mut rt, DOMAIN_KEY);
+    advance(&mut rt, DELAY_SECS + 0.1);
+    let addr = rect_of(&rt, "address").expect("address pill");
+    let zb = rect_of(&rt, "zoom-badge").expect("zoom badge");
+    let tip = rect_of(&rt, TOOLTIP_KEY).expect("zoom fallback copy hint");
+    assert!(
+        tip[1] + tip[3] <= addr[1] + 0.5,
+        "short domain + zoom badge must fall back above address: tip={tip:?} addr={addr:?} zoom={zb:?}"
+    );
 }

@@ -42,6 +42,67 @@ pub enum ToolbarMenu {
     Date,
     Sort,
     Group,
+    Filters,
+}
+
+impl ToolbarMenu {
+    fn idx(self) -> usize {
+        match self {
+            ToolbarMenu::Date => 0,
+            ToolbarMenu::Sort => 1,
+            ToolbarMenu::Group => 2,
+            ToolbarMenu::Filters => 3,
+        }
+    }
+
+    fn trigger_key(self) -> &'static str {
+        match self {
+            ToolbarMenu::Date => "history-date-btn",
+            ToolbarMenu::Sort => "history-sort-btn",
+            ToolbarMenu::Group => "history-group-btn",
+            ToolbarMenu::Filters => "history-filters-btn",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MenuEntry {
+    Date(DateFilter),
+    Sort(HistorySort),
+    Group(HistoryGroup),
+}
+
+impl MenuEntry {
+    fn key(self) -> String {
+        match self {
+            MenuEntry::Date(opt) => format!("history-date-opt-{}", opt.label()),
+            MenuEntry::Sort(opt) => format!("history-sort-opt-{}", opt.label()),
+            MenuEntry::Group(opt) => format!("history-group-opt-{}", opt.label()),
+        }
+    }
+}
+
+fn effective_menu(menu: ToolbarMenu, card_w: f32) -> ToolbarMenu {
+    if card_w < 410.0 {
+        ToolbarMenu::Filters
+    } else {
+        menu
+    }
+}
+
+fn menu_entries(menu: ToolbarMenu) -> Vec<MenuEntry> {
+    let mut out = Vec::new();
+    match menu {
+        ToolbarMenu::Date => out.extend(DateFilter::ALL.into_iter().map(MenuEntry::Date)),
+        ToolbarMenu::Sort => out.extend(HistorySort::ALL.into_iter().map(MenuEntry::Sort)),
+        ToolbarMenu::Group => out.extend(HistoryGroup::ALL.into_iter().map(MenuEntry::Group)),
+        ToolbarMenu::Filters => {
+            out.extend(DateFilter::ALL.into_iter().map(MenuEntry::Date));
+            out.extend(HistorySort::ALL.into_iter().map(MenuEntry::Sort));
+            out.extend(HistoryGroup::ALL.into_iter().map(MenuEntry::Group));
+        }
+    }
+    out
 }
 
 /// Right-click / keyboard context menu anchored over a History row.
@@ -81,6 +142,8 @@ pub struct HistoryUi {
     pub multi: bool,
     pub selected: HashSet<String>,
     pub open_menu: Option<ToolbarMenu>,
+    /// Keyboard-highlighted option index inside the open toolbar dropdown menu.
+    pub menu_sel: Option<usize>,
     pub context: Option<RowContextMenu>,
     pub modal: Option<HistoryModal>,
     pub hovered_url: Option<String>,
@@ -89,8 +152,12 @@ pub struct HistoryUi {
     pub scroll_y: Rc<Cell<f32>>,
     /// One-shot scroll offset restoration queued when switching back to History or resetting filters.
     pub pending_scroll: Option<f32>,
-    /// Measured `[width, height]` of the History card for clamping context menus cleanly.
+    /// Measured `[width, height]` of the History card for clamping overlays cleanly.
     pub card_size: Rc<Cell<[f32; 2]>>,
+    /// Measured `[x, y]` origin of `history-root` in window coordinates for exact menu anchoring.
+    pub root_origin: Rc<Cell<[f32; 2]>>,
+    /// Measured `[x, y, w, h]` of `[Date, Sort, Group, Filters]` toolbar buttons in window coords.
+    pub btn_rects: Rc<Cell<[[f32; 4]; 4]>>,
     /// Optional deterministic `(now_epoch_secs, tz_offset_secs)` for headless scenes & tests only.
     pub fixed_clock: Option<(u64, i64)>,
 }
@@ -107,6 +174,7 @@ impl Default for HistoryUi {
             multi: false,
             selected: HashSet::new(),
             open_menu: None,
+            menu_sel: None,
             context: None,
             modal: None,
             hovered_url: None,
@@ -114,6 +182,8 @@ impl Default for HistoryUi {
             scroll_y: Rc::new(Cell::new(0.0)),
             pending_scroll: None,
             card_size: Rc::new(Cell::new([1040.0, 840.0])),
+            root_origin: Rc::new(Cell::new([0.0, 0.0])),
+            btn_rects: Rc::new(Cell::new([[0.0; 4]; 4])),
             fixed_clock: None,
         }
     }
@@ -128,6 +198,7 @@ impl HistoryUi {
         self.group = HistoryGroup::ByDate;
         self.selected.clear();
         self.open_menu = None;
+        self.menu_sel = None;
         self.context = None;
         self.scroll_y.set(0.0);
         self.pending_scroll = Some(0.0);
@@ -407,14 +478,112 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     false
 }
 
-/// Handles keyboard shortcuts local to the History tab (Escape dismisses dropdowns, context menu,
-/// modals, or multi-select mode in priority order).
+/// Handles keyboard shortcuts local to the History tab: full arrow/Tab/Home/End/Enter/Escape
+/// navigation inside open toolbar dropdowns (`Date`, `Sort`, `Group`, `Filters`), plus Escape
+/// dismissal for context menus, modals, multi-select, and search in priority order.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !s.history_active() {
         return false;
     }
+    if let Some(raw_menu) = s.history_ui.open_menu {
+        let card_w = s.history_ui.card_size.get()[0];
+        let eff = effective_menu(raw_menu, card_w);
+        let entries = menu_entries(eff);
+        let count = entries.len();
+        match ev.key {
+            Key::Escape => {
+                s.history_ui.open_menu = None;
+                s.history_ui.menu_sel = None;
+                tx.focus(eff.trigger_key(), true);
+                tx.animated();
+                return true;
+            }
+            Key::Down if count > 0 => {
+                let next = match s.history_ui.menu_sel {
+                    None => 0,
+                    Some(i) => (i + 1) % count,
+                };
+                s.history_ui.menu_sel = Some(next);
+                let key = entries[next].key();
+                tx.focus(key.clone(), true);
+                tx.scroll_into_view(key);
+                tx.instant();
+                return true;
+            }
+            Key::Up if count > 0 => {
+                let next = match s.history_ui.menu_sel {
+                    None => count - 1,
+                    Some(i) => (i + count - 1) % count,
+                };
+                s.history_ui.menu_sel = Some(next);
+                let key = entries[next].key();
+                tx.focus(key.clone(), true);
+                tx.scroll_into_view(key);
+                tx.instant();
+                return true;
+            }
+            Key::Tab if count > 0 => {
+                let next = if ev.mods.shift {
+                    match s.history_ui.menu_sel {
+                        None => count - 1,
+                        Some(i) => (i + count - 1) % count,
+                    }
+                } else {
+                    match s.history_ui.menu_sel {
+                        None => 0,
+                        Some(i) => (i + 1) % count,
+                    }
+                };
+                s.history_ui.menu_sel = Some(next);
+                let key = entries[next].key();
+                tx.focus(key.clone(), true);
+                tx.scroll_into_view(key);
+                tx.instant();
+                return true;
+            }
+            Key::Home if count > 0 => {
+                s.history_ui.menu_sel = Some(0);
+                let key = entries[0].key();
+                tx.focus(key.clone(), true);
+                tx.scroll_into_view(key);
+                tx.instant();
+                return true;
+            }
+            Key::End if count > 0 => {
+                let last = count - 1;
+                s.history_ui.menu_sel = Some(last);
+                let key = entries[last].key();
+                tx.focus(key.clone(), true);
+                tx.scroll_into_view(key);
+                tx.instant();
+                return true;
+            }
+            Key::Enter => {
+                if let Some(i) = s.history_ui.menu_sel.filter(|&i| i < count) {
+                    apply_menu_entry(s, entries[i]);
+                    s.history_ui.open_menu = None;
+                    s.history_ui.menu_sel = None;
+                    tx.focus(eff.trigger_key(), true);
+                    tx.animated();
+                    return true;
+                }
+            }
+            Key::Text(ref t) if t == " " => {
+                if let Some(i) = s.history_ui.menu_sel.filter(|&i| i < count) {
+                    apply_menu_entry(s, entries[i]);
+                    s.history_ui.open_menu = None;
+                    s.history_ui.menu_sel = None;
+                    tx.focus(eff.trigger_key(), true);
+                    tx.animated();
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
     if ev.key == Key::Escape {
         if s.history_ui.open_menu.take().is_some() {
+            s.history_ui.menu_sel = None;
             tx.animated();
             return true;
         }
@@ -534,10 +703,25 @@ fn ensure_history_active(s: &mut State) {
     }
 }
 
+fn apply_menu_entry(s: &mut State, entry: MenuEntry) {
+    match entry {
+        MenuEntry::Date(opt) => {
+            s.history_ui.date = opt;
+            if opt == DateFilter::Custom {
+                let (_, today) = now_and_today(s.history_ui.fixed_clock);
+                s.history_ui.ensure_custom_bounds(today);
+            }
+        }
+        MenuEntry::Sort(opt) => s.history_ui.sort = opt,
+        MenuEntry::Group(opt) => s.history_ui.group = opt,
+    }
+    s.history_ui.on_filter_changed();
+}
+
 // ---- Main view ---------------------------------------------------------------------------------
 
 /// Renders the native History Timeline tab (`lointain://history`) inside the page card or split pane.
-pub fn view(s: &State, l: &Look, width_override: Option<f32>) -> El {
+pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: Option<f32>) -> El {
     let card_w = width_override.unwrap_or_else(|| {
         let measured = s.history_ui.card_size.get()[0];
         if measured > 100.0 {
@@ -546,17 +730,27 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>) -> El {
             s.slot.map(|r| r[2]).unwrap_or(1040.0)
         }
     });
+    let card_h = height_override.unwrap_or_else(|| {
+        let measured = s.history_ui.card_size.get()[1];
+        if measured > 40.0 {
+            measured
+        } else {
+            s.slot.map(|r| r[3]).unwrap_or(840.0)
+        }
+    });
     let compact = card_w < 580.0;
     let narrow = card_w < 440.0;
+    let stacked_toolbar = card_w < 410.0;
+    let short = card_h < 280.0;
 
     let (now, today, sections) = sections_for(s);
     let shown_urls: Vec<String> = sections.iter().flat_map(|sec| sec.rows.iter().map(|r| r.url.clone())).collect();
     let shown_count = shown_urls.len();
 
     let divider = quiet_line(l);
-    let header = header_bar(s, l, compact, narrow);
-    let toolbar = toolbar_bar(s, l, compact, today);
-    let range_bar = (s.history_ui.date == DateFilter::Custom).then(|| custom_range_bar(s, l, compact));
+    let header = header_bar(s, l, compact, narrow, stacked_toolbar, short);
+    let toolbar = toolbar_bar(s, l, compact, stacked_toolbar, short, today);
+    let range_bar = (s.history_ui.date == DateFilter::Custom).then(|| custom_range_bar(s, l, compact, stacked_toolbar, short));
 
     let list_pad_x = if compact { 8.0 } else { 20.0 };
     let list_content = if sections.is_empty() {
@@ -564,7 +758,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>) -> El {
     } else {
         let mut group_els = Vec::with_capacity(sections.len());
         for sec in &sections {
-            group_els.push(section_block(s, l, sec, compact, narrow));
+            group_els.push(section_block(s, l, sec, compact, narrow, stacked_toolbar));
         }
         col().w_full().min_w(0.0).px(list_pad_x).pb(16.0).children(group_els)
     };
@@ -594,10 +788,11 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>) -> El {
     }
     body = body.child(list_scroll);
     if s.history_ui.multi {
-        body = body.child(bulk_footer(s, l, &shown_urls, shown_count, compact));
+        body = body.child(bulk_footer(s, l, &shown_urls, shown_count, compact, stacked_toolbar, short));
     }
 
     let size_cell = s.history_ui.card_size.clone();
+    let orig_cell = s.history_ui.root_origin.clone();
     let mut root = col()
         .key("history-root")
         .role("region")
@@ -613,6 +808,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>) -> El {
         .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
         .on_layout(move |_s: &mut State, r: [f32; 4]| {
             size_cell.set([r[2], r[3]]);
+            orig_cell.set([r[0], r[1]]);
         })
         .child(header)
         .child(el().w_full().h(1.0).fill(divider))
@@ -620,34 +816,35 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>) -> El {
 
     // Floating overlays inside the History card: toolbar dropdown, row context menu, modals.
     if let Some(menu) = s.history_ui.open_menu {
-        root = root.child(toolbar_dropdown_layer(s, l, menu, compact, today));
+        root = root.child(toolbar_dropdown_layer(s, l, menu, compact, stacked_toolbar, short, card_w, card_h, today));
     }
     if let Some(ctx) = &s.history_ui.context {
         root = root.child(context_menu_layer(s, l, ctx));
     }
     if let Some(modal) = &s.history_ui.modal {
-        root = root.child(modal_layer(s, l, modal, now, today, card_w));
+        root = root.child(modal_layer(s, l, modal, now, today, card_w, card_h));
     }
     root
 }
 
-fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
+fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, short: bool) -> El {
     let badge_bg = if l.dark { l.space.alpha(0.24) } else { color("#F2F2F2") };
     let badge_fg = if l.dark { l.space } else { l.ink };
+    let badge_sz = if short { 23.0 } else { 25.0 };
     let badge = row()
         .key("history-header-badge")
-        .size(25.0, 25.0)
+        .size(badge_sz, badge_sz)
         .center()
         .radius(7.0)
         .fill(badge_bg)
         .shrink_by(0.0)
-        .child(icon(&icons::HISTORY, 15.0).color(badge_fg));
+        .child(icon(&icons::HISTORY, if short { 14.0 } else { 15.0 }).color(badge_fg));
 
     let search_bg = if l.dark { l.wash(0.07) } else { color("#F5F5F5") };
     let search_border = if l.dark { l.line } else { l.ink.alpha(0.06) };
     let mut search_box = row()
         .key("history-search-box")
-        .h(31.0)
+        .h(if short { 28.0 } else { 31.0 })
         .px(10.0)
         .gap(7.0)
         .center_y()
@@ -665,7 +862,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .caret(l.accent, l.accent.alpha(0.3))
                 .grow(1.0)
                 .min_w(0.0)
-                .h(27.0)
+                .h(if short { 24.0 } else { 27.0 })
                 .align_y(rune::Align::Center)
                 .on_edit(|s: &mut State| &mut s.history_ui.search)
                 .on_input_change(|s: &mut State, tx| {
@@ -683,7 +880,9 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                     false
                 }),
         );
-    search_box = if narrow {
+    search_box = if stacked {
+        search_box.w_full().min_w(0.0)
+    } else if narrow {
         search_box.grow(1.0).min_w(100.0).max_w(190.0)
     } else if compact {
         search_box.grow(1.0).min_w(130.0).max_w(215.0)
@@ -718,7 +917,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .label("Clear history")
         .focusable(true)
         .press_on_return()
-        .h(31.0)
+        .h(if short { 28.0 } else { 31.0 })
         .px(if compact { 8.0 } else { 9.0 })
         .gap(6.0)
         .center()
@@ -729,6 +928,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             ensure_history_active(s);
             s.history_ui.open_menu = None;
+            s.history_ui.menu_sel = None;
             s.history_ui.context = None;
             s.history_ui.modal = Some(HistoryModal::ClearHistory {
                 range: ClearRange::LastHour,
@@ -745,33 +945,58 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         );
     }
 
+    let title = text("History")
+        .font(l.font(if compact { 14.0 } else { 15.0 }, 640.0).tracking(-0.25))
+        .color(l.ink)
+        .shrink_by(0.0);
+
+    if stacked {
+        let top_row = row()
+            .w_full()
+            .h(if short { 26.0 } else { 30.0 })
+            .gap(7.0)
+            .center_y()
+            .child(badge)
+            .child(title)
+            .child(spacer())
+            .child(clear_btn);
+        return col()
+            .key("history-header")
+            .w_full()
+            .px(10.0)
+            .pt(if short { 6.0 } else { 10.0 })
+            .pb(if short { 6.0 } else { 8.0 })
+            .gap(if short { 5.0 } else { 8.0 })
+            .shrink_by(0.0)
+            .child(top_row)
+            .child(search_box);
+    }
+
     row()
         .key("history-header")
         .w_full()
-        .h(53.0)
+        .h(if short { 40.0 } else { 53.0 })
         .px(if compact { 10.0 } else { 16.0 })
         .gap(if compact { 6.0 } else { 9.0 })
         .center_y()
         .shrink_by(0.0)
         .child(badge)
-        .child(
-            text("History")
-                .font(l.font(if compact { 14.0 } else { 15.0 }, 640.0).tracking(-0.25))
-                .color(l.ink)
-                .shrink_by(0.0),
-        )
+        .child(title)
         .child(spacer())
         .child(search_box)
         .child(clear_btn)
 }
 
-fn toolbar_bar(s: &State, l: &Look, compact: bool, today: LocalDate) -> El {
+fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool, today: LocalDate) -> El {
+    let btn_h = if short { 28.0 } else { 30.0 };
     let select_btn = |key: &'static str, aria: &'static str, label: &'static str, which: ToolbarMenu, open: bool| {
         let bg = if open {
             if l.dark { l.wash(0.10) } else { color("#F2F2F3") }
         } else {
             l.surface
         };
+        let rects = s.history_ui.btn_rects.clone();
+        let idx = which.idx();
         row()
             .key(key)
             .role("button")
@@ -779,7 +1004,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, today: LocalDate) -> El {
             .expanded(open)
             .focusable(true)
             .press_on_return()
-            .h(30.0)
+            .h(btn_h)
             .px(if compact { 7.0 } else { 9.0 })
             .gap(if compact { 4.0 } else { 6.0 })
             .center_y()
@@ -789,13 +1014,30 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, today: LocalDate) -> El {
             .hover_fill(if l.dark { l.wash(0.08) } else { color("#F6F6F7") })
             .cursor(Cursor::Pointer)
             .shrink_by(0.0)
+            .on_layout(move |_s: &mut State, r: [f32; 4]| {
+                let mut arr = rects.get();
+                arr[idx] = r;
+                rects.set(arr);
+            })
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 ensure_history_active(s);
                 s.history_ui.context = None;
                 if s.history_ui.open_menu == Some(which) {
                     s.history_ui.open_menu = None;
+                    s.history_ui.menu_sel = None;
                 } else {
                     s.history_ui.open_menu = Some(which);
+                    if tx.focus_visible() {
+                        let entries = menu_entries(which);
+                        if let Some(first) = entries.first() {
+                            s.history_ui.menu_sel = Some(0);
+                            tx.focus_when_shown(first.key(), true);
+                        } else {
+                            s.history_ui.menu_sel = None;
+                        }
+                    } else {
+                        s.history_ui.menu_sel = None;
+                    }
                 }
                 let _ = today;
                 tx.animated();
@@ -815,7 +1057,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, today: LocalDate) -> El {
         .label(if multi { "Done" } else { "Select" })
         .focusable(true)
         .press_on_return()
-        .h(30.0)
+        .h(btn_h)
         .px(if compact { 8.0 } else { 10.0 })
         .center()
         .radius(7.0)
@@ -825,6 +1067,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, today: LocalDate) -> El {
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             ensure_history_active(s);
             s.history_ui.open_menu = None;
+            s.history_ui.menu_sel = None;
             s.history_ui.context = None;
             s.history_ui.multi = !s.history_ui.multi;
             s.history_ui.selected.clear();
@@ -839,12 +1082,105 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, today: LocalDate) -> El {
         toggle_sel = toggle_sel.fill(if l.dark { l.wash(0.12) } else { color("#EEEEEE") });
     }
 
+    if stacked {
+        let open = s.history_ui.open_menu.is_some();
+        let active_count = usize::from(s.history_ui.date != DateFilter::All)
+            + usize::from(s.history_ui.sort != HistorySort::MostRecent)
+            + usize::from(s.history_ui.group != HistoryGroup::ByDate);
+        let bg = if open {
+            if l.dark { l.wash(0.10) } else { color("#F2F2F3") }
+        } else {
+            l.surface
+        };
+        let aria = format!(
+            "Filters: {}, {}, {}",
+            s.history_ui.date.label(),
+            s.history_ui.sort.label(),
+            s.history_ui.group.label()
+        );
+        let rects = s.history_ui.btn_rects.clone();
+        let idx = ToolbarMenu::Filters.idx();
+        let mut filters_btn = row()
+            .key("history-filters-btn")
+            .role("button")
+            .label(aria)
+            .expanded(open)
+            .focusable(true)
+            .press_on_return()
+            .h(btn_h)
+            .px(8.0)
+            .gap(5.0)
+            .center_y()
+            .radius(7.0)
+            .fill(bg)
+            .border(1.0, control_border(l))
+            .hover_fill(if l.dark { l.wash(0.08) } else { color("#F6F6F7") })
+            .cursor(Cursor::Pointer)
+            .shrink_by(0.0)
+            .on_layout(move |_s: &mut State, r: [f32; 4]| {
+                let mut arr = rects.get();
+                arr[idx] = r;
+                rects.set(arr);
+            })
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                ensure_history_active(s);
+                s.history_ui.context = None;
+                if s.history_ui.open_menu.is_some() {
+                    s.history_ui.open_menu = None;
+                    s.history_ui.menu_sel = None;
+                } else {
+                    s.history_ui.open_menu = Some(ToolbarMenu::Filters);
+                    if tx.focus_visible() {
+                        let entries = menu_entries(ToolbarMenu::Filters);
+                        if let Some(first) = entries.first() {
+                            s.history_ui.menu_sel = Some(0);
+                            tx.focus_when_shown(first.key(), true);
+                        } else {
+                            s.history_ui.menu_sel = None;
+                        }
+                    } else {
+                        s.history_ui.menu_sel = None;
+                    }
+                }
+                tx.animated();
+            })
+            .child(text("Filters").font(l.font(11.5, 500.0)).color(l.ink));
+        if active_count > 0 {
+            let pill_bg = if l.dark { l.space.alpha(0.24) } else { l.ink.alpha(0.08) };
+            filters_btn = filters_btn.child(
+                row()
+                    .key("history-filters-count")
+                    .h(16.0)
+                    .px(5.0)
+                    .center()
+                    .radius(8.0)
+                    .fill(pill_bg)
+                    .shrink_by(0.0)
+                    .child(text(active_count.to_string()).font(l.font(10.0, 620.0)).color(l.ink)),
+            );
+        }
+        filters_btn = filters_btn.child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_ink(l)));
+
+        return row()
+            .key("history-toolbar")
+            .w_full()
+            .px(10.0)
+            .pt(if short { 4.0 } else { 8.0 })
+            .pb(if short { 4.0 } else { 6.0 })
+            .gap(6.0)
+            .center_y()
+            .shrink_by(0.0)
+            .child(filters_btn)
+            .child(spacer())
+            .child(toggle_sel);
+    }
+
     row()
         .key("history-toolbar")
         .w_full()
         .px(if compact { 10.0 } else { 20.0 })
-        .pt(if compact { 10.0 } else { 12.0 })
-        .pb(if compact { 6.0 } else { 8.0 })
+        .pt(if short { 4.0 } else if compact { 10.0 } else { 12.0 })
+        .pb(if short { 4.0 } else if compact { 6.0 } else { 8.0 })
         .gap(if compact { 5.0 } else { 7.0 })
         .center_y()
         .shrink_by(0.0)
@@ -873,48 +1209,70 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, today: LocalDate) -> El {
         .child(toggle_sel)
 }
 
-fn custom_range_bar(s: &State, l: &Look, compact: bool) -> El {
+fn custom_range_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -> El {
     let from_bad = !s.history_ui.from.text.trim().is_empty() && LocalDate::parse_iso(&s.history_ui.from.text).is_none();
     let to_bad = !s.history_ui.to.text.trim().is_empty() && LocalDate::parse_iso(&s.history_ui.to.text).is_none();
     let input_w = if compact { 102.0 } else { 116.0 };
 
     let make_field = |key: &'static str, label: &'static str, edit: &TextEdit, bad: bool, is_from: bool| {
-        row()
-            .w(input_w)
-            .h(29.0)
-            .px(8.0)
+        let mut r = row()
+            .h(if short { 26.0 } else { 29.0 })
+            .px(if stacked { 6.0 } else { 8.0 })
             .center_y()
             .radius(7.0)
             .fill(l.surface)
-            .border(1.0, if bad { danger_hover_ink(l) } else { control_border(l) })
-            .child(
-                text_input(edit, l.font(if compact { 11.0 } else { 12.0 }, 450.0))
-                    .key(key)
-                    .single_line()
-                    .label(label)
-                    .placeholder("YYYY-MM-DD", muted_ink(l))
-                    .color(l.ink)
-                    .caret(l.accent, l.accent.alpha(0.3))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(25.0)
-                    .align_y(rune::Align::Center)
-                    .on_edit(move |s: &mut State| {
-                        if is_from { &mut s.history_ui.from } else { &mut s.history_ui.to }
-                    })
-                    .on_input_change(|s: &mut State, tx| {
-                        ensure_history_active(s);
-                        s.history_ui.on_filter_changed();
-                        tx.instant();
-                    }),
-            )
+            .border(1.0, if bad { danger_hover_ink(l) } else { control_border(l) });
+        r = if stacked { r.grow(1.0).min_w(0.0) } else { r.w(input_w) };
+        r.child(
+            text_input(edit, l.font(if compact { 11.0 } else { 12.0 }, 450.0))
+                .key(key)
+                .single_line()
+                .label(label)
+                .placeholder("YYYY-MM-DD", muted_ink(l))
+                .color(l.ink)
+                .caret(l.accent, l.accent.alpha(0.3))
+                .grow(1.0)
+                .min_w(0.0)
+                .h(if short { 22.0 } else { 25.0 })
+                .align_y(rune::Align::Center)
+                .on_edit(move |s: &mut State| {
+                    if is_from { &mut s.history_ui.from } else { &mut s.history_ui.to }
+                })
+                .on_input_change(|s: &mut State, tx| {
+                    ensure_history_active(s);
+                    s.history_ui.on_filter_changed();
+                    tx.instant();
+                }),
+        )
     };
+
+    if stacked {
+        let inputs = row()
+            .w_full()
+            .gap(5.0)
+            .center_y()
+            .child(make_field("history-from-input", "From date", &s.history_ui.from, from_bad, true))
+            .child(text("to").font(l.font(11.0, 450.0)).color(muted_ink(l)).shrink_by(0.0))
+            .child(make_field("history-to-input", "To date", &s.history_ui.to, to_bad, false));
+        let mut wrap = col()
+            .key("history-range-bar")
+            .w_full()
+            .px(10.0)
+            .pb(if short { 4.0 } else { 6.0 })
+            .gap(4.0)
+            .shrink_by(0.0)
+            .child(inputs);
+        if from_bad || to_bad {
+            wrap = wrap.child(text("Use YYYY-MM-DD").font(l.font(11.0, 450.0)).color(danger_hover_ink(l)));
+        }
+        return wrap;
+    }
 
     let mut bar = row()
         .key("history-range-bar")
         .w_full()
         .px(if compact { 10.0 } else { 20.0 })
-        .pb(6.0)
+        .pb(if short { 4.0 } else { 6.0 })
         .gap(8.0)
         .center_y()
         .shrink_by(0.0)
@@ -936,58 +1294,93 @@ fn private_notice(l: &Look, compact: bool) -> El {
         .gap(6.0)
         .center_y()
         .shrink_by(0.0)
-        .child(icon(&icons::MASK, 13.0).color(crate::private::mark(l)))
+        .child(icon(&icons::MASK, 13.0).color(crate::private::mark(l)).shrink_by(0.0))
         .child(
             text("Private tabs stay out of your history.")
                 .font(l.font(11.5, 450.0))
-                .color(muted_ink(l)),
+                .color(muted_ink(l))
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
         )
 }
 
-fn section_block(s: &State, l: &Look, sec: &HistorySection, compact: bool, narrow: bool) -> El {
+fn section_block(s: &State, l: &Look, sec: &HistorySection, compact: bool, narrow: bool, stacked: bool) -> El {
     let count = sec.rows.len();
     let count_text = if count == 1 { "1 page".to_string() } else { format!("{count} pages") };
 
-    let mut head = row()
-        .key(format!("history-group-{}", sec.key))
-        .w_full()
-        .pt(14.0)
-        .pb(8.0)
-        .px(4.0)
-        .gap(8.0)
-        .center_y()
-        .child(
-            text(sec.label.clone())
-                .font(l.font(if compact { 12.0 } else { 13.0 }, 620.0).tracking(-0.2))
-                .color(l.ink)
-                .truncate(),
-        )
-        .child(text(count_text).font(l.font(11.5, 400.0)).color(muted_ink(l)).shrink_by(0.0));
-
-    if s.history_ui.multi {
+    let make_select_group = || {
         let group_urls: Vec<String> = sec.rows.iter().map(|r| r.url.clone()).collect();
-        head = head.child(spacer()).child(
-            row()
-                .key(format!("history-select-group-{}", sec.key))
-                .role("button")
-                .label(format!("Select group {}", sec.label))
-                .focusable(true)
-                .press_on_return()
-                .px(7.0)
-                .py(4.0)
-                .radius(6.0)
-                .hover_fill(l.wash(0.07))
-                .cursor(Cursor::Pointer)
-                .shrink_by(0.0)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    for u in &group_urls {
-                        s.history_ui.selected.insert(u.clone());
-                    }
-                    tx.animated();
-                })
-                .child(text("Select group").font(l.font(11.5, 500.0)).color(l.ink)),
-        );
-    }
+        row()
+            .key(format!("history-select-group-{}", sec.key))
+            .role("button")
+            .label(format!("Select group {}", sec.label))
+            .focusable(true)
+            .press_on_return()
+            .px(7.0)
+            .py(if stacked { 3.0 } else { 4.0 })
+            .radius(6.0)
+            .hover_fill(l.wash(0.07))
+            .cursor(Cursor::Pointer)
+            .shrink_by(0.0)
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                for u in &group_urls {
+                    s.history_ui.selected.insert(u.clone());
+                }
+                tx.animated();
+            })
+            .child(text("Select group").font(l.font(11.5, 500.0)).color(l.ink))
+    };
+
+    let head = if s.history_ui.multi && stacked {
+        // In narrow split panes (< 410pt), give the group/domain heading the full row width so
+        // website hosts stay legible instead of truncating to a few characters beside "Select group".
+        col()
+            .key(format!("history-group-{}", sec.key))
+            .w_full()
+            .pt(12.0)
+            .pb(6.0)
+            .px(4.0)
+            .gap(3.0)
+            .child(
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .child(
+                        text(sec.label.clone())
+                            .font(l.font(12.0, 620.0).tracking(-0.2))
+                            .color(l.ink)
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    )
+                    .child(text(count_text).font(l.font(11.5, 400.0)).color(muted_ink(l)).shrink_by(0.0)),
+            )
+            .child(row().w_full().child(make_select_group().ml(-7.0)))
+    } else {
+        let mut h = row()
+            .key(format!("history-group-{}", sec.key))
+            .w_full()
+            .pt(14.0)
+            .pb(8.0)
+            .px(4.0)
+            .gap(8.0)
+            .center_y()
+            .child(
+                text(sec.label.clone())
+                    .font(l.font(if compact { 12.0 } else { 13.0 }, 620.0).tracking(-0.2))
+                    .color(l.ink)
+                    .truncate()
+                    .min_w(0.0)
+                    .shrink(),
+            )
+            .child(text(count_text).font(l.font(11.5, 400.0)).color(muted_ink(l)).shrink_by(0.0));
+        if s.history_ui.multi {
+            h = h.child(spacer()).child(make_select_group());
+        }
+        h
+    };
 
     let show_rail = s.history_ui.group == HistoryGroup::ByDate
         && !s.history_ui.multi
@@ -1266,107 +1659,144 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, compact: bool, narrow: bo
         })
 }
 
-fn bulk_footer(s: &State, l: &Look, shown_urls: &[String], shown_count: usize, compact: bool) -> El {
+fn bulk_footer(s: &State, l: &Look, shown_urls: &[String], shown_count: usize, compact: bool, stacked: bool, short: bool) -> El {
     let sel_count = s.history_ui.selected.len();
     let all_selected = shown_count > 0 && shown_urls.iter().all(|u| s.history_ui.selected.contains(u));
     let toggle_urls = shown_urls.to_vec();
+    let act_h = if short { 28.0 } else { 32.0 };
 
-    let mut foot = row()
-        .key("history-bulk-foot")
-        .w_full()
-        .min_h(44.0)
-        .px(if compact { 10.0 } else { 15.0 })
-        .py(6.0)
-        .gap(8.0)
-        .center_y()
-        .fill(l.page)
+    let select_all_btn = row()
+        .key("history-select-all")
+        .role("button")
+        .label(if all_selected { "Deselect all" } else { "Select all" })
+        .focusable(true)
+        .press_on_return()
+        .px(8.0)
+        .py(if short { 4.0 } else { 6.0 })
+        .radius(7.0)
+        .hover_fill(l.wash(0.07))
+        .cursor(Cursor::Pointer)
         .shrink_by(0.0)
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            if all_selected {
+                s.history_ui.selected.clear();
+            } else {
+                s.history_ui.selected = toggle_urls.iter().cloned().collect();
+            }
+            tx.animated();
+        })
         .child(
-            row()
-                .key("history-select-all")
-                .role("button")
-                .label(if all_selected { "Deselect all" } else { "Select all" })
-                .focusable(true)
-                .press_on_return()
-                .px(8.0)
-                .py(6.0)
-                .radius(7.0)
-                .hover_fill(l.wash(0.07))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    if all_selected {
-                        s.history_ui.selected.clear();
-                    } else {
-                        s.history_ui.selected = toggle_urls.iter().cloned().collect();
-                    }
-                    tx.animated();
-                })
-                .child(
-                    text(if all_selected { "Deselect all" } else { "Select all" })
-                        .font(l.font(12.0, 500.0))
-                        .color(l.ink),
-                ),
-        )
-        .child(text(format!("{sel_count} selected")).font(l.font(12.0, 450.0)).color(muted_ink(l)))
-        .child(spacer());
+            text(if all_selected { "Deselect all" } else { "Select all" })
+                .font(l.font(12.0, 500.0))
+                .color(l.ink),
+        );
+    let count_lbl = text(format!("{sel_count} selected"))
+        .font(l.font(12.0, 450.0))
+        .color(muted_ink(l))
+        .shrink_by(0.0);
 
-    if sel_count > 0 {
+    let make_actions = || {
         let solid_bg = if l.dark { l.accent } else { color("#222222") };
         let solid_hover = if l.dark { l.accent.alpha(0.88) } else { color("#444444") };
         let solid_fg = if l.dark { color("#12101A") } else { Color::WHITE };
+        let remove_btn = row()
+            .key("history-bulk-remove")
+            .role("button")
+            .label("Remove selected")
+            .focusable(true)
+            .press_on_return()
+            .size(act_h, act_h)
+            .center()
+            .radius(7.0)
+            .hover_group()
+            .hover_fill(danger_hover_bg(l))
+            .cursor(Cursor::Pointer)
+            .shrink_by(0.0)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                let urls: Vec<String> = s.history_ui.selected.iter().cloned().collect();
+                if !urls.is_empty() {
+                    s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
+                    tx.animated();
+                }
+            })
+            .child(icon(&icons::TRASH, 15.0).color(muted_ink(l)).group_color(danger_hover_ink(l)));
+        let mut keep_btn = row()
+            .key("history-bulk-keep")
+            .role("button")
+            .label("Keep in Space")
+            .focusable(true)
+            .press_on_return()
+            .h(act_h)
+            .px(12.0)
+            .center()
+            .radius(7.0)
+            .fill(solid_bg)
+            .hover_fill(solid_hover)
+            .cursor(Cursor::Pointer)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                let entries: Vec<(String, String)> = s
+                    .history
+                    .iter()
+                    .filter(|h| s.history_ui.selected.contains(&h.url))
+                    .map(|h| (h.url.clone(), lointain_core::history::display_title(h)))
+                    .collect();
+                if !entries.is_empty() {
+                    s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries });
+                    tx.animated();
+                }
+            })
+            .child(text("Keep in Space").font(l.font(12.0, 550.0)).color(solid_fg));
+        if stacked {
+            keep_btn = keep_btn.grow(1.0).min_w(0.0);
+        } else {
+            keep_btn = keep_btn.shrink_by(0.0);
+        }
+        (remove_btn, keep_btn)
+    };
 
-        foot = foot
+    let foot = if stacked {
+        let mut c = col()
+            .key("history-bulk-foot")
+            .w_full()
+            .px(10.0)
+            .py(if short { 5.0 } else { 7.0 })
+            .gap(if short { 4.0 } else { 6.0 })
+            .fill(l.page)
+            .shrink_by(0.0)
             .child(
                 row()
-                    .key("history-bulk-remove")
-                    .role("button")
-                    .label("Remove selected")
-                    .focusable(true)
-                    .press_on_return()
-                    .size(32.0, 32.0)
-                    .center()
-                    .radius(7.0)
-                    .hover_group()
-                    .hover_fill(danger_hover_bg(l))
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        let urls: Vec<String> = s.history_ui.selected.iter().cloned().collect();
-                        if !urls.is_empty() {
-                            s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
-                            tx.animated();
-                        }
-                    })
-                    .child(icon(&icons::TRASH, 15.0).color(muted_ink(l)).group_color(danger_hover_ink(l))),
-            )
-            .child(
-                row()
-                    .key("history-bulk-keep")
-                    .role("button")
-                    .label("Keep in Space")
-                    .focusable(true)
-                    .press_on_return()
-                    .h(32.0)
-                    .px(12.0)
-                    .center()
-                    .radius(7.0)
-                    .fill(solid_bg)
-                    .hover_fill(solid_hover)
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        let entries: Vec<(String, String)> = s
-                            .history
-                            .iter()
-                            .filter(|h| s.history_ui.selected.contains(&h.url))
-                            .map(|h| (h.url.clone(), lointain_core::history::display_title(h)))
-                            .collect();
-                        if !entries.is_empty() {
-                            s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries });
-                            tx.animated();
-                        }
-                    })
-                    .child(text("Keep in Space").font(l.font(12.0, 550.0)).color(solid_fg)),
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .child(select_all_btn)
+                    .child(spacer())
+                    .child(count_lbl),
             );
-    }
+        if sel_count > 0 {
+            let (remove_btn, keep_btn) = make_actions();
+            c = c.child(row().w_full().gap(6.0).center_y().child(remove_btn).child(keep_btn));
+        }
+        c
+    } else {
+        let mut r = row()
+            .key("history-bulk-foot")
+            .w_full()
+            .min_h(if short { 36.0 } else { 44.0 })
+            .px(if compact { 10.0 } else { 15.0 })
+            .py(if short { 4.0 } else { 6.0 })
+            .gap(8.0)
+            .center_y()
+            .fill(l.page)
+            .shrink_by(0.0)
+            .child(select_all_btn)
+            .child(count_lbl)
+            .child(spacer());
+        if sel_count > 0 {
+            let (remove_btn, keep_btn) = make_actions();
+            r = r.child(remove_btn).child(keep_btn);
+        }
+        r
+    };
     col()
         .w_full()
         .shrink_by(0.0)
@@ -1423,7 +1853,7 @@ fn empty_state(s: &State, l: &Look) -> El {
                 .on_press(on_press)
                 .child(text(label).font(l.font(12.0, 500.0)).color(l.ink))
         };
-        let mut actions = row().gap(8.0).pt(4.0).center_y();
+        let mut actions = row().gap(8.0).pt(4.0).flex_wrap().justify_center().center_y();
         if has_search {
             actions = actions.child(action_btn("history-clear-search", "Clear search", |s, tx| {
                 s.history_ui.search = TextEdit::new("");
@@ -1452,77 +1882,155 @@ fn popover_shadow(l: &Look) -> (f32, f32, Color) {
     }
 }
 
-fn toolbar_dropdown_layer(s: &State, l: &Look, menu: ToolbarMenu, compact: bool, today: LocalDate) -> El {
+#[allow(clippy::too_many_arguments)]
+fn toolbar_dropdown_layer(
+    s: &State,
+    l: &Look,
+    menu: ToolbarMenu,
+    compact: bool,
+    stacked: bool,
+    short: bool,
+    card_w: f32,
+    card_h: f32,
+    today: LocalDate,
+) -> El {
+    let effective = if stacked { ToolbarMenu::Filters } else { menu };
     let base_x = if compact { 10.0 } else { 20.0 };
-    let left = match menu {
-        ToolbarMenu::Date => base_x,
-        ToolbarMenu::Sort => base_x + if compact { 92.0 } else { 108.0 },
-        ToolbarMenu::Group => base_x + if compact { 188.0 } else { 222.0 },
+    let menu_w = if effective == ToolbarMenu::Filters {
+        (card_w - 20.0).clamp(180.0, 224.0)
+    } else {
+        156.0
     };
-    let top = 53.0 + if compact { 44.0 } else { 48.0 };
+    let br = s.history_ui.btn_rects.get()[effective.idx()];
+    let orig = s.history_ui.root_origin.get();
+    let raw_left: f32 = if br[2] > 0.0 {
+        br[0] - orig[0]
+    } else {
+        match effective {
+            ToolbarMenu::Date | ToolbarMenu::Filters => base_x,
+            ToolbarMenu::Sort => base_x + if compact { 92.0 } else { 108.0 },
+            ToolbarMenu::Group => base_x + if compact { 188.0 } else { 222.0 },
+        }
+    };
+    let left = raw_left.clamp(8.0, (card_w - menu_w - 8.0).max(8.0));
+    let fallback_top = if stacked {
+        (if short { 65.0 } else { 87.0 }) + 1.0 + (if short { 36.0 } else { 44.0 })
+    } else {
+        (if short { 40.0 } else { 53.0 }) + 1.0 + (if short { 36.0 } else if compact { 44.0 } else { 48.0 })
+    };
+    let top = if br[3] > 0.0 {
+        (br[1] + br[3] - orig[1] + 4.0).max(0.0)
+    } else {
+        fallback_top
+    };
+
+    let dense_menu = short || (effective == ToolbarMenu::Filters && card_h < 540.0);
+    let item_h = if dense_menu { 24.0 } else { 29.0 };
+    let trigger_key = effective.trigger_key();
+    let push_date = |out: &mut Vec<El>| {
+        for opt in DateFilter::ALL {
+            let active = s.history_ui.date == opt;
+            out.push(dropdown_item_h(
+                l,
+                format!("history-date-opt-{}", opt.label()),
+                opt.label(),
+                active,
+                item_h,
+                move |s, tx| {
+                    s.history_ui.date = opt;
+                    if opt == DateFilter::Custom {
+                        s.history_ui.ensure_custom_bounds(today);
+                    }
+                    s.history_ui.open_menu = None;
+                    s.history_ui.menu_sel = None;
+                    s.history_ui.on_filter_changed();
+                    if tx.focus_visible() {
+                        tx.focus(trigger_key, true);
+                    }
+                    tx.animated();
+                },
+            ));
+        }
+    };
+    let push_sort = |out: &mut Vec<El>| {
+        for opt in HistorySort::ALL {
+            let active = s.history_ui.sort == opt;
+            out.push(dropdown_item_h(
+                l,
+                format!("history-sort-opt-{}", opt.label()),
+                opt.label(),
+                active,
+                item_h,
+                move |s, tx| {
+                    s.history_ui.sort = opt;
+                    s.history_ui.open_menu = None;
+                    s.history_ui.menu_sel = None;
+                    s.history_ui.on_filter_changed();
+                    if tx.focus_visible() {
+                        tx.focus(trigger_key, true);
+                    }
+                    tx.animated();
+                },
+            ));
+        }
+    };
+    let push_group = |out: &mut Vec<El>| {
+        for opt in HistoryGroup::ALL {
+            let active = s.history_ui.group == opt;
+            out.push(dropdown_item_h(
+                l,
+                format!("history-group-opt-{}", opt.label()),
+                opt.label(),
+                active,
+                item_h,
+                move |s, tx| {
+                    s.history_ui.group = opt;
+                    s.history_ui.open_menu = None;
+                    s.history_ui.menu_sel = None;
+                    s.history_ui.on_filter_changed();
+                    if tx.focus_visible() {
+                        tx.focus(trigger_key, true);
+                    }
+                    tx.animated();
+                },
+            ));
+        }
+    };
+    let section_lbl = |key: &'static str, title: &'static str| {
+        row()
+            .key(key)
+            .w_full()
+            .px(9.0)
+            .pt(if dense_menu { 2.0 } else { 4.0 })
+            .pb(if dense_menu { 1.0 } else { 2.0 })
+            .child(text(title).font(l.label()).color(muted_ink(l)))
+    };
 
     let mut rows_el: Vec<El> = Vec::new();
-    match menu {
-        ToolbarMenu::Date => {
-            for opt in DateFilter::ALL {
-                let active = s.history_ui.date == opt;
-                rows_el.push(dropdown_item(
-                    l,
-                    format!("history-date-opt-{}", opt.label()),
-                    opt.label(),
-                    active,
-                    move |s, tx| {
-                        s.history_ui.date = opt;
-                        if opt == DateFilter::Custom {
-                            s.history_ui.ensure_custom_bounds(today);
-                        }
-                        s.history_ui.open_menu = None;
-                        s.history_ui.on_filter_changed();
-                        tx.animated();
-                    },
-                ));
-            }
-        }
-        ToolbarMenu::Sort => {
-            for opt in HistorySort::ALL {
-                let active = s.history_ui.sort == opt;
-                rows_el.push(dropdown_item(
-                    l,
-                    format!("history-sort-opt-{}", opt.label()),
-                    opt.label(),
-                    active,
-                    move |s, tx| {
-                        s.history_ui.sort = opt;
-                        s.history_ui.open_menu = None;
-                        s.history_ui.on_filter_changed();
-                        tx.animated();
-                    },
-                ));
-            }
-        }
-        ToolbarMenu::Group => {
-            for opt in HistoryGroup::ALL {
-                let active = s.history_ui.group == opt;
-                rows_el.push(dropdown_item(
-                    l,
-                    format!("history-group-opt-{}", opt.label()),
-                    opt.label(),
-                    active,
-                    move |s, tx| {
-                        s.history_ui.group = opt;
-                        s.history_ui.open_menu = None;
-                        s.history_ui.on_filter_changed();
-                        tx.animated();
-                    },
-                ));
-            }
+    match effective {
+        ToolbarMenu::Date => push_date(&mut rows_el),
+        ToolbarMenu::Sort => push_sort(&mut rows_el),
+        ToolbarMenu::Group => push_group(&mut rows_el),
+        ToolbarMenu::Filters => {
+            let div_my = if dense_menu { 2.0 } else { 3.0 };
+            rows_el.push(section_lbl("history-filters-sec-date", "DATE"));
+            push_date(&mut rows_el);
+            rows_el.push(el().key("history-filters-div-sort").w_full().h(1.0).my(div_my).fill(quiet_line(l)));
+            rows_el.push(section_lbl("history-filters-sec-sort", "SORT"));
+            push_sort(&mut rows_el);
+            rows_el.push(el().key("history-filters-div-group").w_full().h(1.0).my(div_my).fill(quiet_line(l)));
+            rows_el.push(section_lbl("history-filters-sec-group", "GROUP"));
+            push_group(&mut rows_el);
         }
     }
 
     let sh = popover_shadow(l);
-    let card = col()
+    let max_h = (card_h - top - 6.0).max(48.0);
+    let mut card = col()
         .key("history-toolbar-menu")
-        .w(156.0)
+        .role("menu")
+        .w(menu_w)
+        .max_h(max_h)
         .padding(4.0)
         .radius(10.0)
         .fill(l.surface)
@@ -1531,6 +2039,9 @@ fn toolbar_dropdown_layer(s: &State, l: &Look, menu: ToolbarMenu, compact: bool,
         .transition(Transition::none())
         .children(rows_el)
         .pin(Some(left), Some(top), None, None);
+    if effective == ToolbarMenu::Filters || short {
+        card = card.scroll(ScrollSpec::default());
+    }
 
     el().key("history-dropdown-backdrop")
         .absolute(0.0, 0.0)
@@ -1538,16 +2049,18 @@ fn toolbar_dropdown_layer(s: &State, l: &Look, menu: ToolbarMenu, compact: bool,
         .h_full()
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             s.history_ui.open_menu = None;
+            s.history_ui.menu_sel = None;
             tx.animated();
         })
         .child(card)
 }
 
-fn dropdown_item(
+fn dropdown_item_h(
     l: &Look,
     key: String,
     label: &'static str,
     selected: bool,
+    height: f32,
     on_pick: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
     let mut r = row()
@@ -1557,7 +2070,7 @@ fn dropdown_item(
         .focusable(true)
         .press_on_return()
         .w_full()
-        .h(29.0)
+        .h(height)
         .px(9.0)
         .gap(8.0)
         .center_y()
@@ -1695,8 +2208,11 @@ fn context_item(
         .child(text(label.to_string()).font(l.font(12.0, 450.0)).color(l.ink).group_color(hover_ink))
 }
 
-fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, now: u64, today: LocalDate, card_w: f32) -> El {
-    let dialog_w = 330.0f32.min((card_w - 24.0).max(240.0));
+fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, now: u64, today: LocalDate, card_w: f32, card_h: f32) -> El {
+    let dialog_w = 330.0f32.min((card_w - 16.0).max(180.0));
+    let short_modal = card_h < 320.0;
+    let max_dialog_h = (card_h - 12.0).max(120.0);
+    let dialog_pad = if short_modal { 10.0 } else if card_w < 300.0 { 14.0 } else { 18.0 };
     let sh = if l.dark {
         (14.0, 44.0, Color::BLACK.alpha(0.60))
     } else {
@@ -1704,17 +2220,18 @@ fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, now: u64, today: Local
     };
 
     let content = match modal {
-        HistoryModal::KeepInSpace { entries } => keep_in_space_dialog(s, l, entries),
-        HistoryModal::NewSpace { entries, name, error } => new_space_dialog(l, entries, name, error.as_deref()),
-        HistoryModal::ConfirmRemove { urls } => confirm_remove_dialog(l, urls),
-        HistoryModal::ClearHistory { range, range_open } => clear_history_dialog(s, l, *range, *range_open, now, today),
+        HistoryModal::KeepInSpace { entries } => keep_in_space_dialog(s, l, entries, short_modal, max_dialog_h),
+        HistoryModal::NewSpace { entries, name, error } => new_space_dialog(l, entries, name, error.as_deref(), short_modal),
+        HistoryModal::ConfirmRemove { urls } => confirm_remove_dialog(l, urls, short_modal),
+        HistoryModal::ClearHistory { range, range_open } => clear_history_dialog(s, l, *range, *range_open, now, today, short_modal, dialog_w),
     };
 
     let card = col()
         .key("history-modal")
         .role("dialog")
         .w(dialog_w)
-        .padding(18.0)
+        .max_h(max_dialog_h)
+        .padding(dialog_pad)
         .radius(15.0)
         .fill(l.surface)
         .border(1.0, control_border(l))
@@ -1739,12 +2256,13 @@ fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, now: u64, today: Local
         .child(card)
 }
 
-fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)]) -> El {
+fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short_modal: bool, max_dialog_h: f32) -> El {
     let title = if entries.len() == 1 {
         "Keep page in Space".to_string()
     } else {
         format!("Keep {} pages in Space", entries.len())
     };
+    let row_h = if short_modal { 28.0 } else { 36.0 };
     let spaces = s.history_keep_spaces();
     let mut list = col().w_full().gap(2.0);
     for sp_id in spaces {
@@ -1759,7 +2277,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)]) -> El
             .focusable(true)
             .press_on_return()
             .w_full()
-            .h(36.0)
+            .h(row_h)
             .px(9.0)
             .gap(10.0)
             .center_y()
@@ -1777,7 +2295,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)]) -> El
                     .border(1.0, l.ink.alpha(0.12))
                     .shrink_by(0.0),
             )
-            .child(text(sp.name.clone()).font(l.font(13.0, 480.0)).color(l.ink).truncate().grow(1.0));
+            .child(text(sp.name.clone()).font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.ink).truncate().grow(1.0));
         if all_kept {
             r = r.child(text("Kept").font(l.font(11.5, 450.0)).color(muted_ink(l)).shrink_by(0.0));
         }
@@ -1794,7 +2312,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)]) -> El
                 .focusable(true)
                 .press_on_return()
                 .w_full()
-                .h(36.0)
+                .h(row_h)
                 .px(9.0)
                 .gap(10.0)
                 .center_y()
@@ -1813,30 +2331,44 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)]) -> El
                     tx.animated();
                 })
                 .child(icon(&icons::PLUS, 14.0).color(muted_ink(l)))
-                .child(text("New Space…").font(l.font(13.0, 480.0)).color(l.ink)),
+                .child(text("New Space…").font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.ink)),
         );
+    }
+
+    if short_modal {
+        list = list
+            .min_h(0.0)
+            .max_h((max_dialog_h - 86.0).max(56.0))
+            .shrink_by(1.0)
+            .scroll(ScrollSpec::default());
     }
 
     col()
         .w_full()
-        .gap(10.0)
-        .child(text(title).font(l.font(15.0, 620.0)).color(l.ink))
+        .gap(if short_modal { 6.0 } else { 10.0 })
+        .child(text(title).font(l.font(if short_modal { 13.5 } else { 15.0 }, 620.0)).color(l.ink).shrink_by(0.0))
         .child(list)
         .child(
-            row().w_full().pt(4.0).child(spacer()).child(modal_cancel_btn(l)),
+            row()
+                .w_full()
+                .pt(if short_modal { 2.0 } else { 4.0 })
+                .shrink_by(0.0)
+                .child(spacer())
+                .child(modal_cancel_btn(l, short_modal)),
         )
 }
 
-fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, error: Option<&str>) -> El {
+fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, error: Option<&str>, short_modal: bool) -> El {
     let batch_submit = entries.to_vec();
     let batch_btn = entries.to_vec();
     let solid_bg = if l.dark { l.accent } else { color("#222222") };
     let solid_hover = if l.dark { l.accent.alpha(0.88) } else { color("#444444") };
     let solid_fg = if l.dark { color("#12101A") } else { Color::WHITE };
+    let btn_h = if short_modal { 28.0 } else { 32.0 };
 
     let input_box = row()
         .w_full()
-        .h(34.0)
+        .h(if short_modal { 30.0 } else { 34.0 })
         .px(10.0)
         .center_y()
         .radius(7.0)
@@ -1853,7 +2385,7 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
                 .caret(l.accent, l.accent.alpha(0.3))
                 .grow(1.0)
                 .min_w(0.0)
-                .h(28.0)
+                .h(if short_modal { 24.0 } else { 28.0 })
                 .align_y(rune::Align::Center)
                 .on_edit(|s: &mut State| match &mut s.history_ui.modal {
                     Some(HistoryModal::NewSpace { name, .. }) => name,
@@ -1893,8 +2425,8 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
 
     let mut c = col()
         .w_full()
-        .gap(10.0)
-        .child(text("New Space").font(l.font(15.0, 620.0)).color(l.ink))
+        .gap(if short_modal { 6.0 } else { 10.0 })
+        .child(text("New Space").font(l.font(if short_modal { 13.5 } else { 15.0 }, 620.0)).color(l.ink))
         .child(input_box);
     if let Some(err) = error {
         c = c.child(text(err.to_string()).font(l.font(11.5, 450.0)).color(danger_hover_ink(l)));
@@ -1902,10 +2434,10 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
     c.child(
         row()
             .w_full()
-            .pt(4.0)
+            .pt(if short_modal { 2.0 } else { 4.0 })
             .gap(6.0)
             .child(spacer())
-            .child(modal_cancel_btn(l))
+            .child(modal_cancel_btn(l, short_modal))
             .child(
                 row()
                     .key("history-new-space-submit")
@@ -1913,7 +2445,7 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
                     .label("Create and keep")
                     .focusable(true)
                     .press_on_return()
-                    .h(32.0)
+                    .h(btn_h)
                     .px(12.0)
                     .center()
                     .radius(7.0)
@@ -1933,14 +2465,15 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
     )
 }
 
-fn confirm_remove_dialog(l: &Look, urls: &[String]) -> El {
+fn confirm_remove_dialog(l: &Look, urls: &[String], short_modal: bool) -> El {
     let n = urls.len();
     let heading = if n == 1 { "Remove 1 page?".to_string() } else { format!("Remove {n} pages?") };
     let to_remove = urls.to_vec();
+    let btn_h = if short_modal { 28.0 } else { 32.0 };
     col()
         .w_full()
-        .gap(12.0)
-        .child(text(heading).font(l.font(15.0, 620.0)).color(l.ink))
+        .gap(if short_modal { 8.0 } else { 12.0 })
+        .child(text(heading).font(l.font(if short_modal { 13.5 } else { 15.0 }, 620.0)).color(l.ink))
         .child(
             text("Kept links stay in their Spaces.")
                 .font(l.font(12.0, 420.0))
@@ -1950,10 +2483,10 @@ fn confirm_remove_dialog(l: &Look, urls: &[String]) -> El {
         .child(
             row()
                 .w_full()
-                .pt(4.0)
+                .pt(if short_modal { 2.0 } else { 4.0 })
                 .gap(6.0)
                 .child(spacer())
-                .child(modal_cancel_btn(l))
+                .child(modal_cancel_btn(l, short_modal))
                 .child(
                     row()
                         .key("history-confirm-remove")
@@ -1961,7 +2494,7 @@ fn confirm_remove_dialog(l: &Look, urls: &[String]) -> El {
                         .label("Remove")
                         .focusable(true)
                         .press_on_return()
-                        .h(32.0)
+                        .h(btn_h)
                         .px(12.0)
                         .center()
                         .radius(7.0)
@@ -1977,6 +2510,7 @@ fn confirm_remove_dialog(l: &Look, urls: &[String]) -> El {
         )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn clear_history_dialog(
     s: &State,
     l: &Look,
@@ -1984,6 +2518,8 @@ fn clear_history_dialog(
     range_open: bool,
     now: u64,
     today: LocalDate,
+    short_modal: bool,
+    dialog_w: f32,
 ) -> El {
     let fixed = s.history_ui.fixed_clock;
     let targets = clear_urls(&s.history, range, now, today, |ts| resolve_timestamp(ts, fixed));
@@ -1992,6 +2528,7 @@ fn clear_history_dialog(
     let summary = format!(
         "Remove {noun} across all websites, regardless of filters? Kept links stay in their Spaces."
     );
+    let btn_h = if short_modal { 28.0 } else { 32.0 };
 
     let trigger = row()
         .key("history-clear-range-btn")
@@ -2001,7 +2538,7 @@ fn clear_history_dialog(
         .focusable(true)
         .press_on_return()
         .w_full()
-        .h(34.0)
+        .h(if short_modal { 28.0 } else { 34.0 })
         .px(10.0)
         .center_y()
         .radius(7.0)
@@ -2015,19 +2552,19 @@ fn clear_history_dialog(
             }
             tx.animated();
         })
-        .child(text(range.label()).font(l.font(12.5, 480.0)).color(l.ink).grow(1.0))
+        .child(text(range.label()).font(l.font(if short_modal { 12.0 } else { 12.5 }, 480.0)).color(l.ink).grow(1.0))
         .child(icon(&icons::CHEVRON_DOWN, 13.0).color(muted_ink(l)));
 
-    let mut selector = col().w_full().gap(4.0).child(trigger);
+    let mut selector = col().w_full().gap(if short_modal { 3.0 } else { 4.0 }).child(trigger);
     if range_open {
-        let mut opts = Vec::with_capacity(ClearRange::ALL.len());
-        for opt in ClearRange::ALL {
+        let make_opt = |opt: ClearRange, h: f32| {
             let sel = opt == range;
-            opts.push(dropdown_item(
+            dropdown_item_h(
                 l,
                 format!("history-clear-opt-{}", opt.label()),
                 opt.label(),
                 sel,
+                h,
                 move |s, tx| {
                     s.history_ui.modal = Some(HistoryModal::ClearHistory {
                         range: opt,
@@ -2035,18 +2572,52 @@ fn clear_history_dialog(
                     });
                     tx.animated();
                 },
-            ));
-        }
-        selector = selector.child(
-            col()
+            )
+        };
+        if short_modal && dialog_w >= 260.0 {
+            // In short stacked split panes (~228pt tall), lay out the four time ranges in a 2×2
+            // grid so all options, the summary, and Cancel/Clear history remain visible together.
+            let r1 = row()
+                .w_full()
+                .gap(2.0)
+                .child(make_opt(ClearRange::ALL[0], 24.0).grow(1.0).min_w(0.0))
+                .child(make_opt(ClearRange::ALL[1], 24.0).grow(1.0).min_w(0.0));
+            let r2 = row()
+                .w_full()
+                .gap(2.0)
+                .child(make_opt(ClearRange::ALL[2], 24.0).grow(1.0).min_w(0.0))
+                .child(make_opt(ClearRange::ALL[3], 24.0).grow(1.0).min_w(0.0));
+            selector = selector.child(
+                col()
+                    .key("history-clear-range-list")
+                    .w_full()
+                    .padding(3.0)
+                    .gap(2.0)
+                    .radius(9.0)
+                    .fill(l.surface)
+                    .border(1.0, control_border(l))
+                    .child(r1)
+                    .child(r2),
+            );
+        } else {
+            let opt_h = if short_modal { 22.0 } else { 29.0 };
+            let mut opts = Vec::with_capacity(ClearRange::ALL.len());
+            for opt in ClearRange::ALL {
+                opts.push(make_opt(opt, opt_h));
+            }
+            let mut list_box = col()
                 .key("history-clear-range-list")
                 .w_full()
                 .padding(4.0)
                 .radius(9.0)
                 .fill(l.surface)
                 .border(1.0, control_border(l))
-                .children(opts),
-        );
+                .children(opts);
+            if short_modal {
+                list_box = list_box.max_h(64.0).scroll(ScrollSpec::default());
+            }
+            selector = selector.child(list_box);
+        }
     }
 
     let enabled = count > 0;
@@ -2057,7 +2628,7 @@ fn clear_history_dialog(
             .label("Clear history")
             .focusable(enabled)
             .press_on_return()
-            .h(32.0)
+            .h(btn_h)
             .px(12.0)
             .center()
             .radius(7.0)
@@ -2081,35 +2652,36 @@ fn clear_history_dialog(
 
     col()
         .w_full()
-        .gap(12.0)
-        .child(text("Clear history").font(l.font(15.0, 620.0)).color(l.ink))
+        .gap(if short_modal { 6.0 } else { 12.0 })
+        .child(text("Clear history").font(l.font(if short_modal { 13.5 } else { 15.0 }, 620.0)).color(l.ink).shrink_by(0.0))
         .child(selector)
         .child(
             text(summary)
                 .key("history-clear-summary")
-                .font(l.font(12.0, 420.0))
+                .font(l.font(if short_modal { 11.5 } else { 12.0 }, 420.0))
                 .color(muted_ink(l))
                 .wrap(),
         )
         .child(
             row()
                 .w_full()
-                .pt(4.0)
+                .pt(if short_modal { 2.0 } else { 4.0 })
                 .gap(6.0)
+                .shrink_by(0.0)
                 .child(spacer())
-                .child(modal_cancel_btn(l))
+                .child(modal_cancel_btn(l, short_modal))
                 .child(confirm_btn),
         )
 }
 
-fn modal_cancel_btn(l: &Look) -> El {
+fn modal_cancel_btn(l: &Look, short_modal: bool) -> El {
     row()
         .key("history-modal-cancel")
         .role("button")
         .label("Cancel")
         .focusable(true)
         .press_on_return()
-        .h(32.0)
+        .h(if short_modal { 28.0 } else { 32.0 })
         .px(11.0)
         .center()
         .radius(7.0)

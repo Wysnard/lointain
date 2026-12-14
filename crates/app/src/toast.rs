@@ -1,7 +1,8 @@
 //! Bottom-center floating monochrome Beacon notification pill, harmonized with Air Refined
-//! (`#FFFFFF` paper, `#19191B` ink, `#606067` slate, crisp hairline rim) and Private Night
-//! (`#211E2E` paper, `#ECE8F6` ink, `#C4BED9` slate, `#FFFFFF26` rim), with `#D9462B` / `#F06449`
-//! coral exclusively for the failure alert icon.
+//! (`#FFFFFF` paper, `#212124` ink, `#646469` slate, `#EDEDEE` action pill, crisp hairline rim)
+//! and Private Night (`#201D2C` paper, `#F0EDF9` ink, `#BAB3CD` slate, `#39314F` action pill with
+//! `#D2C2FF` lavender accent, `#FFFFFF29` rim), with `#BC412D` / `#F06449` coral exclusively for
+//! the failure alert icon.
 //!
 //! Live runs draw the pill in a tight, non-activating child `NSPanel` (`overlay::TOAST_KEY`) with
 //! native `corner_radius(20.0)` and native `shadow(true)`, measured from the pill's real Rune
@@ -9,8 +10,8 @@
 //! Headless runs (`s.bar_inline`) draw the identical pill inline at the same bottom-center
 //! position over the page card.
 
-use lointain_core::toast::{ToastAction, ToastKind, ToastSource};
-use rune::{Color, Cursor, Cx, El, Transition, Tx, col, el, icon, row, text};
+use lointain_core::toast::{Toast, ToastAction, ToastKind, ToastSource};
+use rune::{Color, Cursor, Cx, El, Icon, Transition, Tx, col, el, icon, row, text};
 
 use crate::icons;
 use crate::look::{Edges, Look, color};
@@ -23,7 +24,13 @@ pub const SIDE_MARGIN: f32 = 24.0;
 /// Maximum width of the toast pill before wrapping long error messages.
 pub const PILL_MAX_W: f32 = 540.0;
 /// Minimum height of a single-line pill.
-pub const PILL_MIN_H: f32 = 39.0;
+pub const PILL_MIN_H: f32 = 40.0;
+
+/// Single browser tab outline icon for single-tab close/sleep confirmations (24×24 stroke).
+static TAB_CLOSED_ICON: Icon = Icon::svg(
+    "toast-tab-closed",
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/></svg>"##,
+);
 
 /// Monochrome Beacon tokens for the notification pill.
 #[derive(Clone, Copy, Debug)]
@@ -32,7 +39,7 @@ pub struct Palette {
     pub border: Color,
     pub ink: Color,
     pub muted: Color,
-    pub divider: Color,
+    pub action_ink: Color,
     pub btn_fill: Color,
     pub btn_hover: Color,
     pub error_icon: Color,
@@ -57,29 +64,29 @@ pub fn is_dark(s: &State) -> bool {
 pub fn palette(dark: bool) -> Palette {
     if dark {
         Palette {
-            // Lifted #211E2E surface matching Private Night downloads panel over #12101A page cards.
-            bg: color("#211E2E").alpha(0.98),
-            border: color("#FFFFFF").alpha(0.15),
-            ink: color("#ECE8F6"),
-            muted: color("#C4BED9"),
-            divider: color("#FFFFFF").alpha(0.16),
-            btn_fill: color("#FFFFFF").alpha(0.08),
-            btn_hover: color("#FFFFFF").alpha(0.13),
+            // Lifted #201D2C surface matching Private Night chrome over #12101A page cards.
+            bg: color("#201D2C").alpha(0.98),
+            border: color("#FFFFFF").alpha(0.16),
+            ink: color("#F0EDF9"),
+            muted: color("#BAB3CD"),
+            action_ink: color("#D2C2FF"),
+            btn_fill: color("#39314F"),
+            btn_hover: color("#463D60"),
             error_icon: color("#F06449"),
-            shadow: (12.0, 32.0, color("#000000").alpha(0.56)),
+            shadow: (10.0, 28.0, color("#000000").alpha(0.52)),
         }
     } else {
         Palette {
             bg: color("#FFFFFF").alpha(0.98),
-            border: color("#171717").alpha(0.11),
-            ink: color("#19191B"),
-            muted: color("#606067"),
-            divider: color("#171717").alpha(0.12),
-            btn_fill: color("#171717").alpha(0.055),
-            btn_hover: color("#171717").alpha(0.09),
-            // Beacon coral tuned for >= 3.0:1 WCAG 1.4.11 non-text icon contrast on #FFFFFF.
-            error_icon: color("#D9462B"),
-            shadow: (10.0, 30.0, color("#000000").alpha(0.13)),
+            border: color("#000000").alpha(0.10),
+            ink: color("#212124"),
+            muted: color("#646469"),
+            action_ink: color("#242427"),
+            btn_fill: color("#EDEDEE"),
+            btn_hover: color("#E1E1E4"),
+            // Beacon coral tuned for strong contrast on #FFFFFF; only the warning icon uses red.
+            error_icon: color("#BC412D"),
+            shadow: (6.0, 18.0, color("#000000").alpha(0.11)),
         }
     }
 }
@@ -105,6 +112,65 @@ pub fn overlay_rect(card: [f32; 4], measured: Option<[f32; 2]>) -> [f64; 4] {
     [x.max(0.0) as f64, y.max(0.0) as f64, pw as f64, ph as f64]
 }
 
+/// Picks the contextual leading icon and its width for `t`.
+/// Only [`ToastKind::Error`] uses coral red; all other leading icons stay calm in `pal.muted`.
+fn lead_icon(t: &Toast, pal: Palette) -> (El, f32) {
+    if t.kind == ToastKind::Error {
+        return (icon(&icons::ALERT, 15.0).color(pal.error_icon).label("Error").shrink_by(0.0), 15.0);
+    }
+    if matches!(t.source, ToastSource::Download(_)) {
+        let (ic, lbl) = if t.kind == ToastKind::Success {
+            (&icons::CHECK, "Done")
+        } else if t.message.starts_with("Paused ") {
+            (&icons::PAUSE, "Paused")
+        } else {
+            (&icons::DOWNLOAD, "Download")
+        };
+        return (icon(ic, 15.0).color(pal.muted).label(lbl).shrink_by(0.0), 15.0);
+    }
+    if matches!(t.source, ToastSource::Keychain) {
+        return (icon(&icons::KEY, 15.0).color(pal.muted).label("Keychain").shrink_by(0.0), 15.0);
+    }
+    if t.message.contains("tabs closed") || t.message.contains("tabs asleep") || t.message.contains("tabs moved") {
+        return (icon(&icons::STACK, 15.0).color(pal.muted).label("Tabs").shrink_by(0.0), 15.0);
+    }
+    if t.message.starts_with("Tab closed") || t.message.contains("tab asleep") {
+        return (icon(&TAB_CLOSED_ICON, 15.0).color(pal.muted).label("Tab").shrink_by(0.0), 15.0);
+    }
+    if t.message.starts_with("Moved ") || t.message.starts_with("Kept ") {
+        return (icon(&icons::MOVE_SPACE, 15.0).color(pal.muted).label("Moved").shrink_by(0.0), 15.0);
+    }
+    if t.message.starts_with("Archived ") || t.message.starts_with("Archive ") {
+        return (icon(&icons::ARCHIVE, 15.0).color(pal.muted).label("Archived").shrink_by(0.0), 15.0);
+    }
+    match t.kind {
+        ToastKind::Success => (icon(&icons::CHECK, 15.0).color(pal.muted).label("Done").shrink_by(0.0), 15.0),
+        ToastKind::Info => (el().size(6.0, 6.0).radius(3.0).fill(pal.muted).shrink_by(0.0), 6.0),
+        ToastKind::Error => unreachable!(),
+    }
+}
+
+/// Leading 13pt action icon rendered inside the pill-shaped action button.
+fn action_icon(action: &ToastAction) -> &'static Icon {
+    match action {
+        ToastAction::Undo => &icons::RETURN_ORIGIN,
+        ToastAction::RetryDownload(_) | ToastAction::ReloadPage(_) => &icons::RELOAD,
+        ToastAction::RevealDownload(_) => &icons::FINDER,
+        ToastAction::OpenConfig => &icons::FOLDER,
+    }
+}
+
+fn on_control_focus_change(control: u8) -> impl Fn(&mut State, bool, &mut Tx) + 'static {
+    move |s: &mut State, focused: bool, tx: &mut Tx| {
+        if s.toast.set_control_focused_for(s.b.in_private(), control, focused) {
+            s.toast_last_clock = None;
+            if let Some(ms) = s.toast.next_wake_ms() {
+                tx.wake_after(std::time::Duration::from_millis(ms.max(16)));
+            }
+        }
+    }
+}
+
 /// The toast pill element itself, shared by both the live overlay window (`inline: false`) and
 /// headless inline layer (`inline: true`). Shrink-wraps its true content width up to `max_w` so
 /// neither wide/CJK text nor narrow Latin text clips or leaves dead trailing space.
@@ -122,31 +188,17 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
         }
         _ => true,
     });
-    let pad_right = 9.0;
-    let is_download_info = t.kind == ToastKind::Info && matches!(t.source, ToastSource::Download(_));
+    let pad_left = 14.0;
+    let pad_right = 6.0;
+    let gap = 9.0;
 
-    let lead_w = match t.kind {
-        ToastKind::Error => 15.0,
-        ToastKind::Success => 15.0,
-        ToastKind::Info if is_download_info => 15.0,
-        ToastKind::Info => 6.0,
-    };
+    let (lead, lead_w) = lead_icon(t, pal);
     let action_w = active_action
-        .map(|a| 8.0 + 3.0 + 1.0 + 8.0 + 16.0 + (a.label().chars().count() as f32) * 7.2)
+        .map(|a| gap + 5.0 + 22.0 + 13.0 + 5.0 + (a.label().chars().count() as f32) * 7.2)
         .unwrap_or(0.0);
-    let close_w = 8.0 + 24.0;
-    let chrome_w = 14.0 + lead_w + 8.0 + action_w + close_w + pad_right;
+    let close_w = gap + 26.0 - if active_action.is_some() { 3.0 } else { 0.0 };
+    let chrome_w = pad_left + lead_w + gap + action_w + close_w + pad_right;
     let text_max_w = (max_w - chrome_w).max(100.0);
-
-    let lead = match t.kind {
-        ToastKind::Error => icon(&icons::ALERT, 15.0).color(pal.error_icon).label("Error").shrink_by(0.0),
-        ToastKind::Success => icon(&icons::CHECK, 15.0).color(pal.ink).label("Done").shrink_by(0.0),
-        ToastKind::Info if is_download_info && t.message.starts_with("Paused ") => {
-            icon(&icons::PAUSE, 15.0).color(pal.ink).label("Paused").shrink_by(0.0)
-        }
-        ToastKind::Info if is_download_info => icon(&icons::DOWNLOAD, 15.0).color(pal.ink).label("Download").shrink_by(0.0),
-        ToastKind::Info => el().size(6.0, 6.0).radius(3.0).fill(pal.muted).shrink_by(0.0),
-    };
 
     let msg = text(t.message.clone())
         .font(l.font(12.5, 480.0))
@@ -160,10 +212,10 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
         .role(if t.kind == ToastKind::Error { "alert" } else { "status" })
         .min_h(PILL_MIN_H)
         .max_w(max_w)
-        .pl(14.0)
+        .pl(pad_left)
         .pr(pad_right)
-        .py(6.0)
-        .gap(8.0)
+        .py(5.0)
+        .gap(gap)
         .center_y()
         .radius(20.0)
         .fill(pal.bg)
@@ -193,6 +245,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
     if let Some(action) = active_action {
         let act = action.clone();
         let label = act.label();
+        let ic = action_icon(&act);
         let a11y_label = match &act {
             ToastAction::Undo => "Undo the move",
             ToastAction::RetryDownload(_) => "Retry download",
@@ -200,51 +253,56 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
             ToastAction::ReloadPage(_) => "Reload page",
             ToastAction::OpenConfig => "Open config folder",
         };
-        p = p
-            .child(el().w(1.0).h(16.0).ml(4.0).fill(pal.divider).shrink_by(0.0))
-            .child(
-                row()
-                    .key("toast-action")
-                    .h(26.0)
-                    .px(6.0)
-                    .ml(-2.0)
-                    .mr(-2.0)
-                    .center_y()
-                    .radius(6.0)
-                    .role("button")
-                    .label(a11y_label)
-                    .focusable(true)
-                    .press_on_return()
-                    .tab_always(true)
-                    .hover_fill(pal.btn_hover)
-                    .cursor(Cursor::Pointer)
-                    .shrink_by(0.0)
-                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                        s.run_toast_action(&act, tx);
-                        if reduced_motion {
-                            tx.instant();
-                        } else {
-                            tx.animated();
-                        }
-                    })
-                    .child(text(label).font(l.font(12.0, 580.0)).color(pal.ink)),
-            );
+        p = p.child(
+            row()
+                .key("toast-action")
+                .h(28.0)
+                .px(11.0)
+                .ml(5.0)
+                .gap(5.0)
+                .center_y()
+                .radius(14.0)
+                .role("button")
+                .label(a11y_label)
+                .focusable(true)
+                .focus_ring(2.0, 1.0, pal.action_ink)
+                .press_on_return()
+                .tab_always(true)
+                .fill(pal.btn_fill)
+                .hover_fill(pal.btn_hover)
+                .cursor(Cursor::Pointer)
+                .shrink_by(0.0)
+                .on_focus_change(on_control_focus_change(0))
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    s.run_toast_action(&act, tx);
+                    if reduced_motion {
+                        tx.instant();
+                    } else {
+                        tx.animated();
+                    }
+                })
+                .child(icon(ic, 13.0).color(pal.action_ink).shrink_by(0.0))
+                .child(text(label).font(l.font(12.0, 560.0)).color(pal.action_ink)),
+        );
     }
 
     p = p.child(
         row()
             .key("toast-dismiss")
-            .size(24.0, 24.0)
+            .size(26.0, 28.0)
+            .ml(if active_action.is_some() { -3.0 } else { 0.0 })
             .center()
-            .radius(6.0)
+            .radius(14.0)
             .role("button")
             .label("Dismiss")
             .focusable(true)
+            .focus_ring(2.0, 1.0, pal.action_ink)
             .press_on_return()
             .tab_always(true)
-            .hover_fill(pal.btn_hover)
+            .hover_fill(pal.btn_fill)
             .cursor(Cursor::Pointer)
             .shrink_by(0.0)
+            .on_focus_change(on_control_focus_change(1))
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.dismiss_toast();
                 if reduced_motion {
@@ -253,7 +311,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
                     tx.animated();
                 }
             })
-            .child(icon(&icons::CLOSE, 13.0).color(pal.muted)),
+            .child(icon(&icons::CLOSE, 12.0).color(pal.muted)),
     );
 
     Some(p)
@@ -297,6 +355,8 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
+    let pal = palette(is_dark(s));
+    cx.focus_ring(2.0, 1.0, pal.action_ink);
     let l = if s.b.in_private() {
         crate::private::look(s)
     } else {
@@ -337,10 +397,12 @@ mod tests {
         ] {
             let p = palette(dark);
             let surf = blend(p.bg, page_bg);
-            let btn = blend(p.btn_hover, surf);
+            let btn = blend(p.btn_fill, surf);
+            let btn_hover = blend(p.btn_hover, surf);
             assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: ink contrast < 7.0");
             assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: muted contrast < 4.5");
-            assert!(wcag_contrast(p.ink, btn) >= 4.5, "{label}: button ink contrast < 4.5");
+            assert!(wcag_contrast(p.action_ink, btn) >= 7.0, "{label}: action ink on resting pill < 7.0");
+            assert!(wcag_contrast(p.action_ink, btn_hover) >= 4.5, "{label}: action ink on hover pill < 4.5");
             // Non-text UI icon contrast (WCAG 1.4.11 >= 3.0:1).
             assert!(wcag_contrast(p.error_icon, surf) >= 3.0, "{label}: coral-ember error icon contrast < 3.0");
         }
@@ -413,5 +475,78 @@ mod tests {
             rt.elements().iter().all(|e| e.key.as_deref() != Some("toast-action") || e.exiting),
             "dead RevealDownload action must not render when download entry is absent"
         );
+    }
+
+    #[test]
+    fn contextual_icons_and_distinct_targets_for_close_copy_and_error() {
+        use rune::{App, Env};
+
+        // 1. Bulk close -> Tabs icon + 28pt Undo pill button.
+        let mut s = State::demo();
+        let sp = s.b.active_space;
+        let t1 = s.b.new_tab(sp, "https://example.com/1").unwrap();
+        let t2 = s.b.new_tab(sp, "https://example.com/2").unwrap();
+        let t3 = s.b.new_tab(sp, "https://example.com/3").unwrap();
+        s.tab_selection.space = Some(sp);
+        s.tab_selection.tabs.extend([t1, t2, t3]);
+        s.close_selected_tabs();
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = App::new(crate::spec()).headless_runtime((720.0, 480.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        let els = rt.elements();
+        assert!(els.iter().any(|e| e.label.as_deref() == Some("Tabs")), "bulk close must show stacked Tabs icon");
+        let act = els.iter().find(|e| e.key.as_deref() == Some("toast-action")).expect("Undo pill button");
+        assert!((act.rect[3] - 28.0).abs() < 0.5, "Undo target height should be 28pt, got {}", act.rect[3]);
+
+        // 2. Link copied -> Done check icon, no action button.
+        rt.update(|s, _| s.notify_success("Link copied"));
+        rt.frame(1.0 / 60.0);
+        let els = rt.elements();
+        assert!(els.iter().any(|e| e.label.as_deref() == Some("Done")), "Link copied must show check icon");
+        assert!(els.iter().all(|e| e.key.as_deref() != Some("toast-action") || e.exiting));
+
+        // 3. Private tab close -> Tab icon, omits private page title/URL.
+        let mut s = State::demo();
+        let (priv_id, _) = s.b.open_private("Private");
+        let _ = s.b.new_tab(priv_id, "https://secret.example/banking");
+        let extra = s.b.new_tab(priv_id, "https://secret.example/tax-return").unwrap();
+        s.close(extra);
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = App::new(crate::spec()).headless_runtime((720.0, 480.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        let els = rt.elements();
+        assert!(els.iter().any(|e| e.label.as_deref() == Some("Tab")), "single close must show Tab icon");
+        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Tab closed"));
+    }
+
+    #[test]
+    fn keyboard_focus_on_toast_controls_pauses_auto_dismiss() {
+        use rune::{App, Env};
+
+        let mut s = State::demo();
+        if let Some(id) = s.b.current().tabs.last().copied() {
+            s.close(id);
+        }
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = App::new(crate::spec()).headless_runtime((1000.0, 700.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.visible_toast().is_some());
+
+        // Focus Undo button via Rune focus API and advance virtual clock past ACTION_MS (7s).
+        rt.update(|_, tx| tx.focus("toast-action", true));
+        rt.frame(0.5);
+        assert!(rt.state.visible_toast().is_some_and(|t| t.focused), "toast must record keyboard focus");
+        rt.frame(12.0);
+        assert!(rt.state.visible_toast().is_some(), "focused toast must not auto-dismiss");
+
+        // Move keyboard focus away and confirm remaining lifetime expires cleanly.
+        rt.update(|_, tx| tx.blur());
+        rt.frame(12.1);
+        assert!(rt.state.visible_toast().is_some_and(|t| !t.focused), "blur must resume auto-dismiss");
+        rt.frame(20.0);
+        assert!(rt.state.visible_toast().is_none(), "toast must expire after keyboard focus leaves");
     }
 }

@@ -702,6 +702,7 @@ pub fn view(s: &State, l: &Look, width_hint: f32) -> El {
         .fill(l.wash(0.05))
         .hover_fill(l.wash(0.10))
         .cursor(Cursor::Pointer)
+        .shrink_by(0.0)
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             s.open_settings_section(crate::settings::Section::Extensions);
             tx.animated();
@@ -1103,6 +1104,7 @@ pub fn settings_toolbar_access_button(l: &Look) -> El {
         .fill(l.wash(0.05))
         .hover_fill(l.wash(0.10))
         .cursor(Cursor::Pointer)
+        .shrink_by(0.0)
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             s.open_extensions_page();
             tx.animated();

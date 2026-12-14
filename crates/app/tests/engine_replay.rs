@@ -187,8 +187,8 @@ fn find_in_page_shows_chromiums_count_and_steps() {
     }
     settle(&mut rt);
     assert_eq!(rt.state.find.found, Some(Found { count: 3, active: 0 }));
-    let pill = texts_in(&rt, "find");
-    assert!(pill.iter().any(|t| t == "1 of 3"), "the find pill shows Chromium's count; it shows {pill:?}");
+    let pill = texts_in(&rt, "find-count").concat();
+    assert_eq!(pill, "1 / 3", "the find pill shows Chromium's count; it shows {pill:?}");
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
     assert_eq!(rt.state.find.found, Some(Found { count: 3, active: 1 }), "Enter asks for the next match");
@@ -1071,6 +1071,57 @@ fn download_try_again_and_show_all() {
     assert!(rt.state.downloads_drawer.open, "Show all opens the in-place Downloads sidebar");
     assert_eq!(rt.state.b.current().active, Some(TabId(TAB)), "active website stays visible");
     played_to_the_end(&replay, "downloads");
+}
+
+/// On a compact window where the sidebar shows the 44pt Downloads summary card (no grouped header),
+/// clicking the card opens the full in-place Downloads drawer without leaving the active web page.
+#[test]
+fn compact_downloads_card_opens_drawer() {
+    use lointain::extensions::Extension;
+    use lointain_engine::{Download, DownloadState};
+    let url = "https://www.gnu.org/archive.zip".to_string();
+    let (mut rt, replay) = after_open_page(&[], |s| {
+        for i in 0..4 {
+            s.extensions.push(Extension {
+                id: format!("{i:0>32}"),
+                name: format!("Ext {i}"),
+                page: Some("popup.html".into()),
+                popup: true,
+                icon: None,
+            });
+        }
+    });
+    rt.set_viewport((720.0, 480.0), 1.0);
+    settle(&mut rt);
+    let d = |id: u32, received: i64, state| Download {
+        id,
+        name: format!("bundle-{id}.zip"),
+        path: format!("/tmp/bundle-{id}.zip"),
+        received,
+        total: 100_000_000,
+        speed: 4_000_000,
+        state,
+        url: url.clone(),
+        private: false,
+    };
+    deliver(&mut rt, &replay, Event::Download(d(1, 100_000_000, DownloadState::Done)));
+    deliver(&mut rt, &replay, Event::Download(d(2, 42_000_000, DownloadState::Going)));
+    let els = rt.elements();
+    assert!(
+        els.iter().all(|e| e.key.as_deref() != Some("downloads-head") || e.exiting),
+        "compact 720x480 sidebar with extension tiles must collapse Downloads to the compact card"
+    );
+    assert!(
+        els.iter().any(|e| e.key.as_deref() == Some("downloads-panel") && !e.exiting && e.role == "button"),
+        "compact Downloads card button must be visible"
+    );
+    click_key(&mut rt, "downloads-panel");
+    assert!(rt.state.downloads_drawer.open, "clicking compact Downloads card opens the Downloads drawer");
+    assert_eq!(rt.state.b.current().active, Some(TabId(TAB)), "active website stays visible");
+    key(&mut rt, Key::Escape, false);
+    settle(&mut rt);
+    assert!(!rt.state.downloads_drawer.open, "Escape closes the Downloads drawer back to tabs");
+    played_to_the_end(&replay, "compact-downloads-card");
 }
 
 /// An extension's options page opens as a tab (from the bar and from its toolbar button); a
@@ -4907,7 +4958,7 @@ fn toast_completed_failed_and_system_scheme_flows() {
     rt.update(|s, tx| s.run(lointain_core::commands::Action::CopyUrl, tx));
     settle(&mut rt);
     assert_eq!(rt.state.toast.active().map(|t| t.kind), Some(lointain_core::toast::ToastKind::Success));
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Copied the page address"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Link copied"));
 
     // 3. Download failure shows a persistent Error toast with Retry button.
     deliver(&mut rt, &replay, Event::Download(lointain_engine::Download {
@@ -5441,8 +5492,9 @@ fn pdf_previews_in_tab_with_title_find_and_zoom() {
     replay.borrow_mut().deliver(lointain_engine::Event::Found { tab: TAB, count: 0, active: 0, last: false });
     settle(&mut rt);
     assert_eq!(rt.state.find.found, Some(Found { count: 1, active: 0 }));
+    let count = texts_in(&rt, "find-count").concat();
+    assert_eq!(count, "1 / 1", "find pill shows PDF match count; got {count:?}");
     let pill = texts_in(&rt, "find");
-    assert!(pill.iter().any(|t| t == "1 of 1"), "find pill shows PDF match count; got {pill:?}");
     assert!(!pill.iter().any(|t| t == "No matches"), "find pill must not flash No matches; got {pill:?}");
 
     key(&mut rt, Key::Escape, false);
@@ -5692,9 +5744,9 @@ fn collapsed_strip_find_trigger_and_compact_prev_next_close_buttons() {
     click_label(&mut rt, "Previous match");
     click_label(&mut rt, "Next match");
 
-    // Deliver 3 matches -> counter reads "1 of 3"; Next and Previous buttons step and preserve input focus.
+    // Deliver 3 matches -> counter reads "1 / 3" (accessible "1 of 3"); Next and Previous buttons step and preserve input focus.
     deliver(&mut rt, &replay, Event::Found { tab: TAB, count: 3, active: 1, last: true });
-    assert!(texts_in(&rt, "find").iter().any(|t| t == "1 of 3"), "{:?}", texts_in(&rt, "find"));
+    assert_eq!(texts_in(&rt, "find-count").concat(), "1 / 3", "{:?}", texts_in(&rt, "find"));
     click_label(&mut rt, "Next match");
     assert!(rt.elements().iter().any(|e| e.focused && e.path.contains(lointain::bar::INPUT)), "Next keeps input focus");
     click_label(&mut rt, "Previous match");

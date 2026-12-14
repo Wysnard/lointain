@@ -1261,6 +1261,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
     let card_w = width_override.unwrap_or_else(|| s.slot.map(|r| r[2]).unwrap_or(1040.0));
     let compact = card_w < 680.0;
     let narrow = card_w < 420.0;
+    let content_w = if compact { card_w } else { (card_w - 204.0 - 1.0).max(0.0) };
     let query = s.settings.search.text.trim().to_ascii_lowercase();
     let searching = !query.is_empty();
 
@@ -1268,11 +1269,11 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
     let header = header_bar(s, l, compact, narrow);
     let body = if compact {
         let pills = compact_nav(s, l, narrow);
-        let content = content_pane(s, l, reduced_transparency, &query, searching, true, narrow);
+        let content = content_pane(s, l, reduced_transparency, &query, searching, true, narrow, content_w);
         col().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(pills).child(el().w_full().h(1.0).fill(divider)).child(content)
     } else {
         let rail = nav_rail(s, l);
-        let content = content_pane(s, l, reduced_transparency, &query, searching, false, false);
+        let content = content_pane(s, l, reduced_transparency, &query, searching, false, false, content_w);
         row().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(rail).child(el().w(1.0).h_full().fill(divider)).child(content)
     };
 
@@ -1612,10 +1613,23 @@ fn compact_nav(s: &State, l: &Look, narrow: bool) -> El {
     bar
 }
 
-fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, searching: bool, compact: bool, narrow: bool) -> El {
+#[allow(clippy::too_many_arguments)]
+fn content_pane(
+    s: &State,
+    l: &Look,
+    reduced_transparency: bool,
+    query: &str,
+    searching: bool,
+    compact: bool,
+    narrow: bool,
+    content_w: f32,
+) -> El {
     let pad_x = if narrow { 10.0 } else if compact { 14.0 } else { 32.0 };
     let pad_y = if narrow { 10.0 } else if compact { 14.0 } else { 28.0 };
     let gap = if narrow { 10.0 } else if compact { 12.0 } else { 20.0 };
+    let card_pad = if compact { 12.0 } else { 16.0 };
+    let card_avail_w = (content_w - 2.0 * pad_x).min(680.0).max(0.0);
+    let card_inner_w = (card_avail_w - 2.0 * card_pad).max(0.0);
 
     let mut inner = col()
         .key(if searching { "settings-search-results".to_string() } else { format!("settings-sec-{}", s.settings.section.id()) })
@@ -1669,7 +1683,7 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
     if searching {
         let mut any = false;
         for sec in Section::ALL {
-            let cards = section_cards(s, l, sec, reduced_transparency, Some(query), compact, narrow);
+            let cards = section_cards(s, l, sec, reduced_transparency, Some(query), compact, narrow, card_inner_w);
             if !cards.is_empty() {
                 any = true;
                 inner = inner.child(text(sec.title().to_uppercase()).font(l.label()).color(muted_fg(l)));
@@ -1720,7 +1734,7 @@ fn content_pane(s: &State, l: &Look, reduced_transparency: bool, query: &str, se
         } else if narrow {
             inner = inner.child(text(sec.title().to_string()).font(l.strong()).color(l.ink));
         }
-        for card in section_cards(s, l, sec, reduced_transparency, None, compact, narrow) {
+        for card in section_cards(s, l, sec, reduced_transparency, None, compact, narrow, card_inner_w) {
             inner = inner.child(card);
         }
     }
@@ -1744,12 +1758,22 @@ fn matches_query(query: Option<&str>, haystack: &str) -> bool {
     q.split_whitespace().all(|w| h.contains(w))
 }
 
-fn section_cards(s: &State, l: &Look, sec: Section, reduced_transparency: bool, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
+#[allow(clippy::too_many_arguments)]
+fn section_cards(
+    s: &State,
+    l: &Look,
+    sec: Section,
+    reduced_transparency: bool,
+    query: Option<&str>,
+    compact: bool,
+    narrow: bool,
+    card_inner_w: f32,
+) -> Vec<El> {
     match sec {
         Section::Appearance => appearance_cards(s, l, reduced_transparency, query, compact, narrow),
         Section::General => general_cards(s, l, query, compact, narrow),
         Section::Shortcuts => shortcuts_cards(s, l, query, compact, narrow),
-        Section::Extensions => extensions_cards(s, l, query, compact, narrow),
+        Section::Extensions => extensions_cards(s, l, query, compact, narrow, card_inner_w),
     }
 }
 
@@ -3731,7 +3755,11 @@ fn shortcut_btn(l: &Look, key: String, label: &str, aria_label: String, elevated
 
 // ---- Extensions & Mods section ------------------------------------------------------------------
 
-fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
+/// Minimum inner card width (points) needed for "CHROME EXTENSIONS" (~128pt),
+/// "Toolbar & access" (~138pt), and "Manage extensions" (~152pt) plus gaps to sit on one row.
+const CHROME_EXT_HEAD_INLINE_MIN_W: f32 = 450.0;
+
+fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, card_inner_w: f32) -> Vec<El> {
     let mut out = vec![];
     let r = s.theme.radius.control;
     let pad = if compact { 12.0 } else { 16.0 };
@@ -3818,6 +3846,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     // 2. Chrome extensions (matches 6.4.png card order: Chrome Extensions above Luau Mods)
     if matches_query(query, "extensions chrome unpacked addon plugin chromium") {
         let manage_btn = row()
+            .key("settings-manage-extensions")
             .role("button")
             .focusable(true)
             .label("Manage extensions")
@@ -3830,29 +3859,43 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             .hover_fill(l.wash(0.09))
             .border(1.0, card_border(l))
             .cursor(Cursor::Pointer)
+            .shrink_by(0.0)
             .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::Extensions, tx))
             .child(icon(&icons::ARROW_UP_RIGHT, 13.5).color(muted_fg(l)))
             .child(text("Manage extensions").font(l.font(12.0, 550.0)).color(l.ink));
 
-        let head = if narrow {
+        let stack_head = narrow || card_inner_w < CHROME_EXT_HEAD_INLINE_MIN_W;
+        let head = if stack_head {
             col()
+                .key("settings-chrome-ext-head")
                 .w_full()
                 .min_w(0.0)
-                .gap(6.0)
-                .child(text("CHROME EXTENSIONS").font(l.label()).color(muted_fg(l)))
-                .child(crate::ext_manager::settings_toolbar_access_button(l))
-                .child(manage_btn)
+                .gap(8.0)
+                .child(text("CHROME EXTENSIONS").font(l.label()).color(muted_fg(l)).shrink_by(0.0))
+                .child(
+                    row()
+                        .w_full()
+                        .min_w(0.0)
+                        .gap(6.0)
+                        .flex_wrap()
+                        .center_y()
+                        .child(crate::ext_manager::settings_toolbar_access_button(l))
+                        .child(manage_btn),
+                )
         } else {
             row()
+                .key("settings-chrome-ext-head")
                 .w_full()
                 .min_w(0.0)
                 .gap(8.0)
                 .center_y()
-                .child(text("CHROME EXTENSIONS").font(l.label()).color(muted_fg(l)).grow(1.0).min_w(0.0))
+                .child(text("CHROME EXTENSIONS").font(l.label()).color(muted_fg(l)).shrink_by(0.0))
+                .child(spacer())
                 .child(
                     row()
                         .gap(6.0)
                         .center_y()
+                        .shrink_by(0.0)
                         .child(crate::ext_manager::settings_toolbar_access_button(l))
                         .child(manage_btn),
                 )
@@ -3895,13 +3938,14 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                     .center()
                     .radius(7.0)
                     .fill(l.wash(0.06))
+                    .shrink_by(0.0)
                     .child(glyph);
                 let title_line = row()
                     .w_full()
                     .min_w(0.0)
                     .gap(7.0)
                     .center_y()
-                    .child(text(e.name.clone()).font(l.font(13.0, 550.0)).color(l.ink).truncate())
+                    .child(text(e.name.clone()).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0).shrink())
                     .child(
                         row()
                             .h(18.0)
@@ -3909,6 +3953,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                             .center_y()
                             .radius(4.0)
                             .fill(l.wash(0.06))
+                            .shrink_by(0.0)
                             .child(text(badge.to_string()).font(l.font(10.5, 500.0)).color(muted_fg(l))),
                     );
                 let mut info = col().grow(1.0).min_w(0.0).gap(1.0).child(title_line);
@@ -3920,23 +3965,11 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                             .truncate(),
                     );
                 }
-                let mut ext_row = row()
-                    .w_full()
-                    .min_w(0.0)
-                    .px(if narrow { 10.0 } else { 14.0 })
-                    .py(10.0)
-                    .gap(10.0)
-                    .center_y()
-                    .hover_fill(l.wash(0.03))
-                    .child(icon_box)
-                    .child(info);
-                for ctrl in crate::ext_manager::settings_row_controls(s, e, l) {
-                    ext_row = ext_row.child(ctrl);
-                }
+                let mut row_ctrls = crate::ext_manager::settings_row_controls(s, e, l);
                 if e.page.is_some() {
                     let ext_id = e.id.clone();
                     let ext_name = e.name.clone();
-                    ext_row = ext_row.child(
+                    row_ctrls.push(
                         row()
                             .key(format!("settings-ext-{}", e.id))
                             .role("button")
@@ -3950,6 +3983,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                             .hover_fill(l.wash(0.09))
                             .border(1.0, card_border(l))
                             .cursor(Cursor::Pointer)
+                            .shrink_by(0.0)
                             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                                 crate::extensions::open(s, &ext_id);
                                 tx.animated();
@@ -3957,6 +3991,45 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                             .child(text("Open").font(l.font(12.0, 500.0)).color(l.ink)),
                     );
                 }
+                let ext_row = if stack_head {
+                    // Below 450pt inner width (including 940–1012px with the side rail), place row
+                    // controls below the title line so extension names remain readable instead of
+                    // truncating to a few characters.
+                    let mut action_line = row()
+                        .w_full()
+                        .min_w(0.0)
+                        .pl(if narrow { 0.0 } else { 38.0 })
+                        .gap(6.0)
+                        .flex_wrap()
+                        .center_y();
+                    for ctrl in row_ctrls {
+                        action_line = action_line.child(ctrl);
+                    }
+                    col()
+                        .w_full()
+                        .min_w(0.0)
+                        .px(if narrow { 10.0 } else { 14.0 })
+                        .py(10.0)
+                        .gap(8.0)
+                        .hover_fill(l.wash(0.03))
+                        .child(row().w_full().min_w(0.0).gap(10.0).center_y().child(icon_box).child(info))
+                        .child(action_line)
+                } else {
+                    let mut r_el = row()
+                        .w_full()
+                        .min_w(0.0)
+                        .px(if narrow { 10.0 } else { 14.0 })
+                        .py(10.0)
+                        .gap(10.0)
+                        .center_y()
+                        .hover_fill(l.wash(0.03))
+                        .child(icon_box)
+                        .child(info);
+                    for ctrl in row_ctrls {
+                        r_el = r_el.child(ctrl);
+                    }
+                    r_el
+                };
                 list_rows.push(ext_row);
             }
             card = card

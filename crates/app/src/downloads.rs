@@ -58,6 +58,60 @@ pub fn is_visible(item: &Item, in_private: bool) -> bool {
     !item.private || in_private
 }
 
+/// Height in points of the collapsed single-row progress summary card used when sidebar height
+/// runs short (keeping the Spaces footer, selection tray, and tab list inside the window).
+pub const COMPACT_SUMMARY_H: f32 = 44.0;
+
+/// How the sidebar downloads surface should render for the available vertical budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelMode {
+    /// Hide the sidebar summary (the top-toolbar Downloads button still opens the full drawer).
+    Hidden,
+    /// One compact progress/status card (`COMPACT_SUMMARY_H`) that opens the full Downloads drawer.
+    CompactSummary,
+    /// Full grouped panel with `rows` (`1..=3`) rows, header, and optional overflow row.
+    Grouped(usize),
+}
+
+/// Conservative vertical height (points) of a grouped downloads panel with `rows` visible rows
+/// out of `visible_count` total visible downloads. Uses a single density independent of window
+/// height so resizing never oscillates between compact and grouped modes.
+pub fn grouped_panel_height(rows: usize, visible_count: usize) -> f32 {
+    if rows == 0 {
+        return 0.0;
+    }
+    const HEAD_H: f32 = 30.0;
+    const ROW_H: f32 = 72.0;
+    let seps_h = rows.saturating_sub(1) as f32;
+    let more_h = if visible_count > rows { 30.0 } else { 0.0 };
+    HEAD_H + 2.0 + (rows as f32) * ROW_H + seps_h + more_h
+}
+
+/// Extra vertical headroom (points) required before expanding from the 44pt compact summary card
+/// into a multi-line grouped panel, so the grouped panel never greedily crushes the tab list or
+/// adjacent folders to a single tight row.
+const GROUPED_HEADROOM_H: f32 = 12.0;
+
+/// Chooses the downloads sidebar presentation for window height `win_h`, available vertical
+/// `budget` (after reserving the Spaces footer, selection tray, top chrome, and usable tab list),
+/// and `visible_count` visible downloads.
+pub fn panel_mode(win_h: f32, budget: f32, visible_count: usize) -> PanelMode {
+    if visible_count == 0 {
+        return PanelMode::Hidden;
+    }
+    let max_rows = shown_for_height(win_h).min(visible_count);
+    for rows in (1..=max_rows).rev() {
+        if grouped_panel_height(rows, visible_count) + GROUPED_HEADROOM_H <= budget + 0.5 {
+            return PanelMode::Grouped(rows);
+        }
+    }
+    if budget + 0.5 >= COMPACT_SUMMARY_H {
+        PanelMode::CompactSummary
+    } else {
+        PanelMode::Hidden
+    }
+}
+
 /// How many rows the grouped downloads panel shows at once for a window height `h` (newest first).
 /// Keeps the tab list usable on compact windows (720×480 shows one compact row + overflow link).
 pub fn shown_for_height(h: f32) -> usize {
@@ -522,7 +576,20 @@ fn palette(l: &Look) -> Palette {
     }
 }
 
-pub fn view(s: &State, l: &Look, win_h: f32, reduced_motion: bool) -> Option<El> {
+/// Picks the highest-priority item to represent the collapsed compact downloads summary:
+/// newest active transfer first, then newest failed/paused item, else newest visible download.
+fn summary_lead<'a>(visible: &[&'a Item]) -> &'a Item {
+    visible
+        .iter()
+        .rev()
+        .copied()
+        .find(|i| i.state == DownloadState::Going)
+        .or_else(|| visible.iter().rev().copied().find(|i| i.state == DownloadState::Failed))
+        .or_else(|| visible.iter().rev().copied().find(|i| i.state == DownloadState::Paused))
+        .unwrap_or_else(|| visible.last().expect("not empty"))
+}
+
+pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) -> Option<El> {
     if !s.config.downloads.sidebar {
         return None;
     }
@@ -537,14 +604,129 @@ pub fn view(s: &State, l: &Look, win_h: f32, reduced_motion: bool) -> Option<El>
     } else {
         s.slot.map(|r| r[1] + r[3]).unwrap_or(crate::WINDOW.1)
     };
-    let n = shown_for_height(h);
-    let compact = h <= 560.0;
+    let mode = panel_mode(h, budget, visible.len());
+    let n = match mode {
+        PanelMode::Hidden => return None,
+        PanelMode::CompactSummary => {
+            let lead = summary_lead(&visible);
+            let going = matches!(lead.state, DownloadState::Going | DownloadState::Paused);
+            let paused = lead.state == DownloadState::Paused;
+            let done = lead.state == DownloadState::Done;
+            let failed = lead.state == DownloadState::Failed;
+            let extra = visible.len().saturating_sub(1);
+
+            let glyph = if done {
+                icon(&icons::CHECK, 13.5).color(pal.bar)
+            } else if paused {
+                icon(&icons::PAUSE, 13.5).color(pal.soft)
+            } else if going {
+                icon(&icons::DOWNLOAD, 13.5).color(pal.bar)
+            } else if failed {
+                icon(&icons::ALERT, 13.5).color(pal.coral)
+            } else {
+                icon(&icons::CLOSE, 12.5).color(pal.bar)
+            };
+            let tile = row()
+                .size(24.0, 24.0)
+                .center()
+                .radius(6.0)
+                .fill(pal.wash)
+                .shrink_by(0.0)
+                .child(glyph);
+
+            let mut top_line = row()
+                .w_full()
+                .gap(5.0)
+                .center_y()
+                .child(
+                    text(short_name(&lead.name, 16))
+                        .font(l.font(11.5, 560.0))
+                        .color(l.ink)
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                );
+            if extra > 0 {
+                top_line = top_line.child(
+                    text(format!("+{extra}"))
+                        .key("downloads-summary-count")
+                        .font(l.font(10.0, 600.0))
+                        .color(pal.soft)
+                        .shrink_by(0.0),
+                );
+            }
+            let status_txt = status_for(s, lead);
+            let status_color = if failed { pal.coral } else { pal.soft };
+            let mut body = col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(1.5)
+                .child(top_line)
+                .child(
+                    text(status_txt.clone())
+                        .font(l.font(10.5, 450.0).features("'tnum' 1"))
+                        .color(status_color)
+                        .truncate()
+                        .min_w(0.0),
+                );
+            if going {
+                let frac = if lead.total > 0 { (lead.received as f32 / lead.total as f32).clamp(0.0, 1.0) } else { 0.0 };
+                let bar = if lead.total > 0 {
+                    el().h_full().w_frac(frac).radius(1.5).fill(pal.bar)
+                } else {
+                    el().h_full().w(20.0).radius(1.5).fill(pal.bar.alpha(0.6))
+                };
+                body = body.child(
+                    el().key(format!("download-track-{}", lead.id))
+                        .w_full()
+                        .h(3.0)
+                        .mt(1.5)
+                        .radius(1.5)
+                        .fill(pal.wash)
+                        .child(bar),
+                );
+            }
+
+            let aria = if extra > 0 {
+                format!("Show all downloads — {}, {} (+{extra} more)", lead.name, status_txt)
+            } else {
+                format!("Show all downloads — {}, {}", lead.name, status_txt)
+            };
+            let mut card = row()
+                .key("downloads-panel")
+                .w_full()
+                .h(COMPACT_SUMMARY_H)
+                .px(9.0)
+                .gap(8.0)
+                .center_y()
+                .radius(12.0)
+                .fill(pal.paper)
+                .edge(pal.panel_edge)
+                .role("button")
+                .label(aria)
+                .focusable(true)
+                .press_on_return()
+                .tab_always(true)
+                .hover_fill(pal.wash)
+                .cursor(Cursor::Pointer)
+                .shrink_by(0.0)
+                .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))
+                .child(tile)
+                .child(body)
+                .child(icon(&icons::CHEVRON_RIGHT, 12.0).color(pal.soft).shrink_by(0.0));
+            if !l.dark {
+                card = card.shadow(1.0, 3.0, Color::BLACK.alpha(0.05));
+            }
+            return Some(col().key("downloads").w_full().shrink_by(0.0).child(card));
+        }
+        PanelMode::Grouped(rows) => rows,
+    };
     let finished = visible.iter().filter(|i| !matches!(i.state, DownloadState::Going | DownloadState::Paused)).count();
 
     let mut head = row()
         .key("downloads-head")
         .w_full()
-        .h(if compact { 26.0 } else { 30.0 })
+        .h(30.0)
         .px(6.0)
         .gap(7.0)
         .center_y()
@@ -580,32 +762,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, reduced_motion: bool) -> Option<El>
         );
     }
 
-    let mut section = col().key("downloads").w_full().gap(2.0).child(head);
-    if n == 0 {
-        // Ultra-short window (< 440pt): single summary line inside the rounded panel so tabs keep room.
-        let i = visible.last().expect("not empty");
-        let summary = row()
-            .key("downloads-panel")
-            .w_full()
-            .h(34.0)
-            .px(9.0)
-            .gap(8.0)
-            .center_y()
-            .radius(12.0)
-            .fill(pal.paper)
-            .edge(pal.panel_edge)
-            .role("button")
-            .label("Show all downloads")
-            .focusable(true)
-            .press_on_return()
-            .tab_always(true)
-            .hover_fill(pal.wash)
-            .cursor(Cursor::Pointer)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx)) // sweep: allow, ultra-short window summary (< 440pt); same call as the tested Show all row
-            .child(text(short_name(&i.name, 18)).font(l.font(12.0, 560.0)).color(l.ink).truncate().min_w(0.0))
-            .child(text(status_for(s, i)).font(l.font(11.0, 450.0).features("'tnum' 1")).color(pal.soft).truncate().grow(1.0).min_w(0.0));
-        return Some(section.child(summary));
-    }
+    let mut section = col().key("downloads").w_full().gap(2.0).shrink_by(0.0).child(head);
 
     // One grouped rounded panel containing the visible download rows separated by 1px hairlines.
     let mut panel = col()
@@ -624,7 +781,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, reduced_motion: bool) -> Option<El>
         if idx > 0 {
             panel = panel.child(el().key(format!("download-sep-{idx}")).w_full().h(1.0).fill(pal.line));
         }
-        panel = panel.child(download_row(s, l, &pal, i, compact, reduced_motion));
+        panel = panel.child(download_row(s, l, &pal, i, reduced_motion));
     }
     section = section.child(panel);
 
@@ -690,7 +847,7 @@ fn meta_button(
         .child(text(text_label).font(l.font(11.0, 540.0)).color(l.ink))
 }
 
-fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, compact: bool, reduced_motion: bool) -> El {
+fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bool) -> El {
     let id = i.id;
     let done = i.state == DownloadState::Done;
     let going = matches!(i.state, DownloadState::Going | DownloadState::Paused);
@@ -850,8 +1007,8 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, compact: bool, red
     let mut r = row()
         .key(format!("download-{id}"))
         .w_full()
-        .min_h(if compact { 60.0 } else { 66.0 })
-        .py(if compact { 8.0 } else { 10.0 })
+        .min_h(66.0)
+        .py(10.0)
         .gap(9.0)
         .center_y()
         .transition(if reduced_motion {

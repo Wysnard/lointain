@@ -17,14 +17,14 @@ use crate::look::{Edges, Look, color};
 use crate::state::State;
 use crate::view::{favicon, look, sidebar_on_right};
 
-/// Compact menu card width on desktop (`206pt`, matching the approved tab-menu reference).
-pub const MENU_W: f32 = 206.0;
+/// Compact menu card width on desktop (`221pt`, matching approved Proposal 02).
+pub const MENU_W: f32 = 221.0;
 /// Compact menu card width on narrow viewports (`<= 550pt`).
-pub const MENU_W_NARROW: f32 = 194.0;
+pub const MENU_W_NARROW: f32 = 204.0;
 /// Single menu item height.
-const ITEM_H: f32 = 30.0;
+const ITEM_H: f32 = 31.0;
 /// Outer padding inside the menu card.
-const CARD_PAD: f32 = 5.0;
+const CARD_PAD: f32 = 6.0;
 /// Vertical margin around a hairline separator (`5pt` top + `1pt` line + `5pt` bottom).
 const SEP_H: f32 = 11.0;
 /// Minimum margin kept between the menu card and any window edge.
@@ -52,6 +52,7 @@ pub enum Section {
     MoveToFolder,
     MoveToSpace,
     SplitWith,
+    MoreAudio,
 }
 
 /// Live state for an open sidebar context menu (tab, folder, or blank sidebar/section).
@@ -137,6 +138,8 @@ pub enum Action {
     SleepOtherTabs,
     /// Mutes or unmutes the target tab without switching pages.
     ToggleTabMute,
+    /// Opens the secondary audio options submenu (`Mute site`, `Mute other tabs`).
+    OpenMoreAudio,
     /// Mutes or unmutes the target tab's hostname for this session (isolated by privacy context).
     ToggleSiteMute,
     /// Mutes every other currently audible tab in the same privacy context.
@@ -502,10 +505,10 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
                 out.push(sp_e);
             }
 
-            // Tab & site audio controls (never for native internal tabs).
+            // Tab & site audio controls (never for native internal tabs): keep Mute tab one click
+            // away and group secondary audio controls into "More audio options".
             if !s.is_native_tab(tab_id) {
                 let eff_muted = s.audio.effective_muted(s, tab_id);
-                let site_muted = s.audio.is_site_muted(s, tab_id);
                 let muted_by_site = s.audio.is_muted_by_site(s, tab_id);
                 let has_host = crate::audio::AudioState::tab_host(s, tab_id).is_some();
                 let has_other_audible = !s.audio.other_audible_tabs(s, tab_id).is_empty();
@@ -521,17 +524,10 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
                 mute_tab.sep_before = true;
                 out.push(mute_tab);
 
-                let mut mute_site = entry(
-                    if site_muted { "Unmute site" } else { "Mute site" },
-                    Lead::Icon(if site_muted { &icons::VOLUME_HIGH } else { &icons::VOLUME_MUTED }),
-                    Action::ToggleSiteMute,
-                );
-                mute_site.enabled = has_host;
-                out.push(mute_site);
-
-                let mut mute_others = entry("Mute other tabs", Lead::Icon(&icons::VOLUME_MUTED), Action::MuteOtherTabs);
-                mute_others.enabled = has_other_audible;
-                out.push(mute_others);
+                let mut more_audio = entry("More audio options", Lead::Icon(&icons::VOLUME_HIGH), Action::OpenMoreAudio);
+                more_audio.submenu = true;
+                more_audio.enabled = has_host || has_other_audible;
+                out.push(more_audio);
             }
 
             // Sleeping tabs. The private space has none of it: its tabs never sleep. Nor is there
@@ -574,7 +570,6 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
             } else {
                 let mut close = entry("Close tab", Lead::Icon(&icons::CLOSE), Action::CloseTab);
                 close.shortcut = close_hint;
-                close.danger = true;
                 close.sep_before = true;
                 out.push(close);
             }
@@ -623,6 +618,28 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
                 let mut e = entry(other.label(), Lead::TabFavicon(other_id), Action::SplitWith(other_id));
                 e.sep_before = idx == 0;
                 out.push(e);
+            }
+            out
+        }
+        Section::MoreAudio => {
+            let mut out = vec![entry("More audio options", Lead::Icon(&icons::BACK), Action::Back)];
+            if !s.is_native_tab(tab_id) {
+                let site_muted = s.audio.is_site_muted(s, tab_id);
+                let has_host = crate::audio::AudioState::tab_host(s, tab_id).is_some();
+                let has_other_audible = !s.audio.other_audible_tabs(s, tab_id).is_empty();
+
+                let mut mute_site = entry(
+                    if site_muted { "Unmute site" } else { "Mute site" },
+                    Lead::Icon(if site_muted { &icons::VOLUME_HIGH } else { &icons::VOLUME_MUTED }),
+                    Action::ToggleSiteMute,
+                );
+                mute_site.enabled = has_host;
+                mute_site.sep_before = true;
+                out.push(mute_site);
+
+                let mut mute_others = entry("Mute other tabs", Lead::Icon(&icons::VOLUME_MUTED), Action::MuteOtherTabs);
+                mute_others.enabled = has_other_audible;
+                out.push(mute_others);
             }
             out
         }
@@ -991,7 +1008,11 @@ impl State {
                 .iter()
                 .position(|e| matches!(e.action, Action::OpenSplitWith | Action::SeparateTabs) && e.enabled)
                 .unwrap_or_else(|| first_enabled(&list)),
-            (_, Section::MoveToFolder | Section::MoveToSpace | Section::SplitWith) => {
+            (Some(Section::MoreAudio), Section::Root) => list
+                .iter()
+                .position(|e| e.action == Action::OpenMoreAudio && e.enabled)
+                .unwrap_or_else(|| first_enabled(&list)),
+            (_, Section::MoveToFolder | Section::MoveToSpace | Section::SplitWith | Section::MoreAudio) => {
                 list.iter().enumerate().skip(1).find(|(_, e)| e.enabled).map(|(i, _)| i).unwrap_or_else(|| first_enabled(&list))
             }
             _ => first_enabled(&list),
@@ -1032,6 +1053,15 @@ impl State {
                 }
                 return;
             }
+            Action::OpenMoreAudio => {
+                if !self.is_native_tab(target)
+                    && (crate::audio::AudioState::tab_host(self, target).is_some()
+                        || !self.audio.other_audible_tabs(self, target).is_empty())
+                {
+                    self.set_tab_menu_section(Section::MoreAudio, tx);
+                }
+                return;
+            }
             _ => {}
         }
 
@@ -1059,7 +1089,7 @@ impl State {
             Action::CopyLink => {
                 if let Some(u) = self.b.tab(target).map(|t| t.url.clone()).filter(|u| !u.trim().is_empty()) {
                     tx.copy(u);
-                    self.notify_success("Copied the page address");
+                    self.notify_success("Link copied");
                     self.restore_menu_focus(&menu, tx);
                 }
             }
@@ -1244,7 +1274,7 @@ impl State {
             Action::CloseSelection => {
                 self.close_selected_tabs();
             }
-            Action::Back | Action::OpenMoveToFolder | Action::OpenMoveToSpace | Action::OpenSplitWith => {}
+            Action::Back | Action::OpenMoveToFolder | Action::OpenMoveToSpace | Action::OpenSplitWith | Action::OpenMoreAudio => {}
         }
         tx.animated();
     }
@@ -1494,35 +1524,34 @@ struct Palette {
 
 fn palette(l: &Look, blur: bool) -> Palette {
     if l.dark {
-        let dt = l.danger_tone();
         Palette {
-            bg: if blur { color("#1E1B2A").alpha(0.96) } else { color("#1E1B2A") },
-            border: if l.border_bar.0 > 0.0 { l.border_bar.1 } else { l.line },
+            bg: if blur { color("#201D2C").alpha(0.96) } else { color("#201D2C") },
+            border: if l.border_bar.0 > 0.0 { l.border_bar.1 } else { Color::WHITE.alpha(0.09) },
             rim: l.ink.alpha(0.06),
-            sep: l.line,
-            ink: l.ink,
-            icon: l.muted,
-            muted: l.muted,
-            hover_bg: l.wash(0.085),
-            danger_ink: dt.ink,
-            danger_bg: dt.row_fill,
-            shadow_far: (12.0, 34.0, Color::BLACK.alpha(0.55)),
-            shadow_near: Shadow { x: 0.0, y: 2.0, blur: 6.0, spread: 0.0, color: Color::BLACK.alpha(0.32), inset: false },
+            sep: Color::WHITE.alpha(0.09),
+            ink: color("#EFECFA"),
+            icon: color("#BDB7D3"),
+            muted: color("#BDB7D3"),
+            hover_bg: color("#383248"),
+            danger_ink: color("#FFAFA6"),
+            danger_bg: color("#482C38"),
+            shadow_far: (10.0, 28.0, Color::BLACK.alpha(0.52)),
+            shadow_near: Shadow { x: 0.0, y: 2.0, blur: 6.0, spread: 0.0, color: Color::BLACK.alpha(0.30), inset: false },
         }
     } else {
         Palette {
-            bg: if blur { Color::WHITE.alpha(0.97) } else { Color::WHITE },
-            border: Color::BLACK.alpha(0.08),
+            bg: if blur { color("#FEFEFE").alpha(0.97) } else { color("#FEFEFE") },
+            border: Color::BLACK.alpha(0.09),
             rim: Color::WHITE.alpha(if blur { 0.65 } else { 0.45 }),
-            sep: Color::BLACK.alpha(0.08),
-            ink: color("#19191B"),
-            icon: color("#515157"),
-            muted: color("#64646A"),
-            hover_bg: color("#171717").alpha(0.055),
-            danger_ink: color("#A83228"),
-            danger_bg: color("#FFF1EE"),
-            shadow_far: (12.0, 34.0, color("#172331").alpha(0.13)),
-            shadow_near: Shadow { x: 0.0, y: 2.0, blur: 6.0, spread: 0.0, color: Color::BLACK.alpha(0.07), inset: false },
+            sep: Color::BLACK.alpha(0.09),
+            ink: color("#212123"),
+            icon: color("#606168"),
+            muted: color("#606168"),
+            hover_bg: color("#171717").alpha(0.065),
+            danger_ink: color("#AC3528"),
+            danger_bg: color("#FCECE8"),
+            shadow_far: (7.0, 25.0, Color::BLACK.alpha(0.12)),
+            shadow_near: Shadow { x: 0.0, y: 2.0, blur: 5.0, spread: 0.0, color: Color::BLACK.alpha(0.07), inset: false },
         }
     }
 }
@@ -1582,7 +1611,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             rows_col = rows_col.child(
                 el().key(format!("tab-menu-sep-{idx}"))
                     .w_full()
-                    .px(6.0)
+                    .px(7.0)
                     .py(5.0)
                     .child(el().w_full().h(1.0).fill(pal.sep)),
             );
@@ -1609,7 +1638,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             Lead::TabFavicon(tid) => favicon(s, &l, *tid, 15.0).shrink_by(0.0),
         };
         let label_el = text(item.label.clone())
-            .font(l.font(13.0, if is_back { 520.0 } else { 440.0 }))
+            .font(l.font(13.0, if is_back { 500.0 } else { 400.0 }))
             .color(text_color)
             .truncate()
             .min_w(0.0)
@@ -1621,8 +1650,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .label(item.label.clone())
             .w_full()
             .h(ITEM_H)
-            .px(9.0)
-            .gap(10.0)
+            .px(10.0)
+            .gap(11.0)
             .center_y()
             .radius(7.0)
             .fill(row_bg)
@@ -1636,7 +1665,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         } else if !item.shortcut.is_empty() {
             r = r.child(spacer()).child(
                 text(item.shortcut.clone())
-                    .font(l.font(12.0, 450.0))
+                    .font(l.font(12.0, 400.0))
                     .color(if selected && item.danger { pal.danger_ink.alpha(0.85) } else { pal.muted })
                     .shrink_by(0.0),
             );
@@ -1662,7 +1691,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 })
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| s.run_tab_menu_action(act, tx));
         } else {
-            r = r.aria_disabled(true).opacity(0.40).cursor(Cursor::Default);
+            r = r.aria_disabled(true).opacity(0.48).cursor(Cursor::Default);
         }
         rows_col = rows_col.child(r);
     }
@@ -1674,7 +1703,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .scroll(rune::ScrollSpec::default())
         .child(rows_col);
 
-    let r = 12.0_f32;
+    let r = 13.0_f32;
     let mut glass_layer = col()
         .w_full()
         .padding(CARD_PAD)
@@ -1774,11 +1803,11 @@ mod tests {
     fn card_rect_places_beside_both_sidebar_sides_and_clamps_small_windows() {
         // Left sidebar regular tab [10, 260, 232, 34] on desktop 1320x860 -> opens right of tab at x=246.
         let r = card_rect([10.0, 260.0, 232.0, 34.0], false, MENU_W, 212.0, 1320.0, 860.0);
-        assert_eq!(r, [246.0, 255.0, MENU_W, 212.0]);
+        assert_eq!(r, [246.0, 254.0, MENU_W, 212.0]);
 
-        // Right sidebar regular tab [1078, 260, 232, 34] -> opens left of tab at x=1078 - 206 - 4 = 868.
+        // Right sidebar regular tab [1078, 260, 232, 34] -> opens left of tab at x=1078 - 221 - 4 = 853.
         let rr = card_rect([1078.0, 260.0, 232.0, 34.0], true, MENU_W, 212.0, 1320.0, 860.0);
-        assert_eq!(rr, [868.0, 255.0, MENU_W, 212.0]);
+        assert_eq!(rr, [853.0, 254.0, MENU_W, 212.0]);
 
         // Bottom-most tab on 720x480 clamps vertically so bottom stays >= 8pt inside window.
         let sm = card_rect([10.0, 420.0, 232.0, 34.0], false, MENU_W, 212.0, 720.0, 480.0);
@@ -1813,24 +1842,35 @@ mod tests {
             pointer_pos: None,
         };
 
-        // Normal space with multiple spaces and tabs: all root items enabled except "Mute other tabs"
-        // (truthfully disabled when no other tab is currently audible).
+        // Normal space with multiple spaces and tabs: all root items enabled; direct Mute tab and
+        // More audio options submenu are present (Mute site & Mute other tabs live in MoreAudio).
         let root = entries(&s, &l, &m);
-        assert!(root.iter().filter(|e| e.action != Action::MuteOtherTabs).all(|e| e.enabled));
-        assert!(root.iter().any(|e| e.action == Action::MuteOtherTabs && !e.enabled));
+        assert!(root.iter().all(|e| e.enabled));
         assert!(root.iter().any(|e| e.label == "Pin tab"));
         assert!(root.iter().any(|e| e.label == "Keep link"));
         assert!(root.iter().any(|e| e.label == "Move to folder"));
         assert!(root.iter().any(|e| e.label == "Split with"));
+        assert!(root.iter().any(|e| e.label == "Mute tab" && e.action == Action::ToggleTabMute));
+        assert!(root.iter().any(|e| e.label == "More audio options" && e.submenu && e.action == Action::OpenMoreAudio));
+        assert!(!root.iter().any(|e| e.label == "Mute site" || e.label == "Mute other tabs"));
+        // Regular tab Close tab is NOT danger-styled (red hover/focus is reserved for Remove from Space).
+        assert!(!root.iter().find(|e| e.action == Action::CloseTab).unwrap().danger);
 
-        // Pinned tab shows "Unpin tab", "Move to regular tabs", "Close, keep link", "Remove from Space".
+        // More audio options submenu holds Mute site (enabled) and Mute other tabs (truthfully disabled when none audible).
+        m.section = Section::MoreAudio;
+        let audio_sub = entries(&s, &l, &m);
+        assert!(audio_sub.iter().any(|e| e.label == "Mute site" && e.enabled));
+        assert!(audio_sub.iter().any(|e| e.label == "Mute other tabs" && !e.enabled));
+        m.section = Section::Root;
+
+        // Pinned tab shows "Unpin tab", "Move to regular tabs", "Close, keep link" (non-danger), "Remove from Space" (danger).
         let pin0 = s.b.current().pinned[0];
         m.target = MenuTarget::Tab(pin0);
         m.tab = pin0;
         let pin_root = entries(&s, &l, &m);
         assert!(pin_root.iter().any(|e| e.label == "Unpin tab"));
-        assert!(pin_root.iter().any(|e| e.label == "Close, keep link"));
-        assert!(pin_root.iter().any(|e| e.label == "Remove from Space"));
+        assert!(pin_root.iter().any(|e| e.label == "Close, keep link" && !e.danger));
+        assert!(pin_root.iter().any(|e| e.label == "Remove from Space" && e.danger));
 
         // Split tab shows "Separate tabs" instead of "Split with".
         s.b.split(tabs[0], tabs[1], Side::Right).unwrap();
@@ -2013,7 +2053,7 @@ mod tests {
         rclick_key(&mut rt, &format!("tab-{}", bg.0));
         click_key(&mut rt, "tab-menu-item-1");
         assert_eq!(rt.state.b.current().active, Some(active));
-        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Copied the page address"));
+        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Link copied"));
         assert!(!bg_url.is_empty());
 
         // 3. Right-click inactive tab -> Pin tab -> pins bg, active stays active; then right-click pinned tile -> Unpin tab.
@@ -2057,11 +2097,11 @@ mod tests {
         click_key(&mut rt, "tab-menu-item-6"); // Separate tabs
         assert!(rt.state.b.current().split_of(bg).is_none(), "split separated");
 
-        // 6. Select active again, right-click bg -> Close tab (item 10, after the 3 audio items) -> closes bg while keeping active page active.
+        // 6. Select active again, right-click bg -> Close tab (item 9, after Mute tab + More audio options) -> closes bg while keeping active page active.
         rt.update(move |s, _| s.select(active));
         rt.frame(1.0);
         rclick_key(&mut rt, &format!("tab-{}", bg.0));
-        click_key(&mut rt, "tab-menu-item-10"); // Close tab
+        click_key(&mut rt, "tab-menu-item-9"); // Close tab
         assert!(rt.state.b.tab(bg).is_none());
         assert_eq!(rt.state.b.current().active, Some(active));
     }
@@ -2095,6 +2135,17 @@ mod tests {
         send_key(&mut rt, Key::Left, rune::Mods::default());
         assert_eq!(rt.state.tab_menu.as_ref().unwrap().section, Section::Root);
         assert_eq!(rt.state.tab_menu.as_ref().unwrap().sel, 5, "returning from submenu keeps trigger selected");
+
+        // Navigate Down to More audio options (index 8), press Right to enter submenu, Left to return to root.
+        for _ in 0..3 {
+            send_key(&mut rt, Key::Down, rune::Mods::default());
+        }
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().sel, 8);
+        send_key(&mut rt, Key::Right, rune::Mods::default());
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().section, Section::MoreAudio);
+        send_key(&mut rt, Key::Left, rune::Mods::default());
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().section, Section::Root);
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().sel, 8, "returning from More audio options keeps trigger selected");
 
         // Escape dismisses root menu and restores focus to triggering tab!
         send_key(&mut rt, Key::Escape, rune::Mods::default());
@@ -2169,5 +2220,46 @@ mod tests {
         let menu_rr = rect_of(&rt_r, "tab-menu");
         assert!(menu_rr[0] + menu_rr[2] <= tab_r[0], "right-sidebar menu opens left of sidebar: menu={menu_rr:?} tab={tab_r:?}");
         assert!(menu_rr[0] >= EDGE_PAD && menu_rr[1] >= EDGE_PAD && menu_rr[1] + menu_rr[3] <= 480.0 - EDGE_PAD + 0.5);
+    }
+
+    #[test]
+    fn kept_tab_close_keep_link_vs_remove_from_space_fits_compact_and_preserves_undo() {
+        let (mut rt, _) = runtime_with((720.0, 480.0), |s| {
+            let kept = s.b.current().tabs[0];
+            s.b.keep_tab(kept).unwrap();
+        });
+        let kept = rt.state.b.current().kept[0];
+        let active = rt.state.b.current().active.unwrap();
+        assert_ne!(kept, active);
+
+        // Open kept tab menu on compact 720x480: all 13 rows fit without clipping Remove from Space.
+        rclick_key(&mut rt, &format!("tab-{}", kept.0));
+        let l = look(&rt.state);
+        let list = entries(&rt.state, &l, rt.state.tab_menu.as_ref().unwrap());
+        let close_idx = list.iter().position(|e| e.label == "Close, keep link").unwrap();
+        let remove_idx = list.iter().position(|e| e.label == "Remove from Space").unwrap();
+        assert!(!list[close_idx].danger, "Close, keep link must not use danger styling");
+        assert!(list[remove_idx].danger, "Remove from Space must use danger styling");
+
+        let menu_r = rect_of(&rt, "tab-menu");
+        let rm_r = rect_of(&rt, &format!("tab-menu-item-{remove_idx}"));
+        assert!(rm_r[1] + rm_r[3] <= menu_r[1] + menu_r[3] + 0.5, "Remove from Space fits inside compact menu card: rm={rm_r:?} menu={menu_r:?}");
+        assert!(menu_r[1] + menu_r[3] <= 480.0 - EDGE_PAD + 0.5, "compact kept menu stays inside 720x480");
+
+        // 1. "Close, keep link" closes the running page immediately while keeping the saved link in the Space + offers Undo.
+        click_key(&mut rt, &format!("tab-menu-item-{close_idx}"));
+        assert!(rt.state.b.tab(kept).is_some(), "saved link stays in Space");
+        assert!(!rt.state.b.tab(kept).unwrap().open, "running page is closed");
+        assert_eq!(rt.state.b.current().active, Some(active));
+        assert!(rt.state.undo.is_some(), "Close, keep link offers Undo");
+
+        // 2. Reopen menu on closed kept tab: only Remove from Space appears (not Close, keep link) and removes immediately with Undo.
+        rclick_key(&mut rt, &format!("tab-{}", kept.0));
+        let list2 = entries(&rt.state, &l, rt.state.tab_menu.as_ref().unwrap());
+        assert!(!list2.iter().any(|e| e.label == "Close, keep link"));
+        let rm_idx2 = list2.iter().position(|e| e.label == "Remove from Space").unwrap();
+        click_key(&mut rt, &format!("tab-menu-item-{rm_idx2}"));
+        assert!(rt.state.b.tab(kept).is_none(), "Remove from Space deletes saved link");
+        assert!(rt.state.undo.is_some(), "Remove from Space offers Undo");
     }
 }

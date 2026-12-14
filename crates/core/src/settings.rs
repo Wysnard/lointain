@@ -279,21 +279,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Enum(SIDEBAR_POPUP_CHOICES),
     },
     SettingSpec {
-        key: "sidebar.pinned_extensions",
-        table: Some("sidebar"),
-        field: "pinned_extensions",
-        title: "Pinned toolbar extensions",
-        description: "Extension ids pinned beside the address in toolbar order",
-        keywords: "extensions pin toolbar address bar buttons",
-        section: SettingSection::ExtensionsAndMods,
-        kind: SettingKind::StringList {
-            min_items: 0,
-            max_item_len: 64,
-            dedupe_ci: true,
-            item_noun: "extension",
-        },
-    },
-    SettingSpec {
         key: "downloads.folder",
         table: Some("downloads"),
         field: "folder",
@@ -397,6 +382,21 @@ pub const SETTINGS: &[SettingSpec] = &[
         keywords: "ai ollama endpoint url server local",
         section: SettingSection::Ai,
         kind: SettingKind::EndpointUrl,
+    },
+    SettingSpec {
+        key: "sidebar.pinned_extensions",
+        table: Some("sidebar"),
+        field: "pinned_extensions",
+        title: "Pinned toolbar extensions",
+        description: "Extension ids pinned beside the address in toolbar order",
+        keywords: "extensions pin toolbar address bar buttons",
+        section: SettingSection::ExtensionsAndMods,
+        kind: SettingKind::StringList {
+            min_items: 0,
+            max_item_len: 64,
+            dedupe_ci: true,
+            item_noun: "extension",
+        },
     },
     SettingSpec {
         key: "mods.enabled",
@@ -794,6 +794,24 @@ mod tests {
             config_keys, registry_keys,
             "SETTINGS registry must match every leaf field of Config"
         );
+    }
+
+    #[test]
+    fn settings_sections_are_contiguous() {
+        let mut seen: Vec<SettingSection> = Vec::new();
+        let mut current: Option<SettingSection> = None;
+        for spec in SETTINGS {
+            if current != Some(spec.section) {
+                assert!(
+                    !seen.contains(&spec.section),
+                    "SettingSection::{:?} appears in multiple non-contiguous blocks (at '{}')",
+                    spec.section,
+                    spec.key,
+                );
+                seen.push(spec.section);
+                current = Some(spec.section);
+            }
+        }
     }
 
     #[test]

@@ -22,7 +22,7 @@ pub const INPUT: &str = "bar-input";
 /// A follow-up row (title above its subtitle).
 const ROW: f32 = 46.0;
 /// A result row: one line, the detail beside the title.
-const RESULT_ROW: f32 = 36.0;
+const RESULT_ROW: f32 = 43.0;
 /// A section heading above a kind's rows ("TABS", "COMMANDS").
 const SECTION: f32 = 24.0;
 /// Footer bar height at the bottom of the panel.
@@ -36,6 +36,16 @@ fn bar_line(l: &Look) -> Color {
 /// Soft slate-charcoal tint for neutral bar icons on Air light, matching the refined palette.
 fn bar_icon_color(l: &Look) -> Color {
     if l.dark { l.muted } else { l.ink.alpha(0.75) }
+}
+
+/// Lighter secondary metadata colour for result subtitles and counts, keeping >= 4.5:1 WCAG AA
+/// contrast on both unselected and selected rows in Air and Private Night.
+fn bar_meta_color(l: &Look, selected: bool) -> Color {
+    if l.dark {
+        if selected { l.muted } else { l.muted.alpha(0.86) }
+    } else {
+        l.muted.alpha(0.92)
+    }
 }
 
 /// Selected row wash: quiet soft ink tint (`#17171710` on Air light, subtle lift on dark).
@@ -57,7 +67,6 @@ fn upper_first(s: &str) -> Cow<'static, str> {
 
 fn section_upper(label: &str) -> Cow<'static, str> {
     match label {
-        "Top hit" => Cow::Borrowed("TOP HIT"),
         "Already open" => Cow::Borrowed("ALREADY OPEN"),
         "Tabs" => Cow::Borrowed("TABS"),
         "Tabs and kept links" => Cow::Borrowed("TABS AND KEPT LINKS"),
@@ -115,7 +124,6 @@ fn result_keys_key(i: usize) -> Cow<'static, str> {
 
 fn section_key(label: &str) -> Cow<'static, str> {
     match label {
-        "Top hit" => Cow::Borrowed("section-Top hit"),
         "Already open" => Cow::Borrowed("section-Already open"),
         "Tabs" => Cow::Borrowed("section-Tabs"),
         "Tabs and kept links" => Cow::Borrowed("section-Tabs and kept links"),
@@ -130,7 +138,6 @@ fn section_key(label: &str) -> Cow<'static, str> {
 
 fn section_div_key(label: &str) -> Cow<'static, str> {
     match label {
-        "Top hit" => Cow::Borrowed("section-div-Top hit"),
         "Already open" => Cow::Borrowed("section-div-Already open"),
         "Tabs" => Cow::Borrowed("section-div-Tabs"),
         "Tabs and kept links" => Cow::Borrowed("section-div-Tabs and kept links"),
@@ -295,6 +302,17 @@ impl RowFav<'_> {
     }
 }
 
+/// Builds unique sibling keys `(divider_key, heading_key)` for the `occ`-th occurrence of a
+/// section heading in a scoped command bar list so repeated labels never collide in Rune.
+pub fn group_heading_keys(g: &str, occ: usize) -> (String, String) {
+    let (div_key, head_key) = if occ == 0 {
+        (format!("group-div-{g}"), format!("group-{g}"))
+    } else {
+        (format!("group-div-{g}-{occ}"), format!("group-{g}-{occ}"))
+    };
+    (div_key, head_key)
+}
+
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.accent);
@@ -431,7 +449,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if matches!(scoped, Some(BarScope::Command(CommandScope::ArchivedSpaces))) {
             head = head.child(memo("archived-count", (count, look_key), || {
                 let n = format!("{count} Space{}", if count == 1 { "" } else { "s" });
-                text(n).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)
+                text(n).font(l.font(12.0, 400.0)).color(bar_meta_color(&l, false)).shrink_by(0.0)
             }));
         }
         head = head.child(memo("scope-back", look_key, || {
@@ -454,7 +472,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else if !s.bar.query.text.trim().is_empty() && count > 0 {
         head = head.child(memo("bar-count", (count, look_key), || {
             let n = format!("{count} result{}", if count == 1 { "" } else { "s" });
-            text(n).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)
+            text(n).font(l.font(12.0, 400.0)).color(bar_meta_color(&l, false)).shrink_by(0.0)
         }));
     }
     // The selected command or space's Tab follow-up, offered on its row.
@@ -511,19 +529,33 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let room = (bottom - top - 58.0 - 1.0 - 1.0 - review_h - FOOTER_H - 6.0).max(ROW * 2.0 + 12.0);
     let row_h = if scoped.is_some() { ROW } else { RESULT_ROW };
     let sep = bar_line(&l);
-    let section_color = if l.dark { l.muted } else { l.muted.alpha(0.88) };
-    let mut list = col().w_full().px(8.0).py(6.0).gap(1.0).role("listbox").label("Results");
-    let mut extra_h: f32 = 12.0; // top + bottom 6pt list padding
+    let section_color = if l.dark { l.muted.alpha(0.86) } else { l.muted.alpha(0.92) };
+    let list_py = if scoped.is_some() { 6.0 } else { 9.0 };
+    let list_gap = if scoped.is_some() { 1.0 } else { 2.0 };
+    let mut list = col().w_full().px(8.0).py(list_py).gap(list_gap).role("listbox").label("Results");
+    let mut extra_h: f32 = list_py * 2.0;
     if scoped.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
         let mut last_group: Option<&'static str> = None;
+        let mut seen_groups: Vec<(&'static str, usize)> = Vec::new();
         for (i, item) in followups.iter().enumerate() {
             if unfiltered && item.group != last_group && let Some(g) = item.group {
+                let occ = match seen_groups.iter_mut().find(|(k, _)| *k == g) {
+                    Some((_, count)) => {
+                        *count += 1;
+                        *count
+                    }
+                    None => {
+                        seen_groups.push((g, 0));
+                        0
+                    }
+                };
+                let (div_key, head_key) = group_heading_keys(g, occ);
                 if last_group.is_some() {
-                    list = list.child(el().key(format!("group-div-{g}")).w_full().h(1.0).mt(4.0).mb(2.0).fill(sep));
+                    list = list.child(el().key(div_key).w_full().h(1.0).mt(4.0).mb(2.0).fill(sep));
                     extra_h += 7.0;
                 }
-                list = list.child(memo(format!("group-{g}"), (g, look_key), || {
+                list = list.child(memo(head_key, (g, look_key), || {
                     row()
                         .w_full()
                         .h(22.0)
@@ -551,7 +583,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             list = list.child(row().key("empty-followups").h(ROW).px(12.0).center_y().child(text(msg).font(l.body()).color(l.muted)));
         }
     } else {
-        // The top hit, then one heading per kind; `results` already keeps each kind's rows together.
+        // Row 0 stands cleanly at the top when something is typed (no redundant "TOP HIT" heading);
+        // each subsequent kind gets a divider and uppercase heading.
         let top_hit = s.bar_top_hit() && s.bar.mode != BarMode::SplitWith;
         let has_query = !s.bar.query.text.trim().is_empty();
         let dup_tabs = if s.bar.mode != BarMode::SplitWith {
@@ -561,20 +594,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         };
         let mut last_section: Option<&'static str> = None;
         for (i, item) in items.iter().enumerate() {
+            if top_hit && i == 0 {
+                list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w));
+                continue;
+            }
             let is_dup = matches!(item.target, Target::Tab(id) if dup_tabs.contains(&id));
-            let label = if top_hit && i == 0 {
-                "Top hit"
-            } else if is_dup {
+            let label = if is_dup {
                 "Already open"
             } else if item.kind == Kind::Tab && has_query && s.bar.mode != BarMode::SplitWith {
                 "Tabs and kept links"
             } else {
                 item.kind.section()
             };
-            if (top_hit && i <= 1) || last_section != Some(label) {
+            if (top_hit && i == 1) || last_section != Some(label) {
                 if i > 0 {
-                    list = list.child(el().key(section_div_key(label).as_ref()).w_full().h(1.0).mt(5.0).mb(4.0).fill(sep));
-                    extra_h += 10.0;
+                    list = list.child(el().key(section_div_key(label).as_ref()).w_full().h(1.0).mt(7.0).mb(5.0).fill(sep));
+                    extra_h += 13.0;
                 }
                 let upper = section_upper(label);
                 list = list.child(memo(section_key(label).as_ref(), (upper.as_ref(), look_key), || {
@@ -595,7 +630,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
     }
 
-    let content_h = (count as f32) * (row_h + 1.0) + extra_h;
+    let content_h = (count as f32) * (row_h + list_gap) + extra_h;
     let list_scrolls = content_h > room;
     let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
@@ -1062,7 +1097,6 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     // Bare icons (Quiet Ink), drawn from the shared icon set: the action's own glyph, the
     // transparency level's glyph, a document for PDFs and files, the engine's favicon for a search.
     let tab_open = matches!(&item.target, Target::Tab(id) if s.b.tab(*id).is_some_and(|t| t.open));
-    let has_query = !s.bar.query.text.trim().is_empty();
     let fav = match &item.target {
         Target::Tab(id) => match s.icon(*id) {
             Some(px) => RowFav::Pixels(px, 16.0),
@@ -1109,7 +1143,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     let row_version = (
         look_key,
         i,
-        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, has_query, s.config.downloads.preview_pdfs),
+        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, s.config.downloads.preview_pdfs),
         keys.as_str(),
         item.kind as u8,
         item.title.as_str(),
@@ -1165,10 +1199,10 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             row()
                 .grow(1.0)
                 .min_w(0.0)
-                .gap(8.0)
+                .gap(10.0)
                 .center_y()
                 .child(title_el)
-                .child(text(detail).font(l.font(12.0, 450.0)).color(l.muted).truncate().min_w(0.0).shrink_by(4.0))
+                .child(text(detail).font(l.font(12.0, 400.0)).color(bar_meta_color(l, selected)).truncate().min_w(0.0).shrink_by(4.0))
         };
         let mut r = row()
             .role("option")
@@ -1176,8 +1210,8 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             .checked(selected)
             .w_full()
             .h(RESULT_ROW)
-            .px(12.0)
-            .gap(10.0)
+            .px(13.0)
+            .gap(12.0)
             .center_y()
             .radius((s.theme.radius.bar - 6.0).max(4.0))
             .cursor(Cursor::Pointer)
@@ -1209,14 +1243,6 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         }
         if !keys.is_empty() {
             r = r.child(key_cap(l, &keys).key(result_keys_key(i).as_ref()).shrink_by(0.0));
-        }
-        if !selected && item.kind == Kind::Tab && has_query && !splitting {
-            r = r.child(
-                text(tab_verb)
-                    .font(l.font(11.5, 500.0))
-                    .color(l.muted)
-                    .shrink_by(0.0),
-            );
         }
         if selected {
             let action_ink = if danger { tint } else { l.muted };
@@ -1391,7 +1417,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             .gap(1.0)
             .child(text(item.title.clone()).font(l.font(14.0, if selected { 600.0 } else { 450.0 })).color(if item.danger && selected { danger_tone.unwrap().ink } else { l.ink }).truncate());
         if !item.subtitle.is_empty() {
-            text_col = text_col.child(text(item.subtitle.clone()).font(l.font(12.0, 450.0)).color(l.muted).truncate());
+            text_col = text_col.child(text(item.subtitle.clone()).font(l.font(12.0, 400.0)).color(bar_meta_color(l, selected)).truncate());
         }
         let mut r = row()
             .role("option")
@@ -1929,7 +1955,7 @@ mod tests {
         type_text(&mut rt, "rust async");
         assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-stripe")), "no mode stripe");
         assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-glyph")));
-        assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("section-Top hit")), "the search row leads as the top hit");
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("section-Top hit")), "no redundant Top hit heading above row 0");
         assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("bar-count")), "result count in the header");
         assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-pill")), "no pill when typing a plain search");
         press(&mut rt, Key::Tab);
@@ -2269,7 +2295,7 @@ mod tests {
         let bar_el = elems.iter().find(|e| e.key.as_deref() == Some("bar")).expect("bar panel");
         assert!((bar_el.rect[2] - 680.0).abs() < 0.5, "desktop bar width is 680px: {:?}", bar_el.rect);
         let row0 = elems.iter().find(|e| e.key.as_deref() == Some("result-0")).expect("row 0");
-        assert!((row0.rect[3] - 36.0).abs() < 0.5, "result row height is 36px: {:?}", row0.rect);
+        assert!((row0.rect[3] - RESULT_ROW).abs() < 0.5, "result row height is {RESULT_ROW}px: {:?}", row0.rect);
         let marker_el = elems.iter().find(|e| e.key.as_deref() == Some("row-marker")).expect("row marker");
         assert!((marker_el.rect[0] - row0.rect[0]).abs() < 0.5, "marker sits flush at selected row leading edge: marker={:?} row={:?}", marker_el.rect, row0.rect);
         assert!((marker_el.rect[2] - 2.0).abs() < 0.5 && (marker_el.rect[3] - 16.0).abs() < 0.5, "fine 2x16 marker: {:?}", marker_el.rect);
@@ -2339,5 +2365,88 @@ mod tests {
         assert!(d_elems.iter().any(|e| e.key.as_deref() == Some("row-marker")), "DeleteSpace keeps row marker");
         assert!(d_elems.iter().any(|e| e.text.as_deref() == Some("Delete")), "DeleteSpace shows Delete verb");
         assert!(d_elems.iter().any(|e| e.text.as_deref() == Some("Cancel")), "DeleteSpace keeps Cancel row");
+    }
+
+    #[test]
+    fn proposal_01_no_top_hit_heading_trailing_action_only_on_selected_row_and_compact_fit() {
+        let mut s = State::demo();
+        s.config.search.name = "Google".into();
+        s.config.search.url = "https://www.google.com/search?q={}".into();
+        s.bar_inline = true;
+        let personal = s.b.spaces[0].id;
+        let work = s.b.spaces[1].id;
+        let t_open = s.b.new_tab(personal, "https://fieldnotes.co/dolomites").unwrap();
+        s.b.tab_mut(t_open).unwrap().title = "The Dolomites".into();
+        s.b.tab_mut(t_open).unwrap().loading = false;
+        let t_kept = s.b.new_tab(personal, "https://booking.com/dolomites-hotels").unwrap();
+        s.b.tab_mut(t_kept).unwrap().title = "Dolomites hotels".into();
+        s.b.tab_mut(t_kept).unwrap().loading = false;
+        s.b.keep_tab(t_kept).unwrap();
+        s.b.close_page(t_kept).unwrap();
+        let t_work = s.b.new_tab(work, "https://notion.so/dolomites-itinerary").unwrap();
+        s.b.tab_mut(t_work).unwrap().title = "Dolomites itinerary".into();
+        s.b.tab_mut(t_work).unwrap().loading = false;
+        s.slot = Some([252.0, 12.0, 456.0, 456.0]);
+
+        let mut rt = Runtime::new(s, view, (720.0, 480.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0);
+        type_text(&mut rt, "dolomites");
+
+        let elems = rt.elements();
+        // 1. Search stays first, no redundant "TOP HIT" heading, section heading appears for tabs below.
+        assert_eq!(rt.state.results()[0].kind, Kind::Search);
+        assert!(!elems.iter().any(|e| e.key.as_deref() == Some("section-Top hit")));
+        assert!(!elems.iter().any(|e| e.text.as_deref() == Some("TOP HIT")));
+        assert!(elems.iter().any(|e| e.text.as_deref() == Some("TABS AND KEPT LINKS")));
+
+        // 2. Trailing action verb appears ONLY on the highlighted row (row 0 = Search), never on unselected rows.
+        let action_count = elems.iter().filter(|e| e.key.as_deref() == Some("row-action")).count();
+        assert_eq!(action_count, 1, "only the highlighted row renders a trailing action");
+        let all_texts: Vec<&str> = elems.iter().filter_map(|e| e.text.as_deref()).collect();
+        assert!(!all_texts.contains(&"Switch"), "unselected open tab rows must not show Switch: {all_texts:?}");
+        assert!(!all_texts.contains(&"Open"), "unselected kept link rows must not show Open: {all_texts:?}");
+
+        // 3. All 4 rows fit cleanly inside bar-list at compact 720x480 with 43px row height.
+        let list_r = elems.iter().find(|e| e.key.as_deref() == Some("bar-list")).unwrap().rect;
+        let row0_r = elems.iter().find(|e| e.key.as_deref() == Some("result-0")).unwrap().rect;
+        let row3_r = elems.iter().find(|e| e.key.as_deref() == Some("result-3")).unwrap().rect;
+        assert!((row0_r[3] - RESULT_ROW).abs() < 0.5);
+        assert!(row3_r[1] + row3_r[3] <= list_r[1] + list_r[3] + 1.0, "compact 720x480 fits all 4 rows: row3={row3_r:?} list={list_r:?}");
+
+        // 4. Moving selection to an open tab shows Switch ONLY on that highlighted row.
+        let open_idx = rt.state.results().iter().position(|it| it.target == Target::Tab(t_open)).unwrap();
+        for _ in 0..open_idx {
+            press(&mut rt, Key::Down);
+        }
+        let elems2 = rt.elements();
+        assert_eq!(elems2.iter().filter(|e| e.key.as_deref() == Some("row-action")).count(), 1);
+        let texts2: Vec<&str> = elems2.iter().filter_map(|e| e.text.as_deref()).collect();
+        assert!(texts2.contains(&"Switch"), "highlighted open tab shows Switch");
+        assert!(!texts2.contains(&"Open"), "unselected kept link still hides Open");
+
+        // 5. Lighter metadata keeps >= 4.5:1 WCAG AA contrast on unselected & selected rows in Air & Private Night.
+        let air = lointain_core::theme::Theme::default_theme();
+        let night = crate::private::night(&air);
+        let blend = |fg: Color, bg: Color| Color {
+            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
+            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
+            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
+            a: 1.0,
+        };
+        let wcag = |a: Color, b: Color| {
+            let (la, lb) = (a.luminance(), b.luminance());
+            let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+            (hi + 0.05) / (lo + 0.05)
+        };
+        for (name, theme) in [("Air", &air), ("Private Night", &night)] {
+            let l = Look::new(theme, theme.space_color(0));
+            let meta_idle = bar_meta_color(&l, false);
+            let meta_sel = bar_meta_color(&l, true);
+            let sel_bg = blend(selected_wash(&l), l.surface);
+            assert!(wcag(blend(meta_idle, l.surface), l.surface) >= 4.5, "{name}: metadata on surface < 4.5");
+            assert!(wcag(blend(meta_sel, sel_bg), sel_bg) >= 4.5, "{name}: metadata on selected row < 4.5");
+        }
     }
 }

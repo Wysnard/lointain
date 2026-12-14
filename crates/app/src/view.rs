@@ -389,13 +389,17 @@ fn page_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: bo
 }
 
 fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: bool, window_w: f32, window_h: f32, card_h: f32) -> El {
+    let g = s.theme.layout.gutter;
+    let v = s.sidebar_shown.clamp(0.0, 1.0);
+    let fallback_w = (window_w - s.theme.layout.sidebar_width * v - g - g * (1.0 - v)).max(0.0);
+    let card_w = s.slot.map(|r| r[2]).unwrap_or(fallback_w);
     if s.settings_active() {
         return col()
             .grow(1.0)
             .w_full()
             .min_w(0.0)
             .h_full()
-            .child(crate::settings::view(s, l, reduced_transparency, None));
+            .child(crate::settings::view(s, l, reduced_transparency, Some(card_w)));
     }
     if s.history_active() {
         return col()
@@ -403,12 +407,9 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
             .w_full()
             .min_w(0.0)
             .h_full()
-            .child(crate::history::view(s, l, None));
+            .child(crate::history::view(s, l, Some(card_w), Some(card_h)));
     }
     if s.extensions_active() {
-        let g = s.theme.layout.gutter;
-        let fallback_w = (window_w - s.theme.layout.sidebar_width * s.sidebar_shown.clamp(0.0, 1.0) - g).max(0.0);
-        let card_w = s.slot.map(|r| r[2]).unwrap_or(fallback_w);
         return col()
             .grow(1.0)
             .w_full()
@@ -701,7 +702,11 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         }
         addr_icon
     };
-    let mut addr_text = text(addr)
+    let zoom_badge = crate::zoom::badge(s, l);
+    let has_trailing = zoom_badge.is_some();
+    let copy_hint_active = s.copy_hint.is_active();
+    let mut addr_text = text(addr.clone())
+        .key(crate::copy_hint::DOMAIN_TEXT_KEY)
         .font(if l.dark { l.body() } else { sidebar_regular(l) })
         .color(if active.is_some() {
             if l.dark { l.ink } else { sidebar_ink(l) }
@@ -709,9 +714,15 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             l.muted
         })
         .truncate()
-        .grow(1.0);
+        .min_w(0.0)
+        .shrink();
     if !l.dark && active.is_some() {
         addr_text = addr_text.group_color(l.ink);
+    }
+    if copy_hint_active {
+        addr_text = addr_text.on_layout(move |s: &mut State, r: [f32; 4]| {
+            s.copy_hint.record_text_width(active, r[2]);
+        });
     }
     let mut domain_hit = row()
         .key(crate::copy_hint::DOMAIN_KEY)
@@ -728,11 +739,17 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         .on_focus_change(crate::copy_hint::on_focus)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::Edit, tx))
         .child(addr_text);
+    if copy_hint_active {
+        domain_hit = domain_hit.on_layout(|s: &mut State, r: [f32; 4]| {
+            s.copy_hint.record_domain_width(r[2]);
+        });
+    }
+    if let Some(inline_hint) = crate::copy_hint::inline_el(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion) {
+        domain_hit = domain_hit.child(inline_hint);
+    }
     if s.copy_hint.is_visible() {
         domain_hit = domain_hit.described_by(crate::copy_hint::TOOLTIP_KEY);
     }
-    let zoom_badge = crate::zoom::badge(s, l);
-    let has_trailing = zoom_badge.is_some();
     let mut address = row()
         .key("address")
         .role("group")
@@ -774,6 +791,30 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
 
     let sp = s.b.current();
     let pins = pins(s, l);
+    let ext_tiles = crate::extensions::tiles(s, l);
+    let split_bar = crate::split::controls(s, l);
+    let tray_el = crate::tab_selection::tray(s, l, reduced_motion);
+    let has_ext_tiles = ext_tiles.is_some();
+    let has_split_bar = split_bar.is_some();
+    let has_kept = sp.has_kept_content()
+        || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept)
+        || matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
+    let has_reg_folders = sp.folders_in(Section::Regular).next().is_some()
+        || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
+    let in_private = s.b.in_private();
+    let has_visible_downloads = s.config.downloads.sidebar
+        && s.downloads.iter().any(|i| crate::downloads::is_visible(i, in_private));
+    let (scroll_upper, downloads_budget) = sidebar_layout_plan(
+        s,
+        win_h,
+        peeking,
+        has_ext_tiles,
+        has_split_bar,
+        has_kept,
+        has_reg_folders,
+        tray_el.is_some(),
+        has_visible_downloads,
+    );
 
     let new_tab_hint = s.keymap.hint("bar.open");
     let mut plus_icon = icon(&icons::PLUS, 16.0).color(if l.dark { l.muted } else { sidebar_icon(l) });
@@ -830,8 +871,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         },
     );
 
-    let kept_el = kept_section(s, l, active, win_h);
-    let reg_folders_el = regular_folders_section(s, l, active, win_h);
+    let kept_el = kept_section(s, l, active, win_h, scroll_upper, reduced_motion);
+    let reg_folders_el = regular_folders_section(s, l, active, win_h, scroll_upper, reduced_motion);
 
     let rendered_rows: Vec<(usize, TabId)> = drag::rendered_tab_rows(sp)
         .into_iter()
@@ -971,23 +1012,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         c = c.child(drag::nowhere(s, top));
     }
     c = c.child(drag::nowhere(s, address));
-    // Phi-style pinned extension tiles sit right below the address pill (profile-wide across spaces).
-    if let Some(ext_tiles) = crate::extensions::tiles(s, l) {
-        c = c.child(drag::nowhere(s, ext_tiles));
-    }
-    c = c.child(header);
-    // Always a child, empty for a space with no pins, so switching spaces keeps every row after
-    // it in its place (a child coming and going made the old rows ghost over the new ones).
-    if let Some(bar) = crate::split::controls(s, l) {
-        c = c.child(drag::nowhere(s, bar));
-    }
-    c = c.child(pins.unwrap_or_else(el));
-    if let Some(kept) = kept_el {
-        if !sp.pinned.is_empty() {
-            c = c.child(el().key("pins-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
-        }
-        c = c.child(kept);
-    }
+
     // The divider hides under the pin zone while it shows (it would draw over it).
     // When the kept section is empty and a folder is dragged over the divider, it offers to convert
     // into Kept without shifting the tab list below.
@@ -1030,15 +1055,69 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             DragItem::History(_) => None,
         },
     );
-    c = c.child(divider).child(new_tab);
-    if let Some(rf) = reg_folders_el {
-        c = c.child(rf);
+
+    if scroll_upper {
+        // Dense compact height: scroll the upper workspace (extension tiles, Space header, pins,
+        // kept tabs, New tab, and folders) so the tab list, compact Downloads card, selection tray,
+        // and Spaces footer with its full bottom inset never overflow or get pushed off screen.
+        let mut upper = col()
+            .key("sidebar-upper")
+            .w(w - 14.0)
+            .min_h(0.0)
+            .shrink_by(1.0)
+            .mx(-3.0)
+            .px(3.0)
+            .my(-3.0)
+            .py(3.0)
+            .gap(10.0)
+            .scroll(rune::ScrollSpec::default());
+        if let Some(ext_tiles) = ext_tiles {
+            upper = upper.child(drag::nowhere(s, ext_tiles));
+        }
+        upper = upper.child(header);
+        if let Some(bar) = split_bar {
+            upper = upper.child(drag::nowhere(s, bar));
+        }
+        upper = upper.child(pins.unwrap_or_else(el));
+        if let Some(kept) = kept_el {
+            if !sp.pinned.is_empty() {
+                upper = upper.child(el().key("pins-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
+            }
+            upper = upper.child(kept);
+        }
+        upper = upper.child(divider).child(new_tab);
+        if let Some(rf) = reg_folders_el {
+            upper = upper.child(rf);
+        }
+        c = c.child(upper);
+    } else {
+        // Phi-style pinned extension tiles sit right below the address pill (profile-wide across spaces).
+        if let Some(ext_tiles) = ext_tiles {
+            c = c.child(drag::nowhere(s, ext_tiles));
+        }
+        c = c.child(header);
+        // Always a child, empty for a space with no pins, so switching spaces keeps every row after
+        // it in its place (a child coming and going made the old rows ghost over the new ones).
+        if let Some(bar) = split_bar {
+            c = c.child(drag::nowhere(s, bar));
+        }
+        c = c.child(pins.unwrap_or_else(el));
+        if let Some(kept) = kept_el {
+            if !sp.pinned.is_empty() {
+                c = c.child(el().key("pins-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
+            }
+            c = c.child(kept);
+        }
+        c = c.child(divider).child(new_tab);
+        if let Some(rf) = reg_folders_el {
+            c = c.child(rf);
+        }
     }
     c = c.child(rest);
-    if let Some(d) = crate::downloads::view(s, l, win_h, reduced_motion) {
+    if let Some(d) = crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion) {
         c = c.child(drag::nowhere(s, d));
     }
-    if let Some(tray) = crate::tab_selection::tray(s, l, reduced_motion) {
+    if let Some(tray) = tray_el {
         c = c.child(drag::nowhere(s, tray));
     }
     // The row of horizontal space dots keeps its exact resting geometry during drag; a generous
@@ -1065,7 +1144,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     if let Some(panel) = crate::zoom::panel(s, l, reduced_motion, peeking) {
         c = c.child(drag::nowhere(s, panel));
     }
-    if let Some(panel) = crate::copy_hint::panel(s, l, reduced_motion, peeking) {
+    if let Some(panel) = crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion, peeking) {
         c = c.child(panel);
     }
     if let Some(tip) = crate::spaces_footer::reorder_tooltip(s, l, reduced_motion) {
@@ -1077,6 +1156,127 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         c
     };
     drag::fallback(s, c)
+}
+
+/// Plans the vertical sidebar layout for `win_h`: returns `(scroll_upper, downloads_budget)`.
+///
+/// Guarantees that the Spaces footer (with its full bottom inset), selection tray (when shown),
+/// usable tab list, and—whenever downloads are visible—at least the 44pt compact Downloads card
+/// stay inside the window in both docked and peeking sidebars. When dense upper content
+/// (extension tiles, multiple pin rows, split bar, kept tabs, folders) would otherwise overflow
+/// or crowd out the compact card, `scroll_upper` wraps the upper workspace in a scrollable region
+/// while capping downloads to the compact summary so content stays reachable without oscillation.
+#[allow(clippy::too_many_arguments)]
+fn sidebar_layout_plan(
+    s: &State,
+    win_h: f32,
+    peeking: bool,
+    has_ext_tiles: bool,
+    has_split_bar: bool,
+    has_kept: bool,
+    has_reg_folders: bool,
+    has_tray: bool,
+    has_visible_downloads: bool,
+) -> (bool, f32) {
+    let h = if win_h.is_finite() && win_h > 0.0 {
+        win_h
+    } else {
+        s.slot.map(|r| r[1] + r[3]).unwrap_or(crate::WINDOW.1)
+    };
+    let gap = 10.0_f32;
+    let pt = if peeking { 8.0 } else { 0.0 };
+    let pb = if peeking { 6.0 } else { 10.0 };
+    let grid_w = s.theme.layout.sidebar_width - 20.0 + 6.0;
+    let per = drag::pins_per_row(grid_w).max(1);
+    let sp = s.b.current();
+    let row_min = s.theme.layout.row_height.min(34.0);
+
+    // 1. Fixed outer chrome: Spaces footer + bottom inset, selection tray, top toolbar, address,
+    //    and minimum usable tab-list height.
+    let mut outer = pt + pb + crate::spaces_footer::FOOTER_HEIGHT;
+    if has_tray {
+        outer += 36.0 + gap;
+    }
+    if !peeking {
+        outer += 38.0 + gap; // top toolbar
+    }
+    outer += 36.0 + gap; // address bar
+    let tab_min = if sp.tabs.is_empty() { 0.0 } else { 38.0 };
+    outer += tab_min + gap;
+
+    // 2. Minimum height required by the upper workspace if laid out directly (no upper scroll).
+    let mut upper_min = 0.0_f32;
+    if has_ext_tiles {
+        let (shown, more) = crate::extensions::shown_tiles(s);
+        let cells = shown.len() + usize::from(more > 0);
+        if cells > 0 {
+            let rows = cells.div_ceil(per);
+            upper_min += rows as f32 * 48.0 - 6.0 + gap;
+        }
+    }
+    let header_h = if s.creating_space.is_some()
+        || (!s.b.in_private() && s.renaming.as_ref().is_some_and(|(id, _)| *id == sp.id))
+    {
+        28.0
+    } else if s.b.in_private() {
+        34.0
+    } else {
+        22.0
+    };
+    upper_min += header_h + gap;
+    if has_split_bar {
+        upper_min += s.theme.layout.row_height + gap;
+    }
+    if sp.pinned.is_empty() {
+        upper_min += gap; // empty pin placeholder still occupies a flex slot
+    } else {
+        let mut pin_cells = 0usize;
+        for (raw, &id) in sp.pinned.iter().enumerate() {
+            let skip = sp.split_of(id).is_some_and(|x| {
+                x.partner(id)
+                    .is_some_and(|o| sp.pinned.iter().position(|p| *p == o).is_some_and(|oi| oi < raw))
+            });
+            if !skip {
+                pin_cells += 1;
+            }
+        }
+        let rows = pin_cells.max(1).div_ceil(per);
+        upper_min += rows as f32 * 48.0 - 6.0 + gap;
+    }
+    if has_kept {
+        if !sp.pinned.is_empty() {
+            upper_min += 1.0 + gap; // pins-divider
+        }
+        upper_min += row_min + gap; // minimum unclipped kept row
+    }
+    upper_min += 1.0 + gap; // divider
+    upper_min += s.theme.layout.row_height + gap; // new-tab row
+    if has_reg_folders {
+        upper_min += row_min + gap; // minimum unclipped regular folder row
+    }
+
+    let direct_min_no_dl = outer + upper_min;
+    let direct_dl_budget = (h - direct_min_no_dl - gap).max(0.0);
+
+    // Trigger upper scrolling whenever direct layout would overflow the window (even with no
+    // downloads) or leave less room than the 44pt compact Downloads card when downloads exist.
+    let needs_upper_scroll = if has_visible_downloads {
+        direct_dl_budget + 0.5 < crate::downloads::COMPACT_SUMMARY_H
+    } else {
+        direct_min_no_dl > h + 0.5
+    };
+
+    if needs_upper_scroll {
+        // Reserve a comfortable scrollable viewport for upper chrome (`UPPER_MIN_SCROLL_H`) and
+        // cap downloads to the compact summary card so it never steals rows while upper is scrolled.
+        const UPPER_MIN_SCROLL_H: f32 = 80.0;
+        let scroll_budget = (h - outer - (UPPER_MIN_SCROLL_H + gap) - gap)
+            .max(0.0)
+            .min(crate::downloads::COMPACT_SUMMARY_H);
+        (true, scroll_budget)
+    } else {
+        (false, direct_dl_budget)
+    }
 }
 
 fn space_title(s: &State, l: &Look) -> El {
@@ -1692,7 +1892,7 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
 }
 
 /// The Kept section between pinned tiles and the divider: loose kept links and kept folders.
-fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32) -> Option<El> {
+fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper_scroll: bool, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_kept = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept);
     let dragging_history = matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
@@ -1797,7 +1997,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32) -> Optio
         if drag_over == Some(Spot::FolderOrder { section: Section::Kept, gap: f_idx }) && s.dragging_folder() != Some(fid) {
             children.push(thin_insert_line(s, l, format!("kept-folder-line-{f_idx}"), 0.0));
         }
-        children.push(folder_block(s, l, fid, f_idx, active));
+        children.push(folder_block(s, l, fid, f_idx, active, reduced_motion));
     }
     if drag_over == Some(Spot::FolderOrder { section: Section::Kept, gap: kept_folders.len() }) {
         children.push(thin_insert_line(s, l, "kept-folder-line-end", 0.0));
@@ -1807,18 +2007,25 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32) -> Optio
     }
 
     let has_reg_folders = sp.folders_in(Section::Regular).next().is_some();
-    let max_h = if win_h <= 560.0 {
-        if has_reg_folders { 92.0 } else { 126.0 }
+    let base_min = s.theme.layout.row_height.min(34.0);
+    let max_h = if in_upper_scroll {
+        if has_reg_folders { 104.0 } else { 136.0 }
     } else {
-        (win_h * 0.42).max(160.0)
+        let cap = (win_h * 0.42).max(160.0);
+        let smooth = if has_reg_folders {
+            72.0 + (win_h - 480.0).max(0.0) * 0.75
+        } else {
+            104.0 + (win_h - 480.0).max(0.0) * 0.75
+        };
+        smooth.min(cap)
     };
     let mut zone = col()
         .key("kept-zone")
         .multiselectable(true)
         .w_full()
-        .min_h(0.0)
+        .min_h(base_min)
         .max_h(max_h)
-        .shrink_by(1.0)
+        .shrink_by(if in_upper_scroll { 0.0 } else { 1.0 })
         .scroll(rune::ScrollSpec::default())
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Kept), p, tx))
         .children(children);
@@ -1849,7 +2056,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32) -> Optio
 }
 
 /// Regular-section folders rendered between `New tab` and loose regular tabs.
-fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32) -> Option<El> {
+fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper_scroll: bool, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_reg = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
     let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).map(|f| f.id).collect();
@@ -1862,7 +2069,7 @@ fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, win_h: f3
         if drag_over == Some(Spot::FolderOrder { section: Section::Regular, gap: f_idx }) && s.dragging_folder() != Some(fid) {
             children.push(thin_insert_line(s, l, format!("reg-folder-line-{f_idx}"), 0.0));
         }
-        children.push(folder_block(s, l, fid, f_idx, active));
+        children.push(folder_block(s, l, fid, f_idx, active, reduced_motion));
     }
     if drag_over == Some(Spot::FolderOrder { section: Section::Regular, gap: reg_folders.len() }) {
         children.push(thin_insert_line(s, l, "reg-folder-line-end", 0.0));
@@ -1870,14 +2077,20 @@ fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, win_h: f3
     if creating_reg {
         children.push(folder_editor_row(s, l));
     }
-    let max_h = if win_h <= 560.0 { 52.0 } else { (win_h * 0.28).max(120.0) };
+    let base_min = s.theme.layout.row_height.min(34.0);
+    let max_h = if in_upper_scroll {
+        72.0
+    } else {
+        let cap = (win_h * 0.28).max(120.0);
+        (52.0 + (win_h - 480.0).max(0.0) * 0.50).min(cap)
+    };
     let mut zone = col()
         .key("regular-folders")
         .multiselectable(true)
         .w_full()
-        .min_h(0.0)
+        .min_h(base_min)
         .max_h(max_h)
-        .shrink_by(1.0)
+        .shrink_by(if in_upper_scroll { 0.0 } else { 1.0 })
         .scroll(rune::ScrollSpec::default())
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
         .children(children);
@@ -1889,7 +2102,7 @@ fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, win_h: f3
 }
 
 /// A single-level collapsible folder header + its indented children when expanded.
-fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: Option<TabId>) -> El {
+fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: Option<TabId>, reduced_motion: bool) -> El {
     let sp = s.b.current();
     let Some(f) = sp.folder(fid) else { return el() };
     let renaming_this = s.folder_editor.as_ref().is_some_and(|ed| ed.folder == Some(fid));
@@ -1928,7 +2141,10 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
             .cursor(hand(s, Cursor::Pointer))
             .shrink_by(0.0)
-            .on_press(move |s: &mut State| s.toggle_folder(fid))
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                s.toggle_folder(fid);
+                if reduced_motion { tx.instant(); } else { tx.animated(); }
+            })
             .child(icon(chev_ic, 13.0).color(icon_c));
 
         let mut row_el = row()
@@ -1964,7 +2180,10 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     tx.instant();
                 }
             })
-            .on_press(move |s: &mut State| s.toggle_folder(fid))
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                s.toggle_folder(fid);
+                if reduced_motion { tx.instant(); } else { tx.animated(); }
+            })
             .on_double_press(move |s: &mut State, tx: &mut Tx| s.double_click_rename_folder(fid, tx))
             .on_secondary_press_local(move |s: &mut State, p, tx| s.open_folder_menu(fid, p, format!("folder-{}", fid.0), tx));
 
@@ -2001,7 +2220,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     .gap(8.0)
                     .center_y()
                     .child(icon(&icons::FOLDER, 15.0).color(icon_c).shrink_by(0.0))
-                    .child(text(f.name.clone()).font(l.font(l.size, 520.0)).color(ink).truncate().grow(1.0)),
+                    .child(text(f.name.clone()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0)),
             );
 
         if (hovered || chosen || (focused && is_open)) && !dragging {
@@ -2024,10 +2243,11 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             row_el = row_el.child(
                 text(member_count.to_string())
                     .key(format!("folder-count-{}", fid.0))
-                    .font(l.small())
+                    .font(l.font(11.5, 400.0).features("'tnum' 1"))
                     .color(l.muted)
                     .mr(6.0)
-                    .shrink_by(0.0),
+                    .shrink_by(0.0)
+                    .transition(if reduced_motion { Transition::none() } else { Transition::opacity() }),
             );
         }
 
@@ -2182,10 +2402,25 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             }
         }
         let len = f.tabs.len();
-        let children_box = col()
+        let mut children_box = col()
             .key(format!("folder-children-{}", fid.0))
             .w_full()
+            .transition(if reduced_motion || dragging {
+                Transition::none()
+            } else {
+                Transition::offset(0.0, -4.0).combined(Transition::opacity())
+            })
             .children(child_els);
+        if !f.tabs.is_empty() {
+            let guide_color = if l.dark { Color::WHITE.alpha(0.12) } else { l.line };
+            children_box = children_box.child(
+                el().key(format!("folder-guide-{}", fid.0))
+                    .inert()
+                    .pin(Some(13.0), Some(3.0), None, Some(3.0))
+                    .w(1.0)
+                    .fill(guide_color),
+            );
+        }
         let children_box = drag::item_target(
             s,
             children_box,

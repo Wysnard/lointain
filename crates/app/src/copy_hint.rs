@@ -1,9 +1,14 @@
-//! Quiet, noninteractive shortcut discovery tooltip for copying the active page link
-//! (approved `target/copy-review/shortcut.html`).
+//! Quiet, noninteractive shortcut discovery hint for copying the active page link.
 //!
 //! Hovering (or keyboard-focusing) the editable domain portion of the sidebar address pill for
-//! 650ms shows a quiet click-through `"Copy link"` tooltip below the address with individual
-//! keycaps reflecting the live configured `page.copy_url` chord (default `⇧⌘C`).
+//! 650ms shows a quiet click-through shortcut hint reflecting the live configured `page.copy_url`
+//! chord (default `⇧⌘C`):
+//! - When the domain leaves enough trailing room inside the address pill, `Copy` + keycaps appear
+//!   inline at the trailing edge of `address-domain` with zero layout shift and no permanent button.
+//! - When space is tight (long domain, zoom badge, Not secure badge, or long shortcut chord), a
+//!   labeled `"Copy link"` + keycaps card sits above the address pill so the Space name and Private
+//!   banner below the address remain visible (falling back below in peeking mode where the card
+//!   clips at `y = 0`).
 //!
 //! The automatic hint retires permanently (for normal browsing) ONLY when the user invokes the
 //! actual keyboard shortcut to copy a valid current URL (from either the Rune window or a focused
@@ -11,29 +16,43 @@
 //! Private browsing never writes persistent state and isolates any in-session learning to that
 //! private session alone.
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use lointain_core::TabId;
-use rune::{Color, El, Transition, Tx, el, row, text};
+use rune::{Color, El, Transition, Tx, row, text};
 
 use crate::look::{Look, color};
 use crate::state::State;
 
 /// Hover / focus dwell time before showing the copy shortcut hint (`650ms`).
 pub const DELAY_SECS: f64 = 0.650;
-/// Top offset inside the docked `252pt` sidebar: `38pt` top row + `10pt` gap + `36pt` address + `5pt` gap.
-pub const PANEL_TOP: f32 = 89.0;
-/// Top offset inside the peeking sidebar (`8pt` top pad + `36pt` address + `5pt` gap).
+/// Top offset inside the docked `252pt` sidebar when sitting above the address pill (`y = 48`):
+/// `12pt` top + `31pt` card = `43pt`, leaving a crisp `5pt` gap above the address pill.
+pub const PANEL_TOP_ABOVE: f32 = 12.0;
+/// Top offset inside the peeking sidebar (`8pt` top pad + `36pt` address + `5pt` gap) where the
+/// card clips at `y = 0`.
 pub const PANEL_TOP_PEEK: f32 = 49.0;
 /// Horizontal inset inside the `252pt` sidebar (`252 - 10 - 10 = 232pt` inner width).
 pub const PANEL_INSET_X: f32 = 10.0;
-/// Default left offset inside the `232pt` address width (matches `shortcut.html`'s `left: 22px`).
-const DEFAULT_INDENT_X: f32 = 22.0;
+/// Minimum breathing gap (points) between the rendered domain text and an inline `Copy` hint.
+const INLINE_MIN_GAP: f32 = 10.0;
 
 /// Element key for the editable domain hover/focus target inside the address pill.
 pub const DOMAIN_KEY: &str = "address-domain";
-/// Element key for the noninteractive tooltip card.
+/// Element key for the domain text node inside `address-domain`.
+pub const DOMAIN_TEXT_KEY: &str = "address-domain-text";
+/// Element key for the noninteractive copy-link hint (both inline and above-address fallback).
 pub const TOOLTIP_KEY: &str = "copy-hint";
+
+/// Where the copy-link hint renders for the current address pill geometry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// Inline at the trailing edge of `address-domain` (short domain, enough room).
+    Inline,
+    /// Labeled floating card above the address pill (tight space / long domain / badges).
+    AboveAddress,
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 enum Phase {
@@ -64,6 +83,12 @@ pub struct CopyHint {
     pub learned: bool,
     /// Retired only for the current private session (never persisted; cleared on `end_private`).
     pub learned_private: bool,
+    /// Last measured available width (points) of `address-domain`.
+    domain_width: Cell<f32>,
+    /// Last measured rendered width (points) of `address-domain-text`.
+    text_width: Cell<f32>,
+    /// Tab whose `text_width` was measured, so switching tabs never reuses a stale width.
+    measured_tab: Cell<Option<TabId>>,
 }
 
 impl CopyHint {
@@ -92,6 +117,21 @@ impl CopyHint {
         let was_visible = self.is_visible();
         self.phase = Phase::Idle;
         was_visible
+    }
+
+    /// Records the laid-out width of `address-domain` without requesting a redraw.
+    pub fn record_domain_width(&self, width: f32) {
+        if width.is_finite() && width > 0.0 {
+            self.domain_width.set(width);
+        }
+    }
+
+    /// Records the laid-out width of `address-domain-text` for `tab` without requesting a redraw.
+    pub fn record_text_width(&self, tab: Option<TabId>, width: f32) {
+        if width.is_finite() && width > 0.0 {
+            self.text_width.set(width);
+            self.measured_tab.set(tab);
+        }
     }
 
     /// Dismisses and clears tracked hover/focus/rebound state (used on window blur or privacy end).
@@ -280,11 +320,143 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
 }
 
-/// Renders the quiet, noninteractive `"Copy link"` tooltip strictly inside the `252pt` sidebar
-/// directly below the address pill (`5pt` gap). Works identically on left/right sidebars,
-/// peeking sidebars, compact windows, Air, and Private Night.
-pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option<El> {
+/// Estimated width (points) of the inline `Copy` + keycaps cluster.
+pub fn inline_hint_width(keycaps: &[String]) -> f32 {
+    if keycaps.is_empty() {
+        return 0.0;
+    }
+    let label_w = 28.0_f32; // "Copy" at 11pt + 2pt trailing margin
+    let mut caps_w = 0.0_f32;
+    for (i, cap) in keycaps.iter().enumerate() {
+        if i > 0 {
+            caps_w += 2.0;
+        }
+        let chars = cap.chars().count();
+        caps_w += if chars > 1 { (chars as f32) * 6.5 + 8.0 } else { 18.0 };
+    }
+    label_w + 2.0 + caps_w
+}
+
+/// Decides whether the copy-link hint fits inline at the trailing edge of `address-domain`
+/// without overlapping the domain text, zoom badge, security badge, or extension icon.
+pub fn placement(
+    s: &State,
+    addr: &str,
+    has_site_trigger: bool,
+    unsafe_page: bool,
+    has_zoom_badge: bool,
+) -> Placement {
+    let keycaps = shortcut_keycaps(s);
+    if keycaps.is_empty() {
+        return Placement::AboveAddress;
+    }
+    let hint_w = inline_hint_width(&keycaps);
+    let active_tab = s.b.current().active;
+    let measured_avail = s.copy_hint.domain_width.get();
+    let measured_text = if s.copy_hint.measured_tab.get() == active_tab {
+        s.copy_hint.text_width.get()
+    } else {
+        0.0
+    };
+    let avail_w = if measured_avail > 1.0 {
+        measured_avail
+    } else {
+        // Deterministic frame-0 fallback before first layout pass.
+        let inner = (s.theme.layout.sidebar_width - 20.0).max(0.0);
+        let leading = if has_site_trigger { 4.0 + 26.0 + 3.0 } else { 10.0 + 16.0 + 8.0 };
+        let trailing = (if has_zoom_badge { 52.0 } else { 0.0 })
+            + (if unsafe_page { 74.0 } else { 0.0 })
+            + if has_zoom_badge { 5.0 } else { 10.0 };
+        (inner - leading - trailing).max(0.0)
+    };
+    let text_w = if measured_text > 1.0 {
+        measured_text
+    } else {
+        (addr.chars().count() as f32) * 6.8
+    };
+    if text_w + INLINE_MIN_GAP + hint_w <= avail_w {
+        Placement::Inline
+    } else {
+        Placement::AboveAddress
+    }
+}
+
+fn keycap_el(l: &Look, idx: usize, cap: String, cap_bg: Color) -> El {
+    let wide = cap.chars().count() > 1;
+    row()
+        .key(format!("copy-hint-key-{idx}"))
+        .min_w(18.0)
+        .h(20.0)
+        .px(if wide { 4.0 } else { 0.0 })
+        .center()
+        .radius(5.0)
+        .fill(cap_bg)
+        .child(text(cap).font(l.font(11.0, 550.0)).color(l.ink))
+}
+
+/// Renders the inline `Copy` + keycaps hint pinned to the trailing edge of `address-domain`
+/// (zero layout shift, click-through so clicking the domain still edits the address).
+pub fn inline_el(
+    s: &State,
+    l: &Look,
+    addr: &str,
+    has_site_trigger: bool,
+    unsafe_page: bool,
+    has_zoom_badge: bool,
+    reduced_motion: bool,
+) -> Option<El> {
     if !s.copy_hint.is_visible() || !can_show(s) {
+        return None;
+    }
+    if placement(s, addr, has_site_trigger, unsafe_page, has_zoom_badge) != Placement::Inline {
+        return None;
+    }
+    let keycaps = shortcut_keycaps(s);
+    if keycaps.is_empty() {
+        return None;
+    }
+    let cap_bg = if l.dark { Color::WHITE.alpha(0.12) } else { l.ink.alpha(0.075) };
+    let aria_shortcut = keycaps.concat();
+    let mut cluster = row()
+        .key(TOOLTIP_KEY)
+        .role("tooltip")
+        .label(format!("Copy link {aria_shortcut}"))
+        .inert()
+        .pin(None, Some(0.0), Some(0.0), Some(0.0))
+        .gap(2.0)
+        .center_y()
+        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
+        .child(
+            text("Copy")
+                .key("copy-hint-label")
+                .font(l.font(11.0, 450.0))
+                .color(l.muted)
+                .mr(2.0),
+        );
+    for (idx, cap) in keycaps.into_iter().enumerate() {
+        cluster = cluster.child(keycap_el(l, idx, cap, cap_bg));
+    }
+    Some(cluster)
+}
+
+/// Renders the quiet, noninteractive `"Copy link"` tooltip above the address pill when space
+/// inside the address pill is too tight for the inline hint, keeping the Space name and Private
+/// banner below the address visible. In peeking mode (where the card clips at `y = 0`), places
+/// cleanly below the address so it is never clipped.
+pub fn panel(
+    s: &State,
+    l: &Look,
+    addr: &str,
+    has_site_trigger: bool,
+    unsafe_page: bool,
+    has_zoom_badge: bool,
+    reduced_motion: bool,
+    peeking: bool,
+) -> Option<El> {
+    if !s.copy_hint.is_visible() || !can_show(s) {
+        return None;
+    }
+    if placement(s, addr, has_site_trigger, unsafe_page, has_zoom_badge) != Placement::AboveAddress {
         return None;
     }
     let keycaps = shortcut_keycaps(s);
@@ -292,30 +464,21 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
         return None;
     }
 
-    let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP };
-    let (bg, border, shadow_col, cap_bg, cap_border) = if l.dark {
+    let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP_ABOVE };
+    let (bg, border, shadow_col, cap_bg) = if l.dark {
         (
-            color("#211E2E"),
-            color("#B8A6FF").alpha(0.22),
-            Color::BLACK.alpha(0.40),
-            Color::WHITE.alpha(0.08),
-            color("#B8A6FF").alpha(0.24),
+            color("#201C30"),
+            Color::WHITE.alpha(0.14),
+            Color::BLACK.alpha(0.38),
+            Color::WHITE.alpha(0.11),
         )
     } else {
         (
             color("#FCFCFB"),
-            Color::BLACK.alpha(0.055),
-            color("#111827").alpha(0.095),
-            color("#F1F1F0"),
-            Color::BLACK.alpha(0.085),
+            Color::BLACK.alpha(0.08),
+            color("#111827").alpha(0.10),
+            l.ink.alpha(0.075),
         )
-    };
-
-    let total_cap_chars: usize = keycaps.iter().map(|k| k.chars().count()).sum();
-    let indent_x = if keycaps.len() <= 3 && total_cap_chars <= 4 {
-        DEFAULT_INDENT_X
-    } else {
-        0.0
     };
 
     let aria_shortcut = keycaps.concat();
@@ -324,34 +487,26 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
         .role("tooltip")
         .label(format!("Copy link {aria_shortcut}"))
         .inert()
-        .ml(indent_x)
-        .pt(7.0)
-        .pb(7.0)
-        .pl(12.0)
-        .pr(9.0)
-        .gap(3.0)
+        .py(5.0)
+        .pl(9.0)
+        .pr(7.0)
+        .gap(2.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .fill(bg)
         .border(1.0, border)
-        .shadow(4.0, if l.dark { 16.0 } else { 14.0 }, shadow_col)
+        .shadow(2.0, if l.dark { 10.0 } else { 8.0 }, shadow_col)
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
-        .child(text("Copy link").key("copy-hint-label").font(l.font(12.0, 450.0)).color(l.ink))
-        .child(el().w(9.0));
+        .child(
+            text("Copy link")
+                .key("copy-hint-label")
+                .font(l.font(11.5, 450.0))
+                .color(l.muted)
+                .mr(5.0),
+        );
 
     for (idx, cap) in keycaps.into_iter().enumerate() {
-        let wide = cap.chars().count() > 1;
-        let kbd = row()
-            .key(format!("copy-hint-key-{idx}"))
-            .min_w(21.0)
-            .h(21.0)
-            .px(if wide { 5.0 } else { 0.0 })
-            .center()
-            .radius(5.0)
-            .fill(cap_bg)
-            .border(1.0, cap_border)
-            .child(text(cap).font(l.font(12.0, 550.0)).color(l.ink));
-        card = card.child(kbd);
+        card = card.child(keycap_el(l, idx, cap, cap_bg));
     }
 
     Some(

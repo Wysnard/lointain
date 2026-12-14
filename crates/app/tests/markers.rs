@@ -608,3 +608,80 @@ fn stage2_regular_folder_close_all_blank_menu_and_tab_menu_actions() {
 
     played_to_the_end(&replay, "stage2_regular_folder_blank_and_tab_menu");
 }
+
+#[test]
+fn folder_hierarchy_guides_collapsed_counts_and_reduced_motion() {
+    for (label, private, reduced_motion) in [
+        ("air-normal", false, false),
+        ("air-reduced", false, true),
+        ("private-reduced", true, true),
+    ] {
+        let mut kf = FolderId(0);
+        let mut rf = FolderId(0);
+        let mut kt = TabId(0);
+        let mut rt_tab = TabId(0);
+        let (mut rt, _) = harness(vec![], (1280.0, 860.0), |s| {
+            if private {
+                s.b.open_private("Private");
+            }
+            let sp = s.b.active_space;
+            kt = open_tab(s, sp, "https://huts.example/lagazuoi", "Rifugio Lagazuoi");
+            let kt2 = open_tab(s, sp, "https://huts.example/nuvolau", "Rifugio Nuvolau");
+            rt_tab = open_tab(s, sp, "https://trains.example/bolzano", "Bolzano Trains");
+            kf = s.b.create_folder(sp, "Huts", Section::Kept, &[kt, kt2]).unwrap();
+            rf = s.b.create_folder(sp, "Transit", Section::Regular, &[rt_tab]).unwrap();
+            s.b.select_tab(kt).unwrap();
+        });
+        rt.set_system_reduced_motion(reduced_motion);
+        rt.frame(1.0 / 60.0);
+
+        // Both kept and regular folders expanded: hierarchy guides visible, counts hidden.
+        for (fid, child_id) in [(kf, kt), (rf, rt_tab)] {
+            assert!(
+                info_of(&rt, &format!("folder-count-{}", fid.0)).is_none(),
+                "{label}: open folder {} must hide count",
+                fid.0
+            );
+            let guide = rect_of(&rt, &format!("folder-guide-{}", fid.0))
+                .unwrap_or_else(|| panic!("{label}: open folder {} missing hierarchy guide", fid.0));
+            let child = rect_of(&rt, &format!("tab-{}", child_id.0))
+                .unwrap_or_else(|| panic!("{label}: missing nested child {}", child_id.0));
+            assert!((guide[2] - 1.0).abs() <= 0.2, "{label}: guide should be 1px wide, got {}", guide[2]);
+            assert!(guide[3] >= 20.0, "{label}: guide should span children vertically, got {}", guide[3]);
+            assert!(
+                guide[0] + guide[2] <= child[0] + 0.5,
+                "{label}: guide {:?} must sit cleanly to the left of nested child {:?}",
+                guide,
+                child
+            );
+        }
+
+        // Collapse both kept and regular folders: guides disappear, right-aligned counts appear.
+        for (fid, expected_count) in [(kf, "2"), (rf, "1")] {
+            click_key(&mut rt, &format!("folder-{}", fid.0));
+            rt.pointer_move(700.0, 500.0);
+            rt.frame(0.5);
+            assert!(
+                !rt.state.b.current().folder(fid).unwrap().open,
+                "{label}: folder {} should be collapsed",
+                fid.0
+            );
+            assert!(
+                rect_of(&rt, &format!("folder-guide-{}", fid.0)).is_none(),
+                "{label}: collapsed folder {} must hide guide",
+                fid.0
+            );
+            let row_r = rect_of(&rt, &format!("folder-{}", fid.0)).expect("folder row");
+            let cnt = info_of(&rt, &format!("folder-count-{}", fid.0))
+                .unwrap_or_else(|| panic!("{label}: collapsed folder {} must show count", fid.0));
+            assert_eq!(cnt.text.as_deref(), Some(expected_count));
+            // Right-aligned near the trailing edge of the folder row.
+            assert!(
+                cnt.rect[0] > row_r[0] + row_r[2] * 0.75,
+                "{label}: count {:?} should be right-aligned in row {:?}",
+                cnt.rect,
+                row_r
+            );
+        }
+    }
+}

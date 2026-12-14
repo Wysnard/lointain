@@ -360,7 +360,7 @@ fn toast_expires_then_idles_with_zero_redraws_and_zero_host_calls() {
     let (mut rt, replay) = ready_app();
     open(&mut rt, "127.0.0.1:47183/home.html");
 
-    rt.update(|s, _| s.notify_success("Copied the page address"));
+    rt.update(|s, _| s.notify_success("Link copied"));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.toast.active().is_some());
 

@@ -433,7 +433,7 @@ pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f
 /// The fixed subset of installed extensions shown directly as tiles in the sidebar grid
 /// (up to 8; when more than 8 exist, the fixed first 7 plus a `+N` overflow tile). Overflow
 /// extensions live as named tab rows when opened so they never duplicate or jump between grid and list.
-fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
+pub(crate) fn shown_tiles(s: &State) -> (Vec<&Extension>, usize) {
     if s.ext_manager.pins_cleared {
         return (vec![], 0);
     }
