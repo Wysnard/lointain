@@ -2,12 +2,13 @@
 //! `--session` daemon), and app/config management.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
+
+use serde::Deserialize;
 
 use lointain_core::cli::{
     Cmd, ConfigCmd, ExtCmd, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
@@ -75,7 +76,9 @@ pub fn run_with_chromium(parsed: ParsedCli) -> i32 {
     }
 }
 
-fn print_error(json: bool, msg: &str) {
+/// Prints a failed command's message: an `IpcResponse` error line with `--json`, else `error: ...`
+/// on stderr.
+pub fn print_error(json: bool, msg: &str) {
     if json {
         println!("{}", serde_json::to_string(&IpcResponse::err(msg)).unwrap_or_default());
     } else {
@@ -85,6 +88,109 @@ fn print_error(json: bool, msg: &str) {
 
 fn print_json(val: &impl serde::Serialize) {
     println!("{}", serde_json::to_string_pretty(val).unwrap_or_default());
+}
+
+/// Prints `val` as pretty JSON with `--json`, otherwise runs `human` to print the text form.
+fn emit(json: bool, val: &impl serde::Serialize, human: impl FnOnce()) {
+    if json {
+        print_json(val);
+    } else {
+        human();
+    }
+}
+
+/// `--timeout` in milliseconds, as page requests carry it.
+fn timeout_ms(parsed: &ParsedCli) -> u64 {
+    (parsed.global.timeout_secs * 1000.0) as u64
+}
+
+/// The page a page command loads first (`snapshot <url>`, `eval --url`, `text <url>`,
+/// `screenshot <url>`), if it names one.
+fn page_url(cmd: &Cmd) -> Option<&String> {
+    match cmd {
+        Cmd::Snapshot { url, .. } | Cmd::Eval { url, .. } | Cmd::Text { url, .. } | Cmd::Screenshot { url, .. } => url.as_ref(),
+        _ => None,
+    }
+}
+
+/// The request a page command sends to the live app, a `--session` daemon or one-shot hidden
+/// Chromium, aimed at `tab`; `None` for a command that is not a page command.
+fn page_request(cmd: &Cmd, tab: Option<u64>, timeout_ms: u64) -> Option<IpcRequest> {
+    Some(match cmd {
+        Cmd::Goto { url } => IpcRequest::Goto { tab, url: url.clone(), timeout_ms },
+        Cmd::Snapshot { interactive_only, .. } => IpcRequest::Snapshot { tab, interactive_only: *interactive_only },
+        Cmd::Click { target } => IpcRequest::Click { tab, target: target.clone() },
+        Cmd::Type { target, text, clear, submit } => {
+            IpcRequest::Type { tab, target: target.clone(), text: text.clone(), clear: *clear, submit: *submit }
+        }
+        Cmd::Press { key } => IpcRequest::Press { tab, key: key.clone() },
+        Cmd::Scroll { dir, amount, selector } => IpcRequest::Scroll { tab, dir: dir.clone(), amount: *amount, selector: selector.clone() },
+        Cmd::Eval { expr, .. } => IpcRequest::Eval { tab, expr: expr.clone() },
+        Cmd::Text { selector, .. } => IpcRequest::Text { tab, selector: selector.clone() },
+        Cmd::Screenshot { full_page, .. } => IpcRequest::Screenshot { tab, full_page: *full_page },
+        Cmd::Wait(spec) => IpcRequest::Wait { tab, spec: spec.clone(), timeout_ms },
+        _ => return None,
+    })
+}
+
+/// Prints what a page command answered (`data`), the same way for the live app, a session and
+/// one-shot hidden Chromium; a screenshot is written to its file first.
+fn print_page_result(cmd: &Cmd, data: serde_json::Value, json: bool) -> Result<(), String> {
+    match cmd {
+        Cmd::Goto { .. } => emit(json, &data, || {
+            if let Ok(t) = TabInfo::deserialize(&data) {
+                println!("[{}] {} — {}", t.id, t.title, t.url);
+            }
+        }),
+        Cmd::Snapshot { .. } => emit(json, &data, || {
+            if let Ok(snap) = SnapshotResult::deserialize(&data) {
+                print!("{}", format_snapshot_human(&snap));
+            }
+        }),
+        Cmd::Click { target } => emit(json, &data, || println!("clicked {target}")),
+        Cmd::Type { target, .. } => emit(json, &data, || println!("typed into {target}")),
+        Cmd::Press { key } => emit(json, &data, || println!("pressed {key}")),
+        Cmd::Scroll { .. } => emit(json, &data, || {
+            let y = data.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            println!("scrolled to y={y:.0}");
+        }),
+        Cmd::Eval { .. } => {
+            let val = data.get("value").cloned().unwrap_or(data);
+            emit(json, &val, || {
+                if let Some(s) = val.as_str() {
+                    println!("{s}");
+                } else {
+                    println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
+                }
+            });
+        }
+        Cmd::Text { .. } => emit(json, &data, || {
+            if let Some(t) = data.get("text").and_then(|v| v.as_str()) {
+                println!("{t}");
+            }
+        }),
+        Cmd::Screenshot { out, .. } => {
+            let b64 = data.get("data_base64").and_then(|v| v.as_str()).ok_or("no screenshot data returned")?;
+            let bytes = decode_base64(b64)?;
+            let path = write_screenshot(out.as_deref(), &bytes)?;
+            emit(json, &serde_json::json!({ "path": path.display().to_string(), "bytes": bytes.len() }), || {
+                println!("saved {} ({} bytes)", path.display(), bytes.len());
+            });
+        }
+        Cmd::Wait(_) => emit(json, &data, || println!("ok")),
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The data of a successful response, or its error; `no_error` stands in for a failure that
+/// carries no message.
+fn response_data(resp: IpcResponse, no_error: &str) -> Result<serde_json::Value, String> {
+    if resp.ok {
+        Ok(resp.data.unwrap_or(serde_json::Value::Null))
+    } else {
+        Err(resp.error.unwrap_or_else(|| no_error.into()))
+    }
 }
 
 fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
@@ -97,11 +203,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
         }
         Cmd::Version => {
             let v = env!("CARGO_PKG_VERSION");
-            if json {
-                print_json(&serde_json::json!({ "name": "lointain", "version": v }));
-            } else {
-                println!("lointain {v}");
-            }
+            emit(json, &serde_json::json!({ "name": "lointain", "version": v }), || println!("lointain {v}"));
             Ok(0)
         }
         Cmd::Status => {
@@ -135,11 +237,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                         spaces: 0,
                         tabs: 0,
                     };
-                    if json {
-                        print_json(&info);
-                    } else {
-                        println!("Lointain is not running (socket: {})", info.socket);
-                    }
+                    emit(json, &info, || println!("Lointain is not running (socket: {})", info.socket));
                     Ok(1)
                 }
             }
@@ -152,230 +250,110 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 background: *background,
             };
             let data = call_target(dir, parsed, &req, timeout)?;
-            if json {
-                print_json(&data);
-            } else if let Ok(t) = serde_json::from_value::<TabInfo>(data) {
-                println!("opened [{}] {}", t.id, t.url);
-            }
+            emit(json, &data, || {
+                if let Ok(t) = TabInfo::deserialize(&data) {
+                    println!("opened [{}] {}", t.id, t.url);
+                }
+            });
             Ok(0)
         }
         Cmd::Tabs { space, all } => {
             let req = IpcRequest::Tabs { space: space.clone(), all: *all };
             let data = call_target(dir, parsed, &req, timeout)?;
-            if json {
-                print_json(&data);
-            } else if let Ok(tabs) = serde_json::from_value::<Vec<TabInfo>>(data) {
-                if tabs.is_empty() {
-                    println!("(no tabs)");
-                } else {
-                    for t in tabs {
-                        let mark = if t.active { "*" } else { " " };
-                        let pin = if t.pinned { " [pin]" } else { "" };
-                        let title = if t.title.is_empty() { "(untitled)" } else { &t.title };
-                        println!("{mark} [{}] ({}){pin} {title} — {}", t.id, t.space, t.url);
+            emit(json, &data, || {
+                if let Ok(tabs) = Vec::<TabInfo>::deserialize(&data) {
+                    if tabs.is_empty() {
+                        println!("(no tabs)");
+                    } else {
+                        for t in tabs {
+                            let mark = if t.active { "*" } else { " " };
+                            let pin = if t.pinned { " [pin]" } else { "" };
+                            let title = if t.title.is_empty() { "(untitled)" } else { &t.title };
+                            println!("{mark} [{}] ({}){pin} {title} — {}", t.id, t.space, t.url);
+                        }
                     }
                 }
-            }
+            });
             Ok(0)
         }
         Cmd::Focus { tab } => {
             let data = call_target(dir, parsed, &IpcRequest::Focus { tab: *tab }, timeout)?;
-            if json {
-                print_json(&data);
-            } else {
-                println!("focused tab {tab}");
-            }
+            emit(json, &data, || println!("focused tab {tab}"));
             Ok(0)
         }
         Cmd::Close { tab } => {
             let data = call_target(dir, parsed, &IpcRequest::Close { tab: *tab }, timeout)?;
-            if json {
-                print_json(&data);
-            } else if let Some(id) = data.get("closed").and_then(|v| v.as_u64()) {
-                println!("closed tab {id}");
-            }
+            emit(json, &data, || {
+                if let Some(id) = data.get("closed").and_then(|v| v.as_u64()) {
+                    println!("closed tab {id}");
+                }
+            });
             Ok(0)
         }
-        Cmd::Spaces(sc) => match sc {
-            SpaceCmd::List => {
-                let data = call_target(dir, parsed, &IpcRequest::SpacesList, timeout)?;
-                if json {
-                    print_json(&data);
-                } else if let Ok(spaces) = serde_json::from_value::<Vec<SpaceInfo>>(data) {
-                    for sp in spaces {
-                        let mark = if sp.active { "*" } else { " " };
-                        let priv_tag = if sp.private { " [private]" } else { "" };
-                        let color = sp.color.as_deref().map(|c| format!(" {c}")).unwrap_or_default();
-                        println!("{mark} [{}] {}{priv_tag}{color} ({} tabs, {} pinned)", sp.id, sp.name, sp.tabs, sp.pinned);
+        Cmd::Spaces(sc) => {
+            let req = match sc {
+                SpaceCmd::List => IpcRequest::SpacesList,
+                SpaceCmd::Switch(target) => IpcRequest::SpaceSwitch { target: target.clone() },
+                SpaceCmd::New(name) => IpcRequest::SpaceNew { name: name.clone() },
+                SpaceCmd::Delete(target) => IpcRequest::SpaceDelete { target: target.clone() },
+            };
+            let data = call_target(dir, parsed, &req, timeout)?;
+            emit(json, &data, || match sc {
+                SpaceCmd::List => {
+                    if let Ok(spaces) = Vec::<SpaceInfo>::deserialize(&data) {
+                        for sp in spaces {
+                            let mark = if sp.active { "*" } else { " " };
+                            let priv_tag = if sp.private { " [private]" } else { "" };
+                            let color = sp.color.as_deref().map(|c| format!(" {c}")).unwrap_or_default();
+                            println!("{mark} [{}] {}{priv_tag}{color} ({} tabs, {} pinned)", sp.id, sp.name, sp.tabs, sp.pinned);
+                        }
                     }
                 }
-                Ok(0)
-            }
-            SpaceCmd::Switch(target) => {
-                let data = call_target(dir, parsed, &IpcRequest::SpaceSwitch { target: target.clone() }, timeout)?;
-                if json {
-                    print_json(&data);
-                } else {
+                SpaceCmd::Switch(target) => {
                     println!("switched to space {}", data.get("name").and_then(|v| v.as_str()).unwrap_or(target));
                 }
-                Ok(0)
-            }
-            SpaceCmd::New(name) => {
-                let data = call_target(dir, parsed, &IpcRequest::SpaceNew { name: name.clone() }, timeout)?;
-                if json {
-                    print_json(&data);
-                } else {
-                    println!("created space {name}");
-                }
-                Ok(0)
-            }
-            SpaceCmd::Delete(target) => {
-                let data = call_target(dir, parsed, &IpcRequest::SpaceDelete { target: target.clone() }, timeout)?;
-                if json {
-                    print_json(&data);
-                } else {
-                    println!("deleted space {target}");
-                }
-                Ok(0)
-            }
-        },
+                SpaceCmd::New(name) => println!("created space {name}"),
+                SpaceCmd::Delete(target) => println!("deleted space {target}"),
+            });
+            Ok(0)
+        }
         Cmd::Action { id, list } => {
             if *list || id.is_none() {
                 let items: Vec<_> = Action::ALL.iter().map(|a| serde_json::json!({ "id": a.id(), "title": a.title() })).collect();
-                if json {
-                    print_json(&items);
-                } else {
+                emit(json, &items, || {
                     for a in Action::ALL {
                         println!("{:<20} {}", a.id(), a.title());
                     }
-                }
+                });
                 return Ok(0);
             }
             let id = id.as_ref().unwrap();
             let data = call_target(dir, parsed, &IpcRequest::Action { id: id.clone() }, timeout)?;
-            if json {
-                print_json(&data);
-            } else {
-                println!("ran {id}");
-            }
+            emit(json, &data, || println!("ran {id}"));
             Ok(0)
         }
         // ---- Page automation over socket (live app OR --session daemon) ----
-        Cmd::Goto { url } => {
-            let req = IpcRequest::Goto { tab: parsed.global.tab, url: url.clone(), timeout_ms: (parsed.global.timeout_secs * 1000.0) as u64 };
-            let data = call_target(dir, parsed, &req, timeout + Duration::from_secs(2))?;
-            if json {
-                print_json(&data);
-            } else if let Ok(t) = serde_json::from_value::<TabInfo>(data) {
-                println!("[{}] {} — {}", t.id, t.title, t.url);
+        cmd @ (Cmd::Goto { .. }
+        | Cmd::Snapshot { .. }
+        | Cmd::Click { .. }
+        | Cmd::Type { .. }
+        | Cmd::Press { .. }
+        | Cmd::Scroll { .. }
+        | Cmd::Eval { .. }
+        | Cmd::Text { .. }
+        | Cmd::Screenshot { .. }
+        | Cmd::Wait(_)) => {
+            // Loads and waits get two seconds more than the page is given, so the page's own
+            // timeout is the one that answers.
+            let load_timeout = timeout + Duration::from_secs(2);
+            if let Some(u) = page_url(cmd) {
+                let req = IpcRequest::Goto { tab: parsed.global.tab, url: u.clone(), timeout_ms: timeout_ms(parsed) };
+                call_target(dir, parsed, &req, load_timeout)?;
             }
-            Ok(0)
-        }
-        Cmd::Snapshot { url, interactive_only } => {
-            if let Some(u) = url {
-                let req = IpcRequest::Goto { tab: parsed.global.tab, url: u.clone(), timeout_ms: (parsed.global.timeout_secs * 1000.0) as u64 };
-                call_target(dir, parsed, &req, timeout + Duration::from_secs(2))?;
-            }
-            let data = call_target(dir, parsed, &IpcRequest::Snapshot { tab: parsed.global.tab, interactive_only: *interactive_only }, timeout)?;
-            if json {
-                print_json(&data);
-            } else if let Ok(snap) = serde_json::from_value::<SnapshotResult>(data) {
-                print!("{}", format_snapshot_human(&snap));
-            }
-            Ok(0)
-        }
-        Cmd::Click { target } => {
-            let data = call_target(dir, parsed, &IpcRequest::Click { tab: parsed.global.tab, target: target.clone() }, timeout)?;
-            if json {
-                print_json(&data);
-            } else {
-                println!("clicked {target}");
-            }
-            Ok(0)
-        }
-        Cmd::Type { target, text, clear, submit } => {
-            let req = IpcRequest::Type { tab: parsed.global.tab, target: target.clone(), text: text.clone(), clear: *clear, submit: *submit };
-            let data = call_target(dir, parsed, &req, timeout)?;
-            if json {
-                print_json(&data);
-            } else {
-                println!("typed into {target}");
-            }
-            Ok(0)
-        }
-        Cmd::Press { key } => {
-            let data = call_target(dir, parsed, &IpcRequest::Press { tab: parsed.global.tab, key: key.clone() }, timeout)?;
-            if json {
-                print_json(&data);
-            } else {
-                println!("pressed {key}");
-            }
-            Ok(0)
-        }
-        Cmd::Scroll { dir: sdir, amount, selector } => {
-            let req = IpcRequest::Scroll { tab: parsed.global.tab, dir: sdir.clone(), amount: *amount, selector: selector.clone() };
-            let data = call_target(dir, parsed, &req, timeout)?;
-            if json {
-                print_json(&data);
-            } else {
-                let y = data.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                println!("scrolled to y={y:.0}");
-            }
-            Ok(0)
-        }
-        Cmd::Eval { url, expr } => {
-            if let Some(u) = url {
-                let req = IpcRequest::Goto { tab: parsed.global.tab, url: u.clone(), timeout_ms: (parsed.global.timeout_secs * 1000.0) as u64 };
-                call_target(dir, parsed, &req, timeout + Duration::from_secs(2))?;
-            }
-            let data = call_target(dir, parsed, &IpcRequest::Eval { tab: parsed.global.tab, expr: expr.clone() }, timeout)?;
-            let val = data.get("value").cloned().unwrap_or(data);
-            if json {
-                print_json(&val);
-            } else if let Some(s) = val.as_str() {
-                println!("{s}");
-            } else {
-                println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
-            }
-            Ok(0)
-        }
-        Cmd::Text { url, selector } => {
-            if let Some(u) = url {
-                let req = IpcRequest::Goto { tab: parsed.global.tab, url: u.clone(), timeout_ms: (parsed.global.timeout_secs * 1000.0) as u64 };
-                call_target(dir, parsed, &req, timeout + Duration::from_secs(2))?;
-            }
-            let data = call_target(dir, parsed, &IpcRequest::Text { tab: parsed.global.tab, selector: selector.clone() }, timeout)?;
-            if json {
-                print_json(&data);
-            } else if let Some(t) = data.get("text").and_then(|v| v.as_str()) {
-                println!("{t}");
-            }
-            Ok(0)
-        }
-        Cmd::Screenshot { url, out, full_page } => {
-            if let Some(u) = url {
-                let req = IpcRequest::Goto { tab: parsed.global.tab, url: u.clone(), timeout_ms: (parsed.global.timeout_secs * 1000.0) as u64 };
-                call_target(dir, parsed, &req, timeout + Duration::from_secs(2))?;
-            }
-            let data = call_target(dir, parsed, &IpcRequest::Screenshot { tab: parsed.global.tab, full_page: *full_page }, timeout)?;
-            let b64 = data.get("data_base64").and_then(|v| v.as_str()).ok_or("no screenshot data returned")?;
-            let bytes = decode_base64(b64)?;
-            let path = write_screenshot(out.as_deref(), &bytes)?;
-            if json {
-                print_json(&serde_json::json!({ "path": path.display().to_string(), "bytes": bytes.len() }));
-            } else {
-                println!("saved {} ({} bytes)", path.display(), bytes.len());
-            }
-            Ok(0)
-        }
-        Cmd::Wait(spec) => {
-            let req = IpcRequest::Wait { tab: parsed.global.tab, spec: spec.clone(), timeout_ms: (parsed.global.timeout_secs * 1000.0) as u64 };
-            let data = call_target(dir, parsed, &req, timeout + Duration::from_secs(2))?;
-            if json {
-                print_json(&data);
-            } else {
-                println!("ok");
-            }
+            let req = page_request(cmd, parsed.global.tab, timeout_ms(parsed)).expect("a page command");
+            let wait = if matches!(req, IpcRequest::Goto { .. } | IpcRequest::Wait { .. }) { load_timeout } else { timeout };
+            let data = call_target(dir, parsed, &req, wait)?;
+            print_page_result(cmd, data, json)?;
             Ok(0)
         }
         // ---- App & config management ----
@@ -413,17 +391,13 @@ fn call_target(dir: &Path, parsed: &ParsedCli, req: &IpcRequest, timeout: Durati
         }
         s
     };
-    let resp = ipc::send_request(&sock, req, timeout)?;
-    if resp.ok {
-        Ok(resp.data.unwrap_or(serde_json::Value::Null))
-    } else {
-        Err(resp.error.unwrap_or_else(|| "unknown error".into()))
-    }
+    response_data(ipc::send_request(&sock, req, timeout)?, "unknown error")
 }
 
 fn ensure_session_daemon(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let sock = ipc::session_socket_path(dir, name);
-    if sock.exists() && UnixStream::connect(&sock).is_ok() {
+    let listening = || sock.exists() && UnixStream::connect(&sock).is_ok();
+    if listening() {
         return Ok(sock);
     }
     let _ = std::fs::remove_file(&sock);
@@ -438,7 +412,7 @@ fn ensure_session_daemon(dir: &Path, name: &str) -> Result<PathBuf, String> {
         .map_err(|e| format!("failed to start headless session '{name}': {e}"))?;
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
-        if sock.exists() && UnixStream::connect(&sock).is_ok() {
+        if listening() {
             return Ok(sock);
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -478,11 +452,9 @@ fn run_launch(urls: &[String], background: bool, fresh: bool, json: bool) -> Res
         cmd.env("LOINTAIN_OPEN", first);
     }
     let child = cmd.spawn().map_err(|e| format!("failed to launch Lointain: {e}"))?;
-    if json {
-        print_json(&serde_json::json!({ "launched": true, "pid": child.id(), "background": background, "fresh": fresh }));
-    } else {
+    emit(json, &serde_json::json!({ "launched": true, "pid": child.id(), "background": background, "fresh": fresh }), || {
         println!("launched Lointain (pid {})", child.id());
-    }
+    });
     Ok(0)
 }
 
@@ -491,18 +463,13 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
     let path = dir.join("config.toml");
     match cc {
         ConfigCmd::Path => {
-            if json {
-                print_json(&serde_json::json!({ "path": path.display().to_string(), "dir": dir.display().to_string() }));
-            } else {
+            emit(json, &serde_json::json!({ "path": path.display().to_string(), "dir": dir.display().to_string() }), || {
                 println!("{}", path.display());
-            }
+            });
             Ok(0)
         }
         ConfigCmd::Show => {
-            let loaded = files::load(dir);
-            if !loaded.config_ok {
-                return Err(loaded.problems.join("; "));
-            }
+            let loaded = load_valid_config(dir)?;
             if json {
                 print_json(&loaded.config);
             } else {
@@ -512,10 +479,7 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
             Ok(0)
         }
         ConfigCmd::List => {
-            let loaded = files::load(dir);
-            if !loaded.config_ok {
-                return Err(loaded.problems.join("; "));
-            }
+            let loaded = load_valid_config(dir)?;
             if json {
                 let rows: Vec<_> = settings_schema::SETTINGS
                     .iter()
@@ -543,19 +507,16 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
             Ok(0)
         }
         ConfigCmd::Get(key) => {
-            let loaded = files::load(dir);
-            if !loaded.config_ok {
-                return Err(loaded.problems.join("; "));
-            }
+            let loaded = load_valid_config(dir)?;
             let canon = settings_schema::find(key).map(|s| s.key).unwrap_or(key.as_str());
             let val = get_config_field(&loaded.config, canon)?;
-            if json {
-                print_json(&serde_json::json!({ "key": canon, "value": val }));
-            } else if let Some(s) = val.as_str() {
-                println!("{s}");
-            } else {
-                println!("{val}");
-            }
+            emit(json, &serde_json::json!({ "key": canon, "value": val }), || {
+                if let Some(s) = val.as_str() {
+                    println!("{s}");
+                } else {
+                    println!("{val}");
+                }
+            });
             Ok(0)
         }
         ConfigCmd::Set(key, value) => {
@@ -568,32 +529,23 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
             }
             let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
             let new_val = get_config_field(&updated, spec.key).unwrap_or(serde_json::Value::Null);
-            if json {
-                print_json(&serde_json::json!({ "key": spec.key, "value": new_val, "config": updated }));
-            } else {
+            emit(json, &serde_json::json!({ "key": spec.key, "value": new_val, "config": updated }), || {
                 println!("{} = {}", spec.key, settings_schema::display_value(&updated, spec));
                 if spec.key == "extensions" {
                     println!("(extension changes take effect on next launch)");
                 }
-            }
+            });
             Ok(0)
         }
         ConfigCmd::Reset(opt_key) => {
             if let Some(key) = opt_key {
-                let spec = settings_schema::find(key).ok_or_else(|| {
-                    format!(
-                        "unknown config key '{key}'. Run `lointain config list` to see all {} keys.",
-                        settings_schema::SETTINGS.len()
-                    )
-                })?;
+                let spec = settings_schema::find(key).ok_or_else(|| unknown_config_key(key))?;
                 let dv = settings_schema::default_value(spec);
                 let updated = config_edit::save_config_key(&path, spec.table, spec.field, &dv)?;
                 let new_val = get_config_field(&updated, spec.key).unwrap_or(serde_json::Value::Null);
-                if json {
-                    print_json(&serde_json::json!({ "reset": spec.key, "value": new_val, "config": updated }));
-                } else {
+                emit(json, &serde_json::json!({ "reset": spec.key, "value": new_val, "config": updated }), || {
                     println!("reset {} = {}", spec.key, settings_schema::display_value(&updated, spec));
-                }
+                });
             } else {
                 let edits: Vec<(Option<&str>, &str, TomlValue)> = settings_schema::SETTINGS
                     .iter()
@@ -601,27 +553,34 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
                     .map(|s| (s.table, s.field, settings_schema::default_value(s)))
                     .collect();
                 let updated = config_edit::save_config_keys(&path, &edits)?;
-                if json {
-                    print_json(&serde_json::json!({ "reset": "all", "preserved": ["extensions"], "config": updated }));
-                } else {
+                emit(json, &serde_json::json!({ "reset": "all", "preserved": ["extensions"], "config": updated }), || {
                     println!("reset all settings to defaults (extensions preserved)");
-                }
+                });
             }
             Ok(0)
         }
     }
 }
 
+/// The files read from `dir`, or the problems when config.toml does not parse.
+fn load_valid_config(dir: &Path) -> Result<files::Loaded, String> {
+    let loaded = files::load(dir);
+    if !loaded.config_ok {
+        return Err(loaded.problems.join("; "));
+    }
+    Ok(loaded)
+}
+
+/// The error for a config key no setting has.
+fn unknown_config_key(key: &str) -> String {
+    format!("unknown config key '{key}'. Run `lointain config list` to see all {} keys.", settings_schema::SETTINGS.len())
+}
+
 fn get_config_field(c: &Config, key: &str) -> Result<serde_json::Value, String> {
     let v = serde_json::to_value(c).map_err(|e| e.to_string())?;
     let mut cur = &v;
     for part in key.split('.') {
-        cur = cur.get(part).ok_or_else(|| {
-            format!(
-                "unknown config key '{key}'. Run `lointain config list` to see all {} keys.",
-                settings_schema::SETTINGS.len()
-            )
-        })?;
+        cur = cur.get(part).ok_or_else(|| unknown_config_key(key))?;
     }
     Ok(cur.clone())
 }
@@ -635,17 +594,18 @@ fn load_keymap(dir: &Path, actions: &[&str]) -> Result<Keymap, String> {
     Keymap::parse(&src, actions)
 }
 
+/// The chords bound to `id`, as typed (`cmd+b`).
+fn chord_texts(km: &Keymap, id: &str) -> Vec<String> {
+    km.chords(id).into_iter().map(|c| c.text()).collect()
+}
+
 fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
     files::ensure_defaults(dir);
     let path = dir.join("keys.toml");
     let actions: Vec<&str> = Action::ALL.iter().map(|a| a.id()).collect();
     match kc {
         KeysCmd::Path => {
-            if json {
-                print_json(&serde_json::json!({ "path": path.display().to_string() }));
-            } else {
-                println!("{}", path.display());
-            }
+            emit(json, &serde_json::json!({ "path": path.display().to_string() }), || println!("{}", path.display()));
             Ok(0)
         }
         KeysCmd::List => {
@@ -653,14 +613,12 @@ fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
             let rows: Vec<_> = settings_schema::all_shortcut_commands()
                 .into_iter()
                 .map(|(id, title)| {
-                    let chords: Vec<String> = km.chords(id).into_iter().map(|c| c.text()).collect();
+                    let chords = chord_texts(&km, id);
                     let glyphs = km.hint(id);
                     serde_json::json!({ "id": id, "title": title, "chords": chords, "glyphs": glyphs })
                 })
                 .collect();
-            if json {
-                print_json(&rows);
-            } else {
+            emit(json, &rows, || {
                 for r in &rows {
                     let id = r["id"].as_str().unwrap_or("");
                     let title = r["title"].as_str().unwrap_or("");
@@ -668,22 +626,22 @@ fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
                     let shown = if glyphs.is_empty() { "(unbound)" } else { glyphs };
                     println!("{:<22} {:<14} {title}", id, shown);
                 }
-            }
+            });
             Ok(0)
         }
         KeysCmd::Get(id) => {
             settings_schema::validate_shortcut_id(id)?;
             let km = load_keymap(dir, &actions)?;
-            let chords: Vec<String> = km.chords(id).into_iter().map(|c| c.text()).collect();
+            let chords = chord_texts(&km, id);
             let glyphs = km.hint(id);
             let title = settings_schema::shortcut_title(id);
-            if json {
-                print_json(&serde_json::json!({ "id": id, "title": title, "chords": chords, "glyphs": glyphs }));
-            } else if chords.is_empty() {
-                println!("(unbound)");
-            } else {
-                println!("{}  ({})", chords.join(", "), glyphs);
-            }
+            emit(json, &serde_json::json!({ "id": id, "title": title, "chords": chords, "glyphs": glyphs }), || {
+                if chords.is_empty() {
+                    println!("(unbound)");
+                } else {
+                    println!("{}  ({})", chords.join(", "), glyphs);
+                }
+            });
             Ok(0)
         }
         KeysCmd::Set { id, chords, replace } => {
@@ -735,36 +693,30 @@ fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
             let chord_texts: Vec<String> = parsed_chords.iter().map(|c| c.text()).collect();
             let km = config_edit::save_key_binding(&path, id, Some(&chord_texts), &actions)?;
             let glyphs = km.hint(id);
-            if json {
-                print_json(&serde_json::json!({ "id": id, "chords": chord_texts, "glyphs": glyphs, "replaced": cleared_owners }));
-            } else {
+            emit(json, &serde_json::json!({ "id": id, "chords": chord_texts, "glyphs": glyphs, "replaced": cleared_owners }), || {
                 println!("{id} = {} ({glyphs})", chord_texts.join(", "));
-            }
+            });
             Ok(0)
         }
         KeysCmd::Unbind(id) => {
             settings_schema::validate_shortcut_id(id)?;
             let _ = config_edit::save_key_binding(&path, id, Some(&[]), &actions)?;
-            if json {
-                print_json(&serde_json::json!({ "id": id, "chords": Vec::<String>::new(), "unbound": true }));
-            } else {
-                println!("unbound {id}");
-            }
+            emit(json, &serde_json::json!({ "id": id, "chords": Vec::<String>::new(), "unbound": true }), || println!("unbound {id}"));
             Ok(0)
         }
         KeysCmd::Reset(opt_id) => {
             if let Some(id) = opt_id {
                 settings_schema::validate_shortcut_id(id)?;
                 let km = config_edit::save_key_binding(&path, id, None, &actions)?;
-                let chords: Vec<String> = km.chords(id).into_iter().map(|c| c.text()).collect();
+                let chords = chord_texts(&km, id);
                 let glyphs = km.hint(id);
-                if json {
-                    print_json(&serde_json::json!({ "reset": id, "chords": chords, "glyphs": glyphs }));
-                } else if glyphs.is_empty() {
-                    println!("reset {id} (unbound by default)");
-                } else {
-                    println!("reset {id} = {glyphs}");
-                }
+                emit(json, &serde_json::json!({ "reset": id, "chords": chords, "glyphs": glyphs }), || {
+                    if glyphs.is_empty() {
+                        println!("reset {id} (unbound by default)");
+                    } else {
+                        println!("reset {id} = {glyphs}");
+                    }
+                });
             } else {
                 let src = config_edit::read_existing(&path)?;
                 if !src.trim().is_empty() {
@@ -778,11 +730,7 @@ fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
                 let _ = Keymap::parse(&updated, &actions)?;
                 config_edit::write_preserving_symlink(&path, &updated)
                     .map_err(|e| format!("write failed ({e})"))?;
-                if json {
-                    print_json(&serde_json::json!({ "reset": "all" }));
-                } else {
-                    println!("reset all shortcuts to defaults");
-                }
+                emit(json, &serde_json::json!({ "reset": "all" }), || println!("reset all shortcuts to defaults"));
             }
             Ok(0)
         }
@@ -800,60 +748,38 @@ fn run_theme(dir: &Path, parsed: &ParsedCli, tc: &ThemeCmd, timeout: Duration, j
                 "pages_scheme": loaded.config.pages.scheme,
                 "private_look": loaded.config.private.look,
             });
-            if json {
-                print_json(&out);
-            } else {
+            emit(json, &out, || {
                 println!("transparency: {}", loaded.config.transparency);
                 println!("pages.scheme: {}", loaded.config.pages.scheme);
                 println!("private.look: {}", loaded.config.private.look);
-            }
+            });
             Ok(0)
         }
-        ThemeCmd::Transparency(level) => {
-            let (spec, tv) = settings_schema::parse_assignment("transparency", level)?;
-            let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
-            if json {
-                print_json(&serde_json::json!({ "transparency": updated.transparency }));
-            } else {
-                println!("transparency = {}", updated.transparency);
-            }
-            Ok(0)
-        }
-        ThemeCmd::Scheme(mode) => {
-            let (spec, tv) = settings_schema::parse_assignment("pages.scheme", mode)?;
-            let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
-            if json {
-                print_json(&serde_json::json!({ "pages_scheme": updated.pages.scheme }));
-            } else {
-                println!("pages.scheme = {}", updated.pages.scheme);
-            }
-            Ok(0)
-        }
-        ThemeCmd::PrivateLook(look) => {
-            let (spec, tv) = settings_schema::parse_assignment("private.look", look)?;
-            let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
-            if json {
-                print_json(&serde_json::json!({ "private_look": updated.private.look }));
-            } else {
-                println!("private.look = {}", updated.private.look);
-            }
-            Ok(0)
-        }
+        ThemeCmd::Transparency(level) => save_theme_setting(&path, "transparency", "transparency", level, |c| &c.transparency, json),
+        ThemeCmd::Scheme(mode) => save_theme_setting(&path, "pages.scheme", "pages_scheme", mode, |c| &c.pages.scheme, json),
+        ThemeCmd::PrivateLook(look) => save_theme_setting(&path, "private.look", "private_look", look, |c| &c.private.look, json),
         ThemeCmd::SpaceColor(color) => {
             let data = call_target(dir, parsed, &IpcRequest::SpaceColor { color: color.clone() }, timeout)?;
-            if json {
-                print_json(&data);
-            } else {
+            emit(json, &data, || {
                 let shown = data
                     .get("color")
                     .and_then(|v| v.as_str())
                     .or_else(|| data.get("palette").and_then(|v| v.as_str()))
                     .unwrap_or("none");
                 println!("space color updated: {shown}");
-            }
+            });
             Ok(0)
         }
     }
+}
+
+/// Saves one appearance setting for `theme transparency|scheme|private-look`: `key` is its
+/// config key, `json_key` its name in the `--json` answer, `read` where it sits in `Config`.
+fn save_theme_setting(path: &Path, key: &str, json_key: &str, value: &str, read: fn(&Config) -> &String, json: bool) -> Result<i32, String> {
+    let (spec, tv) = settings_schema::parse_assignment(key, value)?;
+    let updated = config_edit::save_config_key(path, spec.table, spec.field, &tv)?;
+    emit(json, &serde_json::json!({ json_key: read(&updated) }), || println!("{key} = {}", read(&updated)));
+    Ok(0)
 }
 
 // An empty config list means the dock follows every installed extension with a page.
@@ -899,12 +825,11 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
                     rows.push(serde_json::json!({ "source": "profile", "id": e.id, "name": e.name, "popup": e.popup, "valid": true }));
                 }
             }
-            if json {
-                print_json(&rows);
-            } else if rows.is_empty() {
-                println!("(no extensions configured)");
-            } else {
-                for r in rows {
+            emit(json, &rows, || {
+                if rows.is_empty() {
+                    println!("(no extensions configured)");
+                }
+                for r in &rows {
                     if r.get("source").and_then(|v| v.as_str()) == Some("profile") {
                         println!("{}  [profile: {}]", r["name"].as_str().unwrap_or(""), r["id"].as_str().unwrap_or(""));
                     } else {
@@ -912,7 +837,7 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
                         println!("{}  [{ok}]", r["configured"].as_str().unwrap_or(""));
                     }
                 }
-            }
+            });
             Ok(0)
         }
         ExtCmd::Add(folder) => {
@@ -926,11 +851,9 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
                 list.push(folder.clone());
                 config_edit::save_config_key(&cfg_path, None, "extensions", &TomlValue::StrArray(list))?;
             }
-            if json {
-                print_json(&serde_json::json!({ "added": folder, "path": abs.display().to_string() }));
-            } else {
+            emit(json, &serde_json::json!({ "added": folder, "path": abs.display().to_string() }), || {
                 println!("added extension {folder} (takes effect on next launch)");
-            }
+            });
             Ok(0)
         }
         ExtCmd::Remove(folder) => {
@@ -941,11 +864,7 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
                 return Err(format!("extension '{folder}' is not in config.toml"));
             }
             config_edit::save_config_key(&cfg_path, None, "extensions", &TomlValue::StrArray(list))?;
-            if json {
-                print_json(&serde_json::json!({ "removed": folder }));
-            } else {
-                println!("removed extension {folder} (takes effect on next launch)");
-            }
+            emit(json, &serde_json::json!({ "removed": folder }), || println!("removed extension {folder} (takes effect on next launch)"));
             Ok(0)
         }
         ExtCmd::Pin(id) => {
@@ -954,11 +873,7 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
                 list.push(id.clone());
                 config_edit::save_config_key(&cfg_path, Some("sidebar"), "pinned_extensions", &TomlValue::StrArray(list.clone()))?;
             }
-            if json {
-                print_json(&serde_json::json!({ "pinned": id, "pinned_extensions": list }));
-            } else {
-                println!("pinned extension {id} to the dock");
-            }
+            emit(json, &serde_json::json!({ "pinned": id, "pinned_extensions": list }), || println!("pinned extension {id} to the dock"));
             Ok(0)
         }
         ExtCmd::Unpin(id) => {
@@ -972,11 +887,7 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
                 return Err("An empty pin list shows all extensions. Hide the dock with `lointain config set sidebar.extensions false` instead.".into());
             }
             config_edit::save_config_key(&cfg_path, Some("sidebar"), "pinned_extensions", &TomlValue::StrArray(list.clone()))?;
-            if json {
-                print_json(&serde_json::json!({ "unpinned": id, "pinned_extensions": list }));
-            } else {
-                println!("unpinned extension {id} from the dock");
-            }
+            emit(json, &serde_json::json!({ "unpinned": id, "pinned_extensions": list }), || println!("unpinned extension {id} from the dock"));
             Ok(0)
         }
     }
@@ -988,25 +899,20 @@ fn run_mods(dir: &Path, mc: &ModCmd, json: bool) -> Result<i32, String> {
     let cfg_path = dir.join("config.toml");
     match mc {
         ModCmd::Path => {
-            if json {
-                print_json(&serde_json::json!({ "path": mods_dir.display().to_string() }));
-            } else {
-                println!("{}", mods_dir.display());
-            }
+            emit(json, &serde_json::json!({ "path": mods_dir.display().to_string() }), || println!("{}", mods_dir.display()));
             Ok(0)
         }
         ModCmd::List => {
             let loaded_cfg = files::load(dir);
             let loaded_mods = mods::Mods::load(&mods_dir);
             let cmds: Vec<_> = loaded_mods.commands().into_iter().map(|c| serde_json::json!({ "id": c.id, "title": c.title, "keywords": c.keywords })).collect();
-            if json {
-                print_json(&serde_json::json!({
-                    "enabled": loaded_cfg.config.mods.enabled,
-                    "dir": mods_dir.display().to_string(),
-                    "commands": cmds,
-                    "problems": loaded_mods.problems,
-                }));
-            } else {
+            let out = serde_json::json!({
+                "enabled": loaded_cfg.config.mods.enabled,
+                "dir": mods_dir.display().to_string(),
+                "commands": cmds,
+                "problems": loaded_mods.problems,
+            });
+            emit(json, &out, || {
                 println!("mods enabled: {} ({})", loaded_cfg.config.mods.enabled, mods_dir.display());
                 if cmds.is_empty() {
                     println!("(no mod commands)");
@@ -1018,25 +924,13 @@ fn run_mods(dir: &Path, mc: &ModCmd, json: bool) -> Result<i32, String> {
                 for p in &loaded_mods.problems {
                     eprintln!("  warning: {p}");
                 }
-            }
+            });
             Ok(0)
         }
-        ModCmd::Enable => {
-            config_edit::save_config_key(&cfg_path, Some("mods"), "enabled", &TomlValue::Bool(true))?;
-            if json {
-                print_json(&serde_json::json!({ "mods_enabled": true }));
-            } else {
-                println!("mods enabled");
-            }
-            Ok(0)
-        }
-        ModCmd::Disable => {
-            config_edit::save_config_key(&cfg_path, Some("mods"), "enabled", &TomlValue::Bool(false))?;
-            if json {
-                print_json(&serde_json::json!({ "mods_enabled": false }));
-            } else {
-                println!("mods disabled");
-            }
+        ModCmd::Enable | ModCmd::Disable => {
+            let on = matches!(mc, ModCmd::Enable);
+            config_edit::save_config_key(&cfg_path, Some("mods"), "enabled", &TomlValue::Bool(on))?;
+            emit(json, &serde_json::json!({ "mods_enabled": on }), || println!("mods {}", if on { "enabled" } else { "disabled" }));
             Ok(0)
         }
     }
@@ -1063,6 +957,12 @@ fn collect_session_names(sessions_dir: &Path) -> Vec<String> {
     names
 }
 
+/// Asks the session daemon on `sock` to quit, waiting up to `timeout`, and removes its socket.
+fn stop_session(sock: &Path, timeout: Duration) {
+    let _ = ipc::send_request(sock, &IpcRequest::Shutdown, timeout);
+    let _ = std::fs::remove_file(sock);
+}
+
 fn run_session_cmd(dir: &Path, sc: &SessionCmd, json: bool) -> Result<i32, String> {
     let sessions_dir = dir.join("sessions");
     match sc {
@@ -1078,15 +978,14 @@ fn run_session_cmd(dir: &Path, sc: &SessionCmd, json: bool) -> Result<i32, Strin
                     }
                 }
             }
-            if json {
-                print_json(&active);
-            } else if active.is_empty() {
-                println!("(no active headless sessions)");
-            } else {
-                for s in active {
+            emit(json, &active, || {
+                if active.is_empty() {
+                    println!("(no active headless sessions)");
+                }
+                for s in &active {
                     println!("{}  ({})", s["name"].as_str().unwrap_or(""), s["socket"].as_str().unwrap_or(""));
                 }
-            }
+            });
             Ok(0)
         }
         SessionCmd::Stop(name) => {
@@ -1094,13 +993,8 @@ fn run_session_cmd(dir: &Path, sc: &SessionCmd, json: bool) -> Result<i32, Strin
             if !sock.exists() {
                 return Err(format!("session '{name}' is not running"));
             }
-            let _ = ipc::send_request(&sock, &IpcRequest::Shutdown, Duration::from_secs(5));
-            let _ = std::fs::remove_file(&sock);
-            if json {
-                print_json(&serde_json::json!({ "stopped": name }));
-            } else {
-                println!("stopped session {name}");
-            }
+            stop_session(&sock, Duration::from_secs(5));
+            emit(json, &serde_json::json!({ "stopped": name }), || println!("stopped session {name}"));
             Ok(0)
         }
         SessionCmd::StopAll => {
@@ -1108,18 +1002,17 @@ fn run_session_cmd(dir: &Path, sc: &SessionCmd, json: bool) -> Result<i32, Strin
             for name in collect_session_names(&sessions_dir) {
                 let p = ipc::session_socket_path(dir, &name);
                 if p.exists() {
-                    let _ = ipc::send_request(&p, &IpcRequest::Shutdown, Duration::from_secs(3));
-                    let _ = std::fs::remove_file(&p);
+                    stop_session(&p, Duration::from_secs(3));
                     stopped.push(name);
                 }
             }
-            if json {
-                print_json(&serde_json::json!({ "stopped": stopped }));
-            } else if stopped.is_empty() {
-                println!("no active sessions");
-            } else {
-                println!("stopped: {}", stopped.join(", "));
-            }
+            emit(json, &serde_json::json!({ "stopped": stopped }), || {
+                if stopped.is_empty() {
+                    println!("no active sessions");
+                } else {
+                    println!("stopped: {}", stopped.join(", "));
+                }
+            });
             Ok(0)
         }
     }
@@ -1141,18 +1034,17 @@ fn run_install_cli(target_dir: Option<&str>, json: bool) -> Result<i32, String> 
     }
     std::os::unix::fs::symlink(&exe, &link).map_err(|e| format!("could not symlink {}: {e}", link.display()))?;
     let on_path = std::env::var("PATH").unwrap_or_default().split(':').any(|p| Path::new(p) == dir);
-    if json {
-        print_json(&serde_json::json!({
-            "link": link.display().to_string(),
-            "target": exe.display().to_string(),
-            "on_path": on_path,
-        }));
-    } else {
+    let out = serde_json::json!({
+        "link": link.display().to_string(),
+        "target": exe.display().to_string(),
+        "on_path": on_path,
+    });
+    emit(json, &out, || {
         println!("installed {} -> {}", link.display(), exe.display());
         if !on_path {
             println!("note: {} is not on your PATH; add `export PATH=\"{}:$PATH\"` to your shell profile.", dir.display(), dir.display());
         }
-    }
+    });
     Ok(0)
 }
 
@@ -1295,6 +1187,27 @@ impl HeadlessWorld {
     }
 
     fn handle_ipc(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), req: IpcRequest) -> (IpcResponse, bool) {
+        if let IpcRequest::Shutdown = req {
+            return (IpcResponse::ok(serde_json::json!({ "stopped": true })), true);
+        }
+        (self.respond(engine, turn, req).unwrap_or_else(IpcResponse::err), false)
+    }
+
+    /// The tab a page command runs in: `tab`, or the active one.
+    fn page_tab(&self, tab: Option<u64>) -> Result<u64, String> {
+        tab.or(self.active).ok_or_else(|| "no active tab; run `goto <url>` first".to_string())
+    }
+
+    /// Evaluates `expr` in the page of `tab` (or the active tab) and decodes the answer as `kind`.
+    fn eval(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), tab: Option<u64>, expr: &str, kind: ipc::EvalKind) -> Result<IpcResponse, String> {
+        let id = self.page_tab(tab)?;
+        let cid = ipc::send_eval_cdp(engine, id, expr);
+        let (ok, r) = self.wait_cdp(engine, turn, cid, Duration::from_secs(15))?;
+        Ok(ipc::decode_eval_response(ok, &r, kind))
+    }
+
+    /// Answers one request; an `Err` is sent back as an error response.
+    fn respond(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), req: IpcRequest) -> Result<IpcResponse, String> {
         let default_to = Duration::from_secs(15);
         match req {
             IpcRequest::Status => {
@@ -1309,7 +1222,7 @@ impl HeadlessWorld {
                     spaces: 1,
                     tabs: self.tabs.len(),
                 };
-                (IpcResponse::ok(info), false)
+                Ok(IpcResponse::ok(info))
             }
             IpcRequest::Open { url, .. } => {
                 let resolved = ipc::resolve_url(&url, &self.search_url);
@@ -1319,133 +1232,78 @@ impl HeadlessWorld {
                 self.active = Some(id);
                 engine.send(Command::CreateTab { tab: id, url: resolved });
                 let _ = self.wait_load(engine, turn, id, default_to);
-                (IpcResponse::ok(self.tab_info(id)), false)
+                Ok(IpcResponse::ok(self.tab_info(id)))
             }
             IpcRequest::Tabs { .. } => {
                 let mut ids: Vec<u64> = self.tabs.keys().copied().collect();
                 ids.sort();
                 let list: Vec<TabInfo> = ids.into_iter().filter_map(|id| self.tab_info(id)).collect();
-                (IpcResponse::ok(list), false)
+                Ok(IpcResponse::ok(list))
             }
             IpcRequest::Focus { tab } => {
                 if !self.tabs.contains_key(&tab) {
-                    return (IpcResponse::err(format!("tab {tab} not found")), false);
+                    return Err(format!("tab {tab} not found"));
                 }
                 self.active = Some(tab);
-                (IpcResponse::ok(self.tab_info(tab)), false)
+                Ok(IpcResponse::ok(self.tab_info(tab)))
             }
             IpcRequest::Close { tab } => {
-                let Some(id) = tab.or(self.active) else {
-                    return (IpcResponse::err("no active tab"), false);
-                };
+                let id = tab.or(self.active).ok_or("no active tab")?;
                 if self.tabs.remove(&id).is_none() {
-                    return (IpcResponse::err(format!("tab {id} not found")), false);
+                    return Err(format!("tab {id} not found"));
                 }
                 engine.send(Command::CloseTab(id));
                 if self.active == Some(id) {
                     self.active = self.tabs.keys().copied().next();
                 }
-                (IpcResponse::ok(serde_json::json!({ "closed": id })), false)
+                Ok(IpcResponse::ok(serde_json::json!({ "closed": id })))
             }
-            IpcRequest::Goto { tab, url, timeout_ms } => match self.open_or_goto(engine, turn, tab, &url, Duration::from_millis(timeout_ms.max(1000))) {
-                Ok(id) => (IpcResponse::ok(self.tab_info(id)), false),
-                Err(e) => (IpcResponse::err(e), false),
-            },
-            IpcRequest::Snapshot { tab, interactive_only } => {
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
-                let cid = ipc::send_eval_cdp(engine, id, &snapshot_js(interactive_only));
-                match self.wait_cdp(engine, turn, cid, default_to).and_then(|(ok, r)| ipc::extract_eval_value(ok, &r)) {
-                    Ok(v) => (IpcResponse::ok(v), false),
-                    Err(e) => (IpcResponse::err(e), false),
-                }
+            IpcRequest::Goto { tab, url, timeout_ms } => {
+                let id = self.open_or_goto(engine, turn, tab, &url, Duration::from_millis(timeout_ms.max(1000)))?;
+                Ok(IpcResponse::ok(self.tab_info(id)))
             }
-            IpcRequest::Eval { tab, expr } => {
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
-                let cid = ipc::send_eval_cdp(engine, id, &expr);
-                match self.wait_cdp(engine, turn, cid, default_to).and_then(|(ok, r)| ipc::extract_eval_value(ok, &r)) {
-                    Ok(v) => (IpcResponse::ok(serde_json::json!({ "value": v })), false),
-                    Err(e) => (IpcResponse::err(e), false),
-                }
-            }
+            IpcRequest::Snapshot { tab, interactive_only } => self.eval(engine, turn, tab, &snapshot_js(interactive_only), ipc::EvalKind::Snapshot),
+            IpcRequest::Eval { tab, expr } => self.eval(engine, turn, tab, &expr, ipc::EvalKind::Raw),
             IpcRequest::Text { tab, selector } => {
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
-                let cid = ipc::send_eval_cdp(engine, id, &text_js(selector.as_deref()));
-                match self.wait_cdp(engine, turn, cid, default_to).and_then(|(ok, r)| ipc::extract_eval_value(ok, &r)) {
-                    Ok(v) if v.get("ok").and_then(|b| b.as_bool()) == Some(false) => {
-                        (IpcResponse::err(v.get("error").and_then(|e| e.as_str()).unwrap_or("selector not found")), false)
-                    }
-                    Ok(v) => (IpcResponse::ok(serde_json::json!({ "text": v.get("text").and_then(|t| t.as_str()).unwrap_or("") })), false),
-                    Err(e) => (IpcResponse::err(e), false),
-                }
+                self.eval(engine, turn, tab, &text_js(selector.as_deref()), ipc::EvalKind::Text("selector not found"))
             }
             IpcRequest::Scroll { tab, dir, amount, selector } => {
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
-                let cid = ipc::send_eval_cdp(engine, id, &scroll_js(&dir, amount, selector.as_deref()));
-                match self.wait_cdp(engine, turn, cid, default_to).and_then(|(ok, r)| ipc::extract_eval_value(ok, &r)) {
-                    Ok(v) if v.get("ok").and_then(|b| b.as_bool()) == Some(false) => {
-                        (IpcResponse::err(v.get("error").and_then(|e| e.as_str()).unwrap_or("scroll failed")), false)
-                    }
-                    Ok(v) => (IpcResponse::ok(v), false),
-                    Err(e) => (IpcResponse::err(e), false),
-                }
+                self.eval(engine, turn, tab, &scroll_js(&dir, amount, selector.as_deref()), ipc::EvalKind::Scroll)
             }
             IpcRequest::Screenshot { tab, full_page } => {
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
+                let id = self.page_tab(tab)?;
                 let cid = ipc::next_cdp_id();
                 let params = serde_json::json!({ "format": "png", "captureBeyondViewport": full_page }).to_string();
                 engine.send(Command::Cdp { id: cid, tab: id, method: "Page.captureScreenshot".into(), params });
-                match self.wait_cdp(engine, turn, cid, default_to) {
-                    Ok((ok, r)) => (ipc::decode_screenshot_response(ok, &r), false),
-                    Err(e) => (IpcResponse::err(e), false),
-                }
+                let (ok, r) = self.wait_cdp(engine, turn, cid, default_to)?;
+                Ok(ipc::decode_screenshot_response(ok, &r))
             }
             IpcRequest::Click { tab, target } => {
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
+                let id = self.page_tab(tab)?;
                 let cid = ipc::send_eval_cdp(engine, id, &resolve_target_js(&target));
-                let meta = match self.wait_cdp(engine, turn, cid, default_to).and_then(|(ok, r)| ipc::extract_eval_value(ok, &r)) {
-                    Ok(v) if v.get("ok").and_then(|b| b.as_bool()) == Some(true) => v,
-                    Ok(v) => return (IpcResponse::err(v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found")), false),
-                    Err(e) => return (IpcResponse::err(e), false),
-                };
-                let x = meta.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0);
-                let y = meta.get("y").and_then(|n| n.as_f64()).unwrap_or(0.0);
+                let (ok, r) = self.wait_cdp(engine, turn, cid, default_to)?;
+                let meta = ipc::resolved_target(ok, &r)?;
+                let (x, y) = ipc::target_point(&meta);
                 let fin = ipc::send_click_cdp(engine, id, x, y);
-                match self.wait_cdp(engine, turn, fin, default_to) {
-                    Ok((true, _)) => (
-                        IpcResponse::ok(serde_json::json!({ "clicked": true, "x": x, "y": y, "tag": meta.get("tag"), "text": meta.get("text") })),
-                        false,
-                    ),
-                    Ok((false, r)) => (IpcResponse::err(format!("click failed: {r}")), false),
-                    Err(e) => (IpcResponse::err(e), false),
-                }
+                let (ok, r) = self.wait_cdp(engine, turn, fin, default_to)?;
+                let data = serde_json::json!({ "clicked": true, "x": x, "y": y, "tag": meta.get("tag"), "text": meta.get("text") });
+                Ok(ipc::finished(ok, &r, "click", data))
             }
             IpcRequest::Type { tab, target, text, clear, submit } => {
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
+                let id = self.page_tab(tab)?;
                 let cid = ipc::send_eval_cdp(engine, id, &focus_target_js(&target, clear));
-                let meta = match self.wait_cdp(engine, turn, cid, default_to).and_then(|(ok, r)| ipc::extract_eval_value(ok, &r)) {
-                    Ok(v) if v.get("ok").and_then(|b| b.as_bool()) == Some(true) => v,
-                    Ok(v) => return (IpcResponse::err(v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found")), false),
-                    Err(e) => return (IpcResponse::err(e), false),
-                };
+                let (ok, r) = self.wait_cdp(engine, turn, cid, default_to)?;
+                let meta = ipc::resolved_target(ok, &r)?;
                 let fin = ipc::send_type_cdp(engine, id, &text, submit);
-                match self.wait_cdp(engine, turn, fin, default_to) {
-                    Ok((true, _)) => (IpcResponse::ok(serde_json::json!({ "typed": true, "tag": meta.get("tag") })), false),
-                    Ok((false, r)) => (IpcResponse::err(format!("type failed: {r}")), false),
-                    Err(e) => (IpcResponse::err(e), false),
-                }
+                let (ok, r) = self.wait_cdp(engine, turn, fin, default_to)?;
+                Ok(ipc::finished(ok, &r, "type", serde_json::json!({ "typed": true, "tag": meta.get("tag") })))
             }
             IpcRequest::Press { tab, key } => {
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
-                let spec = match parse_key_combo(&key) {
-                    Ok(s) => s,
-                    Err(e) => return (IpcResponse::err(e), false),
-                };
+                let id = self.page_tab(tab)?;
+                let spec = parse_key_combo(&key)?;
                 let fin = ipc::send_press_cdp(engine, id, &spec);
-                match self.wait_cdp(engine, turn, fin, default_to) {
-                    Ok((true, _)) => (IpcResponse::ok(serde_json::json!({ "pressed": key })), false),
-                    Ok((false, r)) => (IpcResponse::err(format!("press failed: {r}")), false),
-                    Err(e) => (IpcResponse::err(e), false),
-                }
+                let (ok, r) = self.wait_cdp(engine, turn, fin, default_to)?;
+                Ok(ipc::finished(ok, &r, "press", serde_json::json!({ "pressed": key })))
             }
             IpcRequest::Wait { tab, spec, timeout_ms } => {
                 if let WaitSpec::Ms { ms } = spec {
@@ -1454,9 +1312,9 @@ impl HeadlessWorld {
                         turn();
                         self.drain(engine);
                     }
-                    return (IpcResponse::ok(serde_json::json!({ "waited_ms": ms })), false);
+                    return Ok(IpcResponse::ok(serde_json::json!({ "waited_ms": ms })));
                 }
-                let Some(id) = tab.or(self.active) else { return (IpcResponse::err("no active tab; run `goto <url>` first"), false) };
+                let id = self.page_tab(tab)?;
                 let expr = wait_condition_js(&spec);
                 let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(500));
                 while Instant::now() < deadline {
@@ -1464,7 +1322,7 @@ impl HeadlessWorld {
                     if let Ok((ok, r)) = self.wait_cdp(engine, turn, cid, Duration::from_secs(3))
                         && ipc::extract_eval_value(ok, &r).ok().and_then(|v| v.as_bool()) == Some(true)
                     {
-                        return (IpcResponse::ok(serde_json::json!({ "matched": true, "spec": spec })), false);
+                        return Ok(IpcResponse::ok(serde_json::json!({ "matched": true, "spec": spec })));
                     }
                     let pause = Instant::now() + Duration::from_millis(100);
                     while Instant::now() < pause && Instant::now() < deadline {
@@ -1472,10 +1330,9 @@ impl HeadlessWorld {
                         self.drain(engine);
                     }
                 }
-                (IpcResponse::err("timed out waiting for condition"), false)
+                Err("timed out waiting for condition".into())
             }
-            IpcRequest::Shutdown => (IpcResponse::ok(serde_json::json!({ "stopped": true })), true),
-            _ => (IpcResponse::err("command is only supported on the live Lointain app"), false),
+            _ => Err("command is only supported on the live Lointain app".into()),
         }
     }
 }
@@ -1497,77 +1354,18 @@ fn run_oneshot_headless(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 let id = world.open_or_goto(engine, turn, None, url, timeout)?;
                 Ok(serde_json::to_value(world.tab_info(id)).unwrap_or_default())
             }
-            Cmd::Snapshot { url: Some(u), interactive_only } => {
+            cmd => {
+                let Some(u) = page_url(cmd) else { return Err("unsupported one-shot headless command".into()) };
                 let id = world.open_or_goto(engine, turn, None, u, timeout)?;
-                let (resp, _) = world.handle_ipc(engine, turn, IpcRequest::Snapshot { tab: Some(id), interactive_only: *interactive_only });
-                if resp.ok { Ok(resp.data.unwrap_or_default()) } else { Err(resp.error.unwrap_or_default()) }
+                let req = page_request(cmd, Some(id), timeout_ms(parsed)).expect("a page command");
+                let (resp, _) = world.handle_ipc(engine, turn, req);
+                response_data(resp, "")
             }
-            Cmd::Eval { url: Some(u), expr } => {
-                let id = world.open_or_goto(engine, turn, None, u, timeout)?;
-                let (resp, _) = world.handle_ipc(engine, turn, IpcRequest::Eval { tab: Some(id), expr: expr.clone() });
-                if resp.ok { Ok(resp.data.unwrap_or_default()) } else { Err(resp.error.unwrap_or_default()) }
-            }
-            Cmd::Text { url: Some(u), selector } => {
-                let id = world.open_or_goto(engine, turn, None, u, timeout)?;
-                let (resp, _) = world.handle_ipc(engine, turn, IpcRequest::Text { tab: Some(id), selector: selector.clone() });
-                if resp.ok { Ok(resp.data.unwrap_or_default()) } else { Err(resp.error.unwrap_or_default()) }
-            }
-            Cmd::Screenshot { url: Some(u), full_page, .. } => {
-                let id = world.open_or_goto(engine, turn, None, u, timeout)?;
-                let (resp, _) = world.handle_ipc(engine, turn, IpcRequest::Screenshot { tab: Some(id), full_page: *full_page });
-                if resp.ok { Ok(resp.data.unwrap_or_default()) } else { Err(resp.error.unwrap_or_default()) }
-            }
-            _ => Err("unsupported one-shot headless command".into()),
         }
     });
     let _ = std::fs::remove_dir_all(&scratch);
     let (data, _intruded) = res?;
-    let data = data?;
-
-    match &parsed.cmd {
-        Cmd::Goto { .. } => {
-            if json {
-                print_json(&data);
-            } else if let Ok(t) = serde_json::from_value::<TabInfo>(data) {
-                println!("[{}] {} — {}", t.id, t.title, t.url);
-            }
-        }
-        Cmd::Snapshot { .. } => {
-            if json {
-                print_json(&data);
-            } else if let Ok(snap) = serde_json::from_value::<SnapshotResult>(data) {
-                print!("{}", format_snapshot_human(&snap));
-            }
-        }
-        Cmd::Eval { .. } => {
-            let val = data.get("value").cloned().unwrap_or(data);
-            if json {
-                print_json(&val);
-            } else if let Some(s) = val.as_str() {
-                println!("{s}");
-            } else {
-                println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
-            }
-        }
-        Cmd::Text { .. } => {
-            if json {
-                print_json(&data);
-            } else if let Some(t) = data.get("text").and_then(|v| v.as_str()) {
-                println!("{t}");
-            }
-        }
-        Cmd::Screenshot { out, .. } => {
-            let b64 = data.get("data_base64").and_then(|v| v.as_str()).ok_or("no screenshot data returned")?;
-            let bytes = decode_base64(b64)?;
-            let path = write_screenshot(out.as_deref(), &bytes)?;
-            if json {
-                print_json(&serde_json::json!({ "path": path.display().to_string(), "bytes": bytes.len() }));
-            } else {
-                println!("saved {} ({} bytes)", path.display(), bytes.len());
-            }
-        }
-        _ => {}
-    }
+    print_page_result(&parsed.cmd, data?, json)?;
     Ok(0)
 }
 
@@ -1599,21 +1397,12 @@ fn run_headless_daemon(dir: &Path, name: &str) -> Result<(), String> {
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-                    let mut line = String::new();
-                    let read_res = BufReader::new(&stream).read_line(&mut line);
-                    let (resp, quit) = match read_res {
-                        Ok(0) => continue,
-                        Ok(_) => match serde_json::from_str::<IpcRequest>(line.trim()) {
-                            Ok(req) => world.handle_ipc(engine, turn, req),
-                            Err(e) => (IpcResponse::err(format!("invalid request JSON: {e}")), false),
-                        },
-                        Err(e) => (IpcResponse::err(format!("read error: {e}")), false),
+                    let (resp, quit) = match ipc::read_request(&stream) {
+                        None => continue,
+                        Some(Ok(req)) => world.handle_ipc(engine, turn, req),
+                        Some(Err(resp)) => (resp, false),
                     };
-                    if let Ok(mut out) = serde_json::to_string(&resp) {
-                        out.push('\n');
-                        let _ = stream.write_all(out.as_bytes());
-                        let _ = stream.flush();
-                    }
+                    ipc::write_response(&mut stream, &resp);
                     if quit {
                         break;
                     }

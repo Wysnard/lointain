@@ -21,11 +21,7 @@ fn main() {
         let parsed = match lointain_core::cli::parse_args(&cli_args) {
             Ok(p) => p,
             Err(e) => {
-                if cli_args.iter().any(|a| a == "--json") {
-                    println!("{}", serde_json::to_string(&lointain_core::cli::IpcResponse::err(&e)).unwrap_or_default());
-                } else {
-                    eprintln!("error: {e}");
-                }
+                lointain::cli::print_error(cli_args.iter().any(|a| a == "--json"), &e);
                 std::process::exit(2);
             }
         };
@@ -188,24 +184,10 @@ fn main() {
         // become active.
         app = app.open_inactive();
     }
-    let bar = app.shared_window(lointain::bar_window());
-    lointain::BAR_WINDOW.with(|b| *b.borrow_mut() = Some(bar));
-    let drag = app.shared_window(lointain::drag_window());
-    lointain::DRAG_WINDOW.with(|d| *d.borrow_mut() = Some(drag));
-    let hover = app.shared_window(lointain::hover_window());
-    lointain::HOVER_WINDOW.with(|h| *h.borrow_mut() = Some(hover));
-    let status_w = app.shared_window(lointain::status_window());
-    lointain::STATUS_WINDOW.with(|w| *w.borrow_mut() = Some(status_w));
-    let toast_w = app.shared_window(lointain::toast_window());
-    lointain::TOAST_WINDOW.with(|t| *t.borrow_mut() = Some(toast_w));
-    let peek_w = app.shared_window(lointain::peek_window());
-    lointain::PEEK_WINDOW.with(|p| *p.borrow_mut() = Some(peek_w));
-    let preview_w = app.shared_window(lointain::preview_window());
-    lointain::PREVIEW_WINDOW.with(|p| *p.borrow_mut() = Some(preview_w));
-    let quick_w = app.shared_window(lointain::quick_window());
-    lointain::QUICK_WINDOW.with(|q| *q.borrow_mut() = Some(quick_w));
-    let nav_history_w = app.shared_window(lointain::nav_history_window());
-    lointain::NAV_HISTORY_WINDOW.with(|n| *n.borrow_mut() = Some(nav_history_w));
+    for o in lointain::Overlay::ALL {
+        let w = app.shared_window(o.spec());
+        lointain::OVERLAY_WINDOWS.with(|slots| slots.borrow_mut()[o as usize] = Some(w));
+    }
     lointain::HAS_OVERLAY_WINDOWS.store(true, std::sync::atomic::Ordering::Release);
     let h = app.handle();
     engine::set_waker(move || h.wake());

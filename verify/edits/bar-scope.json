@@ -36,19 +36,19 @@
     "why": "deriving Query tone from space_color(0) collapses Query to lilac in Private Night"
   },
   {
-    "file": "crates/app/src/state.rs",
+    "file": "crates/app/src/state/bar.rs",
     "find": "            FollowupTarget::Search(u) => {\n                if private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else if matches!(mode, BarMode::SplitWith | BarMode::NewSplit) {",
     "replace": "            FollowupTarget::Search(u) => {\n                if false && private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else if matches!(mode, BarMode::SplitWith | BarMode::NewSplit) {",
     "why": "ignoring private modifier on Shift+Cmd+Enter in SearchQuery opens a normal tab instead of private"
   },
   {
-    "file": "crates/app/src/state.rs",
+    "file": "crates/app/src/state/bar.rs",
     "find": "            FollowupTarget::SearchSplit(u) => {\n                if private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else {\n                    self.open_in_split(&u);\n                }\n            }",
     "replace": "            FollowupTarget::SearchSplit(u) => self.open_tab(&u),",
     "why": "SearchSplit opening a regular tab fails to split beside the active page"
   },
   {
-    "file": "crates/app/src/state.rs",
+    "file": "crates/app/src/state/bar.rs",
     "find": "            FollowupTarget::SearchPrivate(u) => {\n                if !self.b.in_private() {\n                    self.enter_private();\n                }\n                self.open_tab(&u);\n            }",
     "replace": "            FollowupTarget::SearchPrivate(u) => self.open_tab(&u),",
     "why": "SearchPrivate opening in the current normal space leaks a private search"

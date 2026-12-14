@@ -1,0 +1,783 @@
+use super::*;
+
+// libdispatch: run work on the main queue, now or after a delay.
+#[repr(C)]
+struct DispatchQueue {
+    _p: [u8; 0],
+}
+unsafe extern "C" {
+    static _dispatch_main_q: DispatchQueue;
+    fn dispatch_async_f(queue: *const DispatchQueue, ctx: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn dispatch_after_f(when: u64, queue: *const DispatchQueue, ctx: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn dispatch_time(when: u64, delta: i64) -> u64;
+}
+
+/// Runs `work` on the main thread after `delay_ms` (0 = as soon as the run loop turns).
+pub fn on_main_after(delay_ms: i64, work: extern "C" fn(*mut c_void)) {
+    unsafe {
+        let q = &raw const _dispatch_main_q;
+        if delay_ms <= 0 {
+            dispatch_async_f(q, std::ptr::null_mut(), work);
+        } else {
+            dispatch_after_f(dispatch_time(0, delay_ms * 1_000_000), q, std::ptr::null_mut(), work);
+        }
+    }
+}
+
+/// The main Rune window: the first visible window that is not one of ours.
+pub fn main_window(exclude: &[*const NSWindow]) -> Option<Retained<NSWindow>> {
+    let mtm = MainThreadMarker::new()?;
+    let app = NSApp(mtm);
+    let windows = app.windows();
+    let mut best = None;
+    // The browser window is titled "Lointain"; panels (the command bar) and page windows never are.
+    for w in windows.iter() {
+        if w.title().to_string() == "Lointain" && !exclude.contains(&Retained::as_ptr(&w)) {
+            return Some(w);
+        }
+    }
+    for w in windows.iter() {
+        let p = Retained::as_ptr(&w);
+        let panel: bool = unsafe { msg_send![&*w, isKindOfClass: objc2::class!(NSPanel)] };
+        if exclude.contains(&p) || w.parentWindow().is_some() || panel {
+            continue;
+        }
+        if w.isVisible() {
+            return Some(w);
+        }
+        best.get_or_insert(w);
+    }
+    best
+}
+
+/// The `NSWindow` holding a CEF window handle (an `NSView` on macOS).
+pub fn window_of_view(view: *mut c_void) -> Option<Retained<NSWindow>> {
+    if view.is_null() {
+        return None;
+    }
+    let view: &NSView = unsafe { &*(view as *const NSView) };
+    view.window()
+}
+
+/// Makes `child` a borderless, rounded child of `parent` that moves with it.
+pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
+    unsafe {
+        child.setOpaque(false);
+        child.setBackgroundColor(Some(&NSColor::clearColor()));
+        child.setHasShadow(false);
+        child.setMovable(false);
+        child.setMovableByWindowBackground(false);
+        if let Some(view) = child.contentView() {
+            view.setWantsLayer(true);
+            if let Some(layer) = view.layer() {
+                let _: () = msg_send![&*layer, setCornerRadius: radius];
+                let all_corners: usize = 1 | 2 | 4 | 8;
+                let _: () = msg_send![&*layer, setMaskedCorners: all_corners];
+                let _: () = msg_send![&*layer, setMasksToBounds: true];
+            }
+        }
+        // Keep the child out of Mission Control, the Window menu and window cycling.
+        let _: () = msg_send![child, setExcludedFromWindowsMenu: true];
+        parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
+    }
+    page_follows_main(child);
+}
+
+/// Detaches `child` from whatever parent window currently owns it without destroying it.
+pub fn detach_child(child: &NSWindow) {
+    if let Some(p) = child.parentWindow() {
+        p.removeChildWindow(child);
+    }
+}
+
+/// Makes `child` a borderless child of `parent` with only its bottom corners rounded (for a live
+/// preview viewport sitting flush beneath a rounded floating panel's header).
+pub fn adopt_bottom_rounded(parent: &NSWindow, child: &NSWindow, radius: f64) {
+    unsafe {
+        if let Some(p) = child.parentWindow() {
+            p.removeChildWindow(child);
+        }
+        child.setOpaque(false);
+        child.setBackgroundColor(Some(&NSColor::clearColor()));
+        child.setHasShadow(false);
+        child.setMovable(false);
+        child.setMovableByWindowBackground(false);
+        if let Some(view) = child.contentView() {
+            view.setWantsLayer(true);
+            if let Some(layer) = view.layer() {
+                let _: () = msg_send![&*layer, setCornerRadius: radius];
+                // CACornerMask: kCALayerMinXMinYCorner (1) | kCALayerMaxXMinYCorner (2) are the
+                // visual bottom corners in AppKit's non-flipped layer coordinate space.
+                let mask: usize = if view.isFlipped() { (1 << 2) | (1 << 3) } else { 1 | 2 };
+                let _: () = msg_send![&*layer, setMaskedCorners: mask];
+                let _: () = msg_send![&*layer, setMasksToBounds: true];
+            }
+        }
+        let _: () = msg_send![child, setExcludedFromWindowsMenu: true];
+        parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
+    }
+    page_follows_main(child);
+}
+
+/// Current hardware keyboard/mouse modifiers at the moment of a CEF link callback.
+pub fn current_modifiers() -> lointain_core::link_preview::ClickModifiers {
+    use objc2_app_kit::NSEventModifierFlags as M;
+    let flags = NSEvent::modifierFlags_class();
+    let buttons = NSEvent::pressedMouseButtons();
+    lointain_core::link_preview::ClickModifiers {
+        shift: flags.contains(M::Shift),
+        cmd: flags.contains(M::Command),
+        alt: flags.contains(M::Option),
+        ctrl: flags.contains(M::Control),
+        middle: (buttons & (1 << 2)) != 0,
+    }
+}
+
+/// Gives a child window the system's drop shadow (popups float; pages sit flat in their card).
+pub fn set_shadow(child: &NSWindow, on: bool) {
+    child.setHasShadow(on);
+}
+
+pub fn set_radius(child: &NSWindow, radius: f64) {
+    unsafe {
+        if let Some(view) = child.contentView()
+            && let Some(layer) = view.layer()
+        {
+            let _: () = msg_send![&*layer, setCornerRadius: radius];
+        }
+    }
+}
+
+/// Places `child` over `rect` (points, top-left origin, relative to `parent`'s content area).
+/// Where `rect` (points, top-left origin, in `parent`'s content view) is on screen, in the
+/// top-left-origin screen coordinates CEF's `Window::set_bounds` takes.
+///
+/// Rune's content view is flipped (y grows downward), so `rect` goes in as is; a view that is
+/// not flipped gets y measured from the bottom. Getting this wrong went unnoticed while the
+/// page's top and bottom margins were equal (sidebar shown), and put the page 30 pt too high
+/// once the sidebar collapsed.
+pub fn screen_rect(parent: &NSWindow, rect: [f64; 4]) -> Option<[f64; 4]> {
+    let [x, y, w, h] = rect;
+    let content = parent.contentView()?;
+    let ch = content.frame().size.height;
+    let ly = if content.isFlipped() { y } else { ch - y - h };
+    let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
+    let in_window = content.convertRect_toView(local, None);
+    let s = parent.convertRectToScreen(in_window);
+    let mtm = MainThreadMarker::new()?;
+    let primary_h = objc2_app_kit::NSScreen::screens(mtm).firstObject()?.frame().size.height;
+    Some([s.origin.x, primary_h - s.origin.y - s.size.height, s.size.width, s.size.height])
+}
+
+/// Shows or hides a tab window. Hiding orders it out (which also detaches it from the browser
+/// window, so [`adopt`] puts it back when it is shown): macOS then reports it occluded and
+/// Chromium treats the page as hidden, so a tab you left stops drawing frames, reports
+/// `document.hidden`, and holds its permission prompts until you come back.
+pub fn set_visible(child: &NSWindow, visible: bool) {
+    child.setAlphaValue(if visible { 1.0 } else { 0.0 });
+    child.setIgnoresMouseEvents(!visible);
+    if !visible {
+        if let Some(parent) = child.parentWindow() {
+            parent.removeChildWindow(child);
+        }
+        child.orderOut(None);
+    }
+    // Chromium's own prompts (permission asks, the download bubble) are child windows of the
+    // tab's window: they go with it, so a prompt never floats over another tab or space.
+    if let Some(kids) = child.childWindows() {
+        for k in kids.iter() {
+            set_visible(&k, visible);
+        }
+    }
+}
+
+pub fn set_alpha(child: &NSWindow, a: f64) {
+    child.setAlphaValue(a);
+}
+
+/// Makes a page window (and any child windows hung on it) ignore mouse events (`true`), or take
+/// them again (`false`). Used while a tab is dragged from the sidebar so AppKit hit-testing
+/// (`windowNumberAtPoint:`) sees the browser window underneath instead of Chromium's child window.
+pub fn set_ignores_mouse(child: &NSWindow, ignore: bool) {
+    child.setIgnoresMouseEvents(ignore);
+    if let Some(kids) = child.childWindows() {
+        for k in kids.iter() {
+            set_ignores_mouse(&k, ignore);
+        }
+    }
+}
+
+pub fn focus(window: &NSWindow) {
+    window.makeKeyWindow();
+}
+
+pub fn is_key(window: &NSWindow) -> bool {
+    window.isKeyWindow()
+}
+
+pub fn close(window: &NSWindow) {
+    if let Some(parent) = window.parentWindow() {
+        parent.removeChildWindow(window);
+    }
+}
+
+pub fn ptr(w: &NSWindow) -> *const NSWindow {
+    w as *const NSWindow
+}
+
+#[allow(dead_code)]
+fn _unused(_: &AnyObject) {}
+
+/// The `NSWindow` with this window number, if it is ours.
+pub fn window_numbered(number: isize) -> Option<Retained<NSWindow>> {
+    let mtm = MainThreadMarker::new()?;
+    NSApp(mtm).windowWithWindowNumber(number)
+}
+
+/// Lays `overlay` over `parent`'s whole content area, above every page window, and gives it
+/// the keyboard. With `visible` false, detaches it again.
+pub fn overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
+    if let Some(p) = overlay.parentWindow() {
+        p.removeChildWindow(overlay);
+    }
+    if !visible {
+        overlay.orderOut(None);
+        return;
+    }
+    if let Some(content) = parent.contentView() {
+        let r = content.convertRect_toView(content.bounds(), None);
+        overlay.setFrame_display(parent.convertRectToScreen(r), false);
+    }
+    overlay.setAlphaValue(1.0);
+    unsafe { parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above) };
+    overlay.makeKeyAndOrderFront(None);
+}
+
+/// Lays a click-through drag overlay above every page window without taking keyboard focus, so a
+/// dragged tab card can float freely out of the sidebar over live web pages while the browser
+/// window keeps tracking the pointer drag.
+pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
+    if let Some(p) = overlay.parentWindow() {
+        p.removeChildWindow(overlay);
+    }
+    if !visible {
+        overlay.orderOut(None);
+        return;
+    }
+    if let Some(content) = parent.contentView() {
+        let r = content.convertRect_toView(content.bounds(), None);
+        overlay.setFrame_display(parent.convertRectToScreen(r), false);
+    }
+    overlay.setHasShadow(false);
+    overlay.setIgnoresMouseEvents(true);
+    overlay.setAlphaValue(1.0);
+    unsafe {
+        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
+        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+    }
+}
+
+/// Places a non-activating toast overlay panel tightly at `rect` (points, top-left origin in
+/// `parent`'s content area) above every page window, without stealing keyboard focus. The panel
+/// uses native rounded corner clipping + system shadow (`MacWindowOptions::corner_radius` +
+/// `shadow(true)`), so its frame matches the pill's exact bounds and clicks/scrolls anywhere
+/// outside the pill go straight to Chromium. `setBecomesKeyOnlyIfNeeded: true` ensures clicking
+/// `×` or an action button never makes the toast panel key.
+pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
+    let Some([x, y, w, h]) = rect else {
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
+        }
+        overlay.orderOut(None);
+        return;
+    };
+    if let Some(content) = parent.contentView() {
+        let ch = content.frame().size.height;
+        let ly = if content.isFlipped() { y } else { ch - y - h };
+        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
+        let in_window = content.convertRect_toView(local, None);
+        let screen = parent.convertRectToScreen(in_window);
+        overlay.setFrame_display(screen, true);
+    }
+    overlay.setHasShadow(true);
+    overlay.setIgnoresMouseEvents(false);
+    overlay.setAlphaValue(1.0);
+    unsafe {
+        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
+        let responds: bool = msg_send![overlay, respondsToSelector: objc2::sel!(setBecomesKeyOnlyIfNeeded:)];
+        if responds {
+            let _: () = msg_send![overlay, setBecomesKeyOnlyIfNeeded: true];
+        }
+        // Re-attach on every call so showing/adopting a newly switched page window never buries
+        // the toast panel beneath the page.
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
+        }
+        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+    }
+    overlay.orderFront(None);
+}
+
+/// Places the non-activating interactive sidebar peek panel tightly at `rect` (points, top-left
+/// origin in `parent`'s content area) above every CEF page window without stealing keyboard focus.
+/// Detaches and orders out when `rect` is `None`.
+pub fn peek_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
+    let Some([x, y, w, h]) = rect else {
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
+        }
+        overlay.orderOut(None);
+        return;
+    };
+    if let Some(content) = parent.contentView() {
+        let ch = content.frame().size.height;
+        let ly = if content.isFlipped() { y } else { ch - y - h };
+        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
+        let in_window = content.convertRect_toView(local, None);
+        let screen = parent.convertRectToScreen(in_window);
+        overlay.setFrame_display(screen, true);
+    }
+    overlay.setHasShadow(true);
+    overlay.setIgnoresMouseEvents(false);
+    overlay.setAlphaValue(1.0);
+    unsafe {
+        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
+        let responds: bool = msg_send![overlay, respondsToSelector: objc2::sel!(setBecomesKeyOnlyIfNeeded:)];
+        if responds {
+            let _: () = msg_send![overlay, setBecomesKeyOnlyIfNeeded: true];
+        }
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
+        }
+        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+    }
+    overlay.orderFront(None);
+}
+
+/// Places the non-activating interactive Back/Forward history popover tightly at `rect` (points,
+/// top-left origin in `parent`'s content area) above every CEF page window without stealing focus.
+/// Detaches and orders out when `rect` is `None`.
+pub fn nav_history_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
+    peek_overlay(parent, overlay, rect);
+}
+
+/// Places the in-app Link Preview Rune overlay window over `rect` (points, top-left origin in
+/// `parent`'s content area) above every normal CEF page window. Detaches and orders out when
+/// `rect` is `None`.
+pub fn preview_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>) {
+    let Some([x, y, w, h]) = rect else {
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
+        }
+        overlay.orderOut(None);
+        return;
+    };
+    if let Some(content) = parent.contentView() {
+        let ch = content.frame().size.height;
+        let ly = if content.isFlipped() { y } else { ch - y - h };
+        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
+        let in_window = content.convertRect_toView(local, None);
+        let screen = parent.convertRectToScreen(in_window);
+        overlay.setFrame_display(screen, true);
+    }
+    overlay.setHasShadow(false);
+    overlay.setIgnoresMouseEvents(false);
+    overlay.setAlphaValue(1.0);
+    unsafe {
+        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
+        if let Some(p) = overlay.parentWindow() {
+            p.removeChildWindow(overlay);
+        }
+        parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
+    }
+    overlay.orderFront(None);
+}
+
+/// Shows (or hides) the standalone lightweight browser window for external macOS HTTP(S) URLs.
+/// Unlike overlays, it is a top-level window (never attached as a child of the main browser window).
+pub fn quick_window(window: &NSWindow, rect: Option<[f64; 4]>) {
+    let Some([x, y, w, h]) = rect else {
+        window.orderOut(None);
+        return;
+    };
+    if let Some(p) = window.parentWindow() {
+        p.removeChildWindow(window);
+    }
+    if let Some(mtm) = MainThreadMarker::new()
+        && let Some(primary) = objc2_app_kit::NSScreen::screens(mtm).firstObject()
+    {
+        let primary_h = primary.frame().size.height;
+        let frame = NSRect::new(NSPoint::new(x, primary_h - y - h), NSSize::new(w.max(320.0), h.max(240.0)));
+        window.setFrame_display(frame, true);
+    }
+    window.setHasShadow(true);
+    window.setIgnoresMouseEvents(false);
+    window.setAlphaValue(1.0);
+    window.makeKeyAndOrderFront(None);
+}
+
+/// Brings a specific Rune window to the front and gives it keyboard focus.
+pub fn focus_window(window: &NSWindow) {
+    window.makeKeyAndOrderFront(None);
+}
+
+/// Shows `w` behind every other window, without making it key or the app active.
+pub fn order_back(w: &NSWindow) {
+    w.setAlphaValue(1.0);
+    w.setIgnoresMouseEvents(true);
+    w.orderWindow_relativeTo(NSWindowOrderingMode::Below, 0);
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventCreateScrollWheelEvent2(source: *const c_void, units: u32, wheel_count: u32, wheel1: i32, wheel2: i32, wheel3: i32) -> *mut c_void;
+    fn CGEventSetLocation(event: *mut c_void, at: NSPoint);
+    fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
+    fn CFRelease(cf: *const c_void);
+    fn CGEventCreateMouseEvent(source: *const c_void, kind: u32, at: NSPoint, button: u32) -> *mut c_void;
+    fn CGEventPost(tap: u32, event: *mut c_void);
+}
+
+/// Queues a pointer move for the browser window (`page`'s parent) at `at` (points from `page`'s
+/// content top-left), as AppKit hands it one while the pointer is over the page: the path the
+/// cursor fix guards. Live perf checks only (`LOINTAIN_PERF_PARENT_MOVES=1`).
+pub fn post_parent_move(page: &NSWindow, at: (f64, f64)) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let (Some(mtm), Some(parent)) = (MainThreadMarker::new(), page.parentWindow()) else { return };
+    let f = page.frame();
+    let screen = NSPoint::new(f.origin.x + at.0, f.origin.y + f.size.height - at.1);
+    let p = parent.convertPointFromScreen(screen);
+    let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        T::MouseMoved, p, M::empty(), 0.0, parent.windowNumber(), None, 0, 0, 0.0,
+    );
+    if let Some(e) = e {
+        NSApp(mtm).postEvent_atStart(&e, false);
+    }
+}
+
+/// Moves the real pointer to `at` (points from `w`'s content top-left) through the window server,
+/// which routes the move to whatever window is under it, as a hand on the trackpad does. Moves
+/// the person's cursor: live perf checks only (`LOINTAIN_PERF_REAL_POINTER=1`).
+pub fn post_real_move(w: &NSWindow, at: (f64, f64)) {
+    let Some(ph) = primary_height() else { return };
+    let f = w.frame();
+    let p = NSPoint::new(f.origin.x + at.0, ph - (f.origin.y + f.size.height - at.1));
+    unsafe {
+        // kCGEventMouseMoved, kCGHIDEventTap.
+        let e = CGEventCreateMouseEvent(std::ptr::null(), 5, p, 0);
+        if !e.is_null() {
+            CGEventPost(0, e);
+            CFRelease(e);
+        }
+    }
+}
+
+/// Core Graphics' event, only ever passed through by pointer.
+#[repr(C)]
+pub struct CGEvent {
+    _p: [u8; 0],
+}
+unsafe impl objc2::encode::RefEncode for CGEvent {
+    const ENCODING_REF: objc2::encode::Encoding = objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("__CGEvent", &[]));
+}
+
+/// Scrolls the view under `at` (points from `w`'s content top-left) by `dy` points, as a
+/// trackpad does: a precise, continuous wheel event with a gesture phase, handed to the page's
+/// view through AppKit's event path. `phase`: 1 began, 2 changed, 4 ended (NSEventPhase).
+/// Test and bench runs only.
+pub fn post_scroll(w: &NSWindow, at: (f64, f64), dy: i32, phase: i64) {
+    let Some(view) = w.contentView() else { return };
+    let h = view.frame().size.height;
+    // A windowless event's location is its screen point; the view reads it as a window point,
+    // so the event is placed where its window point is the one wanted.
+    let in_window = NSPoint::new(at.0, h - at.1);
+    let Some(ph) = primary_height() else { return };
+    unsafe {
+        let cg = CGEventCreateScrollWheelEvent2(std::ptr::null(), 0, 1, dy, 0, 0);
+        if cg.is_null() {
+            return;
+        }
+        CGEventSetLocation(cg, NSPoint::new(in_window.x, ph - in_window.y));
+        // kCGScrollWheelEventIsContinuous, kCGScrollWheelEventScrollPhase.
+        CGEventSetIntegerValueField(cg, 88, 1);
+        CGEventSetIntegerValueField(cg, 99, phase);
+        let ev: Option<Retained<NSEvent>> = msg_send![objc2::class!(NSEvent), eventWithCGEvent: cg as *const CGEvent];
+        CFRelease(cg);
+        let Some(ev) = ev else { return };
+        let target = view.hitTest(in_window).unwrap_or(view);
+        let _: () = msg_send![&*target, scrollWheel: &*ev];
+    }
+}
+
+/// Moves the pointer over the view under `at` as far as the page knows (a mouse-moved event to
+/// the view, the real cursor stays put). Test and bench runs only.
+pub fn post_move(w: &NSWindow, at: (f64, f64)) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(view) = w.contentView() else { return };
+    let p = NSPoint::new(at.0, view.frame().size.height - at.1);
+    let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        T::MouseMoved, p, M::empty(), 0.0, w.windowNumber(), None, 0, 0, 0.0,
+    );
+    if let Some(e) = e {
+        let target = view.hitTest(p).unwrap_or(view);
+        unsafe {
+            let _: () = msg_send![&*target, mouseMoved: &*e];
+        }
+    }
+}
+
+/// How late the main thread runs a 2 ms timer: the time any work on it (the browser UI's
+/// drawing, Lointain's frame, Chromium's browser work) holds back input and Chromium.
+pub mod stalls {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    pub struct Stalls {
+        pub ticks: u64,
+        /// Ticks that ran 8 ms or more late (half a 60 Hz frame).
+        pub over_8ms: u64,
+        /// Ticks that ran 16 ms or more late (a whole frame).
+        pub over_16ms: u64,
+        pub max_ms: f64,
+        pub stalled_ms: f64,
+        due: Option<Instant>,
+    }
+
+    pub static STALLS: Mutex<Stalls> = Mutex::new(Stalls { ticks: 0, over_8ms: 0, over_16ms: 0, max_ms: 0.0, stalled_ms: 0.0, due: None });
+    const PERIOD: Duration = Duration::from_millis(2);
+
+    extern "C" fn tick(_: *mut std::ffi::c_void) {
+        let now = Instant::now();
+        {
+            let mut s = STALLS.lock().unwrap();
+            if let Some(due) = s.due {
+                let late = now.saturating_duration_since(due).as_secs_f64() * 1000.0;
+                s.ticks += 1;
+                if late >= 8.0 {
+                    s.over_8ms += 1;
+                    s.stalled_ms += late;
+                }
+                if late >= 16.0 {
+                    s.over_16ms += 1;
+                }
+                s.max_ms = s.max_ms.max(late);
+            }
+            s.due = Some(now + PERIOD);
+        }
+        super::on_main_after(2, tick);
+    }
+
+    /// Starts the probe (once).
+    pub fn start() {
+        static ON: std::sync::Once = std::sync::Once::new();
+        ON.call_once(|| super::on_main_after(2, tick));
+    }
+
+    pub fn reset() {
+        let mut s = STALLS.lock().unwrap();
+        let due = s.due;
+        *s = Stalls { ticks: 0, over_8ms: 0, over_16ms: 0, max_ms: 0.0, stalled_ms: 0.0, due };
+    }
+
+    pub fn line() -> String {
+        let s = STALLS.lock().unwrap();
+        format!("main_ticks={} main_late8={} main_late16={} main_max_ms={:.1} main_stalled_ms={:.0}", s.ticks, s.over_8ms, s.over_16ms, s.max_ms, s.stalled_ms)
+    }
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFRunLoopDefaultMode: *const c_void;
+    fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, return_after_source_handled: u8) -> i32;
+}
+
+/// Turns the main run loop for up to `seconds` (main-queue work, timers, Chromium's pumps), for
+/// a caller that has no UI loop of its own.
+pub fn run_loop_for(seconds: f64) {
+    unsafe {
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, 0);
+    }
+}
+
+/// `child`'s frame as a top-left rect in `parent`'s content view: the inverse of
+/// [`screen_rect`], read back from AppKit, so a check can compare it with what was asked.
+pub fn rect_in_parent(parent: &NSWindow, child: &NSWindow) -> Option<[f64; 4]> {
+    let content = parent.contentView()?;
+    let in_window = parent.convertRectFromScreen(child.frame());
+    let r = content.convertRect_fromView(in_window, None);
+    let y = if content.isFlipped() { r.origin.y } else { content.frame().size.height - r.origin.y - r.size.height };
+    Some([r.origin.x, y, r.size.width, r.size.height])
+}
+
+fn primary_height() -> Option<f64> {
+    let mtm = MainThreadMarker::new()?;
+    Some(objc2_app_kit::NSScreen::screens(mtm).firstObject()?.frame().size.height)
+}
+
+/// A window's frame as a top-left rect in screen points (the primary screen's top-left is 0,0).
+pub fn frame_top_left(w: &NSWindow) -> Option<[f64; 4]> {
+    let f = w.frame();
+    let ph = primary_height()?;
+    Some([f.origin.x, ph - f.origin.y - f.size.height, f.size.width, f.size.height])
+}
+
+pub fn set_frame_top_left(w: &NSWindow, [x, y, width, height]: [f64; 4]) {
+    let Some(ph) = primary_height() else { return };
+    w.setFrame_display(NSRect::new(NSPoint::new(x, ph - y - height), NSSize::new(width, height)), true);
+}
+
+/// Every screen's visible area (no menu bar, no Dock), top-left rects in screen points.
+pub fn screen_areas() -> Vec<[f64; 4]> {
+    let (Some(mtm), Some(ph)) = (MainThreadMarker::new(), primary_height()) else { return vec![] };
+    objc2_app_kit::NSScreen::screens(mtm)
+        .iter()
+        .map(|s| {
+            let f = s.visibleFrame();
+            [f.origin.x, ph - f.origin.y - f.size.height, f.size.width, f.size.height]
+        })
+        .collect()
+}
+
+/// Whether the window fills its screen in its own Space (full screen) or is minimised: then its
+/// frame is not a place to come back to.
+pub fn is_full_screen_or_minimized(w: &NSWindow) -> bool {
+    w.isMiniaturized() || w.styleMask().contains(objc2_app_kit::NSWindowStyleMask::FullScreen)
+}
+
+/// Orders out `parent`'s child windows whose title contains `needle` (Chrome's download bubble,
+/// "Recent Download History"). True when it hid one.
+pub fn hide_children_titled(parent: &NSWindow, needle: &str) -> bool {
+    let mut hid = false;
+    if let Some(kids) = parent.childWindows() {
+        for k in kids.iter() {
+            if k.isVisible() && k.title().to_string().contains(needle) {
+                // The bubble must never keep the keys: give them back to the window it hung on.
+                if k.isKeyWindow() {
+                    parent.makeKeyWindow();
+                }
+                k.setAlphaValue(0.0);
+                k.setIgnoresMouseEvents(true);
+                parent.removeChildWindow(&k);
+                k.orderOut(None);
+                hid = true;
+            }
+        }
+    }
+    hid
+}
+
+/// Core Graphics' colour, only ever passed through by pointer.
+#[repr(C)]
+pub struct CGColor {
+    _p: [u8; 0],
+}
+unsafe impl objc2::encode::RefEncode for CGColor {
+    const ENCODING_REF: objc2::encode::Encoding = objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("CGColor", &[]));
+}
+
+/// Draws a hairline around a rounded child window's content (the popup panel's edge, from the
+/// theme), inside its corners. `rgba` is straight sRGB 0..1; width 0 removes it.
+pub fn set_edge(child: &NSWindow, width: f64, rgba: [f64; 4]) {
+    unsafe {
+        let Some(view) = child.contentView() else { return };
+        view.setWantsLayer(true);
+        let Some(layer) = view.layer() else { return };
+        let c = NSColor::colorWithSRGBRed_green_blue_alpha(rgba[0], rgba[1], rgba[2], rgba[3]);
+        let cg: *const CGColor = msg_send![&*c, CGColor];
+        let _: () = msg_send![&*layer, setBorderWidth: width];
+        let _: () = msg_send![&*layer, setBorderColor: cg];
+    }
+}
+
+/// Fades a window in over `seconds` (the popup panel opening).
+pub fn fade_in(w: &NSWindow, seconds: f64) {
+    w.setAlphaValue(0.0);
+    unsafe {
+        let ctx: *mut AnyObject = msg_send![objc2::class!(NSAnimationContext), currentContext];
+        let _: () = msg_send![objc2::class!(NSAnimationContext), beginGrouping];
+        let _: () = msg_send![ctx, setDuration: seconds];
+        let animator: *mut AnyObject = msg_send![w, animator];
+        let _: () = msg_send![animator, setAlphaValue: 1.0f64];
+        let _: () = msg_send![objc2::class!(NSAnimationContext), endGrouping];
+    }
+}
+
+/// Sends a key press (down and up) to `w` through AppKit, as the keyboard would: it goes through
+/// the app's key equivalents, then the window, then Chromium. Test runs only. `flags` are
+/// Chromium's modifier bits (shift 2, ctrl 4, alt 8, cmd 128); `code` is the macOS key code.
+pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let mut m = M::empty();
+    if flags & 2 != 0 {
+        m |= M::Shift;
+    }
+    if flags & 4 != 0 {
+        m |= M::Control;
+    }
+    if flags & 8 != 0 {
+        m |= M::Option;
+    }
+    if flags & 128 != 0 {
+        m |= M::Command;
+    }
+    let s = objc2_foundation::NSString::from_str(&ch.to_string());
+    let app = NSApp(mtm);
+    for ty in [T::KeyDown, T::KeyUp] {
+        let e = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            ty, NSPoint::new(0.0, 0.0), m, 0.0, w.windowNumber(), None, &s, &s, false, code,
+        );
+        let Some(e) = e else { continue };
+        // What the app class takes before any window, as with a real key (⌘Q).
+        if quit_key(&e) {
+            continue;
+        }
+        // A key equivalent (⌘ chords) goes to the window's views first, as AppKit does with a
+        // real one; anything they leave goes to the window, which hands it to Chromium's view.
+        if ty == T::KeyDown && m.contains(M::Command) && w.performKeyEquivalent(&e) {
+            continue;
+        }
+        let _ = &app;
+        w.sendEvent(&e);
+    }
+}
+
+/// Sends a left click (down and up) at `p` (points from `w`'s bottom-left) through AppKit.
+/// Test runs only.
+pub fn post_click(w: &NSWindow, p: NSPoint) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApp(mtm);
+    // Queued, as a real click arrives: the app dispatches it (and sees it first), and a view that
+    // tracks the mouse after the press finds the release waiting in the queue.
+    for ty in [T::LeftMouseDown, T::LeftMouseUp] {
+        let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            ty, p, M::empty(), 0.0, w.windowNumber(), None, 0, 1, 1.0,
+        );
+        if let Some(e) = e {
+            app.postEvent_atStart(&e, false);
+        }
+    }
+}
+
+/// Hides Chrome's download bubble wherever it hangs (a child window titled "… Download …").
+pub fn hide_download_bubbles() -> bool {
+    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let mut hid = false;
+    for w in NSApp(mtm).windows().iter() {
+        hid |= hide_children_titled(&w, "Download");
+        // Chrome's download-start animation: a small untitled child that flies to where its
+        // toolbar button would be. Chrome animates its alpha, so it is ordered out, not faded.
+        if let Some(kids) = w.childWindows() {
+            for k in kids.iter() {
+                let f = k.frame();
+                if k.isVisible() && k.title().to_string().is_empty() && f.size.width <= 96.0 && f.size.height <= 96.0 {
+                    w.removeChildWindow(&k);
+                    k.orderOut(None);
+                    hid = true;
+                }
+            }
+        }
+    }
+    hid
+}

@@ -1,0 +1,568 @@
+use super::*;
+
+impl State {
+    // ---- engine events ----------------------------------------------------------------------
+
+    pub fn on_engine(&mut self, e: engine::Event, tx: &mut Tx) -> bool {
+        use engine::Event as E;
+        match e {
+            E::Ready => {
+                // Chromium's start-up may install its own link handler: take it back.
+                self.engine.host(Host::ListenForUrls);
+                self.engine_live = true;
+                self.apply_scheme();
+                if let Some(t) = self.b.current().active {
+                    self.ensure_engine_tab(t);
+                }
+            }
+            E::Url(k, u) => {
+                let u = url::strip_pdf_navpanes(&u);
+                if let Some(p) = &mut self.link_preview
+                    && p.key == k
+                {
+                    if p.url != u && !u.is_empty() && !u.starts_with("chrome-error:") {
+                        p.url = u;
+                        p.failed = false;
+                        return true;
+                    }
+                    return false;
+                }
+                if let Some(q) = &mut self.quick_preview
+                    && q.key == k
+                {
+                    if q.url != u && !u.is_empty() && !u.starts_with("chrome-error:") {
+                        q.url = u;
+                        q.failed = false;
+                        return true;
+                    }
+                    return false;
+                }
+                let id = TabId(k);
+                if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) { // sweep: allow, debug logging only
+                    eprintln!("[url] tab={k} {u}");
+                }
+                self.pending.remove(&id);
+                if self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
+                    || self.nav_history.pending_open.as_ref().is_some_and(|p| p.tab == id)
+                {
+                    self.close_nav_history();
+                }
+                if !u.is_empty()
+                    && !u.starts_with("chrome-error:")
+                    && self.recovery.get(&id).is_some_and(|r| !r.url.is_empty() && !crate::recovery::urls_match(&r.url, &u))
+                {
+                    self.recovery.remove(&id);
+                    self.failed.remove(&id);
+                }
+                if let Some(t) = self.b.tab_mut(id)
+                    && t.url != u
+                {
+                    let old_host = url::host(&t.url);
+                    let new_host = url::host(&u);
+                    // Another site: the last one's icon no longer belongs to this tab.
+                    if old_host != new_host {
+                        self.favicons.remove(&id);
+                        self.favicon_origin.remove(&id);
+                    }
+                    t.url = u.clone();
+                    self.hover_preview.on_tab_navigated(id);
+                    self.copy_hint.dismiss();
+                    self.link_status.clear_tab(id);
+                    self.on_tab_audio_navigated(id, old_host.as_deref(), new_host.as_deref());
+                    if !self.b.is_private(id) {
+                        self.record_visit(&u, "");
+                    }
+                    self.dirty = true;
+                }
+                self.sync_site_info_on_navigation(id, &u);
+            }
+            E::Title(k, title) => {
+                if let Some(p) = &mut self.link_preview
+                    && p.key == k
+                {
+                    if p.title != title {
+                        p.title = title;
+                        return true;
+                    }
+                    return false;
+                }
+                if let Some(q) = &mut self.quick_preview
+                    && q.key == k
+                {
+                    if q.title != title {
+                        q.title = title;
+                        return true;
+                    }
+                    return false;
+                }
+                let id = TabId(k);
+                // Pages repeat their title (players, feeds, chat counters): the same one again
+                // changes nothing, so it costs no redraw and no session save.
+                // A new address keeps the last page's title until this news: history must
+                // still get it for the new address.
+                let private = self.b.is_private(id);
+                if self.b.tab(id).is_some_and(|t| t.title == title && (private || session::titled(&self.history, &t.url, &title))) {
+                    return false;
+                }
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.title = title.clone();
+                    if t.saved_url.is_some() && !t.is_away() && t.saved_title.is_none() && !title.trim().is_empty() {
+                        t.saved_title = Some(title.clone());
+                    }
+                    let u = t.url.clone();
+                    if !private {
+                        session::retitle(&mut self.history, &u, &title);
+                    }
+                    self.dirty = true;
+                }
+            }
+            E::Loading { tab, loading, back, forward, secure } => {
+                if let Some(p) = &mut self.link_preview
+                    && p.key == tab
+                {
+                    let changed = p.loading != loading || p.secure != secure;
+                    p.loading = loading;
+                    p.secure = secure;
+                    return changed;
+                }
+                if let Some(q) = &mut self.quick_preview
+                    && q.key == tab
+                {
+                    let changed = q.loading != loading || q.secure != secure;
+                    q.loading = loading;
+                    q.secure = secure;
+                    return changed;
+                }
+                let id = TabId(tab);
+                let cleared_toast = if loading {
+                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(tab))
+                } else {
+                    self.toast.clear_source(lointain_core::toast::ToastSource::Keychain)
+                };
+                let cleared_status = if loading { self.link_status.clear_tab(id) } else { false };
+                crate::ipc::on_loading(self, tab, loading);
+                // The same state again (pages report it on every frame load and history push)
+                // changes nothing on screen.
+                if !cleared_toast
+                    && !cleared_status
+                    && self.b.tab(id).is_some_and(|t| t.loading == loading)
+                    && self.nav.get(&id).is_some_and(|n| n.back == back && n.forward == forward)
+                    && self.secure.get(&id) == Some(&secure)
+                    && (loading || self.pending.get(&id).is_none())
+                    && !(!loading && self.recovery.get(&id).is_some_and(|r| r.retrying))
+                    && !(loading && self.nothing_loaded && self.first_load.is_none())
+                {
+                    return false;
+                }
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.loading = loading;
+                }
+                if !loading
+                    && let Some(r) = self.recovery.get_mut(&id)
+                {
+                    r.retrying = false;
+                }
+                if loading { // sweep: allow, thumbnail cache invalidation only; tested in hover_preview integration suite
+                    self.hover_preview.on_tab_navigated(id);
+                }
+
+                if !loading {
+                    // The load ended without taking the typed address (a download, say).
+                    self.pending.remove(&id);
+                if self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
+                    || self.nav_history.pending_open.as_ref().is_some_and(|p| p.tab == id)
+                {
+                    self.close_nav_history();
+                }
+                }
+                self.secure.insert(id, secure);
+                self.sync_site_info_security(id, secure);
+                if loading && self.nothing_loaded && self.first_load.is_none() {
+                    self.first_load = Some(std::time::Instant::now());
+                } else if !loading {
+                    self.nothing_loaded = false;
+                    self.first_load = None;
+                }
+                self.nav.insert(id, Nav { back, forward });
+                if self.nav_history.open.as_ref().is_some_and(|m| {
+                    m.tab == id
+                        && (loading
+                            || matches!(m.dir, crate::nav_history::NavDirection::Back) && !back
+                            || matches!(m.dir, crate::nav_history::NavDirection::Forward) && !forward)
+                }) {
+                    self.close_nav_history();
+                }
+                // Chrome-style CEF does not report favicon URLs, so fetch the site's
+                // /favicon.ico once per origin after a load.
+                if !loading
+                    && let Some(origin) = self.b.tab(id).and_then(|t| origin(&t.url))
+                    && self.favicon_origin.get(&id) != Some(&origin)
+                {
+                    self.engine.send(Command::FetchFavicon { tab, url: format!("{origin}/favicon.ico") });
+                    self.favicon_origin.insert(id, origin);
+                }
+            }
+            E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),
+            E::FaviconRgba(k, w, h, rgba) => {
+                // A private page's icon is drawn, never kept: no file, no icon for its site.
+                let px = rune::Pixels::from_rgba(w, h, rgba.clone());
+                if let Some(host) = self.b.tab(TabId(k)).and_then(|t| url::host(&t.url)) {
+                    if self.b.is_private(TabId(k)) {
+                        let clean = host.strip_prefix("www.").unwrap_or(&host).to_string();
+                        self.nav_history.record_private_icon(TabId(k), clean, px.clone());
+                    } else {
+                        crate::files::save_icon(&self.dir, &host, w, h, &rgba);
+                        self.host_icons.insert(host, px.clone());
+                    }
+                }
+                self.favicons.insert(TabId(k), px);
+            }
+            E::OpenTab { from, url, foreground, private } => {
+                // Web pages cannot open Lointain's internal `lointain://` tabs.
+                if url::is_internal(&url) {
+                    return false;
+                }
+                // Placed by the profile the asking page runs in (Chromium says), never by the
+                // space on screen: a private popup's link stays private, a normal page's stays
+                // normal. A private page asking after private browsing ended gets nothing.
+                let opener = self.b.tab(TabId(from)).map(|t| t.space).filter(|sp| self.b.space(*sp).is_some_and(|sp| sp.private == private));
+                let space = if private {
+                    opener.or(self.b.private_space())
+                } else {
+                    opener
+                        .or(Some(self.b.active_space).filter(|_| !self.b.in_private()))
+                        .or(self.b.private_return)
+                        .or_else(|| self.b.spaces.iter().find(|sp| !sp.private).map(|sp| sp.id))
+                };
+                let Some(space) = space else {
+                    eprintln!("lointain: a private page asked for a tab after private browsing ended; dropped");
+                    return false;
+                };
+                let clean = url::strip_pdf_navpanes(&url);
+                let before = self.b.current().active;
+                if let Ok(id) = self.b.new_tab(space, &clean) {
+                    self.ensure_engine_tab(id);
+                    if foreground && space == self.b.active_space {
+                        self.close_site_info();
+                        self.close_zoom_popover();
+                    } else if !foreground && let Some(b) = before {
+                        let _ = self.b.select_tab(b);
+                    }
+                    self.dirty = true;
+                }
+            }
+            E::Shortcut(s) => self.shortcut(&s, tx),
+            E::PopoverClosed => self.popover = None,
+            E::Download(d) => {
+                // Chromium may deliver a final update after End Private cleared the list.
+                if d.private && self.b.private_space().is_none() {
+                    return false;
+                }
+                crate::downloads::on_event(self, d);
+            }
+            E::CdpResult { id, tab, ok, result } => {
+                let snapshot = crate::hover_preview::on_cdp_result(self, id, TabId(tab), ok, &result);
+                // A tab on its way to sleep was waiting for this picture of its page.
+                let slept = crate::sleep::on_snapshot(self, id, ok, result.len(), tx.clock());
+                if let Some(changed) = snapshot {
+                    return changed || slept;
+                }
+                crate::ipc::on_cdp_result(self, id, ok, &result);
+                return slept;
+            }
+            E::SitePermissions { tab, origin, req, permissions, error } => {
+                return self.on_site_permissions(tab, &origin, req, permissions, error);
+            }
+            E::SiteCookies { tab, origin, req, count } => {
+                return self.on_site_cookies(tab, &origin, req, count);
+            }
+            E::SiteStorage { tab, origin, req, bytes } => {
+                return self.on_site_storage(tab, &origin, req, bytes);
+            }
+            E::SiteDataCleared { tab, origin, req, ok, cookies_deleted, storage_cleared, error } => {
+                return self.on_site_data_cleared(tab, &origin, req, ok, cookies_deleted, storage_cleared, error);
+            }
+            E::Found { tab, count, active, last } => crate::find::on_found(self, tab, count, active, last),
+            E::PageFocused(k) => {
+                if engine::is_preview_key(k) {
+                    return false;
+                }
+                // The bar covers the page, so a page taking focus while it is open is Chromium
+                // grabbing it for a load: let the bar settle it (take it back or close).
+                if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {
+                    self.bar.blurred = Some(f64::NAN);
+                    tx.wake_after(std::time::Duration::ZERO);
+                } else if let Some(m) = &mut self.tab_menu && m.blurred.is_none() && self.engine.page_is_key(k) {
+                    m.blurred = Some(f64::NAN);
+                    tx.wake_after(std::time::Duration::ZERO);
+                } else if let Some(m) = &mut self.page_menu && m.blurred.is_none() && self.engine.page_is_key(k) {
+                    m.blurred = Some(f64::NAN);
+                    tx.wake_after(std::time::Duration::ZERO);
+                } else if !self.bar.open && self.tab_menu.is_none() && self.page_menu.is_none() && self.engine.page_is_key(k) {
+                    // Only dismiss peek when the pointer is outside the peeking card: programmatic
+                    // `FocusPage` calls from sidebar controls (e.g. clicking a Space dot or closing
+                    // a tab) must keep peek open while the pointer remains on the sidebar.
+                    let dismissed_peek = !self.peek.in_card && self.peek.hide_now();
+                    let dismissed_hover = self.hover_preview.dismiss_hard();
+                    let dismissed_copy_hint = self.copy_hint.dismiss_clear_interaction();
+                    let cleared_focus = self.focused_tab.take().is_some();
+                    let closed_panel = self.close_appearance();
+                    let closed_site = self.close_site_info();
+                    let closed_zoom = self.close_zoom_popover();
+                    // A click in the other page of a split: it takes the keys and the sidebar.
+                    // Only when its window has them: Chromium also focuses a page it has just
+                    // made (a restored split's second page), which must not take them.
+                    return self.page_focused(TabId(k))
+                        || closed_panel
+                        || closed_site
+                        || closed_zoom
+                        || cleared_focus
+                        || dismissed_hover
+                        || dismissed_copy_hint
+                        || dismissed_peek;
+                } else {
+                    // Chromium's focus news alone changes nothing on screen: no redraw.
+                    return false;
+                }
+            }
+            E::Crashed(k) => {
+                if let Some(p) = &mut self.link_preview
+                    && p.key == k
+                {
+                    p.loading = false;
+                    p.failed = true;
+                    return true;
+                }
+                if let Some(q) = &mut self.quick_preview
+                    && q.key == k
+                {
+                    q.loading = false;
+                    q.failed = true;
+                    return true;
+                }
+                let id = TabId(k);
+                if self.b.tab(id).is_none() || self.is_native_tab(id) {
+                    return false;
+                }
+                self.hover_preview.on_tab_navigated(id);
+                self.audio.on_tab_crashed(id);
+                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(k));
+                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
+                    self.close_site_info();
+                }
+                if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
+                    self.close_zoom_popover();
+                }
+                if let Some(t) = self.b.tab_mut(id) {
+                    let url = t.url.clone();
+                    t.loading = false;
+                    self.failed.insert(id);
+                    let mut next = crate::recovery::RecoveryState::crashed(url);
+                    if let Some(prev) = self.recovery.get(&id) {
+                        next.details_open = prev.details_open;
+                    }
+                    self.recovery.insert(id, next);
+                }
+            }
+            E::CrashedDetail { tab, status, code, error } => {
+                let id = TabId(tab);
+                if let Some(rec) = self.recovery.get_mut(&id) {
+                    return rec.apply_crash_detail(&status, code, &error);
+                }
+                return false;
+            }
+            E::Loaded(k) => {
+                if let Some(p) = &mut self.link_preview
+                    && p.key == k
+                {
+                    p.failed = false;
+                    return false;
+                }
+                if let Some(q) = &mut self.quick_preview
+                    && q.key == k
+                {
+                    q.failed = false;
+                    return false;
+                }
+                let id = TabId(k);
+                self.failed.remove(&id);
+                self.recovery.remove(&id);
+            }
+            E::LoadFailed(k, u) => {
+                if let Some(p) = &mut self.link_preview
+                    && p.key == k
+                {
+                    p.loading = false;
+                    p.failed = true;
+                    return true;
+                }
+                if let Some(q) = &mut self.quick_preview
+                    && q.key == k
+                {
+                    q.loading = false;
+                    q.failed = true;
+                    return true;
+                }
+                let id = TabId(k);
+                if self.b.tab(id).is_none() || self.is_native_tab(id) {
+                    return false;
+                }
+                if !u.is_empty() {
+                    let cur_url = self.b.tab(id).map(|t| t.url.as_str()).unwrap_or("");
+                    let loading = self.b.tab(id).is_some_and(|t| t.loading);
+                    let pend = self.pending.get(&id).map(String::as_str);
+                    let matches_cur = crate::recovery::urls_match(cur_url, &u);
+                    let matches_pend = pend.is_some_and(|p| crate::recovery::urls_match(p, &u));
+                    let stale_idle = !loading && pend.is_none() && !cur_url.is_empty() && !matches_cur;
+                    let stale_superseded = pend.is_some() && matches_cur && !matches_pend;
+                    if stale_idle || stale_superseded {
+                        return false;
+                    }
+                }
+                self.hover_preview.on_tab_navigated(id);
+                // Not a page worth finding again: keep it out of history, and mark the tab.
+                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
+                    self.close_site_info();
+                }
+                if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
+                    self.close_zoom_popover();
+                }
+                if !self.b.is_private(id) {
+                    session::forget(&mut self.history, &u);
+                }
+                let target_url = if !u.is_empty() {
+                    u
+                } else {
+                    self.pending
+                        .get(&id)
+                        .cloned()
+                        .or_else(|| self.b.tab(id).map(|t| t.url.clone()))
+                        .unwrap_or_default()
+                };
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.loading = false;
+                }
+                self.failed.insert(id);
+                let mut next = crate::recovery::RecoveryState::unavailable(target_url);
+                if let Some(prev) = self.recovery.get(&id) {
+                    next.details_open = prev.details_open;
+                }
+                self.recovery.insert(id, next);
+                self.dirty = true;
+            }
+            E::LoadFailedDetail { tab, url, code, error } => {
+                let id = TabId(tab);
+                if let Some(rec) = self.recovery.get_mut(&id) {
+                    return rec.apply_load_detail(&url, code, &error);
+                }
+                return false;
+            }
+            E::OpenUrl(u) => {
+                eprintln!("lointain: link from another app: {u}");
+                match lointain_core::link_preview::route_external_url(&u) {
+                    lointain_core::link_preview::ExternalUrlRoute::LightweightWindow => {
+                        self.open_quick_preview(&u, tx);
+                    }
+                    lointain_core::link_preview::ExternalUrlRoute::NormalTab => {
+                        // Non-web external opens (e.g. Finder "Open With" file:// PDFs) open as a
+                        // normal tab in the main window, outside Private browsing.
+                        if self.b.in_private()
+                            && let Some(back) = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id))
+                        {
+                            let _ = self.b.switch_space(back);
+                        }
+                        self.open_tab(&u);
+                        self.engine.send(Command::Activate);
+                    }
+                }
+            }
+            E::LinkPreview { from, url, private } => {
+                self.open_link_preview(Some(TabId(from)), &url, private, tx);
+            }
+            E::LinkPreviewEscape { key } => {
+                if self.link_preview.as_ref().is_some_and(|p| p.key == key) {
+                    return self.dismiss_link_preview(tx);
+                }
+                if self.quick_preview.as_ref().is_some_and(|q| q.key == key) {
+                    return self.dismiss_quick_preview(tx);
+                }
+                return false;
+            }
+            E::LinkStatus { tab, url, pointer } => {
+                return crate::link_status::on_status(self, TabId(tab), url, pointer);
+            }
+            E::LinkStatusDodge { tab, dodge } => {
+                return crate::link_status::on_dodge(self, TabId(tab), dodge);
+            }
+            E::Closed(k) => {
+                self.link_status.clear_tab(TabId(k));
+                if self.link_preview.as_ref().is_some_and(|p| p.key == k) {
+                    self.link_preview = None;
+                    self.hide_preview_overlay();
+                    if let Some(id) = self.b.current().active
+                        && !self.is_native_tab(id)
+                    {
+                        self.engine.send(Command::FocusPage(id.0));
+                    }
+                    return true;
+                }
+                if self.quick_preview.as_ref().is_some_and(|q| q.key == k) {
+                    self.quick_preview = None;
+                    self.hide_quick_window();
+                    return true;
+                }
+                // A page the app closed to put its tab to sleep: the tab keeps its row, and
+                // nothing on screen changes.
+                if crate::sleep::took_closed(self, TabId(k)) {
+                    return false;
+                }
+                // A page that closed itself (window.close() after a sign-in, say) closes its tab.
+                // Not while the app quits: the page on screen closes with the browser window
+                // then, and closing its tab would save a session without it.
+                if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {
+                    self.close(TabId(k));
+                }
+            }
+            E::Peek(sig) => {
+                return crate::sidebar_peek::on_signal(self, sig, tx);
+            }
+            E::Busy { tab, req, busy } => {
+                return crate::sleep::on_busy(self, tab, req, busy, tx.clock());
+            }
+            E::Audio { tab, playing } => {
+                return self.on_audio_event(tab, playing);
+            }
+            E::Zoom { tab, percent, can_in, can_out } => {
+                return self.on_zoom_event(tab, percent, can_in, can_out);
+            }
+            E::ZoomMenu { tab } => {
+                return self.on_zoom_menu(tab, tx);
+            }
+            E::ZoomDismiss => {
+                return self.close_zoom_popover_with_tx(tx);
+            }
+            E::NavHistory { tab, req, current_index, entries } => {
+                return self.on_nav_history_event(tab, req, current_index, entries);
+            }
+            E::NavHistoryDismiss => {
+                return self.close_nav_history();
+            }
+            E::SwitcherStep { reverse } => {
+                crate::switcher::step(self, reverse, tx);
+            }
+            E::SwitcherCommit => {
+                crate::switcher::commit(self, tx);
+            }
+            E::SwitcherCancel => {
+                crate::switcher::cancel(self, tx);
+            }
+            E::PageContextMenu(ctx) => {
+                return self.open_page_menu(ctx, tx);
+            }
+            E::PageContextMenuDismiss { req } => {
+                return self.on_page_menu_dismissed(req, tx);
+            }
+        }
+        true
+    }
+}

@@ -384,3 +384,344 @@ fn long_unix_socket_path_falls_back_consistently_and_round_trips() {
     let _ = std::fs::remove_dir_all(&alt_tmp_b);
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// A stand-in for the live app on its control socket: answers each request with a canned
+/// response and records the request line, so the CLI's requests and its output can be checked.
+fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
+    use lointain_core::cli::{IpcResponse, SnapshotNode, SnapshotResult, WaitSpec};
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+
+    let sock = ipc::live_socket_path(home);
+    ipc::ensure_socket_parent(&sock).unwrap();
+    let _ = std::fs::remove_file(&sock);
+    let listener = UnixListener::bind(&sock).unwrap();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let tab = |id: u64, title: &str, active: bool, pinned: bool| TabInfo {
+        id,
+        space_id: 1,
+        space: "Personal".into(),
+        title: title.into(),
+        url: format!("https://example.com/{id}"),
+        active,
+        pinned,
+        loading: false,
+        private: false,
+    };
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            log.lock().unwrap().push(line.trim().to_string());
+            let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
+            let resp = match req {
+                IpcRequest::Status => IpcResponse::ok(StatusInfo {
+                    running: true,
+                    pid: 42,
+                    config_dir: "/cfg".into(),
+                    socket: "/cfg/lointain.sock".into(),
+                    active_space: Some("Personal".into()),
+                    active_tab: Some(tab(3, "Home", true, false)),
+                    spaces: 2,
+                    tabs: 4,
+                }),
+                IpcRequest::Open { .. } | IpcRequest::Focus { .. } | IpcRequest::Goto { .. } => {
+                    IpcResponse::ok(tab(5, "Opened", true, false))
+                }
+                IpcRequest::Tabs { all: true, .. } => IpcResponse::ok(Vec::<TabInfo>::new()),
+                IpcRequest::Tabs { .. } => IpcResponse::ok(vec![tab(3, "Home", true, true), tab(4, "", false, false)]),
+                IpcRequest::Close { tab: Some(99) } => IpcResponse::ok(serde_json::json!({})),
+                IpcRequest::Close { tab } => IpcResponse::ok(serde_json::json!({ "closed": tab.unwrap_or(3) })),
+                IpcRequest::SpacesList => IpcResponse::ok(vec![
+                    SpaceInfo { id: 1, name: "Personal".into(), active: true, private: false, tabs: 2, pinned: 1, color: None },
+                    SpaceInfo { id: 9, name: "Private".into(), active: false, private: true, tabs: 0, pinned: 0, color: Some("#112233".into()) },
+                ]),
+                IpcRequest::SpaceSwitch { target } if target == "nameless" => IpcResponse::ok(serde_json::json!({})),
+                IpcRequest::SpaceSwitch { .. } => IpcResponse::ok(serde_json::json!({ "space_id": 2, "name": "Work" })),
+                IpcRequest::SpaceNew { name } => IpcResponse::ok(serde_json::json!({ "space_id": 3, "name": name })),
+                IpcRequest::SpaceDelete { .. } => IpcResponse::ok(serde_json::json!({ "deleted": 2, "closed_tabs": 1 })),
+                IpcRequest::Action { id } if id == "bad" => IpcResponse::err("unknown action 'bad'"),
+                IpcRequest::Action { id } => IpcResponse::ok(serde_json::json!({ "action": id, "title": "Toggle" })),
+                IpcRequest::SpaceColor { color } if color == "none" => {
+                    IpcResponse::ok(serde_json::json!({ "space": "Personal", "color": null, "palette": "blue", "hex": "#a0b0c0" }))
+                }
+                IpcRequest::SpaceColor { color } if color == "plain" => IpcResponse::ok(serde_json::json!({})),
+                IpcRequest::SpaceColor { color } => {
+                    IpcResponse::ok(serde_json::json!({ "space": "Personal", "color": color, "palette": null, "hex": color }))
+                }
+                IpcRequest::Snapshot { .. } => IpcResponse::ok(SnapshotResult {
+                    url: "https://example.com/".into(),
+                    title: "Example".into(),
+                    nodes: vec![SnapshotNode {
+                        ref_id: Some("e1".into()),
+                        role: "link".into(),
+                        name: "More".into(),
+                        value: None,
+                        href: Some("/more".into()),
+                        tag: "a".into(),
+                        interactive: true,
+                        depth: 0,
+                    }],
+                }),
+                IpcRequest::Click { target, .. } if target == "@missing" => IpcResponse::err("element not found: @missing"),
+                IpcRequest::Click { .. } => IpcResponse::ok(serde_json::json!({ "clicked": true, "x": 10, "y": 20, "tag": "a", "text": "More" })),
+                IpcRequest::Type { .. } => IpcResponse::ok(serde_json::json!({ "typed": true, "tag": "input" })),
+                IpcRequest::Press { key, .. } => IpcResponse::ok(serde_json::json!({ "pressed": key })),
+                IpcRequest::Scroll { amount: 1, .. } => IpcResponse::ok(serde_json::json!({ "ok": true })),
+                IpcRequest::Scroll { .. } => IpcResponse::ok(serde_json::json!({ "ok": true, "x": 0, "y": 350.6, "maxY": 1000 })),
+                IpcRequest::Eval { expr, .. } if expr == "fail" => IpcResponse::err("ReferenceError: fail is not defined"),
+                IpcRequest::Eval { expr, .. } if expr == "obj" => IpcResponse::ok(serde_json::json!({ "value": { "a": [1, 2] } })),
+                IpcRequest::Eval { expr, .. } if expr == "bare" => IpcResponse::ok(serde_json::json!(7)),
+                IpcRequest::Eval { .. } => IpcResponse::ok(serde_json::json!({ "value": "Example" })),
+                IpcRequest::Text { selector: Some(s), .. } if s == "none" => IpcResponse::ok(serde_json::json!({})),
+                IpcRequest::Text { .. } => IpcResponse::ok(serde_json::json!({ "text": "Hello\nworld" })),
+                IpcRequest::Screenshot { full_page: true, .. } => IpcResponse::ok(serde_json::json!({})),
+                IpcRequest::Screenshot { .. } => IpcResponse::ok(serde_json::json!({ "data_base64": "iVBORw0KGgo=" })),
+                IpcRequest::Wait { spec: WaitSpec::Ms { ms }, .. } => IpcResponse::ok(serde_json::json!({ "waited_ms": ms })),
+                IpcRequest::Wait { .. } => IpcResponse { ok: false, data: None, error: None },
+                IpcRequest::Shutdown => IpcResponse::ok(serde_json::json!({ "quitting": true })),
+            };
+            let mut out = serde_json::to_string(&resp).unwrap();
+            out.push('\n');
+            let _ = stream.write_all(out.as_bytes());
+        }
+    });
+    seen
+}
+
+/// Every CLI command the binary can run without Chromium, as a golden transcript: exit code,
+/// requests sent to the app, stdout and stderr, with machine paths replaced by placeholders.
+/// Bless an intended change with `LOINTAIN_BLESS=1 cargo test -p lointain --test cli_ipc`.
+#[test]
+fn cli_binary_transcript_matches_golden() {
+    let home = PathBuf::from(format!("/tmp/ltn-golden-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let canon = home.canonicalize().unwrap();
+    let exe = lointain_bin().canonicalize().unwrap();
+    let ext = home.join("my-ext");
+    std::fs::create_dir_all(&ext).unwrap();
+    std::fs::write(ext.join("manifest.json"), r#"{"manifest_version":3,"name":"TestExt","version":"1.0"}"#).unwrap();
+    std::fs::create_dir_all(home.join("bad-ext")).unwrap();
+    std::fs::write(home.join("bad-ext/manifest.json"), "{nope").unwrap();
+    let mut transcript = String::new();
+    let mut seen: Option<std::sync::Arc<std::sync::Mutex<Vec<String>>>> = None;
+    let run = |args: &[&str], transcript: &mut String, seen: &Option<std::sync::Arc<std::sync::Mutex<Vec<String>>>>| {
+        let out = Command::new(lointain_bin())
+            .env("LOINTAIN_HOME", &home)
+            .env_remove("LOINTAIN_EXTENSIONS")
+            .env("PATH", "/usr/bin:/bin")
+            .current_dir(&home)
+            .args(args)
+            .output()
+            .expect("run lointain cli");
+        let norm = |b: &[u8]| {
+            String::from_utf8_lossy(b)
+                .replace(exe.to_str().unwrap(), "<EXE>")
+                .replace(canon.to_str().unwrap(), "<HOME>")
+                .replace(home.to_str().unwrap(), "<HOME>")
+        };
+        transcript.push_str(&format!("$ lointain {}\nexit: {:?}\n", norm(args.join(" ").as_bytes()), out.status.code()));
+        if let Some(seen) = seen {
+            for r in seen.lock().unwrap().drain(..) {
+                transcript.push_str(&format!("sent: {r}\n"));
+            }
+        }
+        transcript.push_str(&format!("stdout:\n{}stderr:\n{}\n", norm(&out.stdout), norm(&out.stderr)));
+    };
+    let ext_s = ext.to_str().unwrap().to_string();
+    let bad_s = home.join("bad-ext").to_str().unwrap().to_string();
+    let missing_s = home.join("nothing").to_str().unwrap().to_string();
+    let bin_s = home.join("bin").to_str().unwrap().to_string();
+    // No arguments at all starts the browser itself, so it is not in the list.
+    let offline: Vec<Vec<&str>> = vec![
+        vec!["--help"],
+        vec!["help", "keys"],
+        vec!["--json", "--help"],
+        vec!["version"],
+        vec!["--json", "version"],
+        vec!["not-a-command"],
+        vec!["--json", "not-a-command"],
+        vec!["--json", "open"],
+        vec!["status"],
+        vec!["--json", "status"],
+        vec!["tabs"],
+        vec!["--json", "tabs"],
+        vec!["click", "@e1"],
+        vec!["action", "--list"],
+        vec!["--json", "action"],
+        vec!["config", "path"],
+        vec!["--json", "config", "path"],
+        vec!["config", "show"],
+        vec!["--json", "config", "show"],
+        vec!["config", "list"],
+        vec!["--json", "config", "list"],
+        vec!["config", "get", "transparency"],
+        vec!["--json", "config", "get", "spaces"],
+        vec!["config", "get", "nope.key"],
+        vec!["--json", "config", "get", "nope.key"],
+        vec!["config", "set", "transparency", "high"],
+        vec!["--json", "config", "set", "pages.scheme", "dark"],
+        vec!["config", "set", "extensions", &ext_s],
+        vec!["config", "set", "downloads.folder", "/nonexistent/lointain"],
+        vec!["config", "set", "pages.scheme", "bogus"],
+        vec!["config", "reset", "pages.scheme"],
+        vec!["--json", "config", "reset", "transparency"],
+        vec!["config", "reset", "nope.key"],
+        vec!["--json", "config", "reset"],
+        vec!["config", "reset"],
+        vec!["config", "set", "extensions", ""],
+        vec!["keys", "path"],
+        vec!["--json", "keys", "path"],
+        vec!["keys", "list"],
+        vec!["--json", "keys", "list"],
+        vec!["keys", "get", "sidebar.toggle"],
+        vec!["--json", "keys", "get", "sidebar.toggle"],
+        vec!["keys", "get", "nope.cmd"],
+        vec!["keys", "set", "sidebar.toggle", "cmd+q"],
+        vec!["keys", "set", "sidebar.toggle", "cmd+nope"],
+        vec!["keys", "set", "sidebar.toggle", "cmd+b"],
+        vec!["keys", "get", "sidebar.toggle"],
+        vec!["keys", "set", "page.dev_tools", "cmd+b"],
+        vec!["--json", "keys", "set", "page.dev_tools", "cmd+b", "--replace"],
+        vec!["keys", "get", "sidebar.toggle"],
+        vec!["keys", "unbind", "page.dev_tools"],
+        vec!["--json", "keys", "unbind", "page.dev_tools"],
+        vec!["keys", "reset", "sidebar.toggle"],
+        vec!["--json", "keys", "reset", "page.dev_tools"],
+        vec!["keys", "reset"],
+        vec!["--json", "keys", "reset"],
+        vec!["theme"],
+        vec!["--json", "theme", "show"],
+        vec!["theme", "transparency", "low"],
+        vec!["--json", "theme", "transparency", "medium"],
+        vec!["theme", "transparency", "bogus"],
+        vec!["theme", "scheme", "light"],
+        vec!["--json", "theme", "scheme", "system"],
+        vec!["theme", "private-look", "theme"],
+        vec!["--json", "theme", "private-look", "night"],
+        vec!["theme", "private-look", "bogus"],
+        vec!["theme", "color", "blue"],
+        vec!["extensions"],
+        vec!["extensions", "add", &ext_s],
+        vec!["--json", "extensions", "add", &ext_s],
+        vec!["extensions", "add", &missing_s],
+        vec!["extensions", "add", &bad_s],
+        vec!["extensions", "list"],
+        vec!["--json", "extensions", "list"],
+        vec!["extensions", "pin", "abcdefghijklmnopabcdefghijklmnop"],
+        vec!["--json", "extensions", "pin", "abcdefghijklmnopabcdefghijklmnop"],
+        vec!["extensions", "unpin", "zzz"],
+        vec!["extensions", "unpin", "abcdefghijklmnopabcdefghijklmnop"],
+        vec!["extensions", "pin", "ponmlkjihgfedcbaponmlkjihgfedcba"],
+        vec!["--json", "extensions", "unpin", "abcdefghijklmnopabcdefghijklmnop"],
+        vec!["extensions", "remove", &ext_s],
+        vec!["--json", "extensions", "remove", &ext_s],
+        vec!["extensions", "remove", &ext_s],
+        vec!["mods", "path"],
+        vec!["--json", "mods", "path"],
+        vec!["mods", "list"],
+        vec!["--json", "mods", "list"],
+        vec!["mods", "disable"],
+        vec!["--json", "mods", "disable"],
+        vec!["mods", "enable"],
+        vec!["--json", "mods", "enable"],
+        vec!["session", "list"],
+        vec!["--json", "session", "list"],
+        vec!["session", "stop", "dev"],
+        vec!["--json", "session", "stop", "dev"],
+        vec!["session", "stop-all"],
+        vec!["--json", "session", "stop-all"],
+        vec!["install-cli", &bin_s],
+        vec!["--json", "install-cli", &bin_s],
+    ];
+    for args in &offline {
+        run(args, &mut transcript, &seen);
+    }
+    transcript.push_str("==== live app\n");
+    seen = Some(fake_live_app(&home));
+    let live: Vec<Vec<&str>> = vec![
+        vec!["status"],
+        vec!["--json", "status"],
+        vec!["open", "example.com", "--space", "Work", "--private", "--background"],
+        vec!["--json", "open", "example.com"],
+        vec!["tabs"],
+        vec!["tabs", "--all"],
+        vec!["--json", "tabs", "--space", "Work"],
+        vec!["focus", "4"],
+        vec!["--json", "focus", "4"],
+        vec!["close"],
+        vec!["close", "99"],
+        vec!["--tab", "7", "--json", "close"],
+        vec!["spaces"],
+        vec!["--json", "spaces"],
+        vec!["spaces", "switch", "Work"],
+        vec!["spaces", "switch", "nameless"],
+        vec!["--json", "spaces", "switch", "Work"],
+        vec!["spaces", "new", "Research"],
+        vec!["--json", "spaces", "new", "Research"],
+        vec!["spaces", "delete", "Work"],
+        vec!["--json", "spaces", "delete", "Work"],
+        vec!["action", "sidebar.toggle"],
+        vec!["--json", "action", "sidebar.toggle"],
+        vec!["action", "bad"],
+        vec!["--json", "action", "bad"],
+        vec!["theme", "color", "none"],
+        vec!["theme", "color", "plain"],
+        vec!["theme", "color", "#112233"],
+        vec!["--json", "theme", "color", "#112233"],
+        vec!["--timeout", "3", "goto", "example.com"],
+        vec!["--tab", "4", "--json", "goto", "example.com"],
+        vec!["snapshot"],
+        vec!["--json", "snapshot", "-i"],
+        vec!["--tab", "4", "snapshot", "https://example.com"],
+        vec!["click", "@e1"],
+        vec!["--json", "click", "@e1"],
+        vec!["click", "@missing"],
+        vec!["--json", "click", "@missing"],
+        vec!["type", "@e2", "hello", "world", "--clear", "--submit"],
+        vec!["--json", "type", "@e2", "x"],
+        vec!["press", "Enter"],
+        vec!["--json", "--tab", "2", "press", "cmd+a"],
+        vec!["scroll"],
+        vec!["scroll", "1"],
+        vec!["--json", "scroll", "up", "50", "--selector", "#list"],
+        vec!["eval", "document.title"],
+        vec!["eval", "obj"],
+        vec!["eval", "bare"],
+        vec!["--json", "eval", "obj"],
+        vec!["eval", "fail"],
+        vec!["--json", "eval", "fail"],
+        vec!["eval", "--url", "https://example.com", "document.title"],
+        vec!["text"],
+        vec!["text", "-s", "none"],
+        vec!["--json", "text", "https://example.com", "main"],
+        vec!["screenshot", "-o", "shots/a.png"],
+        vec!["--json", "screenshot", "https://example.com", "-o", "b.png"],
+        vec!["screenshot", "--full-page", "-o", "c.png"],
+        vec!["wait", "--ms", "5"],
+        vec!["--json", "wait", "--ms", "5"],
+        vec!["--timeout", "1", "wait", "--text", "Loaded"],
+        vec!["--json", "wait", "#ready"],
+    ];
+    for args in &live {
+        run(args, &mut transcript, &seen);
+    }
+    for f in ["shots/a.png", "b.png", "c.png"] {
+        transcript.push_str(&format!("file {f}: {:?}\n", std::fs::read(home.join(f)).ok().map(|b| b.len())));
+    }
+    let _ = std::fs::remove_dir_all(&home);
+
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/cli_transcript.golden");
+    if std::env::var_os("LOINTAIN_BLESS").is_some() {
+        std::fs::write(&path, &transcript).unwrap();
+        return;
+    }
+    let want = std::fs::read_to_string(&path).expect("golden file (bless with LOINTAIN_BLESS=1)");
+    if transcript != want {
+        let first = transcript.lines().zip(want.lines()).position(|(a, b)| a != b);
+        let got_line = transcript.lines().nth(first.unwrap_or(0)).unwrap_or("");
+        panic!("CLI transcript changed at line {first:?}: {got_line:?}; bless with LOINTAIN_BLESS=1 if intended");
+    }
+}

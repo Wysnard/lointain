@@ -176,6 +176,67 @@ pub struct FollowupItem {
     pub danger: bool,
 }
 
+impl FollowupItem {
+    /// A plain row: no badge, no group header, not dangerous.
+    pub fn new(kind: Kind, title: impl Into<String>, subtitle: impl Into<String>, action_label: &'static str, target: FollowupTarget) -> Self {
+        FollowupItem { kind, title: title.into(), subtitle: subtitle.into(), action_label, target, badge: None, group: None, danger: false }
+    }
+
+    /// A plain `Kind::Command` row.
+    pub fn command(title: impl Into<String>, subtitle: impl Into<String>, action_label: &'static str, target: FollowupTarget) -> Self {
+        Self::new(Kind::Command, title, subtitle, action_label, target)
+    }
+
+    /// The same row with this badge (`None` leaves it without one).
+    pub fn badge(mut self, badge: impl Into<Option<&'static str>>) -> Self {
+        self.badge = badge.into();
+        self
+    }
+
+    /// The same row under this section header.
+    pub fn group(mut self, group: &'static str) -> Self {
+        self.group = Some(group);
+        self
+    }
+
+    /// The same row, marked dangerous.
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+}
+
+/// A `Back` row that only pops the scope (`FollowupTarget::Cancel`): refusals and `Cancel` rows.
+fn back_row(title: impl Into<String>, subtitle: impl Into<String>) -> FollowupItem {
+    FollowupItem::command(title, subtitle, "Back", FollowupTarget::Cancel)
+}
+
+/// The row shown when the scoped Space is gone (or private), leading back to the command bar.
+fn space_unavailable_row() -> FollowupItem {
+    back_row("Space is no longer available", "Return to the command bar")
+}
+
+/// An informational row with no action label: Enter stays in the scope (`FollowupTarget::Prompt`).
+fn prompt_row(kind: Kind, title: impl Into<String>, subtitle: impl Into<String>) -> FollowupItem {
+    FollowupItem::new(kind, title, subtitle, "", FollowupTarget::Prompt)
+}
+
+/// A `Kind::Command` row that runs `action`, titled with the action's own title.
+fn action_row(action: Action, subtitle: impl Into<String>, action_label: &'static str) -> FollowupItem {
+    FollowupItem::command(action.title(), subtitle, action_label, FollowupTarget::Action(action))
+}
+
+/// One choice among a setting's values: `Current` (and badged so) when `active`, else `Apply`.
+fn choice_row(title: impl Into<String>, subtitle: impl Into<String>, target: FollowupTarget, active: bool) -> FollowupItem {
+    FollowupItem::command(title, subtitle, if active { "Current" } else { "Apply" }, target).badge(active.then_some("Current"))
+}
+
+/// A confirmation pair: the `action` row leads only when the typed text `confirmed` it, so any
+/// other text puts `cancel` on row 0 and Enter safely cancels.
+fn confirm_rows(confirmed: bool, action: FollowupItem, cancel: FollowupItem) -> Vec<FollowupItem> {
+    if confirmed { vec![action, cancel] } else { vec![cancel, action] }
+}
+
 /// Which visual mode the command bar is currently expressing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VisualMode {
@@ -651,48 +712,30 @@ pub fn search_picker_followups(
         if name.eq_ignore_ascii_case(default_name) || (!default_host.is_empty() && (default_host == host || default_host.ends_with(&format!(".{host}")))) {
             continue;
         }
-        rows.push(FollowupItem {
-            kind: Kind::Search,
-            title: name.to_string(),
-            subtitle: host.to_string(),
-            action_label: if has_carried { "Search" } else { "Select" },
-            target: FollowupTarget::PickSearch(SearchTarget::Site(name)),
-            badge: None,
-            group: Some("SEARCH ON"),
-            danger: false,
-        });
+        let action = if has_carried { "Search" } else { "Select" };
+        rows.push(FollowupItem::new(Kind::Search, name, host, action, FollowupTarget::PickSearch(SearchTarget::Site(name))).group("SEARCH ON"));
     }
 
     // 2. Special search modes with the default engine (split and private).
     if has_active_tab {
-        rows.push(FollowupItem {
-            kind: Kind::Search,
-            title: "Search in a split".into(),
-            subtitle: format!("Open {default_name} results beside this tab"),
-            action_label: if has_carried { "Open beside" } else { "Select" },
-            target: FollowupTarget::PickSearch(SearchTarget::Split),
-            badge: None,
-            group: Some("OPEN AS"),
-            danger: false,
-        });
+        let action = if has_carried { "Open beside" } else { "Select" };
+        let subtitle = format!("Open {default_name} results beside this tab");
+        rows.push(FollowupItem::new(Kind::Search, "Search in a split", subtitle, action, FollowupTarget::PickSearch(SearchTarget::Split)).group("OPEN AS"));
     }
     if !in_private {
-        rows.push(FollowupItem {
-            kind: Kind::Search,
-            title: "Search privately".into(),
-            subtitle: format!("Open {default_name} results in a private tab"),
-            action_label: if has_carried { "Private" } else { "Select" },
-            target: FollowupTarget::PickSearch(SearchTarget::Private),
-            badge: None,
-            group: Some("OPEN AS"),
-            danger: false,
-        });
+        let action = if has_carried { "Private" } else { "Select" };
+        let subtitle = format!("Open {default_name} results in a private tab");
+        rows.push(FollowupItem::new(Kind::Search, "Search privately", subtitle, action, FollowupTarget::PickSearch(SearchTarget::Private)).group("OPEN AS"));
     }
 
     let q = filter.trim();
     if q.is_empty() {
         return rows;
     }
+    let direct = || {
+        let target = FollowupTarget::Search(url::search_url(default_template, q));
+        FollowupItem::new(Kind::Search, format!("Search {default_name} for “{q}”"), "Search directly", "Search", target)
+    };
 
     let q_lower = q.to_ascii_lowercase();
     // Prefix-match target titles ONLY (never fuzzy-match subtitles).
@@ -704,16 +747,7 @@ pub fn search_picker_followups(
     if !matched.is_empty() {
         // Keep a direct search fallback under matched targets so one-word queries like "go" or
         // "git" can still search the default engine instead of only selecting a target.
-        matched.push(FollowupItem {
-            kind: Kind::Search,
-            title: format!("Search {default_name} for “{q}”"),
-            subtitle: "Search directly".into(),
-            action_label: "Search",
-            target: FollowupTarget::Search(url::search_url(default_template, q)),
-            badge: None,
-            group: None,
-            danger: false,
-        });
+        matched.push(direct());
         return matched;
     }
 
@@ -730,27 +764,10 @@ pub fn search_picker_followups(
 
     // Zero-dead-end fallback: typed words that don't start a target name search directly, preserving
     // every character the user typed.
-    let mut out = vec![FollowupItem {
-        kind: Kind::Search,
-        title: format!("Search {default_name} for “{q}”"),
-        subtitle: "Search directly".into(),
-        action_label: "Search",
-        target: FollowupTarget::Search(url::search_url(default_template, q)),
-        badge: None,
-        group: None,
-        danger: false,
-    }];
+    let mut out = vec![direct()];
     if !in_private {
-        out.push(FollowupItem {
-            kind: Kind::Search,
-            title: format!("Search {default_name} privately for “{q}”"),
-            subtitle: "Open in a private tab".into(),
-            action_label: "Private",
-            target: FollowupTarget::SearchPrivate(url::search_url(default_template, q)),
-            badge: None,
-            group: None,
-            danger: false,
-        });
+        let target = FollowupTarget::SearchPrivate(url::search_url(default_template, q));
+        out.push(FollowupItem::new(Kind::Search, format!("Search {default_name} privately for “{q}”"), "Open in a private tab", "Private", target));
     }
     out
 }
@@ -795,16 +812,7 @@ pub fn search_query_followups(
         SearchTarget::Private => (format!("Search {label} privately for “{q}”"), FollowupTarget::SearchPrivate(built)),
         SearchTarget::Site(_) => (format!("Search {label} for “{q}”"), FollowupTarget::Search(built)),
     };
-    vec![FollowupItem {
-        kind: Kind::Search,
-        title,
-        subtitle: host,
-        action_label,
-        target: ft,
-        badge: None,
-        group: None,
-        danger: false,
-    }]
+    vec![FollowupItem::new(Kind::Search, title, host, action_label, ft)]
 }
 
 /// Builds follow-up rows for `CommandScope::NewTabInSplit` (type an address or search to open beside).
@@ -815,26 +823,14 @@ pub fn new_tab_in_split_followups(query: &str, default_name: &str, default_templ
         return vec![];
     }
     let row = match url::interpret(q) {
-        Some(Typed::Url(u)) => FollowupItem {
-            kind: Kind::Open,
-            title: format!("Open {} in a split", url::display(&u)),
-            subtitle: "Open beside this tab".into(),
-            action_label: "Open beside",
-            target: FollowupTarget::SearchSplit(u),
-            badge: None,
-            group: None,
-            danger: false,
-        },
-        _ => FollowupItem {
-            kind: Kind::Search,
-            title: format!("Search {default_name} in a split for “{q}”"),
-            subtitle: "Open beside this tab".into(),
-            action_label: "Open beside",
-            target: FollowupTarget::SearchSplit(url::search_url(default_template, q)),
-            badge: None,
-            group: None,
-            danger: false,
-        },
+        Some(Typed::Url(u)) => {
+            let title = format!("Open {} in a split", url::display(&u));
+            FollowupItem::new(Kind::Open, title, "Open beside this tab", "Open beside", FollowupTarget::SearchSplit(u))
+        }
+        _ => {
+            let target = FollowupTarget::SearchSplit(url::search_url(default_template, q));
+            FollowupItem::new(Kind::Search, format!("Search {default_name} in a split for “{q}”"), "Open beside this tab", "Open beside", target)
+        }
     };
     vec![row]
 }
@@ -860,16 +856,7 @@ pub fn new_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem>
     } else {
         "New space, switched to immediately".into()
     };
-    vec![FollowupItem {
-        kind: Kind::Space,
-        title: format!("Create space “{name}”"),
-        subtitle,
-        action_label: "Create",
-        target: FollowupTarget::CreateSpace(name),
-        badge: None,
-        group: None,
-        danger: false,
-    }]
+    vec![FollowupItem::new(Kind::Space, format!("Create space “{name}”"), subtitle, "Create", FollowupTarget::CreateSpace(name))]
 }
 
 /// Builds the follow-up row for `CommandScope::RenameSpace`, aligning validation with Space
@@ -877,69 +864,25 @@ pub fn new_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem>
 /// refusing private or missing spaces, and noting duplicate names honestly).
 pub fn rename_space_followups(browser: &Browser, target: Option<SpaceId>, filter: &str) -> Vec<FollowupItem> {
     if browser.in_private() {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: "Leave private browsing to rename a Space".into(),
-            subtitle: "Return to the command bar".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: Some("Protected"),
-            group: None,
-            danger: false,
-        }];
+        return vec![back_row("Leave private browsing to rename a Space", "Return to the command bar").badge("Protected")];
     }
     let sid = target.unwrap_or(browser.active_space);
     let Some(sp) = browser.space(sid).filter(|s| !s.private) else {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: "Space is no longer available".into(),
-            subtitle: "Return to the command bar".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
+        return vec![space_unavailable_row()];
     };
+    let empty_name = || vec![prompt_row(Kind::Space, format!("Type a new name for “{}”", sp.name), "Space name cannot be empty · Esc to cancel")];
     let raw = filter.trim();
     if raw.is_empty() {
-        return vec![FollowupItem {
-            kind: Kind::Space,
-            title: format!("Type a new name for “{}”", sp.name),
-            subtitle: "Space name cannot be empty · Esc to cancel".into(),
-            action_label: "",
-            target: FollowupTarget::Prompt,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
+        return empty_name();
     }
     let trimmed = raw.chars().count() > MAX_SPACE_NAME;
     let capped: String = raw.chars().take(MAX_SPACE_NAME).collect();
     let name = capped.trim().to_string();
     if name.is_empty() {
-        return vec![FollowupItem {
-            kind: Kind::Space,
-            title: format!("Type a new name for “{}”", sp.name),
-            subtitle: "Space name cannot be empty · Esc to cancel".into(),
-            action_label: "",
-            target: FollowupTarget::Prompt,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
+        return empty_name();
     }
     if name == sp.name {
-        return vec![FollowupItem {
-            kind: Kind::Space,
-            title: format!("Already named “{name}”"),
-            subtitle: "Type a different name, or Esc to cancel".into(),
-            action_label: "",
-            target: FollowupTarget::Prompt,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
+        return vec![prompt_row(Kind::Space, format!("Already named “{name}”"), "Type a different name, or Esc to cancel")];
     }
     let duplicate = browser
         .spaces
@@ -954,16 +897,8 @@ pub fn rename_space_followups(browser: &Browser, target: Option<SpaceId>, filter
     } else {
         format!("Keeps tabs, folders, colour, and position")
     };
-    vec![FollowupItem {
-        kind: Kind::Space,
-        title: format!("Rename “{}” to “{name}”", sp.name),
-        subtitle,
-        action_label: "Rename",
-        target: FollowupTarget::RenameSpace { space: sid, name },
-        badge: None,
-        group: None,
-        danger: false,
-    }]
+    let title = format!("Rename “{}” to “{name}”", sp.name);
+    vec![FollowupItem::new(Kind::Space, title, subtitle, "Rename", FollowupTarget::RenameSpace { space: sid, name })]
 }
 
 /// Builds the follow-up row for `CommandScope::NewKeptFolder` or `CommandScope::NewRegularFolder`,
@@ -983,16 +918,7 @@ pub fn new_folder_followups(browser: &Browser, kept: bool, filter: &str) -> Vec<
     let sp = browser.current();
     let duplicate = sp.folders.iter().any(|f| f.name.eq_ignore_ascii_case(&name));
     if duplicate {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: format!("“{name}” already exists in {}", sp.name),
-            subtitle: "Choose a different folder name".into(),
-            action_label: "",
-            target: FollowupTarget::Prompt,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
+        return vec![prompt_row(Kind::Command, format!("“{name}” already exists in {}", sp.name), "Choose a different folder name")];
     }
     let kind_word = if kept { "kept" } else { "regular" };
     let subtitle = if trimmed {
@@ -1002,16 +928,7 @@ pub fn new_folder_followups(browser: &Browser, kept: bool, filter: &str) -> Vec<
     } else {
         format!("New regular folder in {}", sp.name)
     };
-    vec![FollowupItem {
-        kind: Kind::Command,
-        title: format!("Create {kind_word} folder “{name}”"),
-        subtitle,
-        action_label: "Create",
-        target: FollowupTarget::CreateFolder { name, kept },
-        badge: None,
-        group: None,
-        danger: false,
-    }]
+    vec![FollowupItem::command(format!("Create {kind_word} folder “{name}”"), subtitle, "Create", FollowupTarget::CreateFolder { name, kept })]
 }
 
 /// Builds the confirmation rows for `CommandScope::DeleteSpace`.
@@ -1024,16 +941,7 @@ pub fn delete_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupIt
     let n = sp.pinned.len() + sp.tabs.len();
     let only_normal = !sp.private && browser.spaces.iter().filter(|s| !s.private).count() <= 1;
     if only_normal {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: format!("“{}” is your only space", sp.name),
-            subtitle: "Create another space before deleting this one".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: Some("Protected"),
-            group: None,
-            danger: false,
-        }];
+        return vec![back_row(format!("“{}” is your only space", sp.name), "Create another space before deleting this one").badge("Protected")];
     }
     let subtitle = if sp.private {
         format!("Closes {n} private tab{} and clears cookies", if n == 1 { "" } else { "s" })
@@ -1042,26 +950,15 @@ pub fn delete_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupIt
     } else {
         format!("Closes {n} tab{} (⇧⌘T reopens them)", if n == 1 { "" } else { "s" })
     };
-    let delete_row = FollowupItem {
-        kind: Kind::Command,
-        title: if sp.private { "End private browsing".into() } else { format!("Delete “{}”", sp.name) },
-        subtitle,
-        action_label: if sp.private { "End" } else { "Delete" },
-        target: FollowupTarget::ConfirmDeleteSpace,
-        badge: None,
-        group: None,
-        danger: true,
-    };
+    let title = if sp.private { "End private browsing".into() } else { format!("Delete “{}”", sp.name) };
+    let action = if sp.private { "End" } else { "Delete" };
+    let delete_row = FollowupItem::command(title, subtitle, action, FollowupTarget::ConfirmDeleteSpace).danger();
     let q = filter.trim();
     let confirmed_text = q.is_empty()
         || q.eq_ignore_ascii_case("delete")
         || (sp.private && q.eq_ignore_ascii_case("end"))
         || q.eq_ignore_ascii_case(&sp.name);
-    if confirmed_text {
-        vec![delete_row, cancel_row(sp.private)]
-    } else {
-        vec![cancel_row(sp.private), delete_row]
-    }
+    confirm_rows(confirmed_text, delete_row, cancel_row(sp.private))
 }
 
 /// Builds follow-up rows for `CommandScope::SplitWith` (other open tabs of this space).
@@ -1076,28 +973,11 @@ pub fn split_with_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem
     tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active));
     let mut rows: Vec<FollowupItem> = tabs
         .into_iter()
-        .map(|t| FollowupItem {
-            kind: Kind::Tab,
-            title: t.label(),
-            subtitle: url::display(&t.url),
-            action_label: "Open beside",
-            target: FollowupTarget::SplitWithTab(t.id),
-            badge: None,
-            group: None,
-            danger: false,
-        })
+        .map(|t| FollowupItem::new(Kind::Tab, t.label(), url::display(&t.url), "Open beside", FollowupTarget::SplitWithTab(t.id)))
         .collect();
     if rows.is_empty() {
-        rows.push(FollowupItem {
-            kind: Kind::Command,
-            title: "New tab in split".into(),
-            subtitle: "No other tabs in this space. Open a new page beside this one.".into(),
-            action_label: "Open",
-            target: FollowupTarget::Action(Action::NewTabInSplit),
-            badge: None,
-            group: None,
-            danger: false,
-        });
+        let subtitle = "No other tabs in this space. Open a new page beside this one.";
+        rows.push(FollowupItem::command("New tab in split", subtitle, "Open", FollowupTarget::Action(Action::NewTabInSplit)));
         return rows;
     }
     filter_followups(rows, filter)
@@ -1109,48 +989,17 @@ pub fn move_tab_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> 
     if browser.current().active.is_some() {
         for sp in &browser.spaces {
             if sp.id != browser.active_space && sp.private == browser.in_private() {
-                rows.push(FollowupItem {
-                    kind: Kind::Space,
-                    title: sp.name.clone(),
-                    subtitle: String::new(),
-                    action_label: "Move here",
-                    target: FollowupTarget::Mod(format!("move-tab:{}", sp.id.0)),
-                    badge: None,
-                    group: Some("MOVE TO SPACE"),
-                    danger: false,
-                });
+                let target = FollowupTarget::Mod(format!("move-tab:{}", sp.id.0));
+                rows.push(FollowupItem::new(Kind::Space, sp.name.clone(), "", "Move here", target).group("MOVE TO SPACE"));
             }
         }
-        rows.push(FollowupItem {
-            kind: Kind::Command,
-            title: Action::MoveTabUp.title().into(),
-            subtitle: "One slot up".into(),
-            action_label: "Move",
-            target: FollowupTarget::Action(Action::MoveTabUp),
-            badge: None,
-            group: Some("THIS SPACE"),
-            danger: false,
-        });
-        rows.push(FollowupItem {
-            kind: Kind::Command,
-            title: Action::MoveTabDown.title().into(),
-            subtitle: "One slot down".into(),
-            action_label: "Move",
-            target: FollowupTarget::Action(Action::MoveTabDown),
-            badge: None,
-            group: Some("THIS SPACE"),
-            danger: false,
-        });
-        rows.push(FollowupItem {
-            kind: Kind::Command,
-            title: Action::PinTab.title().into(),
-            subtitle: "Pin to top of sidebar".into(),
-            action_label: "Toggle",
-            target: FollowupTarget::Action(Action::PinTab),
-            badge: None,
-            group: Some("THIS SPACE"),
-            danger: false,
-        });
+        for (action, subtitle, action_label) in [
+            (Action::MoveTabUp, "One slot up", "Move"),
+            (Action::MoveTabDown, "One slot down", "Move"),
+            (Action::PinTab, "Pin to top of sidebar", "Toggle"),
+        ] {
+            rows.push(action_row(action, subtitle, action_label).group("THIS SPACE"));
+        }
     }
     filter_followups(rows, filter)
 }
@@ -1158,36 +1007,9 @@ pub fn move_tab_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> 
 /// Builds follow-up rows for `CommandScope::Zoom`.
 pub fn zoom_followups(filter: &str) -> Vec<FollowupItem> {
     let rows = vec![
-        FollowupItem {
-            kind: Kind::Command,
-            title: Action::ZoomIn.title().into(),
-            subtitle: "Make page larger".into(),
-            action_label: "Apply",
-            target: FollowupTarget::Action(Action::ZoomIn),
-            badge: Some("+"),
-            group: None,
-            danger: false,
-        },
-        FollowupItem {
-            kind: Kind::Command,
-            title: Action::ZoomOut.title().into(),
-            subtitle: "Make page smaller".into(),
-            action_label: "Apply",
-            target: FollowupTarget::Action(Action::ZoomOut),
-            badge: Some("−"),
-            group: None,
-            danger: false,
-        },
-        FollowupItem {
-            kind: Kind::Command,
-            title: Action::ZoomReset.title().into(),
-            subtitle: "Reset page zoom to 100%".into(),
-            action_label: "Apply",
-            target: FollowupTarget::Action(Action::ZoomReset),
-            badge: Some("100%"),
-            group: None,
-            danger: false,
-        },
+        action_row(Action::ZoomIn, "Make page larger", "Apply").badge("+"),
+        action_row(Action::ZoomOut, "Make page smaller", "Apply").badge("−"),
+        action_row(Action::ZoomReset, "Reset page zoom to 100%", "Apply").badge("100%"),
     ];
     filter_followups(rows, filter)
 }
@@ -1201,28 +1023,11 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
         .map(|s| {
             let n = s.pinned.len() + s.tabs.len();
             let here = s.id == browser.active_space;
-            FollowupItem {
-                kind: Kind::Space,
-                title: s.name.clone(),
-                subtitle: format!("{n} tab{}", if n == 1 { "" } else { "s" }),
-                action_label: if here { "Current" } else { "Switch" },
-                target: FollowupTarget::Space(s.id),
-                badge: None,
-                group: None,
-                danger: false,
-            }
+            let subtitle = format!("{n} tab{}", if n == 1 { "" } else { "s" });
+            FollowupItem::new(Kind::Space, s.name.clone(), subtitle, if here { "Current" } else { "Switch" }, FollowupTarget::Space(s.id))
         })
         .collect();
-    rows.push(FollowupItem {
-        kind: Kind::Command,
-        title: Action::NewSpace.title().into(),
-        subtitle: "Create a new space".into(),
-        action_label: "Create",
-        target: FollowupTarget::Action(Action::NewSpace),
-        badge: None,
-        group: None,
-        danger: false,
-    });
+    rows.push(action_row(Action::NewSpace, "Create a new space", "Create"));
     filter_followups(rows, filter)
 }
 
@@ -1250,30 +1055,9 @@ pub fn is_keepable_url(url: &str) -> bool {
 /// or useful current-Space actions), followed by the Space's open regular tabs and kept links
 /// (including closed kept links), all searchable by `filter`.
 pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -> Vec<FollowupItem> {
-    let Some(sp) = browser.space(target) else {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: "Space is no longer available".into(),
-            subtitle: "Return to the command bar".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
+    let Some(sp) = browser.space(target).filter(|s| !s.private) else {
+        return vec![space_unavailable_row()];
     };
-    if sp.private {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: "Space is no longer available".into(),
-            subtitle: "Return to the command bar".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
-    }
 
     let same_space = target == browser.active_space;
     let same_side = sp.private == browser.in_private();
@@ -1304,6 +1088,16 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
 
     let mut rows: Vec<FollowupItem> = Vec::with_capacity(4 + open_regular.len() + kept_links.len());
 
+    // Rows offered in both branches below.
+    let keep = active_tab.filter(|t| same_side && is_keepable_url(&t.url) && !browser.has_kept_url(target, &t.url)).map(|t| {
+        let title = format!("Keep this page in {}", sp.name);
+        FollowupItem::command(title, url::display(&t.url), "Keep link", FollowupTarget::KeepCurrentInSpace(target)).group("ACTIONS")
+    });
+    let rename_row = || {
+        let scope = CommandScope::RenameSpace { space: Some(target), from_space_scope: true };
+        FollowupItem::command("Rename Space", format!("Rename {}", sp.name), "Rename", FollowupTarget::EnterScope(scope)).group("ACTIONS")
+    };
+
     if !same_space {
         let switch_sub = if !same_side {
             "Leave private browsing and switch Space".to_string()
@@ -1315,144 +1109,30 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
                 (o, k) => format!("{o} open · {k} kept"),
             }
         };
-        rows.push(FollowupItem {
-            kind: Kind::Space,
-            title: format!("Switch to {}", sp.name),
-            subtitle: switch_sub,
-            action_label: "Switch",
-            target: FollowupTarget::Space(target),
-            badge: None,
-            group: Some("ACTIONS"),
-            danger: false,
-        });
-        if same_side
-            && let Some(t) = active_tab
-            && is_keepable_url(&t.url)
-            && !browser.has_kept_url(target, &t.url)
-        {
-            rows.push(FollowupItem {
-                kind: Kind::Command,
-                title: format!("Keep this page in {}", sp.name),
-                subtitle: url::display(&t.url),
-                action_label: "Keep link",
-                target: FollowupTarget::KeepCurrentInSpace(target),
-                badge: None,
-                group: Some("ACTIONS"),
-                danger: false,
-            });
-        }
+        rows.push(FollowupItem::new(Kind::Space, format!("Switch to {}", sp.name), switch_sub, "Switch", FollowupTarget::Space(target)).group("ACTIONS"));
+        rows.extend(keep);
         if same_side
             && active_kind == Some(TabKind::Regular)
             && let Some(t) = active_tab
         {
-            rows.push(FollowupItem {
-                kind: Kind::Command,
-                title: format!("Move this tab to {}", sp.name),
-                subtitle: t.label(),
-                action_label: "Move tab",
-                target: FollowupTarget::MoveActiveTabToSpace(target),
-                badge: None,
-                group: Some("ACTIONS"),
-                danger: false,
-            });
-        }
-        if same_side {
-            rows.push(FollowupItem {
-                kind: Kind::Command,
-                title: "Rename Space".into(),
-                subtitle: format!("Rename {}", sp.name),
-                action_label: "Rename",
-                target: FollowupTarget::EnterScope(CommandScope::RenameSpace { space: Some(target), from_space_scope: true }),
-                badge: None,
-                group: Some("ACTIONS"),
-                danger: false,
-            });
-        }
-        if same_side && browser.can_archive_normal() {
-            rows.push(FollowupItem {
-                kind: Kind::Command,
-                title: "Archive Space…".into(),
-                subtitle: format!("Close tabs and stow {} out of view", sp.name),
-                action_label: "Review",
-                target: FollowupTarget::EnterScope(CommandScope::ArchiveSpace { space: Some(target), from_space_scope: true }),
-                badge: None,
-                group: Some("ACTIONS"),
-                danger: false,
-            });
+            let title = format!("Move this tab to {}", sp.name);
+            rows.push(FollowupItem::command(title, t.label(), "Move tab", FollowupTarget::MoveActiveTabToSpace(target)).group("ACTIONS"));
         }
     } else {
-        if same_side
-            && let Some(t) = active_tab
-            && is_keepable_url(&t.url)
-            && !browser.has_kept_url(target, &t.url)
-        {
-            rows.push(FollowupItem {
-                kind: Kind::Command,
-                title: format!("Keep this page in {}", sp.name),
-                subtitle: url::display(&t.url),
-                action_label: "Keep link",
-                target: FollowupTarget::KeepCurrentInSpace(target),
-                badge: None,
-                group: Some("ACTIONS"),
-                danger: false,
-            });
-        }
+        rows.extend(keep);
         if same_side {
-            rows.push(FollowupItem {
-                kind: Kind::Command,
-                title: "Rename Space".into(),
-                subtitle: format!("Rename {}", sp.name),
-                action_label: "Rename",
-                target: FollowupTarget::EnterScope(CommandScope::RenameSpace { space: Some(target), from_space_scope: true }),
-                badge: None,
-                group: Some("ACTIONS"),
-                danger: false,
-            });
+            rows.push(rename_row());
         }
-        rows.push(FollowupItem {
-            kind: Kind::Command,
-            title: Action::Appearance.title().into(),
-            subtitle: format!("Change {}’s colour or glass", sp.name),
-            action_label: "Customize",
-            target: FollowupTarget::Action(Action::Appearance),
-            badge: None,
-            group: Some("ACTIONS"),
-            danger: false,
-        });
-        rows.push(FollowupItem {
-            kind: Kind::Command,
-            title: Action::NewKeptFolder.title().into(),
-            subtitle: format!("Organize kept links in {}", sp.name),
-            action_label: "Create",
-            target: FollowupTarget::Action(Action::NewKeptFolder),
-            badge: None,
-            group: Some("ACTIONS"),
-            danger: false,
-        });
-        if same_side {
-            rows.push(FollowupItem {
-                kind: Kind::Command,
-                title: "Rename Space".into(),
-                subtitle: format!("Rename {}", sp.name),
-                action_label: "Rename",
-                target: FollowupTarget::EnterScope(CommandScope::RenameSpace { space: Some(target), from_space_scope: true }),
-                badge: None,
-                group: Some("ACTIONS"),
-                danger: false,
-            });
-        }
-        if same_side && browser.can_archive_normal() {
-            rows.push(FollowupItem {
-                kind: Kind::Command,
-                title: "Archive Space…".into(),
-                subtitle: format!("Close tabs and stow {} out of view", sp.name),
-                action_label: "Review",
-                target: FollowupTarget::EnterScope(CommandScope::ArchiveSpace { space: Some(target), from_space_scope: true }),
-                badge: None,
-                group: Some("ACTIONS"),
-                danger: false,
-            });
-        }
+        rows.push(action_row(Action::Appearance, format!("Change {}’s colour or glass", sp.name), "Customize").group("ACTIONS"));
+        rows.push(action_row(Action::NewKeptFolder, format!("Organize kept links in {}", sp.name), "Create").group("ACTIONS"));
+    }
+    if same_side {
+        rows.push(rename_row());
+    }
+    if same_side && browser.can_archive_normal() {
+        let scope = CommandScope::ArchiveSpace { space: Some(target), from_space_scope: true };
+        let subtitle = format!("Close tabs and stow {} out of view", sp.name);
+        rows.push(FollowupItem::command("Archive Space…", subtitle, "Review", FollowupTarget::EnterScope(scope)).group("ACTIONS"));
     }
 
     for t in open_regular {
@@ -1461,16 +1141,8 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
             Some(f) => format!("{} · {disp}", f.name),
             None => disp,
         };
-        rows.push(FollowupItem {
-            kind: Kind::Tab,
-            title: t.label(),
-            subtitle,
-            action_label: "Switch to tab",
-            target: FollowupTarget::SelectTab(t.id),
-            badge: (same_space && sp.active == Some(t.id)).then_some("Active"),
-            group: Some("OPEN TABS"),
-            danger: false,
-        });
+        let badge = (same_space && sp.active == Some(t.id)).then_some("Active");
+        rows.push(FollowupItem::new(Kind::Tab, t.label(), subtitle, "Switch to tab", FollowupTarget::SelectTab(t.id)).badge(badge).group("OPEN TABS"));
     }
 
     for t in kept_links {
@@ -1488,16 +1160,8 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
         } else {
             None
         };
-        rows.push(FollowupItem {
-            kind: Kind::Tab,
-            title: t.label(),
-            subtitle,
-            action_label: if t.open { "Switch to tab" } else { "Open" },
-            target: FollowupTarget::SelectTab(t.id),
-            badge,
-            group: Some("KEPT LINKS"),
-            danger: false,
-        });
+        let action = if t.open { "Switch to tab" } else { "Open" };
+        rows.push(FollowupItem::new(Kind::Tab, t.label(), subtitle, action, FollowupTarget::SelectTab(t.id)).badge(badge).group("KEPT LINKS"));
     }
 
     filter_followups_limit(rows, filter, 32)
@@ -1511,69 +1175,25 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
 ///   name puts `Cancel` on row 0 so pressing Enter safely cancels.
 pub fn archive_space_followups(browser: &Browser, target: Option<SpaceId>, filter: &str) -> Vec<FollowupItem> {
     if browser.in_private() {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: "Leave private browsing to archive a Space".into(),
-            subtitle: "Return to the command bar".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: Some("Protected"),
-            group: None,
-            danger: false,
-        }];
+        return vec![back_row("Leave private browsing to archive a Space", "Return to the command bar").badge("Protected")];
     }
     let sid = target.unwrap_or(browser.active_space);
     let Some(sp) = browser.space(sid).filter(|s| !s.private) else {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: "Space is no longer available".into(),
-            subtitle: "Return to the command bar".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
+        return vec![space_unavailable_row()];
     };
     if !browser.can_archive_normal() {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: format!("“{}” is your only space", sp.name),
-            subtitle: "Create another space before archiving this one".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: Some("Protected"),
-            group: None,
-            danger: false,
-        }];
+        return vec![back_row(format!("“{}” is your only space", sp.name), "Create another space before archiving this one").badge("Protected")];
     }
-    let archive_row = FollowupItem {
-        kind: Kind::Command,
-        title: format!("Archive “{}”", sp.name),
-        subtitle: "Tabs will close, and unsaved edits may be lost".into(),
-        action_label: "Archive",
-        target: FollowupTarget::ConfirmArchiveSpace(sid),
-        badge: None,
-        group: None,
-        danger: false,
-    };
-    let cancel = FollowupItem {
-        kind: Kind::Command,
-        title: "Cancel".into(),
-        subtitle: format!("Keep {} active and return", sp.name),
-        action_label: "Back",
-        target: FollowupTarget::Cancel,
-        badge: None,
-        group: None,
-        danger: false,
-    };
+    let archive_row = FollowupItem::command(
+        format!("Archive “{}”", sp.name),
+        "Tabs will close, and unsaved edits may be lost",
+        "Archive",
+        FollowupTarget::ConfirmArchiveSpace(sid),
+    );
+    let cancel = back_row("Cancel", format!("Keep {} active and return", sp.name));
     let q = filter.trim();
     let confirmed_text = q.is_empty() || q.eq_ignore_ascii_case("archive") || q.eq_ignore_ascii_case(&sp.name);
-    if confirmed_text {
-        vec![archive_row, cancel]
-    } else {
-        vec![cancel, archive_row]
-    }
+    confirm_rows(confirmed_text, archive_row, cancel)
 }
 
 /// Builds searchable rows for `CommandScope::ArchivedSpaces` (most recently archived first).
@@ -1582,49 +1202,10 @@ pub fn archived_spaces_followups(browser: &Browser, filter: &str) -> Vec<Followu
     if browser.in_private() {
         return vec![];
     }
-    let q = filter.trim();
-    if q.is_empty() {
-        return browser
-            .archived
-            .iter()
-            .rev()
-            .map(|a| FollowupItem {
-                kind: Kind::Space,
-                title: a.name.clone(),
-                subtitle: a.counts_label(),
-                action_label: "Restore",
-                target: FollowupTarget::RestoreArchivedSpace(a.id),
-                badge: None,
-                group: None,
-                danger: false,
-            })
-            .collect();
-    }
-    let mut scored: Vec<(i64, usize, FollowupItem)> = browser
-        .archived
-        .iter()
-        .rev()
-        .enumerate()
-        .filter_map(|(idx, a)| {
-            let (s, _) = commands::score(q, &a.name)?;
-            Some((
-                s,
-                idx,
-                FollowupItem {
-                    kind: Kind::Space,
-                    title: a.name.clone(),
-                    subtitle: a.counts_label(),
-                    action_label: "Restore",
-                    target: FollowupTarget::RestoreArchivedSpace(a.id),
-                    badge: None,
-                    group: None,
-                    danger: false,
-                },
-            ))
-        })
-        .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    scored.into_iter().map(|(_, _, it)| it).collect()
+    let rows: Vec<_> = browser.archived.iter().rev().collect();
+    rank_followups(rows, filter, usize::MAX, |q, a| commands::score(q, &a.name).map(|(s, _)| s), |a| {
+        FollowupItem::new(Kind::Space, a.name.clone(), a.counts_label(), "Restore", FollowupTarget::RestoreArchivedSpace(a.id))
+    })
 }
 
 /// Builds separate danger confirmation rows for `CommandScope::DeleteArchivedSpace(id)`.
@@ -1636,55 +1217,21 @@ pub fn archived_spaces_followups(browser: &Browser, filter: &str) -> Vec<Followu
 ///   explicitly types `"delete"` or the archived Space's name (or arrows/clicks it).
 pub fn delete_archived_space_followups(browser: &Browser, id: ArchiveId, filter: &str) -> Vec<FollowupItem> {
     if browser.in_private() {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: "Leave private browsing to manage archived Spaces".into(),
-            subtitle: "Return to the command bar".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: Some("Protected"),
-            group: None,
-            danger: false,
-        }];
+        return vec![back_row("Leave private browsing to manage archived Spaces", "Return to the command bar").badge("Protected")];
     }
     let Some(arch) = browser.archived_space(id) else {
-        return vec![FollowupItem {
-            kind: Kind::Command,
-            title: "Archived Space is no longer available".into(),
-            subtitle: "Return to Archived Spaces".into(),
-            action_label: "Back",
-            target: FollowupTarget::Cancel,
-            badge: None,
-            group: None,
-            danger: false,
-        }];
+        return vec![back_row("Archived Space is no longer available", "Return to Archived Spaces")];
     };
-    let cancel = FollowupItem {
-        kind: Kind::Command,
-        title: "Cancel".into(),
-        subtitle: format!("Keep {} in Archived Spaces", arch.name),
-        action_label: "Back",
-        target: FollowupTarget::Cancel,
-        badge: None,
-        group: None,
-        danger: false,
-    };
-    let delete_row = FollowupItem {
-        kind: Kind::Command,
-        title: format!("Delete “{}” permanently", arch.name),
-        subtitle: "Removes Space permanently · Browsing history is unchanged".into(),
-        action_label: "Delete",
-        target: FollowupTarget::ConfirmDeleteArchivedSpace(id),
-        badge: None,
-        group: None,
-        danger: true,
-    };
+    let cancel = back_row("Cancel", format!("Keep {} in Archived Spaces", arch.name));
+    let delete_row = FollowupItem::command(
+        format!("Delete “{}” permanently", arch.name),
+        "Removes Space permanently · Browsing history is unchanged",
+        "Delete",
+        FollowupTarget::ConfirmDeleteArchivedSpace(id),
+    )
+    .danger();
     let q = filter.trim();
-    if q.eq_ignore_ascii_case("delete") || q.eq_ignore_ascii_case(&arch.name) {
-        vec![delete_row, cancel]
-    } else {
-        vec![cancel, delete_row]
-    }
+    confirm_rows(q.eq_ignore_ascii_case("delete") || q.eq_ignore_ascii_case(&arch.name), delete_row, cancel)
 }
 
 /// Builds follow-up rows for `CommandScope::Settings`: every `Config` parameter grouped by
@@ -1708,48 +1255,22 @@ pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
             _ => ("Edit", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
         };
         let search_blob = format!("{} {} {} {} {}", spec.title, spec.key, disp, spec.keywords, spec.description);
-        rows.push((
-            search_blob,
-            FollowupItem {
-                kind: Kind::Command,
-                title: spec.title.to_string(),
-                subtitle: format!("{} · {disp}", spec.key),
-                action_label,
-                target,
-                badge: match spec.kind {
-                    SettingKind::Bool => Some(if matches!(settings::value_of(cfg, spec), TomlValue::Bool(true)) { "On" } else { "Off" }),
-                    _ => None,
-                },
-                group: Some(spec.section.group_label()),
-                danger: false,
-            },
-        ));
+        let badge = match spec.kind {
+            SettingKind::Bool => Some(if matches!(settings::value_of(cfg, spec), TomlValue::Bool(true)) { "On" } else { "Off" }),
+            _ => None,
+        };
+        let row = FollowupItem::command(spec.title, format!("{} · {disp}", spec.key), action_label, target);
+        rows.push((search_blob, row.badge(badge).group(spec.section.group_label())));
     }
+    let shortcuts = FollowupTarget::EnterScope(CommandScope::Shortcuts);
     rows.push((
         "keyboard shortcuts keys.toml rebind hotkeys keybindings".into(),
-        FollowupItem {
-            kind: Kind::Command,
-            title: "Keyboard shortcuts".into(),
-            subtitle: "keys.toml · Rebind, unbind, or reset any shortcut".into(),
-            action_label: "Browse",
-            target: FollowupTarget::EnterScope(CommandScope::Shortcuts),
-            badge: None,
-            group: Some("SHORTCUTS"),
-            danger: false,
-        },
+        FollowupItem::command("Keyboard shortcuts", "keys.toml · Rebind, unbind, or reset any shortcut", "Browse", shortcuts).group("SHORTCUTS"),
     ));
+    let reset = FollowupTarget::EnterScope(CommandScope::ResetSettings);
     rows.push((
         "reset settings defaults restore factory".into(),
-        FollowupItem {
-            kind: Kind::Command,
-            title: "Reset settings to defaults".into(),
-            subtitle: "Restore all config.toml settings (keeps extensions)".into(),
-            action_label: "Review",
-            target: FollowupTarget::EnterScope(CommandScope::ResetSettings),
-            badge: None,
-            group: Some("RESET"),
-            danger: true,
-        },
+        FollowupItem::command("Reset settings to defaults", "Restore all config.toml settings (keeps extensions)", "Review", reset).group("RESET").danger(),
     ));
     filter_followups_with_blob(rows, filter, 64)
 }
@@ -1767,41 +1288,16 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
         }
         let def_raw = settings::raw_value(&def);
         let cur_disp = settings::display_value(cfg, spec);
-        Some(FollowupItem {
-            kind: Kind::Command,
-            title: format!("Reset {} to default", spec.title),
-            subtitle: format!("Currently {cur_disp}"),
-            action_label: "Reset",
-            target: FollowupTarget::SetConfig { key: spec.key, raw: def_raw },
-            badge: None,
-            group: Some("ACTIONS"),
-            danger: false,
-        })
+        let target = FollowupTarget::SetConfig { key: spec.key, raw: def_raw };
+        Some(FollowupItem::command(format!("Reset {} to default", spec.title), format!("Currently {cur_disp}"), "Reset", target).group("ACTIONS"))
     };
+    let set = |raw: String| FollowupTarget::SetConfig { key: spec.key, raw };
     match spec.kind {
         SettingKind::Bool => {
             let on = matches!(settings::value_of(cfg, spec), TomlValue::Bool(true));
             let mut rows = vec![
-                FollowupItem {
-                    kind: Kind::Command,
-                    title: "On".into(),
-                    subtitle: format!("{} = true", spec.key),
-                    action_label: if on { "Current" } else { "Apply" },
-                    target: FollowupTarget::SetConfig { key: spec.key, raw: "true".into() },
-                    badge: if on { Some("Current") } else { None },
-                    group: None,
-                    danger: false,
-                },
-                FollowupItem {
-                    kind: Kind::Command,
-                    title: "Off".into(),
-                    subtitle: format!("{} = false", spec.key),
-                    action_label: if !on { "Current" } else { "Apply" },
-                    target: FollowupTarget::SetConfig { key: spec.key, raw: "false".into() },
-                    badge: if !on { Some("Current") } else { None },
-                    group: None,
-                    danger: false,
-                },
+                choice_row("On", format!("{} = true", spec.key), set("true".into()), on),
+                choice_row("Off", format!("{} = false", spec.key), set("false".into()), !on),
             ];
             if let Some(reset) = default_reset_row() {
                 rows.push(reset);
@@ -1818,16 +1314,8 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 .map(|(canon, label)| {
                     let active = current.eq_ignore_ascii_case(canon);
                     let raw = if canon.is_empty() { "none".to_string() } else { (*canon).to_string() };
-                    FollowupItem {
-                        kind: Kind::Command,
-                        title: (*label).to_string(),
-                        subtitle: if canon.is_empty() { format!("{} = \"\"", spec.key) } else { format!("{} = \"{canon}\"", spec.key) },
-                        action_label: if active { "Current" } else { "Apply" },
-                        target: FollowupTarget::SetConfig { key: spec.key, raw },
-                        badge: if active { Some("Current") } else { None },
-                        group: None,
-                        danger: false,
-                    }
+                    let subtitle = if canon.is_empty() { format!("{} = \"\"", spec.key) } else { format!("{} = \"{canon}\"", spec.key) };
+                    choice_row(*label, subtitle, set(raw), active)
                 })
                 .collect();
             if let Some(reset) = default_reset_row() {
@@ -1842,16 +1330,8 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             };
             let row = |minutes: u32, title: String, custom: bool| {
                 let active = minutes == current;
-                FollowupItem {
-                    kind: Kind::Command,
-                    title,
-                    subtitle: format!("{} = {minutes}", spec.key),
-                    action_label: if active { "Current" } else { "Apply" },
-                    target: FollowupTarget::SetConfig { key: spec.key, raw: minutes.to_string() },
-                    badge: if active { Some("Current") } else if custom { Some("Custom") } else { None },
-                    group: None,
-                    danger: false,
-                }
+                let row = choice_row(title, format!("{} = {minutes}", spec.key), set(minutes.to_string()), active);
+                if !active && custom { row.badge("Custom") } else { row }
             };
             let mut rows: Vec<FollowupItem> = choices.iter().map(|(minutes, label)| row(*minutes, (*label).to_string(), false)).collect();
             // A value from the file that is none of the choices is listed as it is, and current.
@@ -1875,16 +1355,8 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 _ => {
                     let narrowed = filter_followups(rows, q);
                     if narrowed.is_empty() {
-                        vec![FollowupItem {
-                            kind: Kind::Command,
-                            title: format!("Invalid value for {}", spec.key),
-                            subtitle: "Type whole minutes (90), hours (3 h), or never".into(),
-                            action_label: "Fix input",
-                            target: FollowupTarget::Prompt,
-                            badge: Some("Invalid"),
-                            group: None,
-                            danger: false,
-                        }]
+                        let subtitle = "Type whole minutes (90), hours (3 h), or never";
+                        vec![FollowupItem::command(format!("Invalid value for {}", spec.key), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
                     } else {
                         narrowed
                     }
@@ -1898,51 +1370,21 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 && !matches!(q.to_ascii_lowercase().as_str(), "auto" | "true" | "on" | "off" | "false")
             {
                 match settings::parse_value(spec, q) {
-                    Ok(_) => rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Use custom suggest URL “{q}”"),
-                        subtitle: format!("{} = \"{q}\"", spec.key),
-                        action_label: "Save",
-                        target: FollowupTarget::SetConfig { key: spec.key, raw: q.to_string() },
-                        badge: Some("Custom"),
-                        group: Some("CUSTOM"),
-                        danger: false,
-                    }),
-                    Err(err) => rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Invalid suggest value “{q}”"),
-                        subtitle: err,
-                        action_label: "Keep typing",
-                        target: FollowupTarget::Prompt,
-                        badge: Some("Invalid"),
-                        group: Some("CUSTOM"),
-                        danger: false,
-                    }),
+                    Ok(_) => {
+                        let subtitle = format!("{} = \"{q}\"", spec.key);
+                        rows.push(FollowupItem::command(format!("Use custom suggest URL “{q}”"), subtitle, "Save", set(q.to_string())).badge("Custom").group("CUSTOM"))
+                    }
+                    Err(err) => {
+                        let title = format!("Invalid suggest value “{q}”");
+                        rows.push(FollowupItem::command(title, err, "Keep typing", FollowupTarget::Prompt).badge("Invalid").group("CUSTOM"))
+                    }
                 }
             }
             let is_auto = current == TomlValue::Bool(true);
             let is_off = current == TomlValue::Bool(false);
             let presets = vec![
-                FollowupItem {
-                    kind: Kind::Command,
-                    title: "Auto (built-in for DuckDuckGo, Google, Kagi)".into(),
-                    subtitle: "search.suggest = true".into(),
-                    action_label: if is_auto { "Current" } else { "Apply" },
-                    target: FollowupTarget::SetConfig { key: spec.key, raw: "auto".into() },
-                    badge: if is_auto { Some("Current") } else { None },
-                    group: Some("MODES"),
-                    danger: false,
-                },
-                FollowupItem {
-                    kind: Kind::Command,
-                    title: "Off".into(),
-                    subtitle: "search.suggest = false".into(),
-                    action_label: if is_off { "Current" } else { "Apply" },
-                    target: FollowupTarget::SetConfig { key: spec.key, raw: "off".into() },
-                    badge: if is_off { Some("Current") } else { None },
-                    group: Some("MODES"),
-                    danger: false,
-                },
+                choice_row("Auto (built-in for DuckDuckGo, Google, Kagi)", "search.suggest = true", set("auto".into()), is_auto).group("MODES"),
+                choice_row("Off", "search.suggest = false", set("off".into()), is_off).group("MODES"),
             ];
             if q.is_empty() || matches!(q.to_ascii_lowercase().as_str(), "auto" | "true" | "on" | "off" | "false") {
                 rows.extend(filter_followups(presets, q));
@@ -1962,67 +1404,30 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 candidate.push(q.to_string());
                 let json_list = serde_json::to_string(&candidate).unwrap_or_default();
                 match settings::parse_value(spec, &json_list) {
-                    Ok(_) => rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Add {item_noun} “{q}”"),
-                        subtitle: format!("{} ({} total)", spec.key, candidate.len()),
-                        action_label: "Add",
-                        target: FollowupTarget::SetConfig { key: spec.key, raw: json_list },
-                        badge: Some("Add"),
-                        group: Some("ADD NEW"),
-                        danger: false,
-                    }),
-                    Err(err) => rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Cannot add “{q}”"),
-                        subtitle: err,
-                        action_label: "Fix input",
-                        target: FollowupTarget::Prompt,
-                        badge: Some("Invalid"),
-                        group: Some("ADD NEW"),
-                        danger: false,
-                    }),
+                    Ok(_) => {
+                        let subtitle = format!("{} ({} total)", spec.key, candidate.len());
+                        rows.push(FollowupItem::command(format!("Add {item_noun} “{q}”"), subtitle, "Add", set(json_list)).badge("Add").group("ADD NEW"))
+                    }
+                    Err(err) => {
+                        rows.push(FollowupItem::command(format!("Cannot add “{q}”"), err, "Fix input", FollowupTarget::Prompt).badge("Invalid").group("ADD NEW"))
+                    }
                 }
             }
             for (idx, item) in current.iter().enumerate() {
                 if current.len() <= min_items {
-                    rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: item.clone(),
-                        subtitle: format!("At least {min_items} {item_noun} required"),
-                        action_label: "Keep",
-                        target: FollowupTarget::Prompt,
-                        badge: Some("Protected"),
-                        group: Some("CURRENT ITEMS"),
-                        danger: false,
-                    });
+                    let subtitle = format!("At least {min_items} {item_noun} required");
+                    rows.push(FollowupItem::command(item.clone(), subtitle, "Keep", FollowupTarget::Prompt).badge("Protected").group("CURRENT ITEMS"));
                 } else {
                     let mut without = current.clone();
                     without.remove(idx);
                     let json_list = serde_json::to_string(&without).unwrap_or_default();
-                    rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Remove “{item}”"),
-                        subtitle: format!("From {}", spec.key),
-                        action_label: "Remove",
-                        target: FollowupTarget::SetConfig { key: spec.key, raw: json_list },
-                        badge: None,
-                        group: Some("CURRENT ITEMS"),
-                        danger: true,
-                    });
+                    let row = FollowupItem::command(format!("Remove “{item}”"), format!("From {}", spec.key), "Remove", set(json_list));
+                    rows.push(row.group("CURRENT ITEMS").danger());
                 }
             }
             if current.is_empty() && q.is_empty() {
-                rows.push(FollowupItem {
-                    kind: Kind::Command,
-                    title: format!("No {item_noun}s configured"),
-                    subtitle: format!("Type a {item_noun} above and press Enter to add it"),
-                    action_label: "Keep typing",
-                    target: FollowupTarget::Prompt,
-                    badge: None,
-                    group: None,
-                    danger: false,
-                });
+                let subtitle = format!("Type a {item_noun} above and press Enter to add it");
+                rows.push(FollowupItem::command(format!("No {item_noun}s configured"), subtitle, "Keep typing", FollowupTarget::Prompt));
             }
             if q.is_empty()
                 && let Some(reset) = default_reset_row()
@@ -2040,38 +1445,18 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             let cur_disp = settings::display_value(cfg, spec);
             if !q.is_empty() {
                 match settings::parse_value(spec, q) {
-                    Ok(_) => rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Set {} to “{q}”", spec.title),
-                        subtitle: format!("{} · currently {cur_disp}", spec.key),
-                        action_label: "Save",
-                        target: FollowupTarget::SetConfig { key: spec.key, raw: q.to_string() },
-                        badge: None,
-                        group: Some("NEW VALUE"),
-                        danger: false,
-                    }),
-                    Err(err) => rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Invalid value for {}", spec.key),
-                        subtitle: err,
-                        action_label: "Fix input",
-                        target: FollowupTarget::Prompt,
-                        badge: Some("Invalid"),
-                        group: Some("NEW VALUE"),
-                        danger: false,
-                    }),
+                    Ok(_) => {
+                        let subtitle = format!("{} · currently {cur_disp}", spec.key);
+                        rows.push(FollowupItem::command(format!("Set {} to “{q}”", spec.title), subtitle, "Save", set(q.to_string())).group("NEW VALUE"))
+                    }
+                    Err(err) => {
+                        let title = format!("Invalid value for {}", spec.key);
+                        rows.push(FollowupItem::command(title, err, "Fix input", FollowupTarget::Prompt).badge("Invalid").group("NEW VALUE"))
+                    }
                 }
             } else if matches!(spec.kind, SettingKind::Text { .. } | SettingKind::EndpointUrl) {
-                rows.push(FollowupItem {
-                    kind: Kind::Command,
-                    title: format!("Clear {}", spec.title),
-                    subtitle: format!("{} = \"\" (currently {cur_disp})", spec.key),
-                    action_label: "Clear",
-                    target: FollowupTarget::SetConfig { key: spec.key, raw: String::new() },
-                    badge: None,
-                    group: Some("ACTIONS"),
-                    danger: false,
-                });
+                let subtitle = format!("{} = \"\" (currently {cur_disp})", spec.key);
+                rows.push(FollowupItem::command(format!("Clear {}", spec.title), subtitle, "Clear", set(String::new())).group("ACTIONS"));
             }
 
             // Offer curated search presets directly when editing search.name or search.url.
@@ -2084,44 +1469,17 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                     {
                         continue;
                     }
-                    rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: p.name.to_string(),
-                        subtitle: p.url.to_string(),
-                        action_label: if active { "Current" } else { "Use preset" },
-                        target: FollowupTarget::SetSearchPreset { name: p.name, url: p.url },
-                        badge: if active { Some("Current") } else { Some("Preset") },
-                        group: Some("SEARCH PRESETS"),
-                        danger: false,
-                    });
+                    let action = if active { "Current" } else { "Use preset" };
+                    let row = FollowupItem::command(p.name, p.url, action, FollowupTarget::SetSearchPreset { name: p.name, url: p.url });
+                    rows.push(row.badge(if active { "Current" } else { "Preset" }).group("SEARCH PRESETS"));
                 }
             }
 
-            let def = settings::default_value(spec);
-            if settings::value_of(cfg, spec) != def {
-                let def_raw = settings::raw_value(&def);
-                rows.push(FollowupItem {
-                    kind: Kind::Command,
-                    title: format!("Reset {} to default", spec.title),
-                    subtitle: format!("Currently {cur_disp}"),
-                    action_label: "Reset",
-                    target: FollowupTarget::SetConfig { key: spec.key, raw: def_raw },
-                    badge: None,
-                    group: Some("ACTIONS"),
-                    danger: false,
-                });
+            if let Some(reset) = default_reset_row() {
+                rows.push(reset);
             }
             if rows.is_empty() {
-                rows.push(FollowupItem {
-                    kind: Kind::Command,
-                    title: format!("Current: {cur_disp}"),
-                    subtitle: spec.description.to_string(),
-                    action_label: "Keep typing",
-                    target: FollowupTarget::Prompt,
-                    badge: None,
-                    group: None,
-                    danger: false,
-                });
+                rows.push(FollowupItem::command(format!("Current: {cur_disp}"), spec.description, "Keep typing", FollowupTarget::Prompt));
             }
             rows
         }
@@ -2136,33 +1494,11 @@ pub fn shortcuts_followups(keymap: &Keymap, filter: &str) -> Vec<FollowupItem> {
         let chords_text: Vec<String> = keymap.chords(id).into_iter().map(|c| c.text()).collect();
         let shown = if glyphs.is_empty() { "Unbound".to_string() } else { glyphs };
         let blob = format!("{title} {id} {shown} {}", chords_text.join(" "));
-        rows.push((
-            blob,
-            FollowupItem {
-                kind: Kind::Command,
-                title: title.to_string(),
-                subtitle: format!("{id} · {shown}"),
-                action_label: "Rebind",
-                target: FollowupTarget::EnterScope(CommandScope::ShortcutEdit(id)),
-                badge: None,
-                group: Some("KEYBOARD SHORTCUTS"),
-                danger: false,
-            },
-        ));
+        let target = FollowupTarget::EnterScope(CommandScope::ShortcutEdit(id));
+        rows.push((blob, FollowupItem::command(title, format!("{id} · {shown}"), "Rebind", target).group("KEYBOARD SHORTCUTS")));
     }
-    rows.push((
-        "reset all shortcuts defaults restore keys".into(),
-        FollowupItem {
-            kind: Kind::Command,
-            title: "Reset all shortcuts to defaults".into(),
-            subtitle: "Removes all custom overrides from keys.toml".into(),
-            action_label: "Reset all",
-            target: FollowupTarget::ResetAllShortcuts,
-            badge: None,
-            group: Some("RESET"),
-            danger: true,
-        },
-    ));
+    let reset = FollowupItem::command("Reset all shortcuts to defaults", "Removes all custom overrides from keys.toml", "Reset all", FollowupTarget::ResetAllShortcuts);
+    rows.push(("reset all shortcuts defaults restore keys".into(), reset.group("RESET").danger()));
     filter_followups_with_blob(rows, filter, 80)
 }
 
@@ -2200,68 +1536,33 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
                 });
                 if let Some((cg, other)) = conflict {
                     let other_title = settings::shortcut_title(other);
-                    rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Replace {other_title} and bind {title} to {}", glyphs.join(" / ")),
-                        subtitle: format!("{cg} is currently used by {other_title}"),
-                        action_label: "Replace",
-                        target: FollowupTarget::SetShortcut { id, chords: Some(texts), replace: true },
-                        badge: Some("Conflict"),
-                        group: Some("NEW SHORTCUT"),
-                        danger: true,
-                    });
+                    let title = format!("Replace {other_title} and bind {title} to {}", glyphs.join(" / "));
+                    let target = FollowupTarget::SetShortcut { id, chords: Some(texts), replace: true };
+                    let row = FollowupItem::command(title, format!("{cg} is currently used by {other_title}"), "Replace", target);
+                    rows.push(row.badge("Conflict").group("NEW SHORTCUT").danger());
                 } else {
-                    rows.push(FollowupItem {
-                        kind: Kind::Command,
-                        title: format!("Bind {title} to {}", glyphs.join(" / ")),
-                        subtitle: format!("{id} = {}", texts.join(", ")),
-                        action_label: "Save",
-                        target: FollowupTarget::SetShortcut { id, chords: Some(texts), replace: false },
-                        badge: None,
-                        group: Some("NEW SHORTCUT"),
-                        danger: false,
-                    });
+                    let subtitle = format!("{id} = {}", texts.join(", "));
+                    let target = FollowupTarget::SetShortcut { id, chords: Some(texts), replace: false };
+                    rows.push(FollowupItem::command(format!("Bind {title} to {}", glyphs.join(" / ")), subtitle, "Save", target).group("NEW SHORTCUT"));
                 }
             }
             Ok(_) => {}
             Err(err) => {
-                rows.push(FollowupItem {
-                    kind: Kind::Command,
-                    title: format!("Invalid chord “{q}”"),
-                    subtitle: format!("{err} (example: cmd+b, ctrl+shift+k, f5)"),
-                    action_label: "Keep typing",
-                    target: FollowupTarget::Prompt,
-                    badge: Some("Invalid"),
-                    group: Some("NEW SHORTCUT"),
-                    danger: false,
-                });
+                let subtitle = format!("{err} (example: cmd+b, ctrl+shift+k, f5)");
+                let row = FollowupItem::command(format!("Invalid chord “{q}”"), subtitle, "Keep typing", FollowupTarget::Prompt);
+                rows.push(row.badge("Invalid").group("NEW SHORTCUT"));
             }
         }
     }
     let current = keymap.hint(id);
     if q.is_empty() || "unbind".starts_with(&q.to_ascii_lowercase()) || "clear".starts_with(&q.to_ascii_lowercase()) {
-        rows.push(FollowupItem {
-            kind: Kind::Command,
-            title: format!("Unbind {title}"),
-            subtitle: if current.is_empty() { "Already unbound".into() } else { format!("Clears {current}") },
-            action_label: "Unbind",
-            target: FollowupTarget::SetShortcut { id, chords: Some(vec![]), replace: false },
-            badge: None,
-            group: Some("ACTIONS"),
-            danger: false,
-        });
+        let subtitle = if current.is_empty() { "Already unbound".into() } else { format!("Clears {current}") };
+        let target = FollowupTarget::SetShortcut { id, chords: Some(vec![]), replace: false };
+        rows.push(FollowupItem::command(format!("Unbind {title}"), subtitle, "Unbind", target).group("ACTIONS"));
     }
     if q.is_empty() || "reset".starts_with(&q.to_ascii_lowercase()) {
-        rows.push(FollowupItem {
-            kind: Kind::Command,
-            title: format!("Reset {title} to default"),
-            subtitle: format!("Removes custom override for {id}"),
-            action_label: "Reset",
-            target: FollowupTarget::SetShortcut { id, chords: None, replace: false },
-            badge: None,
-            group: Some("ACTIONS"),
-            danger: false,
-        });
+        let target = FollowupTarget::SetShortcut { id, chords: None, replace: false };
+        rows.push(FollowupItem::command(format!("Reset {title} to default"), format!("Removes custom override for {id}"), "Reset", target).group("ACTIONS"));
     }
     rows
 }
@@ -2270,66 +1571,42 @@ pub fn shortcut_edit_followups(keymap: &Keymap, id: &'static str, filter: &str) 
 /// Safety invariant: Cancel is always present, and typing anything other than `""` or `"reset"`
 /// puts Cancel on row 0 so pressing Enter never resets accidentally.
 pub fn reset_settings_followups(filter: &str) -> Vec<FollowupItem> {
-    let reset_row = FollowupItem {
-        kind: Kind::Command,
-        title: "Reset all settings to defaults".into(),
-        subtitle: "Restores every config.toml parameter (keeps extensions)".into(),
-        action_label: "Reset",
-        target: FollowupTarget::ConfirmResetSettings,
-        badge: None,
-        group: None,
-        danger: true,
-    };
-    let cancel = FollowupItem {
-        kind: Kind::Command,
-        title: "Cancel".into(),
-        subtitle: "Keep your current settings".into(),
-        action_label: "Back",
-        target: FollowupTarget::Cancel,
-        badge: None,
-        group: None,
-        danger: false,
-    };
+    let subtitle = "Restores every config.toml parameter (keeps extensions)";
+    let reset_row = FollowupItem::command("Reset all settings to defaults", subtitle, "Reset", FollowupTarget::ConfirmResetSettings).danger();
+    let cancel = back_row("Cancel", "Keep your current settings");
     let q = filter.trim();
-    if q.is_empty() || q.eq_ignore_ascii_case("reset") {
-        vec![reset_row, cancel]
-    } else {
-        vec![cancel, reset_row]
-    }
+    confirm_rows(q.is_empty() || q.eq_ignore_ascii_case("reset"), reset_row, cancel)
 }
 
 fn filter_followups_with_blob(rows: Vec<(String, FollowupItem)>, filter: &str, limit: usize) -> Vec<FollowupItem> {
+    rank_followups(rows, filter, limit, |q, (blob, _)| commands::score(q, blob).map(|(s, _)| s), |(_, it)| it)
+}
+
+/// The shared filter: with a blank `filter`, the first `limit` rows in order; otherwise the rows
+/// `score` matches (given the trimmed query), best first and ties in list order, at most `limit`,
+/// each made into its row by `into_item`.
+fn rank_followups<T>(
+    rows: Vec<T>,
+    filter: &str,
+    limit: usize,
+    score: impl Fn(&str, &T) -> Option<i64>,
+    into_item: impl Fn(T) -> FollowupItem,
+) -> Vec<FollowupItem> {
     let q = filter.trim();
     if q.is_empty() {
-        return rows.into_iter().take(limit).map(|(_, it)| it).collect();
+        return rows.into_iter().take(limit).map(into_item).collect();
     }
-    let mut scored: Vec<(i64, usize, FollowupItem)> = rows
+    let mut scored: Vec<(i64, usize, T)> = rows
         .into_iter()
         .enumerate()
-        .filter_map(|(idx, (blob, it))| {
-            let (s, _) = commands::score(q, &blob)?;
-            Some((s, idx, it))
-        })
+        .filter_map(|(idx, row)| Some((score(q, &row)?, idx, row)))
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    scored.into_iter().take(limit).map(|(_, _, it)| it).collect()
+    scored.into_iter().take(limit).map(|(_, _, row)| into_item(row)).collect()
 }
 
 fn cancel_row(in_private: bool) -> FollowupItem {
-    FollowupItem {
-        kind: Kind::Command,
-        title: "Cancel".into(),
-        subtitle: if in_private {
-            "Stay in private browsing".into()
-        } else {
-            "Keep this space and return".into()
-        },
-        action_label: "Back",
-        target: FollowupTarget::Cancel,
-        badge: None,
-        group: None,
-        danger: false,
-    }
+    back_row("Cancel", if in_private { "Stay in private browsing" } else { "Keep this space and return" })
 }
 
 /// Filters `rows` by `filter` using the command bar's own scorer, preserving order on ties.
@@ -2338,21 +1615,16 @@ pub fn filter_followups(rows: Vec<FollowupItem>, filter: &str) -> Vec<FollowupIt
 }
 
 fn filter_followups_limit(rows: Vec<FollowupItem>, filter: &str, limit: usize) -> Vec<FollowupItem> {
-    let q = filter.trim();
-    if q.is_empty() {
-        return rows.into_iter().take(limit).collect();
-    }
-    let mut scored: Vec<(i64, usize, FollowupItem)> = rows
-        .into_iter()
-        .enumerate()
-        .filter_map(|(idx, it)| {
+    rank_followups(
+        rows,
+        filter,
+        limit,
+        |q, it| {
             let text = format!("{} {} {}", it.title, it.subtitle, it.badge.unwrap_or(""));
-            let (s, _) = commands::score(q, &text)?;
-            Some((s, idx, it))
-        })
-        .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    scored.into_iter().take(limit).map(|(_, _, it)| it).collect()
+            commands::score(q, &text).map(|(s, _)| s)
+        },
+        |it| it,
+    )
 }
 
 #[cfg(test)]
@@ -2612,6 +1884,205 @@ mod tests {
         let bad = setting_edit_followups(&cfg, key, "soonish");
         assert_eq!(bad.len(), 1);
         assert_eq!(bad[0].target, FollowupTarget::Prompt);
+    }
+
+    /// A demo browser with every row source a follow-up scope reads: pinned, kept (open and
+    /// closed), kept and regular folders, a background tab elsewhere, an empty space and an archive.
+    fn snapshot_browser() -> Browser {
+        let mut b = sample_browser();
+        let sp = b.active_space;
+        let pinned = b.new_tab(sp, "https://news.ycombinator.com").unwrap();
+        b.tab_mut(pinned).unwrap().title = "Hacker News".into();
+        b.pin(pinned).unwrap();
+        let kept = b.new_tab(sp, "https://kept.example/a").unwrap();
+        b.tab_mut(kept).unwrap().title = "Kept A".into();
+        b.keep_tab(kept).unwrap();
+        let closed = b.new_tab(sp, "https://kept.example/b").unwrap();
+        b.tab_mut(closed).unwrap().title = "Kept B".into();
+        b.keep_tab(closed).unwrap();
+        let in_kept_folder = b.new_tab(sp, "https://kept.example/c").unwrap();
+        b.create_folder(sp, "Reading", Section::Kept, &[in_kept_folder]).unwrap();
+        let in_reg_folder = b.new_tab(sp, "https://reg.example/d").unwrap();
+        b.tab_mut(in_reg_folder).unwrap().title = "Reg D".into();
+        b.create_folder(sp, "Inbox", Section::Regular, &[in_reg_folder]).unwrap();
+        let docs = b.current().tabs.iter().copied().find(|t| b.tab(*t).is_some_and(|t| t.url.contains("docs.rs"))).unwrap();
+        b.select_tab(docs).unwrap();
+        let _ = b.close_page(closed);
+        let work = b.spaces[1].id;
+        let w = b.new_tab(work, "https://work.example").unwrap();
+        b.tab_mut(w).unwrap().title = "Work page".into();
+        b.new_space_background("Empty");
+        let old = b.new_space_background("Old");
+        let o = b.new_tab(old, "https://old.example").unwrap();
+        b.tab_mut(o).unwrap().title = "Old page".into();
+        b.archive_space(old, 7).unwrap();
+        b.switch_space(sp).unwrap();
+        b.select_tab(docs).unwrap();
+        b
+    }
+
+    /// Every follow-up row as one line: kind, title, subtitle, action, target, badge, group, danger.
+    fn render_rows(out: &mut String, call: &str, rows: &[FollowupItem]) {
+        use std::fmt::Write;
+        let _ = writeln!(out, "## {call}");
+        for r in rows {
+            let _ = writeln!(
+                out,
+                "{:?} | {} | {} | {} | {:?} | {:?} | {:?} | {}",
+                r.kind, r.title, r.subtitle, r.action_label, r.target, r.badge, r.group, r.danger
+            );
+        }
+    }
+
+    /// Renders every follow-up scope's rows for fixed demo inputs and several queries.
+    fn render_all_followups() -> String {
+        use std::fmt::Write;
+        let mut out = String::new();
+        let o = &mut out;
+        let b = snapshot_browser();
+        let solo = Browser::new("Solo");
+        let mut private = sample_browser();
+        let (psid, _) = private.open_private("Private");
+        let pt = private.new_tab(psid, "https://private.example").unwrap();
+        private.tab_mut(pt).unwrap().title = "Private page".into();
+        let mut lone = Browser::new("Lone");
+        let lone_sp = lone.active_space;
+        lone.new_tab(lone_sp, "https://lone.example").unwrap();
+        let browsers: [(&str, &Browser); 4] = [("demo", &b), ("solo", &solo), ("private", &private), ("lone", &lone)];
+        let long = "x".repeat(70);
+        let names = ["", "  ", "Work", "personal", "Fresh", "Reading", long.as_str()];
+        let filters = ["", "docs", "work", "kept", "up", "in", "zzz"];
+        let engines = [("DuckDuckGo", "https://duckduckgo.com/?q={}"), ("Google", "https://www.google.com/search?q={}"), ("Custom", "https://search.example/?q={}")];
+
+        for (ename, etpl) in engines {
+            for filter in ["", "go", "gh", "ddg", "wi", "kagi pricing", "wiki rust async", "rust", "private browsing tips", "s"] {
+                for carried in ["", "carried"] {
+                    for (in_private, has_tab) in [(false, true), (true, true), (false, false)] {
+                        let rows = search_picker_followups(filter, carried, ename, etpl, in_private, has_tab);
+                        render_rows(o, &format!("search_picker {ename} {filter:?} {carried:?} private={in_private} tab={has_tab}"), &rows);
+                    }
+                }
+            }
+            for target in [SearchTarget::Split, SearchTarget::Private, SearchTarget::Site("Kagi"), SearchTarget::Site("Nope")] {
+                for q in ["", " rust async "] {
+                    render_rows(o, &format!("search_query {ename} {target:?} {q:?}"), &search_query_followups(target, q, ename, etpl));
+                    render_rows(o, &format!("pick_search_step {ename} {target:?} {q:?}"), &[]);
+                    let _ = writeln!(o, "{:?}", pick_search_step(target, q, ename, etpl));
+                }
+            }
+            for q in ["", "github.com", "rust async", "localhost:8080"] {
+                render_rows(o, &format!("new_tab_in_split {ename} {q:?}"), &new_tab_in_split_followups(q, ename, etpl));
+            }
+        }
+
+        for (bn, br) in browsers {
+            let normal: Vec<SpaceId> = br.spaces.iter().map(|s| s.id).chain([SpaceId(999)]).collect();
+            for name in names {
+                render_rows(o, &format!("new_space {bn} {name:?}"), &new_space_followups(br, name));
+                for target in std::iter::once(None).chain(normal.iter().copied().map(Some)) {
+                    render_rows(o, &format!("rename_space {bn} {target:?} {name:?}"), &rename_space_followups(br, target, name));
+                }
+                for kept in [true, false] {
+                    render_rows(o, &format!("new_folder {bn} kept={kept} {name:?}"), &new_folder_followups(br, kept, name));
+                }
+            }
+            for q in ["", "delete", "end", "no", "Personal", "solo"] {
+                render_rows(o, &format!("delete_space {bn} {q:?}"), &delete_space_followups(br, q));
+                for target in std::iter::once(None).chain(normal.iter().copied().map(Some)) {
+                    render_rows(o, &format!("archive_space {bn} {target:?} {q:?}"), &archive_space_followups(br, target, q));
+                }
+            }
+            for q in filters {
+                render_rows(o, &format!("split_with {bn} {q:?}"), &split_with_followups(br, q));
+                render_rows(o, &format!("move_tab {bn} {q:?}"), &move_tab_followups(br, q));
+                render_rows(o, &format!("spaces {bn} {q:?}"), &space_followups(br, q));
+                for &sid in &normal {
+                    render_rows(o, &format!("space_scope {bn} {sid:?} {q:?}"), &space_scope_followups(br, sid, q));
+                }
+            }
+            for q in ["", "old", "zzz"] {
+                render_rows(o, &format!("archived_spaces {bn} {q:?}"), &archived_spaces_followups(br, q));
+            }
+            let archives: Vec<ArchiveId> = br.archived.iter().map(|a| a.id).chain([ArchiveId(999)]).collect();
+            for id in archives {
+                for q in ["", "delete", "Old", "no"] {
+                    render_rows(o, &format!("delete_archived_space {bn} {id:?} {q:?}"), &delete_archived_space_followups(br, id, q));
+                }
+            }
+        }
+        for q in ["", "in", "100", "smaller", "zzz"] {
+            render_rows(o, &format!("zoom {q:?}"), &zoom_followups(q));
+        }
+        for q in ["", "reset", "Reset", "no"] {
+            render_rows(o, &format!("reset_settings {q:?}"), &reset_settings_followups(q));
+        }
+
+        // Settings: the defaults, and every setting moved off its default where one can be.
+        let def = Config::default();
+        let mut changed = Config::default();
+        for spec in settings::SETTINGS {
+            let raw = match spec.kind {
+                SettingKind::Bool => (settings::value_of(&def, spec) != TomlValue::Bool(true)).to_string(),
+                SettingKind::Enum(choices) => choices.last().map(|(c, _)| c.to_string()).unwrap_or_default(),
+                SettingKind::Minutes(_) => "45".into(),
+                SettingKind::Suggest => "off".into(),
+                SettingKind::StringList { .. } => "[\"one\",\"two\",\"three\"]".into(),
+                SettingKind::SearchUrl => "https://kagi.com/search?q={}".into(),
+                SettingKind::EndpointUrl => "https://api.example/v1".into(),
+                SettingKind::DownloadsFolder => continue,
+                SettingKind::Text { .. } | SettingKind::NonEmptyText { .. } => "Custom".into(),
+            };
+            if let Ok(val) = settings::parse_value(spec, &raw) {
+                let _ = settings::apply_to_config(&mut changed, spec, &val);
+            }
+        }
+        for (cn, cfg) in [("default", &def), ("changed", &changed)] {
+            for q in ["", "sleep", "dark", "search", "zzzz"] {
+                render_rows(o, &format!("settings {cn} {q:?}"), &settings_followups(cfg, q));
+            }
+            for spec in settings::SETTINGS {
+                if matches!(spec.kind, SettingKind::DownloadsFolder) {
+                    continue;
+                }
+                for q in ["", "on", "off", "auto", "90", "3 h", "30 m", "never", "soonish", "Kagi", "duck", "https://x.example/?q={}", "two", "bad value"] {
+                    render_rows(o, &format!("setting_edit {cn} {} {q:?}", spec.key), &setting_edit_followups(cfg, spec.key, q));
+                }
+            }
+        }
+        render_rows(o, "setting_edit missing", &setting_edit_followups(&def, "no.such.key", ""));
+
+        let km = Keymap::default();
+        for q in ["", "reload", "sidebar", "zzzz"] {
+            render_rows(o, &format!("shortcuts {q:?}"), &shortcuts_followups(&km, q));
+        }
+        for (id, _) in settings::all_shortcut_commands().into_iter().take(6) {
+            for q in ["", "cmd+b", "cmd+q", "cmd+t", "cmd+shift+y, f5", "bogus+", ",", "un", "unbind", "re", "reset", "clear"] {
+                render_rows(o, &format!("shortcut_edit {id} {q:?}"), &shortcut_edit_followups(&km, id, q));
+            }
+        }
+        out
+    }
+
+    /// Every follow-up scope's rows for fixed inputs stay exactly as recorded in
+    /// `scope/followups.snap` (set `LOINTAIN_UPDATE_SNAPSHOT=1` to record them again).
+    #[test]
+    fn followup_rows_match_the_snapshot() {
+        let got = render_all_followups();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/scope/followups.snap");
+        if std::env::var_os("LOINTAIN_UPDATE_SNAPSHOT").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &got).unwrap();
+        }
+        let want = std::fs::read_to_string(&path).expect("snapshot recorded");
+        if got != want {
+            let line = got.lines().zip(want.lines()).position(|(a, b)| a != b).unwrap_or(got.lines().count().min(want.lines().count()));
+            panic!(
+                "follow-up rows changed at line {}:\n got: {:?}\nwant: {:?}",
+                line + 1,
+                got.lines().nth(line),
+                want.lines().nth(line)
+            );
+        }
     }
 
     proptest! {

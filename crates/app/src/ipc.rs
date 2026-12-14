@@ -286,27 +286,35 @@ pub fn stop_server() {
 fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let resp = match read_request(&stream) {
+        None => return,
+        Some(Ok(req)) => {
+            let (tx, rx) = mpsc::channel();
+            INBOX.lock().unwrap().push_back(PendingReq { req, reply: tx });
+            IPC_PENDING.store(true, Ordering::Release);
+            wake();
+            rx.recv_timeout(Duration::from_secs(60))
+                .unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain"))
+        }
+        Some(Err(resp)) => resp,
+    };
+    write_response(&mut stream, &resp);
+}
+
+/// Reads one request line from a client, for the live app and the `--session` daemon: `None`
+/// when the client sent nothing, the error to answer with when the line cannot be read or parsed.
+pub fn read_request(stream: &UnixStream) -> Option<Result<IpcRequest, IpcResponse>> {
     let mut line = String::new();
-    let read_ok = {
-        let mut reader = BufReader::new(&stream);
-        reader.read_line(&mut line)
-    };
-    let resp = match read_ok {
-        Ok(0) => return,
-        Ok(_) => match serde_json::from_str::<IpcRequest>(line.trim()) {
-            Ok(req) => {
-                let (tx, rx) = mpsc::channel();
-                INBOX.lock().unwrap().push_back(PendingReq { req, reply: tx });
-                IPC_PENDING.store(true, Ordering::Release);
-                wake();
-                rx.recv_timeout(Duration::from_secs(60))
-                    .unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain"))
-            }
-            Err(e) => IpcResponse::err(format!("invalid request JSON: {e}")),
-        },
-        Err(e) => IpcResponse::err(format!("read error: {e}")),
-    };
-    if let Ok(mut json) = serde_json::to_string(&resp) {
+    match BufReader::new(stream).read_line(&mut line) {
+        Ok(0) => None,
+        Ok(_) => Some(serde_json::from_str::<IpcRequest>(line.trim()).map_err(|e| IpcResponse::err(format!("invalid request JSON: {e}")))),
+        Err(e) => Some(Err(IpcResponse::err(format!("read error: {e}")))),
+    }
+}
+
+/// Writes `resp` to a client as one JSON line (errors ignored: the client may have gone).
+pub fn write_response(stream: &mut UnixStream, resp: &IpcResponse) {
+    if let Ok(mut json) = serde_json::to_string(resp) {
         json.push('\n');
         let _ = stream.write_all(json.as_bytes());
         let _ = stream.flush();
@@ -349,10 +357,15 @@ enum ActiveOp {
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
 }
 
-enum EvalKind {
+/// How a `Runtime.evaluate` answer becomes a response.
+pub enum EvalKind {
+    /// `{ value }`: what the expression returned.
     Raw,
+    /// The snapshot as the page script built it.
     Snapshot,
-    Text,
+    /// `{ text }`, or the script's error; the message is used when the script gives none.
+    Text(&'static str),
+    /// The scroll position, or the script's error.
     Scroll,
 }
 
@@ -403,6 +416,18 @@ fn sync_active_flag() {
     HAS_ACTIVE_OPS.store(any, Ordering::Release);
 }
 
+/// Takes every op in flight through `step`, which pushes onto the list the ops still waiting
+/// (as they were, or one step on), then puts them back and updates the idle flag.
+fn step_ops(mut step: impl FnMut(ActiveOp, &mut Vec<ActiveOp>)) {
+    let mut next_ops = Vec::new();
+    let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
+    for op in ops {
+        step(op, &mut next_ops);
+    }
+    OPS.with(|o| o.borrow_mut().extend(next_ops));
+    sync_active_flag();
+}
+
 /// Called from `poll_inner`. Zero work when idle (2 atomic loads).
 pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let has_inbox = IPC_PENDING.load(Ordering::Acquire);
@@ -432,9 +457,7 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
         return;
     }
-    let mut next_ops = Vec::new();
-    let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
-    for op in ops {
+    step_ops(|op, next_ops| {
         match op {
             ActiveOp::CdpEval { cdp_id, kind, reply, .. } if cdp_id == id => {
                 let resp = decode_eval_response(ok, result, kind);
@@ -444,65 +467,41 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
                 let resp = decode_screenshot_response(ok, result);
                 let _ = reply.send(resp);
             }
-            ActiveOp::ClickResolve { cdp_id, tab, deadline, reply } if cdp_id == id => {
-                match extract_eval_value(ok, result) {
-                    Ok(v) if v.get("ok").and_then(|b| b.as_bool()) == Some(true) => {
-                        let x = v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0);
-                        let y = v.get("y").and_then(|n| n.as_f64()).unwrap_or(0.0);
-                        let final_id = send_click_cdp(s.engine.as_mut(), tab, x, y);
-                        next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, meta: v, deadline, reply });
-                    }
-                    Ok(v) => {
-                        let err = v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found");
-                        let _ = reply.send(IpcResponse::err(err));
-                    }
-                    Err(e) => {
-                        let _ = reply.send(IpcResponse::err(e));
-                    }
+            ActiveOp::ClickResolve { cdp_id, tab, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
+                Ok(v) => {
+                    let (x, y) = target_point(&v);
+                    let final_id = send_click_cdp(s.engine.as_mut(), tab, x, y);
+                    next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, meta: v, deadline, reply });
                 }
-            }
+                Err(e) => {
+                    let _ = reply.send(IpcResponse::err(e));
+                }
+            },
             ActiveOp::ClickFinish { cdp_id, meta, reply, .. } if cdp_id == id => {
-                if ok {
-                    let _ = reply.send(IpcResponse::ok(serde_json::json!({
-                        "clicked": true,
-                        "x": meta.get("x"),
-                        "y": meta.get("y"),
-                        "tag": meta.get("tag"),
-                        "text": meta.get("text"),
-                    })));
-                } else {
-                    let _ = reply.send(IpcResponse::err(format!("click failed: {result}")));
-                }
+                let data = serde_json::json!({
+                    "clicked": true,
+                    "x": meta.get("x"),
+                    "y": meta.get("y"),
+                    "tag": meta.get("tag"),
+                    "text": meta.get("text"),
+                });
+                let _ = reply.send(finished(ok, result, "click", data));
             }
-            ActiveOp::TypeFocus { cdp_id, tab, text, submit, deadline, reply } if cdp_id == id => {
-                match extract_eval_value(ok, result) {
-                    Ok(v) if v.get("ok").and_then(|b| b.as_bool()) == Some(true) => {
-                        let tag = v.get("tag").and_then(|t| t.as_str()).unwrap_or("").to_string();
-                        let final_id = send_type_cdp(s.engine.as_mut(), tab, &text, submit);
-                        next_ops.push(ActiveOp::TypeFinish { cdp_id: final_id, tag, deadline, reply });
-                    }
-                    Ok(v) => {
-                        let err = v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found");
-                        let _ = reply.send(IpcResponse::err(err));
-                    }
-                    Err(e) => {
-                        let _ = reply.send(IpcResponse::err(e));
-                    }
+            ActiveOp::TypeFocus { cdp_id, tab, text, submit, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
+                Ok(v) => {
+                    let tag = v.get("tag").and_then(|t| t.as_str()).unwrap_or("").to_string();
+                    let final_id = send_type_cdp(s.engine.as_mut(), tab, &text, submit);
+                    next_ops.push(ActiveOp::TypeFinish { cdp_id: final_id, tag, deadline, reply });
                 }
-            }
+                Err(e) => {
+                    let _ = reply.send(IpcResponse::err(e));
+                }
+            },
             ActiveOp::TypeFinish { cdp_id, tag, reply, .. } if cdp_id == id => {
-                if ok {
-                    let _ = reply.send(IpcResponse::ok(serde_json::json!({ "typed": true, "tag": tag })));
-                } else {
-                    let _ = reply.send(IpcResponse::err(format!("type failed: {result}")));
-                }
+                let _ = reply.send(finished(ok, result, "type", serde_json::json!({ "typed": true, "tag": tag })));
             }
             ActiveOp::PressFinish { cdp_id, key, reply, .. } if cdp_id == id => {
-                if ok {
-                    let _ = reply.send(IpcResponse::ok(serde_json::json!({ "pressed": key })));
-                } else {
-                    let _ = reply.send(IpcResponse::err(format!("press failed: {result}")));
-                }
+                let _ = reply.send(finished(ok, result, "press", serde_json::json!({ "pressed": key })));
             }
             ActiveOp::WaitPoll { tab, spec, pending_cdp: Some(cid), deadline, reply, .. } if cid == id => {
                 if extract_eval_value(ok, result).ok().and_then(|v| v.as_bool()) == Some(true) {
@@ -520,9 +519,7 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
             }
             other => next_ops.push(other),
         }
-    }
-    OPS.with(|o| o.borrow_mut().extend(next_ops));
-    sync_active_flag();
+    });
 }
 
 /// Called from `State::on_engine` when `Event::Loading` arrives.
@@ -530,9 +527,7 @@ pub fn on_loading(s: &State, tab: u64, loading: bool) {
     if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
         return;
     }
-    let mut next_ops = Vec::new();
-    let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
-    for op in ops {
+    step_ops(|op, next_ops| {
         match op {
             ActiveOp::GotoWait { tab: t, mut saw_loading, started, deadline, reply } if t == tab => {
                 if loading {
@@ -547,17 +542,13 @@ pub fn on_loading(s: &State, tab: u64, loading: bool) {
             }
             other => next_ops.push(other),
         }
-    }
-    OPS.with(|o| o.borrow_mut().extend(next_ops));
-    sync_active_flag();
+    });
 }
 
 fn tick_ops(s: &mut State, tx: &mut Tx) {
     let now = Instant::now();
-    let mut next_ops = Vec::new();
     let mut wake_soon = false;
-    let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
-    for op in ops {
+    step_ops(|op, next_ops| {
         if now >= op.deadline() {
             match op {
                 ActiveOp::WaitPoll { spec: WaitSpec::Ms { ms }, reply, .. } => {
@@ -565,7 +556,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                 }
                 other => other.reply_timeout(),
             }
-            continue;
+            return;
         }
         match op {
             ActiveOp::WaitPoll { tab, spec: WaitSpec::Ms { ms }, deadline, reply, .. } => {
@@ -594,9 +585,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                 next_ops.push(other);
             }
         }
-    }
-    OPS.with(|o| o.borrow_mut().extend(next_ops));
-    sync_active_flag();
+    });
     if wake_soon {
         tx.wake_after(Duration::from_millis(50));
     }
@@ -643,27 +632,19 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             true
         }
         IpcRequest::Snapshot { tab, interactive_only } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            let cid = send_eval_cdp(s.engine.as_mut(), tid, &snapshot_js(interactive_only));
-            push_op(ActiveOp::CdpEval { cdp_id: cid, kind: EvalKind::Snapshot, deadline: Instant::now() + Duration::from_secs(15), reply });
+            push_eval(s, tab, &snapshot_js(interactive_only), EvalKind::Snapshot, reply);
             false
         }
         IpcRequest::Eval { tab, expr } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            let cid = send_eval_cdp(s.engine.as_mut(), tid, &expr);
-            push_op(ActiveOp::CdpEval { cdp_id: cid, kind: EvalKind::Raw, deadline: Instant::now() + Duration::from_secs(15), reply });
+            push_eval(s, tab, &expr, EvalKind::Raw, reply);
             false
         }
         IpcRequest::Text { tab, selector } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            let cid = send_eval_cdp(s.engine.as_mut(), tid, &text_js(selector.as_deref()));
-            push_op(ActiveOp::CdpEval { cdp_id: cid, kind: EvalKind::Text, deadline: Instant::now() + Duration::from_secs(15), reply });
+            push_eval(s, tab, &text_js(selector.as_deref()), EvalKind::Text("text extraction failed"), reply);
             false
         }
         IpcRequest::Scroll { tab, dir, amount, selector } => {
-            let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
-            let cid = send_eval_cdp(s.engine.as_mut(), tid, &scroll_js(&dir, amount, selector.as_deref()));
-            push_op(ActiveOp::CdpEval { cdp_id: cid, kind: EvalKind::Scroll, deadline: Instant::now() + Duration::from_secs(15), reply });
+            push_eval(s, tab, &scroll_js(&dir, amount, selector.as_deref()), EvalKind::Scroll, reply);
             false
         }
         IpcRequest::Screenshot { tab, full_page } => {
@@ -731,6 +712,14 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             changed
         }
     }
+}
+
+/// Evaluates `expr` in the page of `tab` (or the active tab) and answers `reply` when Chromium
+/// does, decoded as `kind`; answers at once when the tab cannot run page automation.
+fn push_eval(s: &mut State, tab: Option<u64>, expr: &str, kind: EvalKind, reply: mpsc::Sender<IpcResponse>) {
+    let Some(tid) = target_engine_tab(s, tab, &reply) else { return };
+    let cid = send_eval_cdp(s.engine.as_mut(), tid, expr);
+    push_op(ActiveOp::CdpEval { cdp_id: cid, kind, deadline: Instant::now() + Duration::from_secs(15), reply });
 }
 
 /// Handles synchronous live-control IPC requests directly against `State`.
@@ -973,16 +962,9 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
             return None;
         }
     };
-    if s.is_settings_tab(id) {
-        let _ = reply.send(IpcResponse::err("cannot run page automation on native lointain://settings tab"));
-        return None;
-    }
-    if s.is_history_tab(id) {
-        let _ = reply.send(IpcResponse::err("cannot run page automation on native lointain://history tab"));
-        return None;
-    }
-    if s.is_extensions_tab(id) {
-        let _ = reply.send(IpcResponse::err("cannot run page automation on native lointain://extensions tab"));
+    let native = [("settings", s.is_settings_tab(id)), ("history", s.is_history_tab(id)), ("extensions", s.is_extensions_tab(id))];
+    if let Some((name, _)) = native.into_iter().find(|&(_, native)| native) {
+        let _ = reply.send(IpcResponse::err(format!("cannot run page automation on native lointain://{name} tab")));
         return None;
     }
     s.ensure_engine_tab(id);
@@ -1093,15 +1075,37 @@ pub fn extract_eval_value(ok: bool, raw: &str) -> Result<serde_json::Value, Stri
     Ok(v.get("result").cloned().unwrap_or(serde_json::Value::Null))
 }
 
-fn decode_eval_response(ok: bool, raw: &str, kind: EvalKind) -> IpcResponse {
+/// The element a target script (`resolve_target_js`, `focus_target_js`) found, or why it found none.
+pub fn resolved_target(ok: bool, raw: &str) -> Result<serde_json::Value, String> {
+    let v = extract_eval_value(ok, raw)?;
+    if v.get("ok").and_then(|b| b.as_bool()) == Some(true) {
+        Ok(v)
+    } else {
+        Err(v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found").to_string())
+    }
+}
+
+/// The viewport point a target script answered (`0, 0` where it gave none).
+pub fn target_point(v: &serde_json::Value) -> (f64, f64) {
+    (v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0), v.get("y").and_then(|n| n.as_f64()).unwrap_or(0.0))
+}
+
+/// The answer to the last input command of a click, type or press (`verb`): `data` when
+/// Chromium took it, else `<verb> failed: <raw>`.
+pub fn finished(ok: bool, raw: &str, verb: &str, data: serde_json::Value) -> IpcResponse {
+    if ok { IpcResponse::ok(data) } else { IpcResponse::err(format!("{verb} failed: {raw}")) }
+}
+
+/// Turns a `Runtime.evaluate` answer into the response for a page command (see [`EvalKind`]).
+pub fn decode_eval_response(ok: bool, raw: &str, kind: EvalKind) -> IpcResponse {
     match extract_eval_value(ok, raw) {
         Err(e) => IpcResponse::err(e),
         Ok(val) => match kind {
             EvalKind::Raw => IpcResponse::ok(serde_json::json!({ "value": val })),
             EvalKind::Snapshot => IpcResponse::ok(val),
-            EvalKind::Text => {
+            EvalKind::Text(no_error) => {
                 if val.get("ok").and_then(|b| b.as_bool()) == Some(false) {
-                    IpcResponse::err(val.get("error").and_then(|e| e.as_str()).unwrap_or("text extraction failed"))
+                    IpcResponse::err(val.get("error").and_then(|e| e.as_str()).unwrap_or(no_error))
                 } else {
                     IpcResponse::ok(serde_json::json!({ "text": val.get("text").and_then(|t| t.as_str()).unwrap_or("") }))
                 }
@@ -1128,4 +1132,57 @@ pub fn decode_screenshot_response(ok: bool, raw: &str) -> IpcResponse {
         return IpcResponse::err("Chromium returned no screenshot data");
     };
     IpcResponse::ok(serde_json::json!({ "data_base64": data }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eval_answer(value: serde_json::Value) -> String {
+        serde_json::json!({ "result": { "type": "object", "value": value } }).to_string()
+    }
+
+    #[test]
+    fn page_answers_decode_the_same_for_the_live_app_and_hidden_chromium() {
+        let found = eval_answer(serde_json::json!({ "ok": true, "x": 4.5, "y": 8, "tag": "a" }));
+        let v = resolved_target(true, &found).unwrap();
+        assert_eq!(target_point(&v), (4.5, 8.0));
+        assert_eq!(target_point(&serde_json::json!({})), (0.0, 0.0));
+        let missing = eval_answer(serde_json::json!({ "ok": false, "error": "element not found: @e9" }));
+        assert_eq!(resolved_target(true, &missing).unwrap_err(), "element not found: @e9");
+        assert_eq!(resolved_target(true, &eval_answer(serde_json::json!({}))).unwrap_err(), "element not found");
+        assert_eq!(resolved_target(false, "boom").unwrap_err(), "CDP error: boom");
+
+        let done = finished(true, "", "click", serde_json::json!({ "clicked": true }));
+        assert!(done.ok && done.data.unwrap()["clicked"] == true);
+        assert_eq!(finished(false, "gone", "press", serde_json::Value::Null).error.as_deref(), Some("press failed: gone"));
+
+        // A text script that fails without a message falls back to the caller's own words.
+        let failed = eval_answer(serde_json::json!({ "ok": false }));
+        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text("selector not found")).error.as_deref(), Some("selector not found"));
+        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text("text extraction failed")).error.as_deref(), Some("text extraction failed"));
+        assert_eq!(decode_eval_response(true, &failed, EvalKind::Scroll).error.as_deref(), Some("scroll failed"));
+        let text = eval_answer(serde_json::json!({ "ok": true, "text": "Hi" }));
+        assert_eq!(decode_eval_response(true, &text, EvalKind::Text("x")).data.unwrap(), serde_json::json!({ "text": "Hi" }));
+        assert_eq!(decode_eval_response(true, &text, EvalKind::Raw).data.unwrap()["value"]["text"], "Hi");
+        assert_eq!(decode_eval_response(true, &text, EvalKind::Snapshot).data.unwrap()["text"], "Hi");
+    }
+
+    #[test]
+    fn a_request_line_round_trips_and_bad_lines_answer_an_error() {
+        let (mut client, server) = UnixStream::pair().unwrap();
+        client.write_all(b"{\"op\":\"status\"}\n").unwrap();
+        assert!(matches!(read_request(&server), Some(Ok(IpcRequest::Status))));
+        client.write_all(b"not json\n").unwrap();
+        let bad = read_request(&server).unwrap().unwrap_err();
+        assert!(bad.error.unwrap().starts_with("invalid request JSON: "));
+        drop(client);
+        assert!(read_request(&server).is_none(), "a client that sent nothing gets no answer");
+
+        let (mut a, b) = UnixStream::pair().unwrap();
+        write_response(&mut a, &IpcResponse::err("nope"));
+        let mut line = String::new();
+        BufReader::new(&b).read_line(&mut line).unwrap();
+        assert_eq!(line, "{\"ok\":false,\"error\":\"nope\"}\n");
+    }
 }

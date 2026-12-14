@@ -17,7 +17,7 @@ group = "Sidebar"
 name = "Address pill"
 scene = "demo"
 key = "address"
-source = "crates/app/src/view.rs"
+source = "crates/app/src/view/sidebar.rs"
 about = "The active page's host and lock; a click opens the command bar on the address."
 
 [[component]]
@@ -25,7 +25,7 @@ group = "Sidebar"
 name = "Space header"
 scene = "demo"
 key = "space-title"
-source = "crates/app/src/view.rs"
+source = "crates/app/src/view/sidebar.rs"
 about = "Uppercase tracked space name with its colour dot and tab count."
 
 [[component]]
@@ -33,7 +33,7 @@ group = "Sidebar"
 name = "Pinned tile"
 scene = "demo"
 key = "pin-2"
-source = "crates/app/src/view.rs"
+source = "crates/app/src/view/pins.rs"
 about = "A pinned tab as a favicon tile in the grid above the tab list."
 
 [[component]]
@@ -41,7 +41,7 @@ group = "Sidebar"
 name = "New tab row"
 scene = "demo"
 key = "new-tab"
-source = "crates/app/src/view.rs"
+source = "crates/app/src/view/sidebar.rs"
 about = "Opens the command bar for a new tab; carries its key cap."
 
 [[component]]
@@ -50,7 +50,7 @@ name = "Tab row"
 variant = "Active"
 scene = "demo"
 key = "tab-5"
-source = "crates/app/src/view.rs"
+source = "crates/app/src/view/rows.rs"
 about = "The selected tab: a white card lifted off the frame."
 
 [[component]]
@@ -59,7 +59,7 @@ name = "Tab row"
 variant = "Inactive"
 scene = "demo"
 key = "tab-4"
-source = "crates/app/src/view.rs"
+source = "crates/app/src/view/rows.rs"
 about = "Any other tab: no fill until hovered."
 
 [[component]]
@@ -109,7 +109,7 @@ group = "Page"
 name = "Page card"
 scene = "demo"
 key = "page"
-source = "crates/app/src/view.rs"
+source = "crates/app/src/view/mod.rs"
 about = "The white sheet the web page sits in, floating on the tinted frame."
 
 [[component]]
@@ -312,7 +312,7 @@ group = "Settings"
 name = "Settings header"
 scene = "settings"
 key = "settings-header"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "Title and badge at the top of lointain://settings."
 
 [[component]]
@@ -320,7 +320,7 @@ group = "Settings"
 name = "Settings search"
 scene = "settings"
 key = "settings-search-box"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "Filters the settings."
 
 [[component]]
@@ -329,7 +329,7 @@ name = "Settings nav item"
 variant = "Selected"
 scene = "settings"
 key = "settings-nav-appearance"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "A section in the settings sidebar."
 
 [[component]]
@@ -337,7 +337,7 @@ group = "Settings"
 name = "Toggle"
 scene = "settings"
 key = "settings-toggle-icon-labels"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "An on/off setting."
 
 [[component]]
@@ -345,7 +345,7 @@ group = "Settings"
 name = "Space picker"
 scene = "settings"
 key = "settings-space-picker"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "Chooses which space the colour settings apply to."
 
 # ---- Onboarding ----------------------------------------------------------------------------

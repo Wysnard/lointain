@@ -1,0 +1,767 @@
+use super::*;
+
+impl State {
+    // ---- archived spaces --------------------------------------------------------------------
+
+    /// Archives a normal space (current or background), closing its running Chromium pages,
+    /// removing it from active navigation and stale reopen queues, and offering immediate Undo.
+    pub fn archive_space(&mut self, id: SpaceId) {
+        if self.b.in_private() {
+            return;
+        }
+        let Some(name) = self.b.space(id).filter(|s| !s.private).map(|s| s.name.clone()) else {
+            return;
+        };
+        let was_active_space = self.b.active_space == id;
+        let now = session::unix_now_secs();
+        let Ok((archive_id, closed, restore_index)) = self.b.archive_space(id, now) else {
+            self.notify("The last space stays: make another one first");
+            return;
+        };
+        for t in &closed {
+            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
+            if self.created.remove(t) {
+                self.engine.send(Command::CloseTab(t.0));
+            }
+            self.favicons.remove(t);
+            self.favicon_origin.remove(t);
+            self.nav.remove(t);
+            self.forget_tab(*t);
+        }
+        // Archived tabs stay inside the archive, never in ⇧⌘T reopen history.
+        self.closed.retain(|(sp, _)| *sp != id);
+        self.space_dot_rects.remove(&id);
+        if self.renaming.as_ref().is_some_and(|(sid, _)| *sid == id) {
+            self.renaming = None;
+        }
+        if was_active_space {
+            self.hover_preview.dismiss_hard();
+            self.dismiss_tab_menu_quiet();
+            self.close_appearance();
+            self.close_site_info();
+            self.folder_editor = None;
+            self.focused_tab = None;
+            self.focused_folder = None;
+            self.hovered_folder = None;
+            self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
+            if let Some(t) = self.b.current().active {
+                if self.is_settings_tab(t) {
+                    let hex = self.b.current().color.clone();
+                    self.settings.sync_from(&self.config, hex.as_deref());
+                    self.engine.send(Command::FocusUi);
+                } else if self.is_history_tab(t) {
+                    self.history_ui.open_menu = None;
+                    self.history_ui.context = None;
+                    self.queue_history_scroll_restore();
+                    self.engine.send(Command::FocusUi);
+                } else {
+                    self.ensure_engine_tab(t);
+                    self.engine.send(Command::FocusPage(t.0));
+                }
+            } else {
+                self.engine.send(Command::FocusUi);
+            }
+        }
+        crate::spaces_footer::reveal_active(self);
+        let note = format!("{name} archived");
+        self.undo = Some(crate::drag::Undo {
+            kind: crate::drag::UndoKind::ArchiveSpace { archive_id, restore_index, was_active_space },
+            note: note.clone(),
+            landed: None,
+        });
+        self.notify_undo(note);
+        self.dirty = true;
+    }
+
+    /// Restores an archived space back to active browsing, switching to it with safe lazy loading
+    /// (only its active web tab — and split partner when drawn — loads in Chromium) and offering
+    /// immediate Undo.
+    pub fn restore_archived_space(&mut self, id: ArchiveId) {
+        if self.b.in_private() {
+            return;
+        }
+        let Some(archive_index) = self.b.archived.iter().position(|a| a.id == id) else {
+            return;
+        };
+        let name = self.b.archived[archive_index].name.clone();
+        let archived_at = self.b.archived[archive_index].archived_at;
+        let Ok(new_space_id) = self.b.restore_archived_space_at(id, None, true) else {
+            return;
+        };
+        let expected_space = self.b.space(new_space_id).expect("restored space exists").clone();
+        let expected_tabs: Vec<lointain_core::Tab> = expected_space
+            .ordered()
+            .filter_map(|tid| self.b.tab(tid).cloned())
+            .collect();
+
+        self.hover_preview.dismiss_hard();
+        self.dismiss_tab_menu_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
+        self.close_appearance_picker();
+        self.close_site_info();
+        self.folder_editor = None;
+        self.renaming = None;
+        self.clear_new_space();
+        self.focused_tab = None;
+        self.focused_folder = None;
+        self.hovered_folder = None;
+        self.private_info_open = false;
+        self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
+        crate::spaces_footer::reveal_active(self);
+
+        if let Some(t) = self.b.current().active {
+            if self.is_settings_tab(t) {
+                let hex = self.b.current().color.clone();
+                self.settings.sync_from(&self.config, hex.as_deref());
+                self.engine.send(Command::FocusUi);
+            } else if self.is_history_tab(t) {
+                self.history_ui.open_menu = None;
+                self.history_ui.context = None;
+                self.queue_history_scroll_restore();
+                self.engine.send(Command::FocusUi);
+            } else {
+                self.ensure_engine_tab(t);
+                self.engine.send(Command::FocusPage(t.0));
+            }
+        } else {
+            self.engine.send(Command::FocusUi);
+        }
+
+        let note = format!("{name} restored");
+        self.undo = Some(crate::drag::Undo {
+            kind: crate::drag::UndoKind::RestoreArchivedSpace {
+                space_id: new_space_id,
+                archive_id: id,
+                archive_index,
+                archived_at,
+                expected_space: Box::new(expected_space),
+                expected_tabs,
+            },
+            note: note.clone(),
+            landed: None,
+        });
+        self.notify_undo(note);
+        self.dirty = true;
+    }
+
+    /// Permanently deletes an archived space without touching browsing history, invalidating any
+    /// stale Undo toast/state so the deleted archive can never be resurrected.
+    pub fn delete_archived_space(&mut self, id: ArchiveId) -> bool {
+        if self.b.in_private() {
+            return false;
+        }
+        if self.b.delete_archived_space(id).is_err() {
+            return false;
+        }
+        self.undo = None;
+        self.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
+        self.notify_success("Archive deleted");
+        self.dirty = true;
+        true
+    }
+
+    // ---- tabs -------------------------------------------------------------------------------
+
+    pub fn open_tab(&mut self, url: &str) {
+        self.open_new_tab(url);
+    }
+
+    /// Opens `url` in a new tab of this space and gives it the keys; its id.
+    pub fn open_new_tab(&mut self, url: &str) -> Option<TabId> {
+        self.peek.hide_now();
+        self.hover_preview.dismiss_hard();
+        self.close_site_info();
+        self.private_info_open = false;
+        let space = self.b.active_space;
+        if url::is_settings(url) {
+            let existing = self.b.current().ordered().find(|&id| self.is_settings_tab(id));
+            if let Some(existing) = existing {
+                self.select(existing);
+                return Some(existing);
+            }
+            let id = self.b.new_tab(space, url::SETTINGS_URL).ok()?;
+            if let Some(t) = self.b.tab_mut(id) {
+                t.title = "Settings".into();
+                t.loading = false;
+            }
+            let hex = self.b.current().color.clone();
+            self.settings.sync_from(&self.config, hex.as_deref());
+            self.settings.feedback = None;
+            self.settings.recording_key = None;
+            self.settings.reset_armed = false;
+            self.engine.send(Command::FocusUi);
+            self.dirty = true;
+            return Some(id);
+        }
+        if url::is_history(url) {
+            let existing = self.b.current().ordered().find(|&id| self.is_history_tab(id));
+            if let Some(existing) = existing {
+                self.select(existing);
+                return Some(existing);
+            }
+            let id = self.b.new_tab(space, url::HISTORY_URL).ok()?;
+            if let Some(t) = self.b.tab_mut(id) {
+                t.title = "History".into();
+                t.loading = false;
+            }
+            self.history_ui.open_menu = None;
+            self.history_ui.context = None;
+            self.queue_history_scroll_restore();
+            self.engine.send(Command::FocusUi);
+            self.dirty = true;
+            return Some(id);
+        }
+        if url::is_extensions(url) {
+            let existing = self.b.current().ordered().find(|&id| self.is_extensions_tab(id));
+            if let Some(existing) = existing {
+                self.select(existing);
+                return Some(existing);
+            }
+            if let Some(u) = crate::ext_manager::active_web_url(self) {
+                self.ext_manager.active_site_hint = Some(u);
+            }
+            let id = self.b.new_tab(space, url::EXTENSIONS_URL).ok()?;
+            if let Some(t) = self.b.tab_mut(id) {
+                t.title = "Extensions".into();
+                t.loading = false;
+            }
+            self.refresh_extension_access();
+            self.engine.send(Command::FocusUi);
+            self.dirty = true;
+            return Some(id);
+        }
+        let clean = url::strip_pdf_navpanes(url);
+        let id = self.b.new_tab(space, &clean).ok()?;
+        self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
+        self.settings.reset_armed = false;
+        if !self.b.is_private(id) && crate::extensions::extension_id_of_url(&clean).is_none() {
+            self.record_visit(&clean, "");
+        }
+        self.ensure_engine_tab(id);
+        self.engine.send(Command::FocusPage(id.0));
+        self.dirty = true;
+        Some(id)
+    }
+
+    pub fn navigate_active(&mut self, url: &str) {
+        self.link_status.clear();
+        self.close_site_info();
+        self.close_nav_history();
+        if url::is_settings(url) {
+            self.open_settings();
+            return;
+        }
+        if url::is_history(url) {
+            self.open_history();
+            return;
+        }
+        if url::is_extensions(url) {
+            self.open_extensions_page();
+            return;
+        }
+        let clean = url::strip_pdf_navpanes(url);
+        let engine_url = url::with_pdf_navpanes_hidden(&clean);
+        match self.b.current().active {
+            Some(id) if self.is_native_tab(id) => {
+                self.hover_preview.on_tab_navigated(id);
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.url = clean.clone();
+                    t.title = String::new();
+                    t.loading = true;
+                }
+                if !self.b.is_private(id) {
+                    self.record_visit(&clean, "");
+                }
+                self.ensure_engine_tab(id);
+                self.engine.send(Command::FocusPage(id.0));
+                self.dirty = true;
+            }
+            Some(id) => {
+                self.hover_preview.on_tab_navigated(id);
+                self.failed.remove(&id);
+                self.recovery.remove(&id);
+                self.ensure_engine_tab(id); // sweep: allow, defensive: the active tab has its page once Chromium is ready (Ready, select, open, close, switch, delete make it)
+                self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
+                // The tab's address changes when Chromium reports the page took it (that is
+                // also when it counts as a visit). A download link or a refused load leaves the
+                // page and its address as they were; the pill shows the typed one meanwhile.
+                self.pending.insert(id, clean);
+                if let Some(t) = self.b.tab_mut(id) {
+                    t.loading = true;
+                }
+                self.engine.send(Command::FocusPage(id.0));
+                self.dirty = true;
+            }
+            None => self.open_tab(&clean),
+        }
+    }
+
+    pub fn select(&mut self, id: TabId) {
+        self.link_status.clear();
+        self.tab_selection.clear();
+        self.tab_selection.anchor = Some(id);
+        self.close_link_preview_quiet();
+        self.peek.hide_now();
+        self.hover_preview.dismiss_hard();
+        self.dismiss_tab_menu_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
+        self.renaming = None;
+        self.clear_new_space();
+        self.close_appearance();
+        self.close_site_info();
+        self.close_zoom_popover();
+        self.close_nav_history();
+        self.copy_hint.on_private_ended();
+        self.private_info_open = false;
+        if !self.is_settings_tab(id) {
+            self.settings.recording_key = None;
+            self.settings.reset_armed = false;
+        }
+        if self.b.select_tab(id).is_ok() {
+            if self.is_settings_tab(id) {
+                let hex = self.b.current().color.clone();
+                self.settings.sync_from(&self.config, hex.as_deref());
+                self.engine.send(Command::FocusUi);
+            } else if self.is_history_tab(id) {
+                self.history_ui.open_menu = None;
+                self.history_ui.context = None;
+                self.queue_history_scroll_restore();
+                self.engine.send(Command::FocusUi);
+            } else {
+                self.ensure_engine_tab(id);
+                self.engine.send(Command::FocusPage(id.0));
+            }
+            self.dirty = true;
+        }
+    }
+
+    /// Closes `id`'s running page (`Cmd+W`, direct `×` / `−`):
+    /// - Regular tabs are removed completely and pushed onto `self.closed` for `⇧⌘T`.
+    /// - Pinned and kept tabs close their running CEF page, reset to original URL/title, and
+    ///   remain in the sidebar as muted links (with Undo toast).
+    pub fn close(&mut self, id: TabId) {
+        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
+            self.close_link_preview_quiet();
+        }
+        let was_private = self.b.is_private(id);
+        let was_settings = self.is_settings_tab(id);
+        let was_native = self.is_native_tab(id);
+        let is_preserved = self.b.tab(id).and_then(|t| self.b.space(t.space)).is_some_and(|s| s.is_preserved(id));
+        let capture = crate::confirm::capture_single_close(self, id);
+        let url_for_reopen = if !is_preserved {
+            self.b.tab(id).map(|t| (t.space, t.url.clone()))
+        } else {
+            None
+        };
+        match self.b.close_page(id) {
+            Ok(CloseOutcome::Removed) => {
+                if let Some(entry) = url_for_reopen {
+                    self.closed.push(entry);
+                }
+                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
+                self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
+                if !was_native {
+                    self.engine.send(Command::CloseTab(id.0));
+                } else if was_settings {
+                    self.settings.recording_key = None;
+                    self.settings.reset_armed = false;
+                    self.settings.feedback = None;
+                }
+                self.created.remove(&id);
+                self.favicons.remove(&id);
+                self.favicon_origin.remove(&id);
+                self.nav.remove(&id);
+                self.forget_tab(id);
+                self.prune_tab_selection();
+                // The last private page closed (and no kept/pinned links left): end private session.
+                if was_private && !was_native && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
+                    self.end_private();
+                    return;
+                }
+                if let Some(cap) = capture {
+                    let (undo, note) = crate::confirm::single_close_undo(cap, false);
+                    self.undo = Some(undo);
+                    self.notify_undo(note);
+                }
+                self.sync_focus_after_close(was_native);
+                self.dirty = true;
+            }
+            Ok(CloseOutcome::KeptClosed) => {
+                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
+                self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
+                if !was_native && (self.created.remove(&id) || !self.engine_live) {
+                    self.engine.send(Command::CloseTab(id.0));
+                }
+                self.nav.remove(&id);
+                self.forget_tab(id);
+                if let Some(cap) = capture {
+                    let (undo, note) = crate::confirm::single_close_undo(cap, true);
+                    self.undo = Some(undo);
+                    self.notify_undo(note);
+                }
+                self.sync_focus_after_close(was_native);
+                self.dirty = true;
+            }
+            Err(_) => {}
+        }
+    }
+
+    /// Explicitly removes any tab (regular, kept, or pinned — open or closed) from its Space,
+    /// closing its CEF page if open and offering Undo.
+    pub fn remove_tab(&mut self, id: TabId) {
+        let was_private = self.b.is_private(id);
+        let was_native = self.is_native_tab(id);
+        let was_open = self.b.tab(id).is_some_and(|t| t.open);
+        let snap = self.snapshot_undo("Removed from Space", Some(id));
+        if self.b.close_tab(id).is_ok() {
+            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
+            self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
+            if !was_native && (self.created.remove(&id) || (was_open && !self.engine_live)) {
+                self.engine.send(Command::CloseTab(id.0));
+            }
+            self.favicons.remove(&id);
+            self.favicon_origin.remove(&id);
+            self.nav.remove(&id);
+            self.forget_tab(id);
+            self.prune_tab_selection();
+            if was_private && !was_native && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
+                self.end_private();
+                return;
+            }
+            self.undo = Some(snap);
+            self.notify_undo("Removed from Space");
+            self.sync_focus_after_close(was_native);
+            self.dirty = true;
+        }
+    }
+
+    pub(crate) fn sync_focus_after_close(&mut self, was_native: bool) {
+        if let Some(next) = self.b.current().active {
+            if self.is_native_tab(next) {
+                if self.is_history_tab(next) {
+                    self.queue_history_scroll_restore();
+                }
+                self.engine.send(Command::FocusUi);
+            } else {
+                self.ensure_engine_tab(next);
+                if was_native {
+                    self.engine.send(Command::FocusPage(next.0));
+                }
+            }
+        }
+    }
+
+    // ---- private browsing ------------------------------------------------------------------
+
+    /// Goes to the private session (⇧⌘N), opening one when none is open: a space whose pages
+    /// have their own cookie jar and leave nothing behind.
+    /// ⇧⌘N again, from inside, goes back to the space it was opened from (the session stays).
+    pub fn open_private(&mut self) {
+        self.link_status.clear();
+        self.hover_preview.dismiss_hard();
+        self.dismiss_tab_menu_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
+        self.renaming = None;
+        self.clear_new_space();
+        self.focused_tab = None;
+        self.focused_folder = None;
+        self.hovered_folder = None;
+        self.folder_editor = None;
+        self.renaming = None;
+        self.clear_new_space();
+        self.drag_folder_hover = None;
+        self.tab_selection.reset_all();
+        self.undo = None;
+        self.dismiss_confirm_quiet();
+        self.close_appearance_picker();
+        self.close_site_info();
+        self.close_zoom_popover();
+        self.close_nav_history();
+        self.copy_hint.on_private_ended();
+        self.private_info_open = false;
+        self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
+        self.settings.reset_armed = false;
+        if self.b.in_private() && self.b.current().is_empty() {
+            // Nothing opened: stepping out ends it, with nothing to say, while preserving any unread
+            // normal-space error that `end_private` tucked into `held`.
+            self.end_private();
+            self.toast.dismiss_for(false);
+            self.toast_last_clock = None;
+            return;
+        }
+        if self.b.in_private() {
+            let back = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id));
+            if let Some(back) = back {
+                self.switch_space(back);
+            }
+            return;
+        }
+        // The empty private space says what it is on its own: no notice over it.
+        crate::suggest::clear(self);
+        self.b.open_private("Private");
+        crate::spaces_footer::reveal_active(self);
+        if let Some(t) = self.b.current().active {
+            self.ensure_engine_tab(t); // sweep: allow, defensive: a private tab gets its page when it opens (open_tab, OpenTab)
+            self.engine.send(Command::FocusPage(t.0));
+        } else {
+            self.engine.send(Command::FocusUi);
+        }
+        self.dirty = true;
+    }
+
+    /// Goes into the private session (made when none is open) with no focus handed over: the
+    /// caller opens or shows a page next.
+    pub(super) fn enter_private(&mut self) {
+        self.close_appearance_picker();
+        self.close_site_info();
+        self.close_zoom_popover();
+        self.close_nav_history();
+        self.copy_hint.on_private_ended();
+        self.private_info_open = false;
+        let (_, new) = self.b.open_private("Private");
+        crate::spaces_footer::reveal_active(self);
+        if new {
+            self.notify("Private browsing: Lointain keeps nothing you do here");
+        }
+    }
+
+    /// ⇧⌘↵ in the bar: the choice opens as a private page (an address, a search, an open
+    /// tab's page or a history entry), whatever space you are in.
+    pub fn choose_private(&mut self, item: Option<Item>, tx: &mut Tx) {
+        let url = match item.as_ref().map(|i| &i.target) {
+            Some(Target::Open(u) | Target::Search(u)) => Some(u.clone()),
+            Some(Target::Tab(id)) => self.b.tab(*id).map(|t| t.url.clone()),
+            _ => None,
+        };
+        let Some(url) = url else {
+            // Commands, spaces and mods have no page to open privately: run them as Enter does.
+            return self.choose(item, false, tx);
+        };
+        self.close_bar(tx);
+        if !self.b.in_private() {
+            self.enter_private();
+        }
+        self.open_tab(&url);
+    }
+
+    /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
+    /// its closed tabs, and goes back to the space it was opened from.
+    pub fn end_private(&mut self) {
+        self.link_status.clear();
+        self.nav_history.clear_private_icons();
+        self.close_nav_history();
+        if self.link_preview.as_ref().is_some_and(|p| p.private) {
+            self.close_link_preview_quiet();
+        }
+        self.peek.hide_now();
+        self.dismiss_tab_menu_quiet();
+        self.focused_tab = None;
+        self.focused_folder = None;
+        self.hovered_folder = None;
+        self.folder_editor = None;
+        self.renaming = None;
+        self.clear_new_space();
+        self.drag_folder_hover = None;
+        self.tab_selection.reset_all();
+        self.undo = None;
+        self.dismiss_confirm_quiet();
+        self.close_appearance_picker();
+        self.close_site_info();
+        self.close_zoom_popover();
+        self.close_nav_history();
+        self.copy_hint.on_private_ended();
+        self.private_info_open = false;
+        self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
+        self.settings.reset_armed = false;
+        let Some(pid) = self.b.private_space() else { return };
+        let Ok(closed) = self.b.end_private() else { return };
+        crate::spaces_footer::reveal_active(self);
+        self.hover_preview.on_private_ended(&closed);
+        self.audio.on_private_ended(&closed);
+        self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
+        for t in &closed {
+            if self.created.remove(t) {
+                self.engine.send(Command::CloseTab(t.0));
+            }
+            self.favicons.remove(t);
+            self.favicon_origin.remove(t);
+            self.nav.remove(t);
+            self.forget_tab(*t);
+        }
+        self.engine.send(Command::EndPrivate);
+        self.closed.retain(|(sp, _)| *sp != pid);
+        // Words typed into find on a private page are not kept for the next ⌘F.
+        self.find = Default::default();
+        // The bar may show a private address (⌘L on a private page): it closes, emptied.
+        crate::suggest::clear(self);
+        self.bar.scope = None;
+        self.bar.saved_query.clear();
+        self.bar.saved_sel = 0;
+        self.bar.archived_filter.clear();
+        self.bar.pop_swallow_repeat = false;
+        if self.bar.open {
+            self.bar.open = false;
+            if let Some(w) = &self.bar_window {
+                crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window, which a headless run has none of
+            }
+        }
+        self.bar.query = TextEdit::new("");
+
+        if let Some(t) = self.b.current().active {
+            self.ensure_engine_tab(t); // sweep: allow, defensive: the space ended into was shown before, so its active page exists
+            self.engine.send(Command::FocusPage(t.0));
+        } else {
+            self.engine.send(Command::FocusUi);
+        }
+        let n = std::mem::take(&mut self.private_pages).max(closed.len());
+        self.end_armed = None;
+        // Private leaves nothing behind: drop any private downloads and private toasts (including
+        // held private errors) before posting the non-private confirmation.
+        self.downloads.retain(|i| !i.private);
+        self.download_confirmed.retain(|id, _| self.downloads.iter().any(|i| i.id == *id));
+        self.download_pending.retain(|id, _| self.downloads.iter().any(|i| i.id == *id));
+        self.downloads_drawer.reset_transient();
+        self.toast.clear_private();
+        let ended = lointain_core::toast::Toast::success(match n {
+            0 => "Private browsing ended".to_string(),
+            1 => "Private browsing ended · 1 page closed".to_string(),
+            _ => format!("Private browsing ended · {n} pages closed"),
+        })
+        .with_private(false);
+        self.push_toast(ended);
+        self.dirty = true;
+    }
+
+    pub fn reopen(&mut self) {
+        if let Some((space, url)) = self.closed.pop() {
+            self.landed = None;
+            // Back where it was closed. A normal page whose space is gone comes back in a
+            // normal space, never in the private one (private pages leave this list as
+            // private browsing ends, so they always find theirs).
+            let home = Some(space).filter(|s| self.b.space(*s).is_some()).or_else(|| {
+                if self.b.in_private() { self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id)) } else { None }
+            });
+            if let Some(home) = home {
+                let _ = self.b.switch_space(home);
+                crate::spaces_footer::reveal_active(self);
+            }
+            self.open_tab(&url);
+        }
+    }
+
+    /// Creates the Chromium window for a tab the first time it is shown: restored sessions
+    /// load lazily, like a browser that saves memory. Native internal tabs (`lointain://settings`,
+    /// `lointain://history`) never create a Chromium window.
+    pub fn ensure_engine_tab(&mut self, id: TabId) {
+        if !self.engine_live || self.created.contains(&id) || self.is_native_tab(id) {
+            return;
+        }
+        if let Some(t) = self.b.tab(id) {
+            let url = url::with_pdf_navpanes_hidden(&t.url);
+            if self.b.is_private(id) {
+                self.private_pages += 1;
+                self.engine.send(Command::CreatePrivateTab { tab: id.0, url });
+            } else {
+                self.engine.send(Command::CreateTab { tab: id.0, url });
+            }
+            self.created.insert(id);
+            // A sleeping tab wakes here; a page made out of view starts counting toward sleep.
+            self.sleep.woke(id);
+            // Re-apply per-tab or site mute immediately on tab creation/wake (sends nothing for unmuted tabs).
+            self.sync_tab_audio_mute(id);
+        }
+    }
+
+    /// Tabs in the current space in the sidebar's order: what ⌘1–9 and ⌃Tab walk. An open
+    /// extension page is a row like any other tab (its dock button shows it too), so the numbers
+    /// never shift when the dock scrolls.
+    pub fn visible_ordered(&self) -> Vec<TabId> {
+        self.b.current().ordered().collect()
+    }
+
+    pub fn cycle_tab(&mut self, dir: isize) {
+        let order = self.visible_ordered();
+        if order.is_empty() {
+            return;
+        }
+        let i = self.b.current().active.and_then(|a| order.iter().position(|t| *t == a)).unwrap_or(0) as isize;
+        let next = order[(i + dir).rem_euclid(order.len() as isize) as usize];
+        self.select(next);
+    }
+
+    pub fn nth_tab(&mut self, n: u8) {
+        let order = self.visible_ordered();
+        let pick = if n == 9 { order.last() } else { order.get(n as usize - 1) };
+        if let Some(&id) = pick {
+            self.select(id);
+        }
+    }
+
+    pub fn switch_space(&mut self, id: SpaceId) {
+        self.link_status.clear();
+        self.close_link_preview_quiet();
+        self.hover_preview.dismiss_hard();
+        self.dismiss_tab_menu_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
+        self.renaming = None;
+        self.clear_new_space();
+        self.focused_tab = None;
+        self.focused_folder = None;
+        self.hovered_folder = None;
+        self.folder_editor = None;
+        self.renaming = None;
+        self.clear_new_space();
+        self.drag_folder_hover = None;
+        self.tab_selection.reset_all();
+        if self.b.in_private() || self.b.space(id).is_some_and(|s| s.private) {
+            self.undo = None;
+        }
+        self.close_appearance_picker();
+        self.close_site_info();
+        self.close_zoom_popover();
+        self.close_nav_history();
+        self.copy_hint.on_private_ended();
+        self.private_info_open = false;
+        self.settings.recording_key = None;
+        self.settings.pending_conflict = None;
+        self.settings.reset_armed = false;
+        if self.b.switch_space(id).is_ok() {
+            crate::spaces_footer::reveal_active(self);
+            self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
+            self.landed = None;
+            // The keys go with the space: to its page, or to the browser when it has none
+            // (they stayed with the last space's page, so typing went nowhere you could see).
+            if let Some(t) = self.b.current().active {
+                if self.is_settings_tab(t) {
+                    let hex = self.b.current().color.clone();
+                    self.settings.sync_from(&self.config, hex.as_deref());
+                    self.engine.send(Command::FocusUi);
+                } else if self.is_history_tab(t) {
+                    self.history_ui.open_menu = None;
+                    self.history_ui.context = None;
+                    self.queue_history_scroll_restore();
+                    self.engine.send(Command::FocusUi);
+                } else {
+                    self.ensure_engine_tab(t);
+                    self.engine.send(Command::FocusPage(t.0));
+                }
+            } else {
+                self.engine.send(Command::FocusUi);
+            }
+            self.dirty = true;
+        }
+    }
+
+    pub fn cycle_space(&mut self, dir: isize) {
+        self.b.cycle_space(dir);
+        let id = self.b.active_space;
+        self.switch_space(id);
+    }
+}
