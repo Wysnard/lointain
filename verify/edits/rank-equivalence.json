@@ -1,0 +1,26 @@
+[
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "(Some(ts), Some(ds)) if ds >= ts => (ds, false),",
+  "replace": "(Some(ts), Some(ds)) if ds > ts => (ds, false),",
+  "why": "commands.rs: on a tie the history title (with highlights) wins over the address"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "self.1.eq_ignore_ascii_case(o.1)",
+  "replace": "self.1 == o.1",
+  "why": "commands.rs: an open page with its host in other case still lists in history"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "!text.contains(['\\u{0130}', '\\u{017F}', '\\u{212A}'])",
+  "replace": "!text.contains(['\\u{017F}', '\\u{212A}'])",
+  "why": "commands.rs: an ASCII query skips text with U+0130, whose lowercase holds an i"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "            if top_hist.len() == 9 {",
+  "replace": "            if top_hist.len() == 3 {",
+  "why": "commands.rs: history keeps its top 3 rows before the bar's cut of 9"
+ }
+]
