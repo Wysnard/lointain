@@ -39,6 +39,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use cef::*;
 
+// ---- Tab keys, reserved keys & stray popups -----------------------------------------------------
+
 /// A tab, as the app names it. The engine never invents these.
 pub type TabKey = u64;
 
@@ -127,6 +129,8 @@ thread_local! {
     /// placeholder (`about:blank`, `loading.html`) waiting to be adopted into a tab.
     static NEXT_POPUP_STRAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+// ---- Events & page types ------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Event {
@@ -489,6 +493,8 @@ pub enum DownloadState {
     Failed,
 }
 
+// ---- Event queue, page keys & quit --------------------------------------------------------------
+
 static PAGE_KEYS: Mutex<Vec<(i32, u32, String)>> = Mutex::new(Vec::new());
 
 /// The page side of keys.toml: (Windows key code, modifier bits, id). A page key event whose
@@ -547,8 +553,7 @@ pub fn set_waker(f: impl Fn() + Send + 'static) {
     *WAKER.lock().unwrap() = Some(Box::new(f));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Process start
+// ---- Process start ------------------------------------------------------------------------------
 
 /// Startup choices that reach Chromium's command line.
 #[derive(Clone, Debug, Default)]
@@ -638,6 +643,8 @@ pub fn start(options: Options) -> Result<(), String> {
     schedule_pump(0);
     Ok(())
 }
+
+// ---- Pumping Chromium's work --------------------------------------------------------------------
 
 static PUMPING: AtomicBool = AtomicBool::new(false);
 /// A pump was asked for while one was running (a nested run loop inside Chromium's work): run
@@ -798,6 +805,8 @@ pub fn perf_line() -> String {
     }
 }
 
+// ---- Shutdown, colour scheme & readiness --------------------------------------------------------
+
 pub fn shutdown() {
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
@@ -907,8 +916,7 @@ pub fn ready() -> bool {
     READY.load(Ordering::SeqCst)
 }
 
-// ---------------------------------------------------------------------------------------------
-// Tabs
+// ---- Tabs: page windows & the parent window -----------------------------------------------------
 
 struct TabWin {
     view: BrowserView,
@@ -1010,6 +1018,8 @@ thread_local! {
     static STATUS_DODGING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+// ---- Status dodge, peek & nav-history zones -----------------------------------------------------
+
 pub(crate) fn status_dodge_zone() -> Option<(TabKey, [f64; 4])> {
     STATUS_DODGE_ZONE.with(|z| z.get())
 }
@@ -1057,6 +1067,8 @@ pub(crate) fn parent_window() -> Option<objc2::rc::Retained<objc2_app_kit::NSWin
     #[cfg(not(target_os = "macos"))]
     None
 }
+
+// ---- Creating, private & pinned tabs ------------------------------------------------------------
 
 /// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
 pub fn create_tab(key: TabKey, url: &str) {
@@ -1259,6 +1271,8 @@ pub fn flush_pending() -> bool {
     made
 }
 
+// ---- Page windows, switcher & popover flags -----------------------------------------------------
+
 /// The page windows on screen: the shown tab, and its partner in a split.
 #[cfg(target_os = "macos")]
 pub(crate) fn pages_on_screen() -> Vec<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
@@ -1373,6 +1387,8 @@ pub(crate) fn nav_history_open() -> bool {
     NAV_HISTORY_OPEN.load(Ordering::Relaxed)
 }
 
+// ---- Zoom levels --------------------------------------------------------------------------------
+
 /// Converts a Chromium/Blink zoom level (`0.0` = 100%, base `1.2`) to the integer percentage
 /// Chromium displays (e.g. `1.2239` -> `125`, `-1.2239` -> `80`).
 pub fn zoom_level_to_percent(level: f64) -> u32 {
@@ -1432,6 +1448,8 @@ fn sync_all_tabs_zoom() {
 extern "C" fn sync_all_tabs_zoom_later(_: *mut c_void) {
     sync_all_tabs_zoom();
 }
+
+// ---- Showing & closing tabs ---------------------------------------------------------------------
 
 pub fn has_tab(key: TabKey) -> bool {
     TABS.with(|t| t.borrow().contains_key(&key))
@@ -1595,8 +1613,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The extension popup panel
+// ---- The extension popup panel ------------------------------------------------------------------
 //
 // Chrome opens an extension's popup only in a window with its own toolbar, and CEF makes every
 // browser it hosts in a view a toolbar-less "popup" window (chrome_browser_host_impl.cc), so
@@ -2155,6 +2172,8 @@ fn place_popover_now() {
     }
 }
 
+// ---- Page commands: alpha, navigation, zoom, print, downloads & focus ---------------------------
+
 /// Fades the visible page (0 = invisible, 1 = opaque), e.g. under the command bar.
 pub fn set_page_alpha(a: f64) {
     #[cfg(target_os = "macos")]
@@ -2405,6 +2424,8 @@ wrap_download_image_callback! {
     }
 }
 
+// ---- Tests: page keys, audio, downloads & permissions -------------------------------------------
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2567,6 +2588,8 @@ mod tests {
         assert!(!cookie_matches_origin("", false, "https://fieldwork.press"));
     }
 }
+
+// ---- UI overlay windows & previews --------------------------------------------------------------
 
 /// Shows (or hides) a UI window, by its window number, over the whole browser window and above
 /// every page: the command bar.
@@ -2750,6 +2773,8 @@ pub fn set_peek_zone(zone: Option<PeekZone>) {
     }
 }
 
+// ---- AppKit queries, find & the window frame ----------------------------------------------------
+
 /// Whether macOS is currently using a dark system appearance.
 pub fn system_dark() -> bool {
     #[cfg(target_os = "macos")]
@@ -2858,6 +2883,8 @@ pub fn screen_areas() -> Vec<[f64; 4]> {
     #[cfg(not(target_os = "macos"))]
     vec![]
 }
+
+// ---- Zoom & nav-history tests -------------------------------------------------------------------
 
 #[cfg(test)]
 mod zoom_tests {

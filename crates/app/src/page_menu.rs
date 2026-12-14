@@ -24,6 +24,8 @@ use crate::look::{Edges, Look, color, contact_shadow};
 use crate::state::State;
 use crate::view::look;
 
+// ---- Sizes & Chromium command ids ---------------------------------------------------------------
+
 /// Desktop card width matching `target/air-twelve/review.html` `.pageMenu { width: 240px }`.
 pub const MENU_W: f32 = 240.0;
 /// Single menu row height matching `.menu .row { height: 31px }`.
@@ -107,6 +109,8 @@ const IDC_SPELLCHECK_NO_SUGGESTIONS: i32 = 50205;
 const IDC_SPELLCHECK_ADD_TO_DICTIONARY: i32 = 50206;
 const IDC_CONTENT_CONTEXT_SHARING_GENERATE_QR_CODE: i32 = 51034;
 
+// ---- Menu model ---------------------------------------------------------------------------------
+
 /// One active level of an in-place extension submenu stack.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubmenuFrame {
@@ -189,6 +193,8 @@ pub struct Entry {
     pub submenu: bool,
     pub sep_before: bool,
 }
+
+// ---- Native command filtering -------------------------------------------------------------------
 
 /// Returns `true` iff `command_id` is an actually offered, enabled, non-separator leaf command
 /// safe to execute via CEF's root `RunContextMenuCallback::cont`: either a root-level leaf or a
@@ -428,6 +434,8 @@ fn copyable_page_url(s: &State, menu: &PageMenu) -> Option<String> {
         Some(trimmed.to_string())
     }
 }
+
+// ---- Menu entries -------------------------------------------------------------------------------
 
 /// Builds the ordered row list for the current menu section.
 pub fn entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
@@ -1022,6 +1030,8 @@ fn root_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
     out
 }
 
+// ---- Stepping & placement -----------------------------------------------------------------------
+
 fn first_enabled(list: &[Entry]) -> usize {
     list.iter().position(|e| e.enabled).unwrap_or(0)
 }
@@ -1077,6 +1087,8 @@ pub fn card_rect(pos: [f32; 2], w: f32, h: f32, win_w: f32, win_h: f32) -> [f32;
 
     [left, top, w, h]
 }
+
+// ---- Opening, closing & running the menu --------------------------------------------------------
 
 impl State {
     /// Opens the native page/link context menu for `ctx` (triggered by CEF's `run_context_menu`).
@@ -1422,6 +1434,8 @@ impl State {
     }
 }
 
+// ---- Keys & focus -------------------------------------------------------------------------------
+
 /// Keyboard navigation inside the open page context menu.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(menu) = s.page_menu.clone() else {
@@ -1567,6 +1581,8 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     true
 }
+
+// ---- Palette & view -----------------------------------------------------------------------------
 
 /// Menu surface tokens for Air light and Private Night / dark themes.
 struct Palette {
@@ -1783,6 +1799,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_secondary_press(|s: &mut State, _, tx| s.close_page_menu(tx))
         .child(card.absolute(left, top))
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

@@ -17,6 +17,8 @@ use crate::look::{Edges, Look, color, contact_shadow};
 use crate::state::State;
 use crate::view::{favicon, look, sidebar_on_right};
 
+// ---- Sizes & menu model -------------------------------------------------------------------------
+
 /// Compact menu card width on desktop (`221pt`, matching approved Proposal 02).
 pub const MENU_W: f32 = 221.0;
 /// Compact menu card width on narrow viewports (`<= 550pt`).
@@ -180,6 +182,8 @@ pub struct Entry {
     pub sep_before: bool,
 }
 
+// ---- Placement & move targets -------------------------------------------------------------------
+
 /// Menu width for the given window width.
 pub fn menu_width(win_w: f32) -> f32 {
     let base = if win_w <= 550.0 { MENU_W_NARROW } else { MENU_W };
@@ -246,6 +250,8 @@ pub fn split_targets(s: &State, tab: TabId) -> Vec<TabId> {
 fn sleep_other_targets(s: &State, tab: TabId) -> impl Iterator<Item = TabId> {
     crate::sleep::others(s).into_iter().filter(move |other| *other != tab)
 }
+
+// ---- Menu entries per target & stepping ---------------------------------------------------------
 
 fn entry(label: impl Into<String>, lead: Lead, action: Action) -> Entry {
     Entry {
@@ -663,6 +669,8 @@ fn step_enabled(items: &[Entry], cur: usize, highlight: bool, dir: isize) -> Opt
     Some(enabled[next])
 }
 
+// ---- Opening & closing menus --------------------------------------------------------------------
+
 impl State {
     fn open_menu_common(&mut self, target: MenuTarget, tab: TabId, p: PointerEvent, return_key: String, tx: &mut Tx) {
         self.hover_preview.cancel_for_menu();
@@ -1022,6 +1030,8 @@ impl State {
         tx.instant();
     }
 
+    // ---- Running menu actions -------------------------------------------------------------------
+
     /// Executes a tab, folder, or blank-sidebar context menu action without switching the active
     /// page unless the action itself intentionally does so.
     pub fn run_tab_menu_action(&mut self, action: Action, tx: &mut Tx) {
@@ -1337,6 +1347,8 @@ impl State {
     }
 }
 
+// ---- Keys & focus -------------------------------------------------------------------------------
+
 /// Handles keyboard navigation inside an open tab context menu.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(menu) = s.tab_menu.clone() else { return false };
@@ -1505,6 +1517,8 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 fn self_bar_window(s: &State) -> Option<rune::WindowHandle> {
     s.bar_window.clone()
 }
+
+// ---- Palette & view -----------------------------------------------------------------------------
 
 /// Menu surface tokens for Air light and Private Night / dark themes.
 struct Palette {
@@ -1761,6 +1775,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_secondary_press(|s: &mut State, _, tx| s.close_tab_menu(tx, false))
         .child(card.absolute(left, top))
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

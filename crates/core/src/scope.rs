@@ -25,6 +25,8 @@ use crate::url::{self, Typed};
 /// Maximum length (in Unicode scalar values) of a space name entered from the bar or inline editor.
 pub use crate::model::MAX_SPACE_NAME;
 
+// ---- Scope & follow-up types --------------------------------------------------------------------
+
 /// A search target chosen from `BarScope::SearchPicker`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchTarget {
@@ -206,6 +208,8 @@ impl FollowupItem {
     }
 }
 
+// ---- Follow-up row builders ---------------------------------------------------------------------
+
 /// A `Back` row that only pops the scope (`FollowupTarget::Cancel`): refusals and `Cancel` rows.
 fn back_row(title: impl Into<String>, subtitle: impl Into<String>) -> FollowupItem {
     FollowupItem::command(title, subtitle, "Back", FollowupTarget::Cancel)
@@ -236,6 +240,8 @@ fn choice_row(title: impl Into<String>, subtitle: impl Into<String>, target: Fol
 fn confirm_rows(confirmed: bool, action: FollowupItem, cancel: FollowupItem) -> Vec<FollowupItem> {
     if confirmed { vec![action, cancel] } else { vec![cancel, action] }
 }
+
+// ---- Visual mode & entering and leaving scopes --------------------------------------------------
 
 /// Which visual mode the command bar is currently expressing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -457,6 +463,8 @@ pub fn restore_picker_sel(items: &[FollowupItem], prev_target: Option<SearchTarg
         .unwrap_or(0)
 }
 
+// ---- Search targets & bar labels ----------------------------------------------------------------
+
 /// Built-in alternative search targets offered in `SearchPicker` (never duplicating the configured
 /// default engine).
 const SEARCH_TARGETS: [(&str, &str, &str); 5] = [
@@ -657,6 +665,8 @@ pub fn tab_hint(selected: Option<&Item>, query: &str, sel: usize) -> Option<&'st
     None
 }
 
+// ---- Search picker follow-ups -------------------------------------------------------------------
+
 /// Prefix / title-word-prefix match for `SearchPicker` targets (never fuzzy-matches subtitles so
 /// typing words like `"rust"` or `"cats"` never hijacks onto `"Search privately"` or `"Split"`).
 fn target_title_matches(q_lower: &str, item: &FollowupItem) -> bool {
@@ -814,6 +824,8 @@ pub fn search_query_followups(
     };
     vec![FollowupItem::new(Kind::Search, title, host, action_label, ft)]
 }
+
+// ---- Tab, space & folder follow-ups -------------------------------------------------------------
 
 /// Builds follow-up rows for `CommandScope::NewTabInSplit` (type an address or search to open beside).
 /// Returns empty when `query` is blank so Enter never targets a dead prompt row.
@@ -1234,6 +1246,8 @@ pub fn delete_archived_space_followups(browser: &Browser, id: ArchiveId, filter:
     confirm_rows(q.eq_ignore_ascii_case("delete") || q.eq_ignore_ascii_case(&arch.name), delete_row, cancel)
 }
 
+// ---- Settings & shortcuts follow-ups ------------------------------------------------------------
+
 /// Builds follow-up rows for `CommandScope::Settings`: every `Config` parameter grouped by
 /// section, plus Keyboard shortcuts and Reset settings to defaults.
 pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
@@ -1578,6 +1592,8 @@ pub fn reset_settings_followups(filter: &str) -> Vec<FollowupItem> {
     confirm_rows(q.is_empty() || q.eq_ignore_ascii_case("reset"), reset_row, cancel)
 }
 
+// ---- Ranking & filtering follow-ups -------------------------------------------------------------
+
 fn filter_followups_with_blob(rows: Vec<(String, FollowupItem)>, filter: &str, limit: usize) -> Vec<FollowupItem> {
     rank_followups(rows, filter, limit, |q, (blob, _)| commands::score(q, blob).map(|(s, _)| s), |(_, it)| it)
 }
@@ -1626,6 +1642,8 @@ fn filter_followups_limit(rows: Vec<FollowupItem>, filter: &str, limit: usize) -
         |it| it,
     )
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -1885,6 +1903,8 @@ mod tests {
         assert_eq!(bad.len(), 1);
         assert_eq!(bad[0].target, FollowupTarget::Prompt);
     }
+
+    // ---- Follow-up rows snapshot ----------------------------------------------------------------
 
     /// A demo browser with every row source a follow-up scope reads: pinned, kept (open and
     /// closed), kept and regular folders, a background tab elsewhere, an empty space and an archive.

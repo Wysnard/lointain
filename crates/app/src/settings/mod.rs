@@ -24,6 +24,8 @@ use crate::look::{Edges, Look, color, mix_oklab};
 use crate::mods::Mods;
 use crate::state::State;
 
+// ---- Sections, feedback & settings state --------------------------------------------------------
+
 /// Sections in the Settings navigation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
@@ -365,6 +367,8 @@ fn command_title(id: &str) -> &str {
         .unwrap_or(id)
 }
 
+// ---- Appearance & search setters ----------------------------------------------------------------
+
 pub fn set_transparency(s: &mut State, level: &str) {
     s.config.transparency = level.to_string();
     persist_config(s, None, "transparency", &TomlValue::Str(level.into()), &format!("Transparency: {}", cap_title(level)));
@@ -472,6 +476,8 @@ pub fn apply_custom_search_suggest(s: &mut State) {
     s.settings.search_suggest = TextEdit::new(&raw);
     persist_config(s, Some("search"), "suggest", &TomlValue::Str(raw), "Custom search suggest URL saved");
 }
+
+// ---- Home, sidebar, AI, session & downloads setters ---------------------------------------------
 
 pub fn apply_home_url(s: &mut State) {
     let url = s.settings.home_url.text.trim().to_string();
@@ -648,6 +654,8 @@ pub fn toggle_mods_enabled(s: &mut State) {
     s.mod_commands = s.mods.commands();
     persist_config(s, Some("mods"), "enabled", &TomlValue::Bool(on), if on { "Luau mods enabled" } else { "Luau mods disabled" });
 }
+
+// ---- Shortcuts & resetting defaults -------------------------------------------------------------
 
 fn is_macos_reserved(chord: &Chord) -> bool {
     lointain_core::settings::is_macos_reserved_chord(chord)
@@ -994,6 +1002,8 @@ pub fn reset_all_shortcuts_from_bar(s: &mut State) -> Result<String, String> {
     Ok(msg)
 }
 
+// ---- Settings rows in the command bar -----------------------------------------------------------
+
 const SETTING_SET_PREFIX: &str = "setting:set:";
 const SETTING_TOGGLE_PREFIX: &str = "setting:toggle:";
 const SETTING_OPEN_PREFIX: &str = "setting:open:";
@@ -1139,6 +1149,8 @@ pub fn run_bar_command(s: &mut State, id: &str) -> bool {
     false
 }
 
+// ---- Keys & field errors ------------------------------------------------------------------------
+
 /// Handles keyboard events while the Settings tab is active or a shortcut row is armed for
 /// recording (returns true if consumed).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -1189,6 +1201,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn field_has_err<'a>(s: &'a State, field: &FeedbackField) -> Option<&'a str> {
     s.settings.feedback.as_ref().filter(|f| f.is_err && &f.field == field).map(|f| f.msg.as_str())
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod sleep_after_tests {

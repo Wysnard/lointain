@@ -4,6 +4,7 @@ use super::*;
 
 /// Named starting states for headless snapshots (`--scene NAME`).
 pub const SCENES: &[(&str, fn(&mut State))] = &[
+    // ---- Demo & command bar ---------------------------------------------------------------------
     ("demo", |_| {}),
     ("bar", |s| {
         s.bar.open = true;
@@ -205,6 +206,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("a very long query that should scroll cleanly inside the bar without hiding the back button");
         s.bar.last_len = s.bar.query.text.len();
     }),
+    // ---- Sidebar drag & drop --------------------------------------------------------------------
     // A tab held directly over its drop slot (honest real-drag alignment, not staged apart).
     ("drag-reorder", |s| {
         let t = s.b.current().tabs[2];
@@ -272,6 +274,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.open = true;
         s.bar_inline = true;
     }),
+    // ---- Split view -----------------------------------------------------------------------------
     // Split view: Hacker News (active, right) beside the Wikipedia page.
     ("split", |s| {
         let tabs: Vec<_> = s.b.current().ordered().collect();
@@ -381,6 +384,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             let _ = s.b.switch_space(id);
         }
     }),
+    // ---- Find -----------------------------------------------------------------------------------
     ("find", |s| {
         s.bar.open = true;
         s.bar.mode = state::BarMode::Find;
@@ -445,6 +449,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.find.found = Some(find::Found { count: 3, active: 1 });
         s.bar_inline = true;
     }),
+    // ---- Extensions -----------------------------------------------------------------------------
     ("extensions", |s| {
         demo_extensions(s);
         // Open Bitwarden's extension page as the active tab so its sidebar tile is highlighted.
@@ -550,6 +555,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
         s.open_settings_section(settings::Section::Extensions);
     }),
+    // ---- Downloads & PDFs -----------------------------------------------------------------------
     ("downloads", |s| {
         demo_extensions(s);
         demo_downloads(s);
@@ -702,6 +708,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.45;
     }),
+    // ---- Appearance & space colour --------------------------------------------------------------
     // The palette button's panel: the space's colour and the transparency.
     ("appearance", |s| {
         s.appearance_open = true;
@@ -765,6 +772,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.query = rune::TextEdit::new("colour");
     }),
+    // ---- Private --------------------------------------------------------------------------------
     ("private", demo_private),
     ("private-start", |s| {
         s.b.open_private("Private");
@@ -825,6 +833,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     }),
+    // ---- Settings & welcome ---------------------------------------------------------------------
     ("settings", |s| {
         demo_extensions(s);
         s.open_settings();
@@ -891,6 +900,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-ready", |s| {
         s.welcome.seed_demo(welcome::Step::Ready);
     }),
+    // ---- Toasts ---------------------------------------------------------------------------------
     // Space-tinted feedback in Air, Private Night and focused mode.
     ("toast-light-done", |s| {
         s.b.set_color(s.b.active_space, lointain_core::SpaceColor::Palette(4)).unwrap();
@@ -930,6 +940,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_private(s);
         s.warn_config("config.toml: line 14 syntax error");
     }),
+    // ---- Tab menu & site info -------------------------------------------------------------------
     // Native sidebar tab context menu scenes (Air, pinned, submenus, Private Night, right sidebar).
     ("tab-menu", |s| {
         let target = s.b.current().tabs[2];
@@ -1030,6 +1041,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         };
         s.seed_site_info(site_info::Step::Overview, true, Some(perms), Some(Some(4)), Some(Some(2_516_582)), false, None);
     }),
+    // ---- Zoom & markers -------------------------------------------------------------------------
     // Page Zoom scenes (approved zoom.html): Air 125% popover, Private Night 125% popover, Air 100% default.
     ("zoom-air", |s| {
         demo_site_tab(s, "https://fieldnotes.travel/dolomites", "The Dolomites", true);
@@ -1093,6 +1105,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("Alpine Passes");
         s.bar.last_len = s.bar.query.text.len();
     }),
+    // ---- History & space search in the bar ------------------------------------------------------
     // Native History Timeline (Variant 01 — Timeline) scenes: Air, Private Night, select/bulk,
     // custom range, by-site grouping, context menu, modals, drag-to-keep, and split view.
     ("history", |s| {
@@ -1232,6 +1245,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.last_len = s.bar.query.text.len();
         s.bar.sel = 1;
     }),
+    // ---- Hover preview --------------------------------------------------------------------------
     // Snapshot 02 tab hover preview: open ordinary tab with cached thumbnail on Air.
     ("hover-preview", |s| {
         let (_, _, reg) = demo_markers(s);
@@ -1311,6 +1325,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.hovered = Some(reg);
         s.open_tab_menu_at(reg, tab_menu::Section::Root, [10.0, 410.0, 232.0, 34.0], format!("tab-{}", reg.0), false);
     }),
+    // ---- Spaces footer: overflow, reorder & archive ---------------------------------------------
     // Approved horizontal Spaces footer overflow scenes (4 fits unchanged, 6 & 10 with chevrons,
     // scrolled window, drag-over-arrow armed, Private Night, right sidebar, and compact width).
     ("spaces-overflow-4", |s| {
@@ -1536,6 +1551,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.last_len = s.bar.query.text.len();
         s.bar.sel = 0;
     }),
+    // ---- Peek, sleeping tabs & audio ------------------------------------------------------------
     // Auto-reveal floating sidebar ("peek") scenes for focused mode (`target/peek-native/`).
     ("peek-focused", |s| {
         let _ = demo_markers(s);
@@ -1750,6 +1766,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let _ = s.b.select_tab(active_id);
         s.hovered = Some(sc);
     }),
+    // ---- Recovery, link preview, link status & nav history --------------------------------------
     // Native 01 Horizon page recovery scenes (Air light, split, focused mode, Private Night).
     ("recovery-unavailable", |s| {
         if let Some(id) = s.b.current().active {
@@ -2070,6 +2087,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.nav.insert(a, state::Nav { back: true, forward: true });
         s.nav_history.seed_open(a, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
     }),
+    // ---- Copy hint & tab selection --------------------------------------------------------------
     // Quiet noninteractive "Copy link" shortcut discovery tooltip (inline on short domain, Air light).
     ("copy-hint", |s| {
         if let Some(t) = s.b.active_tab().map(|t| (t.id, t.url.clone())) {
@@ -2245,6 +2263,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             ..drag::Drag::tabs_at(lead, ordered.len(), drag::Spot::Space(work))
         });
     }),
+    // ---- Space rename, create, confirm & context ------------------------------------------------
     // Inline Space rename in the sidebar header (preselected text, dot preserved, compact check button).
     ("space-rename-inline", |s| {
         let sp = s.b.active_space;
@@ -2405,6 +2424,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.appearance_space = Some(work);
         s.appearance_open = true;
     }),
+    // ---- Empty states & duplicate tabs ----------------------------------------------------------
     // Expanded empty Kept folder showing the subtle "Drag tabs here" drop hint.
     ("empty-folder", |s| {
         let sp = s.b.active_space;
@@ -2486,6 +2506,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.last_len = s.bar.query.text.len();
         s.bar.sel = 0;
     }),
+    // ---- Switcher & page menu -------------------------------------------------------------------
     // 06 Lightweight Ctrl+Tab switcher (Air desktop & compact): cached preview + lightweight cards.
     ("switcher", |s| {
         let sp = s.b.active_space;
@@ -2769,6 +2790,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
 ];
 
+// ---- Fixtures: tab selection --------------------------------------------------------------------
+
 fn setup_selection_drag_scene(s: &mut State, private: bool, with_folder: bool) -> Option<lointain_core::FolderId> {
     setup_selection_scene(s, private);
     if !with_folder {
@@ -2841,6 +2864,8 @@ fn setup_selection_scene(s: &mut State, private: bool) {
     s.tab_selection.anchor = Some(ids[1]);
     s.tab_selection.space = Some(sp);
 }
+
+// ---- Fixtures: nav history, sleeping tabs & spaces ----------------------------------------------
 
 fn demo_nav_stack() -> Vec<lointain_engine::NavHistoryEntry> {
     vec![
@@ -3015,6 +3040,8 @@ fn demo_spaces_overflow(s: &mut State, count: usize) {
     spaces_footer::reveal_active(s);
 }
 
+// ---- Fixtures: thumbnails, space bar, history & markers -----------------------------------------
+
 /// Tooling/scene-only thumbnail decoded from bundled `assets/start/alps.jpg` for headless snapshots.
 fn demo_scene_thumb_alps() -> (rune::Pixels, usize) {
     let cache = rune::ImageCache::new(std::sync::Arc::new(|| {}));
@@ -3182,6 +3209,8 @@ fn demo_markers_private(s: &mut State) {
     s.nav.insert(k1, state::Nav { back: true, forward: false });
 }
 
+// ---- Fixtures: site tabs, tab search & private --------------------------------------------------
+
 fn demo_site_tab(s: &mut State, url: &str, title: &str, secure: bool) {
     let sp = s.b.active_space;
     let active = s.b.current().active;
@@ -3270,6 +3299,8 @@ fn demo_private(s: &mut State) {
     let second = s.b.current().tabs[1];
     s.b.select_tab(second).unwrap();
 }
+
+// ---- Fixtures: extensions & downloads -----------------------------------------------------------
 
 /// The demo extensions plus eight icon-less ones with distinct names (12 in all, 7 fit at
 /// 252pt), so a scrolled dock shows which ones moved.

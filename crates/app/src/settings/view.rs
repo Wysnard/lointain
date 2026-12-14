@@ -108,6 +108,8 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
         .child(body)
 }
 
+// ---- Header, nav rail & compact nav -------------------------------------------------------------
+
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     let badge_bg = if l.dark { l.space.alpha(0.24) } else { l.wash(0.105) };
     let badge_fg = if l.dark { l.space } else { l.ink.alpha(0.68) };
@@ -425,6 +427,8 @@ fn compact_nav(s: &State, l: &Look, narrow: bool) -> El {
     }
     bar
 }
+
+// ---- Content pane & section filtering -----------------------------------------------------------
 
 #[allow(clippy::too_many_arguments)]
 fn content_pane(
@@ -2169,6 +2173,8 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
 
     out
 }
+
+// ---- General cards, toggle rows & dividers ------------------------------------------------------
 
 fn general_card(s: &State, l: &Look, heading: &str, compact: bool, children: Vec<El>) -> El {
     let pad = if compact { 14.0 } else { 20.0 };

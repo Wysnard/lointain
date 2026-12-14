@@ -22,6 +22,8 @@ use crate::state::State;
 /// The palette's names, in the order of Air's `spaces` (indexed by `Space::hue`).
 pub use lointain_core::theme::{SPACE_NAMES as SWATCHES, SPACE_ORDER as SWATCH_ORDER};
 
+// ---- Row ids & picker sizes ---------------------------------------------------------------------
+
 const COLOUR: &str = "look:colour:";
 const OWN: &str = "look:own:";
 const HINT: &str = "look:hint";
@@ -31,6 +33,8 @@ const FIELD_HEIGHT: f32 = 112.0;
 const HUE_THUMB: f32 = 15.0;
 const SV_TEX_SIZE: u32 = 64;
 const DEFAULT_HUE: f32 = 217.0;
+
+// ---- Custom colour picker state -----------------------------------------------------------------
 
 /// Transient inline custom-colour picker state inside the sidebar Appearance popover.
 ///
@@ -155,6 +159,8 @@ impl PickerState {
     }
 }
 
+// ---- Colour conversions & picker textures -------------------------------------------------------
+
 /// Normalizes a user-typed `#rgb`, `#rrggbb`, `rgb`, or `rrggbb` string (trimmed) into
 /// uppercase `#RRGGBB`, or `None` if invalid.
 pub fn normalize_hex_input(raw: &str) -> Option<String> {
@@ -278,6 +284,8 @@ fn hue_pixels() -> &'static Pixels {
         Pixels::from_rgba(W, 1, rgba)
     })
 }
+
+// ---- Command bar rows ---------------------------------------------------------------------------
 
 /// The bar's rows: a colour for this space (not in private browsing, which has its own look),
 /// one for a colour typed in the bar, and the transparency levels. Only offered when the query
@@ -557,6 +565,8 @@ pub fn run(s: &mut State, id: &str) -> bool {
     true
 }
 
+// ---- Applying colours & transparency ------------------------------------------------------------
+
 /// The normal Space the open Appearance popover is editing (a targeted background Space when
 /// opened from its Space dot context menu, otherwise the active Space).
 pub fn target_space(s: &State) -> SpaceId {
@@ -623,6 +633,8 @@ pub fn apply_custom_picker(s: &mut State, tx: &mut Tx) {
     tx.focus("swatch-own", tx.focus_visible());
     tx.animated();
 }
+
+// ---- Appearance panel view ----------------------------------------------------------------------
 
 /// The floating Appearance popover anchored above the spaces bar: the space's colour (seven
 /// recommended swatches with Grey first + `#` inline custom picker) and the four labelled
@@ -1197,6 +1209,8 @@ fn swatch(
     btn
 }
 
+// ---- Typed colours, titles & remembered choices -------------------------------------------------
+
 /// "#a1b2c3" or "#abc" anywhere in what was typed, as "#A1B2C3".
 fn typed_colour(query: &str) -> Option<String> {
     query
@@ -1219,6 +1233,8 @@ pub fn remember(path: &Path, key: &str, value: &str) -> std::io::Result<()> {
         .map(|_| ())
         .map_err(std::io::Error::other)
 }
+
+// ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

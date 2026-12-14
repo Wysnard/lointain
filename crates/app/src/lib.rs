@@ -1316,3 +1316,48 @@ mod overlay_window_tests {
         assert_eq!(frame(Overlay::NavHistory), (overlay::NAV_HISTORY_KEY, "Lointain navigation history", (nav_history::PANEL_WIDTH, 260.0)));
     }
 }
+
+#[cfg(test)]
+mod section_banner_tests {
+    use std::path::{Path, PathBuf};
+
+    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                rust_files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// AGENTS.md tells agents to jump through files over 1,500 lines by their `// ----` banners:
+    /// each such file needs one named banner per 400 lines or so.
+    #[test]
+    fn long_files_have_named_section_banners() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        for krate in ["core", "engine", "app"] {
+            rust_files(&crates.join(krate), &mut files);
+        }
+        files.sort();
+        let mut offending = Vec::new();
+        for path in &files {
+            let text = std::fs::read_to_string(path).unwrap();
+            let lines = text.lines().count();
+            if lines <= 1500 {
+                continue;
+            }
+            let need = lines.div_ceil(400);
+            let have = text
+                .lines()
+                .filter(|l| l.trim().strip_prefix("// ----").is_some_and(|rest| rest.chars().any(|c| c.is_alphanumeric())))
+                .count();
+            if have < need {
+                offending.push(format!("{} ({lines} lines: {have} named banners, needs {need})", path.display()));
+            }
+        }
+        assert!(offending.is_empty(), "files over 1,500 lines need a named `// ---- Section ----` banner per 400 lines:\n{}", offending.join("\n"));
+    }
+}

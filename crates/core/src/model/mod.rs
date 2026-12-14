@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 
 pub use archive::{ArchivedFolder, ArchivedSpace, ArchivedSplit, ArchivedTab};
 
+// ---- Ids & name limits --------------------------------------------------------------------------
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TabId(pub u64);
 
@@ -28,6 +30,8 @@ pub const MAX_FOLDER_NAME: usize = 32;
 
 /// Maximum character length of a Space name (in Unicode scalar values, aligned with Space creation).
 pub const MAX_SPACE_NAME: usize = 40;
+
+// ---- Tabs & folders -----------------------------------------------------------------------------
 
 /// Which sidebar section a folder belongs to (single-level folders exist in both).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -145,6 +149,8 @@ impl Tab {
         self.label_cow().into_owned()
     }
 }
+
+// ---- Spaces & splits ----------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Space {
@@ -388,6 +394,8 @@ pub fn format_space_counts(regular_tabs: usize, kept_links: usize, folders: usiz
     s
 }
 
+// ---- Browser: refusals, ids & lookups -----------------------------------------------------------
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     NoSuchTab,
@@ -562,6 +570,8 @@ impl Browser {
             })
             .or_else(|| s.pinned.iter().rev().copied().find(|&id| open(id)))
     }
+
+    // ---- Opening, closing & selecting tabs ------------------------------------------------------
 
     fn apply_tab_kind(tab: &mut Tab, preserved: bool) {
         if preserved {
@@ -738,6 +748,8 @@ impl Browser {
         tab.saved_title = (!tab.title.trim().is_empty()).then(|| tab.title.clone());
         Ok(())
     }
+
+    // ---- Moving & placing tabs ------------------------------------------------------------------
 
     /// Moves a tab within its own list (pinned, kept, folder, or regular) to `to`.
     pub fn move_tab(&mut self, id: TabId, to: usize) -> Result<(), Refused> {
@@ -975,6 +987,8 @@ impl Browser {
         Ok(())
     }
 
+    // ---- Pinning & keeping tabs -----------------------------------------------------------------
+
     pub fn pin(&mut self, id: TabId) -> Result<(), Refused> {
         let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;
         let s = self.space(space).expect("invariant");
@@ -1106,6 +1120,8 @@ impl Browser {
         Ok(id)
     }
 
+    // ---- Split view -----------------------------------------------------------------------------
+
     /// Shows `other` beside `base`, on `side` of it, and makes `other` active. Either tab leaves
     /// the split it was in. Closed preserved tabs are opened when split.
     pub fn split(&mut self, base: TabId, other: TabId, side: Side) -> Result<(), Refused> {
@@ -1213,6 +1229,8 @@ impl Browser {
         let s = self.current();
         s.active.and_then(|a| s.split_of(a)).copied()
     }
+
+    // ---- Spaces: colour, private, switching, renaming & order -----------------------------------
 
     /// Gives space `id` a colour: a palette index, or a colour of its own (`#rgb` or
     /// `#rrggbb`, kept as written). Refused (`NoSuchSpace`, `BadColor`) and nothing changes
