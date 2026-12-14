@@ -2737,3 +2737,52 @@ ts	id	event	commit	hash	note	result
 2026-12-14T15:14:17Z	private-jars	run	cb67e69	110465db81f46363	exit 2, 0 s	broken
 2026-12-14T15:14:25Z	private-jars	run	cb67e69	110465db81f46363	exit 0, 6.7 s	holds
 2026-12-14T15:14:35Z	private-jars	sync	cb67e69	110465db81f46363	comment-only section banners	holds
+2026-12-14T15:41:11Z	appearance-controls	run	dd658cb	67057b529cdab053	exit 0, 5.1 s	holds
+2026-12-14T15:41:16Z	appearance-controls	sync	dd658cb	67057b529cdab053	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:16Z	bar-scope	run	dd658cb	3cfdb531fc55d037	exit 0, 0.8 s	holds
+2026-12-14T15:41:17Z	bar-scope	sync	dd658cb	3cfdb531fc55d037	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:17Z	drag-flows	run	dd658cb	ecc6b24fc81464cd	exit 0, 0.6 s	holds
+2026-12-14T15:41:18Z	drag-flows	sync	dd658cb	ecc6b24fc81464cd	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:18Z	extensions-dock	run	dd658cb	12bcd379d82f9ba9	exit 0, 0.9 s	holds
+2026-12-14T15:41:19Z	extensions-dock	sync	dd658cb	12bcd379d82f9ba9	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:19Z	model-close-neighbour	run	dd658cb	42b5abcfc4ef8549	exit 0, 0.4 s	holds
+2026-12-14T15:41:19Z	model-close-neighbour	sync	dd658cb	42b5abcfc4ef8549	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:19Z	model-drop-undo	run	dd658cb	42b5abcfc4ef8549	exit 0, 0.2 s	holds
+2026-12-14T15:41:20Z	model-drop-undo	sync	dd658cb	42b5abcfc4ef8549	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:20Z	model-invariants	run	dd658cb	42b5abcfc4ef8549	exit 0, 0.2 s	holds
+2026-12-14T15:41:20Z	model-invariants	sync	dd658cb	42b5abcfc4ef8549	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:20Z	model-liveness	run	dd658cb	42b5abcfc4ef8549	exit 0, 0.1 s	holds
+2026-12-14T15:41:20Z	model-liveness	sync	dd658cb	42b5abcfc4ef8549	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:20Z	model-place-tab	run	dd658cb	42b5abcfc4ef8549	exit 0, 0.4 s	holds
+2026-12-14T15:41:21Z	model-place-tab	sync	dd658cb	42b5abcfc4ef8549	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:21Z	private-flow	run	dd658cb	64736dbcab8b330e	exit 0, 0.3 s	holds
+2026-12-14T15:41:21Z	private-flow	sync	dd658cb	64736dbcab8b330e	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:21Z	private-jars	run	dd658cb	110465db81f46363	exit 2, 0 s	broken
+2026-12-14T15:41:21Z	private-model	run	dd658cb	ab91894f07d2da3e	exit 0, 0.2 s	holds
+2026-12-14T15:41:22Z	private-model	sync	dd658cb	ab91894f07d2da3e	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:22Z	seam-app-side	run	dd658cb	fd16d3c23d7e6ec7	exit 0, 0.3 s	holds
+2026-12-14T15:41:22Z	seam-app-side	sync	dd658cb	fd16d3c23d7e6ec7	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:22Z	seam-events	run	dd658cb	6c0738b5c40a9006	exit 0, 0.3 s	holds
+2026-12-14T15:41:22Z	seam-events	sync	dd658cb	6c0738b5c40a9006	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:22Z	seam-flows	run	dd658cb	9fde3e3999ba300d	exit 0, 0.3 s	holds
+2026-12-14T15:41:23Z	seam-flows	sync	dd658cb	9fde3e3999ba300d	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:23Z	seam-host	run	dd658cb	58bd7a2d74691bab	exit 0, 0.3 s	holds
+2026-12-14T15:41:23Z	seam-host	sync	dd658cb	58bd7a2d74691bab	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:23Z	seam-open-page	run	dd658cb	2806d6613a63afde	exit 0, 1 s	holds
+2026-12-14T15:41:24Z	seam-open-page	sync	dd658cb	2806d6613a63afde	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:24Z	seam-sweep	run	dd658cb	7cf83d06940841c8	exit 0, 1 s	holds
+2026-12-14T15:41:25Z	seam-sweep	sync	dd658cb	7cf83d06940841c8	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:26Z	settings-config-edit	run	dd658cb	fc680a0a9b2d305f	exit 0, 0.9 s	holds
+2026-12-14T15:41:26Z	settings-config-edit	sync	dd658cb	fc680a0a9b2d305f	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:27Z	settings-parity	run	dd658cb	e0dc77f2d3a3b927	exit 0, 0.8 s	holds
+2026-12-14T15:41:27Z	settings-parity	sync	dd658cb	e0dc77f2d3a3b927	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:27Z	split-flows	run	dd658cb	13b7cca326a12ffa	exit 0, 0.3 s	holds
+2026-12-14T15:41:28Z	split-flows	sync	dd658cb	13b7cca326a12ffa	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:28Z	split-invariants	run	dd658cb	42b5abcfc4ef8549	exit 0, 0.2 s	holds
+2026-12-14T15:41:28Z	split-invariants	sync	dd658cb	42b5abcfc4ef8549	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:28Z	tab-row-memo	run	dd658cb	03e8fcb730a40df0	exit 0, 0.3 s	holds
+2026-12-14T15:41:29Z	tab-row-memo	sync	dd658cb	03e8fcb730a40df0	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:29Z	ui-idle-no-work	run	dd658cb	0f8f07180fbd61f8	exit 0, 0.5 s	holds
+2026-12-14T15:41:29Z	ui-idle-no-work	sync	dd658cb	0f8f07180fbd61f8	comment-only section banners, re-run after rebasing onto #56	holds
+2026-12-14T15:41:38Z	private-jars	run	dd658cb	110465db81f46363	exit 0, 6.4 s	holds
+2026-12-14T15:41:48Z	private-jars	sync	dd658cb	110465db81f46363	comment-only section banners, re-run after rebasing onto #56; hidden-Chromium traces pass	holds
