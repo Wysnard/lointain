@@ -406,18 +406,19 @@ def theme(md: str) -> dict:
 
 
 def place_sheet(st: Stitch, project: str, screen: str, ds_asset: str, height: int) -> None:
-    """Put the design system and the sheet in row 00, beside Air and Private Night, keeping
-    every other instance as it is (AGENTS.md: never drop one, never group them)."""
+    """Put the design system and the sheet left of Air (x < 0), where no swimlane reaches: the
+    sheet is thousands of points tall and would sit under rows 01-06 anywhere else. Keeps every
+    other instance as it is (AGENTS.md: never drop one, never group them)."""
     proj = st.tool("get_project", {"name": f"projects/{project}"})
     inst = proj.get("screenInstances", [])
     ids = {i.get("id") for i in inst}
     if f"assets_{ds_asset}" not in ids:
         inst.append({"id": f"assets_{ds_asset}", "sourceAsset": f"assets/{ds_asset}",
-                     "type": "DESIGN_SYSTEM_INSTANCE", "x": 2240, "y": 220, "width": 960,
+                     "type": "DESIGN_SYSTEM_INSTANCE", "x": -1120, "y": 220, "width": 960,
                      "height": 1440})
     if screen not in ids:
         inst.append({"id": screen, "sourceScreen": f"projects/{project}/screens/{screen}",
-                     "label": SHEET_TITLE, "x": 3360, "y": 220, "width": 1280, "height": height})
+                     "label": SHEET_TITLE, "x": -2560, "y": 220, "width": 1280, "height": height})
     st.tool("update_project", {"name": f"projects/{project}", "screenInstances": inst,
                                "updateMask": ["screen_instances"]})
 
