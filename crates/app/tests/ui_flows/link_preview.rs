@@ -352,3 +352,25 @@ fn external_non_http_url_opens_normal_tab_not_lightweight_window() {
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     assert!(replay.borrow().mismatches.is_empty(), "mismatches: {:?}", replay.borrow().mismatches);
 }
+
+#[test]
+fn quick_window_follows_its_page_and_closes_on_the_pages_escape() {
+    let k0 = LINK_PREVIEW_BASE;
+    let url = "https://www.valgardena.it/en/seceda";
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None))]);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::OpenUrl(url.into()));
+    assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.key), Some(k0));
+
+    // The page navigates inside the window: its address and title follow.
+    deliver(&mut rt, &replay, Event::Url(k0, "https://www.valgardena.it/en/seceda/trail".into()));
+    deliver(&mut rt, &replay, Event::Title(k0, "Seceda trail".into()));
+    let q = rt.state.quick_preview.as_ref().unwrap();
+    assert_eq!(q.url, "https://www.valgardena.it/en/seceda/trail");
+    assert_eq!(q.title, "Seceda trail");
+
+    // Escape pressed in the window's page closes it.
+    deliver(&mut rt, &replay, Event::LinkPreviewEscape { key: k0 });
+    assert!(rt.state.quick_preview.is_none(), "the page's Escape closes the quick window");
+    assert!(replay.borrow().sent.contains(&Command::CloseTab(k0)));
+}

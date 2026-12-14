@@ -42,15 +42,16 @@ impl State {
                     eprintln!("[url] tab={k} {u}");
                 }
                 self.pending.remove(&id);
-                if self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
-                    || self.nav_history.pending_open.as_ref().is_some_and(|p| p.tab == id)
-                {
+                // Bound first, so the event sweep can turn each guard round.
+                let menu_on_tab = self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
+                    || self.nav_history.pending_open.as_ref().is_some_and(|p| p.tab == id);
+                if menu_on_tab {
                     self.close_nav_history();
                 }
-                if !u.is_empty()
+                let left_failed_page = !u.is_empty()
                     && !u.starts_with("chrome-error:")
-                    && self.recovery.get(&id).is_some_and(|r| !r.url.is_empty() && !crate::recovery::urls_match(&r.url, &u))
-                {
+                    && self.recovery.get(&id).is_some_and(|r| !r.url.is_empty() && !crate::recovery::urls_match(&r.url, &u));
+                if left_failed_page {
                     self.recovery.remove(&id);
                     self.failed.remove(&id);
                 }
@@ -143,15 +144,15 @@ impl State {
                 crate::ipc::on_loading(self, tab, loading);
                 // The same state again (pages report it on every frame load and history push)
                 // changes nothing on screen.
-                if !cleared_toast
+                let unchanged = !cleared_toast
                     && !cleared_status
                     && self.b.tab(id).is_some_and(|t| t.loading == loading)
                     && self.nav.get(&id).is_some_and(|n| n.back == back && n.forward == forward)
                     && self.secure.get(&id) == Some(&secure)
                     && (loading || self.pending.get(&id).is_none())
                     && !(!loading && self.recovery.get(&id).is_some_and(|r| r.retrying))
-                    && !(loading && self.nothing_loaded && self.first_load.is_none())
-                {
+                    && !(loading && self.nothing_loaded && self.first_load.is_none());
+                if unchanged {
                     return false;
                 }
                 if let Some(t) = self.b.tab_mut(id) {
@@ -169,11 +170,11 @@ impl State {
                 if !loading {
                     // The load ended without taking the typed address (a download, say).
                     self.pending.remove(&id);
-                if self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
-                    || self.nav_history.pending_open.as_ref().is_some_and(|p| p.tab == id)
-                {
-                    self.close_nav_history();
-                }
+                    let menu_on_tab = self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
+                        || self.nav_history.pending_open.as_ref().is_some_and(|p| p.tab == id);
+                    if menu_on_tab {
+                        self.close_nav_history();
+                    }
                 }
                 self.secure.insert(id, secure);
                 self.sync_site_info_security(id, secure);
@@ -184,12 +185,14 @@ impl State {
                     self.first_load = None;
                 }
                 self.nav.insert(id, Nav { back, forward });
-                if self.nav_history.open.as_ref().is_some_and(|m| {
+                // A load, or no more history its way, leaves this tab's back/forward menu stale.
+                let menu_stale = self.nav_history.open.as_ref().is_some_and(|m| {
                     m.tab == id
                         && (loading
                             || matches!(m.dir, crate::nav_history::NavDirection::Back) && !back
                             || matches!(m.dir, crate::nav_history::NavDirection::Forward) && !forward)
-                }) {
+                });
+                if menu_stale {
                     self.close_nav_history();
                 }
                 // Chrome-style CEF does not report favicon URLs, so fetch the site's

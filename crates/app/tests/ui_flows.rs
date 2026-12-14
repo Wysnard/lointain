@@ -59,6 +59,8 @@ mod spaces_footer;
 mod split_toolbar;
 #[path = "ui_flows/switcher.rs"]
 mod switcher;
+#[path = "ui_flows/tab_events.rs"]
+mod tab_events;
 #[path = "ui_flows/tab_search.rs"]
 mod tab_search;
 #[path = "ui_flows/tab_selection.rs"]

@@ -236,3 +236,18 @@ fn focused_mode_peek_right_sidebar_and_compact_window_layout() {
     assert!(rt.state.zoom_popover.is_none());
     assert!(!rt.state.peek.is_visible(), "temporary peek dismissed cleanly");
 }
+
+#[test]
+fn a_crash_or_a_failed_load_closes_the_zoom_popover_of_that_tab() {
+    for crash in [true, false] {
+        let (mut rt, replay) = app_with((1280.0, 1024.0), |_| {});
+        let tab = rt.state.b.current().active.unwrap();
+        let url = rt.state.b.tab(tab).unwrap().url.clone();
+        rt.update(|s, tx| s.open_zoom_popover(tab, false, tx));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.zoom_popover.is_some());
+        replay.borrow_mut().deliver(if crash { Event::Crashed(tab.0) } else { Event::LoadFailed(tab.0, url) });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.zoom_popover.is_none(), "the popover of a tab that {} closes", if crash { "crashed" } else { "failed to load" });
+    }
+}

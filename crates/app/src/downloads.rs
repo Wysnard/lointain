@@ -203,7 +203,7 @@ pub fn on_event(s: &mut State, d: Download) {
             if d.name.is_empty() && d.path.is_empty() {
                 return;
             }
-            if !d.private {
+            if !d.private { // sweep: allow, logging only: the line printed when a download starts
                 eprintln!("lointain: download started: {}", d.name);
             }
             s.downloads.push(Item {
@@ -396,6 +396,7 @@ pub fn dismiss(s: &mut State, id: u32) {
     s.downloads.retain(|i| i.id != id);
     s.download_confirmed.remove(&id);
     s.download_pending.remove(&id);
+    // sweep: allow, toast clock and size caches only: poll drops the clock when no toast shows, and the toast view measures itself again
     if s.toast.clear_source_for(item.private, ToastSource::Download(id)) {
         s.toast_last_clock = None;
         s.toast_measured_size = None;

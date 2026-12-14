@@ -605,23 +605,25 @@ fn place_link_preview(s: &mut State) {
                 let target = (n, key, cef);
                 if s.preview_cef_rect != Some(target) {
                     s.preview_cef_rect = Some(target);
-                    s.engine.host(Host::ShowPreview {
+                    let place = Host::ShowPreview {
                         host_window: n,
                         tab: Some(key),
                         rect: cef,
                         corner_radius: link_preview::CARD_RADIUS as f64,
-                    });
+                    };
+                    s.engine.host(place);
                 }
             }
         }
         None => {
             if let Some((n, _, _)) = s.preview_cef_rect.take() {
-                s.engine.host(Host::ShowPreview {
+                let place = Host::ShowPreview {
                     host_window: n,
                     tab: None,
                     rect: [0.0; 4],
                     corner_radius: link_preview::CARD_RADIUS as f64,
-                });
+                };
+                s.engine.host(place);
             }
             if s.preview_overlay_rect.take().is_some()
                 && let Some(w) = &s.preview_window
@@ -649,23 +651,25 @@ fn place_quick_preview(s: &mut State) {
                 let target = (n, key, cef);
                 if s.quick_cef_rect != Some(target) {
                     s.quick_cef_rect = Some(target);
-                    s.engine.host(Host::ShowPreview {
+                    let place = Host::ShowPreview {
                         host_window: n,
                         tab: Some(key),
                         rect: cef,
                         corner_radius: link_preview::CARD_RADIUS as f64,
-                    });
+                    };
+                    s.engine.host(place);
                 }
             }
         }
         None => {
             if let Some((n, _, _)) = s.quick_cef_rect.take() {
-                s.engine.host(Host::ShowPreview {
+                let place = Host::ShowPreview {
                     host_window: n,
                     tab: None,
                     rect: [0.0; 4],
                     corner_radius: link_preview::CARD_RADIUS as f64,
-                });
+                };
+                s.engine.host(place);
             }
             if s.quick_window_rect.take().is_some()
                 && let Some(w) = &s.quick_window
