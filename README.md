@@ -284,7 +284,7 @@ The live checks launch the real bundled app, muted, with a scratch profile. They
 
 ## What does not work (honest limits)
 
-- **macOS only.** Windows and Linux would need their own window glue in `crates/engine` (`mac.rs`).
+- **macOS only.** Windows and Linux would need their own window glue in `crates/engine` (`mac/`).
 - **Frame transparency needs macOS 26.** Transparency uses macOS 26's Liquid Glass (`NSGlassEffectView`). On earlier macOS it falls back to the popover material, which has not been verified live there and may look solid.
 - **No DRM.** Netflix, Disney+ and other Widevine sites won't play. CEF ships without Widevine.
 - **H.264 and AAC video do not play.** Stock CEF builds leave out proprietary codecs (`MediaSource.isTypeSupported` is false for both; VP9 and AV1 play), so sites that only serve MP4 fail.

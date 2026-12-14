@@ -1,0 +1,1188 @@
+//! The macOS side: an `NSApplication` subclass Chromium accepts, a main-queue pump, and the
+//! child-window plumbing that keeps each tab's window glued to the page slot.
+#![allow(unsafe_code)]
+
+mod windows;
+pub use windows::*;
+use std::cell::Cell;
+use std::ffi::c_void;
+
+use cef::application_mac::{CefAppProtocol, CrAppControlProtocol, CrAppProtocol};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, Bool};
+use objc2::{ClassType, DefinedClass, MainThreadMarker, define_class, extern_methods, msg_send};
+use objc2_app_kit::{NSApp, NSApplication, NSColor, NSEvent, NSView, NSWindow, NSWindowOrderingMode};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+define_class!(
+    /// Takes the "open this link" Apple event (a link clicked in Mail, Slack, the terminal's
+    /// `open https://…`) and hands the address to the app as a new tab.
+    #[unsafe(super(objc2_foundation::NSObject))]
+    #[name = "LointainUrlHandler"]
+    struct UrlHandler;
+
+    impl UrlHandler {
+        #[unsafe(method(handleGetURL:withReplyEvent:))]
+        fn handle_get_url(&self, event: &objc2_foundation::NSAppleEventDescriptor, _reply: &objc2_foundation::NSAppleEventDescriptor) {
+            const KEY_DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
+            if let Some(url) = event.paramDescriptorForKeyword(KEY_DIRECT_OBJECT).and_then(|d| d.stringValue()) {
+                crate::opened_url(url.to_string());
+            }
+        }
+
+        #[unsafe(method(handleOpenDocuments:withReplyEvent:))]
+        fn handle_open_documents(&self, event: &objc2_foundation::NSAppleEventDescriptor, _reply: &objc2_foundation::NSAppleEventDescriptor) {
+            const KEY_DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
+            let Some(direct) = event.paramDescriptorForKeyword(KEY_DIRECT_OBJECT) else { return };
+            let count = direct.numberOfItems();
+            if count > 0 {
+                for i in 1..=count {
+                    if let Some(url) = direct.descriptorAtIndex(i).and_then(|d| d.fileURLValue()).and_then(|u| u.absoluteString()) {
+                        crate::opened_url(url.to_string());
+                    }
+                }
+            } else if let Some(url) = direct.fileURLValue().and_then(|u| u.absoluteString()) {
+                crate::opened_url(url.to_string());
+            }
+        }
+    }
+);
+
+/// Makes Lointain the receiver of "open this link" (`GURL`) and "open document" (`odoc`) events.
+/// Call again after anything else (Chromium's or the UI toolkit's start-up) may have installed its
+/// own handler.
+pub fn listen_for_urls() {
+    use std::sync::OnceLock;
+    struct Keep(Retained<UrlHandler>);
+    unsafe impl Send for Keep {}
+    unsafe impl Sync for Keep {}
+    static HANDLER: OnceLock<Keep> = OnceLock::new();
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    let h = HANDLER.get_or_init(|| Keep(unsafe { msg_send![<UrlHandler as objc2::AllocAnyThread>::alloc(), init] }));
+    const GURL: u32 = u32::from_be_bytes(*b"GURL");
+    const AEVT: u32 = u32::from_be_bytes(*b"aevt");
+    const ODOC: u32 = u32::from_be_bytes(*b"odoc");
+    unsafe {
+        let mgr = objc2_foundation::NSAppleEventManager::sharedAppleEventManager();
+        mgr.setEventHandler_andSelector_forEventClass_andEventID(
+            &h.0,
+            objc2::sel!(handleGetURL:withReplyEvent:),
+            GURL,
+            GURL,
+        );
+        mgr.setEventHandler_andSelector_forEventClass_andEventID(
+            &h.0,
+            objc2::sel!(handleOpenDocuments:withReplyEvent:),
+            AEVT,
+            ODOC,
+        );
+    }
+}
+
+#[derive(Default)]
+pub struct LointainApplicationIvars {
+    handling_send_event: Cell<Bool>,
+}
+
+/// Objective-C method `-[delegate application:openURLs:]` added to the app delegate class before
+/// `-[NSApplication finishLaunching]` so cold-start Finder "Open With" (`odoc`) and launch-time
+/// URL events reach Lointain instead of being dropped by AppKit.
+extern "C" fn app_open_urls(
+    _this: *mut objc2::runtime::AnyObject,
+    _cmd: objc2::runtime::Sel,
+    _app: *mut objc2::runtime::AnyObject,
+    urls: *mut objc2_foundation::NSArray<objc2_foundation::NSURL>,
+) {
+    if urls.is_null() {
+        return;
+    }
+    let urls = unsafe { &*urls };
+    for url in urls.iter() {
+        if let Some(s) = url.absoluteString() {
+            crate::opened_url(s.to_string());
+        }
+    }
+}
+
+/// Attaches `application:openURLs:` to whatever `NSApplicationDelegate` is installed on `app`
+/// (typically winit's delegate) if it does not already implement it.
+fn install_open_urls_on_delegate(app: &NSApplication) {
+    unsafe extern "C" {
+        fn object_getClass(obj: *const objc2::runtime::AnyObject) -> *mut objc2::runtime::AnyClass;
+        fn class_addMethod(
+            cls: *mut objc2::runtime::AnyClass,
+            name: objc2::runtime::Sel,
+            imp: *const c_void,
+            types: *const std::ffi::c_char,
+        ) -> Bool;
+    }
+    let delegate: *const objc2::runtime::AnyObject = unsafe { msg_send![app, delegate] };
+    if delegate.is_null() {
+        return;
+    }
+    unsafe {
+        let cls = object_getClass(delegate);
+        if !cls.is_null() {
+            let _ = class_addMethod(
+                cls,
+                objc2::sel!(application:openURLs:),
+                app_open_urls as *const c_void,
+                c"v@:@@".as_ptr(),
+            );
+        }
+    }
+}
+
+define_class!(
+    /// `NSApplication` with the protocols Chromium checks for. winit (inside Rune) uses whatever
+    /// class `sharedApplication` already returns and swizzles `sendEvent:` on it, so creating this
+    /// first is all it takes for both to share one app and one run loop.
+    #[unsafe(super(NSApplication))]
+    #[ivars = LointainApplicationIvars]
+    pub struct LointainApplication;
+
+    impl LointainApplication {
+        #[unsafe(method(finishLaunching))]
+        unsafe fn finish_launching(&self) {
+            // Attach `application:openURLs:` to the app delegate before AppKit dispatches
+            // launch-time `odoc`/`GURL` AppleEvents (Finder "Open With" on cold start), then
+            // re-install our AppleEvent handlers after `finishLaunching` for warm opens.
+            install_open_urls_on_delegate(self);
+            let _: () = unsafe { msg_send![super(self), finishLaunching] };
+            listen_for_urls();
+        }
+
+        #[unsafe(method(sendEvent:))]
+        unsafe fn send_event(&self, event: &NSEvent) {
+            {
+                use objc2_app_kit::NSEventType as T;
+                if matches!(event.r#type(), T::LeftMouseDown | T::RightMouseDown | T::OtherMouseDown) {
+                    crate::mouse_down_in(event.windowNumber());
+                    peek_mouse_down(event);
+                }
+                if matches!(event.r#type(), T::LeftMouseDragged | T::RightMouseDragged | T::OtherMouseDragged) {
+                    peek_mouse_dragged();
+                }
+                if event.r#type() == T::MouseMoved && update_nav_history_pointer(event) {
+                    return;
+                }
+                if event.r#type() == T::MouseMoved && update_peek_pointer(event) {
+                    return;
+                }
+                if event.r#type() == T::MouseExited {
+                    peek_mouse_exited(event);
+                }
+                if event.r#type() == T::MouseMoved && !LEGACY_POINTER.with(|l| *l) && pointer_moved(event) {
+                    return;
+                }
+                if matches!(event.r#type(), T::MouseEntered | T::MouseExited | T::CursorUpdate)
+                    && !LEGACY_POINTER.with(|l| *l)
+                    && crossing_over_page(event)
+                {
+                    MOVES_DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return;
+                }
+                if quit_key(event) {
+                    return;
+                }
+                if switcher_page_key(event) {
+                    return;
+                }
+                if event.r#type() == T::FlagsChanged {
+                    if crate::switcher_active()
+                        && !event.modifierFlags().contains(objc2_app_kit::NSEventModifierFlags::Control)
+                    {
+                        crate::set_switcher_active(false);
+                        crate::emit_switcher_commit();
+                    }
+                    if handle_modifier_flags_changed(event) {
+                        return;
+                    }
+                }
+            }
+            let was = self.ivars().handling_send_event.get();
+            if !was.as_bool() {
+                self.ivars().handling_send_event.set(Bool::YES);
+            }
+            let _: () = unsafe { msg_send![super(self), sendEvent: event] };
+            if !was.as_bool() {
+                self.ivars().handling_send_event.set(Bool::NO);
+                file_drag_guard::disarm_file_drag();
+            }
+        }
+    }
+
+    unsafe impl CrAppControlProtocol for LointainApplication {
+        #[unsafe(method(setHandlingSendEvent:))]
+        unsafe fn _set_handling_send_event(&self, handling_send_event: Bool) {
+            self.ivars().handling_send_event.set(handling_send_event);
+        }
+    }
+
+    unsafe impl CrAppProtocol for LointainApplication {
+        #[unsafe(method(isHandlingSendEvent))]
+        unsafe fn _is_handling_send_event(&self) -> Bool {
+            self.ivars().handling_send_event.get()
+        }
+    }
+
+    unsafe impl CefAppProtocol for LointainApplication {}
+);
+
+thread_local! {
+    /// `LOINTAIN_POINTER=legacy`: the browser window keeps getting moves over the page (the old
+    /// behaviour), for the perf check's before/after.
+    static LEGACY_POINTER: bool = std::env::var("LOINTAIN_POINTER").is_ok_and(|v| v == "legacy");
+    /// The pointer is over the page on screen (as of the last mouse move).
+    static OVER_PAGE: Cell<bool> = const { Cell::new(false) };
+    /// Per-page `Control`/`Shift` modifier ledger ensuring every page sees balanced modifier
+    /// down/up events across switcher commits, cancels, overlays, tab/pane focus changes, and
+    /// macOS app deactivation. Stored in a `Cell` (Copy) so reentrant AppKit dispatch can never
+    /// trigger a `RefCell` borrow panic.
+    static MODIFIER_LEDGER: Cell<crate::ModifierLedger> = const { Cell::new(crate::ModifierLedger::new()) };
+    /// Bitset of macOS keyCodes consumed on `KeyDown` by the switcher so their matching `KeyUp`
+    /// never leaks an orphaned `keyup` (e.g. `Tab`, `Return`, `Escape`) into any Chromium page.
+    static SWITCHER_KEYUP_GUARD: Cell<crate::SwitcherKeyupGuard> = const { Cell::new(crate::SwitcherKeyupGuard::new()) };
+}
+
+fn with_modifier_ledger<R>(f: impl FnOnce(&mut crate::ModifierLedger) -> R) -> R {
+    MODIFIER_LEDGER.with(|l| {
+        let mut m = l.get();
+        let out = f(&mut m);
+        l.set(m);
+        out
+    })
+}
+
+/// Pointer moves the browser window received while the pointer was over the page (dropped).
+pub static MOVES_DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The pointer moved. The page is a child window over the browser window, and AppKit hands
+/// the browser window moves (and applies its cursor rects) as if the page were not there: Rune
+/// then hit-tests and redraws for a pointer that is on the page, and its cursor fights the
+/// page's (the hand over a link flickers back to an arrow, or stays a hand off a link). So while
+/// the pointer is over the page, the browser window's cursor rects are off, it is told the
+/// pointer left, and moves aimed at it are dropped. True when this move is dropped.
+fn pointer_moved(event: &NSEvent) -> bool {
+    if crate::pages_ignore_mouse() {
+        return false;
+    }
+    // Where this move happened (not where the pointer is by now), in screen points.
+    let at = match window_numbered(event.windowNumber()) {
+        Some(w) => w.convertPointToScreen(event.locationInWindow()),
+        None => NSEvent::mouseLocation(),
+    };
+    if pointer_over_peek_window(at) || pointer_over_nav_history_window(at) {
+        return false;
+    }
+    // With a split, the page under the pointer (off both, either one: the step says "not over").
+    let Some(page) = page_at(at).or_else(|| crate::pages_on_screen().into_iter().next()) else {
+        return false;
+    };
+    let f = page.frame();
+    let Some(parent) = page.parentWindow() else { return false };
+    let was = OVER_PAGE.with(|o| o.get());
+    let step = crate::pointer::step(was, (at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], event.windowNumber() == parent.windowNumber());
+    OVER_PAGE.with(|o| o.set(step.over));
+    if step.over
+        && crate::status_dodge_zone().is_some()
+        && let Some(local) = screen_to_parent_top_left(&parent, at)
+    {
+        crate::update_status_dodge(local);
+    }
+    if let Some(over) = step.crossed {
+        crate::pointer_over_page(over);
+        let view = parent.contentView();
+        unsafe {
+            if over {
+                parent.disableCursorRects();
+            } else {
+                parent.enableCursorRects();
+            }
+            if let Some(v) = &view {
+                if over {
+                    let _: () = msg_send![&**v, mouseExited: event];
+                } else {
+                    parent.invalidateCursorRectsForView(v);
+                    let _: () = msg_send![&**v, mouseEntered: event];
+                }
+            }
+        }
+    }
+    if step.drop {
+        MOVES_DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // AppKit aims moves at the key window: while the browser UI is key the page would get
+        // none, and show no hover. Hand it the move, in its own window's coordinates.
+        if !page.isKeyWindow() {
+            forward_move(event, &page, at);
+        }
+    }
+    step.drop
+}
+
+thread_local! {
+    /// The cursor the shown page last asked for (an `NSCursor`, retained).
+    static PAGE_CURSOR: std::cell::RefCell<Option<Retained<AnyObject>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The page asked for `cursor` (an `NSCursor*`, from CEF's `on_cursor_change`). Chromium sets it
+/// only while the page's window is key; while the browser UI is key (the person clicked the
+/// sidebar) and the pointer is over the page, the app sets it, so a link still shows the hand.
+pub fn page_cursor(cursor: *mut AnyObject) {
+    let Some(cursor) = (unsafe { Retained::retain(cursor) }) else { return };
+    PAGE_CURSOR.with(|c| *c.borrow_mut() = Some(cursor));
+    apply_page_cursor();
+}
+
+fn apply_page_cursor() {
+    if LEGACY_POINTER.with(|l| *l) || crate::pages_ignore_mouse() || !OVER_PAGE.with(|o| o.get()) {
+        return;
+    }
+    if page_at(NSEvent::mouseLocation()).is_some_and(|p| p.isKeyWindow()) {
+        return;
+    }
+    PAGE_CURSOR.with(|c| {
+        if let Some(cursor) = &*c.borrow() {
+            let _: () = unsafe { msg_send![&**cursor, set] };
+        }
+    });
+}
+
+/// The same pointer move, rebuilt for `page` (at `at`, screen points) and sent to it.
+fn forward_move(event: &NSEvent, page: &NSWindow, at: NSPoint) {
+    let local = page.convertPointFromScreen(at);
+    let moved: Option<Retained<NSEvent>> = unsafe {
+        msg_send![NSEvent::class(), mouseEventWithType: objc2_app_kit::NSEventType::MouseMoved,
+            location: local,
+            modifierFlags: event.modifierFlags(),
+            timestamp: event.timestamp(),
+            windowNumber: page.windowNumber(),
+            context: std::ptr::null_mut::<AnyObject>(),
+            eventNumber: 0isize,
+            clickCount: 0isize,
+            pressure: 0.0f32]
+    };
+    if let Some(m) = moved {
+        page.sendEvent(&m);
+    }
+    apply_page_cursor();
+}
+
+/// An enter, exit or cursor update aimed at the browser window while the pointer is over the
+/// page: true when it is dropped (see [`crate::pointer::drop_crossing`]).
+fn crossing_over_page(event: &NSEvent) -> bool {
+    if crate::pages_ignore_mouse() {
+        return false;
+    }
+    let at = NSEvent::mouseLocation();
+    if pointer_over_peek_window(at) || pointer_over_nav_history_window(at) {
+        return false;
+    }
+    let Some(page) = page_at(at) else { return false };
+    let Some(parent) = page.parentWindow() else { return false };
+    let f = page.frame();
+    crate::pointer::drop_crossing((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], event.windowNumber() == parent.windowNumber())
+}
+
+/// The page window on screen under `at` (screen points): one of a split's two, or the only one.
+fn page_at(at: NSPoint) -> Option<Retained<NSWindow>> {
+    let pages = crate::pages_on_screen();
+    let frames: Vec<[f64; 4]> = pages.iter().map(|p| p.frame()).map(|f| [f.origin.x, f.origin.y, f.size.width, f.size.height]).collect();
+    crate::pointer::pick((at.x, at.y), &frames).map(|i| pages[i].clone())
+}
+
+/// Chromium ignores pointer moves over a page whose window is neither key nor main
+/// (`-[RenderWidgetHostViewCocoa shouldIgnoreMouseEvent:]`), and a child window never becomes
+/// main: once the person clicked the browser UI (the sidebar is key), the page stopped showing
+/// hover until it was clicked. The page window reports itself main while its parent is, so hover
+/// works whenever the browser window is the active one. Key is left alone: Chromium takes key
+/// equivalents (⌘ shortcuts) only in the key window, and those must stay with the browser UI.
+fn page_follows_main(child: &NSWindow) {
+    use objc2::runtime::{AnyClass, Imp, Sel};
+    use objc2::sel;
+    thread_local! {
+        /// The class `isMainWindow` was replaced on, and its own implementation.
+        static DONE: Cell<Option<(&'static AnyClass, Imp)>> = const { Cell::new(None) };
+    }
+    if std::env::var("LOINTAIN_POINTER").is_ok_and(|v| v == "legacy") || DONE.with(|d| d.get()).is_some() {
+        return;
+    }
+    // The page window's own class, under the subclass key-value observing may have put on it.
+    let mut cls: &'static AnyClass = child.class();
+    while cls.name().to_bytes().starts_with(b"NSKVONotifying_") {
+        let Some(up) = cls.superclass() else { return };
+        cls = up;
+    }
+    if cls.name().to_bytes() != b"CefNSWindow" {
+        eprintln!("lointain: page window is a {:?}, not CefNSWindow; hover stays key-only", cls.name());
+        return;
+    }
+    unsafe extern "C-unwind" fn is_main(this: *mut AnyObject, cmd: Sel) -> Bool {
+        let own = DONE.with(|d| d.get()).is_some_and(|(_, imp)| {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(imp) };
+            unsafe { f(this, cmd) }.as_bool()
+        });
+        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+        Bool::new(own || w.parentWindow().is_some_and(|p| p.isMainWindow()))
+    }
+    /// A page (a child window) never becomes main itself: the browser window stays main, so its
+    /// close, minimise and zoom buttons keep their colour while the page has the keys.
+    unsafe extern "C-unwind" fn can_become_main(this: *mut AnyObject, cmd: Sel) -> Bool {
+        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+        if w.parentWindow().is_some() {
+            return Bool::NO;
+        }
+        CAN_MAIN.with(|c| c.get()).is_some_and(|imp| {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(imp) };
+            unsafe { f(this, cmd) }.as_bool()
+        }).into()
+    }
+    thread_local! {
+        static CAN_MAIN: Cell<Option<Imp>> = const { Cell::new(None) };
+    }
+    let Some(original) = replace(cls, sel!(isMainWindow), is_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool) else { return };
+    DONE.with(|d| d.set(Some((cls, original))));
+    CAN_MAIN.with(|c| c.set(replace(cls, sel!(canBecomeMainWindow), can_become_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool)));
+}
+
+/// Puts `ours` as `cls`'s `sel` (a `BOOL` getter): added on `cls` when it only inherits it (the
+/// superclass keeps its own), replaced when `cls` defines it. Returns the implementation it had.
+fn replace(cls: &objc2::runtime::AnyClass, sel: objc2::runtime::Sel, ours: unsafe extern "C-unwind" fn(*mut AnyObject, objc2::runtime::Sel) -> Bool) -> Option<objc2::runtime::Imp> {
+    let m = cls.instance_method(sel)?;
+    let original = m.implementation();
+    let ours: objc2::runtime::Imp = unsafe { std::mem::transmute(ours) };
+    let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, sel, ours, c"c@:".as_ptr()) };
+    if !added.as_bool() {
+        unsafe { m.set_implementation(ours) };
+    }
+    Some(original)
+}
+
+/// No page is on screen any more (the last tab closed, an empty space): if the pointer was
+/// over the page, the browser window gets its cursor rects back, or its cursors stay off.
+pub fn page_left_screen(parent: &NSWindow) {
+    if OVER_PAGE.with(|o| o.replace(false)) {
+        crate::pointer_over_page(false);
+        parent.enableCursorRects();
+        if let Some(v) = parent.contentView() {
+            parent.invalidateCursorRectsForView(&v);
+        }
+    }
+}
+
+
+impl LointainApplication {
+    extern_methods! {
+        #[unsafe(method(sharedApplication))]
+        fn shared_application() -> Retained<Self>;
+    }
+}
+
+/// Creates the shared application as a [`LointainApplication`]. Call before anything else
+/// touches `NSApp` (before Rune starts).
+/// A ⌘Q key-down, handed to [`crate::quit_key`] before any window (Chromium's page or the menu)
+/// sees it. True when it was taken.
+fn switcher_page_key(event: &NSEvent) -> bool {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let kind = event.r#type();
+    if kind == T::KeyUp {
+        let code = event.keyCode();
+        let is_page = crate::is_page_window(event.windowNumber());
+        let drop_it = SWITCHER_KEYUP_GUARD.with(|g| {
+            let mut guard = g.get();
+            let suppress = guard.take_up(code, is_page);
+            g.set(guard);
+            suppress
+        });
+        if drop_it {
+            return true;
+        }
+        if crate::switcher_active() && is_page && crate::is_switcher_key_code(code) {
+            return true;
+        }
+        return false;
+    }
+    if kind != T::KeyDown {
+        return false;
+    }
+    let win_num = event.windowNumber();
+    let active = crate::switcher_active();
+    let code = event.keyCode();
+    if !crate::is_page_window(win_num) {
+        // When the switcher overlay holds focus and consumes Tab/Return/Escape/arrows on KeyDown,
+        // record the keyCode so if focus switches to a page before KeyUp arrives, that KeyUp is
+        // never leaked into the newly focused page.
+        if active && crate::is_switcher_key_code(code) {
+            SWITCHER_KEYUP_GUARD.with(|g| {
+                let mut guard = g.get();
+                guard.record_down(code);
+                g.set(guard);
+            });
+        }
+        return false;
+    }
+    let f = event.modifierFlags();
+    let ctrl = f.contains(M::Control);
+    let shift = f.contains(M::Shift);
+    let cmd_or_alt = f.contains(M::Command) || f.contains(M::Option);
+    let ctrl_tab_bound = if !active && code == crate::MAC_VK_TAB && ctrl && !cmd_or_alt {
+        let mods = if shift { 4 | 2 } else { 4 };
+        matches!(crate::shortcut_for(0x09, mods).as_deref(), Some("tab.next" | "tab.prev"))
+    } else {
+        false
+    };
+    let action = crate::classify_switcher_key_down(active, code, ctrl, shift, cmd_or_alt, ctrl_tab_bound);
+    let record_consumed = || {
+        SWITCHER_KEYUP_GUARD.with(|g| {
+            let mut guard = g.get();
+            guard.record_down(code);
+            g.set(guard);
+        });
+    };
+    match action {
+        crate::SwitcherKeyAction::Pass => false,
+        crate::SwitcherKeyAction::StartAndStep { reverse } => {
+            record_consumed();
+            crate::set_switcher_active(true);
+            crate::emit_switcher_step(reverse);
+            true
+        }
+        crate::SwitcherKeyAction::Step { reverse } => {
+            record_consumed();
+            crate::emit_switcher_step(reverse);
+            true
+        }
+        crate::SwitcherKeyAction::Commit => {
+            record_consumed();
+            crate::set_switcher_active(false);
+            crate::emit_switcher_commit();
+            true
+        }
+        crate::SwitcherKeyAction::Cancel => {
+            record_consumed();
+            crate::set_switcher_active(false);
+            crate::emit_switcher_cancel();
+            true
+        }
+    }
+}
+
+fn send_synthetic_flags(target: &NSWindow, syn: crate::SyntheticFlags, timestamp: f64) {
+    use objc2_app_kit::NSEventModifierFlags as M;
+    let mut flags = M::empty();
+    if syn.ctrl {
+        flags |= M::Control;
+    }
+    if syn.shift {
+        flags |= M::Shift;
+    }
+    let empty = objc2_foundation::NSString::from_str("");
+    let cloned = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        objc2_app_kit::NSEventType::FlagsChanged,
+        NSPoint::new(0.0, 0.0),
+        flags,
+        timestamp,
+        target.windowNumber(),
+        None,
+        &empty,
+        &empty,
+        false,
+        syn.key_code,
+    );
+    if let Some(ev) = cloned {
+        target.sendEvent(&ev);
+    }
+}
+
+fn current_event_timestamp() -> f64 {
+    MainThreadMarker::new()
+        .and_then(|mtm| NSApp(mtm).currentEvent())
+        .map(|e| e.timestamp())
+        .unwrap_or(0.0)
+}
+
+/// Applies the per-page `Control`/`Shift` ledger to an incoming `FlagsChanged` event, delivering
+/// balanced synthetic keyups to originating page windows and returning `true` when the raw event
+/// must be suppressed to avoid leaking an orphan keyup into a page window.
+fn handle_modifier_flags_changed(event: &NSEvent) -> bool {
+    use objc2_app_kit::NSEventModifierFlags as M;
+    let win_num = event.windowNumber();
+    let is_page = crate::is_page_window(win_num);
+    let f = event.modifierFlags();
+    let decision = with_modifier_ledger(|m| {
+        m.on_flags_changed(
+            win_num,
+            is_page,
+            event.keyCode(),
+            f.contains(M::Control),
+            f.contains(M::Shift),
+        )
+    });
+    let ts = event.timestamp();
+    for syn in decision.synthesize {
+        if let Some(target) = crate::page_window_by_number(syn.target_window) {
+            send_synthetic_flags(&target, syn, ts);
+        }
+    }
+    decision.suppress_incoming
+}
+
+/// Flushes any held `Control`/`Shift` modifiers directly onto `ns` before hiding it.
+pub(crate) fn flush_page_modifiers_on_window(ns: &NSWindow) {
+    let items = with_modifier_ledger(|m| m.flush_window(ns.windowNumber()));
+    if items.is_empty() {
+        return;
+    }
+    let ts = current_event_timestamp();
+    for syn in items {
+        send_synthetic_flags(ns, syn, ts);
+    }
+}
+
+/// Flushes any held `Control`/`Shift` modifiers on page windows other than `keep_window`.
+pub(crate) fn flush_other_page_modifiers(keep_window: Option<isize>) {
+    let items = with_modifier_ledger(|m| m.flush_other_windows(keep_window));
+    if items.is_empty() {
+        return;
+    }
+    let ts = current_event_timestamp();
+    for syn in items {
+        if let Some(target) = crate::page_window_by_number(syn.target_window) {
+            send_synthetic_flags(&target, syn, ts);
+        }
+    }
+}
+
+/// Flushes all held `Control`/`Shift` modifiers and clears consumed switcher keyups when the
+/// macOS application resigns active (e.g. user switches to Finder while holding Control/Shift).
+fn on_app_resign_active() {
+    file_drag_guard::disarm_file_drag();
+    SWITCHER_KEYUP_GUARD.with(|g| g.set(crate::SwitcherKeyupGuard::new()));
+    let items = with_modifier_ledger(|m| m.flush_all());
+    if items.is_empty() {
+        return;
+    }
+    let ts = current_event_timestamp();
+    for syn in items {
+        if let Some(target) = crate::page_window_by_number(syn.target_window) {
+            send_synthetic_flags(&target, syn, ts);
+        }
+    }
+}
+
+define_class!(
+    /// Observes `NSApplicationWillResignActiveNotification` / `NSApplicationDidResignActiveNotification`
+    /// so any modifier keys held on a Chromium page are balanced immediately when another macOS app
+    /// takes focus (preventing stuck modifiers if the user releases Control/Shift in another app).
+    #[unsafe(super(objc2_foundation::NSObject))]
+    #[name = "LointainAppLifecycleObserver"]
+    struct AppLifecycleObserver;
+
+    impl AppLifecycleObserver {
+        #[unsafe(method(applicationWillResignActive:))]
+        fn application_will_resign_active(&self, _note: *mut AnyObject) {
+            on_app_resign_active();
+        }
+
+        #[unsafe(method(applicationDidResignActive:))]
+        fn application_did_resign_active(&self, _note: *mut AnyObject) {
+            on_app_resign_active();
+        }
+    }
+);
+
+fn listen_for_app_resign_active(app: &NSApplication) {
+    use std::sync::OnceLock;
+    struct Keep(Retained<AppLifecycleObserver>);
+    unsafe impl Send for Keep {}
+    unsafe impl Sync for Keep {}
+    static OBSERVER: OnceLock<Keep> = OnceLock::new();
+    let mut installed = false;
+    let obs = OBSERVER.get_or_init(|| {
+        installed = true;
+        Keep(unsafe { msg_send![<AppLifecycleObserver as objc2::AllocAnyThread>::alloc(), init] })
+    });
+    if !installed {
+        return;
+    }
+    unsafe {
+        let nc = objc2_foundation::NSNotificationCenter::defaultCenter();
+        let obs_obj: &AnyObject = &*(Retained::as_ptr(&obs.0) as *const AnyObject);
+        let app_obj: &AnyObject = &*(app as *const NSApplication as *const AnyObject);
+        nc.addObserver_selector_name_object(
+            obs_obj,
+            objc2::sel!(applicationWillResignActive:),
+            Some(objc2_app_kit::NSApplicationWillResignActiveNotification),
+            Some(app_obj),
+        );
+        nc.addObserver_selector_name_object(
+            obs_obj,
+            objc2::sel!(applicationDidResignActive:),
+            Some(objc2_app_kit::NSApplicationDidResignActiveNotification),
+            Some(app_obj),
+        );
+    }
+}
+
+/// Clears modifier tracking when a page window is closing.
+pub(crate) fn drop_page_modifiers_for_window(window_number: isize) {
+    with_modifier_ledger(|m| m.drop_window(window_number));
+}
+
+fn quit_key(event: &NSEvent) -> bool {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    if event.r#type() != T::KeyDown {
+        return false;
+    }
+    // The key's letter as typed without modifiers (the layout's Q, as the menu matches it).
+    let Some(chars) = event.charactersIgnoringModifiers() else { return false };
+    if !chars.to_string().eq_ignore_ascii_case("q") {
+        return false;
+    }
+    let f = event.modifierFlags();
+    let mods = [(M::Shift, 2), (M::Control, 4), (M::Option, 8), (M::Command, 128)].iter().filter(|(m, _)| f.contains(*m)).map(|(_, b)| b).sum();
+    crate::quit_key('Q' as i32, mods)
+}
+
+pub fn install_application() {
+    let _ = LointainApplication::shared_application();
+    let mtm = MainThreadMarker::new().expect("main thread");
+    let app = NSApp(mtm);
+    let is_ours: bool = unsafe { msg_send![&*app, isKindOfClass: LointainApplication::class()] };
+    assert!(is_ours, "NSApp was created before Lointain could install its class");
+    listen_for_urls();
+    listen_for_app_resign_active(&app);
+    if let Err(e) = file_drag_guard::install() {
+        panic!("failed to install file_drag_guard: {e}");
+    }
+}
+
+fn event_screen_point(event: &NSEvent) -> NSPoint {
+    match window_numbered(event.windowNumber()) {
+        Some(w) => w.convertPointToScreen(event.locationInWindow()),
+        None => NSEvent::mouseLocation(),
+    }
+}
+
+fn screen_to_parent_top_left(parent: &NSWindow, at: NSPoint) -> Option<(f64, f64)> {
+    let content = parent.contentView()?;
+    let in_win = parent.convertPointFromScreen(at);
+    let local = content.convertPoint_fromView(in_win, None);
+    let ch = content.frame().size.height;
+    let y = if content.isFlipped() { local.y } else { ch - local.y };
+    Some((local.x, y))
+}
+
+/// Current pointer position in the main browser window's top-left content coordinates, if any.
+pub(crate) fn pointer_in_parent_top_left() -> Option<[f32; 2]> {
+    let parent = crate::parent_window()?;
+    let (x, y) = screen_to_parent_top_left(&parent, NSEvent::mouseLocation())?;
+    Some([x as f32, y as f32])
+}
+
+fn nav_history_ns_window() -> Option<Retained<NSWindow>> {
+    let num = crate::nav_history_window_number()?;
+    let w = window_numbered(num)?;
+    w.isVisible().then_some(w)
+}
+
+fn pointer_over_nav_history_window(at: NSPoint) -> bool {
+    let Some(w) = nav_history_ns_window() else { return false };
+    let f = w.frame();
+    crate::pointer::inside((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height])
+}
+
+/// Routes `MouseMoved` into the floating Back/Forward history popover above CEF when CEF is key,
+/// and synthesizes `mouseExited:` when the pointer leaves it so the 190ms leave grace fires cleanly.
+fn update_nav_history_pointer(event: &NSEvent) -> bool {
+    thread_local! {
+        static OVER_NAV_HISTORY: Cell<bool> = const { Cell::new(false) };
+    }
+    let Some(win) = nav_history_ns_window() else {
+        OVER_NAV_HISTORY.with(|o| o.set(false));
+        return false;
+    };
+    let at = event_screen_point(event);
+    let f = win.frame();
+    let inside = crate::pointer::inside((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height]);
+    let was = OVER_NAV_HISTORY.with(|o| o.replace(inside));
+    if inside {
+        if OVER_PAGE.with(|o| o.get())
+            && let Some(parent) = crate::parent_window()
+        {
+            page_left_screen(&parent);
+        }
+        if event.windowNumber() != win.windowNumber() {
+            forward_move_only(event, &win, at);
+            return true;
+        }
+    } else if was
+        && let Some(v) = win.contentView()
+    {
+        unsafe {
+            let _: () = msg_send![&*v, mouseExited: event];
+        }
+    }
+    false
+}
+
+fn peek_ns_window() -> Option<Retained<NSWindow>> {
+    let num = crate::peek_window_number()?;
+    let w = window_numbered(num)?;
+    w.isVisible().then_some(w)
+}
+
+fn pointer_over_peek_window(at: NSPoint) -> bool {
+    let Some(w) = peek_ns_window() else { return false };
+    let f = w.frame();
+    crate::pointer::inside((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height])
+}
+
+fn notify_peek_exited(event: &NSEvent) {
+    if let Some(w) = peek_ns_window()
+        && let Some(v) = w.contentView()
+    {
+        unsafe {
+            let _: () = msg_send![&*v, mouseExited: event];
+        }
+    }
+}
+
+fn emit_peek_transition(prev: crate::pointer::PeekRegion, next: crate::pointer::PeekRegion, event: &NSEvent) {
+    if prev == crate::pointer::PeekRegion::Card && next != crate::pointer::PeekRegion::Card {
+        notify_peek_exited(event);
+    }
+    let (leave, enter) = crate::pointer::peek_transition(prev, next);
+    if let Some(sig) = leave {
+        crate::emit_peek(sig);
+    }
+    if let Some(sig) = enter {
+        crate::emit_peek(sig);
+    }
+}
+
+/// Observes `MouseMoved` while the sidebar is hidden (`PEEK_ZONE` active):
+/// - Triggers native 7pt outer-edge hover even while a CEF child `NSWindow` is key.
+/// - Routes hover moves into the floating `peek_window` above CEF (never letting CEF underneath
+///   steal hover/cursor while the pointer is over the peeking sidebar).
+/// - Emits `Event::Peek` ONLY on region transitions (zero work during normal page motion).
+/// Returns `true` when this move was forwarded to `peek_window` and must not reach CEF/parent.
+fn update_peek_pointer(event: &NSEvent) -> bool {
+    let Some(zone) = crate::peek_zone() else { return false };
+    if crate::pages_ignore_mouse() {
+        return false;
+    }
+    let Some(parent) = crate::parent_window() else { return false };
+    let at = event_screen_point(event);
+    let Some(local) = screen_to_parent_top_left(&parent, at) else { return false };
+    let buttons_down = NSEvent::pressedMouseButtons() != 0;
+    let next = crate::pointer::peek_hit(local, &zone, buttons_down);
+    let prev = crate::set_peek_region(next);
+    if prev != next {
+        emit_peek_transition(prev, next, event);
+    }
+    if next == crate::pointer::PeekRegion::Card
+        && let Some(peek_win) = peek_ns_window()
+    {
+        // Pointer is over the floating peek sidebar above CEF: ensure the page underneath drops
+        // its hover/cursor override and route the move into `peek_window` when CEF is key.
+        if OVER_PAGE.with(|o| o.get()) {
+            page_left_screen(&parent);
+        }
+        if event.windowNumber() != peek_win.windowNumber() {
+            forward_move_only(event, &peek_win, at);
+            return true;
+        }
+    }
+    false
+}
+
+/// Rebuilds and sends `MouseMoved` to `target` without applying CEF's cached page cursor.
+fn forward_move_only(event: &NSEvent, target: &NSWindow, at: NSPoint) {
+    let local = target.convertPointFromScreen(at);
+    let moved: Option<Retained<NSEvent>> = unsafe {
+        msg_send![NSEvent::class(), mouseEventWithType: objc2_app_kit::NSEventType::MouseMoved,
+            location: local,
+            modifierFlags: event.modifierFlags(),
+            timestamp: event.timestamp(),
+            windowNumber: target.windowNumber(),
+            context: std::ptr::null_mut::<AnyObject>(),
+            eventNumber: 0isize,
+            clickCount: 0isize,
+            pressure: 0.0f32]
+    };
+    if let Some(m) = moved {
+        target.sendEvent(&m);
+    }
+}
+
+/// Suppresses any pending edge reveal if the user drags across the window with a mouse button held.
+fn peek_mouse_dragged() {
+    let Some(zone) = crate::peek_zone() else { return };
+    if zone.card.is_none() && crate::peek_region() == crate::pointer::PeekRegion::Edge {
+        crate::set_peek_region(crate::pointer::PeekRegion::Outside);
+        crate::emit_peek(crate::PeekSignal::Cancel);
+    }
+}
+
+/// Reliable leave detection when the pointer exits the browser window or peek panel directly off
+/// the screen edge (where no subsequent `MouseMoved` lands inside `parent`).
+fn peek_mouse_exited(event: &NSEvent) {
+    let Some(zone) = crate::peek_zone() else { return };
+    if crate::pages_ignore_mouse() {
+        return;
+    }
+    let prev = crate::peek_region();
+    if prev == crate::pointer::PeekRegion::Outside {
+        return;
+    }
+    let Some(parent) = crate::parent_window() else { return };
+    let at = NSEvent::mouseLocation();
+    let next = match screen_to_parent_top_left(&parent, at) {
+        Some(local) => crate::pointer::peek_hit(local, &zone, NSEvent::pressedMouseButtons() != 0),
+        None => crate::pointer::PeekRegion::Outside,
+    };
+    if next != prev {
+        crate::set_peek_region(next);
+        emit_peek_transition(prev, next, event);
+    }
+}
+
+/// Immediately dismisses peek (or cancels a pending edge reveal) when clicking anywhere outside
+/// the peek card, outer edge trigger, title-strip sidebar toggle, or overlay menus/toasts —
+/// including clicks on an already-focused CEF page window.
+fn peek_mouse_down(event: &NSEvent) {
+    let Some(zone) = crate::peek_zone() else { return };
+    let win_num = event.windowNumber();
+    if crate::peek_window_number() == Some(win_num) || crate::is_excluded_window(win_num) {
+        return;
+    }
+    let Some(parent) = crate::parent_window() else { return };
+    let at = event_screen_point(event);
+    let inside_peek_area = screen_to_parent_top_left(&parent, at)
+        .is_some_and(|local| crate::pointer::peek_hit(local, &zone, false) != crate::pointer::PeekRegion::Outside);
+    if !inside_peek_area {
+        if crate::peek_region() != crate::pointer::PeekRegion::Outside {
+            let prev = crate::set_peek_region(crate::pointer::PeekRegion::Outside);
+            if prev == crate::pointer::PeekRegion::Card {
+                notify_peek_exited(event);
+            }
+        }
+        crate::emit_peek(crate::PeekSignal::OutsidePress);
+    }
+}
+
+/// Whether macOS is currently in a dark appearance (`DarkAqua` / `VibrantDark`).
+pub fn system_dark() -> bool {
+    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let appearance = NSApp(mtm).effectiveAppearance();
+    appearance.name().to_string().contains("Dark")
+}
+
+/// Prints every app window (debugging aid, `LOINTAIN_DEBUG=1`).
+pub fn dump_windows(tag: &str) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    for w in NSApp(mtm).windows().iter() {
+        let f = w.frame();
+        let parent = w.parentWindow().map(|p| p.windowNumber());
+        if let Some(cv) = w.contentView() {
+            let c = cv.frame();
+            let sub = cv.subviews();
+            let first = sub.firstObject().map(|v| v.frame());
+            eprintln!(
+                "[win {tag}] #{} content=({:.0},{:.0} {:.0}x{:.0}) first_subview={:?}",
+                w.windowNumber(), c.origin.x, c.origin.y, c.size.width, c.size.height,
+                first.map(|f| (f.origin.x.round(), f.origin.y.round(), f.size.width.round(), f.size.height.round()))
+            );
+        }
+        eprintln!(
+            "[win {tag}] #{} title={:?} vis={} alpha={:.2} frame=({:.0},{:.0} {:.0}x{:.0}) parent={:?} kids={}",
+            w.windowNumber(),
+            w.title().to_string(),
+            w.isVisible(),
+            w.alphaValue(),
+            f.origin.x, f.origin.y, f.size.width, f.size.height,
+            parent,
+            w.childWindows().map(|c| c.count()).unwrap_or(0)
+        );
+    }
+}
+
+/// Whether Lointain is the frontmost app.
+pub fn app_active() -> bool {
+    MainThreadMarker::new().is_some_and(|m| NSApp(m).isActive())
+}
+
+/// Makes this process unable to become the active app: no Dock icon, no menu bar, never key.
+/// For the trace check, which runs Chromium beside people and agents using the Mac.
+pub fn stay_in_background() {
+    use objc2_app_kit::NSApplicationActivationPolicy as Policy;
+    if let Some(m) = MainThreadMarker::new()
+        && NSApp(m).activationPolicy() != Policy::Prohibited
+    {
+        NSApp(m).setActivationPolicy(Policy::Prohibited);
+    }
+}
+
+/// Keeps macOS from napping this process (App Nap): an app that is not active and whose windows
+/// are all covered gets its timers and network slowed to a crawl after a few seconds, which
+/// stalls a background check's steps and its pages. For the whole process; background runs only.
+pub fn no_app_nap() {
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+    let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+        NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+        &NSString::from_str("Lointain live check running in the background"),
+    );
+    std::mem::forget(token);
+}
+
+/// The perf bench's policy: no Dock icon and never the active app, yet its windows can show
+/// (behind everyone's, see [`order_back`]) and draw.
+pub fn bench_policy() {
+    if let Some(m) = MainThreadMarker::new() {
+        NSApp(m).setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Accessory);
+    }
+}
+
+/// Brings Lointain to the front (test runs only).
+pub fn activate() {
+    if let Some(m) = MainThreadMarker::new() {
+        #[allow(deprecated)]
+        NSApp(m).activateIgnoringOtherApps(true);
+    }
+}
+
+/// `LOINTAIN_CURSOR_TRACE=1`: logs every `[NSCursor set]` (which cursor, whether the pointer is
+/// over the page, and who called it) to stderr, to find what fights the page's cursor. A run of
+/// identical calls prints once, with its count when the next different one comes.
+pub mod cursor_trace {
+    use std::cell::RefCell;
+    use std::time::Instant;
+
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::sel;
+    use objc2_foundation::{NSArray, NSString};
+
+    thread_local! {
+        static ORIGINAL: std::cell::Cell<Option<Imp>> = const { std::cell::Cell::new(None) };
+        static LAST: RefCell<(String, u32, Option<Instant>)> = const { RefCell::new((String::new(), 0, None)) };
+        static START: Instant = Instant::now();
+    }
+
+    fn name(cursor: *const AnyObject) -> &'static str {
+        let Some(cls) = AnyClass::get(c"NSCursor") else { return "?" };
+        let is = |s: Sel| -> bool {
+            let c: *const AnyObject = unsafe { msg_send![cls, performSelector: s] };
+            c == cursor
+        };
+        if is(sel!(arrowCursor)) {
+            "arrow"
+        } else if is(sel!(pointingHandCursor)) {
+            "hand"
+        } else if is(sel!(IBeamCursor)) {
+            "ibeam"
+        } else {
+            "other"
+        }
+    }
+
+    unsafe extern "C-unwind" fn traced_set(this: *mut AnyObject, cmd: Sel) {
+        let cursor = name(this);
+        let over = super::OVER_PAGE.with(|o| o.get());
+        let stack: Retained<NSArray<NSString>> = unsafe { msg_send![AnyClass::get(c"NSThread").unwrap(), callStackSymbols] };
+        let frames: Vec<String> = stack
+            .iter()
+            .skip(1)
+            .take(9)
+            .map(|s| {
+                // "3   AppKit   0x00000001 -[NSWindow foo] + 12": keep the module and the symbol.
+                let s = s.to_string();
+                let parts: Vec<&str> = s.split_whitespace().collect();
+                let module = parts.get(1).copied().unwrap_or("");
+                let sym = parts.iter().skip(3).copied().collect::<Vec<_>>().join(" ");
+                let sym = sym.split(" + ").next().unwrap_or("").to_string();
+                format!("{module}:{sym}")
+            })
+            .collect();
+        // The event AppKit is handling: which window it was aimed at, and where in it.
+        let ev = {
+            let app: *const AnyObject = unsafe { msg_send![AnyClass::get(c"NSApplication").unwrap(), sharedApplication] };
+            let e: *const AnyObject = unsafe { msg_send![app, currentEvent] };
+            if e.is_null() {
+                "no event".to_string()
+            } else {
+                let kind: usize = unsafe { msg_send![e, type] };
+                let win: isize = unsafe { msg_send![e, windowNumber] };
+                let at: objc2_foundation::NSPoint = unsafe { msg_send![e, locationInWindow] };
+                let who = if crate::pages_on_screen().iter().any(|p| p.windowNumber() == win) { "page" } else { "other" };
+                format!("ev={kind} win={who} at=({:.0},{:.0})", at.x, at.y)
+            }
+        };
+        let key = format!("{cursor} over_page={over} {ev} <- {}", frames.join(" < "));
+        let now = Instant::now();
+        LAST.with(|l| {
+            let mut l = l.borrow_mut();
+            if l.0 == key {
+                l.1 += 1;
+            } else {
+                if l.1 > 1 {
+                    eprintln!("cursor:   (x{} until {:.3}s)", l.1, l.2.map_or(0.0, |t| START.with(|s| (t - *s).as_secs_f64())));
+                }
+                let t = START.with(|s| (now - *s).as_secs_f64());
+                eprintln!("cursor: {t:.3}s {key}");
+                *l = (key, 1, None);
+            }
+            l.2 = Some(now);
+        });
+        if let Some(imp) = ORIGINAL.with(|o| o.get()) {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) = unsafe { std::mem::transmute(imp) };
+            unsafe { f(this, cmd) };
+        }
+    }
+
+    /// Installs the trace when `LOINTAIN_CURSOR_TRACE` is set. Main thread, once.
+    pub fn install() {
+        if std::env::var_os("LOINTAIN_CURSOR_TRACE").is_none() || ORIGINAL.with(|o| o.get()).is_some() {
+            return;
+        }
+        let Some(cls) = AnyClass::get(c"NSCursor") else { return };
+        let Some(m) = cls.instance_method(sel!(set)) else { return };
+        START.with(|_| ());
+        let imp: Imp = unsafe { std::mem::transmute(traced_set as unsafe extern "C-unwind" fn(*mut AnyObject, Sel)) };
+        let old = unsafe { m.set_implementation(imp) };
+        ORIGINAL.with(|o| o.set(Some(old)));
+        eprintln!("cursor: trace on");
+    }
+}
+
+/// Source-side AppKit pasteboard guard for Rune `drag_out` file drags.
+///
+/// Rune's macOS `drag_out` writes `NSPasteboardTypeString` (the absolute local filesystem path)
+/// and `NSPasteboardTypeURL` (`file://...`) alongside `NSPasteboardTypeFileURL` on every file
+/// `NSPasteboardItem`. When a downloaded file is dragged onto a web page dropzone, Chromium reads
+/// `NSPasteboardTypeString` and exposes the user's absolute local path (including username) via
+/// `dataTransfer.getData('text/plain')`.
+///
+/// Swizzling `-[NSView beginDraggingSessionWithItems:event:source:]` applies a strict file-only
+/// allowlist (`NSPasteboardTypeFileURL` only, never relying on path string equality — which broke
+/// on Unicode filenames like `résumé-été.bin` because `NSURL` decomposes NFC to NFD) *before*
+/// AppKit populates the dragging pasteboard. AppKit still bridges `NSPasteboardTypeFileURL` to
+/// `NSFilenamesPboardType` for Finder and Chromium's `Files` drop handling, while the drag
+/// snapshot (`imageComponentsProvider`) and exact `draggingFrame` stay intact.
+///
+/// Fail-closed guarantees (with no wall-clock fallback window):
+/// - `file_drag::attach` arms a synchronous per-event token cleared unconditionally when
+///   `-[LointainApplication sendEvent:]` completes (and on app deactivation).
+/// - If an armed download drag arrives with an unexpected `NSDraggingSource` class (e.g. Rune
+///   renamed or replaced `RuneDragOutSource`), the guard refuses the drag session cleanly instead
+///   of failing open.
+/// - If any `RuneDragOutSource` drag carries an unexpected pasteboard writer class (not
+///   `NSPasteboardItem`), malformed `items`, or (when armed for a download file drag) lacks a
+///   valid `file://` `NSPasteboardTypeFileURL`, the guard refuses the drag session cleanly instead
+///   of forwarding unsanitized writers to AppKit.
+/// - Non-Rune, unarmed drags (such as Chromium web drags) pass through untouched.
+pub(crate) mod file_drag_guard;

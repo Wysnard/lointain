@@ -1,0 +1,346 @@
+use super::*;
+
+/// Plays a trace's commands into real Chromium and checks its events still come back (see
+/// [`seam::check`]). Call after [`boot`], instead of starting the app. The bool says if it
+/// ever became the active app or showed a window (it should not: see [`hidden`]).
+#[cfg(target_os = "macos")]
+pub fn check_trace(steps: &[seam::Step], data_dir: PathBuf, timeout: std::time::Duration) -> Result<(seam::CheckReport, bool), String> {
+    hidden(data_dir, |engine, turn| seam::check(steps, engine, turn, timeout))
+}
+
+/// Runs `f` against Chromium started hidden: no tab window ever shows, and the process cannot
+/// become the active app, so it takes no focus from the people and agents using the Mac.
+#[cfg(target_os = "macos")]
+pub fn run_hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn FnMut()) -> R) -> Result<(R, bool), String> {
+    hidden(data_dir, f)
+}
+
+/// Records what real Chromium answers to `commands` (see [`seam::record`]), hidden, as
+/// [`check_trace`] runs it. Call after [`boot`], instead of starting the app.
+#[cfg(target_os = "macos")]
+pub fn record_trace(commands: &[seam::Command], data_dir: PathBuf, quiet: std::time::Duration, max: std::time::Duration, failing_url: Option<&str>) -> Result<(seam::Recording, bool), String> {
+    hidden(data_dir, |engine, turn| seam::record_expecting(commands, engine, turn, quiet, max, failing_url))
+}
+
+/// Runs `f` against Chromium started hidden: no tab window ever shows, and the process cannot
+/// become the active app, so it takes no focus from the people and agents using the Mac.
+/// `f` gets the engine and a `turn` that lets Chromium work. Also returns whether the process
+/// became active or showed a window anyway.
+#[cfg(target_os = "macos")]
+fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn FnMut()) -> R) -> Result<(R, bool), String> {
+    mac::stay_in_background();
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: false, background: false })?;
+    let mut intruded = false;
+    let r = {
+        let mut turn = || {
+            mac::run_loop_for(0.01);
+            pump();
+            intruded |= app_active();
+        };
+        f(&mut seam::Cef, &mut turn)
+    };
+    ANCHOR_WIN.with(|a| {
+        if let Some(a) = a.borrow_mut().take()
+            && let Some(h) = a.browser.host()
+        {
+            h.close_browser(1);
+        }
+    });
+    TABS.with(|t| {
+        for tab in t.borrow().values() {
+            intruded |= tab.ns.as_ref().is_some_and(|n| n.isVisible());
+        }
+    });
+    shutdown();
+    Ok((r, intruded))
+}
+
+/// What one perf bench run measured.
+#[derive(Clone, Debug, Default)]
+pub struct BenchRun {
+    /// The page's own report: rAF gaps (p50/p95/p99/max ms), janky frames, wheels, moves.
+    pub page: String,
+    /// [`perf_line`] at the end: how late Chromium's work ran.
+    pub pump: String,
+    /// It became the active app or took the key window (it must not).
+    pub intruded: bool,
+}
+
+/// The perf bench: loads `url` in a real, drawing page window placed behind every other window
+/// (the app never activates, so it takes no focus), then for `secs` scrolls it with wheel
+/// events and moves the pointer over it at 120 Hz, as a trackpad does, through Chromium's
+/// browser-side input path, while `ui_load_ms` of work per 16 ms frame stands in for the
+/// browser UI drawing on the same thread. The page measures its own animation frames.
+/// Call after [`boot`], instead of starting the app.
+#[cfg(target_os = "macos")]
+pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result<BenchRun, String> {
+    use std::time::{Duration, Instant};
+    mac::bench_policy();
+    mac::stalls::start();
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: true, background: false })?;
+    heartbeat();
+    let turn = |d: f64| mac::run_loop_for(d);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !ready() {
+        turn(0.01);
+        if Instant::now() > deadline {
+            return Err("Chromium did not start within 20 s".into());
+        }
+    }
+    const KEY: TabKey = 1;
+    create_tab(KEY, url);
+    let (w, h) = (1100.0, 760.0);
+    let Some(ns) = TABS.with(|t| t.borrow().get(&KEY).and_then(|w| w.ns.clone())) else {
+        return Err("no page window".into());
+    };
+    if let Some(r) = mac::screen_areas().first() {
+        let rect = Rect { x: r[0] as i32 + 40, y: r[1] as i32 + 40, width: w as i32, height: h as i32 };
+        TABS.with(|t| t.borrow().get(&KEY).map(|tab| tab.window.set_bounds(Some(&rect))));
+    }
+    mac::order_back(&ns);
+    with_browser(KEY, |b| {
+        if let Some(h) = b.host() {
+            h.was_hidden(0);
+        }
+    });
+    // Wait for the load, then let it settle.
+    let mut loaded = false;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !loaded && Instant::now() < deadline {
+        turn(0.01);
+        loaded = take_events().iter().any(|e| matches!(e, Event::Loading { loading: false, .. }));
+    }
+    if !loaded {
+        return Err(format!("{url} did not load within 15 s"));
+    }
+    // `LOINTAIN_BENCH_SPLIT=1`: a split view, a second heavy page (its video and canvas running)
+    // beside the one scrolled, both drawing. The scrolled page keeps its size, so the numbers
+    // compare with a single page's.
+    const OTHER: TabKey = 2;
+    let split = std::env::var("LOINTAIN_BENCH_SPLIT").is_ok_and(|v| v == "1");
+    if split {
+        create_tab(OTHER, url);
+        if let (Some(r), Some(other)) = (mac::screen_areas().first(), TABS.with(|t| t.borrow().get(&OTHER).and_then(|w| w.ns.clone()))) {
+            let rect = Rect { x: r[0] as i32 + 40 + w as i32 + 8, y: r[1] as i32 + 40, width: w as i32, height: h as i32 };
+            TABS.with(|t| t.borrow().get(&OTHER).map(|tab| tab.window.set_bounds(Some(&rect))));
+            mac::order_back(&other);
+        }
+        with_browser(OTHER, |b| {
+            if let Some(h) = b.host() {
+                h.was_hidden(0);
+            }
+        });
+        let mut loaded = false;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !loaded && Instant::now() < deadline {
+            turn(0.01);
+            loaded = take_events().iter().any(|e| matches!(e, Event::Loading { tab: OTHER, loading: false, .. }));
+        }
+        if !loaded {
+            return Err(format!("{url} did not load beside within 15 s"));
+        }
+        eprintln!("bench: split, a second page beside the scrolled one");
+    }
+    let settle = Instant::now() + Duration::from_millis(800);
+    while Instant::now() < settle {
+        turn(0.01);
+    }
+    if split {
+        // The page beside plays its video and animates, as the scrolled one does.
+        with_browser(OTHER, |b| {
+            if let Some(f) = b.main_frame() {
+                f.execute_java_script(Some(&CefString::from("window.__benchStart()")), Some(&CefString::from("")), 0);
+            }
+        });
+    }
+    let js = |code: &str| {
+        with_browser(KEY, |b| {
+            if let Some(f) = b.main_frame() {
+                f.execute_java_script(Some(&CefString::from(code)), Some(&CefString::from("")), 0);
+            }
+        })
+    };
+    // Measure from here: reset the pump's lateness so page load does not count.
+    *LATENESS.lock().unwrap() = pump::Lateness::new();
+    mac::MOVES_DROPPED.store(0, Ordering::Relaxed);
+    mac::stalls::reset();
+    js("window.__benchStart()");
+    let start = Instant::now();
+    let mut next_input = start;
+    let mut next_frame = start;
+    let mut n = 0u64;
+    let mut intruded = false;
+    while start.elapsed().as_secs_f64() < secs {
+        let now = Instant::now();
+        if now >= next_input {
+            // A trackpad flick through a feed: 1.5 s down, then 1.5 s up, 120 events a second,
+            // each a gesture phase (began, changed..., ended), the pointer drifting with it.
+            let step = n % 180;
+            let down = (n / 180) % 2 == 0;
+            let phase = match step {
+                0 => 1,
+                179 => 4,
+                _ => 2,
+            };
+            let at = (300.0 + ((n * 7) % 500) as f64, 200.0 + ((n * 3) % 300) as f64);
+            mac::post_move(&ns, at);
+            mac::post_scroll(&ns, at, if down { -12 } else { 12 }, phase);
+            n += 1;
+            next_input += Duration::from_micros(8_333);
+        }
+        if ui_load_ms > 0.0 && now >= next_frame {
+            // The browser UI's frame: busy on the main thread, as a draw is.
+            let until = Instant::now() + Duration::from_secs_f64(ui_load_ms / 1000.0);
+            while Instant::now() < until {
+                std::hint::spin_loop();
+            }
+            next_frame += Duration::from_micros(16_667);
+        }
+        intruded |= app_active() || ns.isKeyWindow();
+        turn(0.001);
+    }
+    let pump = perf_line();
+    js("window.__benchStop()");
+    let mut page = String::new();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while page.is_empty() && Instant::now() < deadline {
+        turn(0.01);
+        for e in take_events() {
+            // The scrolled page's report only (a split's other page never stops measuring).
+            if let Event::Title(k, t) = e
+                && k == KEY
+                && let Some(r) = t.strip_prefix("BENCH:")
+            {
+                page = r.to_string();
+            }
+        }
+    }
+    shutdown();
+    if page.is_empty() {
+        return Err("the page sent no report".into());
+    }
+    Ok(BenchRun { page, pump, intruded })
+}
+
+/// Sends a key press to `key`'s page as if typed (test runs): through AppKit's event path, so
+/// the browser's own shortcuts get it first, exactly as with a real keyboard. `mac` is the macOS
+/// key code, `ch` the character, `mods` Chromium's modifier bits.
+pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32) {
+    focus_page(key);
+    // Chromium gives its view the keys a moment after the focus call; a key sent at once can
+    // reach the bare window instead and be lost.
+    PENDING_KEY.with(|p| p.set(Some((key, mac, ch, mods))));
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(150, send_pending_key);
+}
+
+thread_local! {
+    static PENDING_KEY: std::cell::Cell<Option<(TabKey, u16, char, u32)>> = const { std::cell::Cell::new(None) };
+}
+
+extern "C" fn send_pending_key(_: *mut c_void) {
+    let Some((key, code, ch, mods)) = PENDING_KEY.with(|p| p.take()) else { return };
+    #[cfg(target_os = "macos")]
+    ANCHOR_WIN.with(|a| {
+        if let Some(a) = a.borrow_mut().take()
+            && let Some(h) = a.browser.host()
+        {
+            h.close_browser(1);
+        }
+    });
+    TABS.with(|t| {
+        if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
+            ns.makeKeyWindow();
+            mac::post_key(&ns, code, ch, mods);
+        }
+    });
+}
+
+thread_local! {
+    /// The live scroll drive: (tab, events left, events sent).
+    static DRIVE: std::cell::Cell<Option<(TabKey, u32, u32)>> = const { std::cell::Cell::new(None) };
+    /// When the drive's next event is due: ticks keep to a 120 Hz grid instead of drifting.
+    static DRIVE_DUE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Scrolls `key`'s page for `secs` as a trackpad flick through a feed does (120 events a
+/// second, 1.5 s down then up, with gesture phases), from a main-queue timer, so the browser UI
+/// runs as it does for a person. The page's `__benchStart`/`__benchStop` (tests/pages/bench.html)
+/// run around it; with `LOINTAIN_PERF=1` the page's report and [`perf_line`] are printed at the
+/// end. Live perf checks only (`LOINTAIN_POKE=…:scroll=6`).
+pub fn drive_scroll(key: TabKey, secs: f64) {
+    #[cfg(target_os = "macos")]
+    mac::stalls::reset();
+    *LATENESS.lock().unwrap() = pump::Lateness::new();
+    #[cfg(target_os = "macos")]
+    mac::MOVES_DROPPED.store(0, Ordering::Relaxed);
+    eval(key, "window.__benchStart && window.__benchStart()");
+    DRIVE.with(|d| d.set(Some((key, (secs * 120.0) as u32, 0))));
+    DRIVE_DUE.with(|d| d.set(None));
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(8, drive_tick);
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn drive_tick(_: *mut c_void) {
+    let Some((key, left, n)) = DRIVE.with(|d| d.get()) else { return };
+    if left == 0 {
+        DRIVE.with(|d| d.set(None));
+        eprintln!("{}", perf_line());
+        eval(key, "window.__benchStop && window.__benchStop()");
+        return;
+    }
+    let step = n % 180;
+    let phase = match step {
+        0 => 1,
+        179 => 4,
+        _ => 2,
+    };
+    let down = (n / 180) % 2 == 0;
+    ANCHOR_WIN.with(|a| {
+        if let Some(a) = a.borrow_mut().take()
+            && let Some(h) = a.browser.host()
+        {
+            h.close_browser(1);
+        }
+    });
+    TABS.with(|t| {
+        if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
+            let f = ns.frame();
+            let at = (f.size.width * 0.3 + ((n * 7) % 300) as f64, f.size.height * 0.3 + ((n * 3) % 200) as f64);
+            if std::env::var_os("LOINTAIN_PERF_PARENT_MOVES").is_some() {
+                mac::post_parent_move(&ns, at);
+            } else if std::env::var_os("LOINTAIN_PERF_REAL_POINTER").is_some() {
+                mac::post_real_move(&ns, at);
+            } else {
+                mac::post_move(&ns, at);
+            }
+            mac::post_scroll(&ns, at, if down { -12 } else { 12 }, phase);
+        }
+    });
+    DRIVE.with(|d| d.set(Some((key, left - 1, n + 1))));
+    let now = std::time::Instant::now();
+    let due = DRIVE_DUE.with(|d| d.get()).unwrap_or(now) + std::time::Duration::from_micros(8_333);
+    DRIVE_DUE.with(|d| d.set(Some(due)));
+    // Whole milliseconds: libdispatch's own rounding is spread over the grid by the due time.
+    mac::on_main_after(due.saturating_duration_since(now).as_millis() as i64, drive_tick);
+}
+
+/// Clicks the middle of `key`'s page window through AppKit (test runs): what clicking the page
+/// does to an open extension popup.
+pub fn click_page(key: TabKey) {
+    #[cfg(target_os = "macos")]
+    ANCHOR_WIN.with(|a| {
+        if let Some(a) = a.borrow_mut().take()
+            && let Some(h) = a.browser.host()
+        {
+            h.close_browser(1);
+        }
+    });
+    TABS.with(|t| {
+        if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
+            let f = ns.frame();
+            mac::post_click(&ns, objc2_foundation::NSPoint::new(f.size.width / 2.0, f.size.height / 2.0));
+        }
+    });
+}

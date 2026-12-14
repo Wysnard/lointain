@@ -1,0 +1,687 @@
+use super::*;
+
+// ---------------------------------------------------------------------------------------------
+// Origin-bound site permissions & site data (RequestContext + CookieManager + internal CDP)
+
+/// Internal CDP message-id base for Site Info storage queries/clearing, disjoint from IPC CDP IDs.
+pub(crate) const SITE_CDP_BASE: i32 = 1_000_000_000;
+
+pub(crate) enum SiteCdpOp {
+    Usage { tab: TabKey, origin: String, req: u64 },
+    ClearStorage { req: u64 },
+    /// The page's answer to "is anything playing?" for [`ask_busy`].
+    Busy { tab: TabKey, req: u64 },
+    /// Fire-and-forget `Media.enable` / `WebAudio.enable` subscription acknowledgement.
+    AudioSubscribe,
+    /// Per-tab `Page.getNavigationHistory` query for Back/Forward history popover.
+    NavHistory { tab: TabKey, req: u64 },
+    /// Fire-and-forget `Page.navigateToHistoryEntry` direct jump acknowledgement.
+    NavHistoryJump,
+}
+
+struct PendingClearOp {
+    tab: TabKey,
+    origin: String,
+    req: u64,
+    cookies_done: bool,
+    cookies_deleted: Option<u32>,
+    storage_done: bool,
+    storage_cleared: bool,
+    error: Option<String>,
+}
+
+pub(crate) static PENDING_SITE_CDP: LazyLock<Mutex<HashMap<i32, SiteCdpOp>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static PENDING_CLEAR_OPS: LazyLock<Mutex<HashMap<u64, PendingClearOp>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+thread_local! {
+    static NEXT_SITE_CDP_ID: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn next_site_cdp_id() -> i32 {
+    NEXT_SITE_CDP_ID.with(|c| {
+        let n = c.get().wrapping_add(1) & 0x1FFF_FFFF;
+        c.set(n);
+        SITE_CDP_BASE + n
+    })
+}
+
+/// Extracts canonical `scheme://host[:port]` for `http://` or `https://` URLs.
+pub fn canonical_origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let scheme_l = scheme.to_ascii_lowercase();
+    if scheme_l != "http" && scheme_l != "https" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty())?;
+    let host_port = authority.rsplit('@').next().filter(|h| !h.is_empty())?;
+    Some(format!("{scheme_l}://{}", host_port.to_ascii_lowercase()))
+}
+
+pub(crate) fn same_origin(a: &str, b: &str) -> bool {
+    match (canonical_origin(a), canonical_origin(b)) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Security invariant: `Allow` may only be granted on a verified HTTPS origin (`secure == true`).
+pub fn can_grant_permission(origin: &str, is_secure: bool, setting: PermissionSetting) -> bool {
+    if setting != PermissionSetting::Allow {
+        return true;
+    }
+    is_secure && canonical_origin(origin).is_some_and(|o| o.starts_with("https://"))
+}
+
+/// Extracts `(is_https, host_without_port_or_brackets)` from a canonical `http://` or `https://` origin.
+fn origin_host_parts(origin: &str) -> Option<(bool, String)> {
+    let canon = canonical_origin(origin)?;
+    let (scheme, authority) = canon.split_once("://")?;
+    let host = if let Some(rest) = authority.strip_prefix('[') {
+        rest.split(']').next().filter(|h| !h.is_empty())?
+    } else {
+        authority.split(':').next().filter(|h| !h.is_empty())?
+    };
+    Some((scheme == "https", host.trim_end_matches('.').to_ascii_lowercase()))
+}
+
+/// True when a CEF cookie (`domain`, `secure`) applies to `origin` across any path on that host.
+/// Domain cookies (`.example.com`) match the bare domain and subdomains; host cookies match only
+/// the exact host; `Secure` cookies are never matched for plain `http://` origins.
+pub fn cookie_matches_origin(cookie_domain: &str, cookie_secure: bool, origin: &str) -> bool {
+    let Some((is_https, host)) = origin_host_parts(origin) else { return false };
+    if cookie_secure && !is_https {
+        return false;
+    }
+    let dom = cookie_domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    if dom.is_empty() {
+        return false;
+    }
+    if let Some(bare) = dom.strip_prefix('.') {
+        !bare.is_empty() && (host == bare || host.ends_with(&dom))
+    } else {
+        host == dom
+    }
+}
+
+fn content_setting_type(p: SitePermission) -> ContentSettingTypes {
+    match p {
+        SitePermission::Camera => ContentSettingTypes::MEDIASTREAM_CAMERA,
+        SitePermission::Microphone => ContentSettingTypes::MEDIASTREAM_MIC,
+        SitePermission::Location => ContentSettingTypes::GEOLOCATION,
+        SitePermission::Notifications => ContentSettingTypes::NOTIFICATIONS,
+    }
+}
+
+fn from_cef_setting(v: ContentSettingValues) -> PermissionSetting {
+    if v == ContentSettingValues::ALLOW {
+        PermissionSetting::Allow
+    } else if v == ContentSettingValues::BLOCK {
+        PermissionSetting::Block
+    } else {
+        PermissionSetting::Ask
+    }
+}
+
+fn to_cef_setting(s: PermissionSetting) -> ContentSettingValues {
+    match s {
+        PermissionSetting::Ask => ContentSettingValues::DEFAULT,
+        PermissionSetting::Allow => ContentSettingValues::ALLOW,
+        PermissionSetting::Block => ContentSettingValues::BLOCK,
+    }
+}
+
+fn read_permissions(ctx: &RequestContext, origin: &str) -> SitePermissions {
+    let o = CefString::from(origin);
+    let mut perms = SitePermissions::default();
+    for p in SitePermission::ALL {
+        let v = ctx.content_setting(Some(&o), Some(&o), content_setting_type(p));
+        perms.set(p, from_cef_setting(v));
+    }
+    perms
+}
+
+pub(crate) fn parse_cdp_usage_bytes(json_text: &str) -> Option<u64> {
+    let v: serde_json::Value = serde_json::from_str(json_text).ok()?;
+    let usage = v.get("usage")?;
+    if let Some(n) = usage.as_u64() {
+        return Some(n);
+    }
+    usage.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|f| f.round() as u64)
+}
+
+pub(crate) fn send_internal_site_cdp(key: TabKey, method: &str, params: serde_json::Value, op: SiteCdpOp) -> bool {
+    let id = next_site_cdp_id();
+    let msg = serde_json::json!({
+        "id": id,
+        "method": method,
+        "params": params,
+    })
+    .to_string();
+    PENDING_SITE_CDP.lock().unwrap().insert(id, op);
+    let sent = TABS.with(|t| {
+        let mut map = t.borrow_mut();
+        let Some(tab) = map.get_mut(&key) else { return false };
+        let Some(browser) = tab.view.browser() else { return false };
+        let Some(host) = browser.host() else { return false };
+        if tab.cdp_reg.is_none() {
+            let mut obs = LointainDevToolsObserver::new(key);
+            tab.cdp_reg = host.add_dev_tools_message_observer(Some(&mut obs));
+        }
+        host.send_dev_tools_message(Some(msg.as_bytes())) != 0
+    });
+    if !sent {
+        PENDING_SITE_CDP.lock().unwrap().remove(&id);
+    }
+    sent
+}
+
+fn finish_clear_if_ready(req: u64) {
+    let ready = {
+        let mut map = PENDING_CLEAR_OPS.lock().unwrap();
+        if map.get(&req).is_some_and(|op| op.cookies_done && op.storage_done) {
+            map.remove(&req)
+        } else {
+            None
+        }
+    };
+    if let Some(op) = ready {
+        let ok = op.cookies_deleted.is_some() && op.storage_cleared;
+        let error = if ok {
+            None
+        } else {
+            op.error.or_else(|| {
+                if op.cookies_deleted.is_none() && !op.storage_cleared {
+                    Some("Could not clear cookies or site storage".into())
+                } else if op.cookies_deleted.is_none() {
+                    Some("Cleared site storage, but could not access cookies".into())
+                } else {
+                    Some("Cleared cookies, but Chromium could not clear site storage".into())
+                }
+            })
+        };
+        emit(Event::SiteDataCleared {
+            tab: op.tab,
+            origin: op.origin,
+            req: op.req,
+            ok,
+            cookies_deleted: op.cookies_deleted,
+            storage_cleared: op.storage_cleared,
+            error,
+        });
+    }
+}
+
+pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> bool {
+    let Some(op) = PENDING_SITE_CDP.lock().unwrap().remove(&message_id) else {
+        return false;
+    };
+    match op {
+        SiteCdpOp::Usage { tab, origin, req } => {
+            let bytes = if ok { parse_cdp_usage_bytes(text) } else { None };
+            emit(Event::SiteStorage { tab, origin, req, bytes });
+        }
+        SiteCdpOp::ClearStorage { req } => {
+            if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
+                st.storage_done = true;
+                st.storage_cleared = ok;
+                if !ok && st.error.is_none() {
+                    st.error = Some("Chromium rejected clearing origin storage".into());
+                }
+            }
+            finish_clear_if_ready(req);
+        }
+        SiteCdpOp::Busy { tab, req } => {
+            // A page that answered with an error is left awake: only a clear "nothing is
+            // playing" lets it sleep.
+            let busy = !ok || page_says_playing(text) != Some(false);
+            if debug() {
+                eprintln!("[busy] tab={tab} req={req} ok={ok} busy={busy} {text}");
+            }
+            emit(Event::Busy { tab, req, busy });
+        }
+        SiteCdpOp::AudioSubscribe => {}
+        SiteCdpOp::NavHistory { tab, req } => {
+            let (current_index, entries) = if ok {
+                parse_nav_history_result(text).unwrap_or_default()
+            } else {
+                (0, Vec::new())
+            };
+            emit(Event::NavHistory { tab, req, current_index, entries });
+        }
+        SiteCdpOp::NavHistoryJump => {}
+    }
+    true
+}
+
+// ---------------------------------------------------------------------------------------------
+// Busy pages (asked before a tab goes to sleep)
+
+/// Tabs whose page uses the camera or the microphone now (`on_media_access_change`).
+pub(crate) static MEDIA_ACCESS: LazyLock<Mutex<std::collections::HashSet<TabKey>>> = LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
+/// Running downloads, by id, and the tab each came from.
+pub(crate) static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, TabKey>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// What the page is asked: true when a `video` or `audio` element is playing (not paused, not
+/// ended), in the page or in a frame of its own origin. A frame of another origin cannot be
+/// read from here and counts as not playing.
+pub(crate) const PLAYING_JS: &str = r#"(() => {
+  const playing = (doc) => {
+    for (const m of doc.querySelectorAll('video, audio')) {
+      if (!m.paused && !m.ended) return true;
+    }
+    for (const f of doc.querySelectorAll('iframe, frame')) {
+      try {
+        if (f.contentDocument && playing(f.contentDocument)) return true;
+      } catch (e) {}
+    }
+    return false;
+  };
+  return playing(document);
+})()"#;
+
+/// Reads the page's answer to [`PLAYING_JS`] from a `Runtime.evaluate` result: `Some(true)`
+/// playing, `Some(false)` not, `None` when the page gave no boolean (the script threw).
+pub(crate) fn page_says_playing(result_json: &str) -> Option<bool> {
+    let v: serde_json::Value = serde_json::from_str(result_json).ok()?;
+    if v.get("exceptionDetails").is_some() {
+        return None;
+    }
+    v.get("result")?.get("value")?.as_bool()
+}
+
+/// Drops the questions `key`'s page has not answered, so they do not pile up behind a page that
+/// never answers. A late answer to one of them is then no busy answer at all.
+pub(crate) fn forget_busy_questions(key: TabKey) {
+    PENDING_SITE_CDP.lock().unwrap().retain(|_, op| !matches!(op, SiteCdpOp::Busy { tab, .. } if *tab == key));
+}
+
+/// Answers [`seam::Command::AskBusy`] with an [`Event::Busy`]: is `key`'s page doing something
+/// a person would miss if the page were let go?
+///
+/// Busy at once when the page uses the camera or the microphone, or a download that came from
+/// it is still running. Otherwise the page itself is asked, over the DevTools channel, whether
+/// a `video` or `audio` element is playing. CEF has no "audible" callback, and its audio handler
+/// mutes the page's sound while it listens, so this is the only way to know.
+///
+/// Known limits, accepted: a player inside a frame of another origin (an embedded video from
+/// another site) is not seen, nor is sound made without a media element (Web Audio), nor an
+/// element inside a shadow root. A page that cannot run script now (a JavaScript dialog is
+/// open) does not answer, and the app leaves a tab that did not answer awake.
+pub fn ask_busy(key: TabKey, req: u64) {
+    if !has_tab(key) {
+        // No page to keep: nothing is busy.
+        emit(Event::Busy { tab: key, req, busy: false });
+        return;
+    }
+    let in_call = MEDIA_ACCESS.lock().unwrap().contains(&key);
+    let downloading = DOWNLOAD_TABS.lock().unwrap().values().any(|t| *t == key);
+    if in_call || downloading {
+        if debug() {
+            eprintln!("[busy] tab={key} req={req} in_call={in_call} downloading={downloading}");
+        }
+        emit(Event::Busy { tab: key, req, busy: true });
+        return;
+    }
+    // One question a page: an earlier one it never answered is dropped.
+    forget_busy_questions(key);
+    let asked = send_internal_site_cdp(
+        key,
+        "Runtime.evaluate",
+        serde_json::json!({ "expression": PLAYING_JS, "returnByValue": true }),
+        SiteCdpOp::Busy { tab: key, req },
+    );
+    if !asked {
+        // The question could not be put: leave the page awake.
+        emit(Event::Busy { tab: key, req, busy: true });
+    }
+}
+
+struct CookieCountGuard {
+    tab: TabKey,
+    origin: String,
+    req: u64,
+    armed: AtomicBool,
+    count: std::sync::atomic::AtomicU32,
+}
+
+impl Drop for CookieCountGuard {
+    fn drop(&mut self) {
+        if self.armed.swap(false, Ordering::SeqCst) {
+            emit(Event::SiteCookies {
+                tab: self.tab,
+                origin: self.origin.clone(),
+                req: self.req,
+                count: Some(self.count.load(Ordering::SeqCst)),
+            });
+        }
+    }
+}
+
+wrap_cookie_visitor! {
+    struct SiteCookieCounter {
+        guard: std::sync::Arc<CookieCountGuard>,
+    }
+    impl CookieVisitor {
+        fn visit(&self, cookie: Option<&Cookie>, _count: i32, _total: i32, _delete_cookie: Option<&mut i32>) -> i32 {
+            if let Some(c) = cookie
+                && cookie_matches_origin(&c.domain.to_string(), c.secure != 0, &self.guard.origin)
+            {
+                self.guard.count.fetch_add(1, Ordering::SeqCst);
+            }
+            1
+        }
+    }
+}
+
+struct CookieDeleteGuard {
+    origin: String,
+    req: u64,
+    armed: AtomicBool,
+    deleted: std::sync::atomic::AtomicU32,
+    flush: Mutex<Option<CookieManager>>,
+}
+
+impl Drop for CookieDeleteGuard {
+    fn drop(&mut self) {
+        if self.armed.swap(false, Ordering::SeqCst) {
+            if let Some(cm) = self.flush.lock().unwrap().take() {
+                cm.flush_store(None);
+            }
+            let deleted = self.deleted.load(Ordering::SeqCst);
+            if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&self.req) {
+                st.cookies_done = true;
+                st.cookies_deleted = Some(deleted);
+            }
+            finish_clear_if_ready(self.req);
+        }
+    }
+}
+
+wrap_cookie_visitor! {
+    struct SiteCookieDeleter {
+        guard: std::sync::Arc<CookieDeleteGuard>,
+    }
+    impl CookieVisitor {
+        fn visit(&self, cookie: Option<&Cookie>, _count: i32, _total: i32, delete_cookie: Option<&mut i32>) -> i32 {
+            if let (Some(c), Some(del)) = (cookie, delete_cookie)
+                && cookie_matches_origin(&c.domain.to_string(), c.secure != 0, &self.guard.origin)
+            {
+                *del = 1;
+                self.guard.deleted.fetch_add(1, Ordering::SeqCst);
+            }
+            1
+        }
+    }
+}
+
+fn tab_context_for_origin(key: TabKey, origin: &str) -> Result<(RequestContext, bool), String> {
+    let mut found: Result<(RequestContext, bool), String> = Err("Tab not ready in Chromium".into());
+    with_browser(key, |b| {
+        let Some(frame_url) = b.main_frame().map(|f| CefString::from(&f.url()).to_string()) else {
+            found = Err("Page is not loaded".into());
+            return;
+        };
+        if !same_origin(&frame_url, origin) {
+            found = Err("Page navigated to another site".into());
+            return;
+        }
+        let Some(ctx) = b.host().and_then(|h| h.request_context()) else {
+            found = Err("Browser profile context unavailable".into());
+            return;
+        };
+        let is_priv = in_private(&mut b.clone());
+        found = Ok((ctx, is_priv));
+    });
+    found
+}
+
+/// Inspects real origin-bound permissions, cookie count, and origin storage usage for `key`.
+pub fn inspect_site(key: TabKey, origin: &str, url: &str, req: u64) {
+    let Some(canon) = canonical_origin(origin) else {
+        emit(Event::SitePermissions {
+            tab: key,
+            origin: origin.to_string(),
+            req,
+            permissions: None,
+            error: Some("Site settings are available for http and https pages only".into()),
+        });
+        emit(Event::SiteCookies { tab: key, origin: origin.to_string(), req, count: None });
+        emit(Event::SiteStorage { tab: key, origin: origin.to_string(), req, bytes: None });
+        return;
+    };
+    let (ctx, _is_priv) = match tab_context_for_origin(key, &canon) {
+        Ok(v) => v,
+        Err(err) => {
+            emit(Event::SitePermissions { tab: key, origin: canon.clone(), req, permissions: None, error: Some(err) });
+            emit(Event::SiteCookies { tab: key, origin: canon.clone(), req, count: None });
+            emit(Event::SiteStorage { tab: key, origin: canon, req, bytes: None });
+            return;
+        }
+    };
+    let perms = read_permissions(&ctx, &canon);
+    emit(Event::SitePermissions { tab: key, origin: canon.clone(), req, permissions: Some(perms), error: None });
+
+    // Real origin-wide cookie count from this tab's own RequestContext (private tabs read only the
+    // private jar; visit_all_cookies catches path-scoped cookies on other paths of the same origin).
+    let _ = url;
+    if let Some(cm) = ctx.cookie_manager(None) {
+        let guard = std::sync::Arc::new(CookieCountGuard {
+            tab: key,
+            origin: canon.clone(),
+            req,
+            armed: AtomicBool::new(true),
+            count: std::sync::atomic::AtomicU32::new(0),
+        });
+        let mut visitor = SiteCookieCounter::new(guard.clone());
+        if cm.visit_all_cookies(Some(&mut visitor)) == 0 {
+            guard.armed.store(false, Ordering::SeqCst);
+            emit(Event::SiteCookies { tab: key, origin: canon.clone(), req, count: None });
+        }
+    } else {
+        emit(Event::SiteCookies { tab: key, origin: canon.clone(), req, count: None });
+    }
+
+    // Real origin storage usage from Chromium's QuotaManager via internal CDP on this tab's host.
+    let ok = send_internal_site_cdp(
+        key,
+        "Storage.getUsageAndQuota",
+        serde_json::json!({ "origin": canon }),
+        SiteCdpOp::Usage { tab: key, origin: canon.clone(), req },
+    );
+    if !ok {
+        emit(Event::SiteStorage { tab: key, origin: canon, req, bytes: None });
+    }
+}
+
+/// Applies one origin-bound permission setting to `key`'s RequestContext and reads back the truth.
+pub fn set_site_permission(key: TabKey, origin: &str, permission: SitePermission, setting: PermissionSetting, req: u64) {
+    let Some(canon) = canonical_origin(origin) else {
+        emit(Event::SitePermissions {
+            tab: key,
+            origin: origin.to_string(),
+            req,
+            permissions: None,
+            error: Some("Site permissions require an http or https origin".into()),
+        });
+        return;
+    };
+    let (ctx, _is_priv) = match tab_context_for_origin(key, &canon) {
+        Ok(v) => v,
+        Err(err) => {
+            emit(Event::SitePermissions { tab: key, origin: canon, req, permissions: None, error: Some(err) });
+            return;
+        }
+    };
+    if !can_grant_permission(&canon, secure(key), setting) {
+        let perms = read_permissions(&ctx, &canon);
+        emit(Event::SitePermissions {
+            tab: key,
+            origin: canon,
+            req,
+            permissions: Some(perms),
+            error: Some("Permissions cannot be allowed on an insecure connection".into()),
+        });
+        return;
+    }
+    let o = CefString::from(canon.as_str());
+    ctx.set_content_setting(Some(&o), Some(&o), content_setting_type(permission), to_cef_setting(setting));
+    let perms = read_permissions(&ctx, &canon);
+    let actual = perms.get(permission);
+    let error = if actual != setting {
+        Some(format!("{} remained {} for this site", permission.label(), actual.label()))
+    } else {
+        None
+    };
+    emit(Event::SitePermissions { tab: key, origin: canon, req, permissions: Some(perms), error });
+}
+
+/// Resets Camera, Microphone, Location and Notifications for `origin` back to Chromium's default (Ask).
+pub fn reset_site_permissions(key: TabKey, origin: &str, req: u64) {
+    let Some(canon) = canonical_origin(origin) else {
+        emit(Event::SitePermissions {
+            tab: key,
+            origin: origin.to_string(),
+            req,
+            permissions: None,
+            error: Some("Site permissions require an http or https origin".into()),
+        });
+        return;
+    };
+    let (ctx, _is_priv) = match tab_context_for_origin(key, &canon) {
+        Ok(v) => v,
+        Err(err) => {
+            emit(Event::SitePermissions { tab: key, origin: canon, req, permissions: None, error: Some(err) });
+            return;
+        }
+    };
+    let o = CefString::from(canon.as_str());
+    for p in SitePermission::ALL {
+        ctx.set_content_setting(Some(&o), Some(&o), content_setting_type(p), ContentSettingValues::DEFAULT);
+    }
+    let perms = read_permissions(&ctx, &canon);
+    emit(Event::SitePermissions { tab: key, origin: canon, req, permissions: Some(perms), error: None });
+}
+
+/// Clears real cookies (host + domain matching `url`) and origin-bound storage in `key`'s RequestContext.
+pub fn clear_site_data(key: TabKey, origin: &str, url: &str, req: u64) {
+    let Some(canon) = canonical_origin(origin) else {
+        emit(Event::SiteDataCleared {
+            tab: key,
+            origin: origin.to_string(),
+            req,
+            ok: false,
+            cookies_deleted: None,
+            storage_cleared: false,
+            error: Some("Site data can only be cleared for web origins".into()),
+        });
+        return;
+    };
+    let (ctx, is_priv) = match tab_context_for_origin(key, &canon) {
+        Ok(v) => v,
+        Err(err) => {
+            emit(Event::SiteDataCleared {
+                tab: key,
+                origin: canon,
+                req,
+                ok: false,
+                cookies_deleted: None,
+                storage_cleared: false,
+                error: Some(err),
+            });
+            return;
+        }
+    };
+    PENDING_CLEAR_OPS.lock().unwrap().insert(
+        req,
+        PendingClearOp {
+            tab: key,
+            origin: canon.clone(),
+            req,
+            cookies_done: false,
+            cookies_deleted: None,
+            storage_done: false,
+            storage_cleared: false,
+            error: None,
+        },
+    );
+
+    // Leg 1: delete all matching host & domain cookies for this origin across all paths via
+    // CookieVisitor in this tab's own RequestContext (normal vs. private jar isolated).
+    let _ = url;
+    if let Some(cm) = ctx.cookie_manager(None) {
+        let guard = std::sync::Arc::new(CookieDeleteGuard {
+            origin: canon.clone(),
+            req,
+            armed: AtomicBool::new(true),
+            deleted: std::sync::atomic::AtomicU32::new(0),
+            flush: Mutex::new((!is_priv).then(|| cm.clone())),
+        });
+        let mut visitor = SiteCookieDeleter::new(guard.clone());
+        if cm.visit_all_cookies(Some(&mut visitor)) == 0 {
+            guard.armed.store(false, Ordering::SeqCst);
+            if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
+                st.cookies_done = true;
+                st.cookies_deleted = None;
+            }
+        }
+    } else if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
+        st.cookies_done = true;
+        st.cookies_deleted = None;
+    }
+
+    // Leg 2: clear origin-bound web storage (localStorage, IndexedDB, CacheStorage, ServiceWorkers,
+    // cookies, storage buckets, etc.) via internal CDP on this tab's StoragePartition.
+    let cdp_sent = send_internal_site_cdp(
+        key,
+        "Storage.clearDataForOrigin",
+        serde_json::json!({ "origin": canon, "storageTypes": "all" }),
+        SiteCdpOp::ClearStorage { req },
+    );
+    if !cdp_sent {
+        if let Some(st) = PENDING_CLEAR_OPS.lock().unwrap().get_mut(&req) {
+            st.storage_done = true;
+            st.storage_cleared = false;
+            if st.error.is_none() {
+                st.error = Some("Chromium could not run origin storage clearing".into());
+            }
+        }
+    }
+    finish_clear_if_ready(req);
+}
+
+/// Sends a Chrome DevTools Protocol method to `key`'s tab. The JSON result arrives as
+/// [`Event::CdpResult`] with the same `id`.
+pub fn send_cdp(id: u64, key: TabKey, method: &str, params_json: &str) {
+    let params: serde_json::Value = serde_json::from_str(params_json).unwrap_or_else(|_| serde_json::json!({}));
+    let msg = serde_json::json!({
+        "id": id as i32,
+        "method": method,
+        "params": params,
+    })
+    .to_string();
+    let sent = TABS.with(|t| {
+        let mut map = t.borrow_mut();
+        let Some(tab) = map.get_mut(&key) else {
+            return Err("tab not found in Chromium".to_string());
+        };
+        let Some(browser) = tab.view.browser() else {
+            return Err("tab browser not ready".to_string());
+        };
+        let Some(host) = browser.host() else {
+            return Err("tab host not ready".to_string());
+        };
+        if tab.cdp_reg.is_none() {
+            let mut obs = LointainDevToolsObserver::new(key);
+            tab.cdp_reg = host.add_dev_tools_message_observer(Some(&mut obs));
+        }
+        if host.send_dev_tools_message(Some(msg.as_bytes())) != 0 {
+            Ok(())
+        } else {
+            Err("Chromium rejected DevTools message".to_string())
+        }
+    });
+    if let Err(err) = sent {
+        let body = serde_json::json!({ "error": err }).to_string();
+        emit(Event::CdpResult { id, tab: key, ok: false, result: body });
+    }
+}
