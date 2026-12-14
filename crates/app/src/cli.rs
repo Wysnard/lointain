@@ -844,7 +844,12 @@ fn run_theme(dir: &Path, parsed: &ParsedCli, tc: &ThemeCmd, timeout: Duration, j
             if json {
                 print_json(&data);
             } else {
-                println!("space color updated: {}", data.get("color").and_then(|v| v.as_str()).unwrap_or("none"));
+                let shown = data
+                    .get("color")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| data.get("palette").and_then(|v| v.as_str()))
+                    .unwrap_or("none");
+                println!("space color updated: {shown}");
             }
             Ok(0)
         }
@@ -926,6 +931,34 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
             }
             Ok(0)
         }
+        ExtCmd::Pin(id) => {
+            let mut list = loaded.config.sidebar.pinned_extensions.clone();
+            if !list.iter().any(|x| x == id) {
+                list.push(id.clone());
+                config_edit::save_config_key(&cfg_path, Some("sidebar"), "pinned_extensions", &TomlValue::StrArray(list.clone()))?;
+            }
+            if json {
+                print_json(&serde_json::json!({ "pinned": id, "pinned_extensions": list }));
+            } else {
+                println!("pinned extension {id} to toolbar");
+            }
+            Ok(0)
+        }
+        ExtCmd::Unpin(id) => {
+            let mut list = loaded.config.sidebar.pinned_extensions.clone();
+            let before = list.len();
+            list.retain(|x| x != id);
+            if list.len() == before {
+                return Err(format!("extension '{id}' is not pinned in config.toml"));
+            }
+            config_edit::save_config_key(&cfg_path, Some("sidebar"), "pinned_extensions", &TomlValue::StrArray(list.clone()))?;
+            if json {
+                print_json(&serde_json::json!({ "unpinned": id, "pinned_extensions": list }));
+            } else {
+                println!("unpinned extension {id} from toolbar");
+            }
+            Ok(0)
+        }
     }
 }
 
@@ -989,22 +1022,39 @@ fn run_mods(dir: &Path, mc: &ModCmd, json: bool) -> Result<i32, String> {
     }
 }
 
+fn collect_session_names(sessions_dir: &Path) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(sessions_dir) {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            let candidate = if p.extension().and_then(|e| e.to_str()) == Some("sock") {
+                p.file_stem().and_then(|s| s.to_str()).map(str::to_string)
+            } else if p.is_dir() {
+                p.file_name().and_then(|s| s.to_str()).map(str::to_string)
+            } else {
+                None
+            };
+            if let Some(name) = candidate && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names.sort();
+    names
+}
+
 fn run_session_cmd(dir: &Path, sc: &SessionCmd, json: bool) -> Result<i32, String> {
     let sessions_dir = dir.join("sessions");
     match sc {
         SessionCmd::List => {
             let mut active = Vec::new();
-            if let Ok(rd) = std::fs::read_dir(&sessions_dir) {
-                for entry in rd.flatten() {
-                    let p = entry.path();
-                    if p.extension().and_then(|e| e.to_str()) == Some("sock")
-                        && let Some(name) = p.file_stem().and_then(|s| s.to_str())
-                    {
-                        if UnixStream::connect(&p).is_ok() {
-                            active.push(serde_json::json!({ "name": name, "socket": p.display().to_string() }));
-                        } else {
-                            let _ = std::fs::remove_file(&p);
-                        }
+            for name in collect_session_names(&sessions_dir) {
+                let p = ipc::session_socket_path(dir, &name);
+                if p.exists() {
+                    if UnixStream::connect(&p).is_ok() {
+                        active.push(serde_json::json!({ "name": name, "socket": p.display().to_string() }));
+                    } else {
+                        let _ = std::fs::remove_file(&p);
                     }
                 }
             }
@@ -1035,16 +1085,12 @@ fn run_session_cmd(dir: &Path, sc: &SessionCmd, json: bool) -> Result<i32, Strin
         }
         SessionCmd::StopAll => {
             let mut stopped = Vec::new();
-            if let Ok(rd) = std::fs::read_dir(&sessions_dir) {
-                for entry in rd.flatten() {
-                    let p = entry.path();
-                    if p.extension().and_then(|e| e.to_str()) == Some("sock")
-                        && let Some(name) = p.file_stem().and_then(|s| s.to_str())
-                    {
-                        let _ = ipc::send_request(&p, &IpcRequest::Shutdown, Duration::from_secs(3));
-                        let _ = std::fs::remove_file(&p);
-                        stopped.push(name.to_string());
-                    }
+            for name in collect_session_names(&sessions_dir) {
+                let p = ipc::session_socket_path(dir, &name);
+                if p.exists() {
+                    let _ = ipc::send_request(&p, &IpcRequest::Shutdown, Duration::from_secs(3));
+                    let _ = std::fs::remove_file(&p);
+                    stopped.push(name);
                 }
             }
             if json {
@@ -1510,9 +1556,7 @@ fn run_headless_daemon(dir: &Path, name: &str) -> Result<(), String> {
     let loaded = files::load(dir);
     let sock = ipc::session_socket_path(dir, name);
     let profile = ipc::session_profile_dir(dir, name);
-    if let Some(parent) = sock.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
+    ipc::ensure_socket_parent(&sock)?;
     let _ = std::fs::create_dir_all(&profile);
     let profile = profile.canonicalize().unwrap_or(profile);
     let _ = std::fs::remove_file(&sock);
@@ -1600,6 +1644,7 @@ mod tests {
             ("sidebar.extensions", "false"),
             ("sidebar.extension_open", "tab"),
             ("sidebar.popup", "left"),
+            ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             ("pages.scheme", "dark"),
             ("private.look", "theme"),
             ("downloads.folder", "~/Desktop"),
@@ -1609,6 +1654,7 @@ mod tests {
             ("ai.provider", "ollama"),
             ("ai.model", "llama3.2"),
             ("ai.endpoint", "http://127.0.0.1:11434"),
+            ("tabs.sleep_after", "45"),
         ];
         assert_eq!(updates.len(), SETTINGS.len(), "test must exercise every Config parameter");
 
@@ -1640,6 +1686,7 @@ mod tests {
         assert!(!loaded.config.sidebar.extensions);
         assert_eq!(loaded.config.sidebar.extension_open, "tab");
         assert_eq!(loaded.config.sidebar.popup, "left");
+        assert_eq!(loaded.config.sidebar.pinned_extensions, vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
         assert_eq!(loaded.config.pages.scheme, "dark");
         assert_eq!(loaded.config.private.look, "theme");
         assert_eq!(loaded.config.downloads.folder, "~/Desktop");
@@ -1649,6 +1696,16 @@ mod tests {
         assert_eq!(loaded.config.ai.provider, "ollama");
         assert_eq!(loaded.config.ai.model, "llama3.2");
         assert_eq!(loaded.config.ai.endpoint, "http://127.0.0.1:11434");
+        assert_eq!(loaded.config.tabs.sleep_after, 45);
+
+        // Sleeping tabs from the CLI: any whole number of minutes, `never`, or a number with a unit.
+        for (raw, minutes) in [("0", 0), ("never", 0), ("7", 7), ("2h", 120), ("720", 720)] {
+            assert_eq!(run_config(&dir, &ConfigCmd::Set("tabs.sleep_after".into(), raw.into()), false).unwrap(), 0, "{raw}");
+            assert_eq!(files::load(&dir).config.tabs.sleep_after, minutes, "{raw}");
+        }
+        assert!(run_config(&dir, &ConfigCmd::Set("tabs.sleep_after".into(), "-1".into()), false).is_err());
+        assert!(run_config(&dir, &ConfigCmd::Set("tabs.sleep_after".into(), "soon".into()), false).is_err());
+        assert_eq!(files::load(&dir).config.tabs.sleep_after, 720, "a refused value changes nothing");
 
         // Invalid values are refused without corrupting config.toml.
         assert!(run_config(&dir, &ConfigCmd::Set("pages.scheme".into(), "bogus".into()), false).is_err());

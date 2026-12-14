@@ -25,7 +25,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Event, TabKey};
+use crate::{Event, PermissionSetting, SitePermission, TabKey};
 
 /// What the app asks Chromium to do: every call that changes what a page does, in the order the
 /// app makes them. A trace holds these.
@@ -62,6 +62,8 @@ pub enum Command {
     /// Stops a loading page.
     Stop(TabKey),
     CancelDownload(u32),
+    PauseDownload(u32),
+    ResumeDownload(u32),
     /// Starts a download of `url` through `tab`'s host without navigating the page.
     StartDownload { tab: TabKey, url: String },
     /// Brings Lointain to the front (a link from another app).
@@ -72,6 +74,49 @@ pub enum Command {
     /// A Chrome DevTools Protocol command for page automation (`Runtime.evaluate`, `Input.*`,
     /// `Page.captureScreenshot`, …). Answered by [`Event::CdpResult`].
     Cdp { id: u64, tab: TabKey, method: String, params: String },
+    /// Inspects origin-bound permissions and real site data (cookies + origin storage) for `tab`
+    /// in its own RequestContext (normal or private).
+    InspectSite { tab: TabKey, origin: String, url: String, req: u64 },
+    /// Sets one origin-bound permission in `tab`'s RequestContext and reads back the real state.
+    SetSitePermission {
+        tab: TabKey,
+        origin: String,
+        permission: SitePermission,
+        setting: PermissionSetting,
+        req: u64,
+    },
+    /// Resets Camera, Microphone, Location and Notifications for `origin` in `tab`'s RequestContext.
+    ResetSitePermissions { tab: TabKey, origin: String, req: u64 },
+    /// Clears real cookies and origin-bound site storage for `origin` in `tab`'s RequestContext.
+    ClearSiteData { tab: TabKey, origin: String, url: String, req: u64 },
+    /// Asks whether `tab`'s page is busy (playing sound or video, using the camera or the
+    /// microphone, or the source of a running download), before the app lets it go to sleep.
+    /// Answered by [`Event::Busy`] with the same `req`. A page that cannot answer (a dialog
+    /// holds it) sends nothing, and the app leaves it awake.
+    ///
+    /// Added without raising [`TRACE_FORMAT`]: an older build refuses a trace line with a
+    /// command or an event it does not know, with the line's number; it does not misread it.
+    AskBusy { tab: TabKey, req: u64 },
+    /// Mutes (`true`) or unmutes (`false`) `tab`'s audio output in Chromium
+    /// (`CefBrowserHost::SetAudioMuted`). Answered with no event.
+    SetAudioMuted { tab: TabKey, muted: bool },
+    /// Promotes a live ephemeral preview browser (`from`) into a real browser tab (`to`) without
+    /// reloading, preserving its WebContents, scroll position, navigation history, and DOM state.
+    PromoteTab { from: TabKey, to: TabKey },
+    /// Reads the true per-tab Chromium navigation history stack for `tab` (`Page.getNavigationHistory`).
+    /// Answered by [`Event::NavHistory`] with the same `req`.
+    NavHistory { tab: TabKey, req: u64 },
+    /// Jumps directly to a specific entry in `tab`'s Chromium navigation stack
+    /// (`Page.navigateToHistoryEntry`), preserving both back and forward history in the same tab.
+    NavHistoryJump { tab: TabKey, entry_id: i32 },
+    /// Executes a native Chromium context-menu command (`RunContextMenuCallback::cont`) for the
+    /// active page context menu request `req`.
+    PageMenuCommand { req: u64, command_id: i32 },
+    /// Cancels the pending CEF context-menu callback for request `req` without executing a
+    /// Chromium command.
+    PageMenuCancel { req: u64 },
+    /// Opens DevTools inspecting the DOM element at `(x, y)` (page DIPs) inside `tab`.
+    InspectElement { tab: TabKey, x: i32, y: i32 },
 }
 
 /// The windows and settings around the pages: where the page window sits, the bar's overlay,
@@ -87,9 +132,24 @@ pub enum Host {
     Overlay(u32, bool),
     /// Click-through drag overlay above every page window (no focus taken).
     DragOverlay(u32, bool),
+    /// Click-through hover preview overlay above every page window (no focus taken).
+    HoverOverlay(u32, bool),
+    /// Click-through link-destination status pill overlay above every page window (no focus taken).
+    StatusOverlay(u32, bool),
+    /// Active bottom-left dodge zone `(tab, [x, y, w, h])` in browser-window top-left content
+    /// coordinates while a hovered link status pill is visible (`None` when hidden). Used by
+    /// AppKit `pointer_moved` to emit `Event::LinkStatusDodge` only on overlap transitions.
+    StatusDodgeZone(Option<(TabKey, [f64; 4])>),
     /// Non-activating bottom-center toast overlay above every page window (`Some(rect)` places and
     /// shows it at `rect` in top-left content-view coordinates; `None` hides and detaches it).
     ToastOverlay(u32, Option<[f64; 4]>),
+    /// Non-activating floating sidebar peek overlay above every page window (`Some(rect)` places
+    /// and shows it at `rect` in top-left content-view coordinates; `None` hides and detaches it).
+    PeekOverlay(u32, Option<[f64; 4]>),
+    /// Active hidden-sidebar auto-reveal hit zones (`Some(zone)` while sidebar is hidden, `None`
+    /// while docked), used by AppKit `sendEvent:` for native edge trigger, input routing, page
+    /// click dismissal, and reliable leave detection above live CEF child windows.
+    PeekZone(Option<crate::pointer::PeekZone>),
     /// Makes visible page windows click-through (`true`) while a tab is dragged from the
     /// sidebar, so AppKit hit-testing (`windowNumberAtPoint:`) sees the browser window under
     /// the pointer instead of Chromium's child window.
@@ -108,6 +168,34 @@ pub enum Host {
     PageKeys(Vec<(i32, u32, String)>),
     /// Takes back the "open this link" handler from Chromium.
     ListenForUrls,
+    /// Whether the sidebar zoom popover is currently open (sent only on open/close transitions
+    /// so Escape and clicks on a focused CEF page can dismiss it without idle polling).
+    ZoomPopoverOpen(bool),
+    /// Whether the Back/Forward navigation history popover is currently open (sent only on
+    /// open/close transitions so Escape and clicks on a focused CEF page can dismiss it).
+    NavHistoryOpen(bool),
+    /// Non-activating floating Back/Forward navigation history popover above every CEF page window
+    /// (`Some(rect)` places and shows it at `rect` in top-left content-view coordinates; `None`
+    /// hides and detaches it).
+    NavHistoryOverlay(u32, Option<[f64; 4]>),
+    /// Currently pinned tab keys (`Placement::Pinned`), sent only when the pinned set changes so
+    /// CEF's synchronous navigation handlers can route outbound pinned-tab clicks to Link Preview
+    /// without flashing or navigating the source page.
+    PinnedTabs(Vec<TabKey>),
+    /// Places (or hides/detaches) the in-app Link Preview Rune overlay window above every normal
+    /// CEF page window at `rect` (top-left content-view coordinates of the browser window).
+    PreviewOverlay(u32, Option<[f64; 4]>),
+    /// Attaches a live CEF preview browser (`tab`) as a child of `host_window` (either the in-app
+    /// Link Preview overlay or the standalone lightweight external window) at `rect` (top-left
+    /// content-view coordinates of `host_window`) with bottom-rounded `corner_radius`.
+    ShowPreview { host_window: u32, tab: Option<TabKey>, rect: [f64; 4], corner_radius: f64 },
+    /// Shows (or hides) the standalone lightweight browser window for external macOS HTTP(S) URLs.
+    QuickWindow(u32, Option<[f64; 4]>),
+    /// Brings a specific Rune window to the front and gives it keyboard focus.
+    FocusWindow(u32),
+    /// Whether the lightweight Ctrl+Tab switcher is armed or visible (sent only on open/close
+    /// transitions so AppKit Control-release and CEF key hooks run with zero idle polling).
+    SwitcherActive(bool),
 }
 
 /// Chromium as the app sees it: commands out, events in, a few answers on the spot, and the
@@ -164,6 +252,8 @@ impl Engine for Cef {
             Command::DevTools(tab) => crate::dev_tools(tab),
             Command::Stop(tab) => crate::stop(tab),
             Command::CancelDownload(id) => crate::cancel_download(id),
+            Command::PauseDownload(id) => crate::pause_download(id),
+            Command::ResumeDownload(id) => crate::resume_download(id),
             Command::StartDownload { tab, url } => crate::start_download(tab, &url),
             Command::Activate => crate::activate(),
             // The app opens popups with `Engine::open_popover`, which answers; this arm is for a
@@ -173,6 +263,20 @@ impl Engine for Cef {
             }
             Command::ClosePopover => crate::close_popover(),
             Command::Cdp { id, tab, method, params } => crate::send_cdp(id, tab, &method, &params),
+            Command::InspectSite { tab, origin, url, req } => crate::inspect_site(tab, &origin, &url, req),
+            Command::SetSitePermission { tab, origin, permission, setting, req } => {
+                crate::set_site_permission(tab, &origin, permission, setting, req);
+            }
+            Command::ResetSitePermissions { tab, origin, req } => crate::reset_site_permissions(tab, &origin, req),
+            Command::ClearSiteData { tab, origin, url, req } => crate::clear_site_data(tab, &origin, &url, req),
+            Command::AskBusy { tab, req } => crate::ask_busy(tab, req),
+            Command::SetAudioMuted { tab, muted } => crate::set_audio_muted(tab, muted),
+            Command::PromoteTab { from, to } => crate::promote_tab(from, to),
+            Command::NavHistory { tab, req } => crate::nav_history(tab, req),
+            Command::NavHistoryJump { tab, entry_id } => crate::nav_history_jump(tab, entry_id),
+            Command::PageMenuCommand { req, command_id } => crate::page_menu_command(req, command_id),
+            Command::PageMenuCancel { req } => crate::page_menu_cancel(req),
+            Command::InspectElement { tab, x, y } => crate::inspect_element(tab, x, y),
         }
     }
 
@@ -185,7 +289,12 @@ impl Engine for Cef {
             Host::Show(tab, rect, partner) => crate::show(tab, rect, partner),
             Host::Overlay(n, visible) => crate::overlay(n, visible),
             Host::DragOverlay(n, visible) => crate::drag_overlay(n, visible),
+            Host::HoverOverlay(n, visible) => crate::hover_overlay(n, visible),
+            Host::StatusOverlay(n, visible) => crate::status_overlay(n, visible),
+            Host::StatusDodgeZone(zone) => crate::set_status_dodge_zone(zone),
             Host::ToastOverlay(n, rect) => crate::toast_overlay(n, rect),
+            Host::PeekOverlay(n, rect) => crate::peek_overlay(n, rect),
+            Host::PeekZone(zone) => crate::set_peek_zone(zone),
             Host::PagesIgnoreMouse(ignore) => crate::set_pages_ignore_mouse(ignore),
             Host::ExcludeFromParent(n) => crate::exclude_from_parent(n),
             Host::ParentFromKeyWindowOnce => crate::set_parent_from_key_window_once(),
@@ -196,6 +305,17 @@ impl Engine for Cef {
             Host::DownloadDir(d) => crate::set_download_dir(d),
             Host::PageKeys(t) => crate::set_page_keys(t),
             Host::ListenForUrls => crate::listen_for_urls(),
+            Host::ZoomPopoverOpen(open) => crate::set_zoom_popover_open(open),
+            Host::NavHistoryOpen(open) => crate::set_nav_history_open(open),
+            Host::NavHistoryOverlay(n, rect) => crate::nav_history_overlay(n, rect),
+            Host::PinnedTabs(tabs) => crate::set_pinned_tabs(tabs),
+            Host::PreviewOverlay(n, rect) => crate::preview_overlay(n, rect),
+            Host::ShowPreview { host_window, tab, rect, corner_radius } => {
+                crate::show_preview(host_window, tab, rect, corner_radius);
+            }
+            Host::QuickWindow(n, rect) => crate::quick_window(n, rect),
+            Host::FocusWindow(n) => crate::focus_window(n),
+            Host::SwitcherActive(active) => crate::set_switcher_active(active),
         }
     }
 
@@ -600,7 +720,19 @@ pub fn live() -> Box<dyn Engine> {
 /// Events a trace check does not ask for: they come from a window being shown and clicked,
 /// and the check keeps every window hidden.
 pub fn window_only(e: &Event) -> bool {
-    matches!(e, Event::PageFocused(_))
+    matches!(
+        e,
+        Event::PageFocused(_)
+            | Event::Peek(_)
+            | Event::ZoomDismiss
+            | Event::NavHistoryDismiss
+            | Event::ZoomMenu { .. }
+            | Event::LinkPreviewEscape { .. }
+            | Event::LinkStatus { .. }
+            | Event::LinkStatusDodge { .. }
+            | Event::PageContextMenu(..)
+            | Event::PageContextMenuDismiss { .. }
+    )
 }
 
 /// Where a trace check stopped: the event Chromium did not send (in time).
@@ -626,7 +758,26 @@ impl Command {
     /// Chromium answers this command with no event (focus, zoom, the colour scheme, a favicon,
     /// whose pixels a trace leaves out, ...): a trace check can send it but not check it.
     pub fn has_no_answer(&self) -> bool {
-        !matches!(self, Command::CreateTab { .. } | Command::CreatePrivateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_) | Command::Cdp { .. })
+        !matches!(
+            self,
+            Command::CreateTab { .. }
+                | Command::CreatePrivateTab { .. }
+                | Command::Navigate { .. }
+                | Command::CloseTab(_)
+                | Command::Back(_)
+                | Command::Forward(_)
+                | Command::Reload(_)
+                | Command::Find { .. }
+                | Command::Stop(_)
+                | Command::Cdp { .. }
+                | Command::InspectSite { .. }
+                | Command::SetSitePermission { .. }
+                | Command::ResetSitePermissions { .. }
+                | Command::ClearSiteData { .. }
+                | Command::AskBusy { .. }
+                | Command::NavHistory { .. }
+                | Command::NavHistoryJump { .. }
+        )
     }
 }
 
@@ -1018,6 +1169,37 @@ mod tests {
         late.push(Step::Got(Event::Crashed(1)));
         let mut engine = Replay::new(late);
         assert_eq!(check(&steps, &mut engine, || {}, ms(50)).trouble, Some(Event::Crashed(1)));
+    }
+
+    /// The busy question and its answer are trace steps like any other: a replay releases the
+    /// answer on the matching question (the same tab and request), a recording writes both, and
+    /// the question counts as answered (a trace check would wait for its `Busy`).
+    #[test]
+    fn the_busy_question_and_its_answer_replay_and_record() {
+        let text = "{\"got\":\"Ready\"}\n{\"sent\":{\"AskBusy\":{\"tab\":4,\"req\":7}}}\n{\"got\":{\"Busy\":{\"tab\":4,\"req\":7,\"busy\":true}}}\n";
+        let steps = parse_trace(text).unwrap();
+        let ask = Command::AskBusy { tab: 4, req: 7 };
+        assert_eq!(steps[1], Step::Sent(ask.clone()));
+        assert!(!ask.has_no_answer());
+        assert!(unanswered(&steps).is_empty());
+
+        let mut r = Replay::new(steps.clone());
+        r.take_events();
+        // Another request's number is not the expected question: nothing is released.
+        r.send(Command::AskBusy { tab: 4, req: 8 });
+        assert_eq!(r.mismatches.len(), 1);
+        assert_eq!(r.take_events(), vec![]);
+        r.send(ask.clone());
+        assert_eq!(r.take_events(), vec![Event::Busy { tab: 4, req: 7, busy: true }]);
+        assert!(r.finished());
+
+        // Written as read: the same lines come back from a recording of the replay.
+        let lines: Vec<String> = steps.iter().map(|s| serde_json::to_string(s).unwrap()).collect();
+        assert_eq!(parse_trace(&lines.join("\n")).unwrap(), steps);
+        assert_eq!(lines[1], "{\"sent\":{\"AskBusy\":{\"tab\":4,\"req\":7}}}");
+        assert_eq!(lines[2], "{\"got\":{\"Busy\":{\"tab\":4,\"req\":7,\"busy\":true}}}");
+        // The format did not move: these are new lines, not a new meaning for old ones.
+        assert_eq!(TRACE_FORMAT, 1);
     }
 
     /// A flow that means to fail a load keeps Chromium's LoadFailed as its answer.

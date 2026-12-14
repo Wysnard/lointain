@@ -395,23 +395,24 @@ mod tests {
         let mut s = State::demo();
         s.suggester = Some(sug);
         s.bar.open = true;
-        // Single word matching tab "Lointain — Wikipedia" (row 0), Search "wik" (row 1),
+        // Single word matching Search "wik" (row 0), tab "Lointain — Wikipedia" (row 1),
         // and history "Arc (web browser) - Wikipedia" (row 2).
         s.bar.query = rune::TextEdit::new("wik");
         sync(&mut s);
 
         let before = s.results();
         let top_before = before[0].target.clone();
-        assert_eq!(before[0].kind, lointain_core::commands::Kind::Tab);
-        // Simulate the user pressing Down twice to select row 2 BEFORE suggestions arrive.
-        let picked_before = before[2].target.clone();
-        s.bar.sel = 2;
+        assert_eq!(before[0].kind, lointain_core::commands::Kind::Search);
+        assert_eq!(before[1].kind, lointain_core::commands::Kind::Tab);
+        // Simulate the user pressing Down once to select the tab row BEFORE suggestions arrive.
+        let picked_before = before[1].target.clone();
+        s.bar.sel = 1;
 
         assert!(wait_for(Duration::from_secs(2), || poll(&mut s).then_some(())).is_some(), "suggestions arrived");
         let after = s.results();
         assert_eq!(after[0].target, top_before, "top row never replaced");
-        assert_eq!(after[1].title, "wik", "search row stays second");
-        assert_eq!(after[2].title, "wik trait", "suggestions appear under the search row");
+        assert_eq!(after[0].title, "wik", "search row stays first");
+        assert_eq!(after[1].title, "wik trait", "suggestions appear under the search row");
         assert_eq!(after[s.bar.sel].target, picked_before, "Enter still picks the row the user selected");
         // A second poll with no new reply asks for no redraw.
         assert!(!poll(&mut s));

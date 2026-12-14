@@ -103,6 +103,8 @@ pub enum ExtCmd {
     List,
     Add(String),
     Remove(String),
+    Pin(String),
+    Unpin(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -640,7 +642,11 @@ fn parse_theme(args: &[String]) -> Result<ThemeCmd, String> {
         Some("transparency") | Some("glass") => Ok(ThemeCmd::Transparency(args.get(1).ok_or("usage: lointain theme transparency <none|low|medium|high>")?.clone())),
         Some("scheme") | Some("pages") => Ok(ThemeCmd::Scheme(args.get(1).ok_or("usage: lointain theme scheme <light|dark|system|theme>")?.clone())),
         Some("private-look") | Some("private") => Ok(ThemeCmd::PrivateLook(args.get(1).ok_or("usage: lointain theme private-look <night|theme>")?.clone())),
-        Some("space-color") | Some("color") | Some("colour") => Ok(ThemeCmd::SpaceColor(args.get(1).ok_or("usage: lointain theme color <#rrggbb|none>")?.clone())),
+        Some("space-color") | Some("color") | Some("colour") => Ok(ThemeCmd::SpaceColor(
+            args.get(1)
+                .ok_or("usage: lointain theme color <grey|blue|pink|green|sand|lilac|stone|#rrggbb|none>")?
+                .clone(),
+        )),
         Some(other) => Err(format!("unknown theme subcommand '{other}' (expected show, transparency, scheme, private-look, color)")),
     }
 }
@@ -650,7 +656,9 @@ fn parse_extensions(args: &[String]) -> Result<ExtCmd, String> {
         None | Some("list") => Ok(ExtCmd::List),
         Some("add") => Ok(ExtCmd::Add(args.get(1).ok_or("usage: lointain extensions add <folder>")?.clone())),
         Some("remove") | Some("rm") => Ok(ExtCmd::Remove(args.get(1).ok_or("usage: lointain extensions remove <folder>")?.clone())),
-        Some(other) => Err(format!("unknown extensions subcommand '{other}' (expected list, add, remove)")),
+        Some("pin") => Ok(ExtCmd::Pin(args.get(1).ok_or("usage: lointain extensions pin <id>")?.clone())),
+        Some("unpin") => Ok(ExtCmd::Unpin(args.get(1).ok_or("usage: lointain extensions unpin <id>")?.clone())),
+        Some(other) => Err(format!("unknown extensions subcommand '{other}' (expected list, add, remove, pin, unpin)")),
     }
 }
 
@@ -711,7 +719,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder>
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all

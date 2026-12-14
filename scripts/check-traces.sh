@@ -13,6 +13,7 @@ cd "$(dirname "$0")/.."
 bin=dist/Lointain.app/Contents/MacOS/lointain
 log=target/check-traces.log
 port=47183
+closed_port=47184
 [ -x "$bin" ] || { echo "build first: scripts/bundle.sh"; exit 2; }
 if [ -n "$(find crates -name '*.rs' -newer "$bin" -print -quit)" ]; then
   echo "warning: crates/ has changes newer than the bundle; run scripts/bundle.sh first, or this checks old code" >&2
@@ -20,6 +21,10 @@ fi
 mkdir -p target && : > "$log"
 if curl -s -o /dev/null "http://127.0.0.1:$port/"; then
   echo "port $port is taken (another check running?); wait for it to finish" >&2
+  exit 2
+fi
+if curl -s -o /dev/null "http://127.0.0.1:$closed_port/"; then
+  echo "port $closed_port is unexpectedly listening (needed closed for failed-load.jsonl)" >&2
   exit 2
 fi
 python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >>"$log" 2>&1 &

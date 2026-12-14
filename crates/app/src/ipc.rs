@@ -5,7 +5,8 @@
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -24,14 +25,202 @@ use rune::Tx;
 
 use crate::state::State;
 
-/// Default live control socket path under `config_dir`.
-pub fn live_socket_path(config_dir: &Path) -> PathBuf {
-    config_dir.join("lointain.sock")
+/// Safe byte ceiling for `sockaddr_un.sun_path` across macOS (104 incl. NUL) and Linux (108).
+pub const MAX_UNIX_SOCKET_BYTES: usize = 100;
+
+fn current_uid() -> u32 {
+    #[allow(unsafe_code)]
+    {
+        unsafe extern "C" {
+            fn getuid() -> u32;
+        }
+        unsafe { getuid() }
+    }
 }
 
-/// Persistent headless session socket path.
+/// Canonicalizes `path` (or its deepest existing ancestor plus remaining tail components) so
+/// app and CLI compute the exact same real directory path before length checks and hashing,
+/// across symlinks (e.g. symlinked `LOINTAIN_HOME` or `/var` vs `/private/var`) and before the
+/// leaf directory is created.
+fn stable_dir_key(path: &Path) -> PathBuf {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().map(|c| c.join(path)).unwrap_or_else(|_| path.to_path_buf())
+    };
+    let mut cur = abs.as_path();
+    let mut tail = Vec::new();
+    loop {
+        if let Ok(canon) = cur.canonicalize() {
+            let mut out = canon;
+            for comp in tail.into_iter().rev() {
+                out.push(comp);
+            }
+            return out;
+        }
+        let Some(name) = cur.file_name() else {
+            return abs;
+        };
+        tail.push(name.to_os_string());
+        match cur.parent() {
+            Some(p) if !p.as_os_str().is_empty() => cur = p,
+            _ => return abs,
+        }
+    }
+}
+
+fn fnv1a_64(seed: u64, parts: &[&[u8]]) -> u64 {
+    let mut h = seed;
+    for part in parts {
+        for &b in *part {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h ^= 0xff;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// Returns macOS's OS-managed per-user temp directory (`_CS_DARWIN_USER_TEMP_DIR`, canonicalized)
+/// without reading `TMPDIR`, so processes launched with different `TMPDIR` values still compute
+/// the exact same deterministic fallback runtime directory.
+#[cfg(target_os = "macos")]
+fn darwin_user_temp_dir() -> Option<PathBuf> {
+    #[allow(unsafe_code)]
+    {
+        const CS_DARWIN_USER_TEMP_DIR: std::ffi::c_int = 65537;
+        unsafe extern "C" {
+            fn confstr(name: std::ffi::c_int, buf: *mut std::ffi::c_char, len: usize) -> usize;
+        }
+        let len = unsafe { confstr(CS_DARWIN_USER_TEMP_DIR, std::ptr::null_mut(), 0) };
+        if len <= 1 {
+            return None;
+        }
+        let mut buf = vec![0u8; len];
+        let written = unsafe { confstr(CS_DARWIN_USER_TEMP_DIR, buf.as_mut_ptr().cast(), buf.len()) };
+        if written == 0 || written > buf.len() {
+            return None;
+        }
+        let end = buf.iter().position(|&b| b == 0).unwrap_or(written.saturating_sub(1));
+        let s = std::ffi::OsStr::from_bytes(&buf[..end]);
+        if s.is_empty() {
+            return None;
+        }
+        Some(stable_dir_key(Path::new(s)))
+    }
+}
+
+fn uid_tmp_runtime_dir() -> PathBuf {
+    stable_dir_key(Path::new("/tmp")).join(format!("ltn-{}", current_uid()))
+}
+
+fn short_socket_dir(filename_len: usize) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if let Some(base) = darwin_user_temp_dir() {
+        let per_user = base.join("ltn");
+        if per_user.as_os_str().as_bytes().len() + 1 + filename_len <= MAX_UNIX_SOCKET_BYTES {
+            return per_user;
+        }
+    }
+    uid_tmp_runtime_dir()
+}
+
+fn is_fallback_runtime_dir(dir: &Path) -> bool {
+    if dir == uid_tmp_runtime_dir() {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(base) = darwin_user_temp_dir()
+        && dir == base.join("ltn")
+    {
+        return true;
+    }
+    false
+}
+
+fn fit_socket_path(prefix: char, config_dir: &Path, rel_segments: &[&str], extra: &str) -> PathBuf {
+    // Always canonicalize `config_dir` first so symlinked profiles (short or long) agree on both
+    // length checks and hashed fallback paths with their real target directory.
+    let key = stable_dir_key(config_dir);
+    let mut preferred = key.clone();
+    for seg in rel_segments {
+        preferred.push(seg);
+    }
+    if preferred.as_os_str().as_bytes().len() <= MAX_UNIX_SOCKET_BYTES {
+        return preferred;
+    }
+    let key_bytes = key.as_os_str().as_bytes();
+    let pfx = [prefix as u8];
+    let h1 = fnv1a_64(0xcbf2_9ce4_8422_2325, &[&pfx, key_bytes, extra.as_bytes()]);
+    let h2 = fnv1a_64(0xaf63_dc4c_8601_ec8c, &[extra.as_bytes(), key_bytes, &pfx]);
+    let filename = format!("{prefix}-{h1:016x}{:08x}.sock", (h2 >> 32) as u32);
+    short_socket_dir(filename.len()).join(filename)
+}
+
+/// Ensures the parent directory for `socket_path` exists, is a real directory (not a symlink),
+/// and is owned by the current user, and that `socket_path` itself is not a symlink.
+/// Enforces strict `0o700` permissions on fallback runtime directories.
+pub fn ensure_socket_parent(socket_path: &Path) -> Result<(), String> {
+    if socket_path.as_os_str().as_bytes().len() > MAX_UNIX_SOCKET_BYTES {
+        return Err(format!("IPC socket path exceeds {MAX_UNIX_SOCKET_BYTES} bytes: {}", socket_path.display()));
+    }
+    if let Ok(sock_meta) = std::fs::symlink_metadata(socket_path)
+        && sock_meta.file_type().is_symlink()
+    {
+        return Err(format!("refusing symlink IPC socket path {}", socket_path.display()));
+    }
+    let Some(parent) = socket_path.parent() else {
+        return Ok(());
+    };
+    let is_fallback = is_fallback_runtime_dir(parent);
+    if let Ok(existing) = std::fs::symlink_metadata(parent) {
+        if existing.file_type().is_symlink() || !existing.is_dir() {
+            return Err(format!("refusing unsafe IPC socket dir {}", parent.display()));
+        }
+    } else if is_fallback {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(parent)
+            .map_err(|e| format!("could not create IPC socket dir {}: {e}", parent.display()))?;
+    } else {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("could not create IPC socket dir {}: {e}", parent.display()))?;
+    }
+    let meta = std::fs::symlink_metadata(parent)
+        .map_err(|e| format!("could not stat IPC socket dir {}: {e}", parent.display()))?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(format!("refusing unsafe IPC socket dir {}", parent.display()));
+    }
+    let uid = current_uid();
+    if meta.uid() != uid {
+        return Err(format!("refusing IPC socket dir {} owned by uid {} (expected {uid})", parent.display(), meta.uid()));
+    }
+    if is_fallback {
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("could not tighten IPC socket dir {}: {e}", parent.display()))?;
+        let checked = std::fs::symlink_metadata(parent)
+            .map_err(|e| format!("could not re-stat IPC socket dir {}: {e}", parent.display()))?;
+        if checked.file_type().is_symlink() || !checked.is_dir() || checked.uid() != uid || (checked.mode() & 0o077) != 0 {
+            return Err(format!("refusing unsafe IPC runtime dir {}", parent.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Default live control socket path under `config_dir` (canonicalized first so symlinked profiles
+/// resolve cleanly), automatically falling back to a deterministic, `TMPDIR`-independent private
+/// per-user runtime path when `config_dir/lointain.sock` exceeds the OS `sun_path` limit.
+pub fn live_socket_path(config_dir: &Path) -> PathBuf {
+    fit_socket_path('l', config_dir, &["lointain.sock"], "live")
+}
+
+/// Persistent headless session socket path (same canonicalization and safe `sun_path` fallback as
+/// [`live_socket_path`]).
 pub fn session_socket_path(config_dir: &Path, name: &str) -> PathBuf {
-    config_dir.join("sessions").join(format!("{name}.sock"))
+    let file = format!("{name}.sock");
+    fit_socket_path('s', config_dir, &["sessions", &file], name)
 }
 
 /// Persistent headless session Chromium profile directory.
@@ -56,8 +245,9 @@ pub fn next_cdp_id() -> u64 {
 
 /// Starts the background Unix-socket listener for live CLI control.
 pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'static) {
-    if let Some(parent) = socket_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    if let Err(e) = ensure_socket_parent(&socket_path) {
+        eprintln!("lointain: {e}");
+        return;
     }
     // Remove stale socket if nobody is listening.
     if socket_path.exists() {
@@ -638,7 +828,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                     name: sp.name.clone(),
                     active: sp.id == s.b.active_space,
                     private: sp.private,
-                    tabs: sp.tabs.len(),
+                    tabs: sp.ordered().count().saturating_sub(sp.pinned.len()),
                     pinned: sp.pinned.len(),
                     color: sp.color.clone(),
                 })
@@ -696,16 +886,34 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             let sid = s.b.active_space;
             let trimmed = color.trim();
             let sc = if trimmed.eq_ignore_ascii_case("none") || trimmed.eq_ignore_ascii_case("clear") {
-                SpaceColor::Palette(0)
+                SpaceColor::Palette(s.b.current().hue)
+            } else if let Some(idx) = lointain_core::theme::space_palette_index(trimmed) {
+                SpaceColor::Palette(idx)
             } else {
                 SpaceColor::Own(trimmed.to_string())
             };
             match s.b.set_color(sid, sc) {
                 Ok(()) => {
                     s.dirty = true;
-                    (IpcResponse::ok(serde_json::json!({ "space": s.b.current().name, "color": s.b.current().color })), true)
+                    let sp = s.b.current();
+                    let palette = sp.color.is_none().then(|| lointain_core::theme::space_name(sp.hue));
+                    let hex = sp.color(&s.theme).to_string();
+                    (
+                        IpcResponse::ok(serde_json::json!({
+                            "space": sp.name,
+                            "color": sp.color,
+                            "palette": palette,
+                            "hex": hex,
+                        })),
+                        true,
+                    )
                 }
-                Err(_) => (IpcResponse::err(format!("invalid space color '{color}' (use #rrggbb or none)")), false),
+                Err(_) => (
+                    IpcResponse::err(format!(
+                        "invalid space color '{color}' (use grey, blue, pink, green, sand, lilac, stone, #rrggbb, or none)"
+                    )),
+                    false,
+                ),
             }
         }
         IpcRequest::Shutdown => {
@@ -767,6 +975,14 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
     };
     if s.is_settings_tab(id) {
         let _ = reply.send(IpcResponse::err("cannot run page automation on native lointain://settings tab"));
+        return None;
+    }
+    if s.is_history_tab(id) {
+        let _ = reply.send(IpcResponse::err("cannot run page automation on native lointain://history tab"));
+        return None;
+    }
+    if s.is_extensions_tab(id) {
+        let _ = reply.send(IpcResponse::err("cannot run page automation on native lointain://extensions tab"));
         return None;
     }
     s.ensure_engine_tab(id);

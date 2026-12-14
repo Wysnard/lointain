@@ -58,6 +58,9 @@ pub enum SettingKind {
         dedupe_ci: bool,
         item_noun: &'static str,
     },
+    /// Whole minutes, with the `(minutes, label)` choices the pickers offer. Any whole number is
+    /// valid (the file and the CLI take one freely); 0 means never.
+    Minutes(&'static [(u32, &'static str)]),
 }
 
 /// Metadata and validation specification for one `config.toml` parameter.
@@ -113,6 +116,44 @@ pub const AI_PROVIDER_CHOICES: &[(&str, &str)] = &[
     ("chatgpt", "ChatGPT"),
     ("ollama", "Ollama"),
 ];
+
+/// The choices Settings and the command bar offer for `tabs.sleep_after`, in minutes.
+pub const SLEEP_AFTER_CHOICES: &[(u32, &str)] = &[
+    (0, "Never"),
+    (30, "30 min"),
+    (60, "1 h"),
+    (120, "2 h"),
+    (240, "4 h"),
+    (720, "12 h"),
+];
+
+/// A count of minutes as people say it: "Never" for 0, "45 min", "2 h", "1 h 30 min". The
+/// choices' own labels read the same, so a value from the file shows truthfully beside them.
+pub fn minutes_label(minutes: u32) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => "Never".into(),
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
+}
+
+/// Minutes from what a person types: a whole number of minutes (`90`), `never` or `off` (0), or
+/// a number with a unit (`30 min`, `2 h`, `1 d`). `None` for anything else.
+pub fn parse_minutes(raw: &str) -> Option<u32> {
+    let t = raw.trim().to_ascii_lowercase();
+    if matches!(t.as_str(), "never" | "off") {
+        return Some(0);
+    }
+    let digits = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
+    let n: u32 = t[..digits].parse().ok()?;
+    match t[digits..].trim() {
+        "" | "m" | "min" | "mins" | "minute" | "minutes" => Some(n),
+        "h" | "hr" | "hrs" | "hour" | "hours" => n.checked_mul(60),
+        "d" | "day" | "days" => n.checked_mul(1440),
+        _ => None,
+    }
+}
 
 /// Every `Config` parameter in Lointain, in display order.
 /// Tested exhaustively against `Config::default()` so no field can be added without registering it.
@@ -288,6 +329,16 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Text { placeholder: "https://… (leave empty for command bar)" },
     },
     SettingSpec {
+        key: "tabs.sleep_after",
+        table: Some("tabs"),
+        field: "sleep_after",
+        title: "Sleep tabs after",
+        description: "Minutes a tab stays out of view before its page is let go (0 = never)",
+        keywords: "sleeping tabs asleep unload discard suspend memory idle minutes never wake",
+        section: SettingSection::General,
+        kind: SettingKind::Minutes(SLEEP_AFTER_CHOICES),
+    },
+    SettingSpec {
         key: "spaces",
         table: None,
         field: "spaces",
@@ -331,6 +382,21 @@ pub const SETTINGS: &[SettingSpec] = &[
         keywords: "ai ollama endpoint url server local",
         section: SettingSection::Ai,
         kind: SettingKind::EndpointUrl,
+    },
+    SettingSpec {
+        key: "sidebar.pinned_extensions",
+        table: Some("sidebar"),
+        field: "pinned_extensions",
+        title: "Pinned toolbar extensions",
+        description: "Extension ids pinned beside the address in toolbar order",
+        keywords: "extensions pin toolbar address bar buttons",
+        section: SettingSection::ExtensionsAndMods,
+        kind: SettingKind::StringList {
+            min_items: 0,
+            max_item_len: 64,
+            dedupe_ci: true,
+            item_noun: "extension",
+        },
     },
     SettingSpec {
         key: "mods.enabled",
@@ -470,6 +536,9 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
             }
             Ok(TomlValue::StrArray(items))
         }
+        SettingKind::Minutes(_) => parse_minutes(trimmed).map(TomlValue::Int).ok_or_else(|| {
+            format!("invalid value '{raw}' for '{}' (expected whole minutes, such as 120, or 'never')", spec.key)
+        }),
     }
 }
 
@@ -523,6 +592,7 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         "sidebar.extensions" => TomlValue::Bool(cfg.sidebar.extensions),
         "sidebar.extension_open" => TomlValue::Str(cfg.sidebar.extension_open.clone()),
         "sidebar.popup" => TomlValue::Str(cfg.sidebar.popup.clone()),
+        "sidebar.pinned_extensions" => TomlValue::StrArray(cfg.sidebar.pinned_extensions.clone()),
         "pages.scheme" => TomlValue::Str(cfg.pages.scheme.clone()),
         "private.look" => TomlValue::Str(cfg.private.look.clone()),
         "downloads.folder" => TomlValue::Str(cfg.downloads.folder.clone()),
@@ -532,6 +602,7 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         "ai.provider" => TomlValue::Str(cfg.ai.provider.clone()),
         "ai.model" => TomlValue::Str(cfg.ai.model.clone()),
         "ai.endpoint" => TomlValue::Str(cfg.ai.endpoint.clone()),
+        "tabs.sleep_after" => TomlValue::Int(cfg.tabs.sleep_after),
         other => panic!("unhandled SettingSpec key: {other}"),
     }
 }
@@ -557,6 +628,7 @@ pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) ->
         ("sidebar.extensions", TomlValue::Bool(b)) => cfg.sidebar.extensions = *b,
         ("sidebar.extension_open", TomlValue::Str(s)) => cfg.sidebar.extension_open = s.clone(),
         ("sidebar.popup", TomlValue::Str(s)) => cfg.sidebar.popup = s.clone(),
+        ("sidebar.pinned_extensions", TomlValue::StrArray(v)) => cfg.sidebar.pinned_extensions = v.clone(),
         ("pages.scheme", TomlValue::Str(s)) => cfg.pages.scheme = s.clone(),
         ("private.look", TomlValue::Str(s)) => cfg.private.look = s.clone(),
         ("downloads.folder", TomlValue::Str(s)) => cfg.downloads.folder = s.clone(),
@@ -566,6 +638,7 @@ pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) ->
         ("ai.provider", TomlValue::Str(s)) => cfg.ai.provider = s.clone(),
         ("ai.model", TomlValue::Str(s)) => cfg.ai.model = s.clone(),
         ("ai.endpoint", TomlValue::Str(s)) => cfg.ai.endpoint = s.clone(),
+        ("tabs.sleep_after", TomlValue::Int(n)) => cfg.tabs.sleep_after = *n,
         _ => return Err(format!("type mismatch applying value to '{}'", spec.key)),
     }
     Ok(())
@@ -585,6 +658,10 @@ pub fn display_value(cfg: &Config, spec: &SettingSpec) -> String {
                 .map(|(_, label)| (*label).to_string())
                 .unwrap_or_else(|| if s.is_empty() { "None".into() } else { s }),
             _ => if s.is_empty() { "None".into() } else { s },
+        },
+        TomlValue::Int(n) => match spec.kind {
+            SettingKind::Minutes(_) => minutes_label(n),
+            _ => n.to_string(),
         },
         TomlValue::StrArray(items) => {
             if items.is_empty() {
@@ -616,6 +693,18 @@ pub fn type_summary(kind: SettingKind) -> String {
         SettingKind::StringList { min_items, .. } => {
             if min_items > 0 { "list (1+ items)".into() } else { "list".into() }
         }
+        SettingKind::Minutes(_) => "minutes (whole number, 0 = never)".into(),
+    }
+}
+
+/// A setting's value as the text [`parse_value`] reads back to the same value (what a command
+/// bar row or the CLI passes on).
+pub fn raw_value(val: &TomlValue) -> String {
+    match val {
+        TomlValue::Str(s) => s.clone(),
+        TomlValue::Bool(b) => b.to_string(),
+        TomlValue::Int(n) => n.to_string(),
+        TomlValue::StrArray(v) => serde_json::to_string(v).unwrap_or_default(),
     }
 }
 
@@ -708,6 +797,24 @@ mod tests {
     }
 
     #[test]
+    fn settings_sections_are_contiguous() {
+        let mut seen: Vec<SettingSection> = Vec::new();
+        let mut current: Option<SettingSection> = None;
+        for spec in SETTINGS {
+            if current != Some(spec.section) {
+                assert!(
+                    !seen.contains(&spec.section),
+                    "SettingSection::{:?} appears in multiple non-contiguous blocks (at '{}')",
+                    spec.section,
+                    spec.key,
+                );
+                seen.push(spec.section);
+                current = Some(spec.section);
+            }
+        }
+    }
+
+    #[test]
     fn every_setting_round_trips_through_config_edit_and_config_parse() {
         let samples: &[(&str, &str)] = &[
             ("transparency", "high"),
@@ -724,6 +831,7 @@ mod tests {
             ("sidebar.extensions", "false"),
             ("sidebar.extension_open", "tab"),
             ("sidebar.popup", "left"),
+            ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             ("pages.scheme", "dark"),
             ("private.look", "theme"),
             ("downloads.folder", "~/Desktop"),
@@ -733,6 +841,7 @@ mod tests {
             ("ai.provider", "ollama"),
             ("ai.model", "llama3.2"),
             ("ai.endpoint", "http://127.0.0.1:11434"),
+            ("tabs.sleep_after", "45"),
         ];
         assert_eq!(samples.len(), SETTINGS.len(), "sample list must cover every setting");
 
@@ -790,6 +899,12 @@ mod tests {
             ("spaces", "[]"),
             ("spaces", "Work, work"),
             ("spaces", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), // 49 chars
+            ("tabs.sleep_after", ""),
+            ("tabs.sleep_after", "-5"),
+            ("tabs.sleep_after", "1.5"),
+            ("tabs.sleep_after", "soon"),
+            ("tabs.sleep_after", "2 weeks"),
+            ("tabs.sleep_after", "99999999999"),
         ];
         for (key, raw) in bad_cases {
             assert!(
@@ -815,6 +930,46 @@ mod tests {
 
         let (_, v_none) = parse_assignment("ai.provider", "none").unwrap();
         assert_eq!(v_none, TomlValue::Str(String::new()));
+    }
+
+    /// `tabs.sleep_after`: whole minutes, default 120, 0 = never. Any whole number is valid; the
+    /// six choices are only what the pickers offer, and a value outside them shows as it is.
+    #[test]
+    fn sleep_after_takes_any_whole_minutes_and_shows_them_truthfully() {
+        let spec = find("tabs.sleep_after").expect("registered");
+        assert_eq!(spec.section, SettingSection::General);
+        assert_eq!(spec.title, "Sleep tabs after");
+        assert_eq!(default_value(spec), TomlValue::Int(120));
+        assert_eq!(SLEEP_AFTER_CHOICES.iter().map(|(_, l)| *l).collect::<Vec<_>>(), ["Never", "30 min", "1 h", "2 h", "4 h", "12 h"]);
+
+        for (raw, minutes) in [("0", 0), ("never", 0), ("Off", 0), ("120", 120), ("45", 45), (" 30 min ", 30), ("2h", 120), ("2 H", 120), ("12 hours", 720), ("1 d", 1440), ("7", 7)] {
+            assert_eq!(parse_assignment("tabs.sleep_after", raw).unwrap().1, TomlValue::Int(minutes), "{raw:?}");
+        }
+        // Hours that overflow the number are refused, not wrapped.
+        assert!(parse_assignment("tabs.sleep_after", "4294967295 h").is_err());
+
+        // Every choice's label is what a value of that many minutes shows as, so a file value
+        // that happens to equal a choice lights it, and any other shows in the same words.
+        let mut cfg = Config::default();
+        for (minutes, label) in SLEEP_AFTER_CHOICES {
+            cfg.tabs.sleep_after = *minutes;
+            assert_eq!(display_value(&cfg, spec), *label);
+        }
+        for (minutes, shown) in [(45, "45 min"), (90, "1 h 30 min"), (1, "1 min"), (1440, "24 h"), (61, "1 h 1 min")] {
+            cfg.tabs.sleep_after = minutes;
+            assert_eq!(display_value(&cfg, spec), shown);
+            // What a row passes on reads back to the same value.
+            assert_eq!(parse_value(spec, &raw_value(&value_of(&cfg, spec))).unwrap(), TomlValue::Int(minutes));
+        }
+
+        // Written to the file as a bare TOML integer under [tabs], and read back.
+        let (_, tv) = parse_assignment("tabs.sleep_after", "never").unwrap();
+        let src = set_config_key(DEFAULT_FILE, spec.table, spec.field, &tv);
+        assert!(src.contains("[tabs]") && src.contains("sleep_after = 0"), "{src}");
+        assert_eq!(Config::parse(&src).unwrap().tabs.sleep_after, 0);
+        // A file without the table gets it.
+        let fresh = set_config_key("transparency = \"low\"\n", spec.table, spec.field, &TomlValue::Int(30));
+        assert_eq!(Config::parse(&fresh).unwrap().tabs.sleep_after, 30);
     }
 
     #[test]

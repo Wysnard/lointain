@@ -23,10 +23,12 @@ fn src<'a>(b: &'a Browser, h: &'a [HistoryEntry]) -> Sources<'a> {
 fn three_letters_find_the_tab() {
     let b = browser();
     let r = rank("wik", &src(&b, &[]));
-    assert_eq!(r[0].kind, Kind::Tab, "{r:#?}");
-    assert!(r[0].title.contains("Wikipedia"));
+    assert_eq!(r[0].kind, Kind::Search, "search engine leads for plain queries: {r:#?}");
+    assert_eq!(r[1].kind, Kind::Tab, "{r:#?}");
+    assert!(r[1].title.contains("Wikipedia"));
     let r = rank("hack", &src(&b, &[]));
-    assert_eq!(r[0].title, "Hacker News");
+    assert_eq!(r[0].kind, Kind::Search, "{r:#?}");
+    assert_eq!(r[1].title, "Hacker News");
 }
 
 #[test]
@@ -74,17 +76,14 @@ fn open_tabs_are_not_repeated_from_history() {
 
 #[test]
 fn a_strong_tab_match_still_offers_search() {
-    // Seen live: "arc" matched the Arc tab by prefix and the search row was cut off.
+    // Search engine leads for plain queries; matching open tabs sit right below it.
     let mut b = browser();
     let s = b.active_space;
     let id = b.new_tab(s, "https://en.wikipedia.org/wiki/Arc_(web_browser)").unwrap();
     b.tab_mut(id).unwrap().title = "Arc (web browser) - Wikipedia".into();
     let r = rank("arc", &src(&b, &[]));
-    assert_eq!(r[0].target, Target::Tab(id), "{r:#?}");
-    let at = r.iter().position(|i| i.kind == Kind::Search).expect("a search row");
-    // Right after the strong (prefix) matches, before anything weaker.
-    let strong = r.iter().take_while(|i| i.score >= WORD).count();
-    assert_eq!(at, strong, "search at {at}: {r:#?}");
+    assert_eq!(r[0].kind, Kind::Search, "{r:#?}");
+    assert_eq!(r[1].target, Target::Tab(id), "{r:#?}");
 }
 
 #[test]
@@ -154,12 +153,15 @@ fn local_pdf_row_respects_preview_pdfs_toggle_and_shows_parent_folder() {
 }
 
 #[test]
-fn typing_an_open_tabs_address_switches_to_it() {
+fn typing_an_open_tabs_address_offers_open_first_then_switch() {
     let b = browser();
     let r = rank("news.ycombinator.com", &src(&b, &[]));
-    assert_eq!(r[0].kind, Kind::Tab, "{r:#?}");
-    assert_eq!(r[0].title, "Hacker News");
-    assert_eq!(r[1].target, Target::Open("https://news.ycombinator.com".into()));
+    assert_eq!(r[0].kind, Kind::Open, "{r:#?}");
+    assert_eq!(r[0].target, Target::Open("https://news.ycombinator.com".into()));
+    assert_eq!(r[0].subtitle, "Open in a new tab");
+    assert_eq!(r[1].kind, Kind::Tab, "{r:#?}");
+    assert_eq!(r[1].title, "Hacker News");
+    assert_eq!(r[1].subtitle, "Personal");
     assert_eq!(r.iter().filter(|i| i.title == "Hacker News").count(), 1, "the tab is listed once");
 }
 
@@ -245,12 +247,11 @@ fn search_position_table_of_realistic_inputs() {
         // No strong match (fuzzy-only or none): search goes FIRST.
         ("xyzzy", Kind::Search, Some(0)),
         ("rwk", Kind::Search, Some(0)),
-        // Single word starting an open tab: tab stays first, search is second (even with multiple matches).
-        ("rust", Kind::Tab, Some(1)),
-        ("hack", Kind::Tab, Some(1)),
-        ("wik", Kind::Tab, Some(1)),
-        // Single word starting a history entry: history stays first, search is second.
-        ("python", Kind::History, Some(1)),
+        // Single word starting an open tab or history entry: search leads, matches sit below.
+        ("rust", Kind::Search, Some(0)),
+        ("hack", Kind::Search, Some(0)),
+        ("wik", Kind::Search, Some(0)),
+        ("python", Kind::Search, Some(0)),
         // Single word starting a command: command stays first, search is second.
         ("reload", Kind::Command, Some(1)),
         ("tab", Kind::Command, Some(1)),
@@ -259,9 +260,9 @@ fn search_position_table_of_realistic_inputs() {
         ("zoom in", Kind::Command, Some(1)),
         ("colour green", Kind::Command, Some(1)),
         ("developer tools", Kind::Command, Some(1)),
-        // URLs keep existing behaviour: open goes first, open tab goes first if already open.
+        // URLs open first (no forced switch even when already open).
         ("example.com", Kind::Open, None),
-        ("news.ycombinator.com", Kind::Tab, None),
+        ("news.ycombinator.com", Kind::Open, None),
         ("localhost:3000", Kind::Open, None),
     ];
 
@@ -338,16 +339,17 @@ fn suggestions_insert_under_search_row_and_never_replace_top() {
     assert_eq!(items[1].target, Target::Search("https://duckduckgo.com/?q=rust+async+trait".into()));
     assert_eq!(items[2].title, "rust async await");
 
-    // Single-word strong tab match: tab stays row 0, search stays row 1, suggestions go to rows 2..
+    // Single-word tab query: search is row 0, suggestions insert directly beneath it, never replacing row 0.
     let mut items = rank("wik", &src(&b, &[]));
-    assert_eq!(items[0].kind, Kind::Tab);
-    assert_eq!(items[1].kind, Kind::Search);
+    assert_eq!(items[0].kind, Kind::Search);
+    assert_eq!(items[1].kind, Kind::Tab);
     let top_target = items[0].target.clone();
     insert_suggestions(&mut items, &["wikipedia".into(), "wik".into(), "wiktionary".into()], tpl, "DuckDuckGo");
-    assert_eq!(items[0].target, top_target, "top tab match never replaced");
-    assert_eq!(items[1].title, "wik");
-    assert_eq!(items[2].title, "wikipedia");
-    assert_eq!(items[3].title, "wiktionary");
+    assert_eq!(items[0].target, top_target, "top search row never replaced");
+    assert_eq!(items[0].title, "wik");
+    assert_eq!(items[1].title, "wikipedia");
+    assert_eq!(items[2].title, "wiktionary");
+    assert!(items.iter().any(|i| i.kind == Kind::Tab && i.title.contains("Wikipedia")));
     assert!(items.len() <= 9);
 
     // URL query: no search row, suggestions do nothing.
@@ -422,4 +424,187 @@ fn score_skips_only_what_cannot_match_on_real_titles() {
         assert_eq!(score(q, t), score_full(q, t), "{q:?} in {t:?}");
     }
     assert_eq!(score("zzz", "Settings"), None);
+}
+
+#[test]
+fn exact_space_name_defaults_to_real_configured_search_and_survives_suggestions() {
+    let mut b = browser();
+    let work = b.new_space("Work");
+    let _ = b.switch_space(b.spaces[0].id);
+    // Add a tab, history entry, and command matching "work" so the exact Space must still sit at row 1.
+    let sp = b.active_space;
+    let t = b.new_tab(sp, "https://work.example.com/notes").unwrap();
+    b.tab_mut(t).unwrap().title = "Work notes".into();
+    let history = [HistoryEntry {
+        url: "https://workday.example/login".into(),
+        title: "Workday".into(),
+        visits: 40,
+        last: 100,
+    }];
+    let mods = [ModCommand {
+        id: format!("move-tab:{}", work.0),
+        title: "Move tab to Work".into(),
+        keywords: "move tab space".into(),
+    }];
+    let custom_src = Sources {
+        browser: &b,
+        history: &history,
+        mods: &mods,
+        search_template: "https://kagi.example/search?q={}",
+        search_name: "Kagi Custom",
+        preview_pdfs: true,
+    };
+
+    let mut items = rank("Work", &custom_src);
+    assert_eq!(items[0].kind, Kind::Search, "exact Space name must default to Web Search: {items:#?}");
+    assert_eq!(items[0].title, "Work");
+    assert_eq!(items[0].subtitle, "Search Kagi Custom");
+    assert_eq!(items[0].target, Target::Search("https://kagi.example/search?q=Work".into()));
+    assert_eq!(items[1].kind, Kind::Space, "exact matching Space must be row 1: {items:#?}");
+    assert_eq!(items[1].target, Target::Space(work));
+
+    // Arriving suggestions must insert AFTER the exact Space match so row 0 stays Web Search
+    // and row 1 stays the exact matching Space.
+    insert_suggestions(
+        &mut items,
+        &["work from home".into(), "workout".into(), "workday".into()],
+        custom_src.search_template,
+        custom_src.search_name,
+    );
+    let grouped = group_by_kind(items, true);
+    assert_eq!(grouped[0].target, Target::Search("https://kagi.example/search?q=Work".into()));
+    assert_eq!(grouped[1].target, Target::Space(work));
+    assert_eq!(grouped[2].kind, Kind::Search);
+    assert_eq!(grouped[2].title, "work from home");
+    assert_eq!(grouped[2].target, Target::Search("https://kagi.example/search?q=work+from+home".into()));
+}
+
+#[test]
+fn open_page_deduplicates_normalized_history_urls() {
+    let mut b = Browser::default();
+    let sp = b.active_space;
+    let t = b.new_tab(sp, "https://www.example.com/guide/").unwrap();
+    b.tab_mut(t).unwrap().title = "Guide".into();
+    let history = [
+        HistoryEntry { url: "https://example.com/guide".into(), title: "Guide".into(), visits: 25, last: 50 },
+        HistoryEntry { url: "https://example.com/other".into(), title: "Guide Other".into(), visits: 5, last: 40 },
+        HistoryEntry { url: "https://example.com/Guide".into(), title: "Guide".into(), visits: 5, last: 40 },
+    ];
+    let r = rank("guide", &src(&b, &history));
+    let urls: Vec<_> = r
+        .iter()
+        .filter_map(|it| match &it.target {
+            Target::Tab(id) => Some(("tab", b.tab(*id).unwrap().url.as_str())),
+            Target::Open(u) => Some(("hist", u.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert!(urls.iter().any(|(k, _)| *k == "tab"), "open tab present: {urls:?}");
+    assert!(urls.contains(&("hist", "https://example.com/Guide")), "case-sensitive path must survive: {urls:?}");
+    assert!(
+        !urls.iter().any(|(k, u)| *k == "hist" && *u == "https://example.com/guide"),
+        "normalized duplicate history entry must be deduplicated: {urls:?}"
+    );
+    assert!(
+        urls.iter().any(|(k, u)| *k == "hist" && *u == "https://example.com/other"),
+        "distinct history entry stays visible: {urls:?}"
+    );
+}
+
+#[test]
+fn tab_and_kept_link_search_matches_title_space_folder_url_and_isolates_private_and_archived() {
+    use crate::model::Section;
+
+    let mut b = Browser::new("Personal");
+    let personal = b.active_space;
+    let work = b.new_space("Work");
+    let reading = b.new_space("Reading");
+    let archived_sp = b.new_space("ArchivedTrip");
+
+    // Personal: open regular tab + closed kept link
+    let dolomites_tab = b.new_tab(personal, "https://fieldnotes.co/dolomites").unwrap();
+    b.tab_mut(dolomites_tab).unwrap().title = "The Dolomites".into();
+
+    let hotels_kept = b.new_tab(personal, "https://booking.com/dolomites-hotels").unwrap();
+    b.tab_mut(hotels_kept).unwrap().title = "Dolomites hotels".into();
+    b.keep_tab(hotels_kept).unwrap();
+    b.close_page(hotels_kept).unwrap();
+
+    // Reading: open regular tab
+    let trail_tab = b.new_tab(reading, "https://alpenverein.it/trail-conditions").unwrap();
+    b.tab_mut(trail_tab).unwrap().title = "Trail conditions".into();
+
+    // Work: folder "Italy trip" with open kept tab + closed kept link
+    let _ = b.switch_space(work);
+    let itin_tab = b.new_tab(work, "https://notion.so/dolomites-itinerary").unwrap();
+    b.tab_mut(itin_tab).unwrap().title = "Dolomites itinerary".into();
+
+    let map_kept = b.new_tab(work, "https://komoot.com/seceda-map").unwrap();
+    b.tab_mut(map_kept).unwrap().title = "Seceda trail map".into();
+    b.create_folder(work, "Italy trip", Section::Kept, &[itin_tab, map_kept]).unwrap();
+    b.close_page(map_kept).unwrap();
+
+    // Archived space with folder and kept link (must stay completely isolated)
+    let _ = b.switch_space(archived_sp);
+    let arch_tab = b.new_tab(archived_sp, "https://archived.example/dolomites-secret").unwrap();
+    b.tab_mut(arch_tab).unwrap().title = "Dolomites archived guide".into();
+    b.create_folder(archived_sp, "Secret Vault", Section::Kept, &[arch_tab]).unwrap();
+    let _ = b.switch_space(personal);
+    b.archive_space(archived_sp, 100).unwrap();
+
+    // Private space with a tab (must stay completely isolated)
+    let (priv_sp, _) = b.open_private("Private");
+    let priv_tab = b.new_tab(priv_sp, "https://private.example/dolomites-stealth").unwrap();
+    b.tab_mut(priv_tab).unwrap().title = "Dolomites private note".into();
+    let _ = b.switch_space(personal);
+
+    // 1. Title search: Search engine leads, matching tabs & kept links follow with context labels.
+    let r = rank("dolomites", &src(&b, &[]));
+    assert_eq!(r[0].kind, Kind::Search);
+    assert_eq!(r[0].subtitle, "Search DuckDuckGo");
+    let tab_rows: Vec<_> = r.iter().filter(|i| i.kind == Kind::Tab).collect();
+    assert!(tab_rows.iter().any(|i| i.target == Target::Tab(dolomites_tab) && i.subtitle == "Personal"), "{tab_rows:#?}");
+    assert!(tab_rows.iter().any(|i| i.target == Target::Tab(itin_tab) && i.subtitle == "Work · Italy trip"), "{tab_rows:#?}");
+    assert!(tab_rows.iter().any(|i| i.target == Target::Tab(hotels_kept) && i.subtitle == "Personal · Kept"), "{tab_rows:#?}");
+    assert!(tab_rows.iter().all(|i| i.target != Target::Tab(priv_tab)), "private tab must never leak");
+    assert!(tab_rows.iter().all(|i| !i.title.contains("archived")), "archived tab must never leak");
+
+    // 2. Folder search: "Italy trip" finds both open and closed kept items in that folder.
+    let r_folder = rank("Italy trip", &src(&b, &[]));
+    assert_eq!(r_folder[0].kind, Kind::Search);
+    assert!(r_folder.iter().any(|i| i.target == Target::Tab(itin_tab) && i.subtitle == "Work · Italy trip"), "{r_folder:#?}");
+    assert!(r_folder.iter().any(|i| i.target == Target::Tab(map_kept) && i.subtitle == "Work · Italy trip · Kept"), "{r_folder:#?}");
+
+    // 3. Space search: "Reading" puts Search first, exact Space "Reading" at row 1 (preserving Space options), and its tab below.
+    let r_space = rank("Reading", &src(&b, &[]));
+    assert_eq!(r_space[0].kind, Kind::Search);
+    assert_eq!(r_space[1].target, Target::Space(reading), "exact Space stays at row 1: {r_space:#?}");
+    assert!(r_space.iter().any(|i| i.target == Target::Tab(trail_tab) && i.subtitle == "Reading"), "{r_space:#?}");
+
+    // 4. URL search: "alpenverein" finds the Reading tab by host.
+    let r_url = rank("alpenverein", &src(&b, &[]));
+    assert_eq!(r_url[0].kind, Kind::Search);
+    assert!(r_url.iter().any(|i| i.target == Target::Tab(trail_tab)), "{r_url:#?}");
+
+    // 5. Multi-word cross-field search: "work italy" and "personal kept".
+    let r_multi = rank("work italy", &src(&b, &[]));
+    assert_eq!(r_multi[0].kind, Kind::Search);
+    assert!(r_multi.iter().any(|i| i.target == Target::Tab(itin_tab)), "{r_multi:#?}");
+    let r_kept = rank("personal kept", &src(&b, &[]));
+    assert_eq!(r_kept[0].kind, Kind::Search);
+    assert!(r_kept.iter().any(|i| i.target == Target::Tab(hotels_kept)), "{r_kept:#?}");
+
+    // 6. Archived folder and URL queries return zero tabs.
+    assert!(rank("Secret Vault", &src(&b, &[])).iter().all(|i| i.kind != Kind::Tab));
+    assert!(rank("archived.example", &src(&b, &[])).iter().all(|i| i.kind != Kind::Tab));
+
+    // 7. Inside Private: only private tabs match; normal tabs/folders/kept links stay isolated.
+    let _ = b.switch_space(priv_sp);
+    let r_priv = rank("dolomites", &src(&b, &[]));
+    assert_eq!(r_priv[0].kind, Kind::Search);
+    let priv_tabs: Vec<_> = r_priv.iter().filter(|i| i.kind == Kind::Tab).collect();
+    assert_eq!(priv_tabs.len(), 1, "only private tab should appear: {priv_tabs:#?}");
+    assert_eq!(priv_tabs[0].target, Target::Tab(priv_tab));
+    assert_eq!(priv_tabs[0].subtitle, "Private");
+    assert!(rank("Italy trip", &src(&b, &[])).iter().all(|i| i.kind != Kind::Tab));
 }

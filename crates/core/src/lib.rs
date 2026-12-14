@@ -1,12 +1,17 @@
 //! Lointain's browser model: spaces, tabs, the command bar's ranking, theme and config.
 //! Nothing here draws or talks to Chromium, so all of it is tested on its own.
 
+pub mod bookmark_import;
 pub mod cli;
 pub mod commands;
 pub mod config;
 pub mod config_edit;
+pub mod duplicate;
+pub mod history;
 pub mod import;
 pub mod keys;
+pub mod link_preview;
+pub mod link_status;
 pub mod model;
 pub mod scope;
 pub mod session;
@@ -17,4 +22,7 @@ pub mod toast;
 pub mod url;
 pub mod window;
 
-pub use model::{Axis, Browser, Refused, Side, Space, SpaceColor, SpaceId, Split, Tab, TabId};
+pub use model::{
+    ArchiveId, ArchivedFolder, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, CloseOutcome, Folder, FolderId, Placement, Refused, Section,
+    Side, Space, SpaceColor, SpaceId, Split, Tab, TabId, TabKind,
+};

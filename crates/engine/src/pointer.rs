@@ -39,6 +39,70 @@ pub fn pick(at: (f64, f64), pages: &[[f64; 4]]) -> Option<usize> {
     pages.iter().position(|r| inside(at, *r))
 }
 
+/// Geometry of the hidden-sidebar auto-reveal zones, in parent top-left content-view points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PeekZone {
+    /// Outer 7pt trigger edge (`[x, y, w, h]`).
+    pub edge: [f64; 4],
+    /// Floating peek sidebar card (`[x, y, w, h]`) while visible, else `None`.
+    pub card: Option<[f64; 4]>,
+    /// Collapsed title-strip sidebar button (`[x, y, w, h]`); hovering keeps peek open.
+    pub toggle: [f64; 4],
+}
+
+/// Which auto-reveal region the pointer currently occupies.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PeekRegion {
+    #[default]
+    Outside,
+    Edge,
+    Card,
+    Toggle,
+}
+
+/// Classifies a pointer at `at` (parent top-left content-view points) against `zone`.
+///
+/// While any mouse button is held (`buttons_down == true`), the outer edge never triggers a new
+/// reveal (`Edge` is suppressed when `card.is_none()`), preventing accidental reveal while
+/// dragging or selecting text on the page.
+pub fn peek_hit(at: (f64, f64), zone: &PeekZone, buttons_down: bool) -> PeekRegion {
+    if let Some(card) = zone.card
+        && inside(at, card)
+    {
+        return PeekRegion::Card;
+    }
+    if inside(at, zone.toggle) {
+        return PeekRegion::Toggle;
+    }
+    if inside(at, zone.edge) && (!buttons_down || zone.card.is_some()) {
+        return PeekRegion::Edge;
+    }
+    PeekRegion::Outside
+}
+
+/// Signals emitted when the pointer moves from `prev` to `next` (leave first, then enter).
+/// Returns `(None, None)` when the region did not change so normal mouse motion over a page
+/// emits zero events.
+pub fn peek_transition(prev: PeekRegion, next: PeekRegion) -> (Option<crate::PeekSignal>, Option<crate::PeekSignal>) {
+    use crate::PeekSignal as S;
+    if prev == next {
+        return (None, None);
+    }
+    let leave = match prev {
+        PeekRegion::Outside => None,
+        PeekRegion::Edge => Some(S::EdgeLeave),
+        PeekRegion::Card => Some(S::CardLeave),
+        PeekRegion::Toggle => Some(S::ToggleLeave),
+    };
+    let enter = match next {
+        PeekRegion::Outside => None,
+        PeekRegion::Edge => Some(S::EdgeEnter),
+        PeekRegion::Card => Some(S::CardEnter),
+        PeekRegion::Toggle => Some(S::ToggleEnter),
+    };
+    (leave, enter)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +148,36 @@ mod tests {
         assert!(inside((100.0, 50.0), PAGE), "the page's own corner is on the page");
         assert!(!inside((900.0, 300.0), PAGE), "the right edge is just off it");
         assert!(!inside((500.0, 650.0), PAGE), "the top edge is just off it");
+    }
+
+    #[test]
+    fn peek_hit_and_transitions_cover_left_right_drag_suppression_and_idle() {
+        use crate::PeekSignal as S;
+        let left_hidden = PeekZone {
+            edge: [0.0, 38.0, 7.0, 815.0],
+            card: None,
+            toggle: [76.0, 5.5, 27.0, 27.0],
+        };
+        assert_eq!(peek_hit((3.0, 200.0), &left_hidden, false), PeekRegion::Edge);
+        assert_eq!(peek_hit((3.0, 200.0), &left_hidden, true), PeekRegion::Outside, "held button suppresses edge reveal");
+        assert_eq!(peek_hit((8.0, 200.0), &left_hidden, false), PeekRegion::Outside);
+        assert_eq!(peek_hit((80.0, 15.0), &left_hidden, false), PeekRegion::Toggle);
+        assert_eq!(peek_hit((3.0, 20.0), &left_hidden, false), PeekRegion::Outside, "title strip above y=38 is not the edge trigger");
+
+        let right_visible = PeekZone {
+            edge: [1273.0, 38.0, 7.0, 979.0],
+            card: Some([1022.0, 38.0, 252.0, 979.0]),
+            toggle: [76.0, 5.5, 27.0, 27.0],
+        };
+        // Overlap at x=1273.5 belongs to the floating card first.
+        assert_eq!(peek_hit((1273.5, 300.0), &right_visible, false), PeekRegion::Card);
+        assert_eq!(peek_hit((1276.0, 300.0), &right_visible, false), PeekRegion::Edge);
+        assert_eq!(peek_hit((1021.0, 300.0), &right_visible, false), PeekRegion::Outside);
+
+        assert_eq!(peek_transition(PeekRegion::Outside, PeekRegion::Outside), (None, None));
+        assert_eq!(peek_transition(PeekRegion::Outside, PeekRegion::Edge), (None, Some(S::EdgeEnter)));
+        assert_eq!(peek_transition(PeekRegion::Edge, PeekRegion::Card), (Some(S::EdgeLeave), Some(S::CardEnter)));
+        assert_eq!(peek_transition(PeekRegion::Card, PeekRegion::Outside), (Some(S::CardLeave), None));
+        assert_eq!(peek_transition(PeekRegion::Card, PeekRegion::Toggle), (Some(S::CardLeave), Some(S::ToggleEnter)));
     }
 }

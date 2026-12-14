@@ -28,6 +28,21 @@ pub struct Config {
     pub pages: Pages,
     pub private: Private,
     pub ai: Ai,
+    pub tabs: Tabs,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Tabs {
+    /// Minutes a tab stays out of view before it goes to sleep (its page is let go, its row
+    /// stays). A whole number; 0 = never.
+    pub sleep_after: u32,
+}
+
+impl Default for Tabs {
+    fn default() -> Self {
+        Tabs { sleep_after: 120 }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -165,6 +180,9 @@ pub struct Sidebar {
     /// Where an extension's popup opens over the page: "right" (the page's top-right corner,
     /// as Chrome's toolbar puts it) or "left" (its top-left, beside the sidebar's buttons).
     pub popup: String,
+    /// Extension ids pinned to the address bar toolbar (in display order). Empty uses the default
+    /// automatic selection of installed extensions with a page.
+    pub pinned_extensions: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -189,6 +207,7 @@ impl Default for Config {
             pages: Pages::default(),
             private: Private::default(),
             ai: Ai::default(),
+            tabs: Tabs::default(),
         }
     }
 }
@@ -199,7 +218,14 @@ impl Default for Search {
 }
 impl Default for Sidebar {
     fn default() -> Self {
-        Sidebar { side: "left".into(), visible: true, extensions: true, extension_open: "popover".into(), popup: "right".into() }
+        Sidebar {
+            side: "left".into(),
+            visible: true,
+            extensions: true,
+            extension_open: "popover".into(),
+            popup: "right".into(),
+            pinned_extensions: vec![],
+        }
     }
 }
 impl Default for Mods {
@@ -293,5 +319,17 @@ mod tests {
 
         // Bad type is reported.
         assert!(Config::parse("[search]\nsuggest = 123\n").is_err());
+    }
+
+    #[test]
+    fn sleep_after_is_whole_minutes_with_zero_for_never() {
+        assert_eq!(Config::default().tabs.sleep_after, 120);
+        assert_eq!(Config::parse("").unwrap().tabs.sleep_after, 120);
+        assert_eq!(Config::parse("[tabs]\nsleep_after = 0\n").unwrap().tabs.sleep_after, 0);
+        // Any whole number is valid, not only the choices Settings offers.
+        assert_eq!(Config::parse("[tabs]\nsleep_after = 45\n").unwrap().tabs.sleep_after, 45);
+        assert!(Config::parse("[tabs]\nsleep_after = -5\n").is_err());
+        assert!(Config::parse("[tabs]\nsleep_after = 1.5\n").is_err());
+        assert!(Config::parse("[tabs]\nsleep_after = \"2 h\"\n").is_err());
     }
 }

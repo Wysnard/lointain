@@ -80,9 +80,12 @@ fn the_bar_ranks_with_the_browser() {
     let zoom = s.demo.rank("zoom");
     assert!(zoom.iter().any(|i| i.title == "Zoom in"), "{zoom:?}");
     let gnu = s.demo.rank("gnu");
-    assert!(gnu.first().is_some_and(|i| i.title.contains("GNU")), "{gnu:?}");
+    assert_eq!(gnu[0].kind, lointain_core::commands::Kind::Search);
+    assert_eq!(gnu[1].title, "GNU Project");
     let work = s.demo.rank("work");
-    assert!(work.first().is_some_and(|i| i.title == "Work"), "{work:?}");
+    // A Space's name searches the web first; the Space is the next row down.
+    assert!(work.first().is_some_and(|i| i.kind == lointain_core::commands::Kind::Search), "{work:?}");
+    assert!(work.get(1).is_some_and(|i| i.kind == lointain_core::commands::Kind::Space && i.title == "Work"), "{work:?}");
     for q in script::QUERIES {
         assert!(s.demo.rank(q).len() >= 2, "{q}: the script moves the selection to row 1");
     }
@@ -158,6 +161,8 @@ fn typing_into_the_hero_bar_ranks_and_opens_results() {
     rt.key(KeyEvent { key: Key::Up, mods: Mods::default() });
     rt.frame(0.0);
     assert_eq!(rt.state.bar.active_sel(), 0);
+    rt.key(KeyEvent { key: Key::Down, mods: Mods::default() });
+    rt.frame(0.0);
     rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
     rt.frame(0.0);
     assert_eq!(rt.state.bar.page, "Rust");
@@ -192,6 +197,8 @@ fn typing_into_the_hero_bar_ranks_and_opens_results() {
         rt.key(KeyEvent { key: Key::Text(ch.into()), mods: Mods::default() });
         rt.frame(0.0);
     }
+    rt.key(KeyEvent { key: Key::Down, mods: Mods::default() });
+    rt.frame(0.0);
     rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
     rt.frame(0.0);
     assert_eq!(rt.state.active_space, 1, "selecting Figma switches to Work space");

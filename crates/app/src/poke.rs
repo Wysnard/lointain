@@ -174,7 +174,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 if s.drag.is_none() {
                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
                 }
-                s.drag = Some(crate::drag::Drag { tab, over: None, last: None, at: Some([*x, *y]), grab: [110.0, 17.0] });
+                s.drag = Some(crate::drag::Drag { item: crate::drag::DragItem::Tab(tab), tab, over: None, last: None, at: Some([*x, *y]), grab: [110.0, 17.0] });
                 tx.animated();
             }
         }
@@ -212,6 +212,12 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             None => eprintln!("[poke] split none active={:?} {:?}", s.b.current().active.map(|t| t.0), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round))),
         },
         "back" => s.run(lointain_core::commands::Action::Back, tx),
+        "retry-recovery" => {
+            if let Some(t) = s.b.current().active {
+                s.retry_recovery(t);
+                tx.animated();
+            }
+        }
         // Runs page JS that copies some text into the title; `dump` prints it.
         "title-from" => {
             if let Some(t) = s.b.current().active {
@@ -260,6 +266,11 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             if let Some(t) = s.b.active_tab() {
                 eprintln!("[poke] active title={:?} url={}", t.title, t.url);
                 eprintln!("[poke] secure={:?} pending={:?} failed={}", s.secure.get(&t.id), s.pending.get(&t.id), s.failed.contains(&t.id));
+                if let Some(rec) = s.recovery.get(&t.id) {
+                    eprintln!("[poke] recovery kind={:?} heading={:?} retrying={}", rec.kind, rec.heading(), rec.retrying);
+                } else {
+                    eprintln!("[poke] recovery none");
+                }
             }
         }
         _ => eprintln!("[poke] unknown step {step:?}"),

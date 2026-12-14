@@ -130,14 +130,23 @@ LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 16 "6:title-from=eval(atob('$star
 expect "a tab you left draws no frames and says hidden" 'title="PAGE:FRAMES:0 VIS:hidden/visible"'
 if grep '^\[win \].*wants to.*vis=true' "$log" | grep -q .; then bad "a hidden tab's prompt showed over another tab"; else ok "a hidden tab's prompt waits for its tab"; fi
 
-echo "run 6: the lock follows Chromium, the address follows the page, a crash is marked"
+echo "run 6: the lock follows Chromium, the address follows the page, a crash shows recovery and recovers on reload"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 27 "6:dump,7:go=http://http.badssl.com/,13:dump,14:go=https://expired.badssl.com/,20:dump,21:go=chrome://crash,26:dump" "$wiki"
+LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 34 "6:dump,7:go=https://expired.badssl.com/,13:dump,14:go=http://http.badssl.com/,20:dump,21:go=chrome://crash,25:dump,26:retry-recovery,32:dump" "$wiki"
 expect "a valid https page gets the lock" 'secure=Some(true) pending=None failed=false'
-expect "an http page takes its address" 'url=http://http.badssl.com/'
 expect "a certificate error gets no lock and is marked" 'url=https://expired.badssl.com/'
-if grep -A1 'url=https://expired.badssl.com/' "$log" | grep -q 'secure=Some(false)'; then ok "no lock on a certificate error"; else bad "lock state on a certificate error"; fi
-expect "a crashed page is marked and said" 'This page stopped working'
+if grep -A2 'url=https://expired.badssl.com/' "$log" | grep -q 'secure=Some(false)'; then ok "no lock on a certificate error"; else bad "lock state on a certificate error"; fi
+if grep -A2 'url=https://expired.badssl.com/' "$log" | grep -q 'recovery none'; then ok "certificate interstitial is not replaced by recovery"; else bad "certificate error triggered recovery"; fi
+expect "an http page takes its address" 'url=http://http.badssl.com/'
+expect "a crashed page shows native recovery" 'recovery kind=Crashed heading="This tab stopped working" retrying=false'
+after_retry=$(awk '/\[poke\] retry-recovery/{p=1; next} p' "$log")
+if printf '%s\n' "$after_retry" | grep -qF 'url=http://http.badssl.com/' \
+  && printf '%s\n' "$after_retry" | grep -qF 'failed=false' \
+  && printf '%s\n' "$after_retry" | grep -qF 'recovery none'; then
+  ok "crashed page recovers to live page on reload"
+else
+  bad "crashed page did not recover after retry-recovery"
+fi
 
 echo "run 7: tabs and the window's place come back after quit and relaunch"
 rm -rf "$home"

@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::commands::HistoryEntry;
-use crate::model::{Axis, Browser, SpaceId, Split};
+use crate::model::{
+    ArchiveId, ArchivedFolder, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, Section, SpaceId, Split,
+};
 
 /// Adds a visit. Same URL bumps its count; the list keeps the `cap` most recent.
 /// The same page whatever the trailing slash on a bare host: `https://a.b` and `https://a.b/`.
@@ -16,21 +18,70 @@ fn same_page(a: &str, b: &str) -> bool {
     a == b || trim(a) == trim(b)
 }
 
+/// Current wall-clock Unix epoch time in seconds.
+pub fn unix_now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 /// Drops a page from history (one that failed to load).
 pub fn forget(history: &mut Vec<HistoryEntry>, url: &str) {
     history.retain(|h| !same_page(&h.url, url));
 }
 
+/// Removes all entries matching any URL in `urls`, returning the removed entries in order so an
+/// Undo action can restore them losslessly.
+pub fn remove_urls(history: &mut Vec<HistoryEntry>, urls: &[String]) -> Vec<HistoryEntry> {
+    if urls.is_empty() {
+        return Vec::new();
+    }
+    let mut removed = Vec::new();
+    let mut kept = Vec::with_capacity(history.len());
+    for entry in history.drain(..) {
+        if urls.iter().any(|u| same_page(&entry.url, u)) {
+            removed.push(entry);
+        } else {
+            kept.push(entry);
+        }
+    }
+    *history = kept;
+    removed
+}
+
+/// Restores previously removed history entries (for Undo) without duplicating URLs that were
+/// revisited in the meantime.
+pub fn restore_entries(history: &mut Vec<HistoryEntry>, entries: Vec<HistoryEntry>) {
+    for entry in entries {
+        if !history.iter().any(|h| same_page(&h.url, &entry.url)) {
+            history.push(entry);
+        }
+    }
+}
+
 pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, cap: usize) {
-    if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
+    if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") || crate::url::is_internal(url) {
         return;
     }
-    if let Some(h) = history.iter_mut().find(|h| same_page(&h.url, url)) {
+    if let Some(pos) = history.iter().position(|h| same_page(&h.url, url)) {
+        let mut h = if pos + 1 < history.len() {
+            history.remove(pos)
+        } else {
+            let h = &mut history[pos];
+            h.visits += 1;
+            h.last = now;
+            if !title.is_empty() {
+                h.title = title.into();
+            }
+            return;
+        };
         h.visits += 1;
         h.last = now;
         if !title.is_empty() {
             h.title = title.into();
         }
+        history.push(h);
     } else {
         history.push(HistoryEntry { url: url.into(), title: title.into(), visits: 1, last: now });
     }
@@ -58,6 +109,43 @@ pub struct Saved {
     pub spaces: Vec<SavedSpace>,
     pub active_space: usize,
     pub history: Vec<SavedVisit>,
+    /// Archived spaces persisted out of active navigation. Older saves have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub archived: Vec<SavedArchivedSpace>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SavedArchivedSpace {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub id: u64,
+    pub name: String,
+    pub hue: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    pub pinned: Vec<SavedTab>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<SavedTab>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<SavedFolder>,
+    pub tabs: Vec<SavedTab>,
+    pub active: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub splits: Vec<SavedSplit>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub archived_at: u64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -69,11 +157,36 @@ pub struct SavedSpace {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     pub pinned: Vec<SavedTab>,
+    /// Loose preserved links between pinned tiles and regular tabs. Older saves have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<SavedTab>,
+    /// Collapsible single-level folders in both kept and regular sections. Older saves have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<SavedFolder>,
     pub tabs: Vec<SavedTab>,
     pub active: Option<usize>,
-    /// Tabs shown together, as places in pinned-then-today order. Older saves have none.
+    /// Tabs shown together, as places in `Space::ordered()` order. Older saves have none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub splits: Vec<SavedSplit>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SavedFolder {
+    pub name: String,
+    /// True for a regular-tabs folder, false for a kept-links folder.
+    #[serde(default)]
+    pub regular: bool,
+    #[serde(default = "default_true")]
+    pub open: bool,
+    #[serde(default)]
+    pub tabs: Vec<SavedTab>,
+}
+
+impl Default for SavedFolder {
+    fn default() -> Self {
+        Self { name: String::new(), regular: false, open: true, tabs: vec![] }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -89,11 +202,27 @@ pub struct SavedSplit {
     pub share: u16,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct SavedTab {
     pub url: String,
     pub title: String,
+    /// Whether this tab has an open running page (`false` = closed/muted pinned or kept link).
+    /// Defaults to `true` for older saves.
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub open: bool,
+    /// Preserved origin URL when navigated away from the original saved URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_url: Option<String>,
+    /// Preserved origin title when navigated away from the original saved page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_title: Option<String>,
+}
+
+impl Default for SavedTab {
+    fn default() -> Self {
+        Self { url: String::new(), title: String::new(), open: true, saved_url: None, saved_title: None }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -108,34 +237,99 @@ pub struct SavedVisit {
 /// The session to write to disk. The private session is never in it: not its space, not its
 /// tabs. While it is the current space, the save says the space it was opened from.
 pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
-    let tab = |id| {
+    let tab = |id, preserved: bool| {
         let t = b.tab(id).expect("listed tab exists");
-        SavedTab { url: t.url.clone(), title: t.title.clone() }
+        if preserved {
+            let saved_url = t.saved_url.clone().filter(|u| u != &t.url);
+            let saved_title = t.saved_title.clone().filter(|st| st != &t.title);
+            SavedTab { url: t.url.clone(), title: t.title.clone(), open: t.open, saved_url, saved_title }
+        } else {
+            SavedTab { url: t.url.clone(), title: t.title.clone(), open: true, saved_url: None, saved_title: None }
+        }
     };
     let normal: Vec<_> = b.spaces.iter().filter(|s| !s.private).collect();
     let current = if b.in_private() { b.private_return.unwrap_or(normal[0].id) } else { b.active_space };
     Saved {
         spaces: normal
             .iter()
-            .map(|s| SavedSpace {
-                name: s.name.clone(),
-                hue: s.hue,
-                color: s.color.clone(),
-                pinned: s.pinned.iter().map(|&i| tab(i)).collect(),
-                tabs: s.tabs.iter().map(|&i| tab(i)).collect(),
-                active: s.active.and_then(|a| s.ordered().position(|t| t == a)),
-                splits: s
-                    .splits
-                    .iter()
-                    .filter_map(|sp| {
-                        let at = |id| s.ordered().position(|t| t == id);
-                        Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?, stacked: sp.axis == Axis::Column, share: sp.share })
+            .map(|s| {
+                // Save kept folders then regular folders (matching `Space::ordered()` order).
+                let folders = s
+                    .folders_in(Section::Kept)
+                    .chain(s.folders_in(Section::Regular))
+                    .map(|f| SavedFolder {
+                        name: f.name.clone(),
+                        regular: f.section == Section::Regular,
+                        open: f.open,
+                        tabs: f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(),
                     })
-                    .collect(),
+                    .collect();
+                SavedSpace {
+                    name: s.name.clone(),
+                    hue: s.hue,
+                    color: s.color.clone(),
+                    pinned: s.pinned.iter().map(|&i| tab(i, true)).collect(),
+                    kept: s.kept.iter().map(|&i| tab(i, true)).collect(),
+                    folders,
+                    tabs: s.tabs.iter().map(|&i| tab(i, false)).collect(),
+                    active: s.active.and_then(|a| s.ordered().position(|t| t == a)),
+                    splits: s
+                        .splits
+                        .iter()
+                        .filter_map(|sp| {
+                            let at = |id| s.ordered().position(|t| t == id);
+                            Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?, stacked: sp.axis == Axis::Column, share: sp.share })
+                        })
+                        .collect(),
+                }
             })
             .collect(),
         active_space: normal.iter().position(|s| s.id == current).unwrap_or(0),
         history: history.iter().map(|h| SavedVisit { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect(),
+        archived: b
+            .archived
+            .iter()
+            .map(|a| {
+                let save_tab = |t: &ArchivedTab, preserved: bool| {
+                    if preserved {
+                        let saved_url = t.saved_url.clone().filter(|u| u != &t.url);
+                        let saved_title = t.saved_title.clone().filter(|st| st != &t.title);
+                        SavedTab { url: t.url.clone(), title: t.title.clone(), open: t.open, saved_url, saved_title }
+                    } else {
+                        SavedTab { url: t.url.clone(), title: t.title.clone(), open: true, saved_url: None, saved_title: None }
+                    }
+                };
+                let folders = a
+                    .folders
+                    .iter()
+                    .filter(|f| f.section == Section::Kept)
+                    .chain(a.folders.iter().filter(|f| f.section == Section::Regular))
+                    .map(|f| SavedFolder {
+                        name: f.name.clone(),
+                        regular: f.section == Section::Regular,
+                        open: f.open,
+                        tabs: f.tabs.iter().map(|t| save_tab(t, f.section == Section::Kept)).collect(),
+                    })
+                    .collect();
+                SavedArchivedSpace {
+                    id: a.id.0,
+                    name: a.name.clone(),
+                    hue: a.hue,
+                    color: a.color.clone(),
+                    pinned: a.pinned.iter().map(|t| save_tab(t, true)).collect(),
+                    kept: a.kept.iter().map(|t| save_tab(t, true)).collect(),
+                    folders,
+                    tabs: a.tabs.iter().map(|t| save_tab(t, false)).collect(),
+                    active: a.active,
+                    splits: a
+                        .splits
+                        .iter()
+                        .map(|sp| SavedSplit { a: sp.a, b: sp.b, stacked: sp.axis == Axis::Column, share: sp.share })
+                        .collect(),
+                    archived_at: a.archived_at,
+                }
+            })
+            .collect(),
     }
 }
 
@@ -149,36 +343,225 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
     }
     for (s, &sid) in saved.spaces.iter().zip(&ids) {
         let mut order = vec![];
-        for t in s.pinned.iter().chain(&s.tabs) {
-            let id = b.new_tab(sid, &t.url).ok()?;
+        let add_tab = |b: &mut Browser, st: &SavedTab, preserved: bool| -> Option<crate::TabId> {
+            let id = b.new_tab(sid, &st.url).ok()?;
             if let Some(tab) = b.tab_mut(id) {
-                tab.title = t.title.clone();
+                tab.title = st.title.clone();
                 tab.loading = false;
+                if preserved {
+                    tab.open = st.open;
+                    tab.saved_url = st.saved_url.clone().or_else(|| Some(st.url.clone()));
+                    tab.saved_title = st
+                        .saved_title
+                        .clone()
+                        .or_else(|| (!st.title.trim().is_empty()).then(|| st.title.clone()));
+                } else {
+                    tab.open = true;
+                    tab.saved_url = None;
+                    tab.saved_title = None;
+                }
             }
+            Some(id)
+        };
+
+        let mut pinned_ids = Vec::with_capacity(s.pinned.len());
+        for t in &s.pinned {
+            let id = add_tab(&mut b, t, true)?;
+            pinned_ids.push(id);
             order.push(id);
         }
-        // new_tab inserts after the active tab; put them back in saved order.
+        let mut kept_ids = Vec::with_capacity(s.kept.len());
+        for t in &s.kept {
+            let id = add_tab(&mut b, t, true)?;
+            kept_ids.push(id);
+            order.push(id);
+        }
+
+        // Restore folders in `Space::ordered()` order (kept folders first, then regular folders),
+        // skipping empty-named or duplicate-named folders cleanly (folding any orphan tabs into
+        // their section's loose list so no tabs are ever lost from a damaged save).
+        let mut restored_folders: Vec<Folder> = vec![];
+        let mut seen_names = std::collections::BTreeSet::new();
+        let mut orphan_regular_ids = vec![];
+        for (want_regular, section) in [(false, Section::Kept), (true, Section::Regular)] {
+            for sf in s.folders.iter().filter(|f| f.regular == want_regular) {
+                let preserved = section == Section::Kept;
+                let mut f_tabs = Vec::with_capacity(sf.tabs.len());
+                for t in &sf.tabs {
+                    let id = add_tab(&mut b, t, preserved)?;
+                    f_tabs.push(id);
+                    order.push(id);
+                }
+                let trimmed = sf.name.trim();
+                let clean: String = trimmed.chars().take(crate::model::MAX_FOLDER_NAME).collect();
+                if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
+                    let fid = FolderId(b.alloc_id());
+                    restored_folders.push(Folder {
+                        id: fid,
+                        name: clean,
+                        section,
+                        open: sf.open,
+                        tabs: f_tabs,
+                    });
+                } else if preserved {
+                    kept_ids.extend(f_tabs);
+                } else {
+                    orphan_regular_ids.extend(f_tabs);
+                }
+            }
+        }
+
+        let mut regular_ids = orphan_regular_ids;
+        for t in &s.tabs {
+            let id = add_tab(&mut b, t, false)?;
+            regular_ids.push(id);
+            order.push(id);
+        }
+
+        // Put tabs back in saved order, preserving open/closed state.
+        let active_candidate = s.active.and_then(|i| order.get(i).copied()).filter(|id| b.tab(*id).is_some_and(|t| t.open));
+        let valid_splits: Vec<Split> = {
+            let mut seen = std::collections::BTreeSet::new();
+            s.splits
+                .iter()
+                .filter_map(|saved| {
+                    let (&a, &b_id) = (order.get(saved.a)?, order.get(saved.b)?);
+                    if a == b_id
+                        || !b.tab(a).is_some_and(|t| t.open)
+                        || !b.tab(b_id).is_some_and(|t| t.open)
+                        || !seen.insert(a)
+                        || !seen.insert(b_id)
+                    {
+                        return None;
+                    }
+                    let share = if saved.share == 0 { Split::EVEN } else { saved.share.clamp(Split::MIN, Split::MAX) };
+                    Some(Split { a, b: b_id, axis: if saved.stacked { Axis::Column } else { Axis::Row }, share })
+                })
+                .collect()
+        };
+
         let sp = b.spaces.iter_mut().find(|x| x.id == sid)?;
         sp.hue = s.hue;
         sp.color = s.color.clone().filter(|c| crate::theme::parse_hex(c).is_some());
-        sp.pinned = order[..s.pinned.len()].to_vec();
-        sp.tabs = order[s.pinned.len()..].to_vec();
-        sp.active = s.active.and_then(|i| order.get(i).copied());
-        // A hand-edited or damaged save may name a tab twice or one that is gone: such a split
-        // is dropped, the tabs stay.
-        for saved in &s.splits {
-            let (Some(&a), Some(&b)) = (order.get(saved.a), order.get(saved.b)) else { continue };
-            if a == b || sp.split_of(a).is_some() || sp.split_of(b).is_some() {
-                continue;
-            }
-            let share = if saved.share == 0 { Split::EVEN } else { saved.share.clamp(Split::MIN, Split::MAX) };
-            sp.splits.push(Split { a, b, axis: if saved.stacked { Axis::Column } else { Axis::Row }, share });
-        }
+        sp.pinned = pinned_ids;
+        sp.kept = kept_ids;
+        sp.folders = restored_folders;
+        sp.tabs = regular_ids;
+        sp.active = active_candidate;
+        sp.splits = valid_splits;
     }
     let active = ids.get(saved.active_space).copied().unwrap_or(ids[0]);
     b.switch_space(active).ok()?;
+    load_archives(&mut b, saved);
     let history = saved.history.iter().map(|h| HistoryEntry { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect();
     Some((b, history))
+}
+
+/// Explicit archives survive even when startup skips the previous tabs and history.
+pub fn fresh_with_archives(names: &[String], saved: &Saved) -> Browser {
+    let mut b = Browser::first_run(names);
+    load_archives(&mut b, saved);
+    b
+}
+
+fn load_archives(b: &mut Browser, saved: &Saved) {
+    for sa in &saved.archived {
+        let to_tab = |st: &SavedTab, preserved: bool| {
+            if preserved {
+                ArchivedTab {
+                    url: st.url.clone(),
+                    title: st.title.clone(),
+                    open: st.open,
+                    saved_url: st.saved_url.clone().filter(|u| u != &st.url),
+                    saved_title: st.saved_title.clone().filter(|t| t != &st.title),
+                }
+            } else {
+                ArchivedTab {
+                    url: st.url.clone(),
+                    title: st.title.clone(),
+                    open: true,
+                    saved_url: None,
+                    saved_title: None,
+                }
+            }
+        };
+        let mut pinned = Vec::with_capacity(sa.pinned.len());
+        let mut ordered_open = Vec::new();
+        for t in &sa.pinned {
+            let at = to_tab(t, true);
+            ordered_open.push(at.open);
+            pinned.push(at);
+        }
+        let mut kept = Vec::with_capacity(sa.kept.len());
+        for t in &sa.kept {
+            let at = to_tab(t, true);
+            ordered_open.push(at.open);
+            kept.push(at);
+        }
+        let mut folders = Vec::new();
+        let mut seen_names = std::collections::BTreeSet::new();
+        let mut orphan_regular = Vec::new();
+        for (want_regular, section) in [(false, Section::Kept), (true, Section::Regular)] {
+            for sf in sa.folders.iter().filter(|f| f.regular == want_regular) {
+                let preserved = section == Section::Kept;
+                let f_tabs: Vec<ArchivedTab> = sf.tabs.iter().map(|t| to_tab(t, preserved)).collect();
+                for t in &f_tabs {
+                    ordered_open.push(t.open);
+                }
+                let clean: String = sf.name.trim().chars().take(crate::model::MAX_FOLDER_NAME).collect();
+                if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
+                    folders.push(ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs });
+                } else if preserved {
+                    kept.extend(f_tabs);
+                } else {
+                    orphan_regular.extend(f_tabs);
+                }
+            }
+        }
+        let mut tabs = orphan_regular;
+        for t in &sa.tabs {
+            let at = to_tab(t, false);
+            ordered_open.push(at.open);
+            tabs.push(at);
+        }
+        let active_idx = sa.active.filter(|&i| ordered_open.get(i).copied() == Some(true));
+        let mut seen_splits = std::collections::BTreeSet::new();
+        let splits: Vec<ArchivedSplit> = sa
+            .splits
+            .iter()
+            .filter_map(|sp| {
+                if sp.a == sp.b
+                    || ordered_open.get(sp.a).copied() != Some(true)
+                    || ordered_open.get(sp.b).copied() != Some(true)
+                    || !seen_splits.insert(sp.a)
+                    || !seen_splits.insert(sp.b)
+                {
+                    return None;
+                }
+                let share = if sp.share == 0 { Split::EVEN } else { sp.share.clamp(Split::MIN, Split::MAX) };
+                Some(ArchivedSplit {
+                    a: sp.a,
+                    b: sp.b,
+                    axis: if sp.stacked { Axis::Column } else { Axis::Row },
+                    share,
+                })
+            })
+            .collect();
+        let name = if sa.name.trim().is_empty() { "Archived Space".into() } else { sa.name.clone() };
+        b.push_restored_archive(ArchivedSpace {
+            id: ArchiveId(sa.id),
+            name,
+            hue: sa.hue,
+            color: sa.color.clone().filter(|c| crate::theme::parse_hex(c).is_some()),
+            pinned,
+            kept,
+            folders,
+            tabs,
+            active: active_idx,
+            splits,
+            archived_at: sa.archived_at,
+        });
+    }
 }
 
 #[cfg(test)]
@@ -208,6 +591,18 @@ mod tests {
         assert_eq!((r.spaces[0].hue, r.spaces[0].color.as_deref()), (3, None), "and a palette pick");
         assert_eq!(r.current().name, "Personal");
         assert_eq!(r.active_tab().unwrap().url, "https://c.example");
+    }
+
+    #[test]
+    fn saved_blue_palette_index_zero_is_never_remapped_to_grey() {
+        let theme = crate::theme::Theme::default_theme();
+        let legacy = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[],"tabs":[],"active":null},{"name":"Work","hue":1,"pinned":[],"tabs":[],"active":null}],"active_space":0,"history":[]}"#;
+        let saved: Saved = serde_json::from_str(legacy).unwrap();
+        let (r, _) = restore(&saved).unwrap();
+        assert_eq!(r.spaces[0].hue, 0);
+        assert_eq!(r.spaces[0].color(&theme), "#8FB3E6", "saved hue 0 remains Blue");
+        assert_eq!(r.spaces[1].hue, 1);
+        assert_eq!(r.spaces[1].color(&theme), "#E7A3B1", "saved hue 1 remains Pink");
     }
 
     /// Drops made by dragging (reorder, pin at a slot, move to another space) come back after a
@@ -270,6 +665,40 @@ mod tests {
         assert!(titled(&h, "https://b.example/", "Anything"), "no entry: nothing to retitle");
         assert!(titled(&h, "https://a.example/x", "Page"));
     }
+
+    #[test]
+    fn history_skips_internal_urls_preserves_timestamps_and_supports_remove_restore() {
+        let mut h = vec![];
+        visit(&mut h, "lointain://history", "History", 1_797_118_000, 100);
+        visit(&mut h, "lointain://settings", "Settings", 1_797_118_001, 100);
+        assert!(h.is_empty(), "internal lointain:// pages never enter history");
+
+        visit(&mut h, "https://a.example", "A", 1_797_118_100, 100);
+        visit(&mut h, "https://b.example", "B", 1_797_118_200, 100);
+        visit(&mut h, "https://a.example/", "A updated", 1_797_118_200, 100);
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[1].url, "https://a.example", "revisited entry moves to most-recent tail");
+        assert_eq!(h[1].visits, 2);
+        assert_eq!(h[1].title, "A updated");
+
+        // Remove and restore losslessly (Undo).
+        let removed = remove_urls(&mut h, &["https://a.example/".into()]);
+        assert_eq!(removed.len(), 1);
+        assert_eq!(h.len(), 1);
+        restore_entries(&mut h, removed);
+        assert_eq!(h.len(), 2);
+
+        // Session round-trips both modern epoch timestamps and legacy small counters.
+        visit(&mut h, "https://legacy.example", "Old", 5, 100);
+        let b = Browser::new("Personal");
+        let saved = save(&b, &h);
+        let json = serde_json::to_string(&saved).unwrap();
+        let parsed: Saved = serde_json::from_str(&json).unwrap();
+        let (_, rh) = restore(&parsed).unwrap();
+        assert_eq!(rh.len(), 3);
+        assert_eq!(rh.iter().find(|e| e.url == "https://a.example").unwrap().last, 1_797_118_200);
+        assert_eq!(rh.iter().find(|e| e.url == "https://legacy.example").unwrap().last, 5);
+    }
 }
 
 #[cfg(test)]
@@ -312,5 +741,214 @@ mod split_tests {
         assert!(r.check().is_empty());
         assert_eq!(r.current().splits.len(), 1, "only the good one stays");
         assert_eq!(r.current().splits[0].share, Split::MAX, "a damaged share is held to the range");
+    }
+
+    #[test]
+    fn markers_folders_collapse_closed_and_original_url_round_trip_and_exclude_private() {
+        let mut b = Browser::first_run(&["Dolomites".into(), "Work".into()]);
+        let s = b.spaces[0].id;
+        let pin_open = b.new_tab(s, "https://meteo.example/now").unwrap();
+        b.tab_mut(pin_open).unwrap().title = "Meteo".into();
+        b.pin(pin_open).unwrap();
+        let pin_closed = b.new_tab(s, "https://maps.example/alps").unwrap();
+        b.tab_mut(pin_closed).unwrap().title = "Topo Map".into();
+        b.pin(pin_closed).unwrap();
+        b.close_page(pin_closed).unwrap();
+
+        let kept_away = b.new_tab(s, "https://rifugi.example/lagazuoi").unwrap();
+        b.tab_mut(kept_away).unwrap().title = "Lagazuoi".into();
+        b.keep_tab(kept_away).unwrap();
+        b.tab_mut(kept_away).unwrap().url = "https://rifugi.example/lagazuoi/ridge".into();
+        b.tab_mut(kept_away).unwrap().title = "Ridge Trail".into();
+
+        let kept_in_folder_closed = b.new_tab(s, "https://huts.example/nuvolau").unwrap();
+        b.tab_mut(kept_in_folder_closed).unwrap().title = "Nuvolau".into();
+        let kept_in_folder_open = b.new_tab(s, "https://huts.example/averau").unwrap();
+        b.tab_mut(kept_in_folder_open).unwrap().title = "Averau".into();
+        let kf = b.create_folder(s, "Huts", Section::Kept, &[kept_in_folder_closed, kept_in_folder_open]).unwrap();
+        b.close_page(kept_in_folder_closed).unwrap();
+        b.set_folder_open(s, kf, false).unwrap();
+
+        let reg_in_folder = b.new_tab(s, "https://gear.example/boots").unwrap();
+        let rf = b.create_folder(s, "Packing", Section::Regular, &[reg_in_folder]).unwrap();
+        b.set_folder_open(s, rf, true).unwrap();
+        let reg_loose = b.new_tab(s, "https://trains.example/bolzano").unwrap();
+        b.select_tab(kept_away).unwrap();
+
+        // Add private kept links & folder — must NEVER leak to saved session.
+        let (priv_id, _) = b.open_private("Private");
+        let priv_tab = b.new_tab(priv_id, "https://secret.example").unwrap();
+        b.keep_tab(priv_tab).unwrap();
+        let _ = b.create_folder(priv_id, "SecretFolder", Section::Kept, &[priv_tab]).unwrap();
+        b.switch_space(s).unwrap();
+
+        let saved = save(&b, &[]);
+        let json = serde_json::to_string(&saved).unwrap();
+        assert!(!json.contains("secret.example"), "private kept link must never persist");
+        assert!(!json.contains("SecretFolder"), "private folder must never persist");
+
+        let parsed: Saved = serde_json::from_str(&json).unwrap();
+        let (r, _) = restore(&parsed).unwrap();
+        assert!(r.check().is_empty());
+        let rs = &r.spaces[0];
+        assert_eq!(rs.pinned.len(), 2);
+        assert!(r.tab(rs.pinned[0]).unwrap().open);
+        assert!(!r.tab(rs.pinned[1]).unwrap().open, "closed pin stays closed lazily");
+        assert_eq!(rs.kept.len(), 1);
+        let rk = r.tab(rs.kept[0]).unwrap();
+        assert!(rk.is_away());
+        assert_eq!(rk.url, "https://rifugi.example/lagazuoi/ridge");
+        assert_eq!(rk.original_url(), "https://rifugi.example/lagazuoi");
+        assert_eq!(rk.saved_title.as_deref(), Some("Lagazuoi"));
+        assert_eq!(rs.folders.len(), 2);
+        assert_eq!(rs.folders[0].name, "Huts");
+        assert_eq!(rs.folders[0].section, Section::Kept);
+        assert!(!rs.folders[0].open, "collapsed folder state persists");
+        assert!(!r.tab(rs.folders[0].tabs[0]).unwrap().open, "closed kept member persists as closed");
+        assert!(r.tab(rs.folders[0].tabs[1]).unwrap().open);
+        assert_eq!(rs.folders[1].name, "Packing");
+        assert_eq!(rs.folders[1].section, Section::Regular);
+        assert!(rs.folders[1].open);
+        assert_eq!(rs.tabs.len(), 1);
+        assert_eq!(r.tab(rs.tabs[0]).unwrap().url, "https://trains.example/bolzano");
+        assert_eq!(rs.active, Some(rs.kept[0]));
+        assert_eq!(save(&r, &[]), parsed);
+        let _ = reg_loose;
+    }
+
+    #[test]
+    fn old_pre_markers_session_loads_cleanly_with_pin_saved_url() {
+        let old = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[{"url":"https://mail.example","title":"Mail"}],"tabs":[{"url":"https://news.example","title":"News"}],"active":1}],"active_space":0,"history":[]}"#;
+        let saved: Saved = serde_json::from_str(old).unwrap();
+        let (r, _) = restore(&saved).unwrap();
+        assert!(r.check().is_empty());
+        let sp = &r.spaces[0];
+        assert_eq!(sp.pinned.len(), 1);
+        assert!(sp.kept.is_empty());
+        assert!(sp.folders.is_empty());
+        assert_eq!(sp.tabs.len(), 1);
+        let pin = r.tab(sp.pinned[0]).unwrap();
+        assert!(pin.open);
+        assert_eq!(pin.saved_url.as_deref(), Some("https://mail.example"));
+        assert_eq!(sp.active, Some(sp.tabs[0]));
+    }
+
+    #[test]
+    fn archived_spaces_round_trip_losslessly_with_stable_identity_and_backward_compatibility() {
+        let mut b = Browser::first_run(&["Personal".into(), "Dolomites".into(), "Work".into()]);
+        let dolomites = b.spaces[1].id;
+        b.set_color(dolomites, crate::model::SpaceColor::Own("#B3AA99".into())).unwrap();
+
+        let pin_open = b.new_tab(dolomites, "https://meteo.example/now").unwrap();
+        b.tab_mut(pin_open).unwrap().title = "Meteo".into();
+        b.pin(pin_open).unwrap();
+        let pin_closed = b.new_tab(dolomites, "https://maps.example/alps").unwrap();
+        b.tab_mut(pin_closed).unwrap().title = "Topo Map".into();
+        b.pin(pin_closed).unwrap();
+        b.close_page(pin_closed).unwrap();
+
+        let kept_away = b.new_tab(dolomites, "https://rifugi.example/lagazuoi").unwrap();
+        b.tab_mut(kept_away).unwrap().title = "Lagazuoi".into();
+        b.keep_tab(kept_away).unwrap();
+        b.tab_mut(kept_away).unwrap().url = "https://rifugi.example/lagazuoi/ridge".into();
+        b.tab_mut(kept_away).unwrap().title = "Ridge Trail".into();
+
+        let kf_closed = b.new_tab(dolomites, "https://huts.example/nuvolau").unwrap();
+        b.tab_mut(kf_closed).unwrap().title = "Nuvolau".into();
+        let kf_open = b.new_tab(dolomites, "https://huts.example/averau").unwrap();
+        b.tab_mut(kf_open).unwrap().title = "Averau".into();
+        let kf = b.create_folder(dolomites, "Places to stay", Section::Kept, &[kf_closed, kf_open]).unwrap();
+        b.close_page(kf_closed).unwrap();
+        b.set_folder_open(dolomites, kf, false).unwrap();
+
+        let reg_folder_tab = b.new_tab(dolomites, "https://gear.example/boots").unwrap();
+        b.tab_mut(reg_folder_tab).unwrap().title = "Boots".into();
+        let rf = b.create_folder(dolomites, "Packing", Section::Regular, &[reg_folder_tab]).unwrap();
+        b.set_folder_open(dolomites, rf, true).unwrap();
+
+        let reg_a = b.new_tab(dolomites, "https://sbb.ch/bolzano").unwrap();
+        b.tab_mut(reg_a).unwrap().title = "Bolzano train".into();
+        let reg_b = b.new_tab(dolomites, "https://fieldwork.press/dolomites").unwrap();
+        b.tab_mut(reg_b).unwrap().title = "The Dolomites".into();
+        b.split(reg_a, reg_b, Side::Bottom).unwrap();
+        b.resize_split(reg_a, 640).unwrap();
+        b.select_tab(reg_b).unwrap();
+
+        let (arch_id, closed_ids, orig_idx) = b.archive_space(dolomites, 1_797_125_000).unwrap();
+        assert_eq!(orig_idx, 1);
+        assert_eq!(closed_ids.len(), 8);
+        assert!(b.check().is_empty(), "check after archive: {:?}", b.check());
+        assert!(b.spaces.iter().all(|s| s.name != "Dolomites"), "removed from active spaces");
+        assert!(b.tabs.values().all(|t| t.space != dolomites), "archived tabs removed from active map");
+
+        // Private space can never be archived; final normal space can never be archived.
+        let (priv_id, _) = b.open_private("Private");
+        assert_eq!(b.archive_space(priv_id, 1), Err(crate::Refused::AcrossPrivate));
+        let work = b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+        let _ = b.archive_space(work, 1_797_126_000).unwrap();
+        let personal = b.spaces.iter().find(|s| s.name == "Personal").unwrap().id;
+        assert_eq!(b.archive_space(personal, 1_797_127_000), Err(crate::Refused::LastSpace));
+
+        // JSON round-trip preserves stable ArchiveId and every archived field, excluding private.
+        let saved = save(&b, &[]);
+        let json = serde_json::to_string(&saved).unwrap();
+        assert!(!json.contains("Private"));
+        let parsed: Saved = serde_json::from_str(&json).unwrap();
+        let (mut r, _) = restore(&parsed).unwrap();
+        assert!(r.check().is_empty(), "check after restore: {:?}", r.check());
+        assert_eq!(r.archived.len(), 2);
+        assert_eq!(r.archived[0].id, arch_id, "ArchiveId stays stable across restarts");
+        assert_eq!(r.archived[0].archived_at, 1_797_125_000);
+        let fresh = fresh_with_archives(&["New profile".into()], &parsed);
+        assert!(fresh.tabs.is_empty());
+        assert_eq!(fresh.spaces[0].name, "New profile");
+        assert_eq!(save(&fresh, &[]).archived, parsed.archived);
+        assert_eq!(save(&r, &[]), parsed);
+
+        // Restoring the archived Space reproduces layout, URLs, metadata, open/closed, collapse, splits, colour, active.
+        let restored_sid = r.restore_archived_space(arch_id).unwrap();
+        assert!(r.check().is_empty(), "check after unarchive: {:?}", r.check());
+        assert_eq!(r.active_space, restored_sid);
+        let sp = r.space(restored_sid).unwrap();
+        assert_eq!(sp.name, "Dolomites");
+        assert_eq!(sp.color.as_deref(), Some("#B3AA99"));
+        assert_eq!(sp.pinned.len(), 2);
+        assert!(r.tab(sp.pinned[0]).unwrap().open);
+        assert!(!r.tab(sp.pinned[1]).unwrap().open);
+        assert_eq!(sp.kept.len(), 1);
+        let rk = r.tab(sp.kept[0]).unwrap();
+        assert!(rk.is_away());
+        assert_eq!(rk.url, "https://rifugi.example/lagazuoi/ridge");
+        assert_eq!(rk.original_url(), "https://rifugi.example/lagazuoi");
+        assert_eq!(rk.saved_title.as_deref(), Some("Lagazuoi"));
+        assert_eq!(sp.folders.len(), 2);
+        assert_eq!(sp.folders[0].name, "Places to stay");
+        assert_eq!(sp.folders[0].section, Section::Kept);
+        assert!(!sp.folders[0].open);
+        assert!(!r.tab(sp.folders[0].tabs[0]).unwrap().open);
+        assert!(r.tab(sp.folders[0].tabs[1]).unwrap().open);
+        assert_eq!(sp.folders[1].name, "Packing");
+        assert_eq!(sp.folders[1].section, Section::Regular);
+        assert!(sp.folders[1].open);
+        assert_eq!(sp.tabs.len(), 2);
+        assert_eq!(r.tab(sp.tabs[0]).unwrap().url, "https://sbb.ch/bolzano");
+        assert_eq!(r.tab(sp.tabs[1]).unwrap().url, "https://fieldwork.press/dolomites");
+        assert_eq!(sp.active, Some(sp.tabs[1]));
+        assert_eq!(sp.splits.len(), 1);
+        assert_eq!(sp.splits[0].axis, Axis::Column);
+        assert_eq!(sp.splits[0].share, 640);
+        assert_eq!((sp.splits[0].a, sp.splits[0].b), (sp.tabs[0], sp.tabs[1]));
+        assert!(sp.ordered().all(|tid| !r.tab(tid).unwrap().loading), "all restored tabs start lazy/non-loading");
+
+        // Backward compatibility: damaged archive JSON sanitizes cleanly.
+        let damaged = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[],"tabs":[],"active":null}],"active_space":0,"history":[],"archived":[{"id":0,"name":"Old","hue":2,"color":"bad-hex","pinned":[],"kept":[],"folders":[{"name":"","regular":false,"open":false,"tabs":[{"url":"https://a.example","title":"A","open":false}]},{"name":"Dup","regular":true,"open":true,"tabs":[{"url":"https://b.example","title":"B"}]},{"name":"dup","regular":true,"open":true,"tabs":[{"url":"https://c.example","title":"C"}]}],"tabs":[],"active":0,"splits":[{"a":0,"b":1,"stacked":false,"share":9999}]}]}"#;
+        let parsed_bad: Saved = serde_json::from_str(damaged).unwrap();
+        let (r_bad, _) = restore(&parsed_bad).unwrap();
+        assert!(r_bad.check().is_empty(), "sanitized damaged archive passes check: {:?}", r_bad.check());
+        assert_eq!(r_bad.archived.len(), 1);
+        assert_ne!(r_bad.archived[0].id.0, 0);
+        assert!(r_bad.archived[0].color.is_none());
+        assert!(r_bad.archived[0].active.is_none(), "closed tab cannot be active");
+        assert!(r_bad.archived[0].splits.is_empty(), "split involving closed tab dropped");
     }
 }

@@ -1,0 +1,329 @@
+//! Integration tests for native in-pane page recovery (01 Horizon):
+//! - real page unavailable, offline ONLY on genuine ERR_INTERNET_DISCONNECTED, and renderer crash
+//! - sidebar, current tab, URL, and surrounding layout remain intact
+//! - expandable truthful technical details with zero layout shift on heading/buttons
+//! - real retry in place (no fake success), clears on successful navigation
+//! - stale events, background tabs, split view, focused mode, compact 720x480, Private Night
+//! - keyboard/a11y attributes and zero idle redraws / engine calls
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use lointain::recovery::{RecoveryKind, RecoveryState};
+use lointain::state::State;
+use lointain_core::config::Config;
+use lointain_core::theme::Theme;
+use lointain_core::{Browser, Side, TabId};
+use lointain_engine::seam::{Command, Host, Replay, Step, World};
+use lointain_engine::Event;
+use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+
+const TAB: u64 = 3;
+const SITE: &str = "https://fieldnotes.travel/dolomites";
+
+fn make_app(size: (f32, f32), steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    let (engine, replay) = Replay::shared(steps);
+    replay.borrow_mut().world = World::default();
+    let name = std::thread::current().name().unwrap_or("recovery").replace("::", "-");
+    let dir = std::env::temp_dir().join(format!("lointain-recovery-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut browser = Browser::first_run(&Config::default().spaces);
+    let sp = browser.active_space;
+    let id = browser.new_tab(sp, SITE).unwrap();
+    if let Some(t) = browser.tab_mut(id) {
+        t.title = "The Dolomites".into();
+        t.loading = false;
+    }
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), browser, vec![], Default::default(), engine);
+    s.set_keymap(Default::default());
+    s.bar_inline = true;
+    tweak(&mut s);
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime(size, Env::new(true, 1.0));
+    rt.frame(0.0);
+    for _ in 0..5 {
+        rt.frame(1.0 / 60.0);
+    }
+    (rt, replay)
+}
+
+fn started_steps(extra: &[Command]) -> Vec<Step> {
+    let mut steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::CreateTab { tab: TAB, url: SITE.into() }),
+        Step::Got(Event::Loaded(TAB)),
+        Step::Got(Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true }),
+        Step::Sent(Command::FetchFavicon { tab: TAB, url: "https://fieldnotes.travel/favicon.ico".into() }),
+    ];
+    for c in extra {
+        steps.push(Step::Sent(c.clone()));
+    }
+    steps
+}
+
+fn deliver(rt: &mut Runtime<State>, replay: &Rc<RefCell<Replay>>, e: Event) {
+    replay.borrow_mut().deliver(e);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
+}
+
+fn click_key(rt: &mut Runtime<State>, key: &str) {
+    let r = rect_of(rt, key).unwrap_or_else(|| panic!("element {key:?} not found"));
+    let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn texts(rt: &Runtime<State>) -> Vec<String> {
+    rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.text).collect()
+}
+
+fn assert_replay_clean(replay: &Rc<RefCell<Replay>>) {
+    let r = replay.borrow();
+    assert!(r.mismatches.is_empty(), "unexpected engine commands: {:#?}", r.mismatches);
+    assert!(r.finished(), "replay not finished; next expected: {:?}", r.expected());
+}
+
+#[test]
+fn unavailable_details_toggle_is_stationary_and_real_retry_clears_only_on_load() {
+    let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[Command::Reload(TAB), Command::Reload(TAB)]), |_| {});
+
+    // Trigger real page unavailable with DNS error detail.
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(
+        &mut rt,
+        &replay,
+        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
+    );
+
+    assert!(rt.state.is_recovery_tab(TabId(TAB)));
+    assert!(texts(&rt).iter().any(|t| t == "This page didn’t load"));
+    assert!(texts(&rt).iter().any(|t| t.contains("fieldnotes.travel")));
+    assert!(texts(&rt).iter().any(|t| t == "Try again"));
+    assert!(texts(&rt).iter().any(|t| t == "Details"));
+    // Sidebar and address remain intact.
+    assert!(rect_of(&rt, "sidebar").is_some());
+    assert!(rect_of(&rt, "address").is_some());
+    // CEF page window is hidden while recovery is shown.
+    assert!(matches!(replay.borrow().host.last(), Some(Host::Show(None, _, None))));
+
+    // Measure heading and action row before toggling Details.
+    let heading_before = rect_of(&rt, "recovery-heading-3").expect("heading laid out");
+    let actions_before = rect_of(&rt, "recovery-actions-3").expect("actions laid out");
+
+    // Expand truthful technical details -> zero vertical shift on heading & buttons.
+    click_key(&mut rt, "recovery-details-toggle-3");
+    assert!(texts(&rt).iter().any(|t| t == "Hide details"));
+    assert!(texts(&rt).iter().any(|t| t == "ERR_NAME_NOT_RESOLVED"));
+    assert_eq!(rect_of(&rt, "recovery-heading-3"), Some(heading_before), "toggling Details must not shift heading");
+    assert_eq!(rect_of(&rt, "recovery-actions-3"), Some(actions_before), "toggling Details must not shift buttons");
+
+    // Collapse details again.
+    click_key(&mut rt, "recovery-details-toggle-3");
+    assert!(texts(&rt).iter().any(|t| t == "Details"));
+    assert!(!texts(&rt).iter().any(|t| t == "ERR_NAME_NOT_RESOLVED"));
+
+    // Click Try again -> sends real Command::Reload(TAB), shows Loading… (no fake success).
+    click_key(&mut rt, "recovery-retry-3");
+    assert!(rt.state.is_recovery_tab(TabId(TAB)), "must not fake success before Chromium loads");
+    assert!(texts(&rt).iter().any(|t| t == "Loading…"));
+
+    // If retry fails again, Loading… resets back to Try again cleanly.
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(
+        &mut rt,
+        &replay,
+        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
+    );
+    assert!(texts(&rt).iter().any(|t| t == "Try again"));
+
+    // Cmd+R also triggers real retry in place.
+    rt.key(KeyEvent { key: Key::Command('r'), mods: Mods { cmd: true, ..Default::default() } });
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(texts(&rt).iter().any(|t| t == "Loading…"));
+
+    // Genuine Loaded clears recovery and restores CEF page window.
+    deliver(&mut rt, &replay, Event::Loaded(TAB));
+    assert!(!rt.state.is_recovery_tab(TabId(TAB)));
+    assert!(rect_of(&rt, "recovery-view-3").is_none());
+    assert!(matches!(replay.borrow().host.last(), Some(Host::Show(Some(TAB), _, None))));
+    assert_replay_clean(&replay);
+}
+
+#[test]
+fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
+    let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[]), |_| {});
+
+    // Connection refused is NOT offline.
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(
+        &mut rt,
+        &replay,
+        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() },
+    );
+    assert_eq!(rt.state.recovery.get(&TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Unavailable));
+    assert!(texts(&rt).iter().any(|t| t == "This page didn’t load"));
+
+    // Genuine ERR_INTERNET_DISCONNECTED switches to Offline.
+    deliver(
+        &mut rt,
+        &replay,
+        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -106, error: "ERR_INTERNET_DISCONNECTED".into() },
+    );
+    assert_eq!(rt.state.recovery.get(&TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Offline));
+    assert!(texts(&rt).iter().any(|t| t == "You’re offline"));
+
+    // Renderer crash shows unsaved changes warning and ZERO duplicate crash toast.
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(
+        &mut rt,
+        &replay,
+        Event::CrashedDetail { tab: TAB, status: "The page process crashed.".into(), code: 11, error: String::new() },
+    );
+    assert_eq!(rt.state.recovery.get(&TabId(TAB)).map(|r| r.kind), Some(RecoveryKind::Crashed));
+    assert!(rt.state.toast.is_empty(), "no duplicate crash toast");
+    assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"));
+    assert!(texts(&rt).iter().any(|t| t.contains("Unsaved changes may be lost.")));
+    assert!(texts(&rt).iter().any(|t| t == "Reload"));
+
+    click_key(&mut rt, "recovery-details-toggle-3");
+    assert!(texts(&rt).iter().any(|t| t.contains("The page process crashed.")));
+    assert_replay_clean(&replay);
+}
+
+#[test]
+fn stale_events_and_background_tabs_are_isolated() {
+    let mut steps = started_steps(&[]);
+    steps.push(Step::Sent(Command::CreateTab { tab: 4, url: "https://other.example/".into() }));
+    steps.push(Step::Sent(Command::FocusPage(4)));
+    let (mut rt, replay) = make_app((1280.0, 1024.0), steps, |s| {
+        let sp = s.b.active_space;
+        let other = s.b.new_tab(sp, "https://other.example/").unwrap();
+        s.b.tab_mut(other).unwrap().loading = false;
+        let _ = s.b.select_tab(TabId(TAB));
+    });
+
+    // Stale LoadFailed for an unrelated old URL while tab 3 is idle on SITE is ignored.
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://stale-old.example/".into()));
+    assert!(!rt.state.is_recovery_tab(TabId(TAB)), "stale LoadFailed must be ignored");
+
+    // Background tab 4 crashes quietly without affecting foreground tab 3.
+    deliver(&mut rt, &replay, Event::Crashed(4));
+    assert!(!rt.state.is_recovery_tab(TabId(TAB)));
+    assert!(rt.state.is_recovery_tab(TabId(4)));
+    assert!(rt.state.toast.is_empty());
+    assert!(rect_of(&rt, "recovery-view-4").is_none());
+
+    // Selecting tab 4 shows its waiting recovery view.
+    rt.update(|s, _| s.select(TabId(4)));
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rect_of(&rt, "recovery-view-4").is_some());
+    assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"));
+    assert_replay_clean(&replay);
+}
+
+#[test]
+fn split_view_hides_only_failed_pane_and_keeps_healthy_partner_visible() {
+    let mut steps = started_steps(&[]);
+    steps.push(Step::Sent(Command::CreateTab { tab: 4, url: "https://healthy.example/".into() }));
+    steps.push(Step::Sent(Command::Reload(TAB)));
+    let (mut rt, replay) = make_app((1280.0, 1024.0), steps, |s| {
+        let sp = s.b.active_space;
+        let partner = s.b.new_tab(sp, "https://healthy.example/").unwrap();
+        s.b.tab_mut(partner).unwrap().loading = false;
+        s.b.split(TabId(TAB), partner, Side::Right).unwrap();
+        let _ = s.b.select_tab(TabId(TAB));
+    });
+
+    // Fail only TAB (left pane); partner (tab 4, right pane) stays healthy.
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    assert!(rect_of(&rt, "recovery-view-3").is_some(), "failed left pane renders native recovery");
+    // Host::Show must show ONLY healthy partner tab 4, never failed TAB.
+    let last_show = replay.borrow().host.iter().rev().find_map(|h| match h {
+        Host::Show(main, _, partner) => Some((*main, partner.map(|p| p.0))),
+        _ => None,
+    });
+    assert_eq!(last_show, Some((Some(4), None)), "only healthy split partner keeps its CEF window");
+
+    // Clicking Try again inside the failed split pane sends Reload(TAB).
+    click_key(&mut rt, "recovery-retry-3");
+    assert_replay_clean(&replay);
+}
+
+#[test]
+fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
+    // 1. Compact 720x480 with expanded details stays inside card bounds and does zero idle work.
+    let (mut rt, replay) = make_app((720.0, 480.0), started_steps(&[]), |s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    });
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, SITE.into()));
+    deliver(
+        &mut rt,
+        &replay,
+        Event::LoadFailedDetail { tab: TAB, url: SITE.into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() },
+    );
+    click_key(&mut rt, "recovery-details-toggle-3");
+
+    let card = rect_of(&rt, "page").expect("page card");
+    let details = rect_of(&rt, "recovery-details-3").expect("expanded details");
+    let retry = rect_of(&rt, "recovery-retry-3").expect("retry button");
+    assert!(retry[0] >= card[0] && retry[0] + retry[2] <= card[0] + card[2] + 1.0);
+    assert!(details[1] + details[3] <= card[1] + card[3] + 1.0, "details must stay inside 720x480 card: {details:?} vs {card:?}");
+    assert!(rect_of(&rt, "recovery-horizon-3").is_some(), "Air light recovery renders soft Alpine horizon");
+
+    // Let any click transition / async horizon one-shot wake settle before measuring idle.
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    let (sent_before, host_before) = {
+        let r = replay.borrow();
+        (r.sent.len(), r.host.len())
+    };
+    let redraws_before = lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws));
+    for _ in 0..120 {
+        rt.frame(1.0 / 120.0);
+    }
+    let redraws_after = lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws));
+    assert_eq!(redraws_after - redraws_before, 0, "idle recovery view must cause zero redraws");
+    assert_eq!(replay.borrow().sent.len(), sent_before, "idle recovery view must send zero engine commands");
+    assert_eq!(replay.borrow().host.len(), host_before, "idle recovery view must send zero host calls");
+
+    // 2. Private Night isolation: uses Private Night dark theme and Private Night horizon, never Air light horizon.
+    let (mut prt, _) = make_app((1280.0, 1024.0), vec![Step::Got(Event::Ready)], |s| {
+        s.b.open_private("Private");
+        let psp = s.b.active_space;
+        let pid = s.b.new_tab(psp, SITE).unwrap();
+        s.b.tab_mut(pid).unwrap().loading = false;
+        s.failed.insert(pid);
+        s.recovery.insert(pid, RecoveryState::crashed(SITE));
+    });
+    prt.frame(1.0 / 60.0);
+    assert!(prt.state.b.in_private());
+    assert!(texts(&prt).iter().any(|t| t == "This tab stopped working"));
+    assert!(prt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with("recovery-horizon-"))));
+
+    // 3. Custom dark theme (non-private) skips light-over-white horizon.
+    let (mut drt, _) = make_app((1280.0, 1024.0), vec![Step::Got(Event::Ready)], |s| {
+        s.theme = lointain_core::theme::parse("extends = \"air\"\nappearance = \"dark\"\n").unwrap();
+        s.failed.insert(TabId(TAB));
+        s.recovery.insert(TabId(TAB), RecoveryState::unavailable(SITE));
+    });
+    drt.frame(1.0 / 60.0);
+    assert!(rect_of(&drt, "recovery-view-3").is_some());
+    assert!(rect_of(&drt, "recovery-horizon-3").is_none(), "custom dark theme must not mount light Alpine horizon");
+}

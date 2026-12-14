@@ -76,10 +76,13 @@ impl Look {
             // Normalize any typed space colour into a light pastel wash target (preserving its hue,
             // capping saturation, and keeping OKLab lightness >= 0.85) so dark or neon picks like
             // #000, #1B2A4A or #F00 stay airy and keep WCAG AA (>= 4.5:1) contrast with ink/muted
-            // at every transparency level.
+            // at every transparency level. Light achromatic greys (such as Air's default neutral
+            // Grey swatch #C8C8C8) lift to L >= 0.953 so the frame renders crisp neutral ~#F3F3F3
+            // at default medium transparency while keeping swatches and space dots clear on white.
             let mut lab = space.to_oklab();
-            lab[0] = lab[0].max(0.85);
             let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+            let min_l = if chroma < 0.004 && lab[0] >= 0.80 { 0.953 } else { 0.85 };
+            lab[0] = lab[0].max(min_l);
             if chroma > 0.11 {
                 let s = 0.11 / chroma;
                 lab[1] *= s;
@@ -347,5 +350,34 @@ mod tests {
             assert!(dist(q, d) > 0.08, "{label}: query vs danger hues too close ({:.3})", dist(q, d));
             assert!(dist(c, d) > 0.08, "{label}: command vs danger hues too close ({:.3})", dist(c, d));
         }
+    }
+
+    #[test]
+    fn neutral_grey_default_renders_airy_neutral_without_shifting_other_palettes() {
+        let air = Theme::default_theme();
+        let grey = Look::new(&air, air.space_color(lointain_core::theme::DEFAULT_SPACE_HUE));
+        // Neutral Grey washes to crisp light neutral (~#F3F3F2 solid, ~#F3F3F3 over light frost).
+        let to_u8 = |v: f32| (rune::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0).round() as i32;
+        assert!(
+            (to_u8(grey.frame.r) - 243).abs() <= 2 && (to_u8(grey.frame.g) - 243).abs() <= 2 && (to_u8(grey.frame.b) - 243).abs() <= 2,
+            "grey.frame sRGB = ({}, {}, {})",
+            to_u8(grey.frame.r),
+            to_u8(grey.frame.g),
+            to_u8(grey.frame.b)
+        );
+        // Stone (#B8B3A8, warm taupe) keeps its original warm wash and is NOT lifted like neutral Grey.
+        let stone = Look::new(&air, air.space_color(5));
+        assert!(stone.wash.luminance() < grey.wash.luminance() - 0.15, "Stone stays warm/deeper than neutral Grey");
+        // Blue (#8FB3E6), Pink (#E7A3B1), and Green (#8CCB9B) remain distinctly chromatic.
+        for idx in [0usize, 1, 2] {
+            let l = Look::new(&air, air.space_color(idx));
+            let lab = l.frame.to_oklab();
+            let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+            assert!(chroma > 0.02, "palette index {idx} must stay chromatic (got chroma {chroma:.4})");
+        }
+        // Dark theme extending Air never applies light wash normalization.
+        let night = crate::private::night(&air);
+        let nl = Look::new(&night, night.space_color(0));
+        assert_eq!(nl.wash, nl.space);
     }
 }

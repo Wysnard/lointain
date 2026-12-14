@@ -7,6 +7,33 @@ use serde::Deserialize;
 /// The bundled look, as shipped in `defaults/themes`.
 pub const BUNDLED: [(&str, &str); 1] = [("air", include_str!("../../../defaults/themes/air.toml"))];
 
+/// Default palette index for the initial (Personal / first) Space: Air's neutral Grey.
+/// Appended at index 6 so saved palette indices 0..=5 (Blue, Pink, Green, Sand, Lilac, Stone)
+/// keep their exact colours and Work (1 = Pink) / Reading (2 = Green) never shift.
+pub const DEFAULT_SPACE_HUE: usize = 6;
+
+/// Palette swatch names in `defaults/themes/air.toml` `spaces` index order.
+pub const SPACE_NAMES: [&str; 7] = ["Blue", "Pink", "Green", "Sand", "Lilac", "Stone", "Grey"];
+
+/// Display order of palette swatches in UI pickers and the command bar: default neutral Grey
+/// first, followed by the chromatic palette in Air's original order.
+pub const SPACE_ORDER: [usize; 7] = [6, 0, 1, 2, 3, 4, 5];
+
+/// Human-readable palette name for `hue` (wrapping cleanly across `SPACE_NAMES`).
+pub fn space_name(hue: usize) -> &'static str {
+    SPACE_NAMES[hue % SPACE_NAMES.len()]
+}
+
+/// Resolves a palette colour name (case-insensitive, accepting both `"grey"` and `"gray"`)
+/// to its index in Air's `spaces` palette.
+pub fn space_palette_index(name: &str) -> Option<usize> {
+    let lower = name.trim().to_ascii_lowercase();
+    if lower == "gray" {
+        return Some(DEFAULT_SPACE_HUE);
+    }
+    SPACE_NAMES.iter().position(|n| n.eq_ignore_ascii_case(&lower))
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Theme {
     pub name: String,
@@ -351,7 +378,17 @@ mod tests {
         let t = Theme::default_theme();
         assert_eq!(t.name, "Air");
         assert!(!t.dark());
-        assert_eq!(t.spaces.len(), 6, "six colours to pick from");
+        assert_eq!(t.spaces.len(), 7, "seven colours to pick from");
+        assert_eq!(t.space_color(0), "#8FB3E6", "index 0 stays Blue");
+        assert_eq!(t.space_color(1), "#E7A3B1", "index 1 stays Pink");
+        assert_eq!(t.space_color(2), "#8CCB9B", "index 2 stays Green");
+        assert_eq!(t.space_color(DEFAULT_SPACE_HUE), "#C8C8C8", "default index 6 is neutral Grey");
+        assert_eq!(t.colors.query, "#8FB3E6", "semantic search blue stays intact");
+        assert_eq!(space_palette_index("grey"), Some(6));
+        assert_eq!(space_palette_index("Gray"), Some(6));
+        assert_eq!(space_palette_index("blue"), Some(0));
+        assert_eq!(space_palette_index("pink"), Some(1));
+        assert_eq!(space_palette_index("unknown"), None);
     }
 
     #[test]
