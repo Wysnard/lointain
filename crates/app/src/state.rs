@@ -278,6 +278,7 @@ pub struct State {
     pub downloads_drawer: crate::downloads_drawer::DownloadsDrawerState,
     /// Extension icons, by extension id.
     pub extension_icons: HashMap<String, rune::Pixels>,
+    pub(crate) extension_tiles: HashMap<String, [f32; 4]>,
     /// The window's place from the last run, until it has been put back.
     pub saved_window: Option<lointain_core::window::Saved>,
     /// The window's frame as last seen, when it last moved, and whether that place is saved.
@@ -530,6 +531,7 @@ impl State {
             download_pending: HashMap::new(),
             downloads_drawer: Default::default(),
             extension_icons: HashMap::new(),
+            extension_tiles: HashMap::new(),
             saved_window: None,
             window_seen: None,
             private_pages: 0,

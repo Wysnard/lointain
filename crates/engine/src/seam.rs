@@ -163,6 +163,8 @@ pub enum Host {
     CornerRadius(f64),
     PopoverLook(crate::PopoverLook),
     PopoverLeft(bool),
+    /// Sidebar button in window points, consumed by the next popup attempt.
+    PopoverTile(crate::PopoverTile),
     DownloadDir(std::path::PathBuf),
     /// keys.toml's page side: (Windows key code, modifier bits, id).
     PageKeys(Vec<(i32, u32, String)>),
@@ -302,6 +304,7 @@ impl Engine for Cef {
             Host::CornerRadius(r) => crate::set_corner_radius(r),
             Host::PopoverLook(l) => crate::set_popover_look(l),
             Host::PopoverLeft(left) => crate::set_popover_left(left),
+            Host::PopoverTile(rect) => crate::NEXT_TILE.with(|tile| tile.set(Some(rect))),
             Host::DownloadDir(d) => crate::set_download_dir(d),
             Host::PageKeys(t) => crate::set_page_keys(t),
             Host::ListenForUrls => crate::listen_for_urls(),

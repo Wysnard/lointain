@@ -1279,7 +1279,10 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
     let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![bw]);
 
     // Default ("popover") mode opens a floating popup over the active page, not a new tab.
+    let (tile, _) = rt.presented(&format!("ext-{id}")).unwrap();
     click_key(&mut rt, &format!("ext-{id}"));
+    let anchor = lointain_engine::PopoverTile { rect: tile.map(f64::from), on_right: false };
+    assert!(replay.borrow().host.contains(&Host::PopoverTile(anchor)));
     assert_eq!(rt.state.popover.as_deref(), Some(id), "default mode opens Arc-style popup over page");
     assert_eq!(rt.state.b.current().active, Some(TabId(TAB)));
     click_key(&mut rt, &format!("ext-{id}"));
