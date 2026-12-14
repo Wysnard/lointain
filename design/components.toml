@@ -312,7 +312,7 @@ group = "Settings"
 name = "Settings header"
 scene = "settings"
 key = "settings-header"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "Title and badge at the top of lointain://settings."
 
 [[component]]
@@ -320,7 +320,7 @@ group = "Settings"
 name = "Settings search"
 scene = "settings"
 key = "settings-search-box"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "Filters the settings."
 
 [[component]]
@@ -329,7 +329,7 @@ name = "Settings nav item"
 variant = "Selected"
 scene = "settings"
 key = "settings-nav-appearance"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "A section in the settings sidebar."
 
 [[component]]
@@ -337,7 +337,7 @@ group = "Settings"
 name = "Toggle"
 scene = "settings"
 key = "settings-toggle-icon-labels"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "An on/off setting."
 
 [[component]]
@@ -345,7 +345,7 @@ group = "Settings"
 name = "Space picker"
 scene = "settings"
 key = "settings-space-picker"
-source = "crates/app/src/settings.rs"
+source = "crates/app/src/settings/view.rs"
 about = "Chooses which space the colour settings apply to."
 
 # ---- Onboarding ----------------------------------------------------------------------------
