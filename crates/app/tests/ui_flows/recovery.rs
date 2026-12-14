@@ -18,6 +18,8 @@ use lointain_engine::seam::{Command, Host, Replay, Step, World};
 use lointain_engine::Event;
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
+use crate::common::rect_of;
+
 const TAB: u64 = 3;
 const SITE: &str = "https://fieldnotes.travel/dolomites";
 
@@ -67,10 +69,6 @@ fn deliver(rt: &mut Runtime<State>, replay: &Rc<RefCell<Replay>>, e: Event) {
     for _ in 0..4 {
         rt.frame(1.0 / 60.0);
     }
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
 }
 
 fn click_key(rt: &mut Runtime<State>, key: &str) {

@@ -15,7 +15,9 @@ use lointain::spaces_footer::{self, DOT_SIZE, DRAG_ARROW_HOLD_SECS, DRAG_ARROW_R
 use lointain::state::State;
 use lointain_core::commands::Action;
 use lointain_core::{Section, SpaceId, TabKind};
-use rune::{App, Env, GesturePhase, Key, KeyEvent, Mods, Runtime, WheelEvent};
+use rune::{GesturePhase, Key, KeyEvent, Mods, Runtime, WheelEvent};
+
+use crate::common::{info_of, rect_of, redraws, runtime_for};
 
 const CMD_ALT: Mods = Mods { cmd: true, alt: true, ctrl: false, shift: false, logo: false };
 
@@ -50,31 +52,10 @@ fn make_spaces_state(count: usize, sidebar_width: f32, side: &str) -> State {
     s
 }
 
-fn runtime_for(s: State, size: (f32, f32)) -> Runtime<State> {
-    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
-    let mut rt = App::new(lointain::spec()).headless_runtime(size, Env::new(true, 1.0));
-    rt.frame(0.0);
-    rt.frame(1.0 / 60.0);
-    rt
-}
-
 fn settle(rt: &mut Runtime<State>) {
     for _ in 0..10 {
         rt.frame(1.0 / 60.0);
     }
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(key) && !e.exiting)
-        .map(|e| e.rect)
-}
-
-fn info_of(rt: &Runtime<State>, key: &str) -> Option<rune::ElementInfo> {
-    rt.elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(key) && !e.exiting)
 }
 
 fn texts_in(rt: &Runtime<State>, container_key: &str) -> Vec<String> {
@@ -122,10 +103,6 @@ fn lift_key(rt: &mut Runtime<State>, key: &str) {
     rt.pointer_move(x + 12.0, y + 12.0);
     rt.frame(1.0 / 60.0);
     assert!(rt.state.drag.is_some(), "drag did not start from {key:?}");
-}
-
-fn redraws() -> u64 {
-    lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws))
 }
 
 #[test]

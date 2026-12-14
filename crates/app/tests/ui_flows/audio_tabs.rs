@@ -13,6 +13,8 @@ use lointain_engine::seam::{Replay, World};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Runtime};
 
+use crate::common::{info_of, rect_of};
+
 fn audio_app() -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![]);
     replay.borrow_mut().world = World::default();
@@ -52,19 +54,6 @@ fn audio_app() -> (Runtime<State>, Rc<RefCell<Replay>>) {
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
     (rt, replay)
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(key) && !e.exiting)
-        .map(|e| e.rect)
-}
-
-fn info_of(rt: &Runtime<State>, key: &str) -> Option<rune::ElementInfo> {
-    rt.elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(key) && !e.exiting)
 }
 
 fn click_key(rt: &mut Runtime<State>, key: &str) {

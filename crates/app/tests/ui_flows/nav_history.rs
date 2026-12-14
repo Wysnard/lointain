@@ -16,6 +16,8 @@ use lointain_engine::seam::{Host, Replay, Step, World};
 use lointain_engine::{Command, Event, NavHistoryEntry};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
+use crate::common::rect_of;
+
 fn sample_stack() -> Vec<NavHistoryEntry> {
     vec![
         NavHistoryEntry { id: 10, url: "https://notes.local/itinerary".into(), title: "South Tyrol itinerary".into() },
@@ -57,10 +59,6 @@ fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
     (rt, replay)
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
 }
 
 fn center_of(rt: &Runtime<State>, key: &str) -> (f32, f32) {

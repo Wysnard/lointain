@@ -12,24 +12,14 @@ use lointain::state::{BarMode, State};
 use lointain_core::commands::{Action, Target};
 use lointain_core::model::MAX_SPACE_NAME;
 use lointain_core::scope::{BarScope, CommandScope};
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, Runtime};
 
-fn press_key(rt: &mut Runtime<State>, key: Key) {
-    rt.key(KeyEvent { key, mods: Mods::default() });
-    rt.frame(1.0 / 60.0);
-}
+use crate::common::{main_runtime, press_key, rect_of};
 
 fn type_text(rt: &mut Runtime<State>, text: &str) {
     for c in text.chars() {
         press_key(rt, Key::Text(c.to_string()));
     }
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements()
-        .into_iter()
-        .find(|e| !e.exiting && e.key.as_deref() == Some(key))
-        .map(|e| e.rect)
 }
 
 fn click_key(rt: &mut Runtime<State>, key: &str) {
@@ -39,17 +29,6 @@ fn click_key(rt: &mut Runtime<State>, key: &str) {
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
-}
-
-fn main_runtime(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<State> {
-    let mut s = State::demo();
-    s.bar_inline = true;
-    setup(&mut s);
-    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
-    let mut rt = App::new(lointain::spec()).headless_runtime(size, Env::new(true, 1.0));
-    rt.frame(0.0);
-    rt.frame(1.0 / 60.0);
-    rt
 }
 
 #[test]

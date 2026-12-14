@@ -18,23 +18,9 @@ use lointain_core::toast::ToastAction;
 use lointain_core::{Browser, Section, SpaceColor, TabId};
 use lointain_engine::seam::{Replay, Step, World};
 use lointain_engine::{Command, Event};
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, Env, Key, Runtime};
 
-fn press_key(rt: &mut Runtime<State>, key: Key) {
-    rt.key(KeyEvent { key, mods: Mods::default() });
-    rt.frame(1.0 / 60.0);
-}
-
-fn main_runtime(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<State> {
-    let mut s = State::demo();
-    s.bar_inline = true;
-    setup(&mut s);
-    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
-    let mut rt = App::new(lointain::spec()).headless_runtime(size, Env::new(true, 1.0));
-    rt.frame(0.0);
-    rt.frame(1.0 / 60.0);
-    rt
-}
+use crate::common::{main_runtime, press_key};
 
 fn replay_app(steps: Vec<Step>, setup: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);

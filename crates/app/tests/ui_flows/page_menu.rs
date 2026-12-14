@@ -12,6 +12,8 @@ use lointain_engine::seam::{Replay, Step, World};
 use lointain_engine::{Command, ContextMenuItem, Event, PageContextMenu};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
+use crate::common::rect_of;
+
 fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let steps = vec![Step::Got(Event::Ready)];
     let (engine, replay) = Replay::shared(steps);
@@ -65,10 +67,6 @@ fn plain_ctx(req: u64, tab: u64) -> PageContextMenu {
         media_type: 0,
         native_items: vec![],
     }
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
 }
 
 fn menu_labels(rt: &Runtime<State>) -> Vec<String> {

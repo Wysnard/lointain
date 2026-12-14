@@ -12,6 +12,8 @@ use lointain_core::Section;
 use lointain_core::history::{DateFilter, HistoryGroup, HistorySort};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 
+use crate::common::all_texts;
+
 fn runtime_with(tweak: impl FnOnce(&mut State)) -> Runtime<State> {
     let mut s = State::demo();
     s.bar_inline = true;
@@ -28,14 +30,6 @@ fn settle(rt: &mut Runtime<State>, t: &mut f64) {
         *t += 0.25;
         rt.frame(*t);
     }
-}
-
-fn all_texts(rt: &Runtime<State>) -> Vec<String> {
-    rt.elements()
-        .iter()
-        .filter(|e| !e.exiting)
-        .filter_map(|e| e.text.clone())
-        .collect()
 }
 
 fn click_key(rt: &mut Runtime<State>, key: &str, t: &mut f64) {

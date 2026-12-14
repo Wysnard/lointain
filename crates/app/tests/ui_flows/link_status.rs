@@ -11,6 +11,8 @@ use lointain_engine::Event;
 use lointain_engine::seam::{Host, Replay, Step, World};
 use rune::{App, Env, Runtime};
 
+use crate::common::has_key;
+
 fn runtime_with_replay(
     size: (f32, f32),
     tweak: impl FnOnce(&mut State),
@@ -55,10 +57,6 @@ fn rect_of(rt: &Runtime<State>, key: &str) -> [f32; 4] {
         .find(|e| e.key.as_deref() == Some(key) && !e.exiting)
         .unwrap_or_else(|| panic!("missing element {key:?}"))
         .rect
-}
-
-fn has_key(rt: &Runtime<State>, key: &str) -> bool {
-    rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
 }
 
 fn text_of(rt: &Runtime<State>, key: &str) -> Option<String> {

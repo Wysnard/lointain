@@ -5,7 +5,9 @@ use lointain::state::{BarMode, State};
 use lointain_core::commands::{Kind, Target};
 use lointain_core::model::{Section, SpaceId, TabId};
 use lointain_core::scope::BarScope;
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, Runtime};
+
+use crate::common::{press, type_text};
 
 fn runtime_with(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<State> {
     let mut s = State::demo();
@@ -37,17 +39,6 @@ fn texts_in(rt: &Runtime<State>, key: &str) -> Vec<String> {
         }
     }
     out
-}
-
-fn press(rt: &mut Runtime<State>, key: Key) {
-    rt.key(KeyEvent { key, mods: Mods::default() });
-    rt.frame(1.0 / 60.0);
-}
-
-fn type_text(rt: &mut Runtime<State>, text: &str) {
-    for ch in text.chars() {
-        press(rt, Key::Text(ch.to_string()));
-    }
 }
 
 struct Fixture {
