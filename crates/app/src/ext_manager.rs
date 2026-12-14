@@ -1,4 +1,4 @@
-//! Native Extension Management (`lointain://extensions`), toolbar pinning, popup presentation,
+//! Native Extension Management (`lointain://extensions`), dock pinning, popup presentation,
 //! and real Chromium site-access inspection.
 //!
 //! Security & truthfulness contract:
@@ -449,7 +449,7 @@ pub fn active_web_url(s: &State) -> Option<String> {
     s.ext_manager.active_site_hint.clone()
 }
 
-// ---- Toolbar pinning ----------------------------------------------------------------------------
+// ---- Dock pinning -------------------------------------------------------------------------------
 
 /// True when `pinned_extensions` is actively controlled (either non-empty in config or explicitly
 /// cleared by unpinning the last pinned extension).
@@ -457,17 +457,14 @@ pub fn has_explicit_pins(s: &State) -> bool {
     !s.config.sidebar.pinned_extensions.is_empty() || s.ext_manager.pins_cleared
 }
 
-/// True when extension `id` is currently pinned beside the address.
+/// True when extension `id` is currently pinned, that is kept in the sidebar's dock. With no pins
+/// set, the dock holds every extension with a page (`extensions::dock_extensions`), so each of
+/// them counts as pinned and a page-less one does not.
 pub fn is_pinned(s: &State, id: &str) -> bool {
     if has_explicit_pins(s) {
         return s.config.sidebar.pinned_extensions.iter().any(|p| p == id);
     }
-    // Default uncustomized mode: first 2 extensions with a page.
-    s.extensions
-        .iter()
-        .filter(|e| e.page.is_some())
-        .take(MAX_AUTO_TOOLBAR)
-        .any(|e| e.id == id)
+    s.extensions.iter().any(|e| e.id == id && e.page.is_some())
 }
 
 /// Selects the extensions to show beside the address and the overflow count (`+N`).
@@ -509,18 +506,14 @@ pub fn toolbar_extensions(s: &State) -> (Vec<&Extension>, usize) {
     (shown, more)
 }
 
-/// Toggles toolbar pinning for extension `id`, persisting `sidebar.pinned_extensions` to
-/// `config.toml` when backed by a real config directory.
+/// Toggles whether extension `id` is kept in the dock, persisting `sidebar.pinned_extensions` to
+/// `config.toml` when backed by a real config directory. With no pins set the list starts from
+/// the dock's default (every extension with a page), so the first unpin removes only that one.
 pub fn toggle_pin(s: &mut State, id: &str) -> bool {
     let mut list: Vec<String> = if has_explicit_pins(s) {
         s.config.sidebar.pinned_extensions.clone()
     } else {
-        s.extensions
-            .iter()
-            .filter(|e| e.page.is_some())
-            .take(MAX_AUTO_TOOLBAR)
-            .map(|e| e.id.clone())
-            .collect()
+        s.extensions.iter().filter(|e| e.page.is_some()).map(|e| e.id.clone()).collect()
     };
 
     let now_pinned = if let Some(pos) = list.iter().position(|x| x == id) {
@@ -630,18 +623,6 @@ pub fn open_extension(s: &mut State, id: &str) {
 
 // ---- Monogram helper ----------------------------------------------------------------------------
 
-const MONOGRAM_COLORS: [&str; 4] = [
-    "#B25439", // terracotta
-    "#506BA1", // slate blue
-    "#846597", // muted plum
-    "#3C635C", // alpine pine
-];
-
-fn monogram_color(id: &str) -> Color {
-    let idx = id.bytes().fold(0usize, |acc, b| acc.wrapping_add(b as usize)) % MONOGRAM_COLORS.len();
-    color(MONOGRAM_COLORS[idx])
-}
-
 fn extension_tile(s: &State, e: &Extension, l: &Look, size: f32) -> El {
     match s.extension_icons.get(&e.id) {
         Some(px) => row()
@@ -655,14 +636,14 @@ fn extension_tile(s: &State, e: &Extension, l: &Look, size: f32) -> El {
             let letter = e
                 .name
                 .chars()
-                .next()
+                .find(|c| c.is_alphanumeric())
                 .map(|c| c.to_uppercase().to_string())
                 .unwrap_or_else(|| "E".into());
             row()
                 .size(size, size)
                 .center()
                 .radius(7.0)
-                .fill(monogram_color(&e.id))
+                .fill(crate::extensions::monogram_fill(l, &e.id))
                 .shrink_by(0.0)
                 .child(text(letter).font(l.font((size * 0.44).clamp(11.0, 14.0), 700.0)).color(Color::WHITE))
         }
@@ -760,7 +741,7 @@ pub fn view(s: &State, l: &Look, width_hint: f32) -> El {
         .gap(10.0)
         .center_y()
         .child(
-            text("Pin an extension to open it beside the address.")
+            text("Pin an extension to keep it in the dock.")
                 .font(l.font(13.0, 420.0))
                 .color(muted_fg(l))
                 .grow(1.0)
@@ -787,7 +768,7 @@ pub fn view(s: &State, l: &Look, width_hint: f32) -> El {
         .max_w(755.0)
         .min_w(0.0)
         .gap(6.0)
-        .child(text("Toolbar & access").font(l.font(21.0, 650.0)).color(l.ink))
+        .child(text("Dock & access").font(l.font(21.0, 650.0)).color(l.ink))
         .child(sub_row);
 
     if s.extensions.is_empty() {
@@ -1007,9 +988,9 @@ fn pin_button(e: &Extension, l: &Look, pinned: bool, key: String) -> El {
         .focusable(true)
         .checked(pinned)
         .label(if pinned {
-            format!("Unpin {name} from toolbar")
+            format!("Unpin {name} from dock")
         } else {
-            format!("Pin {name} to toolbar")
+            format!("Pin {name} to dock")
         })
         .size(30.0, 30.0)
         .center()
@@ -1031,7 +1012,7 @@ fn pin_button(e: &Extension, l: &Look, pinned: bool, key: String) -> El {
 
 // ---- Settings -> Extensions row helpers ---------------------------------------------------------
 
-/// Compact site-access pill/button + toolbar pin toggle for each row in `lointain://settings`
+/// Compact site-access pill/button + dock pin toggle for each row in `lointain://settings`
 /// (`settings-card-chrome-extensions`), preserving existing Settings Extensions layout & controls.
 pub fn settings_row_controls(s: &State, e: &Extension, l: &Look) -> Vec<El> {
     let mut out = Vec::new();
@@ -1088,14 +1069,14 @@ pub fn settings_row_controls(s: &State, e: &Extension, l: &Look) -> Vec<El> {
     out
 }
 
-/// Header button in Settings -> Extensions (`Toolbar & access`) to jump straight to
+/// Header button in Settings -> Extensions (`Dock & access`) to jump straight to
 /// `lointain://extensions`.
 pub fn settings_toolbar_access_button(l: &Look) -> El {
     row()
         .key("settings-open-ext-manager")
         .role("button")
         .focusable(true)
-        .label("Toolbar & access")
+        .label("Dock & access")
         .h(28.0)
         .px(10.0)
         .gap(5.0)
@@ -1110,7 +1091,7 @@ pub fn settings_toolbar_access_button(l: &Look) -> El {
             tx.animated();
         })
         .child(icon(&icons::PIN, 13.0).color(muted_fg(l)))
-        .child(text("Toolbar & access").font(l.font(12.0, 540.0)).color(l.ink))
+        .child(text("Dock & access").font(l.font(12.0, 540.0)).color(l.ink))
 }
 
 // ---- Headless / Native Popup Presentation Panel -------------------------------------------------

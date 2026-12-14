@@ -64,11 +64,19 @@ about = "Any other tab: no fill until hovered."
 
 [[component]]
 group = "Sidebar"
-name = "Extension tile"
+name = "Extension dock button"
 scene = "extensions"
 key = "ext-reader"
 source = "crates/app/src/extensions.rs"
-about = "A pinned extension's button beside the address."
+about = "A round 28pt extension button in the dock above the Spaces footer."
+
+[[component]]
+group = "Sidebar"
+name = "Extension dock"
+scene = "extensions-many"
+key = "extensions"
+source = "crates/app/src/extensions.rs"
+about = "Hairline, EXTENSIONS heading with chevrons on overflow, one row of round buttons above Spaces."
 
 [[component]]
 group = "Sidebar"

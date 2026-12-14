@@ -841,6 +841,7 @@ fn footer_icon_button(
     glyph: &'static rune::Icon,
     label: &'static str,
     dragging: bool,
+    dock_above: bool,
     f: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
     let rest = if l.dark { l.ink.alpha(0.82) } else { crate::view::sidebar_icon(l) };
@@ -864,9 +865,21 @@ fn footer_icon_button(
         .on_press(f)
         .child(glyph_el);
     if !dragging {
-        b = b.help(label).help_above();
+        b = hint(b, label, None, dock_above);
     }
     b
+}
+
+/// A footer control's name: a tooltip above it, or, with the extension dock right above the
+/// footer (where a tooltip would cover the dock's buttons), a Space's name in the dock's heading
+/// once the pointer rests on it. The footer's chevrons and icon buttons name nothing there: their
+/// icons say what they do and they keep their accessible labels.
+fn hint(b: El, label: &str, what: Option<crate::extensions::Hint>, dock_above: bool) -> El {
+    match (dock_above, what) {
+        (false, _) => b.help(label.to_string()).help_above(),
+        (true, Some(what)) => crate::extensions::readout(b, what),
+        (true, None) => b,
+    }
 }
 
 fn chevron_button(
@@ -879,6 +892,7 @@ fn chevron_button(
     enabled: bool,
     width: f32,
     reduced_motion: bool,
+    dock_above: bool,
 ) -> El {
     let dragging = s.drag.is_some();
     let reordering = s.spaces_footer.is_reordering();
@@ -929,10 +943,12 @@ fn chevron_button(
                 }
             });
         if !any_drag {
-            btn = btn
-                .hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) })
-                .help(label)
-                .help_above();
+            btn = hint(
+                btn.hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) }),
+                label,
+                None,
+                dock_above,
+            );
         }
     } else {
         btn = btn.disabled(true);
@@ -988,7 +1004,9 @@ fn chevron_button(
 
 /// Renders the horizontal Spaces footer bar (unchanged dots when they fit, or chevron-scrolled
 /// strip when overflowing, with New Space, Palette, and Settings fixed at the trailing edge).
-pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
+/// The Spaces footer. `dock_above`: the extension dock sits right above it, so the footer's
+/// names show in the dock's heading rather than in tooltips over the dock.
+pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
     let night;
     let theirs = if s.b.in_private() && crate::private::is_night(s) {
         night = Look::new(&s.theme, s.theme.space_color(0));
@@ -1023,6 +1041,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
             w.can_prev,
             w.layout.arrow_w,
             reduced_motion,
+            dock_above,
         ));
     }
 
@@ -1300,10 +1319,12 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
             let halo_ring = if l.dark { c.alpha(0.78) } else { crate::look::mix_oklab(c, l.ink, 0.20).alpha(0.74) };
             dot = dot.fill(c.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, halo_ring);
         } else if !any_drag {
-            dot = dot
-                .hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) })
-                .help(tip)
-                .help_above();
+            dot = hint(
+                dot.hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) }),
+                tip,
+                Some(crate::extensions::Hint::Space(id)),
+                dock_above,
+            );
         }
         if dragging {
             dot = dot.on_layout(move |s: &mut State, r: [f32; 4]| {
@@ -1337,6 +1358,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
             w.can_next,
             w.layout.arrow_w,
             reduced_motion,
+            dock_above,
         ));
     }
 
@@ -1347,6 +1369,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
         &icons::PLUS,
         "New space",
         any_drag,
+        dock_above,
         |s, tx| s.start_new_space(tx),
     )
     .expanded(s.creating_space.is_some());
@@ -1362,6 +1385,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
         &icons::PALETTE,
         "Colour and transparency",
         any_drag,
+        dock_above,
         |s, tx| s.run(lointain_core::commands::Action::Appearance, tx),
     )
     .expanded(s.appearance_open)
@@ -1378,6 +1402,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
         &icons::SETTINGS,
         "Settings",
         any_drag,
+        dock_above,
         |s, tx| s.run(lointain_core::commands::Action::Settings, tx),
     );
     if s.settings_active() {

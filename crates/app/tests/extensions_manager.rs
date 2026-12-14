@@ -1,5 +1,5 @@
 //! Focused headless tests for native 09 Extension Management (`lointain://extensions`),
-//! toolbar pinning, popup presentation, real Chromium site-access inspection, and Settings parity.
+//! dock pinning, popup presentation, real Chromium site-access inspection, and Settings parity.
 
 use lointain::ext_manager::{
     ExtensionAccess, HostScope, ManifestAccess, ProfileAccess, SiteAccess, can_manage_site_access,
@@ -246,7 +246,7 @@ fn settings_extensions_preserves_cards_and_wires_pin_and_manager_link() {
     click(&mut rt, &format!("settings-ext-pin-{readwise_id}"));
     assert!(is_pinned(&rt.state, &readwise_id));
 
-    // Clicking "Toolbar & access" in Settings opens `lointain://extensions`.
+    // Clicking "Dock & access" in Settings opens `lointain://extensions`.
     click(&mut rt, "settings-open-ext-manager");
     let active = rt.state.b.current().active.unwrap();
     assert!(rt.state.is_extensions_tab(active));
@@ -274,4 +274,55 @@ fn toggle_pin_from_auto_mode_materializes_and_clears_cleanly() {
     assert!(!toggle_pin(&mut st, &"b".repeat(32)));
     assert!(st.ext_manager.pins_cleared);
     assert!(toolbar_extensions(&st).0.is_empty());
+}
+
+/// Round 3 F1, F3: with no pins set, the Extensions page agrees with the dock. Every extension
+/// with a page reads as pinned ("Unpin … from dock"), a page-less one does not, and the first
+/// unpin of twelve leaves eleven (not the old first-two default). The collapsed strip's compact
+/// default (two and `+N`) is unchanged until a pin is set. Each monogram on the page has the
+/// dock's colour for that extension.
+#[test]
+fn the_extensions_page_matches_the_dock_and_one_unpin_removes_one() {
+    let mut st = State::demo();
+    let ids: Vec<String> = (0..12).map(|i| format!("{:0>32}", i)).collect();
+    st.extensions = ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| Extension { id: id.clone(), name: format!("Extension {i}"), page: Some("p.html".into()), popup: true, icon: None })
+        .collect();
+    let pageless = "z".repeat(32);
+    st.extensions.push(Extension { id: pageless.clone(), name: "Background only".into(), page: None, popup: false, icon: None });
+    assert!(st.config.sidebar.pinned_extensions.is_empty() && !st.ext_manager.pins_cleared);
+    for id in &ids {
+        assert!(is_pinned(&st, id), "{id} sits in the dock, so it reads as pinned");
+    }
+    assert!(!is_pinned(&st, &pageless), "a page-less extension is never in the dock");
+    let (strip, more) = toolbar_extensions(&st);
+    assert_eq!((strip.len(), more), (2, 10), "the collapsed strip keeps its compact default");
+
+    st.open_extensions_page();
+    let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 800.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let els = rt.elements();
+    let texts: Vec<String> = els.iter().filter_map(|e| e.text.clone()).collect();
+    assert!(texts.iter().any(|t| t == "Pin an extension to keep it in the dock."), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "Dock & access"));
+    assert!(!texts.iter().any(|t| t.contains("toolbar") || t.contains("beside the address")), "{texts:?}");
+    let label = |rt: &Runtime<State>, id: &str| {
+        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&format!("ext-mgr-pin-{id}"))).and_then(|e| e.label).unwrap_or_default()
+    };
+    assert_eq!(label(&rt, &ids[3]), "Unpin Extension 3 from dock");
+    let l = lointain::view::look(&rt.state);
+    for id in &ids {
+        let fill = lointain::extensions::monogram_fill(&l, id);
+        assert!(els.iter().any(|e| e.fill == fill), "{id}: no monogram in the dock's colour {}", fill.hex());
+    }
+
+    click(&mut rt, &format!("ext-mgr-pin-{}", ids[3]));
+    let list = rt.state.config.sidebar.pinned_extensions.clone();
+    assert_eq!(list.len(), 11, "one unpin removes one: {list:?}");
+    assert!(!list.contains(&ids[3]) && !list.contains(&pageless));
+    assert_eq!(list, ids.iter().filter(|id| *id != &ids[3]).cloned().collect::<Vec<_>>(), "the order holds");
+    assert!(!is_pinned(&rt.state, &ids[3]) && is_pinned(&rt.state, &ids[4]));
+    assert_eq!(label(&rt, &ids[3]), "Pin Extension 3 to dock");
 }

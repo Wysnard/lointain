@@ -856,6 +856,23 @@ fn run_theme(dir: &Path, parsed: &ParsedCli, tc: &ThemeCmd, timeout: Duration, j
     }
 }
 
+// An empty config list means the dock follows every installed extension with a page.
+// Resolve that default only for pin edits, and leave it implicit for an idempotent pin.
+fn dock_pins(dir: &Path, config: &Config) -> Vec<String> {
+    if !config.sidebar.pinned_extensions.is_empty() {
+        return config.sidebar.pinned_extensions.clone();
+    }
+    let mut paths: Vec<_> = config.extensions.iter().map(|p| files::resolve(dir, p)).collect();
+    if let Some(extra) = std::env::var_os("LOINTAIN_EXTENSIONS") {
+        paths.extend(std::env::split_paths(&extra).filter(|p| !p.as_os_str().is_empty()));
+    }
+    extensions::read_all(&paths, &dir.join("Profile"))
+        .into_iter()
+        .filter(|e| e.page.is_some())
+        .map(|e| e.id)
+        .collect()
+}
+
 fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
     files::ensure_defaults(dir);
     let cfg_path = dir.join("config.toml");
@@ -932,7 +949,7 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
             Ok(0)
         }
         ExtCmd::Pin(id) => {
-            let mut list = loaded.config.sidebar.pinned_extensions.clone();
+            let mut list = dock_pins(dir, &loaded.config);
             if !list.iter().any(|x| x == id) {
                 list.push(id.clone());
                 config_edit::save_config_key(&cfg_path, Some("sidebar"), "pinned_extensions", &TomlValue::StrArray(list.clone()))?;
@@ -940,22 +957,25 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
             if json {
                 print_json(&serde_json::json!({ "pinned": id, "pinned_extensions": list }));
             } else {
-                println!("pinned extension {id} to toolbar");
+                println!("pinned extension {id} to the dock");
             }
             Ok(0)
         }
         ExtCmd::Unpin(id) => {
-            let mut list = loaded.config.sidebar.pinned_extensions.clone();
+            let mut list = dock_pins(dir, &loaded.config);
             let before = list.len();
             list.retain(|x| x != id);
             if list.len() == before {
-                return Err(format!("extension '{id}' is not pinned in config.toml"));
+                return Err(format!("extension '{id}' is not pinned to the dock"));
+            }
+            if list.is_empty() {
+                return Err("An empty pin list shows all extensions. Hide the dock with `lointain config set sidebar.extensions false` instead.".into());
             }
             config_edit::save_config_key(&cfg_path, Some("sidebar"), "pinned_extensions", &TomlValue::StrArray(list.clone()))?;
             if json {
                 print_json(&serde_json::json!({ "unpinned": id, "pinned_extensions": list }));
             } else {
-                println!("unpinned extension {id} from toolbar");
+                println!("unpinned extension {id} from the dock");
             }
             Ok(0)
         }
@@ -1624,6 +1644,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn cli_unpins_one_default_extension_without_losing_the_others() {
+        let dir = temp_dir("dock-pins");
+        let mut ids = Vec::new();
+        for name in ["first", "second", "third", "background"] {
+            let path = dir.join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            let manifest = if name == "background" { "{}" } else { r#"{"options_page":"options.html"}"# };
+            std::fs::write(path.join("manifest.json"), manifest).unwrap();
+            ids.push(extensions::unpacked_id(&path));
+        }
+        std::fs::write(dir.join("config.toml"), r#"extensions = ["first", "second", "third", "background"]"#).unwrap();
+        run_extensions(&dir, &ExtCmd::Pin(ids[1].clone()), false).unwrap();
+        assert!(files::load(&dir).config.sidebar.pinned_extensions.is_empty());
+        run_extensions(&dir, &ExtCmd::Unpin(ids[1].clone()), false).unwrap();
+        let pins = files::load(&dir).config.sidebar.pinned_extensions;
+        assert_eq!(&pins[..2], &[ids[0].clone(), ids[2].clone()]);
+        assert!(!pins.contains(&ids[1]) && !pins.contains(&ids[3]));
+        run_extensions(&dir, &ExtCmd::Pin(ids[1].clone()), false).unwrap();
+        let mut expected = pins;
+        expected.push(ids[1].clone());
+        assert_eq!(files::load(&dir).config.sidebar.pinned_extensions, expected);
+        config_edit::save_config_key(&dir.join("config.toml"), Some("sidebar"), "pinned_extensions",
+            &TomlValue::StrArray(vec![ids[0].clone()])).unwrap();
+        assert!(run_extensions(&dir, &ExtCmd::Unpin(ids[0].clone()), false).unwrap_err().contains("sidebar.extensions"));
+        assert_eq!(files::load(&dir).config.sidebar.pinned_extensions, vec![ids[0].clone()]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

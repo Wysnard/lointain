@@ -596,17 +596,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_private(s);
         demo_extensions(s);
     }),
-    ("extensions-many", |s| {
-        demo_extensions(s);
-        for i in 4..12 {
-            s.extensions.push(extensions::Extension {
-                id: format!("{i:0>32}"),
-                name: format!("Extension {i}"),
-                page: Some("popup.html".into()),
-                popup: true,
-                icon: None,
-            });
+    ("extensions-many", many_extensions),
+    // The dock stepped to its far end (12 extensions, 7 fit at 252pt).
+    ("extensions-dock-end", |s| {
+        many_extensions(s);
+        s.ext_dock.offset = usize::MAX;
+    }),
+    // A narrow 180pt sidebar with nine Spaces: both strips overflow, the dock's first button
+    // still sits on the first Space dot.
+    ("extensions-dock-narrow", |s| {
+        many_extensions(s);
+        s.theme.layout.sidebar_width = 180.0;
+        while s.b.spaces.len() < 9 {
+            let n = s.b.spaces.len();
+            s.b.new_space(&format!("Space {n}"));
         }
+        s.ext_dock.offset = 2;
     }),
     ("ext-manager-air", |s| {
         ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
@@ -3354,6 +3359,17 @@ fn demo_private(s: &mut State) {
     s.b.select_tab(second).unwrap();
 }
 
+/// The demo extensions plus eight icon-less ones with distinct names (12 in all, 7 fit at
+/// 252pt), so a scrolled dock shows which ones moved.
+fn many_extensions(s: &mut State) {
+    demo_extensions(s);
+    let names = ["Reader View", "Tab Saver", "Lingo Translate", "Colour Picker", "Session Notes", "Quick QR", "Focus Timer", "Hover Zoom"];
+    for (i, name) in names.iter().enumerate() {
+        let n = i + 4;
+        s.extensions.push(extensions::Extension { id: format!("{n:0>32}"), name: (*name).into(), page: Some("popup.html".into()), popup: true, icon: None });
+    }
+}
+
 /// Realistic demo extensions (Bitwarden, Lointain Hello with real PNG icon, uBlock Origin Lite,
 /// and Reader) for headless snapshots.
 fn demo_extensions(s: &mut State) {
@@ -3755,6 +3771,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= hover_preview::poll(s, clock, tx);
     changed |= copy_hint::poll(s, clock, tx);
     changed |= zoom::poll(s, clock, tx);
+    changed |= extensions::follow_active(s);
+    changed |= extensions::poll_readout(s, clock, tx);
     changed |= nav_history::poll(s, clock, tx);
     changed |= sleep::poll(s, clock, tx);
     if let Some(key) = s.restore_focus.take() {
