@@ -1,14 +1,5 @@
-//! Bottom-center floating monochrome Beacon notification pill, harmonized with Air Refined
-//! (`#FFFFFF` paper, `#212124` ink, `#646469` slate, `#EDEDEE` action pill, crisp hairline rim)
-//! and Private Night (`#201D2C` paper, `#F0EDF9` ink, `#BAB3CD` slate, `#39314F` action pill with
-//! `#D2C2FF` lavender accent, `#FFFFFF29` rim), with `#BC412D` / `#F06449` coral exclusively for
-//! the failure alert icon.
-//!
-//! Live runs draw the pill in a tight, non-activating child `NSPanel` (`overlay::TOAST_KEY`) with
-//! native `corner_radius(20.0)` and native `shadow(true)`, measured from the pill's real Rune
-//! layout (`on_layout`) so CJK / wide text never clips and Latin text has zero dead space.
-//! Headless runs (`s.bar_inline`) draw the identical pill inline at the same bottom-center
-//! position over the page card.
+//! Space-tinted action feedback. Live panels use native glass and headless scenes
+//! composite the same translucent tint over the page.
 
 use lointain_core::toast::{Toast, ToastAction, ToastKind, ToastSource};
 use rune::{Color, Cursor, Cx, El, Icon, Transition, Tx, col, el, icon, row, text};
@@ -32,7 +23,9 @@ static TAB_CLOSED_ICON: Icon = Icon::svg(
     r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/></svg>"##,
 );
 
-/// Monochrome Beacon tokens for the notification pill.
+pub const RADIUS: f32 = 13.0;
+
+/// Shared by the inline renderer and the floating panel.
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
     pub bg: Color,
@@ -46,47 +39,46 @@ pub struct Palette {
     pub shadow: (f32, f32, Color),
 }
 
-/// Whether the toast pill should render in dark obsidian mode, following Private Night or
-/// `[pages] scheme` (`"light"`, `"dark"`, `"theme"`, or `"system"`).
+/// Browser feedback follows the chrome, independently of the website's color scheme.
 pub fn is_dark(s: &State) -> bool {
-    if s.b.in_private() && crate::private::is_night(s) {
-        return true;
-    }
-    match s.config.pages.scheme.to_ascii_lowercase().as_str() {
-        "dark" => true,
-        "light" => false,
-        "theme" => s.theme.dark(),
-        _ => s.engine.system_dark(),
-    }
+    (s.b.in_private() && crate::private::is_night(s)) || s.theme.dark()
 }
 
-/// Beacon notification palette for Air Refined light or Private Night dark mode.
-pub fn palette(dark: bool) -> Palette {
+fn surface(s: &State, l: &Look, reduced: bool) -> Palette {
+    // The private frame stays solid. The floating panel only blurs its own page.
+    let glass = if reduced { 0.0 } else {
+        crate::appearance::preview_glass(s).unwrap_or_else(|| s.config.glass())
+    };
+    palette(is_dark(s), l.wash, glass)
+}
+
+fn palette(dark: bool, wash: Color, glass: f32) -> Palette {
+    use crate::look::mix_oklab;
+    let glass = glass.clamp(0.0, 0.65);
     if dark {
         Palette {
-            // Lifted #201D2C surface matching Private Night chrome over #12101A page cards.
-            bg: color("#201D2C").alpha(0.98),
-            border: color("#FFFFFF").alpha(0.16),
-            ink: color("#F0EDF9"),
-            muted: color("#BAB3CD"),
-            action_ink: color("#D2C2FF"),
-            btn_fill: color("#39314F"),
-            btn_hover: color("#463D60"),
-            error_icon: color("#F06449"),
-            shadow: (10.0, 28.0, color("#000000").alpha(0.52)),
+            // Even a white document behind the panel must leave the coral glyph legible.
+            bg: mix_oklab(color("#1A1627"), wash, 0.14).alpha(1.0 - glass * 0.12),
+            border: Color::WHITE.alpha(0.18),
+            ink: color("#FAF8FF"),
+            muted: color("#D3CDE4"),
+            action_ink: color("#E4D9FF"),
+            btn_fill: color("#59516F").alpha(0.42),
+            btn_hover: color("#59516F").alpha(0.75),
+            error_icon: color("#FF927C"),
+            shadow: (2.0, 8.0, Color::BLACK.alpha(0.20)),
         }
     } else {
         Palette {
-            bg: color("#FFFFFF").alpha(0.98),
-            border: color("#000000").alpha(0.10),
-            ink: color("#212124"),
-            muted: color("#646469"),
-            action_ink: color("#242427"),
-            btn_fill: color("#EDEDEE"),
-            btn_hover: color("#E1E1E4"),
-            // Beacon coral tuned for strong contrast on #FFFFFF; only the warning icon uses red.
-            error_icon: color("#BC412D"),
-            shadow: (6.0, 18.0, color("#000000").alpha(0.11)),
+            bg: mix_oklab(Color::WHITE, wash, 0.34).alpha(1.0 - glass * 0.38),
+            border: color("#282135").alpha(0.13),
+            ink: color("#1D1C22"),
+            muted: color("#48464F"),
+            action_ink: color("#24212C"),
+            btn_fill: Color::WHITE.alpha(0.48),
+            btn_hover: Color::WHITE.alpha(0.85),
+            error_icon: color("#A13020"),
+            shadow: (2.0, 8.0, color("#181028").alpha(0.08)),
         }
     }
 }
@@ -150,16 +142,6 @@ fn lead_icon(t: &Toast, pal: Palette) -> (El, f32) {
     }
 }
 
-/// Leading 13pt action icon rendered inside the pill-shaped action button.
-fn action_icon(action: &ToastAction) -> &'static Icon {
-    match action {
-        ToastAction::Undo => &icons::RETURN_ORIGIN,
-        ToastAction::RetryDownload(_) | ToastAction::ReloadPage(_) => &icons::RELOAD,
-        ToastAction::RevealDownload(_) => &icons::FINDER,
-        ToastAction::OpenConfig => &icons::FOLDER,
-    }
-}
-
 fn on_control_focus_change(control: u8) -> impl Fn(&mut State, bool, &mut Tx) + 'static {
     move |s: &mut State, focused: bool, tx: &mut Tx| {
         if s.toast.set_control_focused_for(s.b.in_private(), control, focused) {
@@ -174,9 +156,8 @@ fn on_control_focus_change(control: u8) -> impl Fn(&mut State, bool, &mut Tx) + 
 /// The toast pill element itself, shared by both the live overlay window (`inline: false`) and
 /// headless inline layer (`inline: true`). Shrink-wraps its true content width up to `max_w` so
 /// neither wide/CJK text nor narrow Latin text clips or leaves dead trailing space.
-pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool) -> Option<El> {
+fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_motion: bool) -> Option<El> {
     let t = s.visible_toast()?;
-    let pal = palette(is_dark(s));
     let in_private = s.b.in_private();
     let active_action = t.action.as_ref().filter(|a| match a {
         ToastAction::Undo => s.can_undo_move(),
@@ -188,20 +169,20 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
         }
         _ => true,
     });
-    let pad_left = 14.0;
+    let pad_left = 12.0;
     let pad_right = 6.0;
     let gap = 9.0;
 
     let (lead, lead_w) = lead_icon(t, pal);
     let action_w = active_action
-        .map(|a| gap + 5.0 + 22.0 + 13.0 + 5.0 + (a.label().chars().count() as f32) * 7.2)
+        .map(|a| gap + 16.0 + (a.label().chars().count() as f32) * 7.2)
         .unwrap_or(0.0);
     let close_w = gap + 26.0 - if active_action.is_some() { 3.0 } else { 0.0 };
     let chrome_w = pad_left + lead_w + gap + action_w + close_w + pad_right;
     let text_max_w = (max_w - chrome_w).max(100.0);
 
     let msg = text(t.message.clone())
-        .font(l.font(12.5, 480.0))
+        .font(l.font(13.0, 500.0))
         .color(pal.ink)
         .wrap()
         .max_w(text_max_w)
@@ -217,7 +198,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
         .py(5.0)
         .gap(gap)
         .center_y()
-        .radius(20.0)
+        .radius(RADIUS)
         .fill(pal.bg)
         .edge((1.0, pal.border))
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
@@ -240,12 +221,13 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
 
     if inline {
         p = p.shade(Some(pal.shadow));
+    } else if pal.bg.a < 1.0 {
+        p = p.system_material(rune::SystemMaterial::Glass);
     }
 
     if let Some(action) = active_action {
         let act = action.clone();
         let label = act.label();
-        let ic = action_icon(&act);
         let a11y_label = match &act {
             ToastAction::Undo => "Undo the move",
             ToastAction::RetryDownload(_) => "Retry download",
@@ -257,11 +239,9 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
             row()
                 .key("toast-action")
                 .h(28.0)
-                .px(11.0)
-                .ml(5.0)
-                .gap(5.0)
+                .px(8.0)
                 .center_y()
-                .radius(14.0)
+                .radius(7.0)
                 .role("button")
                 .label(a11y_label)
                 .focusable(true)
@@ -281,8 +261,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
                         tx.animated();
                     }
                 })
-                .child(icon(ic, 13.0).color(pal.action_ink).shrink_by(0.0))
-                .child(text(label).font(l.font(12.0, 560.0)).color(pal.action_ink)),
+                .child(text(label).font(l.font(12.5, 600.0)).color(pal.action_ink)),
         );
     }
 
@@ -292,7 +271,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
             .size(26.0, 28.0)
             .ml(if active_action.is_some() { -3.0 } else { 0.0 })
             .center()
-            .radius(14.0)
+            .radius(7.0)
             .role("button")
             .label("Dismiss")
             .focusable(true)
@@ -318,7 +297,7 @@ pub fn pill(s: &State, l: &Look, inline: bool, max_w: f32, reduced_motion: bool)
 }
 
 /// Inline bottom-center toast layer for headless snapshots and tests (`s.bar_inline`).
-pub fn inline_layer(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
+pub fn inline_layer(s: &State, l: &Look, cx: &Cx<State>) -> Option<El> {
     if s.welcome.open {
         return None;
     }
@@ -332,7 +311,8 @@ pub fn inline_layer(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
     };
     let win_w = s.slot.map(|r| r[0] + r[2] + right).unwrap_or(crate::WINDOW.0);
     let card_w = (win_w - left - right).max(160.0);
-    let p = pill(s, l, true, max_pill_width(card_w), reduced_motion)?;
+    let pal = surface(s, l, cx.system_reduced_transparency());
+    let p = pill(s, l, pal, true, max_pill_width(card_w), cx.system_reduced_motion())?;
     let bottom = g + BOTTOM_INSET;
     Some(
         col()
@@ -355,15 +335,15 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
-    let pal = palette(is_dark(s));
-    cx.focus_ring(2.0, 1.0, pal.action_ink);
     let l = if s.b.in_private() {
         crate::private::look(s)
     } else {
         Look::new(&s.theme, s.b.current().color(&s.theme))
     };
     let card_w = s.slot.map(|r| r[2]).unwrap_or(crate::WINDOW.0);
-    let Some(p) = pill(s, &l, false, max_pill_width(card_w), reduced_motion) else {
+    let pal = surface(s, &l, cx.system_reduced_transparency());
+    cx.focus_ring(2.0, 1.0, pal.action_ink);
+    let Some(p) = pill(s, &l, pal, false, max_pill_width(card_w), reduced_motion) else {
         return el().w_full().h_full();
     };
     col().w_full().h_full().justify_end().items_center().child(p)
@@ -390,12 +370,40 @@ mod tests {
     }
 
     #[test]
+    fn tint_tracks_space_and_transparency_without_losing_contrast() {
+        let mut s = State::demo();
+        let lilac = Look::new(&s.theme, "#B9A3E3");
+        let blue = Look::new(&s.theme, "#8FB3E6");
+        assert_ne!(surface(&s, &lilac, false).bg, surface(&s, &blue, false).bg);
+        assert_eq!(surface(&s, &lilac, true).bg.a, 1.0);
+        let mut previous = 1.01;
+        for level in ["none", "low", "medium", "high"] {
+            s.config.transparency = level.into();
+            let bg = surface(&s, &lilac, false).bg;
+            assert!(bg.a < previous);
+            previous = bg.a;
+        }
+        for hex in ["#000000", "#FF0000", "#0000FF", "#FFFFFF", "#B9A3E3"] {
+            let p = surface(&s, &Look::new(&s.theme, hex), false);
+            let bg = blend(p.bg, Color::BLACK);
+            assert!(wcag_contrast(p.ink, bg) >= 4.5);
+            assert!(wcag_contrast(p.error_icon, bg) >= 3.0, "{hex}");
+        }
+        s.b.open_private("Private");
+        assert!(is_dark(&s));
+        let p = surface(&s, &crate::private::look(&s), false);
+        let bg = blend(p.bg, Color::WHITE);
+        assert!(wcag_contrast(p.ink, bg) >= 4.5);
+        assert!(wcag_contrast(p.error_icon, bg) >= 3.0);
+    }
+
+    #[test]
     fn beacon_toast_palettes_meet_wcag_aa_contrast_in_light_and_dark() {
         for (label, dark, page_bg) in [
             ("light-on-white", false, Color::WHITE),
             ("dark-on-night", true, color("#12101A")),
         ] {
-            let p = palette(dark);
+            let p = palette(dark, color("#B9A3E3"), 0.65);
             let surf = blend(p.bg, page_bg);
             let btn = blend(p.btn_fill, surf);
             let btn_hover = blend(p.btn_hover, surf);
