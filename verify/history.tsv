@@ -2647,3 +2647,5 @@ ts	id	event	commit	hash	note	result
 2026-12-14T12:52:15Z	pointer-owner	sync	dbae61e	b9f0ce248d1df8d0	re-checked after the stacked verbatim splits (settings, history, welcome, model, engine); check passed	holds
 2026-12-14T12:52:15Z	seam-sweep	run	dbae61e	011661897f187f5f	exit 0, 1.3 s	holds
 2026-12-14T12:52:16Z	seam-sweep	sync	dbae61e	011661897f187f5f	re-checked after the stacked verbatim splits (settings, history, welcome, model, engine); check passed	holds
+2026-12-14T13:55:38Z	bar-scope	run	efd30ce	c7a367658f201805	exit 0, 6.9 s	holds
+2026-12-14T13:55:48Z	bar-scope	sync	efd30ce	c7a367658f201805	scope.rs follow-up rows built with shared constructors and one ranking filter; snapshot of every follow-up scope unchanged	holds
