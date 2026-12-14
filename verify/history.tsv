@@ -2786,3 +2786,4 @@ ts	id	event	commit	hash	note	result
 2026-12-14T15:41:29Z	ui-idle-no-work	sync	dd658cb	0f8f07180fbd61f8	comment-only section banners, re-run after rebasing onto #56	holds
 2026-12-14T15:41:38Z	private-jars	run	dd658cb	110465db81f46363	exit 0, 6.4 s	holds
 2026-12-14T15:41:48Z	private-jars	sync	dd658cb	110465db81f46363	comment-only section banners, re-run after rebasing onto #56; hidden-Chromium traces pass	holds
+2026-12-14T19:13:46Z	waived-crates-app-src-state-rs	retire	87f94cf		crates/app/src/state.rs was split into crates/app/src/state/ (#55); every file there is covered by non-waived rows (seam-open-page, seam-flows, seam-app-side, seam-events, seam-sweep, seam-events-sweep, ui-idle-no-work, split-flows, private-no-leak, private-flow, bar-scope), so no waiver is needed	retired
