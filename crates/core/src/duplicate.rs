@@ -17,28 +17,65 @@ pub fn same_exact_url(a: &str, b: &str) -> bool {
     exact_key(a) == exact_key(b)
 }
 
-fn exact_key(raw: &str) -> (String, String, String) {
-    let clean = url::strip_pdf_navpanes(raw.trim());
-    let Some((scheme, rest)) = clean.split_once("://") else {
-        return (String::new(), String::new(), clean.to_ascii_lowercase());
-    };
-    let scheme_norm = match scheme.to_ascii_lowercase().as_str() {
-        "http" | "https" => "web".to_string(),
-        other => other.to_string(),
-    };
-    if scheme_norm == "file" {
-        let path = url::file_path_from_url(&clean).unwrap_or_else(|| rest.to_string());
-        return (scheme_norm, String::new(), path.trim_end_matches('/').to_string());
+/// The parts of a URL that `same_exact_url` compares, borrowed from it: the host keeps its case
+/// and compares folding ASCII case, so building a key allocates nothing (a `file://` path aside).
+struct ExactKey<'a> {
+    scheme: SchemeKey<'a>,
+    host: &'a str,
+    path: std::borrow::Cow<'a, str>,
+}
+
+enum SchemeKey<'a> {
+    /// No `://`: the whole address compares folding ASCII case.
+    None,
+    /// `http` and `https`, folded together.
+    Web,
+    Other(&'a str),
+}
+
+impl PartialEq for ExactKey<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        let scheme_eq = match (&self.scheme, &other.scheme) {
+            (SchemeKey::None, SchemeKey::None) | (SchemeKey::Web, SchemeKey::Web) => true,
+            (SchemeKey::Other(a), SchemeKey::Other(b)) => a.eq_ignore_ascii_case(b),
+            _ => false,
+        };
+        if !scheme_eq || !self.host.eq_ignore_ascii_case(other.host) {
+            return false;
+        }
+        match self.scheme {
+            SchemeKey::None => self.path.eq_ignore_ascii_case(&other.path),
+            _ => self.path == other.path,
+        }
     }
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let host = rest[..end].trim_start_matches("www.").to_ascii_lowercase();
-    let tail = &rest[end..];
-    let path = if tail.contains(['?', '#']) {
-        tail.to_string()
-    } else {
-        tail.trim_end_matches('/').to_string()
+}
+
+fn exact_key(raw: &str) -> ExactKey<'_> {
+    let trimmed = raw.trim();
+    // `url::strip_pdf_navpanes`, borrowed.
+    let clean = match trimmed.strip_suffix("#navpanes=0") {
+        Some(c) if url::is_pdf_url(trimmed) => c,
+        _ => trimmed,
     };
-    (scheme_norm, host, path)
+    let Some((scheme, rest)) = clean.split_once("://") else {
+        return ExactKey { scheme: SchemeKey::None, host: "", path: std::borrow::Cow::Borrowed(clean) };
+    };
+    let scheme = if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+        SchemeKey::Web
+    } else if scheme.eq_ignore_ascii_case("file") {
+        let path = match url::file_path_from_url(clean) {
+            Some(p) => std::borrow::Cow::Owned(p.trim_end_matches('/').to_string()),
+            None => std::borrow::Cow::Borrowed(rest.trim_end_matches('/')),
+        };
+        return ExactKey { scheme: SchemeKey::Other("file"), host: "", path };
+    } else {
+        SchemeKey::Other(scheme)
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = rest[..end].trim_start_matches("www.");
+    let tail = &rest[end..];
+    let path = if tail.contains(['?', '#']) { tail } else { tail.trim_end_matches('/') };
+    ExactKey { scheme, host, path: std::borrow::Cow::Borrowed(path) }
 }
 
 /// Concise Space context for an already-open tab row (e.g. `"Personal"`, `"Work · Italy trip"`,
@@ -63,10 +100,11 @@ pub fn space_context(b: &Browser, tab: &Tab) -> String {
 pub fn matching_open_tabs<'a>(b: &'a Browser, url: &str) -> Vec<&'a Tab> {
     let private = b.private_space();
     let inside = private.is_some_and(|p| p == b.active_space);
+    let target = exact_key(url);
     let mut matches: Vec<&Tab> = b
         .tabs
         .values()
-        .filter(|t| t.open && (Some(t.space) == private) == inside && same_exact_url(&t.url, url))
+        .filter(|t| t.open && (Some(t.space) == private) == inside && exact_key(&t.url) == target)
         .collect();
     matches.sort_by(|a, c| {
         (c.space == b.active_space)
@@ -178,6 +216,61 @@ mod tests {
     use super::*;
     use crate::commands::{Sources, rank};
     use crate::model::Section;
+
+    /// The borrowed key decides exactly as the owned tuple it replaced.
+    #[test]
+    fn borrowed_exact_key_matches_the_owned_one() {
+        fn owned(raw: &str) -> (String, String, String) {
+            let clean = url::strip_pdf_navpanes(raw.trim());
+            let Some((scheme, rest)) = clean.split_once("://") else {
+                return (String::new(), String::new(), clean.to_ascii_lowercase());
+            };
+            let scheme_norm = match scheme.to_ascii_lowercase().as_str() {
+                "http" | "https" => "web".to_string(),
+                other => other.to_string(),
+            };
+            if scheme_norm == "file" {
+                let path = url::file_path_from_url(&clean).unwrap_or_else(|| rest.to_string());
+                return (scheme_norm, String::new(), path.trim_end_matches('/').to_string());
+            }
+            let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+            let host = rest[..end].trim_start_matches("www.").to_ascii_lowercase();
+            let tail = &rest[end..];
+            let path = if tail.contains(['?', '#']) { tail.to_string() } else { tail.trim_end_matches('/').to_string() };
+            (scheme_norm, host, path)
+        }
+        let urls = [
+            "https://fieldnotes.co/dolomites",
+            "http://FieldNotes.co/dolomites/",
+            "https://www.fieldnotes.co/dolomites",
+            "https://WWW.fieldnotes.co/dolomites",
+            "https://www.www.fieldnotes.co/dolomites",
+            "https://fieldnotes.co/Dolomites",
+            "https://fieldnotes.co/dolomites?day=2",
+            "https://fieldnotes.co/dolomites?day=2/",
+            "https://fieldnotes.co/dolomites#map",
+            "HTTPS://fieldnotes.co",
+            "https://example.com/report.pdf#navpanes=0",
+            "https://example.com/report.pdf",
+            "https://example.com/page#navpanes=0",
+            "https://example.com/page",
+            "file:///Users/me/Docs/a%20b.pdf",
+            "FILE:///Users/me/Docs/a b.pdf/",
+            "file:///Users/me/docs/a%20b.pdf",
+            "ftp://Files.example.com/pub/",
+            "FTP://files.example.com/pub",
+            "chrome://version",
+            "lointain://settings/",
+            "about:blank",
+            "About:Blank",
+            "  https://fieldnotes.co/dolomites  ",
+        ];
+        for a in urls {
+            for b in urls {
+                assert_eq!(same_exact_url(a, b), owned(a) == owned(b), "{a:?} vs {b:?}");
+            }
+        }
+    }
 
     fn src(b: &Browser) -> Sources<'_> {
         Sources {

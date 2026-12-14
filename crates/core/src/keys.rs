@@ -297,7 +297,15 @@ impl Chord {
 
     /// The Mac menu form: `⌥⇧⌘↓`.
     pub fn glyphs(&self) -> String {
-        self.keycaps().concat()
+        // `keycaps().concat()`, built in one string.
+        let mut out = String::with_capacity(16);
+        for (on, g) in [(self.ctrl, '⌃'), (self.alt, '⌥'), (self.shift, '⇧'), (self.cmd, '⌘')] {
+            if on {
+                out.push(g);
+            }
+        }
+        out.push_str(&self.key.glyph());
+        out
     }
 
     /// Individual Mac keycap labels in standard modifier order (`["⇧", "⌘", "C"]`).
@@ -459,7 +467,7 @@ impl Keymap {
 
     /// The first chord for `id` in menu form (`⌘T`), or "" when it has none.
     pub fn hint(&self, id: &str) -> String {
-        self.chords(id).first().map(Chord::glyphs).unwrap_or_default()
+        self.binds.iter().find(|(_, b)| b == id).map(|(c, _)| c.glyphs()).unwrap_or_default()
     }
 
     /// The page side's table: (Windows key code, Chromium modifier bits, id).

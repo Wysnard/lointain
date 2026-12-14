@@ -371,10 +371,24 @@ struct PreparedQuery {
     /// Necessary ASCII subsequence (all alphanumeric bytes of `ql`, or all non-whitespace bytes
     /// when `ql` has no alphanumerics) for an allocation-free early reject on ASCII candidates.
     ascii_req: Vec<u8>,
+    /// The bytes of `ascii_req` as a set, to skip a candidate missing one without scanning it.
+    ascii_req_mask: u128,
     ql_bytes: Vec<u8>,
     q_nospace_bytes: Vec<u8>,
     nq_bytes: Vec<u8>,
     is_ascii: bool,
+}
+
+/// The set of ASCII-lowercased bytes in `s`, one bit each.
+fn ascii_mask(s: &[u8]) -> u128 {
+    let mut m = 0u128;
+    for &b in s {
+        let lo = b.to_ascii_lowercase();
+        if lo < 128 {
+            m |= 1u128 << lo;
+        }
+    }
+    m
 }
 
 impl PreparedQuery {
@@ -397,12 +411,14 @@ impl PreparedQuery {
             }
             let alnum: Vec<u8> = q_nospace_bytes.iter().copied().filter(u8::is_ascii_alphanumeric).collect();
             let ascii_req = if alnum.is_empty() { q_nospace_bytes.clone() } else { alnum };
+            let ascii_req_mask = ascii_mask(&ascii_req);
             return Self {
                 ql,
                 ql_chars: Vec::new(),
                 q_nospace: Vec::new(),
                 nq: Vec::new(),
                 ascii_req,
+                ascii_req_mask,
                 ql_bytes,
                 q_nospace_bytes,
                 nq_bytes,
@@ -418,6 +434,7 @@ impl PreparedQuery {
             q_nospace,
             nq,
             ascii_req: Vec::new(),
+            ascii_req_mask: 0,
             ql_bytes: Vec::new(),
             q_nospace_bytes: Vec::new(),
             nq_bytes: Vec::new(),
@@ -474,8 +491,16 @@ fn score_prepared(pq: &PreparedQuery, text: &str, need_hits: bool) -> Option<(i6
     if pq.is_empty() {
         return Some((0, vec![]));
     }
-    if pq.is_ascii && text.is_ascii() {
-        return score_ascii(pq, text.as_bytes(), need_hits);
+    if pq.is_ascii {
+        if text.is_ascii() {
+            return score_ascii(pq, text.as_bytes(), need_hits);
+        }
+        // Only U+017F (ſ -> s) and U+212A (K -> k) lowercase from non-ASCII into ASCII.
+        // Without them, an ASCII query cannot match if its byte subsequence is absent from UTF-8.
+        // U+0130 (capital I with dot) lowercases to `i` plus a combining dot, so it goes too.
+        if !pq.ascii_subseq_ok(text.as_bytes()) && !text.contains(['\u{0130}', '\u{017F}', '\u{212A}']) {
+            return None;
+        }
     }
     score_unicode(pq, text, need_hits)
 }
@@ -644,6 +669,9 @@ struct ActionEntry {
     title: &'static str,
     title_lower: String,
     words_lower: String,
+    /// `ascii_mask` of `words_lower`, and whether it is all ASCII (the mask then says it all).
+    words_ascii_mask: u128,
+    words_is_ascii: bool,
 }
 
 fn action_entries() -> &'static [ActionEntry] {
@@ -655,7 +683,9 @@ fn action_entries() -> &'static [ActionEntry] {
                 let title = action.title();
                 let title_lower = title.to_lowercase();
                 let words_lower = format!("{title} {}", action.keywords()).to_lowercase();
-                ActionEntry { action, title, title_lower, words_lower }
+                let words_ascii_mask = ascii_mask(words_lower.as_bytes());
+                let words_is_ascii = words_lower.is_ascii();
+                ActionEntry { action, title, title_lower, words_lower, words_ascii_mask, words_is_ascii }
             })
             .collect()
     })
@@ -701,8 +731,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let newest_tab = b.tabs.values().map(|t| t.last_active).max().unwrap_or(0);
 
     for t in same_side(b) {
-        let label = t.label();
-        let disp = url::display(if t.open { &t.url } else { t.original_url() });
+        let label = t.label_cow();
+        let disp = url::display_str(if t.open { &t.url } else { t.original_url() });
         let sp = b.space(t.space);
         let space_name = sp.map(|s| s.name.as_str()).unwrap_or("");
         let folder = sp.and_then(|s| s.folder_of(t.id));
@@ -710,8 +740,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         let saved_title = (t.open && t.is_away())
             .then(|| t.saved_title.as_deref())
             .flatten()
-            .filter(|st| !st.trim().is_empty() && *st != label);
-        let orig_disp = (t.open && t.is_away()).then(|| url::display(t.original_url()));
+            .filter(|st| !st.trim().is_empty() && *st != label.as_ref());
+        let orig_disp = (t.open && t.is_away()).then(|| url::display_str(t.original_url()));
         let is_kept = !t.open
             || sp.is_some_and(|s| s.kept.contains(&t.id))
             || folder.is_some_and(|f| f.section == crate::model::Section::Kept);
@@ -724,9 +754,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             (!space_name.is_empty())
                 .then(|| score_prepared(&pq, space_name, false).map(|(s, _)| (s - 40, vec![])))
                 .flatten(),
-            score_prepared(&pq, &disp, false).map(|(s, _)| (s - 50, vec![])),
+            score_prepared(&pq, disp, false).map(|(s, _)| (s - 50, vec![])),
             orig_disp
-                .as_deref()
                 .and_then(|od| score_prepared(&pq, od, false).map(|(s, _)| (s - 55, vec![]))),
         ]
         .into_iter()
@@ -752,9 +781,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                     (!space_name.is_empty())
                         .then(|| score_prepared(wpq, space_name, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 40))
                         .flatten(),
-                    score_prepared(wpq, &disp, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 50),
+                    score_prepared(wpq, disp, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 50),
                     orig_disp
-                        .as_deref()
                         .and_then(|od| score_prepared(wpq, od, false).filter(|(s, _)| *s >= WORD).map(|(s, _)| s - 55)),
                     (is_kept && wpq.ql.len() >= 3 && "kept".starts_with(&wpq.ql)).then_some(WORD - 30),
                 ]
@@ -782,7 +810,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             let rec = 40 - (newest_tab.saturating_sub(t.last_active) as i64).min(40);
             out.push(Item {
                 kind: Kind::Tab,
-                title: label,
+                title: label.into_owned(),
                 subtitle,
                 target: Target::Tab(t.id),
                 score: s + 60 + space_bonus + open_bonus + rec,
@@ -793,36 +821,79 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
 
     if !src.history.is_empty() {
         // Hosts ignore case, but paths, queries and fragments can identify different pages.
-        fn page_key(raw: &str) -> (&str, String, &str) {
+        // The key borrows from the URL: hashing and comparing fold the host's ASCII case.
+        struct PageKey<'a>(&'a str, &'a str, &'a str);
+        impl PartialEq for PageKey<'_> {
+            fn eq(&self, o: &Self) -> bool {
+                self.0 == o.0 && self.2 == o.2 && self.1.eq_ignore_ascii_case(o.1)
+            }
+        }
+        impl Eq for PageKey<'_> {}
+        impl std::hash::Hash for PageKey<'_> {
+            fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+                self.0.hash(state);
+                for b in self.1.bytes() {
+                    state.write_u8(b.to_ascii_lowercase());
+                }
+                self.2.hash(state);
+            }
+        }
+        fn page_key(raw: &str) -> PageKey<'_> {
             let (scheme, rest) = raw.split_once("://").unwrap_or(("", raw));
             let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-            let host = rest[..end].trim_start_matches("www.").to_ascii_lowercase();
+            let host = rest[..end].trim_start_matches("www.");
             let path = &rest[end..];
-            (scheme, host, if path.contains(['?', '#']) { path } else { path.trim_end_matches('/') })
+            PageKey(scheme, host, if path.contains(['?', '#']) { path } else { path.trim_end_matches('/') })
         }
-        let open_urls: std::collections::HashSet<_> = same_side(b).map(|t| page_key(&t.url)).collect();
+        // Build `open_urls` lazily only on the first matching history row, and keep only the
+        // top 9 history rows by `(Reverse(score), title)` before allocating `Item` strings/hits.
+        let mut open_urls: Option<std::collections::HashSet<PageKey<'_>>> = None;
+        let mut top_hist: Vec<(i64, &str, &HistoryEntry, &str, bool)> = Vec::with_capacity(10);
         for h in src.history {
-            if open_urls.contains(&page_key(&h.url)) {
+            let disp = url::display_str(&h.url);
+            let title_str = if h.title.is_empty() { disp } else { h.title.as_str() };
+            let title_match = score_prepared(&pq, title_str, false).filter(|(s, _)| pq.dense(*s)).map(|(s, _)| s);
+            // With no title the title is the address, which then always outscores itself less 40.
+            let disp_match = if h.title.is_empty() { None } else { score_prepared(&pq, disp, false).map(|(s, _)| s - 40).filter(|s| pq.dense(*s)) };
+            let (s, from_title) = match (title_match, disp_match) {
+                // On a tie the address wins, as `max_by_key` (the last of equal maxima) did.
+                (Some(ts), Some(ds)) if ds >= ts => (ds, false),
+                (Some(ts), _) => (ts, true),
+                (None, Some(ds)) => (ds, false),
+                (None, None) => continue,
+            };
+            let total = s + (h.visits.min(50) as i64) * 4;
+            if top_hist.len() == 9 {
+                let last = top_hist[8];
+                if total < last.0 || (total == last.0 && title_str >= last.1) {
+                    continue;
+                }
+            }
+            let open = open_urls.get_or_insert_with(|| same_side(b).map(|t| page_key(&t.url)).collect());
+            if open.contains(&page_key(&h.url)) {
                 continue;
             }
-            let disp = url::display(&h.url);
-            let title_str = if h.title.is_empty() { disp.as_str() } else { h.title.as_str() };
-            let best = [score_prepared(&pq, title_str, true), score_prepared(&pq, &disp, false).map(|(s, _)| (s - 40, vec![]))]
-                .into_iter()
-                .flatten()
-                .filter(|(s, _)| pq.dense(*s))
-                .max_by_key(|(s, _)| *s);
-            if let Some((s, hits)) = best {
-                let title = if h.title.is_empty() { disp.clone() } else { h.title.clone() };
-                out.push(Item {
-                    kind: Kind::History,
-                    title,
-                    subtitle: disp,
-                    target: Target::Open(h.url.clone()),
-                    score: s + (h.visits.min(50) as i64) * 4,
-                    hits,
-                });
+            let pos = top_hist.partition_point(|e| e.0 > total || (e.0 == total && e.1 < title_str));
+            if pos < 9 {
+                top_hist.insert(pos, (total, title_str, h, disp, from_title));
+                top_hist.truncate(9);
             }
+        }
+        for (total, title_str, h, disp, from_title) in top_hist {
+            let hits = if from_title {
+                score_prepared(&pq, title_str, true).map(|(_, hits)| hits).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let title = if h.title.is_empty() { disp.to_string() } else { h.title.clone() };
+            out.push(Item {
+                kind: Kind::History,
+                title,
+                subtitle: disp.to_string(),
+                target: Target::Open(h.url.clone()),
+                score: total,
+                hits,
+            });
         }
     }
 
@@ -870,6 +941,11 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                     hits,
                 });
             }
+            continue;
+        }
+        // A query byte the command's words lack fails `command_score_prepared`'s own subsequence
+        // check; the masks say so without scanning the words.
+        if pq.is_ascii && entry.words_is_ascii && pq.ascii_req_mask & !entry.words_ascii_mask != 0 {
             continue;
         }
         if let Some((s, hits)) = command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower) {
