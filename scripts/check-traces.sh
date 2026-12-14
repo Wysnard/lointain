@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Chromium side of the replay tests: plays each recorded trace's commands into real Chromium
 # and checks its events still come back as recorded (a Chromium upgrade that changes them fails
-# here, while the replay tests in crates/app/tests/engine_replay.rs keep passing).
+# here, while the replay tests in crates/app/tests/engine_replay/ keep passing).
 # Chromium runs hidden, in a process that cannot become the active app: no window, no focus
 # taken, so agents may run it. The fixed pages in crates/app/tests/pages are served on
 # 127.0.0.1:47183 while it runs; open-page.jsonl also visits https://www.gnu.org (the lock needs
