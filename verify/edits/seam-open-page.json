@@ -1,4 +1,4 @@
 [
- {"file": "crates/app/src/state.rs", "find": "                    t.title = title.clone();", "replace": "                    let _ = &title;", "why": "Chromium's title never reaches the tab"},
+ {"file": "crates/app/src/state/events.rs", "find": "                    t.title = title.clone();", "replace": "                    let _ = &title;", "why": "Chromium's title never reaches the tab"},
  {"file": "crates/core/src/model.rs", "find": "        for n in &names[1..] {\n            b.new_space(n);\n        }", "replace": "", "why": "first run makes one space, unlike the live app (tab ids shift)"}
 ]

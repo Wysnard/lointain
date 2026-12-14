@@ -1,60 +1,60 @@
 [
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/tabs.rs",
   "find": "    pub fn select(&mut self, id: TabId) {\n        if self.b.select_tab(id).is_ok() {\n            self.ensure_engine_tab(id);",
   "replace": "    pub fn select(&mut self, id: TabId) {\n        if self.b.select_tab(id).is_ok() {",
   "why": "a restored tab picked from the sidebar never gets a page"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/tabs.rs",
   "find": "    pub fn select(&mut self, id: TabId) {\n        if self.b.select_tab(id).is_ok() {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));",
   "replace": "    pub fn select(&mut self, id: TabId) {\n        if self.b.select_tab(id).is_ok() {\n            self.ensure_engine_tab(id);",
   "why": "switching tabs does not give the page the keyboard"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "                if let Ok(id) = self.b.new_tab(space, &url) {\n                    self.ensure_engine_tab(id);",
   "replace": "                if let Ok(id) = self.b.new_tab(space, &url) {",
   "why": "a link's new tab gets no page"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "            E::Shortcut(s) => self.shortcut(&s, tx),",
   "replace": "            E::Shortcut(_) => {}",
   "why": "a shortcut pressed in the page is ignored"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "                self.failed.insert(TabId(k));\n                self.dirty = true;",
   "replace": "                self.dirty = true;",
   "why": "a failed load is not marked"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "                    self.failed.insert(id);\n                    if self.b.current().active == Some(id) {",
   "replace": "                    if self.b.current().active == Some(id) {",
   "why": "a crashed page is not marked"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "                    self.warn(\"This page stopped working. \u2318R reloads it.\");",
   "replace": "",
   "why": "a crash is not said"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "                self.engine.send(Command::Activate);",
   "replace": "",
   "why": "a link from another app does not bring Lointain forward"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "            E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),",
   "replace": "            E::Favicon(..) => {}",
   "why": "a named favicon is never fetched"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/actions.rs",
   "find": "                        closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));",
   "replace": "",
   "why": "a deleted space's pages stay open in Chromium"
@@ -72,7 +72,7 @@
   "why": "find closed from outside keeps the highlights"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "                if self.b.tab(TabId(k)).is_some() {\n                    self.close(TabId(k));\n                }",
   "replace": "",
   "why": "a page that closed itself keeps its tab"

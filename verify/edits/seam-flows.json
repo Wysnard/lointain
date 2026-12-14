@@ -1,8 +1,8 @@
 [
- {"file": "crates/app/src/state.rs", "find": "            Action::Back => active.into_iter().for_each(|t| self.engine.send(Command::Back(t.0))),", "replace": "            Action::Back => active.into_iter().for_each(|t| self.engine.send(Command::Forward(t.0))),", "why": "⌘[ goes forward"},
- {"file": "crates/app/src/state.rs", "find": "            Action::Reload => active.into_iter().for_each(|t| self.engine.send(Command::Reload(t.0))),", "replace": "            Action::Reload => {}", "why": "⌘R does nothing"},
- {"file": "crates/app/src/state.rs", "find": "                self.secure.insert(id, secure);", "replace": "                self.secure.insert(id, true);", "why": "every page gets the lock"},
- {"file": "crates/app/src/state.rs", "find": "self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } });", "replace": "self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, _ => -1 } });", "why": "actual size zooms out"},
- {"file": "crates/app/src/state.rs", "find": "            self.engine.send(Command::CloseTab(id.0));", "replace": "", "why": "a closed tab's page stays in Chromium"},
- {"file": "crates/app/src/state.rs", "find": "                self.pending.insert(id, url.to_string());", "replace": "                self.pending.insert(id, url.to_string());\n                self.engine.send(Command::Reload(id.0));", "why": "navigating also reloads"}
+ {"file": "crates/app/src/state/actions.rs", "find": "            Action::Back => active.into_iter().for_each(|t| self.engine.send(Command::Back(t.0))),", "replace": "            Action::Back => active.into_iter().for_each(|t| self.engine.send(Command::Forward(t.0))),", "why": "⌘[ goes forward"},
+ {"file": "crates/app/src/state/actions.rs", "find": "            Action::Reload => active.into_iter().for_each(|t| self.engine.send(Command::Reload(t.0))),", "replace": "            Action::Reload => {}", "why": "⌘R does nothing"},
+ {"file": "crates/app/src/state/events.rs", "find": "                self.secure.insert(id, secure);", "replace": "                self.secure.insert(id, true);", "why": "every page gets the lock"},
+ {"file": "crates/app/src/state/actions.rs", "find": "self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, Action::ZoomOut => -1, _ => 0 } });", "replace": "self.engine.send(Command::Zoom { tab: id.0, dir: match a { Action::ZoomIn => 1, _ => -1 } });", "why": "actual size zooms out"},
+ {"file": "crates/app/src/state/tabs.rs", "find": "            self.engine.send(Command::CloseTab(id.0));", "replace": "", "why": "a closed tab's page stays in Chromium"},
+ {"file": "crates/app/src/state/tabs.rs", "find": "                self.pending.insert(id, url.to_string());", "replace": "                self.pending.insert(id, url.to_string());\n                self.engine.send(Command::Reload(id.0));", "why": "navigating also reloads"}
 ]

@@ -1,6 +1,6 @@
 [
- {"file": "crates/app/src/state.rs", "find": "                if self.b.tab(id).is_some_and(|t| t.title == title) {\n                    return false;\n                }\n", "replace": "", "why": "the same title again redraws"},
- {"file": "crates/app/src/state.rs", "find": "                    && self.secure.get(&id) == Some(&secure)\n", "replace": "                    && false\n", "why": "the same loading state again redraws"},
+ {"file": "crates/app/src/state/events.rs", "find": "                if self.b.tab(id).is_some_and(|t| t.title == title) {\n                    return false;\n                }\n", "replace": "", "why": "the same title again redraws"},
+ {"file": "crates/app/src/state/events.rs", "find": "                    && self.secure.get(&id) == Some(&secure)\n", "replace": "                    && false\n", "why": "the same loading state again redraws"},
  {"file": "crates/app/src/lib.rs", "find": "    if s.shown != Some(target) {", "replace": "    if true {", "why": "the page window is placed again every frame"},
  {"file": "crates/app/src/lib.rs", "find": "    if changed {\n        tx.animated();\n    }\n    changed\n}", "replace": "    tx.animated();\n    true\n}", "why": "every frame asks for a redraw"}
 ]

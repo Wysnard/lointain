@@ -22,7 +22,7 @@ Sessions here lose the most time to exploration: many small `sed -n` slices of t
   - `lib.rs` (sectioned by `// ----` banners): Process start (`boot`, `start`, `pump`), Tabs (`create_tab`, `show`, `close_tab`), the extension popup panel (`open_popover`), CEF handlers (`wrap_client!` and friends: load, display, focus, find, download, keyboard). `Event` and `Download` are defined at the top.
   - `mac.rs`: AppKit (`NSApplication` subclass, child windows, focus, `app_active`). `bin/bundle.rs`, `bin/helper.rs`: the .app and Chromium's helper processes.
 - `crates/app`: the Rune UI.
-  - `state.rs`: `State` and every method that changes it, in `// ---- ` sections: command bar (`open_bar`, `close_bar`, `choose`), tabs (`open_tab`, `navigate_active`, `select`, `close`), actions (`run(Action)`, the dispatch for every command), engine events (`on_engine`, Chromium's answers). Also `shortcut`, `reload`, `save_session`, `step_sidebar`.
+  - `state/`: `State` and every method that changes it. `mod.rs` (`State`, constructors, toasts, `step_sidebar`), `bar.rs` (command bar: `open_bar`, `close_bar`, `choose`, scopes), `tabs.rs` (archived spaces, `open_tab`, `navigate_active`, `select`, `close`, private browsing), `folders.rs` (kept links, folders, space rename), `actions.rs` (`run(Action)`, the dispatch for every command, `reload`, link preview, `shortcut`, `save_session`), `events.rs` (`on_engine`, Chromium's answers).
   - `lib.rs`: `SCENES` (headless starting states), `poll` (the frame loop: engine events, files, saving), `on_key`/`chord_of` (the keymap). `main.rs`: process start (order matters).
   - Views: `view.rs` (window, sidebar, page card), `bar.rs` (command bar), `find.rs`, `downloads.rs`, `extensions.rs`, `look.rs` (theme tokens as Rune `Color`/`TextStyle`: start here for any colour or font), `icons.rs`, `overlay.rs` (the bar's window).
   - `split.rs`: split view (two pages at once): the card layout, drop zones for a dragged tab, where both page windows go (`place`). The pair is `Space::splits` in `model.rs`; the pointer goes to the page under it (`pointer::pick`, `mac::page_at`).
@@ -62,7 +62,7 @@ Lointain's design systems and reference screens live in Stitch project **`Lointa
 
 ## Settings parity: Native Settings, Command Bar, and CLI
 
-- **Every settings parameter must be changeable from all three surfaces:** the native Settings screen (`lointain://settings`, `crates/app/src/settings.rs`), the command bar (`crates/app/src/state.rs` / `crates/core/src/commands.rs` / `crates/core/src/scope.rs`), and the CLI (`crates/core/src/cli.rs` / `crates/app/src/cli.rs`).
+- **Every settings parameter must be changeable from all three surfaces:** the native Settings screen (`lointain://settings`, `crates/app/src/settings.rs`), the command bar (`crates/app/src/state/bar.rs` / `crates/core/src/commands.rs` / `crates/core/src/scope.rs`), and the CLI (`crates/core/src/cli.rs` / `crates/app/src/cli.rs`).
 - Whenever you add, rename, or change a settings parameter, wire it through all three surfaces (and persist it to `config.toml` / `keys.toml` consistently) in the same task.
 
 ## Default: headless Rune

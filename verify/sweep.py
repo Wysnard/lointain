@@ -5,7 +5,7 @@ seam-sweep --edits verify/edits/seam-sweep.json`.
 
 Each edit turns one call `recv.method(args)` into `{ let _ = &(args); }`: the code still compiles
 and the call does nothing. Call sites, read from the code so a new one joins by itself: every
-`engine.send/host/open_popover`, every `&mut self` method of `State` (state.rs) called on `self`
+`engine.send/host/open_popover`, every `&mut self` method of `State` (state/) called on `self`
 or `s`, and every function of the modules the views call (find, downloads, extensions, appearance,
 overlay). It plants whole calls only: a wrong argument, a turned condition or an event handled
 wrongly is not planted here (the replay tests themselves cover those cases).
@@ -41,7 +41,7 @@ def call_pattern(module=None):
     """`self.m(`/`s.m(` for State's `&mut self` methods, the engine calls, and the modules'
     functions, called as `crate::module::f(`, or bare inside their own `module`."""
     # Only actions: a function that returns a value (a query, a view) is not planted.
-    methods = [m for m in names(SRC / "state.rs", r"pub fn (\w+)\(&mut self[^)]*\)\s*\{") if m not in NOT_SEAM]
+    methods = sorted({m for f in sorted((SRC / "state").glob("*.rs")) for m in names(f, r"pub fn (\w+)\(&mut self[^)]*\)\s*\{") if m not in NOT_SEAM})
     funcs = {m: [f for f in names(SRC / f"{m}.rs", r"(?:pub )?fn (\w+)\([^)]*\)\s*\{") if (m, f) not in NOT_SEAM] for m in MODULES}
     alt = "|".join(re.escape(m) for m in methods)
     mods = "|".join(f"crate::{m}::(?:{'|'.join(map(re.escape, fs))})" for m, fs in funcs.items() if fs)
@@ -80,7 +80,7 @@ def close_paren(s, i):
 
 def main():
     edits, skipped, allowed = [], [], []
-    for path in sorted(SRC.glob("*.rs")):
+    for path in sorted([*SRC.glob("*.rs"), *(SRC / "state").glob("*.rs")]):
         if path.name in SKIP_FILES:
             continue
         rel = str(path.relative_to(ROOT))
@@ -155,7 +155,7 @@ def compile_check(edits):
 # (the event ignored), and every plain `if` in the event handling turned round (on_engine, the
 # download and find handlers). A site left as it is on purpose carries `// sweep: allow, <reason>`
 # on its line.
-EVENT_SCOPES = [("crates/app/src/state.rs", "pub fn on_engine("), ("crates/app/src/downloads.rs", "pub fn on_event("),
+EVENT_SCOPES = [("crates/app/src/state/events.rs", "pub fn on_engine("), ("crates/app/src/downloads.rs", "pub fn on_event("),
                 ("crates/app/src/downloads.rs", "pub fn dismiss("), ("crates/app/src/find.rs", "pub fn poll("),
                 ("crates/app/src/find.rs", "pub fn on_found("), ("crates/app/src/find.rs", "pub fn field_key(")]
 
@@ -187,7 +187,7 @@ def events():
                 allowed.append(f"{rel}:{n + 1}: {line.split('// sweep: allow,')[1].strip()}")
                 continue
             arm = re.match(r"(\s*)(E::\w+(?:\s*\{[^}]*\}|\([^)]*\))?)\s*=>\s*(.*)$", line)
-            if arm and rel.endswith("state.rs"):
+            if arm and rel.endswith("state/events.rs"):
                 pad, pat, rest = arm.groups()
                 if rest == "{":
                     body = fn_lines(lines, n)

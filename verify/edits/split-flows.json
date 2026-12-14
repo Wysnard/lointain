@@ -1,6 +1,6 @@
 [
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/events.rs",
   "find": "                } else if !self.bar.open && self.engine.page_is_key(k) {",
   "replace": "                } else if !self.bar.open {",
   "why": "Chromium focusing a new page steals the keys"
@@ -36,7 +36,7 @@
   "why": "split ignored when placing pages"
  },
  {
-  "file": "crates/app/src/state.rs",
+  "file": "crates/app/src/state/bar.rs",
   "find": "            Target::Open(u) | Target::Search(u) if splitting => self.open_in_split(&u),",
   "replace": "",
   "why": "⌥⌘T opens a plain tab"
