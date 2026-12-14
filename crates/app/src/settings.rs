@@ -4243,6 +4243,12 @@ fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: 
 }
 
 #[allow(clippy::too_many_arguments)]
+/// How much of a stretched segmented control a segment takes: 1 for labels of up to four
+/// characters, more for longer ones, at most 1.5 ("Medium" gets 1.5, "Low" 1).
+fn segment_weight(label: &str) -> f32 {
+    (label.chars().count() as f32 / 4.0).clamp(1.0, 1.5)
+}
+
 fn segmented(
     l: &Look,
     r: f32,
@@ -4286,7 +4292,9 @@ fn segmented(
                     .truncate(),
             );
         if stretch {
-            b = b.grow(1.0).w(0.0).min_w(0.0);
+            // Like the Appearance popover's transparency levels: a longer label ("Medium") takes
+            // width from its shorter neighbours ("Low", "High") so it never truncates.
+            b = b.grow(segment_weight(label)).w(0.0).min_w(0.0);
         }
         if !disabled {
             let next_val = vals[(idx + 1) % vals.len()];

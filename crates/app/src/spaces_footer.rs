@@ -822,6 +822,18 @@ pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
         .shadows([shadow])
 }
 
+/// The active Space's selection ring, like the colour picker's swatch ring: 1.5pt, with a clear
+/// gap between it and the dot it holds. `size` is the ring's outer diameter.
+fn selection_ring(id: SpaceId, ring: Color, size: f32) -> El {
+    row()
+        .key(format!("space-ring-{}", id.0))
+        .size(size, size)
+        .radius(size * 0.5)
+        .center()
+        .shrink_by(0.0)
+        .edge((1.5, ring))
+}
+
 fn footer_icon_button(
     l: &Look,
     key: &'static str,
@@ -1084,7 +1096,12 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
             rune::Curve::tween_proportional(0.16, rune::Easing::EASE)
         };
         let inner = if sp.private {
-            crate::private::dot(l, current)
+            let d = crate::private::dot(l, current);
+            if current {
+                selection_ring(id, crate::private::mark(l), 25.0).child(d)
+            } else {
+                d
+            }
         } else if is_lifted {
             let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
             el().key(format!("space-dot-{}", id.0))
@@ -1094,15 +1111,14 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool) -> El {
                 .border(1.0, ring)
                 .scale_motion(motion)
         } else if current {
-            let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
-            el().key(format!("space-dot-{}", id.0))
-                .size(12.0, 12.0)
-                .radius(6.0)
-                .fill(c)
-                .border(1.0, ring)
-                .shadow(0.0, 8.0, c.alpha(0.7))
+            // The colour picker's selection: a ring a shade deeper than the colour, held off the
+            // dot by a gap. Keyboard focus draws its accent ring outside the 28pt button, so the
+            // two never merge.
+            let edge = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
+            selection_ring(id, crate::look::mix_oklab(c, l.ink, 0.48), 20.0)
                 .scale(if over { 1.22 } else { 1.0 })
                 .scale_motion(motion)
+                .child(el().key(format!("space-dot-{}", id.0)).size(12.0, 12.0).radius(6.0).fill(c).border(1.0, edge))
         } else {
             let ring = if l.dark { c.alpha(0.8) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
             let dot_fill = if over { c } else { c.alpha(if l.dark { 0.0 } else { 0.45 }) };

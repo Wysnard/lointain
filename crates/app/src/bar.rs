@@ -592,21 +592,25 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         } else {
             Vec::new()
         };
-        let mut last_section: Option<&'static str> = None;
+        let mut last_section: Option<Cow<'static, str>> = None;
         for (i, item) in items.iter().enumerate() {
             if top_hit && i == 0 {
                 list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w));
                 continue;
             }
             let is_dup = matches!(item.target, Target::Tab(id) if dup_tabs.contains(&id));
-            let label = if is_dup {
-                "Already open"
+            let label: Cow<'static, str> = if is_dup {
+                Cow::Borrowed("Already open")
             } else if item.kind == Kind::Tab && has_query && s.bar.mode != BarMode::SplitWith {
-                "Tabs and kept links"
+                Cow::Borrowed("Tabs and kept links")
+            } else if is_suggestion(s, item) {
+                // Name the provider once, on the group, instead of on every suggestion.
+                Cow::Owned(suggestions_heading(&s.config.search.name))
             } else {
-                item.kind.section()
+                Cow::Borrowed(item.kind.section())
             };
-            if (top_hit && i == 1) || last_section != Some(label) {
+            let label = label.as_ref();
+            if (top_hit && i == 1) || last_section.as_deref() != Some(label) {
                 if i > 0 {
                     list = list.child(el().key(section_div_key(label).as_ref()).w_full().h(1.0).mt(7.0).mb(5.0).fill(sep));
                     extra_h += 13.0;
@@ -621,7 +625,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                         .child(text(upper.as_ref()).font(l.font(10.0, 600.0).tracking(0.9)).color(section_color))
                 }));
                 extra_h += SECTION;
-                last_section = Some(label);
+                last_section = Some(Cow::Owned(label.to_string()));
             }
             list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w));
         }
@@ -1084,6 +1088,21 @@ fn marker(l: &Look, ink: Color, h: f32) -> El {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// A search suggestion row: a `Search` row the provider suggested, not the typed query itself.
+fn is_suggestion(s: &State, item: &Item) -> bool {
+    if item.kind != Kind::Search || s.bar.suggestions.is_empty() || s.b.in_private() {
+        return false;
+    }
+    let title = item.title.trim();
+    !title.eq_ignore_ascii_case(s.bar.query.text.trim()) && s.bar.suggestions.iter().any(|q| q.trim().eq_ignore_ascii_case(title))
+}
+
+/// The group heading over search suggestions, naming their provider: "DuckDuckGo suggestions".
+pub fn suggestions_heading(provider: &str) -> String {
+    let provider = provider.trim();
+    if provider.is_empty() { "Suggestions".to_string() } else { format!("{provider} suggestions") }
+}
+
 fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32) -> El {
     let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate));
     let danger_tone = danger.then(|| l.danger_tone());
@@ -1097,6 +1116,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     // Bare icons (Quiet Ink), drawn from the shared icon set: the action's own glyph, the
     // transparency level's glyph, a document for PDFs and files, the engine's favicon for a search.
     let tab_open = matches!(&item.target, Target::Tab(id) if s.b.tab(*id).is_some_and(|t| t.open));
+    let suggestion = is_suggestion(s, item);
     let fav = match &item.target {
         Target::Tab(id) => match s.icon(*id) {
             Some(px) => RowFav::Pixels(px, 16.0),
@@ -1127,6 +1147,9 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             None => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
         },
         Target::Open(u) if lointain_core::url::is_pdf_url(u) || lointain_core::url::is_file(u) => RowFav::Icon(&icons::DOCUMENT, 16.0, tint),
+        // A suggestion's provider is named once, on its group heading: the row keeps the plain
+        // search glyph so only the suggested words differ from row to row.
+        _ if suggestion => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
         _ if item.kind == Kind::Search => match icons::site_pixels(&s.config.search.name) {
             Some(px) => RowFav::Brand(px, 16.0),
             None => RowFav::Icon(icons::for_kind(item.kind), 16.0, tint),
@@ -1150,6 +1173,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         item.subtitle.as_str(),
         TargetHash(&item.target),
         fav.key(),
+        suggestion,
     );
     memo(result_key(i).as_ref(), row_version, || {
         let lead = row().size(20.0, 20.0).shrink_by(0.0).center().child(fav.build(l));
@@ -1164,6 +1188,9 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             ""
         } else if item.kind == Kind::Space && item.subtitle == "Space" {
             if current_space { "Current" } else { "" }
+        } else if suggestion {
+            // The group heading ("DuckDuckGo suggestions") already names the provider.
+            ""
         } else if selected && item.kind == Kind::Open && item.subtitle == "Open" {
             // The selected row's right-hand contextual action verb already says "Open".
             ""

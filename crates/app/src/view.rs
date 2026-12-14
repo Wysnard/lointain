@@ -937,7 +937,11 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         let at = to.min(row_els.len());
         row_els.insert(at, row_slot(s, l, at == 0));
     }
+    let row_count = row_els.len();
     let list = col().w_full().children(row_els);
+    // When the list overflows (say Downloads opened at a short window), its viewport holds whole
+    // rows only, so revealing the active tab never leaves a sliced title at the top.
+    let snapped_h = if s.drag.is_none() { whole_rows_height(s.theme.layout.row_height, row_count, s.tab_list_room) } else { None };
     // Hit-test the entire today-list against the fixed visual cell grid (`drag::list_gap_for_drag`),
     // accounting for scroll offset, so rows part the instant the hand enters them without jitter.
     let mut tab_list = col()
@@ -945,10 +949,22 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         .multiselectable(true)
         .w_full()
         .min_h(if sp.tabs.is_empty() { 0.0 } else { 38.0 })
-        .grow(1.0)
         .scroll(rune::ScrollSpec::default())
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
         .child(list);
+    tab_list = match snapped_h {
+        Some(h) => tab_list.h(h).shrink_by(0.0),
+        None => tab_list.grow(1.0),
+    };
+    if snapped_h.is_some() || s.tab_list_hidden_above {
+        // Edge-triggered (never per frame): rows hidden above turn the overflow cue on.
+        tab_list = tab_list.on_near_top_if(1.0, |s: &mut State, near: bool| {
+            let hidden = !near;
+            let changed = s.tab_list_hidden_above != hidden;
+            s.tab_list_hidden_above = hidden;
+            changed
+        });
+    }
     if s.drag.is_some() {
         let scroll = s.tab_list_scroll.clone();
         tab_list = tab_list
@@ -1113,7 +1129,38 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             c = c.child(rf);
         }
     }
-    c = c.child(rest);
+    // The frame takes the room the sidebar leaves the list and reports it; the list inside keeps
+    // to whole rows of it when it overflows, with a hairline over its top while rows hide above.
+    let mut frame = col()
+        .key("tab-list-frame")
+        .w_full()
+        .min_h(if sp.tabs.is_empty() { 0.0 } else { 38.0 })
+        .grow(1.0)
+        .on_layout_tx(move |s: &mut State, r: [f32; 4], tx: &mut Tx| {
+            // Only a change in the snapped height asks for a new view: a room that grows or
+            // shrinks within the same whole rows (or while everything fits) costs nothing.
+            let row_h = s.theme.layout.row_height;
+            let before = whole_rows_height(row_h, row_count, s.tab_list_room);
+            s.tab_list_room = r[3];
+            if whole_rows_height(row_h, row_count, r[3]) != before {
+                // The viewport snaps to a new height: bring the active tab back into view
+                // against it (the next poll reveals it again), so it settles on whole rows.
+                s.revealed = None;
+            } else {
+                tx.live_only();
+            }
+        });
+    if snapped_h.is_some() && s.tab_list_hidden_above {
+        frame = frame.child(
+            el().key("tab-list-more-above")
+                .w_full()
+                .h(1.0)
+                .px(8.0)
+                .shrink_by(0.0)
+                .child(el().w_full().h(1.0).fill(l.line)),
+        );
+    }
+    c = c.child(frame.child(rest));
     if let Some(d) = crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion) {
         c = c.child(drag::nowhere(s, d));
     }
@@ -1156,6 +1203,21 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         c
     };
     drag::fallback(s, c)
+}
+
+/// The regular tab list's viewport height when `rows` rows of `row_height` overflow `room`:
+/// whole rows only (at least one, the active tab revealed in it), leaving a point for the
+/// overflow hairline. `None` when every row fits or the room is not measured yet. Rows are
+/// `row_height + 2 * ROW_PAD_Y` apart and the first carries `ROW_TOP_FIRST` above it.
+pub fn whole_rows_height(row_height: f32, rows: usize, room: f32) -> Option<f32> {
+    let pitch = row_height + 2.0 * drag::ROW_PAD_Y;
+    let lead = drag::ROW_TOP_FIRST - drag::ROW_PAD_Y;
+    let content = lead + rows as f32 * pitch;
+    if rows == 0 || room <= 0.0 || content <= room + 0.5 {
+        return None;
+    }
+    let fit = (((room - 1.0 - lead) / pitch).floor().max(1.0)) as usize;
+    Some(lead + fit.min(rows) as f32 * pitch)
 }
 
 /// Plans the vertical sidebar layout for `win_h`: returns `(scroll_upper, downloads_budget)`.
