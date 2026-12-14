@@ -414,7 +414,8 @@ fn downloads_panel_sizing_is_monotonic_non_greedy_and_handles_impossible_budget_
             );
             assert!(rank >= 1, "{label} at h={h}: downloads disappeared");
             if rank >= 2 {
-                let tl = find_el(&els, "tab-list").rect;
+                // The room the panel leaves the list (its viewport keeps to whole rows of it).
+                let tl = find_el(&els, "tab-list-frame").rect;
                 let min_tl = if maybe_el(&els, "kept-zone").is_none() && maybe_el(&els, "regular-folders").is_none() {
                     48.0
                 } else {

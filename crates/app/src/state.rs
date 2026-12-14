@@ -157,6 +157,11 @@ pub struct State {
     pub tab_list_rect: Option<[f32; 4]>,
     pub tab_list_scroll: std::rc::Rc<std::cell::Cell<f32>>,
     pub tab_list_scroll_seen: f32,
+    /// Height the sidebar leaves the regular tab list (points, from its last layout), so an
+    /// overflowing list can show whole rows only.
+    pub tab_list_room: f32,
+    /// Whether the regular tab list hides rows above its viewport (its overflow cue shows).
+    pub tab_list_hidden_above: bool,
     /// How far the page has moved aside for a dragged tab, 0 (whole card) to 1 (its half), and
     /// when that started (NaN until the next poll stamps it).
     pub preview_t: f32,
@@ -427,6 +432,8 @@ impl State {
             tab_list_rect: None,
             tab_list_scroll: std::rc::Rc::new(std::cell::Cell::new(0.0)),
             tab_list_scroll_seen: 0.0,
+            tab_list_room: 0.0,
+            tab_list_hidden_above: false,
             preview_t: 0.0,
             preview_start: None,
             bar: Bar {

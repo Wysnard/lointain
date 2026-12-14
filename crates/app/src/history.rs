@@ -1296,12 +1296,24 @@ fn private_notice(l: &Look, compact: bool) -> El {
         .shrink_by(0.0)
         .child(icon(&icons::MASK, 13.0).color(crate::private::mark(l)).shrink_by(0.0))
         .child(
-            text("Private tabs stay out of your history.")
-                .font(l.font(11.5, 450.0))
-                .color(muted_ink(l))
-                .wrap()
+            col()
                 .grow(1.0)
-                .min_w(0.0),
+                .min_w(0.0)
+                .gap(1.0)
+                .child(
+                    text("History from regular browsing")
+                        .key("history-private-heading")
+                        .font(l.font(12.0, 600.0))
+                        .color(l.ink)
+                        .wrap(),
+                )
+                .child(
+                    text("Private visits aren’t saved.")
+                        .key("history-private-sub")
+                        .font(l.font(11.5, 450.0))
+                        .color(muted_ink(l))
+                        .wrap(),
+                ),
         )
 }
 
@@ -2525,9 +2537,15 @@ fn clear_history_dialog(
     let targets = clear_urls(&s.history, range, now, today, |ts| resolve_timestamp(ts, fixed));
     let count = targets.len();
     let noun = if count == 1 { "1 page".to_string() } else { format!("{count} pages") };
-    let summary = format!(
-        "Remove {noun} across all websites, regardless of filters? Kept links stay in their Spaces."
-    );
+    // From a private Space the list is regular browsing's: say which history goes, and that
+    // there are no private visits to clear.
+    let summary = if s.b.in_private() {
+        format!(
+            "Remove {noun} of regular browsing history across all websites, regardless of filters? Private visits aren’t saved. Kept links stay in their Spaces."
+        )
+    } else {
+        format!("Remove {noun} across all websites, regardless of filters? Kept links stay in their Spaces.")
+    };
     let btn_h = if short_modal { 28.0 } else { 32.0 };
 
     let trigger = row()
