@@ -156,7 +156,7 @@ fn drag_between(rt: &mut Runtime<State>, from_key: &str, to_point: [f32; 2]) {
 fn stage1_cmd_w_and_minus_release_cef_leave_muted_link_start_screen_and_lazy_reopen() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         // 1. Cmd+W on kept tab (TabId 4) closes CEF page, leaving remaining open pinned tab (TabId 3) active.
         Step::Sent(Command::CloseTab(4)),
         // 2. Direct minus on pinned tab (TabId 3) closes last open CEF page -> returns Start screen.
@@ -228,7 +228,7 @@ fn stage1_restored_closed_links_stay_lazy_until_selected() {
     // Replay ONLY expects the active open regular tab (TabId 5) to be created on Ready — NOT the closed pin or kept link!
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: reg.0, url: "https://trains.example/bolzano".into() }),
     ];
     let (engine, replay) = Replay::shared(steps);
@@ -252,7 +252,7 @@ fn stage1_restored_closed_links_stay_lazy_until_selected() {
 fn stage2_space_header_is_minimal_and_markers_row_controls_work() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         // Clicking return-to-original arrow sends Navigate to saved_url.
         Step::Sent(Command::Navigate { tab: 3, url: "https://rifugi.example/lagazuoi".into() }),
         // Direct × on regular tab removes it completely.
@@ -316,7 +316,7 @@ fn stage2_space_header_is_minimal_and_markers_row_controls_work() {
 fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         // Close all keeping links in kept folder closes both open tabs (3, 4) -> active becomes regular tab 5.
         Step::Sent(Command::CloseTab(3)),
         Step::Sent(Command::CloseTab(4)),
@@ -545,7 +545,7 @@ fn stage3_command_bar_folder_creation_markers_actions_and_private_isolation() {
 fn stage2_regular_folder_close_all_blank_menu_and_tab_menu_actions() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         // Close all tabs in regular folder removes tabs 4 and 5 completely.
         Step::Sent(Command::CloseTab(4)),
         Step::Sent(Command::CloseTab(5)),

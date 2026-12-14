@@ -4089,7 +4089,17 @@ wrap_browser_view_delegate! {
     struct LointainBrowserViewDelegate {
         key: TabKey,
     }
-    impl ViewDelegate {}
+    impl ViewDelegate {
+        fn on_theme_changed(&self, view: Option<&mut View>) {
+            // On every theme change (a dark Mac, a dark page scheme) CEF swaps the view's
+            // background for the theme's grey, and a page with no background of its own shows
+            // through as black text on dark grey. Keep it white, as the web expects; pages that
+            // support dark mode paint their own.
+            if let Some(v) = view {
+                v.set_background_color(0xFF_FF_FF_FF);
+            }
+        }
+    }
     impl BrowserViewDelegate {
         fn browser_runtime_style(&self) -> RuntimeStyle {
             RuntimeStyle::CHROME

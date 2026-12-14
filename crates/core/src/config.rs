@@ -81,7 +81,7 @@ pub struct Pages {
 
 impl Default for Pages {
     fn default() -> Self {
-        Pages { scheme: "light".into() }
+        Pages { scheme: "system".into() }
     }
 }
 

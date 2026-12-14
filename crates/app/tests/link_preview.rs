@@ -51,7 +51,7 @@ fn pinned_tab_syncs_host_and_opens_preview_without_sidebar_or_history_leak() {
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into() }),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::CreateTab { tab: preview_key, url: url.into() }),
@@ -108,7 +108,7 @@ fn preview_updates_host_live_and_dismisses_via_escape_cef_escape_close_and_scrim
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into() }),
         Step::Sent(Command::FocusPage(3)),
         // 1) Open + dismiss via Rune Escape
@@ -165,7 +165,7 @@ fn open_in_tab_promotes_live_preview_into_originating_space() {
     let moved_url = "https://www.valgardena.it/en/seceda/map";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into() }),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::CreateTab { tab: k0, url: url.into() }),
@@ -204,7 +204,7 @@ fn private_preview_uses_private_context_isolates_history_and_cleans_up_on_end_pr
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreatePrivateTab { tab: 4, url: "https://fieldnotes.travel/alps".into() }),
         Step::Sent(Command::FocusPage(4)),
         // Private preview #1 -> promote into Private space
@@ -253,7 +253,7 @@ fn external_macos_http_url_opens_lightweight_window_isolated_from_private_and_pr
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreatePrivateTab { tab: 4, url: "https://private.example/secret".into() }),
         Step::Sent(Command::FocusPage(4)),
         // External macOS HTTP(S) OpenUrl -> normal lightweight window (NEVER private!)
@@ -298,7 +298,7 @@ fn split_view_restores_source_pane_focus_and_space_switch_cleans_up_preview() {
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/a".into() }),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::CreateTab { tab: 4, url: "https://fieldnotes.travel/b".into() }),
@@ -340,7 +340,7 @@ fn external_non_http_url_opens_normal_tab_not_lightweight_window() {
     let file_url = "file:///tmp/Report.pdf";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: format!("{file_url}#navpanes=0") }),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::Activate),

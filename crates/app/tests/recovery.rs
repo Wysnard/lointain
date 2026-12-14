@@ -50,7 +50,7 @@ fn make_app(size: (f32, f32), steps: Vec<Step>, tweak: impl FnOnce(&mut State)) 
 fn started_steps(extra: &[Command]) -> Vec<Step> {
     let mut steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: TAB, url: SITE.into() }),
         Step::Got(Event::Loaded(TAB)),
         Step::Got(Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true }),

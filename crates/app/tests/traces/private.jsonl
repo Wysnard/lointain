@@ -8,7 +8,7 @@
 # Work; the private space is 3, so the first private tab is 4).
 {"format":1}
 {"got":"Ready"}
-{"sent":{"SetColorScheme":false}}
+{"sent":{"SetColorScheme":null}}
 {"sent":"FocusUi"}
 {"sent":"ClosePopover"}
 {"sent":"FocusUi"}

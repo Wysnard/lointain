@@ -412,7 +412,7 @@ fn stop_a_loading_page() {
 #[test]
 fn open_a_page_against_a_trace_from_the_real_app() {
     let mut steps = trace("open-page-live.jsonl");
-    assert_eq!(steps.first(), Some(&Step::Sent(Command::SetColorScheme(Some(false)))), "the live start-up line this test skips");
+    assert_eq!(steps.first(), Some(&Step::Sent(Command::SetColorScheme(None))), "the live start-up line this test skips");
     steps.remove(0);
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "www.gnu.org");
@@ -442,7 +442,7 @@ fn switching_tabs_makes_a_page_once_and_focuses_it() {
     let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 4, url: next.clone() }),
         Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
         Step::Sent(Command::FocusPage(3)),
@@ -650,7 +650,7 @@ fn session(urls: &[&str]) -> impl FnOnce(&mut State) {
 }
 
 fn started(first_page: u64, url: &str) -> Vec<Step> {
-    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false))), Step::Sent(Command::CreateTab { tab: first_page, url: format!("http://{url}") })]
+    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: first_page, url: format!("http://{url}") })]
 }
 
 fn with(mut steps: Vec<Step>, more: &[Command]) -> Vec<Step> {
@@ -855,7 +855,7 @@ fn the_bar_opens_and_closes_every_way() {
 /// The empty page offers recent pages; a click opens one.
 #[test]
 fn a_recent_page_on_the_empty_page_opens() {
-    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false))), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }), Step::Sent(Command::FocusPage(3))];
+    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }), Step::Sent(Command::FocusPage(3))];
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         s.history = vec![lointain_core::commands::HistoryEntry { url: format!("http://{HOME}"), title: "Lointain test home".into(), visits: 3, last: 1 }];
     });
@@ -919,7 +919,7 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
         &dir,
         vec![
             Step::Got(Event::Ready),
-            Step::Sent(Command::SetColorScheme(Some(false))),
+            Step::Sent(Command::SetColorScheme(None)),
         ],
     );
     settle(&mut rt);
@@ -1735,7 +1735,7 @@ fn a_tab_opened_before_chromium_is_ready_waits() {
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into() }),
     ];
     let (mut rt, replay) = app(steps);
@@ -1786,7 +1786,7 @@ fn a_saved_config_file_reaches_chromium() {
     let _ = std::fs::remove_dir_all(&dir);
     lointain::files::ensure_defaults(&dir);
     let cfg = dir.join("config.toml");
-    std::fs::write(&cfg, std::fs::read_to_string(&cfg).unwrap().replace("scheme = \"light\"", "scheme = \"dark\"")).unwrap();
+    std::fs::write(&cfg, std::fs::read_to_string(&cfg).unwrap().replace("scheme = \"system\"", "scheme = \"dark\"")).unwrap();
     let steps = then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(true))]);
     let (engine, replay) = Replay::shared(steps);
     let mut s = State::with(dir.clone(), Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
@@ -1897,7 +1897,7 @@ fn transparency_changed_on_disk_is_applied() {
     // Each reload hands the page scheme to Chromium again (apply_config).
     let (mut rt, replay) = app_in(
         &dir,
-        then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(false)), Command::SetColorScheme(Some(false))]),
+        then_sent("open-page.jsonl", &[Command::SetColorScheme(None), Command::SetColorScheme(None)]),
     );
     open_from_bar(&mut rt, "www.gnu.org");
     let cfg = dir.join("config.toml");
@@ -2033,7 +2033,7 @@ fn the_address_pill_through_a_load() {
 /// Nothing is said about a page before Chromium reports on it.
 #[test]
 fn nothing_is_said_before_chromium_reports() {
-    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false))), Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::CreateTab { tab: 3, url: "http://example.com".into() }), Step::Sent(Command::FocusPage(3))];
+    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::CreateTab { tab: 3, url: "http://example.com".into() }), Step::Sent(Command::FocusPage(3))];
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "http://example.com");
     assert!(!not_secure(&rt) && !locked(&rt), "no event yet: neither lock nor warning");
@@ -2212,7 +2212,7 @@ fn mods_and_extension_buttons_can_be_turned_off() {
     let cfg = dir.join("config.toml");
     let text = std::fs::read_to_string(&cfg).unwrap();
     std::fs::write(&cfg, format!("{text}\n")).unwrap();
-    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::SetColorScheme(Some(false)), Command::SetColorScheme(Some(false))]));
+    let (mut rt, replay) = app_in(&dir, then_sent("open-page.jsonl", &[Command::SetColorScheme(None), Command::SetColorScheme(None)]));
     open_from_bar(&mut rt, "www.gnu.org");
     rt.update(|s, _| s.reload_files = true);
     settle(&mut rt);
@@ -2492,7 +2492,7 @@ fn split_with_from_the_bar() {
     use Command as C;
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         // "Split with…": the bar opens, then the pick.
         Step::Sent(C::ClosePopover),
@@ -2554,7 +2554,7 @@ fn a_restored_split_makes_both_pages() {
     use Command as C;
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         Step::Got(Event::PageFocused(3)),
@@ -2581,7 +2581,7 @@ fn a_tab_dropped_on_a_split_replaces_the_page_under_it() {
     const THIRD: &str = "127.0.0.1:47183/third.html";
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}") }),
@@ -2627,7 +2627,7 @@ fn drag_a_tab_out_of_sidebar_moves_lifted_card_horizontally() {
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
     ];
     let (mut rt, _replay) = app_with(steps, world, two_restored);
@@ -2664,7 +2664,7 @@ fn a_tab_dropped_on_a_stacked_split_replaces_the_previewed_pane() {
     use Command as C;
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}") }),
@@ -2706,7 +2706,7 @@ fn dragging_a_split_partner_onto_the_opposite_pane_swaps_the_split() {
     use Command as C;
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         Step::Sent(C::FocusPage(4)),
@@ -2745,7 +2745,7 @@ fn dragging_a_split_tab_out_of_its_split_row_unsplits_it() {
     use Command as C;
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         Step::Sent(C::FocusPage(4)),
@@ -2794,7 +2794,7 @@ fn dragging_outside_the_window_and_returning_still_completes_the_split() {
     use Command as C;
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::FocusPage(4)),
@@ -2839,7 +2839,7 @@ fn cancelling_a_drag_over_the_page_clears_drop_preview() {
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
     ];
     let (mut rt, _replay) = app_with(steps, world, two_restored);
@@ -2903,7 +2903,7 @@ fn dropping_a_pin_on_the_page_keeps_both_tabs_in_the_sidebar() {
     use Command as C;
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::FocusPage(4)),
@@ -3639,7 +3639,7 @@ fn private_browsing_forgets_everything() {
 fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
@@ -3676,7 +3676,7 @@ fn a_private_pages_new_tab_is_private_and_ending_closes_all() {
 fn open_privately_from_the_bar_and_outside_links_stay_normal() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
@@ -3763,7 +3763,7 @@ fn every_way_in_and_out_of_private_browsing() {
     let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
@@ -3834,7 +3834,7 @@ fn every_way_in_and_out_of_private_browsing() {
 fn end_asks_with_several_tabs_and_an_empty_session_does_not_linger() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         // ⇧⌘N in (empty), ⇧⌘N out: ended, back to the browser, no page
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::EndPrivate),
@@ -3878,7 +3878,7 @@ fn end_asks_with_several_tabs_and_an_empty_session_does_not_linger() {
 /// "New space".
 #[test]
 fn cmd_n_makes_a_new_space() {
-    let (mut rt, replay) = app(vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(Some(false)))]);
+    let (mut rt, replay) = app(vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None))]);
     settle(&mut rt);
     let before = rt.state.b.spaces.len();
     key(&mut rt, Key::Command('n'), true);
@@ -3910,7 +3910,7 @@ fn quick_new_tab_search_completion_and_suggestions() {
     let suggestion_url = lointain_core::url::search_url(&Config::default().search.url, "rust async trait");
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 3, url: "https://rust-lang.github.io/async-book/".into() }),
         // Multi-word search "rust async" opens search URL even with matching tab and history.
         Step::Sent(Command::ClosePopover),
@@ -4004,7 +4004,7 @@ fn quick_new_tab_search_completion_and_suggestions() {
 fn tab_followups_for_query_and_commands() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         // 1. Empty bar -> Tab -> Google -> "rust async"
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
@@ -4450,7 +4450,7 @@ fn escape_while_dragging_divider_restores_original_share() {
     let (mut rt, replay) = app_with(
         vec![
             Step::Got(Event::Ready),
-            Step::Sent(Command::SetColorScheme(Some(false))),
+            Step::Sent(Command::SetColorScheme(None)),
             Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
             Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         ],
@@ -4488,7 +4488,7 @@ fn divider_held_during_space_switch_or_end_split_restores_mouse_ignore() {
     let (mut rt, replay) = app_with(
         vec![
             Step::Got(Event::Ready),
-            Step::Sent(Command::SetColorScheme(Some(false))),
+            Step::Sent(Command::SetColorScheme(None)),
             Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
             Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         ],
@@ -4777,7 +4777,7 @@ fn settings_opens_hides_and_restores_pages_every_way() {
 
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
         Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
         // 1. ⌘, opens Settings tab -> ClosePopover + FocusUi (no CreateTab!)
@@ -4865,7 +4865,7 @@ fn settings_controls_apply_live_and_persist() {
 
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         // ⌘, opens Settings tab
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
@@ -5534,7 +5534,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     use lointain_engine::{Command as C, Download, DownloadState, Event as E};
     let steps = vec![
         Step::Got(E::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into() }),
         Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false }),
         Step::Got(E::Url(TAB, "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into())),
@@ -5573,7 +5573,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     // With preview_pdfs disabled, clicking a PDF download card does NOT open a tab
     // (replay fails on any unexpected CreateTab).
     let (mut rt_off, replay_off) = app_with(
-        vec![Step::Got(E::Ready), Step::Sent(C::SetColorScheme(Some(false)))],
+        vec![Step::Got(E::Ready), Step::Sent(C::SetColorScheme(None))],
         World::default(),
         |s| s.config.downloads.preview_pdfs = false,
     );
@@ -5604,7 +5604,7 @@ fn typing_local_pdf_path_with_preview_off_does_not_open_tab() {
     use lointain_engine::{Command as C, Event as E};
     let steps = vec![
         Step::Got(E::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
     ];
@@ -5620,7 +5620,7 @@ fn opening_local_pdf_from_another_app_previews_in_tab() {
     use lointain_engine::{Command as C, Event as E};
     let steps = vec![
         Step::Got(E::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/From%20Finder.pdf#navpanes=0".into() }),
         Step::Got(E::Url(TAB, "file:///tmp/From%20Finder.pdf#navpanes=0".into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
@@ -5642,7 +5642,7 @@ fn typing_local_pdf_path_in_bar_opens_file_url_tab() {
     use lointain_engine::{Command as C, Event as E};
     let steps = vec![
         Step::Got(E::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
         Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/My%20Doc.pdf#navpanes=0".into() }),
@@ -5685,7 +5685,7 @@ fn stray_popup_navigating_to_blob_pdf_opens_in_tab() {
     let blob = "blob:https://shop.sbb.ch/1bc82cbd-f0eb-4156-8732-342e91e3d738";
     let steps = vec![
         Step::Got(E::Ready),
-        Step::Sent(C::SetColorScheme(Some(false))),
+        Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::CreateTab { tab: TAB, url: blob.into() }),
         Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: true }),
         Step::Got(E::Url(TAB, blob.into())),
@@ -6142,7 +6142,7 @@ fn a_tab_out_of_view_for_two_hours_sleeps_and_keeps_its_row() {
     let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 4, url: next.clone() }),
         // ⌘1 shows tab 3 (its page is made); it loads; ⌘2 goes back to tab 4.
         Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
@@ -6204,7 +6204,7 @@ fn a_busy_page_stays_awake_and_sleep_other_tabs_says_how_many() {
     let icon = |tab| Step::Sent(Command::FetchFavicon { tab, url: "http://127.0.0.1:47183/favicon.ico".into() });
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::CreateTab { tab: 5, url: find.clone() }),
         Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
         Step::Sent(Command::FocusPage(3)),

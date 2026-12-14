@@ -113,7 +113,7 @@ fn utc_stamp(ts: u64) -> Option<LocalStamp> {
 fn history_opens_via_shortcut_command_bar_and_url_with_normal_tab_lifecycle() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::ClosePopover),
@@ -608,7 +608,7 @@ fn idle_frames_on_history_tab_trigger_zero_redraws_and_zero_engine_traffic() {
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
         Step::Got(Event::Ready),
-        Step::Sent(Command::SetColorScheme(Some(false))),
+        Step::Sent(Command::SetColorScheme(None)),
     ];
     let (mut rt, replay) = replay_state(steps, |s| {
         seed_demo_scene(s);

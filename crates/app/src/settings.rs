@@ -2360,7 +2360,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     ),
             )
     } else {
-        // Light scheme (default): crisp white start screen with bottom-anchored faded Alpine horizon.
+        // Light scheme: crisp white start screen with bottom-anchored faded Alpine horizon.
         let page_ink = color("#171717");
         let page_muted = color("#525257").alpha(0.75);
         let mut page = el().grow(1.0).min_w(0.0).h_full().fill(Color::WHITE);

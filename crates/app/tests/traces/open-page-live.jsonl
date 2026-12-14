@@ -6,9 +6,9 @@
 # and the first SetColorScheme comes before Ready: main.rs applies the config once Chromium is
 # up, before the window opens. The quit tail (Closed, CloseTab) is cut.
 {"format":1}
-{"sent":{"SetColorScheme":false}}
+{"sent":{"SetColorScheme":null}}
 {"got":"Ready"}
-{"sent":{"SetColorScheme":false}}
+{"sent":{"SetColorScheme":null}}
 {"sent":"ClosePopover"}
 {"sent":"FocusUi"}
 {"sent":{"CreateTab":{"tab":3,"url":"https://www.gnu.org"}}}
