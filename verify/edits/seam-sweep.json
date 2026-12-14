@@ -450,28 +450,28 @@
   "why": "crates/app/src/lib.rs:612 s.notify_success(\"Copied the page address\") does nothing"
  },
  {
-  "file": "crates/app/src/lib.rs",
+  "file": "crates/app/src/scenes.rs",
   "find": "        s.notify_undo(\"Moved to Work\");",
   "replace": "        { let _ = (&\"Moved to Work\",); };",
-  "why": "crates/app/src/lib.rs:618 s.notify_undo(\"Moved to Work\") does nothing"
+  "why": "crates/app/src/scenes.rs:908 s.notify_undo(\"Moved to Work\") does nothing"
  },
  {
-  "file": "crates/app/src/lib.rs",
+  "file": "crates/app/src/scenes.rs",
   "find": "        demo_downloads(s);\n        s.warn_action(\"Download failed — old-invoice.pdf\", lointain_core::toast::ToastAction::RetryDownload(1));\n    }),",
   "replace": "        demo_downloads(s);\n        { let _ = (&\"Download failed — old-invoice.pdf\", &lointain_core::toast::ToastAction::RetryDownload(1),); };\n    }),",
-  "why": "crates/app/src/lib.rs:622 s.warn_action(\"Download failed — old-invoice.pdf\", lointain_core::toast::ToastAction::RetryDownload(1)) does nothing"
+  "why": "crates/app/src/scenes.rs:912 s.warn_action(\"Download failed — old-invoice.pdf\", lointain_core::toast::ToastAction::RetryDownload(1)) does nothing"
  },
  {
-  "file": "crates/app/src/lib.rs",
+  "file": "crates/app/src/scenes.rs",
   "find": "        s.sidebar_shown = 0.0;\n        s.warn_action(\"Download failed — old-invoice.pdf\", lointain_core::toast::ToastAction::RetryDownload(1));\n    }),",
   "replace": "        s.sidebar_shown = 0.0;\n        { let _ = (&\"Download failed — old-invoice.pdf\", &lointain_core::toast::ToastAction::RetryDownload(1),); };\n    }),",
-  "why": "crates/app/src/lib.rs:629 s.warn_action(\"Download failed — old-invoice.pdf\", lointain_core::toast::ToastAction::RetryDownload(1)) does nothing"
+  "why": "crates/app/src/scenes.rs:919 s.warn_action(\"Download failed — old-invoice.pdf\", lointain_core::toast::ToastAction::RetryDownload(1)) does nothing"
  },
  {
-  "file": "crates/app/src/lib.rs",
+  "file": "crates/app/src/scenes.rs",
   "find": "        s.config.pages.scheme = \"dark\".into();\n        s.warn_config(\"config.toml: line 14 syntax error\");\n    }),",
   "replace": "        s.config.pages.scheme = \"dark\".into();\n        { let _ = (&\"config.toml: line 14 syntax error\",); };\n    }),",
-  "why": "crates/app/src/lib.rs:633 s.warn_config(\"config.toml: line 14 syntax error\") does nothing"
+  "why": "crates/app/src/scenes.rs:923 s.warn_config(\"config.toml: line 14 syntax error\") does nothing"
  },
  {
   "file": "crates/app/src/lib.rs",
@@ -480,10 +480,10 @@
   "why": "crates/app/src/lib.rs:637 s.notify_success(\"Copied the page address\") does nothing"
  },
  {
-  "file": "crates/app/src/lib.rs",
+  "file": "crates/app/src/scenes.rs",
   "find": "        demo_private(s);\n        s.warn_config(\"config.toml: line 14 syntax error\");\n    }),",
   "replace": "        demo_private(s);\n        { let _ = (&\"config.toml: line 14 syntax error\",); };\n    }),",
-  "why": "crates/app/src/lib.rs:641 s.warn_config(\"config.toml: line 14 syntax error\") does nothing"
+  "why": "crates/app/src/scenes.rs:931 s.warn_config(\"config.toml: line 14 syntax error\") does nothing"
  },
  {
   "file": "crates/app/src/lib.rs",

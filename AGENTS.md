@@ -23,7 +23,7 @@ Sessions here lose the most time to exploration: many small `sed -n` slices of t
   - `mac.rs`: AppKit (`NSApplication` subclass, child windows, focus, `app_active`). `bin/bundle.rs`, `bin/helper.rs`: the .app and Chromium's helper processes.
 - `crates/app`: the Rune UI.
   - `state/`: `State` and every method that changes it. `mod.rs` (`State`, constructors, toasts, `step_sidebar`), `bar.rs` (command bar: `open_bar`, `close_bar`, `choose`, scopes), `tabs.rs` (archived spaces, `open_tab`, `navigate_active`, `select`, `close`, private browsing), `folders.rs` (kept links, folders, space rename), `actions.rs` (`run(Action)`, the dispatch for every command, `reload`, link preview, `shortcut`, `save_session`), `events.rs` (`on_engine`, Chromium's answers).
-  - `lib.rs`: `SCENES` (headless starting states), `poll` (the frame loop: engine events, files, saving), `on_key`/`chord_of` (the keymap). `main.rs`: process start (order matters).
+  - `lib.rs`: `poll` (the frame loop: engine events, files, saving), `on_key`/`chord_of` (the keymap). `scenes.rs`: `SCENES` (headless starting states). `main.rs`: process start (order matters).
   - Views: `view/` (`mod.rs` window, page card, favicons; `sidebar.rs` sidebar layout, space title, kept and regular sections, folders; `rows.rs` memoized tab rows and split rows; `pins.rs` pin grid and lifted drag card), `bar.rs` (command bar), `find.rs`, `downloads.rs`, `extensions.rs`, `look.rs` (theme tokens as Rune `Color`/`TextStyle`: start here for any colour or font), `icons.rs`, `overlay.rs` (the bar's window).
   - `split.rs`: split view (two pages at once): the card layout, drop zones for a dragged tab, where both page windows go (`place`). The pair is `Space::splits` in `model.rs`; the pointer goes to the page under it (`pointer::pick`, `mac::page_at`).
   - `sleep.rs`: sleeping tabs (a tab out of view for `[tabs] sleep_after` minutes lets its page go and keeps its row): what "asleep" and "in view" are, the deadline rules (`poll`, one comparison a frame), the busy question (`Command::AskBusy` / `Event::Busy`), `put_to_sleep`. Its flows: `tests/sleeping_tabs.rs`.
@@ -72,14 +72,14 @@ Rune draws the whole browser UI (sidebar, spaces, command bar, find, downloads) 
 ```sh
 cargo build -p lointain --features tooling
 L=target/debug/lointain
-$L --list-scenes                                    # named starting states (SCENES in crates/app/src/lib.rs)
+$L --list-scenes                                    # named starting states (SCENES in crates/app/src/scenes.rs)
 $L --scene bar --snap out.png --at 1.0 --scale 2    # one PNG
 $L --scene bar --tree tree.json --settle            # elements, rects, styles, a11y tree as JSON
 $L --scene bar --script steps.json --frames 24 --every 3 --strip strip.png   # scripted taps and keys
 scripts/snapshots.sh [dir]                          # every scene as a PNG (default target/snapshots)
 ```
 
-- **A new UI state to look at:** add a scene to `SCENES` in `crates/app/src/lib.rs` and snapshot it. Don't launch the app to get there.
+- **A new UI state to look at:** add a scene to `SCENES` in `crates/app/src/scenes.rs` and snapshot it. Don't launch the app to get there.
 - **Layout or behaviour to prove:** read `--tree` JSON, or write a test with `App::headless_runtime` that drives clicks, keys and text input in `cargo test` (see the `Agent tooling` section of Rune's `crates/rune/README.md`: `opensrc path anomalyco/rune`).
 - **Logic:** `cargo test` (`crates/core` holds the model, ranking, themes and keys; the claims in `verify/ledger.tsv` name their tests).
 - Write output under `target/` or your scratch dir, never the repo root.
