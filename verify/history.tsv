@@ -2585,3 +2585,9 @@ ts	id	event	commit	hash	note	result
 2026-12-14T12:13:21Z	seam-flows	sync	275feec	4a41e69f5aa5200a	covers state/ and view/ after both verbatim splits; check passed	holds
 2026-12-14T12:13:21Z	seam-app-side	run	275feec	7a443a6e88796fda	exit 0, 0.3 s	holds
 2026-12-14T12:13:21Z	seam-app-side	sync	275feec	7a443a6e88796fda	covers state/ and view/ after both verbatim splits; check passed	holds
+2026-12-14T12:18:04Z	seam-host	run	c4e17f3	7e096d54ce7febf7	exit 0, 0.3 s	holds
+2026-12-14T12:18:04Z	seam-host	sync	c4e17f3	7e096d54ce7febf7	lib.rs lost only the SCENES table and its builders (moved verbatim to scenes.rs); check passed	holds
+2026-12-14T12:18:04Z	ui-idle-no-work	run	c4e17f3	b6690ee4d2e654ac	exit 0, 0.5 s	holds
+2026-12-14T12:18:05Z	ui-idle-no-work	sync	c4e17f3	b6690ee4d2e654ac	lib.rs lost only the SCENES table and its builders (moved verbatim to scenes.rs); check passed	holds
+2026-12-14T12:18:05Z	split-flows	run	c4e17f3	0061ee9e5bd3eb53	exit 0, 0.3 s	holds
+2026-12-14T12:18:05Z	split-flows	sync	c4e17f3	0061ee9e5bd3eb53	lib.rs lost only the SCENES table and its builders (moved verbatim to scenes.rs); check passed	holds
