@@ -154,15 +154,9 @@ fn section_div_key(label: &str) -> Cow<'static, str> {
 /// once per `bar::view` pass so each memo site hashes a single `u64`.
 fn bar_look_hash(s: &State, l: &Look) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    l.dark.hash(&mut h);
-    color_key(l.ink).hash(&mut h);
-    color_key(l.muted).hash(&mut h);
-    color_key(l.line).hash(&mut h);
-    color_key(l.accent).hash(&mut h);
-    color_key(l.surface).hash(&mut h);
-    l.t.colors.danger.hash(&mut h);
-    l.t.font.family.hash(&mut h);
-    l.size.to_bits().hash(&mut h);
+    // The look's own hash, worked out when the look was built, covers its colours, the bar's
+    // tones (the danger rose among them), the font family and the text size.
+    l.fingerprint().hash(&mut h);
     s.theme.radius.bar.to_bits().hash(&mut h);
     h.finish()
 }
@@ -340,14 +334,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return root.child(crate::find::view(s, &l, win_w, win_h, cx.system_reduced_transparency(), cx.system_reduced_motion()));
     }
     let scoped = s.bar.scope.as_ref();
-    let (items, followups) = if scoped.is_some() {
-        (vec![], s.scope_items())
+    // The results and the inline completion come from one pass (`results` works the completion
+    // out anyway).
+    let (items, followups, raw_comp) = if scoped.is_some() {
+        (vec![], s.scope_items(), None)
     } else {
-        (s.results(), vec![])
+        let (items, comp) = s.results_with_completion();
+        (items, vec![], comp)
     };
     let count = if scoped.is_some() { followups.len() } else { items.len() };
     let sel = s.bar.sel.min(count.saturating_sub(1));
-    let completion = (scoped.is_none() && sel == 0).then(|| s.inline_completion()).flatten();
+    let completion = (scoped.is_none() && sel == 0).then_some(raw_comp).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
     let input_font = if scoped.is_some() {
@@ -587,7 +584,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // each subsequent kind gets a divider and uppercase heading.
         let top_hit = s.bar_top_hit() && s.bar.mode != BarMode::SplitWith;
         let has_query = !s.bar.query.text.trim().is_empty();
-        let dup_tabs = if s.bar.mode != BarMode::SplitWith {
+        // Only rows that are tabs can say "Already open": with none, there is nothing to look up.
+        let dup_tabs = if s.bar.mode != BarMode::SplitWith && items.iter().skip(usize::from(top_hit)).any(|it| matches!(it.target, Target::Tab(_))) {
             lointain_core::duplicate::already_open_ids(&s.b, &s.bar.query.text, s.bar.mode == BarMode::Edit)
         } else {
             Vec::new()

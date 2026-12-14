@@ -713,7 +713,12 @@ impl State {
 
     /// The tab's icon: its page's, else the last one its site had.
     pub fn icon(&self, id: TabId) -> Option<&rune::Pixels> {
-        self.favicons.get(&id).or_else(|| self.b.tab(id).and_then(|t| url::host(&t.url)).and_then(|h| self.host_icons.get(&h)))
+        self.favicons.get(&id).or_else(|| {
+            if self.host_icons.is_empty() {
+                return None;
+            }
+            self.b.tab(id).and_then(|t| url::host(&t.url)).and_then(|h| self.host_icons.get(&h))
+        })
     }
 
     /// Pushes a fully constructed toast onto the queue, resetting its timer anchor and measured
@@ -1333,12 +1338,26 @@ impl State {
     }
 
     pub fn results(&self) -> Vec<Item> {
-        let mut mods = self.mod_commands.clone();
-        mods.extend(crate::appearance::commands(self));
-        mods.extend(crate::moves::commands(self));
-        mods.extend(crate::extensions::commands(self));
-        mods.extend(crate::settings::bar_commands(self));
-        mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
+        self.results_with_completion().0
+    }
+
+    /// The bar's rows and, when the first row completes a visited host, that completion: what
+    /// `inline_completion` would give, worked out once for both.
+    pub(crate) fn results_with_completion(&self) -> (Vec<Item>, Option<commands::Completion>) {
+        let q = self.bar.query.text.trim();
+        let mut mods = Vec::new();
+        if !q.is_empty() && self.bar.mode != BarMode::SplitWith {
+            if !self.mod_commands.is_empty() {
+                mods.extend(self.mod_commands.iter().cloned());
+            }
+            mods.extend(crate::appearance::commands(self));
+            mods.extend(crate::moves::commands(self));
+            if !self.extensions.is_empty() {
+                mods.extend(crate::extensions::commands(self));
+            }
+            mods.extend(crate::settings::bar_commands(self));
+            mods.push(ModCommand { id: KEYS_COMMAND.into(), title: "Keyboard shortcuts".into(), keywords: "keys.toml rebind hotkeys shortcuts keyboard bindings".into() });
+        }
         let src = Sources {
             browser: &self.b,
             history: &self.history,
@@ -1348,7 +1367,7 @@ impl State {
             preview_pdfs: self.config.downloads.preview_pdfs,
         };
         if self.bar.mode == BarMode::SplitWith {
-            return self.split_candidates(&src);
+            return (self.split_candidates(&src), None);
         }
         let mut items = commands::rank(&self.bar.query.text, &src);
         // Clean up and rank extension rows in the command bar:
@@ -1525,18 +1544,23 @@ impl State {
         if let Some(p) = self.b.private_space() {
             items.retain(|it| it.target != Target::Space(p));
         }
-        // Ending closes every private page at once: offered only when the words ask for it,
-        // never as the top hit for "priv".
-        let q = self.bar.query.text.to_lowercase();
-        let asks_to_end = ["end", "close", "stop", "leave", "exit", "forget"].iter().any(|w| q.split_whitespace().any(|t| t.len() >= 2 && w.starts_with(t)));
         let open = self.b.private_space().is_some();
-        // Inside, a longer query that matches the command ("private", "incognito") offers it
-        // too, below everything else.
-        let inside_match = self.b.in_private() && q.trim().chars().count() >= 5;
-        items.retain(|it| it.target != Target::Action(Action::EndPrivate) || (open && (asks_to_end || inside_match)));
-        if inside_match && !asks_to_end && let Some(i) = items.iter().position(|it| it.target == Target::Action(Action::EndPrivate)) {
-            let end = items.remove(i);
-            items.push(end);
+        if open {
+            // Ending closes every private page at once: offered only when the words ask for it,
+            // never as the top hit for "priv".
+            let q = self.bar.query.text.to_lowercase();
+            let asks_to_end = ["end", "close", "stop", "leave", "exit", "forget"].iter().any(|w| q.split_whitespace().any(|t| t.len() >= 2 && w.starts_with(t)));
+            // Inside, a longer query that matches the command ("private", "incognito") offers it
+            // too, below everything else.
+            let inside_match = self.b.in_private() && q.trim().chars().count() >= 5;
+            items.retain(|it| it.target != Target::Action(Action::EndPrivate) || asks_to_end || inside_match);
+            if inside_match && !asks_to_end && let Some(i) = items.iter().position(|it| it.target == Target::Action(Action::EndPrivate)) {
+                let end = items.remove(i);
+                items.push(end);
+            }
+        } else {
+            // With no private space there is nothing to end.
+            items.retain(|it| it.target != Target::Action(Action::EndPrivate));
         }
         if self.b.in_private() {
             // Inside, "Private browsing" would only step back out.
@@ -1548,6 +1572,7 @@ impl State {
                 it.subtitle = it.subtitle.replacen("Command", &format!("{n} private tab{}", if n == 1 { "" } else { "s" }), 1);
             }
         }
+        let mut completion = None;
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: the tabs you were just on, then a few things to do.
             for a in [Action::Appearance, Action::NewSpace, Action::OpenConfig] {
@@ -1559,7 +1584,7 @@ impl State {
                 commands::insert_suggestions(&mut items, &self.bar.suggestions, &self.config.search.url, &self.config.search.name);
             }
             if let Some(comp) = self.inline_completion() {
-                let same = |t: &str| url::display(t).trim_end_matches('/').eq_ignore_ascii_case(&comp.host);
+                let same = |t: &str| url::display_str(t).trim_end_matches('/').eq_ignore_ascii_case(&comp.host);
                 let private = self.b.private_space();
                 let inside = private.is_some_and(|p| p == self.b.active_space);
                 let open_tab = self
@@ -1579,9 +1604,10 @@ impl State {
                     },
                     None => {
                         items.retain(|it| !matches!(&it.target, Target::Open(u) if same(u)));
-                        Item { kind: commands::Kind::Open, title: comp.host, subtitle: "Open".into(), target: Target::Open(comp.url), score: i64::MAX, hits: vec![] }
+                        Item { kind: commands::Kind::Open, title: comp.host.clone(), subtitle: "Open".into(), target: Target::Open(comp.url.clone()), score: i64::MAX, hits: vec![] }
                     }
                 };
+                completion = Some(comp);
                 items.insert(0, row0);
                 items.truncate(9);
             }
@@ -1600,7 +1626,7 @@ impl State {
         if self.bar.mode == BarMode::Edit {
             lointain_core::duplicate::adapt_for_edit(&self.b, &self.bar.query.text, &mut items);
         }
-        commands::group_by_kind(items, self.bar_top_hit())
+        (commands::group_by_kind(items, self.bar_top_hit()), completion)
     }
 
     /// Whether the bar's first row stands apart as the top hit: when something is typed (with

@@ -1,11 +1,14 @@
 //! The theme's tokens as Rune colours and styles, built once per view run.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use lointain_core::theme::{Theme, parse_hex};
 use rune::{Color, TextStyle};
 
 #[derive(Clone)]
 pub struct Look {
-    pub t: Theme,
+    pub t: Rc<Theme>,
     pub dark: bool,
     pub frame: Color,
     pub surface: Color,
@@ -29,6 +32,11 @@ pub struct Look {
     pub shadow_bar: Option<(f32, f32, Color)>,
     pub shadow_tab: Option<(f32, f32, Color)>,
     pub shadow_notice: Option<(f32, f32, Color)>,
+    family: Option<rune::Family>,
+    fp: u64,
+    query_tone: ModeTone,
+    command_tone: ModeTone,
+    danger_tone: ModeTone,
 }
 
 pub fn color(hex: &str) -> Color {
@@ -68,11 +76,40 @@ pub struct ModeTone {
 
 impl Look {
     /// The look with `space` (a checked `#…` colour) as the active space's colour.
+    /// Cached per `(Theme, space)` in a tiny thread-local LRU so per-frame `view()` calls pay
+    /// zero hex parsing, OKLab conversions, or `Theme` string clones.
     pub fn new(t: &Theme, space: &str) -> Look {
+        struct Entry {
+            space: String,
+            look: Look,
+        }
+        thread_local! {
+            static CACHE: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+        }
+        CACHE.with(|c| {
+            let mut entries = c.borrow_mut();
+            if let Some(pos) = entries.iter().position(|e| e.space == space && *e.look.t == *t) {
+                if pos > 0 {
+                    let hit = entries.remove(pos);
+                    entries.insert(0, hit);
+                }
+                return entries[0].look.clone();
+            }
+            let built = Self::build(t, space);
+            if entries.len() >= 8 {
+                entries.pop();
+            }
+            entries.insert(0, Entry { space: space.to_string(), look: built.clone() });
+            built
+        })
+    }
+
+    fn build(t: &Theme, space: &str) -> Look {
         let space = color(space);
         let base = color(&t.colors.frame);
         let line = color(&t.colors.line);
-        let wash = if !t.dark() {
+        let dark = t.dark();
+        let wash = if !dark {
             // Normalize any typed space colour into a light pastel wash target (preserving its hue,
             // capping saturation, and keeping OKLab lightness >= 0.85) so dark or neon picks like
             // #000, #1B2A4A or #F00 stay airy and keep WCAG AA (>= 4.5:1) contrast with ink/muted
@@ -93,7 +130,7 @@ impl Look {
             space
         };
         let frame = mix_oklab(base, wash, t.colors.tint.clamp(0.0, 1.0));
-        Look {
+        let mut look = Look {
             border_page: edge(&t.borders.page, line),
             border_bar: edge(&t.borders.bar, line),
             border_notice: edge(&t.borders.notice, line),
@@ -102,7 +139,7 @@ impl Look {
             shadow_bar: shade(&t.shadows.bar),
             shadow_tab: shade(&t.shadows.active_tab),
             shadow_notice: shade(&t.shadows.notice),
-            dark: t.dark(),
+            dark,
             frame,
             surface: color(&t.colors.surface),
             ink: color(&t.colors.ink),
@@ -114,15 +151,26 @@ impl Look {
             space,
             wash,
             size: t.font.size,
-            t: t.clone(),
-        }
+            family: family(&t.font.family),
+            fp: 0,
+            query_tone: compute_semantic_tone(dark, &t.colors.query),
+            command_tone: compute_semantic_tone(dark, &t.colors.command),
+            danger_tone: compute_semantic_tone(dark, &t.colors.danger),
+            t: Rc::new(t.clone()),
+        };
+        look.fp = look.compute_fingerprint();
+        look
     }
 
     /// A hash of what the look draws with, for a memo's version: its colours, borders, shadows,
-    /// text size, font family, and the theme's name (the private mark reads it). Not the rest of
-    /// the theme: a memo that reads another theme value (a radius, a row height, a space's
-    /// palette colour) puts that in its own version. Take it once per view run.
+    /// bar tones, text size, font family, and the theme's name (the private mark reads it). Not the
+    /// rest of the theme: a memo that reads another theme value (a radius, a row height, a space's
+    /// palette colour) puts that in its own version. Worked out once, when the look is built.
     pub fn fingerprint(&self) -> u64 {
+        self.fp
+    }
+
+    fn compute_fingerprint(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (&self.t.name, &self.t.font.family).hash(&mut h);
@@ -131,10 +179,12 @@ impl Look {
         let colors = [self.frame, self.surface, self.ink, self.muted, self.line, self.accent, self.page, self.scrim, self.space, self.wash];
         let edges = [self.border_page, self.border_bar, self.border_notice, self.border_tab];
         let shades = [self.shadow_page, self.shadow_bar, self.shadow_tab, self.shadow_notice];
+        let tones = [self.query_tone, self.command_tone, self.danger_tone];
         let colors = colors
             .into_iter()
             .chain(edges.iter().map(|e| e.1))
-            .chain(shades.iter().flatten().map(|s| s.2));
+            .chain(shades.iter().flatten().map(|s| s.2))
+            .chain(tones.iter().flat_map(|t| [t.ink, t.fill, t.border, t.row_fill]));
         for c in colors {
             [c.r, c.g, c.b, c.a].map(f32::to_bits).hash(&mut h);
         }
@@ -155,7 +205,7 @@ impl Look {
     /// Text at `size` and `weight` in the theme's `[font] family` (the system font when empty).
     pub fn font(&self, size: f32, weight: f32) -> TextStyle {
         let t = TextStyle::new(size, weight);
-        match family(&self.t.font.family) {
+        match self.family {
             Some(f) => t.family(f),
             None => t,
         }
@@ -189,12 +239,12 @@ impl Look {
 
     /// Semantic blue tone for Query (Search) mode in the command bar.
     pub fn query_tone(&self) -> ModeTone {
-        self.semantic_tone(&self.t.colors.query)
+        self.query_tone
     }
 
     /// Semantic lilac/violet tone for Command mode in the command bar.
     pub fn command_tone(&self) -> ModeTone {
-        self.semantic_tone(&self.t.colors.command)
+        self.command_tone
     }
 
     /// The bar's quiet tone: plain ink on a soft ink wash, for everything that is not
@@ -205,28 +255,28 @@ impl Look {
 
     /// Semantic rose tone for destructive confirmations (Delete space) in the command bar.
     pub fn danger_tone(&self) -> ModeTone {
-        self.semantic_tone(&self.t.colors.danger)
+        self.danger_tone
     }
+}
 
-    fn semantic_tone(&self, hex: &str) -> ModeTone {
-        let base = color(hex);
-        let mut lab = base.to_oklab();
-        // Boost chroma slightly from the pastel swatch so the semantic cue reads unmistakably
-        // while staying harmonious with Air's palette, then pin lightness for >= 4.5:1 contrast.
-        let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-        let target_chroma = if self.dark { 0.115 } else { 0.155 };
-        if chroma > 1e-4 {
-            let s = target_chroma / chroma;
-            lab[1] *= s;
-            lab[2] *= s;
-        }
-        lab[0] = if self.dark { 0.87 } else { 0.42 };
-        let ink = Color::from_oklab(lab);
-        let fill = ink.alpha(if self.dark { 0.13 } else { 0.10 });
-        let border = ink.alpha(if self.dark { 0.36 } else { 0.26 });
-        let row_fill = ink.alpha(if self.dark { 0.10 } else { 0.095 });
-        ModeTone { ink, fill, border, row_fill }
+fn compute_semantic_tone(dark: bool, hex: &str) -> ModeTone {
+    let base = color(hex);
+    let mut lab = base.to_oklab();
+    // Boost chroma slightly from the pastel swatch so the semantic cue reads unmistakably
+    // while staying harmonious with Air's palette, then pin lightness for >= 4.5:1 contrast.
+    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+    let target_chroma = if dark { 0.115 } else { 0.155 };
+    if chroma > 1e-4 {
+        let s = target_chroma / chroma;
+        lab[1] *= s;
+        lab[2] *= s;
     }
+    lab[0] = if dark { 0.87 } else { 0.42 };
+    let ink = Color::from_oklab(lab);
+    let fill = ink.alpha(if dark { 0.13 } else { 0.10 });
+    let border = ink.alpha(if dark { 0.36 } else { 0.26 });
+    let row_fill = ink.alpha(if dark { 0.10 } else { 0.095 });
+    ModeTone { ink, fill, border, row_fill }
 }
 
 /// A named family for Rune, which keeps family names for the life of the app: each distinct name
@@ -379,5 +429,47 @@ mod tests {
         let night = crate::private::night(&air);
         let nl = Look::new(&night, night.space_color(0));
         assert_eq!(nl.wash, nl.space);
+    }
+
+    #[test]
+    fn look_cache_matches_fresh_build_across_themes_colours_and_eviction() {
+        let air = Theme::default_theme();
+        let night = crate::private::night(&air);
+        let mut custom = air.clone();
+        custom.colors.accent = "#FF5500".into();
+        // Nine distinct (theme, colour) pairs overflow the 8 slots, then earlier ones come back.
+        let cases: Vec<(&Theme, &str)> = vec![
+            (&air, "#8FB3E6"),
+            (&air, "#E7A3B1"),
+            (&air, "#8CCB9B"),
+            (&air, "#E6CFA0"),
+            (&air, "#B9A3E3"),
+            (&air, "#B8B3A8"),
+            (&air, "#C8C8C8"),
+            (&air, "#F2A65A"),
+            (&night, "#8FB3E6"),
+            (&custom, "#8FB3E6"),
+            (&air, "#8FB3E6"),
+            (&night, "#B9A3E3"),
+        ];
+        for (theme, hex) in cases {
+            let cached = Look::new(theme, hex);
+            let fresh = Look::build(theme, hex);
+            assert_eq!(cached.dark, fresh.dark);
+            assert_eq!(cached.frame, fresh.frame);
+            assert_eq!(cached.surface, fresh.surface);
+            assert_eq!(cached.ink, fresh.ink);
+            assert_eq!(cached.muted, fresh.muted);
+            assert_eq!(cached.line, fresh.line);
+            assert_eq!(cached.accent, fresh.accent);
+            assert_eq!(cached.page, fresh.page);
+            assert_eq!(cached.space, fresh.space);
+            assert_eq!(cached.wash, fresh.wash);
+            assert_eq!(cached.fingerprint(), fresh.fingerprint());
+            assert_eq!(cached.query_tone().ink, fresh.query_tone().ink);
+            assert_eq!(cached.command_tone().ink, fresh.command_tone().ink);
+            assert_eq!(cached.danger_tone().ink, fresh.danger_tone().ink);
+            assert_eq!(*cached.t, *fresh.t);
+        }
     }
 }

@@ -4,12 +4,16 @@
 //! Every step prints `[poke] …` to stderr. Unset, it does nothing.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Instant;
 
 use lointain_engine as engine;
 use rune::{TextEdit, Tx};
 
 use crate::state::State;
+
+/// 0 = uninitialized, 1 = disabled (idle fast path), 2 = active poke plan.
+static POKE_STATE: AtomicU8 = AtomicU8::new(0);
 
 thread_local! {
     static KEEP_BAR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -28,7 +32,10 @@ struct Plan {
 
 thread_local! {
     static PLAN: RefCell<Option<Plan>> = RefCell::new(
-        std::env::var("LOINTAIN_POKE").ok().filter(|v| !v.is_empty()).map(|v| Plan { start: Instant::now(), steps: parse(&v) })
+        std::env::var("LOINTAIN_POKE").ok().filter(|v| !v.is_empty()).map(|v| {
+            POKE_STATE.store(2, Ordering::Release);
+            Plan { start: Instant::now(), steps: parse(&v) }
+        })
     );
 }
 
@@ -42,9 +49,24 @@ fn parse(v: &str) -> Vec<(f64, String)> {
 
 /// Runs the steps that are due. True when it changed something.
 pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    match POKE_STATE.load(Ordering::Relaxed) {
+        1 => return false,
+        0 => {
+            if std::env::var("LOINTAIN_POKE").ok().is_some_and(|v| !v.is_empty()) {
+                POKE_STATE.store(2, Ordering::Release);
+            } else {
+                POKE_STATE.store(1, Ordering::Release);
+                return false;
+            }
+        }
+        _ => {}
+    }
     let due: Vec<String> = PLAN.with(|p| {
         let mut p = p.borrow_mut();
-        let Some(plan) = p.as_mut() else { return Vec::new() };
+        let Some(plan) = p.as_mut() else {
+            POKE_STATE.store(1, Ordering::Release);
+            return Vec::new();
+        };
         let now = plan.start.elapsed().as_secs_f64();
         let mut due = Vec::new();
         while plan.steps.last().is_some_and(|(t, _)| *t <= now) {
@@ -52,6 +74,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
         }
         if plan.steps.is_empty() && due.is_empty() {
             *p = None;
+            POKE_STATE.store(1, Ordering::Release);
         } else if let Some((t, _)) = plan.steps.last() {
             tx.wake_after(std::time::Duration::from_secs_f64((t - now).max(0.01)));
         }
