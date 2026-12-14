@@ -1,0 +1,359 @@
+# Lointain's component catalog: what the Stitch design system "Lointain — Components" shows.
+#
+# Each entry names a component, the headless scene that shows it (SCENES in crates/app/src/lib.rs)
+# and the element key that draws it. Nothing here holds a size, a colour or a font: the script
+# renders the scene, reads the element from the render tree (`--tree`) and writes what the code
+# really draws (scripts/design-system.py build -> target/design/). So a change to a component in
+# code changes the design system by itself; only a new, renamed or removed component needs an
+# edit here (a key that no longer exists fails the build, so a rename cannot go unnoticed).
+#
+# Fields: group (section in Stitch), name, variant (optional), scene, key, source (file that
+# draws it), about (one line: what it is for).
+
+# ---- Sidebar -------------------------------------------------------------------------------
+
+[[component]]
+group = "Sidebar"
+name = "Address pill"
+scene = "demo"
+key = "address"
+source = "crates/app/src/view.rs"
+about = "The active page's host and lock; a click opens the command bar on the address."
+
+[[component]]
+group = "Sidebar"
+name = "Space header"
+scene = "demo"
+key = "space-title"
+source = "crates/app/src/view.rs"
+about = "Uppercase tracked space name with its colour dot and tab count."
+
+[[component]]
+group = "Sidebar"
+name = "Pinned tile"
+scene = "demo"
+key = "pin-2"
+source = "crates/app/src/view.rs"
+about = "A pinned tab as a favicon tile in the grid above the tab list."
+
+[[component]]
+group = "Sidebar"
+name = "New tab row"
+scene = "demo"
+key = "new-tab"
+source = "crates/app/src/view.rs"
+about = "Opens the command bar for a new tab; carries its key cap."
+
+[[component]]
+group = "Sidebar"
+name = "Tab row"
+variant = "Active"
+scene = "demo"
+key = "tab-5"
+source = "crates/app/src/view.rs"
+about = "The selected tab: a white card lifted off the frame."
+
+[[component]]
+group = "Sidebar"
+name = "Tab row"
+variant = "Inactive"
+scene = "demo"
+key = "tab-4"
+source = "crates/app/src/view.rs"
+about = "Any other tab: no fill until hovered."
+
+[[component]]
+group = "Sidebar"
+name = "Extension tile"
+scene = "extensions"
+key = "ext-reader"
+source = "crates/app/src/extensions.rs"
+about = "A pinned extension's button beside the address."
+
+[[component]]
+group = "Sidebar"
+name = "Spaces bar"
+scene = "demo"
+key = "spaces"
+source = "crates/app/src/spaces_footer.rs"
+about = "The footer: one dot per space, then new space, appearance and settings."
+
+[[component]]
+group = "Sidebar"
+name = "Space dot"
+scene = "demo"
+key = "space-dot-1"
+source = "crates/app/src/spaces_footer.rs"
+about = "A space in the spaces bar, in that space's colour."
+
+[[component]]
+group = "Sidebar"
+name = "Split controls"
+scene = "split"
+key = "split-controls"
+source = "crates/app/src/split.rs"
+about = "Flip, swap and separate for the split pair, above the tab list."
+
+# ---- Page ----------------------------------------------------------------------------------
+
+[[component]]
+group = "Page"
+name = "Page card"
+scene = "demo"
+key = "page"
+source = "crates/app/src/view.rs"
+about = "The white sheet the web page sits in, floating on the tinted frame."
+
+[[component]]
+group = "Page"
+name = "Go anywhere pill"
+scene = "start"
+key = "start-go"
+source = "crates/app/src/start.rs"
+about = "The start screen's call to open the command bar."
+
+[[component]]
+group = "Page"
+name = "Split grip"
+scene = "split"
+key = "split-divider-grip"
+source = "crates/app/src/split.rs"
+about = "The handle between the two pages of a split; drag to resize."
+
+[[component]]
+group = "Page"
+name = "Find pill"
+scene = "find"
+key = "find"
+source = "crates/app/src/find.rs"
+about = "Find in page: query, match count, previous, next and close."
+
+# ---- Command bar ---------------------------------------------------------------------------
+
+[[component]]
+group = "Command bar"
+name = "Command bar"
+variant = "Search"
+scene = "bar"
+key = "bar"
+source = "crates/app/src/bar.rs"
+about = "The floating bar: input, results in sections, key hints."
+
+[[component]]
+group = "Command bar"
+name = "Result row"
+variant = "Selected"
+scene = "bar"
+key = "result-0"
+source = "crates/app/src/bar.rs"
+about = "The selected result, with its action verb and return glyph."
+
+[[component]]
+group = "Command bar"
+name = "Result row"
+variant = "Unselected"
+scene = "bar"
+key = "result-2"
+source = "crates/app/src/bar.rs"
+about = "Any other result."
+
+[[component]]
+group = "Command bar"
+name = "Section header"
+scene = "bar"
+key = "section-History"
+source = "crates/app/src/bar.rs"
+about = "Uppercase label over a group of results."
+
+[[component]]
+group = "Command bar"
+name = "Key hint footer"
+scene = "bar"
+key = "bar-foot"
+source = "crates/app/src/bar.rs"
+about = "Key caps and what they do, along the bottom of the bar."
+
+[[component]]
+group = "Command bar"
+name = "Command row"
+variant = "With shortcut"
+scene = "bar-command"
+key = "result-0"
+source = "crates/app/src/bar.rs"
+about = "A command result, showing its key caps."
+
+[[component]]
+group = "Command bar"
+name = "Command bar"
+variant = "Danger scope"
+scene = "bar-scope-delete"
+key = "bar"
+source = "crates/app/src/bar.rs"
+about = "A destructive follow-up (delete a space): danger tone, scope chip, Back."
+
+[[component]]
+group = "Command bar"
+name = "Scope chip"
+variant = "Danger"
+scene = "bar-scope-delete"
+key = "scope-chip"
+source = "crates/app/src/bar.rs"
+about = "Names what the bar is scoped to."
+
+[[component]]
+group = "Command bar"
+name = "Back pill"
+scene = "bar-scope-delete"
+key = "scope-back"
+source = "crates/app/src/bar.rs"
+about = "Leaves the scope."
+
+# ---- Panels and notices --------------------------------------------------------------------
+
+[[component]]
+group = "Panels and notices"
+name = "Appearance popover"
+scene = "appearance"
+key = "appearance"
+source = "crates/app/src/appearance.rs"
+about = "A space's colour and the window's transparency, above the spaces bar."
+
+[[component]]
+group = "Panels and notices"
+name = "Colour swatch"
+scene = "appearance"
+key = "swatch-0"
+source = "crates/app/src/appearance.rs"
+about = "One space colour to pick."
+
+[[component]]
+group = "Panels and notices"
+name = "Transparency control"
+scene = "appearance"
+key = "levels"
+source = "crates/app/src/appearance.rs"
+about = "Four-step segmented control: None, Low, Medium, High."
+
+[[component]]
+group = "Panels and notices"
+name = "Downloads panel"
+scene = "downloads"
+key = "downloads-panel"
+source = "crates/app/src/downloads.rs"
+about = "Downloads in progress and done, in the sidebar."
+
+[[component]]
+group = "Panels and notices"
+name = "Toast"
+variant = "Done"
+scene = "toast-light-done"
+key = "notice"
+source = "crates/app/src/toast.rs"
+about = "A short confirmation over the page."
+
+[[component]]
+group = "Panels and notices"
+name = "Toast"
+variant = "With action"
+scene = "toast-light-undo"
+key = "notice"
+source = "crates/app/src/toast.rs"
+about = "A confirmation the person can undo."
+
+[[component]]
+group = "Panels and notices"
+name = "Toast"
+variant = "Error"
+scene = "toast-light-error"
+key = "notice"
+source = "crates/app/src/toast.rs"
+about = "Something failed, with a way to act on it."
+
+# ---- Private Night -------------------------------------------------------------------------
+
+[[component]]
+group = "Private Night"
+name = "End private button"
+scene = "private"
+key = "private-end"
+source = "crates/app/src/private.rs"
+about = "Ends the private space and forgets it."
+
+[[component]]
+group = "Private Night"
+name = "Tab row"
+variant = "Private, active"
+scene = "private"
+key = "tab-13"
+source = "crates/app/src/private.rs"
+about = "The selected tab on the dark frame."
+
+[[component]]
+group = "Private Night"
+name = "Command bar"
+variant = "Private"
+scene = "private-bar"
+key = "bar"
+source = "crates/app/src/bar.rs"
+about = "The bar in the dark theme."
+
+# ---- Settings ------------------------------------------------------------------------------
+
+[[component]]
+group = "Settings"
+name = "Settings header"
+scene = "settings"
+key = "settings-header"
+source = "crates/app/src/settings.rs"
+about = "Title and badge at the top of lointain://settings."
+
+[[component]]
+group = "Settings"
+name = "Settings search"
+scene = "settings"
+key = "settings-search-box"
+source = "crates/app/src/settings.rs"
+about = "Filters the settings."
+
+[[component]]
+group = "Settings"
+name = "Settings nav item"
+variant = "Selected"
+scene = "settings"
+key = "settings-nav-appearance"
+source = "crates/app/src/settings.rs"
+about = "A section in the settings sidebar."
+
+[[component]]
+group = "Settings"
+name = "Toggle"
+scene = "settings"
+key = "settings-toggle-icon-labels"
+source = "crates/app/src/settings.rs"
+about = "An on/off setting."
+
+[[component]]
+group = "Settings"
+name = "Space picker"
+scene = "settings"
+key = "settings-space-picker"
+source = "crates/app/src/settings.rs"
+about = "Chooses which space the colour settings apply to."
+
+# ---- Onboarding ----------------------------------------------------------------------------
+
+[[component]]
+group = "Onboarding"
+name = "Welcome card"
+scene = "welcome"
+key = "welcome-card"
+source = "crates/app/src/welcome.rs"
+about = "The first-run card."
+
+[[component]]
+group = "Onboarding"
+name = "Primary button"
+scene = "welcome"
+key = "welcome-next"
+source = "crates/app/src/welcome.rs"
+about = "Moves the first run on."
