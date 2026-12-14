@@ -2649,3 +2649,7 @@ ts	id	event	commit	hash	note	result
 2026-12-14T12:52:16Z	seam-sweep	sync	dbae61e	011661897f187f5f	re-checked after the stacked verbatim splits (settings, history, welcome, model, engine); check passed	holds
 2026-12-14T13:55:38Z	bar-scope	run	efd30ce	c7a367658f201805	exit 0, 6.9 s	holds
 2026-12-14T13:55:48Z	bar-scope	sync	efd30ce	c7a367658f201805	scope.rs follow-up rows built with shared constructors and one ranking filter; snapshot of every follow-up scope unchanged	holds
+2026-12-14T13:32:34Z	seam-sweep	run	e811645	b024b353e71766a8	exit 0, 2.6 s	holds
+2026-12-14T13:32:36Z	settings-parity	run	e811645	7c34773a3478455b	exit 0, 2.4 s	holds
+2026-12-14T13:32:45Z	seam-sweep	sync	e811645	b024b353e71766a8	CLI/IPC dedupe: ipc.rs page requests share push_eval/step_ops/resolved_target/finished and line I/O helpers; every State/engine call site unchanged (sweep.py --no-check: same 660 call edits and 97 event edits as split/engine, identical find strings); engine_replay 175/175 and strict memo pass	holds
+2026-12-14T13:32:45Z	settings-parity	sync	e811645	7c34773a3478455b	CLI/IPC dedupe: config/keys/theme output now goes through emit(), theme transparency/scheme/private-look through save_theme_setting with their key and JSON name kept; golden transcript (cli_transcript.golden) of every config/keys/theme command byte-identical before and after; row command passes	holds
