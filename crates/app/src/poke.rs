@@ -127,6 +127,12 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
             eprintln!("[poke] frame {:?} screens {:?}", engine::window_frame().map(|r| r.map(f64::round)), engine::screen_areas().iter().map(|r| r.map(f64::round)).collect::<Vec<_>>());
         }
+        "popup-tile" => {
+            if let Some(id) = crate::extensions::shown_tiles(s).0.first().map(|e| e.id.clone()) {
+                crate::extensions::open_tile(s, &id);
+                tx.animated();
+            }
+        }
         "popup" => {
             let id = s.extensions.iter().find(|e| e.page.is_some()).map(|e| e.id.clone());
             if let Some(id) = id {

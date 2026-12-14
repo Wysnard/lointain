@@ -388,6 +388,18 @@ pub fn open(s: &mut State, id: &str) {
 /// With no page on screen (or when the extension has only an options/side-panel page), opens or
 /// focuses its extension page tab instead.
 pub fn toggle_popup(s: &mut State, id: &str) {
+    toggle_popup_at(s, id, None);
+}
+
+pub(crate) fn open_tile(s: &mut State, id: &str) {
+    if s.config.sidebar.extension_open.eq_ignore_ascii_case("popover") {
+        toggle_popup_at(s, id, s.extension_tiles.get(id).copied());
+    } else {
+        open(s, id);
+    }
+}
+
+fn toggle_popup_at(s: &mut State, id: &str, tile: Option<[f32; 4]>) {
     let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
     let Some(url) = url_for(&e) else { return };
     if !e.popup {
@@ -399,7 +411,16 @@ pub fn toggle_popup(s: &mut State, id: &str) {
         s.popover = None;
         return;
     }
-    match s.b.current().active.filter(|t| s.created.contains(t)) {
+    let tab = s.b.current().active.filter(|t| s.created.contains(t));
+    if tab.is_some() && let Some(rect) = tile {
+        let tile = lointain_engine::PopoverTile {
+            rect: rect.map(f64::from),
+            on_right: crate::view::sidebar_on_right(s),
+            reduced_motion: s.peek.reduced_motion.get(),
+        };
+        s.engine.host(lointain_engine::seam::Host::PopoverTile(tile));
+    }
+    match tab {
         Some(tab) if s.engine.open_popover(tab.0, &url) => { // sweep: allow, its answer is used; an_extension_popup_opens_over_the_page and extension_buttons_options_and_a_refused_popup check both answers
             eprintln!("lointain: popup of {} over tab {}", e.name, tab.0);
             s.popover = Some(id.to_string());
@@ -508,6 +529,7 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
         let hovered = s.hovered_ext.as_deref() == Some(e.id.as_str()) && s.dragging().is_none();
         let id = e.id.clone();
         let hover_id = e.id.clone();
+        let tile_id = e.id.clone();
         let mut tile = row()
             .key(format!("ext-{}", e.id))
             .role("button")
@@ -517,6 +539,10 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
             .center()
             .radius(s.theme.radius.control + 1.0)
             .cursor(Cursor::Pointer)
+            .on_drawn_layout(move |s: &mut State, rect| {
+                let rect = crate::sidebar_peek::to_main_rect(s, rect);
+                s.extension_tiles.insert(tile_id.clone(), rect);
+            })
             .on_hover_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
                 if inside {
                     s.hovered_ext = Some(hover_id.clone());
@@ -525,7 +551,7 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
                 }
             })
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                open(s, &id);
+                open_tile(s, &id);
                 tx.animated();
             })
             .child(glyph(s, l, &e.id, &e.name, 20.0));
@@ -560,7 +586,10 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
                     .child(icon(&crate::icons::CLOSE, 10.0).color(l.muted)),
             );
         }
-        tile = if active {
+        tile = if s.popover.as_deref() == Some(e.id.as_str()) {
+            let ring = crate::look::mix_oklab(active_color, l.ink, 0.36);
+            tile.fill(active_color.alpha(0.36)).border(2.0, ring)
+        } else if active {
             tile.fill(active_color.alpha(if s.b.in_private() { 0.20 } else { 0.22 }))
                 .border(1.5, active_color.alpha(0.70))
         } else {
