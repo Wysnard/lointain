@@ -68,20 +68,15 @@ pub const WINDOW: (f32, f32) = (1320.0, 860.0);
 thread_local! {
     /// The state `init` hands to Rune: built in `main` before the window exists.
     pub static INITIAL: RefCell<Option<State>> = const { RefCell::new(None) };
-    pub static BAR_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
-    pub static DRAG_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
-    pub static HOVER_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
-    pub static STATUS_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
-    pub static TOAST_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
-    pub static PEEK_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
-    pub static PREVIEW_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
-    pub static QUICK_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
-    pub static NAV_HISTORY_WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
+    /// The overlay windows `main` made, one slot per `Overlay` (indexed `o as usize`), until
+    /// `poll` takes each into `State`.
+    pub static OVERLAY_WINDOWS: RefCell<[Option<rune::WindowHandle>; Overlay::ALL.len()]> =
+        const { RefCell::new([const { None }; Overlay::ALL.len()]) };
     pub static SUGGESTER: RefCell<Option<suggest::Suggester>> = const { RefCell::new(None) };
 }
 
 /// Set from `main` once the overlay windows above sit in their slots, so `poll` looks for them.
-/// Headless runs have none: their idle frames skip the nine thread-local takes.
+/// Headless runs have none: their idle frames skip the nine slot takes.
 pub static HAS_OVERLAY_WINDOWS: AtomicBool = AtomicBool::new(false);
 
 /// Set from `main` once the live suggest worker is ready to be attached to `State`.
@@ -260,80 +255,22 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
 /// Takes the overlay windows `main` made into `State` and keeps them out of the page's window
 /// group once each has a window number (some get one only after they first show).
 fn attach_overlay_windows(s: &mut State) {
-    if s.bar_window.is_none() {
-        s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
-        if let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number()) {
-            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar's own window, which a headless run has none of; check-live-focus.sh run 2 and check-live.sh run 1
+    for o in Overlay::ALL {
+        let (win, excluded) = o.slot(s);
+        let taken = win.is_none();
+        if taken {
+            *win = OVERLAY_WINDOWS.with(|w| w.borrow_mut()[o as usize].take());
         }
-    }
-    if s.drag_window.is_none() {
-        s.drag_window = DRAG_WINDOW.with(|d| d.borrow_mut().take());
-        if let Some(n) = s.drag_window.as_ref().and_then(|w| w.window_number()) {
-            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the drag overlay window, which a headless run has none of
+        let Some(n) = win.as_ref().and_then(|w| w.window_number()) else { continue };
+        // The bar and the drag overlay are left out once, as they are taken; the others as soon
+        // as their window has a number, remembered in their `excluded` flag.
+        let due = match excluded {
+            None => taken,
+            Some(done) => !std::mem::replace(done, true),
+        };
+        if due {
+            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the overlay windows `main` makes (bar, drag, hover preview, link status, toast, peek, link preview, quick window, nav history), which a headless run has none of; the bar's: check-live-focus.sh run 2 and check-live.sh run 1
         }
-    }
-    if s.hover_window.is_none() {
-        s.hover_window = HOVER_WINDOW.with(|h| h.borrow_mut().take());
-    }
-    if !s.hover_excluded
-        && let Some(n) = s.hover_window.as_ref().and_then(|w| w.window_number())
-    {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the hover preview overlay window, which a headless run has none of
-        s.hover_excluded = true;
-    }
-    if s.link_status.window.is_none() {
-        s.link_status.window = STATUS_WINDOW.with(|w| w.borrow_mut().take());
-    }
-    if !s.link_status.excluded
-        && let Some(n) = s.link_status.window.as_ref().and_then(|w| w.window_number())
-    {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the link-status overlay window, which a headless run has none of
-        s.link_status.excluded = true;
-    }
-    if s.toast_window.is_none() {
-        s.toast_window = TOAST_WINDOW.with(|t| t.borrow_mut().take());
-    }
-    if !s.toast_excluded
-        && let Some(n) = s.toast_window.as_ref().and_then(|w| w.window_number())
-    {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the toast overlay window, which a headless run has none of
-        s.toast_excluded = true;
-    }
-    if s.peek_window.is_none() {
-        s.peek_window = PEEK_WINDOW.with(|p| p.borrow_mut().take());
-    }
-    if !s.peek.excluded
-        && let Some(n) = s.peek_window.as_ref().and_then(|w| w.window_number())
-    {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the peek overlay window, which a headless run has none of
-        s.peek.excluded = true;
-    }
-    if s.preview_window.is_none() {
-        s.preview_window = PREVIEW_WINDOW.with(|p| p.borrow_mut().take());
-    }
-    if !s.preview_excluded
-        && let Some(n) = s.preview_window.as_ref().and_then(|w| w.window_number())
-    {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the preview overlay window, which a headless run has none of
-        s.preview_excluded = true;
-    }
-    if s.quick_window.is_none() {
-        s.quick_window = QUICK_WINDOW.with(|q| q.borrow_mut().take());
-    }
-    if !s.quick_excluded
-        && let Some(n) = s.quick_window.as_ref().and_then(|w| w.window_number())
-    {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the quick external window, which a headless run has none of
-        s.quick_excluded = true;
-    }
-    if s.nav_history.overlay_window.is_none() {
-        s.nav_history.overlay_window = NAV_HISTORY_WINDOW.with(|n| n.borrow_mut().take());
-    }
-    if !s.nav_history.overlay_excluded
-        && let Some(n) = s.nav_history.overlay_window.as_ref().and_then(|w| w.window_number())
-    {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the nav-history overlay window, which a headless run has none of
-        s.nav_history.overlay_excluded = true;
     }
 }
 
@@ -1096,12 +1033,119 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     sidebar_peek::on_main_focus(s, focused, tx);
 }
 
+/// One overlay window `main` makes beside the browser window, all sharing the browser's state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overlay {
+    Bar,
+    Drag,
+    Hover,
+    Status,
+    Toast,
+    Peek,
+    Preview,
+    Quick,
+    NavHistory,
+}
+
+impl Overlay {
+    /// Every overlay window, in the order `main` makes them.
+    pub const ALL: [Overlay; 9] = [
+        Overlay::Bar,
+        Overlay::Drag,
+        Overlay::Hover,
+        Overlay::Status,
+        Overlay::Toast,
+        Overlay::Peek,
+        Overlay::Preview,
+        Overlay::Quick,
+        Overlay::NavHistory,
+    ];
+
+    /// Its window spec, from the factory below (each says why its window is set up that way).
+    pub fn spec(self) -> rune::SharedWindowSpec<State> {
+        match self {
+            Overlay::Bar => bar_window(),
+            Overlay::Drag => drag_window(),
+            Overlay::Hover => hover_window(),
+            Overlay::Status => status_window(),
+            Overlay::Toast => toast_window(),
+            Overlay::Peek => peek_window(),
+            Overlay::Preview => preview_window(),
+            Overlay::Quick => quick_window(),
+            Overlay::NavHistory => nav_history_window(),
+        }
+    }
+
+    /// Its window key, title, first size and options: what its factory builds the spec from.
+    pub fn frame(self) -> (&'static str, &'static str, (f32, f32), rune::WindowOptions) {
+        match self {
+            Overlay::Bar => (overlay::KEY, "Lointain command bar", WINDOW, rune::WindowOptions::launcher_panel()),
+            Overlay::Drag => (overlay::DRAG_KEY, "Lointain drag overlay", WINDOW, hidden_overlay().click_through(true)),
+            Overlay::Hover => (overlay::HOVER_KEY, "Lointain hover preview", WINDOW, hidden_overlay().click_through(true)),
+            Overlay::Status => (overlay::STATUS_KEY, "Lointain link status", WINDOW, hidden_overlay().click_through(true)),
+            Overlay::Toast => (overlay::TOAST_KEY, "Lointain toast", (360.0, 40.0), hidden_panel(toast::RADIUS)),
+            Overlay::Peek => (
+                overlay::PEEK_KEY,
+                "Lointain sidebar peek",
+                (252.0, WINDOW.1 - sidebar_peek::TOP_INSET - sidebar_peek::BOTTOM_INSET),
+                hidden_panel(sidebar_peek::CARD_RADIUS),
+            ),
+            Overlay::Preview => (overlay::PREVIEW_KEY, "Lointain link preview", WINDOW, hidden_overlay()),
+            Overlay::Quick => (
+                overlay::QUICK_WINDOW_KEY,
+                "Lointain",
+                (link_preview::QUICK_DEFAULT_W as f32, link_preview::QUICK_DEFAULT_H as f32),
+                hidden_overlay()
+                    .resizable(true)
+                    .min_size((360.0, 320.0))
+                    .macos(|m| m.corner_radius(link_preview::CARD_RADIUS).shadow(true)),
+            ),
+            Overlay::NavHistory => (
+                overlay::NAV_HISTORY_KEY,
+                "Lointain navigation history",
+                (nav_history::PANEL_WIDTH, 260.0),
+                hidden_panel(nav_history::PANEL_RADIUS),
+            ),
+        }
+    }
+
+    /// A spec of its window drawing `view`, from `frame`.
+    fn window(self, view: fn(&State, &mut Cx<State>) -> El) -> rune::SharedWindowSpec<State> {
+        let (key, title, size, options) = self.frame();
+        rune::SharedWindowSpec::new(key, title, size, view).options(options)
+    }
+
+    /// Where `State` keeps its window, and the flag that says it was left out of the page's
+    /// window group (none for the bar and the drag overlay, left out only as they are taken).
+    fn slot(self, s: &mut State) -> (&mut Option<rune::WindowHandle>, Option<&mut bool>) {
+        match self {
+            Overlay::Bar => (&mut s.bar_window, None),
+            Overlay::Drag => (&mut s.drag_window, None),
+            Overlay::Hover => (&mut s.hover_window, Some(&mut s.hover_excluded)),
+            Overlay::Status => (&mut s.link_status.window, Some(&mut s.link_status.excluded)),
+            Overlay::Toast => (&mut s.toast_window, Some(&mut s.toast_excluded)),
+            Overlay::Peek => (&mut s.peek_window, Some(&mut s.peek.excluded)),
+            Overlay::Preview => (&mut s.preview_window, Some(&mut s.preview_excluded)),
+            Overlay::Quick => (&mut s.quick_window, Some(&mut s.quick_excluded)),
+            Overlay::NavHistory => (&mut s.nav_history.overlay_window, Some(&mut s.nav_history.overlay_excluded)),
+        }
+    }
+}
+
+/// A hidden, borderless, transparent, fixed-size window with no minimum size: what every
+/// overlay window but the bar starts from.
+fn hidden_overlay() -> rune::WindowOptions {
+    rune::WindowOptions::default().visible(false).borderless(true).transparent(true).resizable(false).min_size((0.0, 0.0))
+}
+
+/// `hidden_overlay` as a non-activating panel with a shadow and `radius` rounded corners.
+fn hidden_panel(radius: f32) -> rune::WindowOptions {
+    hidden_overlay().macos(|m| m.nonactivating_panel(true).corner_radius(radius).shadow(true))
+}
+
 /// The command bar's window, sharing the browser's state.
 pub fn bar_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(overlay::KEY, "Lointain command bar", WINDOW, bar::view)
-        .options(rune::WindowOptions::launcher_panel())
-        .on_key(bar::on_key)
-        .on_focus(bar::on_focus)
+    Overlay::Bar.window(bar::view).on_key(bar::on_key).on_focus(bar::on_focus)
 }
 
 /// The click-through drag overlay window, sharing the browser's state so a dragged tab card floats
@@ -1111,147 +1155,51 @@ pub fn bar_window() -> rune::SharedWindowSpec<State> {
 /// `pointer.observe`, which flips `ignoresMouseEvents` back to `false` and would block AppKit's
 /// `windowNumberAtPoint:` hit-test for the entire browser window on the next drag move.
 pub fn drag_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(overlay::DRAG_KEY, "Lointain drag overlay", WINDOW, view::drag_overlay)
-        .options(
-            rune::WindowOptions::default()
-                .visible(false)
-                .borderless(true)
-                .transparent(true)
-                .click_through(true)
-                .resizable(false)
-                .min_size((0.0, 0.0)),
-        )
+    Overlay::Drag.window(view::drag_overlay)
 }
 
 /// The click-through hover preview overlay window, sharing the browser's state so Snapshot 02
 /// preview cards float above live Chromium page windows without stealing keyboard focus or
 /// intercepting pointer events.
 pub fn hover_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(overlay::HOVER_KEY, "Lointain hover preview", WINDOW, hover_preview::overlay_view)
-        .options(
-            rune::WindowOptions::default()
-                .visible(false)
-                .borderless(true)
-                .transparent(true)
-                .click_through(true)
-                .resizable(false)
-                .min_size((0.0, 0.0)),
-        )
+    Overlay::Hover.window(hover_preview::overlay_view)
 }
 
 /// The click-through link-status overlay window, sharing the browser's state so the subtle
 /// page-corner hovered link destination pill floats above live Chromium page windows without
 /// stealing keyboard focus or intercepting pointer events.
 pub fn status_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(overlay::STATUS_KEY, "Lointain link status", WINDOW, link_status::overlay_view)
-        .options(
-            rune::WindowOptions::default()
-                .visible(false)
-                .borderless(true)
-                .transparent(true)
-                .click_through(true)
-                .resizable(false)
-                .min_size((0.0, 0.0)),
-        )
+    Overlay::Status.window(link_status::overlay_view)
 }
 
 /// The non-activating toast overlay panel, sharing the browser's state so the bottom-center
 /// Space-tinted toast floats above live Chromium page windows without stealing keyboard focus
 /// or blocking pointer events outside its rounded bounds.
 pub fn toast_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(overlay::TOAST_KEY, "Lointain toast", (360.0, 40.0), toast::overlay_view)
-        .options(
-            rune::WindowOptions::default()
-                .visible(false)
-                .borderless(true)
-                .transparent(true)
-                .resizable(false)
-                .min_size((0.0, 0.0))
-                .macos(|m| m.nonactivating_panel(true).corner_radius(toast::RADIUS).shadow(true)),
-        )
+    Overlay::Toast.window(toast::overlay_view)
 }
 
 /// The non-activating interactive sidebar peek panel, sharing the browser's state so the floating
 /// 252pt sidebar card floats cleanly above live Chromium page windows without altering page
 /// geometry or stealing focus on hover.
 pub fn peek_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(
-        overlay::PEEK_KEY,
-        "Lointain sidebar peek",
-        (252.0, WINDOW.1 - sidebar_peek::TOP_INSET - sidebar_peek::BOTTOM_INSET),
-        sidebar_peek::overlay_view,
-    )
-    .options(
-        rune::WindowOptions::default()
-            .visible(false)
-            .borderless(true)
-            .transparent(true)
-            .resizable(false)
-            .min_size((0.0, 0.0))
-            .macos(|m| m.nonactivating_panel(true).corner_radius(sidebar_peek::CARD_RADIUS).shadow(true)),
-    )
-    .on_key(sidebar_peek::on_key)
-    .on_focus(sidebar_peek::on_focus)
+    Overlay::Peek.window(sidebar_peek::overlay_view).on_key(sidebar_peek::on_key).on_focus(sidebar_peek::on_focus)
 }
 
 /// The in-app floating Link Preview overlay window, sitting above normal CEF page windows.
 pub fn preview_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(
-        overlay::PREVIEW_KEY,
-        "Lointain link preview",
-        WINDOW,
-        link_preview::overlay_view,
-    )
-    .options(
-        rune::WindowOptions::default()
-            .visible(false)
-            .borderless(true)
-            .transparent(true)
-            .resizable(false)
-            .min_size((0.0, 0.0)),
-    )
-    .on_key(link_preview::on_overlay_key)
+    Overlay::Preview.window(link_preview::overlay_view).on_key(link_preview::on_overlay_key)
 }
 
 /// The standalone lightweight browser window for HTTP(S) links opened from other macOS apps.
 pub fn quick_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(
-        overlay::QUICK_WINDOW_KEY,
-        "Lointain",
-        (link_preview::QUICK_DEFAULT_W as f32, link_preview::QUICK_DEFAULT_H as f32),
-        link_preview::quick_window_view,
-    )
-    .options(
-        rune::WindowOptions::default()
-            .visible(false)
-            .borderless(true)
-            .transparent(true)
-            .resizable(true)
-            .min_size((360.0, 320.0))
-            .macos(|m| m.corner_radius(link_preview::CARD_RADIUS).shadow(true)),
-    )
-    .on_key(link_preview::on_quick_key)
+    Overlay::Quick.window(link_preview::quick_window_view).on_key(link_preview::on_quick_key)
 }
 
 /// The non-activating floating Back/Forward history popover window, sitting above live Chromium
 /// page windows so the 275pt list never clips behind CEF in left/right sidebar, strip, peek, or split.
 pub fn nav_history_window() -> rune::SharedWindowSpec<State> {
-    rune::SharedWindowSpec::new(
-        overlay::NAV_HISTORY_KEY,
-        "Lointain navigation history",
-        (nav_history::PANEL_WIDTH, 260.0),
-        nav_history::overlay_view,
-    )
-    .options(
-        rune::WindowOptions::default()
-            .visible(false)
-            .borderless(true)
-            .transparent(true)
-            .resizable(false)
-            .min_size((0.0, 0.0))
-            .macos(|m| m.nonactivating_panel(true).corner_radius(nav_history::PANEL_RADIUS).shadow(true)),
-    )
-    .on_key(nav_history::on_key)
+    Overlay::NavHistory.window(nav_history::overlay_view).on_key(nav_history::on_key)
 }
 
 #[cfg(test)]
@@ -1285,5 +1233,86 @@ mod toast_overlay_tests {
         s.b.select_tab(t2).unwrap();
         place_page(&mut s);
         assert!(!s.toast_overlay_attached, "switching page tab must mark toast overlay to re-raise");
+    }
+}
+
+#[cfg(test)]
+mod overlay_window_tests {
+    use super::*;
+
+    /// Each overlay window's options as its factory spelled them out before `Overlay::frame`.
+    fn options_on_base(o: Overlay) -> rune::WindowOptions {
+        let hidden = || {
+            rune::WindowOptions::default().visible(false).borderless(true).transparent(true).resizable(false).min_size((0.0, 0.0))
+        };
+        match o {
+            Overlay::Bar => rune::WindowOptions::launcher_panel(),
+            Overlay::Drag | Overlay::Hover | Overlay::Status => rune::WindowOptions::default()
+                .visible(false)
+                .borderless(true)
+                .transparent(true)
+                .click_through(true)
+                .resizable(false)
+                .min_size((0.0, 0.0)),
+            Overlay::Toast => hidden().macos(|m| m.nonactivating_panel(true).corner_radius(toast::RADIUS).shadow(true)),
+            Overlay::Peek => {
+                hidden().macos(|m| m.nonactivating_panel(true).corner_radius(sidebar_peek::CARD_RADIUS).shadow(true))
+            }
+            Overlay::Preview => hidden(),
+            Overlay::Quick => rune::WindowOptions::default()
+                .visible(false)
+                .borderless(true)
+                .transparent(true)
+                .resizable(true)
+                .min_size((360.0, 320.0))
+                .macos(|m| m.corner_radius(link_preview::CARD_RADIUS).shadow(true)),
+            Overlay::NavHistory => {
+                hidden().macos(|m| m.nonactivating_panel(true).corner_radius(nav_history::PANEL_RADIUS).shadow(true))
+            }
+        }
+    }
+
+    #[test]
+    fn every_overlay_window_keeps_the_options_its_factory_had() {
+        let mut keys = std::collections::HashSet::new();
+        for o in Overlay::ALL {
+            let spec = o.spec();
+            let (key, _title, _size, options) = o.frame();
+            assert_eq!(spec.key(), key, "{o:?}: the spec is built from its frame");
+            assert!(keys.insert(key), "{o:?}: keys are unique");
+            assert_eq!(Overlay::ALL[o as usize], o, "{o:?}: its slot index is its place in ALL");
+            let base = options_on_base(o);
+            assert!(!options.visible && options.borderless && options.transparent, "{o:?}: hidden, bare, transparent");
+            assert_eq!(options.click_through, matches!(o, Overlay::Drag | Overlay::Hover | Overlay::Status), "{o:?}");
+            assert_eq!(options.resizable, o == Overlay::Quick, "{o:?}");
+            assert_eq!(options.min_size, Some(if o == Overlay::Quick { (360.0, 320.0) } else { (0.0, 0.0) }), "{o:?}");
+            let panel = format!("{options:?}").contains("nonactivating_panel: true");
+            assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory), "{o:?}");
+            // Every field, the macOS ones (panel, corner radius, shadow) included.
+            assert_eq!(format!("{options:?}"), format!("{base:?}"), "{o:?}: options as on base");
+        }
+        let frame = |o: Overlay| {
+            let (key, title, size, _) = o.frame();
+            (key, title, size)
+        };
+        assert_eq!(frame(Overlay::Bar), (overlay::KEY, "Lointain command bar", WINDOW));
+        assert_eq!(frame(Overlay::Drag), (overlay::DRAG_KEY, "Lointain drag overlay", WINDOW));
+        assert_eq!(frame(Overlay::Hover), (overlay::HOVER_KEY, "Lointain hover preview", WINDOW));
+        assert_eq!(frame(Overlay::Status), (overlay::STATUS_KEY, "Lointain link status", WINDOW));
+        assert_eq!(frame(Overlay::Toast), (overlay::TOAST_KEY, "Lointain toast", (360.0, 40.0)));
+        assert_eq!(
+            frame(Overlay::Peek),
+            (overlay::PEEK_KEY, "Lointain sidebar peek", (252.0, WINDOW.1 - sidebar_peek::TOP_INSET - sidebar_peek::BOTTOM_INSET))
+        );
+        assert_eq!(frame(Overlay::Preview), (overlay::PREVIEW_KEY, "Lointain link preview", WINDOW));
+        assert_eq!(
+            frame(Overlay::Quick),
+            (
+                overlay::QUICK_WINDOW_KEY,
+                "Lointain",
+                (link_preview::QUICK_DEFAULT_W as f32, link_preview::QUICK_DEFAULT_H as f32)
+            )
+        );
+        assert_eq!(frame(Overlay::NavHistory), (overlay::NAV_HISTORY_KEY, "Lointain navigation history", (nav_history::PANEL_WIDTH, 260.0)));
     }
 }
