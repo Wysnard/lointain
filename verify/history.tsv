@@ -2661,3 +2661,5 @@ ts	id	event	commit	hash	note	result
 2026-12-14T13:33:36Z	split-flows	sync	aa3f749	eb28e908d2b05fd2	lib.rs/main.rs change: overlay windows built from one Overlay table and attached in one loop; page placement, idle poll and split code untouched; check passes	holds
 2026-12-14T13:33:48Z	seam-sweep	run	aa3f749	268486a4eeb3f04f	exit 0, 1 s	holds
 2026-12-14T13:33:49Z	seam-sweep	sync	aa3f749	268486a4eeb3f04f	lib.rs/main.rs: nine ExcludeFromParent call sites merged into one loop (one allow mark); sweep.py --no-check still plants 660 sites, allowed 70->62 from the merged copies; engine_replay passes	holds
+2026-12-14T14:08:00Z	seam-sweep	run	82dc0a2	9ce5c0f8e3d51373	exit 0, 1 s	holds
+2026-12-14T14:08:01Z	seam-sweep	sync	82dc0a2	9ce5c0f8e3d51373	re-checked at the top of the dedupe stack (scope, CLI/IPC, overlay windows); check passed	holds
