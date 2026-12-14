@@ -1,12 +1,12 @@
 [
   {
-    "file": "crates/core/src/model.rs",
+    "file": "crates/core/src/model/mod.rs",
     "find": "            return Err(Refused::BadColor);",
     "replace": "            let _ = Refused::BadColor;",
     "why": "set_color accepts invalid hex instead of refusing with BadColor"
   },
   {
-    "file": "crates/core/src/model.rs",
+    "file": "crates/core/src/model/mod.rs",
     "find": "            SpaceColor::Palette(i) => (sp.hue, sp.color) = (i, None),",
     "replace": "            SpaceColor::Palette(i) => sp.hue = i,",
     "why": "picking a palette swatch forgets to clear Space::color"
