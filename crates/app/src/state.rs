@@ -168,8 +168,6 @@ pub struct State {
     pub preview_start: Option<f64>,
     pub bar: Bar,
     pub hovered: Option<TabId>,
-    /// Extension tile currently hovered in the sidebar (shows its close `×` when open).
-    pub hovered_ext: Option<String>,
     pub hovered_folder: Option<FolderId>,
     /// Sidebar tab row or split half currently holding keyboard focus (shows direct `×` on inactive rows).
     pub focused_tab: Option<TabId>,
@@ -278,7 +276,9 @@ pub struct State {
     pub downloads_drawer: crate::downloads_drawer::DownloadsDrawerState,
     /// Extension icons, by extension id.
     pub extension_icons: HashMap<String, rune::Pixels>,
-    pub(crate) extension_tiles: HashMap<String, [f32; 4]>,
+    pub(crate) extension_buttons: HashMap<String, [f32; 4]>,
+    /// The sidebar's bottom extension dock: first visible icon and unspent wheel travel.
+    pub ext_dock: crate::extensions::Dock,
     /// The window's place from the last run, until it has been put back.
     pub saved_window: Option<lointain_core::window::Saved>,
     /// The window's frame as last seen, when it last moved, and whether that place is saved.
@@ -458,7 +458,6 @@ impl State {
                 last_pointer: None,
             },
             hovered: None,
-            hovered_ext: None,
             hovered_folder: None,
             focused_tab: None,
             focused_folder: None,
@@ -531,7 +530,8 @@ impl State {
             download_pending: HashMap::new(),
             downloads_drawer: Default::default(),
             extension_icons: HashMap::new(),
-            extension_tiles: HashMap::new(),
+            extension_buttons: HashMap::new(),
+            ext_dock: crate::extensions::Dock::default(),
             saved_window: None,
             window_seen: None,
             private_pages: 0,
@@ -3101,14 +3101,11 @@ impl State {
         }
     }
 
-    /// Tabs in the current space that appear in the sidebar's pinned/today lists (skipping
-    /// tile-owned extension tabs so ⌘1–9 and ⌃Tab match what the user sees).
+    /// Tabs in the current space in the sidebar's order: what ⌘1–9 and ⌃Tab walk. An open
+    /// extension page is a row like any other tab (its dock button shows it too), so the numbers
+    /// never shift when the dock scrolls.
     pub fn visible_ordered(&self) -> Vec<TabId> {
-        self.b
-            .current()
-            .ordered()
-            .filter(|&id| !crate::extensions::is_tile_owned_tab(self, id))
-            .collect()
+        self.b.current().ordered().collect()
     }
 
     pub fn cycle_tab(&mut self, dir: isize) {

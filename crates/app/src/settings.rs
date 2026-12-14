@@ -61,7 +61,7 @@ impl Section {
             Section::Appearance => "Space colour, transparency, page scheme, and private look",
             Section::General => "Search engine, startup spaces, sidebar, downloads, and privacy",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
-            Section::Extensions => "Sidebar tiles, popups, Luau mods, and Chrome extensions",
+            Section::Extensions => "Sidebar dock, popups, Luau mods, and Chrome extensions",
         }
     }
 
@@ -580,7 +580,7 @@ pub fn toggle_sidebar_visible(s: &mut State) {
 pub fn toggle_sidebar_extensions(s: &mut State) {
     s.config.sidebar.extensions = !s.config.sidebar.extensions;
     let on = s.config.sidebar.extensions;
-    persist_config(s, Some("sidebar"), "extensions", &TomlValue::Bool(on), if on { "Extension tiles shown in sidebar" } else { "Extension tiles hidden in sidebar" });
+    persist_config(s, Some("sidebar"), "extensions", &TomlValue::Bool(on), if on { "Extension dock shown in sidebar" } else { "Extension dock hidden in sidebar" });
 }
 
 pub fn set_sidebar_extension_open(s: &mut State, mode: &str) {
@@ -3756,7 +3756,7 @@ fn shortcut_btn(l: &Look, key: String, label: &str, aria_label: String, elevated
 // ---- Extensions & Mods section ------------------------------------------------------------------
 
 /// Minimum inner card width (points) needed for "CHROME EXTENSIONS" (~128pt),
-/// "Toolbar & access" (~138pt), and "Manage extensions" (~152pt) plus gaps to sit on one row.
+/// "Dock & access" (~120pt), and "Manage extensions" (~152pt) plus gaps to sit on one row.
 const CHROME_EXT_HEAD_INLINE_MIN_W: f32 = 450.0;
 
 fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, card_inner_w: f32) -> Vec<El> {
@@ -3765,15 +3765,15 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     let pad = if compact { 12.0 } else { 16.0 };
     let soft_bg = if l.dark { l.surface } else { l.wash(0.025) };
 
-    // 1. Extension tiles & opening behaviour
+    // 1. Extension dock & opening behaviour
     let mut toolbar_rows: Vec<El> = vec![];
-    if matches_query(query, "sidebar extensions tiles buttons icons address bar toolbar pinned") {
+    if matches_query(query, "sidebar extensions dock tiles buttons icons spaces toolbar pinned") {
         toolbar_rows.push(setting_row(
             s,
             l,
-            "Show extension tiles in the sidebar",
-            "Keep installed extensions as pinned tiles under the address bar.",
-            toggle_switch(l, "settings-toggle-sidebar-ext", "Show extension tiles in the sidebar", s.config.sidebar.extensions, |s, tx| {
+            "Show the extension dock in the sidebar",
+            "Keep installed extensions in a scrolling dock above the Spaces bar.",
+            toggle_switch(l, "settings-toggle-sidebar-ext", "Show the extension dock in the sidebar", s.config.sidebar.extensions, |s, tx| {
                 toggle_sidebar_extensions(s);
                 tx.animated();
             }),

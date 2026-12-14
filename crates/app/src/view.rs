@@ -791,10 +791,11 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
 
     let sp = s.b.current();
     let pins = pins(s, l);
-    let ext_tiles = crate::extensions::tiles(s, l);
+    let ext_dock = crate::extensions::dock(s, l, reduced_motion);
     let split_bar = crate::split::controls(s, l);
     let tray_el = crate::tab_selection::tray(s, l, reduced_motion);
-    let has_ext_tiles = ext_tiles.is_some();
+    let ext_dock = ext_dock.filter(|_| ext_dock_fits(s, win_h, peeking, tray_el.is_some()));
+    let has_ext_dock = ext_dock.is_some();
     let has_split_bar = split_bar.is_some();
     let has_kept = sp.has_kept_content()
         || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept)
@@ -808,7 +809,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         s,
         win_h,
         peeking,
-        has_ext_tiles,
+        has_ext_dock,
         has_split_bar,
         has_kept,
         has_reg_folders,
@@ -874,10 +875,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let kept_el = kept_section(s, l, active, win_h, scroll_upper, reduced_motion);
     let reg_folders_el = regular_folders_section(s, l, active, win_h, scroll_upper, reduced_motion);
 
-    let rendered_rows: Vec<(usize, TabId)> = drag::rendered_tab_rows(sp)
-        .into_iter()
-        .filter(|&(_, id)| !crate::extensions::is_tile_owned_tab(s, id))
-        .collect();
+    let rendered_rows: Vec<(usize, TabId)> = drag::rendered_tab_rows(sp);
     // Open a real row-height slot where the dragged tab will land (mirroring `pins()`), so
     // neighbouring row titles part cleanly around the lifted card and are never covered.
     let own_row = s.dragging().filter(|t| sp.split_of(*t).is_none()).and_then(|t| rendered_rows.iter().position(|&(_, id)| id == t));
@@ -1073,7 +1071,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     );
 
     if scroll_upper {
-        // Dense compact height: scroll the upper workspace (extension tiles, Space header, pins,
+        // Dense compact height: scroll the upper workspace (Space header, pins,
         // kept tabs, New tab, and folders) so the tab list, compact Downloads card, selection tray,
         // and Spaces footer with its full bottom inset never overflow or get pushed off screen.
         let mut upper = col()
@@ -1087,9 +1085,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             .py(3.0)
             .gap(10.0)
             .scroll(rune::ScrollSpec::default());
-        if let Some(ext_tiles) = ext_tiles {
-            upper = upper.child(drag::nowhere(s, ext_tiles));
-        }
         upper = upper.child(header);
         if let Some(bar) = split_bar {
             upper = upper.child(drag::nowhere(s, bar));
@@ -1107,10 +1102,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         }
         c = c.child(upper);
     } else {
-        // Phi-style pinned extension tiles sit right below the address pill (profile-wide across spaces).
-        if let Some(ext_tiles) = ext_tiles {
-            c = c.child(drag::nowhere(s, ext_tiles));
-        }
         c = c.child(header);
         // Always a child, empty for a space with no pins, so switching spaces keeps every row after
         // it in its place (a child coming and going made the old rows ghost over the new ones).
@@ -1167,10 +1158,14 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     if let Some(tray) = tray_el {
         c = c.child(drag::nowhere(s, tray));
     }
+    // The extension dock sits directly above the Spaces footer (profile-wide across spaces).
+    if let Some(dock) = ext_dock {
+        c = c.child(drag::nowhere(s, dock));
+    }
     // The row of horizontal space dots keeps its exact resting geometry during drag; a generous
     // wrapper resolves the small gaps and vertical margins around eligible target dots without
     // shifting layout, while non-eligible areas return None so drops there go nowhere.
-    let spaces_el = spaces_bar(s, l, reduced_motion);
+    let spaces_el = spaces_bar(s, l, reduced_motion, has_ext_dock);
     let dots = if s.drag.is_some() {
         drag::item_target(
             s,
@@ -1220,41 +1215,22 @@ pub fn whole_rows_height(row_height: f32, rows: usize, room: f32) -> Option<f32>
     Some(lead + fit.min(rows) as f32 * pitch)
 }
 
-/// Plans the vertical sidebar layout for `win_h`: returns `(scroll_upper, downloads_budget)`.
-///
-/// Guarantees that the Spaces footer (with its full bottom inset), selection tray (when shown),
-/// usable tab list, and—whenever downloads are visible—at least the 44pt compact Downloads card
-/// stay inside the window in both docked and peeking sidebars. When dense upper content
-/// (extension tiles, multiple pin rows, split bar, kept tabs, folders) would otherwise overflow
-/// or crowd out the compact card, `scroll_upper` wraps the upper workspace in a scrollable region
-/// while capping downloads to the compact summary so content stays reachable without oscillation.
-#[allow(clippy::too_many_arguments)]
-fn sidebar_layout_plan(
-    s: &State,
-    win_h: f32,
-    peeking: bool,
-    has_ext_tiles: bool,
-    has_split_bar: bool,
-    has_kept: bool,
-    has_reg_folders: bool,
-    has_tray: bool,
-    has_visible_downloads: bool,
-) -> (bool, f32) {
-    let h = if win_h.is_finite() && win_h > 0.0 {
+/// The height the sidebar plans for: the window's, else the page slot's bottom, else the default
+/// window's.
+fn sidebar_plan_height(s: &State, win_h: f32) -> f32 {
+    if win_h.is_finite() && win_h > 0.0 {
         win_h
     } else {
         s.slot.map(|r| r[1] + r[3]).unwrap_or(crate::WINDOW.1)
-    };
+    }
+}
+
+/// The sidebar's fixed chrome that always comes first: Spaces footer with its bottom inset,
+/// selection tray, top toolbar, address and the minimum usable tab list, with their gaps.
+fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let gap = 10.0_f32;
     let pt = if peeking { 8.0 } else { 0.0 };
     let pb = if peeking { 6.0 } else { 10.0 };
-    let grid_w = s.theme.layout.sidebar_width - 20.0 + 6.0;
-    let per = drag::pins_per_row(grid_w).max(1);
-    let sp = s.b.current();
-    let row_min = s.theme.layout.row_height.min(34.0);
-
-    // 1. Fixed outer chrome: Spaces footer + bottom inset, selection tray, top toolbar, address,
-    //    and minimum usable tab-list height.
     let mut outer = pt + pb + crate::spaces_footer::FOOTER_HEIGHT;
     if has_tray {
         outer += 36.0 + gap;
@@ -1263,19 +1239,54 @@ fn sidebar_layout_plan(
         outer += 38.0 + gap; // top toolbar
     }
     outer += 36.0 + gap; // address bar
-    let tab_min = if sp.tabs.is_empty() { 0.0 } else { 38.0 };
-    outer += tab_min + gap;
+    let tab_min = if s.b.current().tabs.is_empty() { 0.0 } else { 38.0 };
+    outer + tab_min + gap
+}
+
+/// Whether the extension dock fits beside the chrome that comes first (and the upper
+/// workspace's gap). Only a window shorter than the 480pt minimum (under about 310pt) leaves it
+/// out, which the impossible-budget case of `design_audit_fixes` reaches; the command bar's
+/// Extensions scope still reaches every extension then.
+fn ext_dock_fits(s: &State, win_h: f32, peeking: bool, has_tray: bool) -> bool {
+    let gap = 10.0_f32;
+    sidebar_chrome_min(s, peeking, has_tray) + gap + crate::extensions::DOCK_HEIGHT + gap <= sidebar_plan_height(s, win_h) + 0.5
+}
+
+/// Plans the vertical sidebar layout for `win_h`: returns `(scroll_upper, downloads_budget)`.
+///
+/// Guarantees that the Spaces footer (with its full bottom inset), selection tray (when shown),
+/// usable tab list, and—whenever downloads are visible—at least the 44pt compact Downloads card
+/// stay inside the window in both docked and peeking sidebars. When dense upper content
+/// (multiple pin rows, split bar, kept tabs, folders) would otherwise overflow
+/// or crowd out the compact card, `scroll_upper` wraps the upper workspace in a scrollable region
+/// while capping downloads to the compact summary so content stays reachable without oscillation.
+#[allow(clippy::too_many_arguments)]
+fn sidebar_layout_plan(
+    s: &State,
+    win_h: f32,
+    peeking: bool,
+    has_ext_dock: bool,
+    has_split_bar: bool,
+    has_kept: bool,
+    has_reg_folders: bool,
+    has_tray: bool,
+    has_visible_downloads: bool,
+) -> (bool, f32) {
+    let h = sidebar_plan_height(s, win_h);
+    let gap = 10.0_f32;
+    let grid_w = s.theme.layout.sidebar_width - 20.0 + 6.0;
+    let per = drag::pins_per_row(grid_w).max(1);
+    let sp = s.b.current();
+    let row_min = s.theme.layout.row_height.min(34.0);
+
+    // 1. Fixed outer chrome (see `sidebar_chrome_min`), plus the extension dock when it shows.
+    let mut outer = sidebar_chrome_min(s, peeking, has_tray);
+    if has_ext_dock {
+        outer += crate::extensions::DOCK_HEIGHT + gap;
+    }
 
     // 2. Minimum height required by the upper workspace if laid out directly (no upper scroll).
     let mut upper_min = 0.0_f32;
-    if has_ext_tiles {
-        let (shown, more) = crate::extensions::shown_tiles(s);
-        let cells = shown.len() + usize::from(more > 0);
-        if cells > 0 {
-            let rows = cells.div_ceil(per);
-            upper_min += rows as f32 * 48.0 - 6.0 + gap;
-        }
-    }
     let header_h = if s.creating_space.is_some()
         || (!s.b.in_private() && s.renaming.as_ref().is_some_and(|(id, _)| *id == sp.id))
     {
@@ -3609,8 +3620,8 @@ fn pin_pair(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>
     el().key(format!("pin-cell-{}", sp.a.0)).grow(1.0).min_w(drag::PIN_CELL).padding(3.0).child(pair)
 }
 
-fn spaces_bar(s: &State, l: &Look, reduced_motion: bool) -> El {
-    crate::spaces_footer::view(s, l, reduced_motion)
+fn spaces_bar(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
+    crate::spaces_footer::view(s, l, reduced_motion, dock_above)
 }
 
 #[cfg(test)]

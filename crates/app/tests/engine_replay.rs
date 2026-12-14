@@ -1223,19 +1223,27 @@ fn a_tab_picked_from_the_bar() {
     played_to_the_end(&replay, "bar-tab");
 }
 
-/// More extensions than fit: the "more" tile opens the bar directly in the Extensions scope.
+/// More extensions than fit: the dock's Next chevron brings the hidden ones in, one at a time,
+/// and stepping the open popup's button out of view closes the popup (it would point at nothing).
 #[test]
-fn the_more_extensions_button_opens_the_bar() {
+fn the_dock_scrolls_to_hidden_extensions() {
     use lointain::extensions::Extension;
-    let exts: Vec<Extension> = (0..12).map(|i| Extension { id: format!("{:a<32}", i), name: format!("Ext {i}"), page: Some("options.html".into()), popup: false, icon: None }).collect();
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover], move |s| s.extensions = exts);
-    click_key(&mut rt, "ext-more");
-    assert!(
-        rt.state.bar.open
-            && rt.state.bar.scope == Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Extensions)),
-        "the bar opens in the Extensions scope"
-    );
-    played_to_the_end(&replay, "ext-more");
+    let exts: Vec<Extension> = (0..12).map(|i| Extension { id: format!("{:a<32}", i), name: format!("Ext {i}"), page: Some("popup.html".into()), popup: true, icon: None }).collect();
+    let first = exts[0].id.clone();
+    let last = exts[11].id.clone();
+    let url = format!("chrome-extension://{first}/popup.html");
+    let (mut rt, replay) = after_open_page(&[Command::OpenPopover { tab: TAB, url }, Command::ClosePopover], move |s| s.extensions = exts);
+    assert!(rt.presented(&format!("ext-{last}")).is_none(), "the 12th starts out of view");
+    assert!(rt.presented("ext-more").is_none(), "no +N tile");
+    click_key(&mut rt, &format!("ext-{first}"));
+    assert_eq!(rt.state.popover.as_deref(), Some(first.as_str()));
+    for _ in 0..5 {
+        click_key(&mut rt, "ext-dock-next");
+    }
+    assert!(rt.presented(&format!("ext-{last}")).is_some(), "the 12th is reachable");
+    assert!(rt.presented(&format!("ext-{first}")).is_none());
+    assert_eq!(rt.state.popover, None, "the popup closed when its button left the dock");
+    played_to_the_end(&replay, "ext-dock-scroll");
 }
 
 /// Default tab-first extension flow: clicking Bitwarden's sidebar tile opens its extension page
@@ -1310,11 +1318,12 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     assert_eq!(rt.state.b.tabs.len(), count_before, "command bar also reuses open extension tab");
 
-    // Hover the Bitwarden tile and click its close × button: closes tab 4 cleanly.
-    rt.update(|s, _| s.hovered_ext = Some(id.into()));
+    // A middle click on the Bitwarden button closes tab 4 cleanly, as on a tab row.
+    let ([x, y, w, h], _) = rt.presented(&format!("ext-{id}")).expect("Bitwarden's dock button");
+    rt.button_down(x + w / 2.0, y + h / 2.0, rune::PointerButton::Middle);
+    rt.button_up(x + w / 2.0, y + h / 2.0, rune::PointerButton::Middle);
     settle(&mut rt);
-    click_key(&mut rt, &format!("ext-close-{id}"));
-    assert!(rt.state.b.tab(TabId(4)).is_none(), "hover close button closed the extension tab");
+    assert!(rt.state.b.tab(TabId(4)).is_none(), "a middle click closed the extension tab");
     assert_eq!(rt.state.b.current().active, Some(TabId(TAB)));
 
     // In Private browsing, extension tiles are hidden cleanly.

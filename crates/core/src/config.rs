@@ -171,17 +171,17 @@ impl Search {
 pub struct Sidebar {
     pub side: String,
     pub visible: bool,
-    /// Show installed extensions as pinned tiles in the sidebar (and compact buttons when collapsed).
+    /// Show installed extensions in the sidebar's dock above the Spaces bar (and compact buttons when collapsed).
     pub extensions: bool,
-    /// How clicking an extension tile or running it from the command bar opens it:
+    /// How clicking an extension button or running it from the command bar opens it:
     /// "popover" (Arc-style floating popup window over the active page, default) or
     /// "tab" (full extension page tab, reusing an open tab in this space).
     pub extension_open: String,
     /// Where an extension's popup opens over the page: "right" (the page's top-right corner,
     /// as Chrome's toolbar puts it) or "left" (its top-left, beside the sidebar's buttons).
     pub popup: String,
-    /// Extension ids pinned to the address bar toolbar (in display order). Empty uses the default
-    /// automatic selection of installed extensions with a page.
+    /// Extension ids kept in the sidebar's dock (in display order). Empty puts every installed
+    /// extension with a page in the dock; the collapsed strip then shows its first two.
     pub pinned_extensions: Vec<String>,
 }
 
