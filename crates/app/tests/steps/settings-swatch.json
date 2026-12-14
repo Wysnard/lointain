@@ -1,0 +1,5 @@
+[
+  {"t": 0.3, "type": "tap", "key": "settings-swatch-4"},
+  {"t": 1.2, "type": "tap", "key": "appearance-button"},
+  {"t": 1.6, "type": "tap", "key": "settings-swatch-2"}
+]

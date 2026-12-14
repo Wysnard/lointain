@@ -76,8 +76,13 @@ $L --list-scenes                                    # named starting states (SCE
 $L --scene bar --snap out.png --at 1.0 --scale 2    # one PNG
 $L --scene bar --tree tree.json --settle            # elements, rects, styles, a11y tree as JSON
 $L --scene bar --script steps.json --frames 24 --every 3 --strip strip.png   # scripted taps and keys
+$L --scene settings --script crates/app/tests/steps/settings-swatch.json --frames 24 --every 3 --strip strip.png   # an example script
 scripts/snapshots.sh [dir]                          # every scene as a PNG (default target/snapshots)
+scripts/compare-scenes.sh <rev> [WxH]               # every scene here and at <rev>, PNGs compared byte for byte
+scripts/code-size.sh [rev]                          # lines, comments, assertions, files over 1,500 lines in crates/
 ```
+
+- **A change meant to draw nothing new** (a refactor, a move, a perf change): `scripts/compare-scenes.sh origin/main` must print "N of N identical". It builds `<rev>` in a temporary worktree with its own target dir (`target/compare-base-target`), so it takes a few minutes the first time. The scenes draw the same on every checkout (the demo extension has a fixed fake id and folder).
 
 - **A new UI state to look at:** add a scene to `SCENES` in `crates/app/src/scenes.rs` and snapshot it. Don't launch the app to get there.
 - **Layout or behaviour to prove:** read `--tree` JSON, or write a test with `App::headless_runtime` that drives clicks, keys and text input in `cargo test` (see the `Agent tooling` section of Rune's `crates/rune/README.md`: `opensrc path anomalyco/rune`).
