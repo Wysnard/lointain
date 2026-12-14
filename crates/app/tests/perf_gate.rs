@@ -180,6 +180,7 @@ fn a_frame_of_the_loop_is_cheap() {
     let g = lointain::UI_PERF.with(|g| g.borrow_mut().take());
     let p = g.as_ref().expect("polls ran");
     let mean_ms = p.poll_us as f64 / p.polls as f64 / 1000.0;
+    eprintln!("idle poll: {:.1} us/frame ({mean_ms:.4} ms)", mean_ms * 1000.0);
     // The mean only: a single frame's wall time is at the mercy of the machine (a judge saw
     // 3 slow frames in 190 quiet runs), and a flaky gate gets skipped.
     assert!(mean_ms < 0.5, "the frame loop takes {mean_ms:.3} ms a frame on average (budget 0.5 ms)");
@@ -229,6 +230,33 @@ fn a_redraw_of_the_browser_ui_is_cheap() {
     let budget = std::env::var("LOINTAIN_PERF_REDRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
     eprintln!("200 tabs: full redraw {mean_ms:.3} ms");
     assert!(mean_ms < budget, "a redraw of the browser UI with 200 tabs takes {mean_ms:.2} ms on average (budget {budget} ms; about 1.2 ms today, 0.1 ms with one tab)");
+}
+
+/// The worst case of the redraw above: the space's colour flips every frame, so the look changes
+/// and none of the 200 sidebar rows can be reused. Still well under a 120 Hz frame.
+#[test]
+fn a_full_200_tab_rebuild_on_space_colour_change_is_cheap() {
+    let (mut rt, _replay) = page_open();
+    let space = rt.state.b.active_space;
+    for i in 0..200 {
+        let _ = rt.state.b.new_tab(space, &format!("http://127.0.0.1:47183/home.html?{i}"));
+    }
+    for i in 0..10 {
+        let _ = rt.state.b.set_color(space, lointain_core::SpaceColor::Palette(i % 2));
+        rt.update(|_, tx| tx.animated());
+        rt.frame(1.0 / 120.0);
+    }
+    let n = 40;
+    let start = std::time::Instant::now();
+    for i in 0..n {
+        let _ = rt.state.b.set_color(space, lointain_core::SpaceColor::Palette(i % 2));
+        rt.update(|_, tx| tx.animated());
+        rt.frame(1.0 / 120.0);
+    }
+    let mean_ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
+    let budget = std::env::var("LOINTAIN_PERF_REBUILD_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(5.0);
+    eprintln!("200 tabs (all rows rebuilt): {mean_ms:.3} ms");
+    assert!(mean_ms < budget, "a full 200-tab rebuild takes {mean_ms:.2} ms on average (budget {budget} ms)");
 }
 
 // ---- switching: tabs, spaces, a new tab -------------------------------------------------------

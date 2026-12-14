@@ -76,6 +76,26 @@ pub struct ActiveSite {
     pub not_secure: bool,
 }
 
+/// `active_site`'s `(secure, not_secure)` alone, without building its strings: the sidebar's
+/// address pill reads them every frame.
+pub fn active_site_flags(s: &State) -> (bool, bool) {
+    let Some(t) = s.b.active_tab() else { return (false, false) };
+    let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
+    // What `canonical_origin(shown)` checks: an http(s) scheme and a non-empty host.
+    let Some((scheme, rest)) = shown.trim().split_once("://") else { return (false, false) };
+    let https = scheme.eq_ignore_ascii_case("https");
+    if !https && !scheme.eq_ignore_ascii_case("http") {
+        return (false, false);
+    }
+    let Some(authority) = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty()) else { return (false, false) };
+    if authority.rsplit('@').next().is_none_or(str::is_empty) {
+        return (false, false);
+    }
+    let secure = s.secure.get(&t.id).copied().unwrap_or(false) && shown == &t.url && https;
+    let not_secure = !t.loading && !secure && s.secure.contains_key(&t.id);
+    (secure, not_secure)
+}
+
 /// Computes the web site identity & real connection state for the active tab, or `None` for
 /// non-web tabs (`lointain://`, `chrome://`, `file://`, `about:`, or empty start screen).
 pub fn active_site(s: &State) -> Option<ActiveSite> {

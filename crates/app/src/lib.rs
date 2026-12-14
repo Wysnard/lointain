@@ -77,6 +77,10 @@ thread_local! {
     pub static SUGGESTER: RefCell<Option<suggest::Suggester>> = const { RefCell::new(None) };
 }
 
+/// Set from `main` once the overlay windows above sit in their slots, so `poll` looks for them.
+/// Headless runs have none: their idle frames skip the nine thread-local takes.
+pub static HAS_OVERLAY_WINDOWS: AtomicBool = AtomicBool::new(false);
+
 /// Set from `main` once the live suggest worker is ready to be attached to `State`.
 pub static HAS_SUGGESTER: AtomicBool = AtomicBool::new(false);
 
@@ -3637,8 +3641,9 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
     }
 }
 
-fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static str>) -> bool {
-    let mut changed = false;
+/// Takes the overlay windows `main` made into `State` and keeps them out of the page's window
+/// group once each has a window number (some get one only after they first show).
+fn attach_overlay_windows(s: &mut State) {
     if s.bar_window.is_none() {
         s.bar_window = BAR_WINDOW.with(|b| b.borrow_mut().take());
         if let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number()) {
@@ -3714,6 +3719,13 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the nav-history overlay window, which a headless run has none of
         s.nav_history.overlay_excluded = true;
     }
+}
+
+fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static str>) -> bool {
+    let mut changed = false;
+    if HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
+        attach_overlay_windows(s);
+    }
     if let Some(d) = &mut s.drag
         && let Some(at) = tx.active_app_drag().and_then(|info| info.pointer())
         && d.at != Some(at)
@@ -3752,7 +3764,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.engine.host(Host::DragOverlay(n, true)); // sweep: allow, needs the drag overlay window, which a headless run has none of
         s.drag_overlay_attached = true;
     }
-    if HAS_SUGGESTER.swap(false, Ordering::Acquire) {
+    // A plain load first: an idle frame reads the flags without writing to them.
+    if HAS_SUGGESTER.load(Ordering::Relaxed) && HAS_SUGGESTER.swap(false, Ordering::Acquire) {
         s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
     }
     for e in s.engine.take_events() {
@@ -3800,11 +3813,11 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
         tx.wake_after(Duration::ZERO);
     }
-    if FILES_CHANGED.swap(false, Ordering::SeqCst) || std::mem::take(&mut s.reload_files) {
+    if (FILES_CHANGED.load(Ordering::Relaxed) && FILES_CHANGED.swap(false, Ordering::SeqCst)) || std::mem::take(&mut s.reload_files) {
         s.reload();
         changed = true;
     }
-    if EXTENSIONS_CHANGED.swap(false, Ordering::SeqCst) && s.reload_extensions() {
+    if EXTENSIONS_CHANGED.load(Ordering::Relaxed) && EXTENSIONS_CHANGED.swap(false, Ordering::SeqCst) && s.reload_extensions() {
         changed = true;
     }
     if s.bar.open

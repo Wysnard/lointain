@@ -420,8 +420,13 @@ proptest! {
 
 #[test]
 fn score_skips_only_what_cannot_match_on_real_titles() {
-    for (q, t) in [("theme moss", "Theme: Moss"), ("set", "Settings"), ("hn", "Hacker News"), ("rust", "Rust (programming language)"), ("zzz", "Settings"), ("#c0", "colour #c0ffee")] {
+    for (q, t) in [("theme moss", "Theme: Moss"), ("set", "Settings"), ("hn", "Hacker News"), ("rust", "Rust (programming language)"), ("zzz", "Settings"), ("#c0", "colour #c0ffee")]
+        .into_iter()
+        // Non-ASCII text whose lowercase holds ASCII letters (U+0130, the Kelvin sign) is never skipped.
+        .chain([("istanbul", "\u{130}stanbul travel"), ("ist", "www.\u{130}stanbul.example"), ("kelvin", "\u{212A}elvin scale")])
+    {
         assert_eq!(score(q, t), score_full(q, t), "{q:?} in {t:?}");
+        assert!(t.is_ascii() || score(q, t).is_some(), "{q:?} in {t:?}");
     }
     assert_eq!(score("zzz", "Settings"), None);
 }
@@ -607,4 +612,115 @@ fn tab_and_kept_link_search_matches_title_space_folder_url_and_isolates_private_
     assert_eq!(priv_tabs[0].target, Target::Tab(priv_tab));
     assert_eq!(priv_tabs[0].subtitle, "Private");
     assert!(rank("Italy trip", &src(&b, &[])).iter().all(|i| i.kind != Kind::Tab));
+}
+
+#[test]
+fn rank_perf_200_tabs_2000_history() {
+    let mut b = Browser::new("Personal");
+    let spaces = [b.active_space, b.new_space("Work"), b.new_space("Research")];
+    for i in 0..200 {
+        let sp = spaces[i % spaces.len()];
+        let id = b.new_tab(sp, &format!("https://docs.example{}.org/guide/section-{i}/index.html", i % 25)).unwrap();
+        b.tab_mut(id).unwrap().title = format!("Engineering Guide #{i} — Rust Performance & Architecture");
+    }
+    let history: Vec<HistoryEntry> = (0..2000)
+        .map(|i| HistoryEntry {
+            url: format!("https://www.site{}.example.com/articles/post-{i}/", i % 100),
+            title: format!("Article {i}: Deep Dive into Browser Internals and Layout"),
+            visits: (i % 40) as u32 + 1,
+            last: 1_700_000_000 + i as u64,
+        })
+        .collect();
+    let s = src(&b, &history);
+    let queries = ["rust", "layout", "site42", "eng", "guide 120", "settings", "zzz_no_match"];
+    // Warm up
+    for q in queries {
+        let _ = std::hint::black_box(rank(q, &s));
+    }
+    let iters = 50;
+    let start = std::time::Instant::now();
+    for _ in 0..iters {
+        for q in queries {
+            let _ = std::hint::black_box(rank(q, &s));
+        }
+    }
+    let us_per_query = start.elapsed().as_secs_f64() * 1e6 / (iters * queries.len()) as f64;
+    let budget: f64 = std::env::var("LOINTAIN_PERF_RANK_US").ok().and_then(|v| v.parse().ok()).unwrap_or(650.0);
+    eprintln!("commands::rank (200 tabs + 2000 history): {us_per_query:.1} us/query (budget {budget:.0} us)");
+    assert!(!rank("rust", &s).is_empty());
+    assert!(us_per_query < budget, "commands::rank took {us_per_query:.1} us/query (budget {budget:.0} us)");
+}
+
+/// The history rows `rank` keeps are the ones the plain loop kept: score every row (title with
+/// its highlights, else the address 40 lower, the address on a tie), drop pages already open
+/// (host case folded), sort by score then title. Only the first rows survive the bar's cut, so
+/// `rank` may stop early; what it shows must be this list's prefix, highlights included.
+#[test]
+fn rank_history_rows_match_the_plain_full_sort() {
+    // Scoring as it was before the ASCII fast reject: ASCII text on the byte path, the rest
+    // lowercased in full.
+    fn plain_score(pq: &PreparedQuery, text: &str, need_hits: bool) -> Option<(i64, Vec<usize>)> {
+        if pq.is_empty() {
+            return Some((0, vec![]));
+        }
+        if pq.is_ascii && text.is_ascii() { score_ascii(pq, text.as_bytes(), need_hits) } else { score_unicode(pq, text, need_hits) }
+    }
+    fn key(raw: &str) -> (&str, String, &str) {
+        let (scheme, rest) = raw.split_once("://").unwrap_or(("", raw));
+        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let host = rest[..end].trim_start_matches("www.").to_ascii_lowercase();
+        let path = &rest[end..];
+        (scheme, host, if path.contains(['?', '#']) { path } else { path.trim_end_matches('/') })
+    }
+    fn plain(q: &str, b: &Browser, history: &[HistoryEntry]) -> Vec<(i64, String, String, Vec<usize>)> {
+        let pq = PreparedQuery::new(q.trim());
+        let open: std::collections::HashSet<_> = same_side(b).map(|t| key(&t.url)).collect();
+        let mut out = Vec::new();
+        for h in history {
+            if open.contains(&key(&h.url)) {
+                continue;
+            }
+            let disp = url::display(&h.url);
+            let title_str = if h.title.is_empty() { disp.as_str() } else { h.title.as_str() };
+            let best = [plain_score(&pq, title_str, true), plain_score(&pq, &disp, false).map(|(s, _)| (s - 40, vec![]))]
+                .into_iter()
+                .flatten()
+                .filter(|(s, _)| pq.dense(*s))
+                .max_by_key(|(s, _)| *s);
+            if let Some((s, hits)) = best {
+                out.push((s + (h.visits.min(50) as i64) * 4, title_str.to_string(), disp, hits));
+            }
+        }
+        out.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        out
+    }
+
+    let mut b = Browser::new("Personal");
+    let sp = b.active_space;
+    // Open: the same page as a history row, but with the host's case changed.
+    b.new_tab(sp, "https://Docs.Example.org/guide").unwrap();
+    let entry = |url: &str, title: &str, visits: u32| HistoryEntry { url: url.into(), title: title.into(), visits, last: 0 };
+    let mut history = vec![
+        entry("https://docs.example.org/guide/", "Guide to docs", 9),
+        // Title 40 characters longer than the address ("rust.example/x"): the two scores tie.
+        entry("https://rust.example/x", &format!("Rust tie {}", "x".repeat(14 + 40 - 9)), 1),
+        entry("https://www.İstanbul.example/", "İstanbul travel", 2),
+        entry("https://kelvin.example/", "\u{212A}elvin scale", 2),
+        entry("https://example.com/Path?Q=1", "", 3),
+        entry("https://example.com/path?q=1", "", 3),
+    ];
+    for i in 0..40 {
+        history.push(entry(&format!("https://site{}.example.com/post-{i}/", i % 7), &format!("Post {i}: guide notes"), (i % 5) as u32));
+    }
+    for q in ["guide", "rust", "ist", "istanbul", "travel", "kel", "kelvin", "path", "post 1", "site3", "notes", "docs", "q=1", "xyz"] {
+        let r = rank(q, &src(&b, &history));
+        let shown: Vec<_> = r.iter().filter(|i| i.kind == Kind::History).map(|i| (i.score, i.title.clone(), i.subtitle.clone(), i.hits.clone())).collect();
+        let want = plain(q, &b, &history);
+        assert!(shown.len() <= want.len(), "{q:?}: {shown:#?} vs {want:#?}");
+        assert_eq!(shown, want[..shown.len()], "{q:?}");
+        // With no tab, command or space matching, the bar fills with history.
+        if !want.is_empty() && r.iter().all(|i| matches!(i.kind, Kind::History | Kind::Search)) {
+            assert_eq!(shown.len(), want.len().min(r.len() - r.iter().filter(|i| i.kind == Kind::Search).count()), "{q:?}");
+        }
+    }
 }

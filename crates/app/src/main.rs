@@ -206,6 +206,7 @@ fn main() {
     lointain::QUICK_WINDOW.with(|q| *q.borrow_mut() = Some(quick_w));
     let nav_history_w = app.shared_window(lointain::nav_history_window());
     lointain::NAV_HISTORY_WINDOW.with(|n| *n.borrow_mut() = Some(nav_history_w));
+    lointain::HAS_OVERLAY_WINDOWS.store(true, std::sync::atomic::Ordering::Release);
     let h = app.handle();
     engine::set_waker(move || h.wake());
     let h_files = app.handle();

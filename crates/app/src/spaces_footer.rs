@@ -105,6 +105,8 @@ pub struct SpacesFooterState {
     pub last_count: Option<usize>,
     /// Last visible slot count observed, used to re-reveal if sidebar width changes.
     pub last_visible: Option<usize>,
+    /// Last sidebar width bits seen by `sync`, avoiding float math on idle frames.
+    last_width: u32,
     /// Sub-step wheel/trackpad delta accumulator.
     pub wheel_accum: f32,
     /// Active drag-over-arrow hold state (`None` when idle — zero poll cost).
@@ -256,11 +258,16 @@ impl SpacesFooterState {
     /// Commits cached tracking fields after an active-Space/count/width change.
     /// Zero work and zero redraws when unchanged.
     pub fn sync(&mut self, b: &Browser, sidebar_width: f32) -> bool {
+        let w_bits = sidebar_width.to_bits();
+        if self.last_active == Some(b.active_space) && self.last_count == Some(b.spaces.len()) && self.last_width == w_bits {
+            return false;
+        }
         let w = self.window(b, sidebar_width);
         let changed = self.offset != w.offset
             || self.last_active != Some(b.active_space)
             || self.last_count != Some(w.total)
             || self.last_visible != Some(w.visible_count);
+        self.last_width = w_bits;
         if changed {
             let moved = self.offset != w.offset;
             self.offset = w.offset;
@@ -1007,6 +1014,35 @@ fn chevron_button(
 /// The Spaces footer. `dock_above`: the extension dock sits right above it, so the footer's
 /// names show in the dock's heading rather than in tooltips over the dock.
 pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
+    // With no drag and no reorder, built again only when something it draws changed.
+    if s.drag.is_some() || s.spaces_footer.reorder.is_some_and(|r| r.active) {
+        return view_inner(s, l, reduced_motion, dock_above);
+    }
+    use std::hash::{Hash, Hasher};
+    let night = s.b.in_private() && crate::private::is_night(s);
+    let theirs_key = if night { Look::new(&s.theme, s.theme.space_color(0)).fingerprint() } else { l.fingerprint() };
+    let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for sp in &s.b.spaces {
+        // The colour as drawn, so a palette change in the theme counts too.
+        (sp.id.0, &sp.name, sp.private, sp.color(&s.theme), sp.color(&l.t)).hash(&mut h);
+    }
+    let flags: u16 = u16::from(s.b.in_private())
+        | (u16::from(night) << 1)
+        | (u16::from(w.overflowing) << 2)
+        | (u16::from(w.can_prev) << 3)
+        | (u16::from(w.can_next) << 4)
+        | (u16::from(reduced_motion) << 5)
+        | (u16::from(s.creating_space.is_some()) << 6)
+        | (u16::from(s.appearance_open) << 7)
+        | (u16::from(s.settings_active()) << 8)
+        | (u16::from(s.spaces_footer.is_reordering()) << 9)
+        | (u16::from(dock_above) << 10);
+    let version = (l.fingerprint(), theirs_key, s.b.active_space.0, s.theme.layout.sidebar_width.to_bits(), w.offset, flags, h.finish());
+    rune::memo("spaces", version, || view_inner(s, l, reduced_motion, dock_above))
+}
+
+fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
     let night;
     let theirs = if s.b.in_private() && crate::private::is_night(s) {
         night = Look::new(&s.theme, s.theme.space_color(0));

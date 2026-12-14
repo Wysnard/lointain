@@ -105,30 +105,39 @@ impl Tab {
         self.saved_url.as_deref().unwrap_or(&self.url)
     }
 
-    /// What the sidebar shows: the title when the page gave one, else the host.
-    pub fn label(&self) -> String {
+    /// Borrowed or owned display label for the tab (zero allocation in the common titled case).
+    pub fn label_cow(&self) -> std::borrow::Cow<'_, str> {
+        use std::borrow::Cow;
         // PDFs often carry junk internal metadata ("Microsoft Word - draft.docx") or raw URLs;
         // always show the clean decoded filename as the tab label when available.
         if crate::url::is_pdf_url(&self.url)
             && let Some(name) = crate::url::decode_file_name(&self.url)
         {
-            return name;
+            return Cow::Owned(name);
         }
         if !self.title.trim().is_empty() {
-            return self.title.clone();
+            return Cow::Borrowed(&self.title);
         }
         if !self.open
             && let Some(st) = &self.saved_title
             && !st.trim().is_empty()
         {
-            return st.clone();
+            return Cow::Borrowed(st);
         }
         if crate::url::is_file(&self.url)
             && let Some(name) = crate::url::decode_file_name(&self.url)
         {
-            return name;
+            return Cow::Owned(name);
         }
-        crate::url::host(&self.url).unwrap_or_else(|| self.url.clone())
+        match crate::url::host_str(&self.url) {
+            Some(h) => Cow::Borrowed(h),
+            None => Cow::Borrowed(&self.url),
+        }
+    }
+
+    /// What the sidebar shows: the title when the page gave one, else the host.
+    pub fn label(&self) -> String {
+        self.label_cow().into_owned()
     }
 }
 

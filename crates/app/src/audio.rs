@@ -97,6 +97,9 @@ impl AudioState {
 
     /// Indicator to render for `id`, or `None` for silent unmuted / closed / native tabs.
     pub fn indicator(&self, s: &State, id: TabId) -> Option<Indicator> {
+        if self.playing.is_empty() && self.tab_muted.is_empty() && self.site_muted_normal.is_empty() && self.site_muted_private.is_empty() {
+            return None;
+        }
         if s.is_native_tab(id) {
             return None;
         }

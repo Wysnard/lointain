@@ -35,14 +35,19 @@ pub fn is_native(url: &str) -> bool {
     is_settings(url) || is_history(url) || is_extensions(url)
 }
 
+/// True when `s` starts with `prefix`, ignoring ASCII case, without lowercasing a copy.
+fn starts_with_ci(s: &str, prefix: &str) -> bool {
+    s.len() >= prefix.len() && s.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+}
+
 /// True when `url` uses Lointain's internal `lointain://` scheme.
 pub fn is_internal(url: &str) -> bool {
-    url.trim().to_ascii_lowercase().starts_with("lointain://")
+    starts_with_ci(url.trim(), "lointain://")
 }
 
 /// True when `url` uses the `file://` scheme.
 pub fn is_file(url: &str) -> bool {
-    url.trim().to_ascii_lowercase().starts_with("file://")
+    starts_with_ci(url.trim(), "file://")
 }
 
 /// Extracts the path component of a URL (stripping scheme/host, query, and fragment).
@@ -214,7 +219,8 @@ pub enum Typed {
 ///   (`http://` for localhost and IPs).
 /// - Anything else → a search.
 pub fn interpret(input: &str) -> Option<Typed> {
-    let home = std::env::var("HOME").ok();
+    // Only a `~/…` path reads `HOME`: not every key typed in the bar.
+    let home = input.trim_start().starts_with("~/").then(|| std::env::var("HOME").ok()).flatten();
     interpret_with_home(input, home.as_deref())
 }
 
@@ -224,13 +230,12 @@ pub fn interpret_with_home(input: &str, home: Option<&str>) -> Option<Typed> {
     if s.is_empty() {
         return None;
     }
-    let lower = s.to_ascii_lowercase();
     for scheme in ["http://", "https://", "chrome://", "lointain://", "file://", "chrome-extension://", "view-source:", "blob:"] {
-        if lower.starts_with(scheme) {
+        if starts_with_ci(s, scheme) {
             return Some(Typed::Url(s.into()));
         }
     }
-    if lower == "about:blank" || lower.starts_with("about:") {
+    if starts_with_ci(s, "about:") {
         return Some(Typed::Url(s.into()));
     }
     if let Some(file_url) = local_path_to_file_url(s, home) {
@@ -309,8 +314,14 @@ fn local_path_to_file_url(s: &str, home: Option<&str>) -> Option<String> {
 }
 
 fn is_ipv4(s: &str) -> bool {
-    let parts: Vec<_> = s.split('.').collect();
-    parts.len() == 4 && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.parse::<u8>().is_ok())
+    let mut parts = 0;
+    for p in s.split('.') {
+        parts += 1;
+        if parts > 4 || p.is_empty() || p.len() > 3 || p.parse::<u8>().is_err() {
+            return false;
+        }
+    }
+    parts == 4
 }
 
 /// The search URL for `query` with the engine template (`{}` is replaced).
@@ -332,19 +343,29 @@ fn encode(q: &str) -> String {
 
 /// The host of a URL without `www.`, for labels.
 pub fn host(url: &str) -> Option<String> {
+    host_str(url).map(str::to_string)
+}
+
+/// [`host`], borrowed from `url`.
+pub fn host_str(url: &str) -> Option<&str> {
     let rest = url.split_once("://").map(|(_, r)| r)?;
     let host = rest.split(['/', '?', '#']).next()?;
     let host = host.rsplit('@').next()?.split(':').next()?;
     if host.is_empty() {
         return None;
     }
-    Some(host.trim_start_matches("www.").to_string())
+    Some(host.trim_start_matches("www."))
+}
+
+/// [`display`], borrowed from `url`.
+pub fn display_str(url: &str) -> &str {
+    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
+    rest.trim_start_matches("www.").trim_end_matches('/')
 }
 
 /// A short form for display: host plus path, no scheme, no trailing slash.
 pub fn display(url: &str) -> String {
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    rest.trim_start_matches("www.").trim_end_matches('/').to_string()
+    display_str(url).to_string()
 }
 
 #[cfg(test)]

@@ -31,8 +31,11 @@ pub fn look(s: &State) -> Look {
     if s.b.in_private() {
         return crate::private::look(s);
     }
-    let space = crate::appearance::preview_colour(s).unwrap_or_else(|| s.b.current().color(&s.theme).to_string());
-    Look::new(&s.theme, &space)
+    if let Some(preview) = crate::appearance::preview_colour(s) {
+        Look::new(&s.theme, &preview)
+    } else {
+        Look::new(&s.theme, s.b.current().color(&s.theme))
+    }
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -421,29 +424,32 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
             .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
             .child(crate::ext_manager::view(s, l, card_w));
     }
-    let card = col()
-        .key("card")
-        .grow(1.0)
-        .w_full()
-        .radius(s.theme.radius.page)
-        .fill(l.page)
-        .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
-        .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page });
+    let card = || {
+        col()
+            .key("card")
+            .grow(1.0)
+            .w_full()
+            .radius(s.theme.radius.page)
+            .fill(l.page)
+            .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
+            .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
+    };
     if let Some(id) = s.b.current().active {
         if s.is_recovery_tab(id) {
             let g = s.theme.layout.gutter;
             let fallback_w = (window_w - s.theme.layout.sidebar_width * s.sidebar_shown.clamp(0.0, 1.0) - g).max(0.0);
             let card_w = s.slot.map(|r| r[2]).unwrap_or(fallback_w);
-            return card
+            return card()
                 .clip_rounded(s.theme.radius.page)
                 .child(crate::recovery::view(s, l, id, Some(card_w), Some(card_h)));
         }
-        return card;
+        // The empty card a page sits on: built again only when the look changes.
+        return rune::memo("card", (l.fingerprint(), s.theme.radius.page.to_bits(), s.b.in_private()), card);
     }
     if s.b.in_private() {
-        return crate::private::start(s, l, card, window_w, window_h, card_h, reduced_motion);
+        return crate::private::start(s, l, card(), window_w, window_h, card_h, reduced_motion);
     }
-    crate::start::view(s, l, card, window_w, card_h)
+    crate::start::view(s, l, card(), window_w, card_h)
 }
 
 /// A key cap ("⌘T"); nothing when the command has no key (keys.toml unbound it).
@@ -601,193 +607,224 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
     let loading = s.b.active_tab().is_some_and(|t| t.loading);
 
-    let mut top = row()
-        .w_full()
-        .h(38.0)
-        .center_y()
-        .gap(2.0)
-        .window_drag();
-    if !sidebar_on_right(s) {
-        top = top.child(el().w(74.0));
-    }
-    let top = top
-        .child(spacer())
-        .child(icon_button(l, &icons::DOWNLOAD, "Downloads", true, |s, tx| {
-            if s.downloads_drawer.open {
-                s.close_downloads_drawer(tx);
-            } else {
-                s.open_downloads_drawer(tx);
+    // The top row, built again only when something it draws changed (`rune::memo`).
+    let look_key = l.fingerprint();
+    let on_right = sidebar_on_right(s);
+    let back_exp = s.nav_history.is_expanded_for(active, crate::nav_history::NavDirection::Back);
+    let fwd_exp = s.nav_history.is_expanded_for(active, crate::nav_history::NavDirection::Forward);
+    let top = rune::memo(
+        "sidebar-top",
+        (look_key, on_right, active.is_some(), nav.back, nav.forward, loading, back_exp, fwd_exp, peeking),
+        || {
+            let mut top = row()
+                .w_full()
+                .h(38.0)
+                .center_y()
+                .gap(2.0)
+                .window_drag();
+            if !on_right {
+                top = top.child(el().w(74.0));
             }
-        }).key("sidebar-downloads").size(26.0, 28.0))
-        .child(icon_button(l, &icons::SIDEBAR, "Hide sidebar", true, |s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx)))
-        .child(nav_sidebar_button(s, l, active, crate::nav_history::NavDirection::Back, nav.back, peeking))
-        .child(nav_sidebar_button(s, l, active, crate::nav_history::NavDirection::Forward, nav.forward, peeking))
-        .child(icon_button(l, if loading { &icons::STOP } else { &icons::RELOAD }, "Reload", active.is_some(), move |s, tx| {
-            if let Some(t) = s.b.current().active {
-                if s.b.tab(t).is_some_and(|t| t.loading) {
-                    s.engine.send(lointain_engine::Command::Stop(t.0))
-                } else {
-                    s.run(lointain_core::commands::Action::Reload, tx)
-                }
-            }
-        }));
+            top
+                .child(spacer())
+                .child(icon_button(l, &icons::DOWNLOAD, "Downloads", true, |s, tx| {
+                    if s.downloads_drawer.open {
+                        s.close_downloads_drawer(tx);
+                    } else {
+                        s.open_downloads_drawer(tx);
+                    }
+                }).key("sidebar-downloads").size(26.0, 28.0))
+                .child(icon_button(l, &icons::SIDEBAR, "Hide sidebar", true, |s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx)))
+                .child(nav_sidebar_button(s, l, active, crate::nav_history::NavDirection::Back, nav.back, peeking))
+                .child(nav_sidebar_button(s, l, active, crate::nav_history::NavDirection::Forward, nav.forward, peeking))
+                .child(icon_button(l, if loading { &icons::STOP } else { &icons::RELOAD }, "Reload", active.is_some(), move |s, tx| {
+                    if let Some(t) = s.b.current().active {
+                        if s.b.tab(t).is_some_and(|t| t.loading) {
+                            s.engine.send(lointain_engine::Command::Stop(t.0))
+                        } else {
+                            s.run(lointain_core::commands::Action::Reload, tx)
+                        }
+                    }
+                }))
+        },
+    );
 
     if s.downloads_drawer.open {
         return crate::downloads_drawer::view(s, l, top, peeking, reduced_motion);
     }
 
-    let site = crate::site_info::active_site(s);
+    // `active_site`'s flags, without its strings.
+    let (site_secure, site_not_secure) = crate::site_info::active_site_flags(s);
     let site_open = s.site_info.is_some();
     let (addr, secure, unsafe_page, is_doc, active_ext) = match s.b.active_tab() {
         Some(t) => {
             // While a typed address loads, the pill shows it; the page's own once it lands.
             let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
-            let secure = site.as_ref().is_some_and(|st| st.secure);
+            let secure = site_secure;
             // An http page, or https whose certificate Chromium did not accept, says so.
-            let not_secure = site.as_ref().is_some_and(|st| st.not_secure);
+            let not_secure = site_not_secure;
             let is_doc = url::is_file(shown) || url::is_pdf_url(shown);
             let active_ext = crate::extensions::extension_id_of_url(shown).map(|eid| {
-                let name = s.extensions.iter().find(|e| e.id == eid).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
-                (eid.to_string(), name)
+                let name = s.extensions.iter().find(|e| e.id == eid).map(|e| e.name.as_str()).unwrap_or("Extension");
+                (eid, name)
             });
-            (address_of(s, shown), secure, not_secure, is_doc, active_ext)
+            (address_cow(s, shown), secure, not_secure, is_doc, active_ext)
         }
-        None => ("Search or type a URL".to_string(), false, false, false, None),
+        None => (std::borrow::Cow::Borrowed("Search or type a URL"), false, false, false, None),
     };
-    let has_site_trigger = secure || unsafe_page;
-    let addr_icon_color = if l.dark { l.muted } else { sidebar_icon(l) };
-    let warn_icon_color = if l.dark { crate::look::color("#F28BA8") } else { crate::look::color("#AA492F") };
-    let leading = if has_site_trigger {
-        let btn_label = if secure { "Site information" } else { "Site information — Not secure" };
-        let glyph = if secure {
-            let mut g = icon(&icons::LOCK, 14.0).color(addr_icon_color).label("Secure connection");
-            if !l.dark {
-                g = g.group_color(l.ink);
-            }
-            g
-        } else {
-            icon(&icons::ALERT_TRIANGLE, 14.0).color(warn_icon_color).label("Connection is not secure")
-        };
-        let mut btn = row()
-            .key("site-info-button")
-            .role("button")
-            .label(btn_label)
-            .expanded(site_open)
-            .controls("site-info")
-            .focusable(true)
-            .press_on_return()
-            .size(26.0, 26.0)
-            .center()
-            .radius((s.theme.radius.control - 3.0).max(4.0))
-            .hover_group()
-            .hover_fill(if l.dark { l.wash(0.12) } else { sidebar_hover(l) })
-            .cursor(hand(s, Cursor::Pointer))
-            .shrink_by(0.0)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| s.toggle_site_info(tx))
-            .child(glyph);
-        if site_open {
-            btn = btn.fill(if l.dark { l.wash(0.14) } else { l.ink.alpha(0.09) });
-        }
-        btn
-    } else if let Some((ref ext_id, ref ext_name)) = active_ext {
-        crate::extensions::glyph(s, l, ext_id, ext_name, 16.0)
-    } else {
-        let mut addr_icon = if is_doc {
-            icon(&icons::DOCUMENT, 14.0).color(addr_icon_color).label("Document")
-        } else {
-            icon(&icons::SEARCH, 14.0).color(addr_icon_color)
-        };
-        if !l.dark {
-            addr_icon = addr_icon.group_color(l.ink);
-        }
-        addr_icon
-    };
-    let zoom_badge = crate::zoom::badge(s, l);
-    let has_trailing = zoom_badge.is_some();
     let copy_hint_active = s.copy_hint.is_active();
-    let mut addr_text = text(addr.clone())
-        .key(crate::copy_hint::DOMAIN_TEXT_KEY)
-        .font(if l.dark { l.body() } else { sidebar_regular(l) })
-        .color(if active.is_some() {
-            if l.dark { l.ink } else { sidebar_ink(l) }
-        } else {
-            l.muted
-        })
-        .truncate()
-        .min_w(0.0)
-        .shrink();
-    if !l.dark && active.is_some() {
-        addr_text = addr_text.group_color(l.ink);
-    }
-    if copy_hint_active {
-        addr_text = addr_text.on_layout(move |s: &mut State, r: [f32; 4]| {
-            s.copy_hint.record_text_width(active, r[2]);
-        });
-    }
-    let mut domain_hit = row()
-        .key(crate::copy_hint::DOMAIN_KEY)
-        .role("button")
-        .label("Address")
-        .focusable(true)
-        .press_on_return()
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .center_y()
-        .cursor(hand(s, Cursor::Text))
-        .on_hover_change(crate::copy_hint::on_hover)
-        .on_focus_change(crate::copy_hint::on_focus)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::Edit, tx))
-        .child(addr_text);
-    if copy_hint_active {
-        domain_hit = domain_hit.on_layout(|s: &mut State, r: [f32; 4]| {
-            s.copy_hint.record_domain_width(r[2]);
-        });
-    }
-    if let Some(inline_hint) = crate::copy_hint::inline_el(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion) {
-        domain_hit = domain_hit.child(inline_hint);
-    }
-    if s.copy_hint.is_visible() {
-        domain_hit = domain_hit.described_by(crate::copy_hint::TOOLTIP_KEY);
-    }
-    let mut address = row()
-        .key("address")
-        .role("group")
-        .label("Address")
-        .w_full()
-        .h(36.0)
-        .pl(if has_site_trigger { 4.0 } else { 10.0 })
-        .pr(if has_trailing { 5.0 } else { 10.0 })
-        .gap(if has_site_trigger { 3.0 } else { 8.0 })
-        .center_y()
-        .radius(s.theme.radius.control)
-        .fill(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) })
-        .hover_fill(if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.86) })
-        .hover_group()
-        .cursor(hand(s, Cursor::Text))
-        .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::Edit, tx))
-        .child(leading)
-        .child(domain_hit);
-    if unsafe_page {
-        address = address.child(
-            row()
-                .key("site-info-not-secure")
+    let has_site_trigger = secure || unsafe_page;
+    let zoom_key = crate::zoom::active_zoom(s)
+        .filter(|(_, z)| z.percent != 100)
+        .map(|(id, z)| (z.percent, s.zoom_popover.as_ref().is_some_and(|p| p.tab == id)));
+    // The zoom badge shows exactly when the zoom is not 100%.
+    let has_trailing = zoom_key.is_some();
+    let build_address = || {
+        let addr_icon_color = if l.dark { l.muted } else { sidebar_icon(l) };
+        let warn_icon_color = if l.dark { crate::look::color("#F28BA8") } else { crate::look::color("#AA492F") };
+        let leading = if has_site_trigger {
+            let btn_label = if secure { "Site information" } else { "Site information — Not secure" };
+            let glyph = if secure {
+                let mut g = icon(&icons::LOCK, 14.0).color(addr_icon_color).label("Secure connection");
+                if !l.dark {
+                    g = g.group_color(l.ink);
+                }
+                g
+            } else {
+                icon(&icons::ALERT_TRIANGLE, 14.0).color(warn_icon_color).label("Connection is not secure")
+            };
+            let mut btn = row()
+                .key("site-info-button")
                 .role("button")
-                .label("Not secure")
-                .h(22.0)
-                .px(5.0)
-                .center_y()
-                .radius(5.0)
-                .hover_fill(if l.dark { l.wash(0.10) } else { warn_icon_color.alpha(0.10) })
+                .label(btn_label)
+                .expanded(site_open)
+                .controls("site-info")
+                .focusable(true)
+                .press_on_return()
+                .size(26.0, 26.0)
+                .center()
+                .radius((s.theme.radius.control - 3.0).max(4.0))
+                .hover_group()
+                .hover_fill(if l.dark { l.wash(0.12) } else { sidebar_hover(l) })
                 .cursor(hand(s, Cursor::Pointer))
                 .shrink_by(0.0)
                 .on_press(|s: &mut State, tx: &mut rune::Tx| s.toggle_site_info(tx))
-                .child(text("Not secure").font(l.font(11.0, 650.0)).color(warn_icon_color)),
-        );
-    }
-    if let Some(zb) = zoom_badge {
-        address = address.child(zb);
-    }
+                .child(glyph);
+            if site_open {
+                btn = btn.fill(if l.dark { l.wash(0.14) } else { l.ink.alpha(0.09) });
+            }
+            btn
+        } else if let Some((ext_id, ext_name)) = active_ext {
+            crate::extensions::glyph(s, l, ext_id, ext_name, 16.0)
+        } else {
+            let mut addr_icon = if is_doc {
+                icon(&icons::DOCUMENT, 14.0).color(addr_icon_color).label("Document")
+            } else {
+                icon(&icons::SEARCH, 14.0).color(addr_icon_color)
+            };
+            if !l.dark {
+                addr_icon = addr_icon.group_color(l.ink);
+            }
+            addr_icon
+        };
+        let zoom_badge = crate::zoom::badge(s, l);
+        let has_trailing = zoom_badge.is_some();
+        let mut addr_text = text(addr.as_ref())
+            .key(crate::copy_hint::DOMAIN_TEXT_KEY)
+            .font(if l.dark { l.body() } else { sidebar_regular(l) })
+            .color(if active.is_some() {
+                if l.dark { l.ink } else { sidebar_ink(l) }
+            } else {
+                l.muted
+            })
+            .truncate()
+            .min_w(0.0)
+            .shrink();
+        if !l.dark && active.is_some() {
+            addr_text = addr_text.group_color(l.ink);
+        }
+        if copy_hint_active {
+            addr_text = addr_text.on_layout(move |s: &mut State, r: [f32; 4]| {
+                s.copy_hint.record_text_width(active, r[2]);
+            });
+        }
+        let mut domain_hit = row()
+            .key(crate::copy_hint::DOMAIN_KEY)
+            .role("button")
+            .label("Address")
+            .focusable(true)
+            .press_on_return()
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .center_y()
+            .cursor(hand(s, Cursor::Text))
+            .on_hover_change(crate::copy_hint::on_hover)
+            .on_focus_change(crate::copy_hint::on_focus)
+            .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::Edit, tx))
+            .child(addr_text);
+        if copy_hint_active {
+            domain_hit = domain_hit.on_layout(|s: &mut State, r: [f32; 4]| {
+                s.copy_hint.record_domain_width(r[2]);
+            });
+        }
+        if let Some(inline_hint) = crate::copy_hint::inline_el(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion) {
+            domain_hit = domain_hit.child(inline_hint);
+        }
+        if s.copy_hint.is_visible() {
+            domain_hit = domain_hit.described_by(crate::copy_hint::TOOLTIP_KEY);
+        }
+        let mut address = row()
+            .key("address")
+            .role("group")
+            .label("Address")
+            .w_full()
+            .h(36.0)
+            .pl(if has_site_trigger { 4.0 } else { 10.0 })
+            .pr(if has_trailing { 5.0 } else { 10.0 })
+            .gap(if has_site_trigger { 3.0 } else { 8.0 })
+            .center_y()
+            .radius(s.theme.radius.control)
+            .fill(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) })
+            .hover_fill(if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.86) })
+            .hover_group()
+            .cursor(hand(s, Cursor::Text))
+            .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::Edit, tx))
+            .child(leading)
+            .child(domain_hit);
+        if unsafe_page {
+            address = address.child(
+                row()
+                    .key("site-info-not-secure")
+                    .role("button")
+                    .label("Not secure")
+                    .h(22.0)
+                    .px(5.0)
+                    .center_y()
+                    .radius(5.0)
+                    .hover_fill(if l.dark { l.wash(0.10) } else { warn_icon_color.alpha(0.10) })
+                    .cursor(hand(s, Cursor::Pointer))
+                    .shrink_by(0.0)
+                    .on_press(|s: &mut State, tx: &mut rune::Tx| s.toggle_site_info(tx))
+                    .child(text("Not secure").font(l.font(11.0, 650.0)).color(warn_icon_color)),
+            );
+        }
+        if let Some(zb) = zoom_badge {
+            address = address.child(zb);
+        }
+        address
+    };
+    // Built again only when something it draws changed; the copy hint, an extension's glyph
+    // and a drag read more of the state, so then it is built every time.
+    let address = if !copy_hint_active && active_ext.is_none() && s.drag.is_none() && !s.copy_hint.is_visible() {
+        rune::memo(
+            "address",
+            (look_key, s.theme.radius.control.to_bits(), active.is_some(), addr.as_ref(), secure, unsafe_page, is_doc, site_open, zoom_key),
+            build_address,
+        )
+    } else {
+        build_address()
+    };
 
     let sp = s.b.current();
     let pins = pins(s, l);
@@ -818,59 +855,67 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     );
 
     let new_tab_hint = s.keymap.hint("bar.open");
-    let mut plus_icon = icon(&icons::PLUS, 16.0).color(if l.dark { l.muted } else { sidebar_icon(l) });
-    let mut new_tab_label = text("New tab")
-        .font(if l.dark { l.body() } else { sidebar_regular(l) })
-        .color(if l.dark { l.muted } else { sidebar_ink(l) })
-        .grow(1.0);
-    if !l.dark {
-        plus_icon = plus_icon.group_color(l.ink);
-        new_tab_label = new_tab_label.group_color(l.ink);
-    }
-    let mut new_tab = row()
-        .key("new-tab")
-        .role("button")
-        .label("New tab")
-        .w_full()
-        .h(s.theme.layout.row_height)
-        .px(10.0)
-        .gap(10.0)
-        .center_y()
-        .radius(s.theme.radius.control)
-        .hover_group()
-        .hover_fill(if l.dark { l.wash(0.07) } else { sidebar_hover(l) })
-        .cursor(hand(s, Cursor::Pointer))
-        .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
-        .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
-        .child(plus_icon)
-        .child(new_tab_label);
-    if l.dark {
-        new_tab = new_tab.child(chord(l, &new_tab_hint));
-    } else if !new_tab_hint.is_empty() {
-        new_tab = new_tab.child(text(new_tab_hint).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85)));
-    }
+    let build_new_tab = || {
+        let mut plus_icon = icon(&icons::PLUS, 16.0).color(if l.dark { l.muted } else { sidebar_icon(l) });
+        let mut new_tab_label = text("New tab")
+            .font(if l.dark { l.body() } else { sidebar_regular(l) })
+            .color(if l.dark { l.muted } else { sidebar_ink(l) })
+            .grow(1.0);
+        if !l.dark {
+            plus_icon = plus_icon.group_color(l.ink);
+            new_tab_label = new_tab_label.group_color(l.ink);
+        }
+        let mut new_tab = row()
+            .key("new-tab")
+            .role("button")
+            .label("New tab")
+            .w_full()
+            .h(s.theme.layout.row_height)
+            .px(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(s.theme.radius.control)
+            .hover_group()
+            .hover_fill(if l.dark { l.wash(0.07) } else { sidebar_hover(l) })
+            .cursor(hand(s, Cursor::Pointer))
+            .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
+            .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
+            .child(plus_icon)
+            .child(new_tab_label);
+        if l.dark {
+            new_tab = new_tab.child(chord(l, &new_tab_hint));
+        } else if !new_tab_hint.is_empty() {
+            new_tab = new_tab.child(text(new_tab_hint.as_str()).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85)));
+        }
+        el().key("new-tab-zone").w_full().my(-10.0).py(10.0).child(new_tab)
+    };
     // Dropped on the New tab row, a tab goes to the top of today's list; a dragged folder
     // converts into the Regular section at index 0.
-    let new_tab = drag::item_target(
-        s,
-        el().key("new-tab-zone").w_full().my(-10.0).py(10.0).child(new_tab),
-        |s, it| match it {
-            DragItem::History(_) => false,
-            DragItem::Tabs { .. } => crate::selection_drag::can_drop_on_regular_gap(s, &s.drag_tabs),
-            _ => true,
-        },
-        |s, it, _| match it {
-            DragItem::Tab(_) => Some(Spot::Gap { pinned: false, gap: 0 }),
-            DragItem::Tabs { .. } => {
-                let sp = s.b.current();
-                let any_in_split = s.drag_tabs.iter().any(|&id| sp.split_of(id).is_some());
-                crate::selection_drag::multi_place_index(&sp.tabs, &s.drag_tabs, 0, any_in_split)
-                    .map(|_| Spot::Gap { pinned: false, gap: 0 })
-            }
-            DragItem::Folder(_) => Some(Spot::FolderOrder { section: Section::Regular, gap: 0 }),
-            DragItem::History(_) => None,
-        },
-    );
+    // With no drag it is no drop target and is built again only when something it draws changed.
+    let new_tab = if s.drag.is_none() {
+        rune::memo("new-tab-zone", (look_key, s.theme.layout.row_height.to_bits(), s.theme.radius.control.to_bits(), new_tab_hint.as_str()), build_new_tab)
+    } else {
+        drag::item_target(
+            s,
+            build_new_tab(),
+            |s, it| match it {
+                DragItem::History(_) => false,
+                DragItem::Tabs { .. } => crate::selection_drag::can_drop_on_regular_gap(s, &s.drag_tabs),
+                _ => true,
+            },
+            |s, it, _| match it {
+                DragItem::Tab(_) => Some(Spot::Gap { pinned: false, gap: 0 }),
+                DragItem::Tabs { .. } => {
+                    let sp = s.b.current();
+                    let any_in_split = s.drag_tabs.iter().any(|&id| sp.split_of(id).is_some());
+                    crate::selection_drag::multi_place_index(&sp.tabs, &s.drag_tabs, 0, any_in_split)
+                        .map(|_| Spot::Gap { pinned: false, gap: 0 })
+                }
+                DragItem::Folder(_) => Some(Spot::FolderOrder { section: Section::Regular, gap: 0 }),
+                DragItem::History(_) => None,
+            },
+        )
+    };
 
     let kept_el = kept_section(s, l, active, win_h, scroll_upper, reduced_motion);
     let reg_folders_el = regular_folders_section(s, l, active, win_h, scroll_upper, reduced_motion);
@@ -907,7 +952,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         // pinned tab is a tile among the pins instead.
         let mut cell = match sp.split_of(id) {
             Some(x) => split_row(s, l, *x, active, is_first),
-            None => tab_row(s, l, id, active == Some(id), is_first, false),
+            None => kept_tab_row(s, l, look_key, id, active == Some(id), is_first, false),
         };
         if let Some(g) = multi_gap {
             let line_c = insert_line_color(s, l);
@@ -1660,17 +1705,23 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
 /// What the address pill says: the site's host, Chromium's own pages in full
 /// ("chrome://version"), and an extension's pages by the extension's name.
 pub(crate) fn address_of(s: &State, u: &str) -> String {
+    address_cow(s, u).into_owned()
+}
+
+/// [`address_of`], borrowed where it can be.
+pub(crate) fn address_cow<'a>(s: &'a State, u: &'a str) -> std::borrow::Cow<'a, str> {
+    use std::borrow::Cow;
     if let Some(rest) = u.strip_prefix("chrome-extension://") {
         let id = rest.split('/').next().unwrap_or("");
-        return s.extensions.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_else(|| "Extension".into());
+        return Cow::Borrowed(s.extensions.iter().find(|e| e.id == id).map(|e| e.name.as_str()).unwrap_or("Extension"));
     }
     if url::is_file(u) {
-        return url::decode_file_name(u).unwrap_or_else(|| u.trim_end_matches('/').to_string());
+        return url::decode_file_name(u).map(Cow::Owned).unwrap_or_else(|| Cow::Borrowed(u.trim_end_matches('/')));
     }
     if u.starts_with("chrome://") || u.starts_with("lointain://") || u.starts_with("about:") {
-        return u.trim_end_matches('/').to_string();
+        return Cow::Borrowed(u.trim_end_matches('/'));
     }
-    url::host(u).unwrap_or_else(|| url::display(u))
+    Cow::Borrowed(url::host_str(u).unwrap_or_else(|| url::display_str(u)))
 }
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
@@ -2002,12 +2053,13 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper
     }
     let drag_over = s.drag.and_then(|d| d.over);
     let multi_drag = s.is_multi_tab_drag();
+    let look_key = l.fingerprint();
     let mut children: Vec<El> = Vec::new();
     for (idx, &id) in sp.kept.iter().enumerate() {
         if !multi_drag && drag_over == Some(Spot::KeptGap(idx)) && s.dragging() != Some(id) {
             children.push(thin_insert_line(s, l, format!("kept-line-{idx}"), 0.0));
         }
-        let mut r = tab_row(s, l, id, active == Some(id), false, false);
+        let mut r = kept_tab_row(s, l, look_key, id, active == Some(id), false, false);
         if multi_drag {
             if drag_over == Some(Spot::KeptGap(idx)) {
                 r = r.child(crate::selection_drag::reorder_insert_guide(
@@ -2400,6 +2452,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             }
             child_els.push(empty);
         } else {
+            let look_key = l.fingerprint();
             let multi_drag = s.is_multi_tab_drag();
             for (c_idx, &tid) in f.tabs.iter().enumerate() {
                 if !multi_drag
@@ -2408,7 +2461,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 {
                     child_els.push(thin_insert_line(s, l, format!("fline-{}-{c_idx}", fid.0), 16.0));
                 }
-                let mut r = tab_row(s, l, tid, active == Some(tid), false, true);
+                let mut r = kept_tab_row(s, l, look_key, tid, active == Some(tid), false, true);
                 if multi_drag {
                     if matches!(drag_over, Some(Spot::FolderTab { folder, gap, on_header: false }) if folder == fid && gap == c_idx) {
                         r = r.child(crate::selection_drag::reorder_insert_guide(
@@ -2522,6 +2575,77 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         block = block.child(children_box);
     }
     block
+}
+
+fn tab_cell_key(id: u64) -> std::borrow::Cow<'static, str> {
+    use std::borrow::Cow;
+    use std::sync::OnceLock;
+    static KEYS: OnceLock<Vec<String>> = OnceLock::new();
+    let table = KEYS.get_or_init(|| (0..512).map(|i| format!("tab-cell-{i}")).collect());
+    table.get(id as usize).map(|s| Cow::Borrowed(s.as_str())).unwrap_or_else(|| Cow::Owned(format!("tab-cell-{id}")))
+}
+
+/// `tab_row`, built again only when something it draws changed (`rune::memo`). Every key typed in
+/// the bar or title update rebuilds the window while unchanged rows are reused in O(1), keeping
+/// 200-tab redraws and bar typing fast (`RUNE_VERIFY_MEMO=strict` checks version completeness).
+fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active: bool, is_first: bool, nested: bool) -> El {
+    let Some(t) = s.b.tab(id) else { return el() };
+    let sp = s.b.current();
+    let preserved = sp.is_preserved(id);
+    let drag_active = s.drag.is_some();
+    let hovered = !drag_active && s.hovered == Some(id);
+    let focused = !drag_active && s.focused_tab == Some(id);
+    let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
+    let audio_ind = s.audio.indicator(s, id);
+    let audio_code = match audio_ind {
+        None => 0u8,
+        Some(crate::audio::Indicator::Playing) => 1,
+        Some(crate::audio::Indicator::Muted { by_site: false }) => 2,
+        Some(crate::audio::Indicator::Muted { by_site: true }) => 3,
+    };
+    let audio_lbl = audio_ind.map(|_| s.audio.button_label(s, id));
+    let ext = (!s.extensions.is_empty()).then(|| {
+        crate::extensions::extension_id_of_url(&t.url).map(|e| {
+            let name = s.extensions.iter().find(|x| x.id == e).map(|x| x.name.as_str());
+            (e, name, s.extension_icons.get(e).map(rune::Pixels::signature))
+        })
+    }).flatten();
+    let tab_space_color = (!s.b.is_private(id)).then(|| s.b.space(t.space).map(|sp| sp.color(&l.t)));
+    let flags: u32 = (u32::from(s.b.in_private()))
+        | (u32::from(s.b.is_private(id)) << 1)
+        | (u32::from(active) << 2)
+        | (u32::from(is_first) << 3)
+        | (u32::from(nested) << 4)
+        | (u32::from(preserved) << 5)
+        | (u32::from(t.open) << 6)
+        | (u32::from(t.loading) << 7)
+        | (u32::from(!active && s.is_asleep(id)) << 8)
+        | (u32::from(hovered) << 9)
+        | (u32::from(focused) << 10)
+        | (u32::from(chosen) << 11)
+        | (u32::from(s.is_tab_selected(id)) << 12)
+        | (u32::from(s.drag.and_then(|d| d.over) == Some(Spot::PairKept(id))) << 13)
+        | (u32::from(s.dragging() == Some(id)) << 14)
+        | (u32::from(s.is_in_drag_selection(id)) << 15)
+        | (u32::from(drag_active) << 16)
+        | (u32::from(s.landed == Some(id)) << 17)
+        | (u32::from(s.hover_preview.needs_anchor(id)) << 18)
+        | (u32::from(s.hover_preview.highlights(id)) << 19)
+        | (u32::from(s.failed.contains(&id)) << 20);
+    let version = (
+        look_key,
+        s.theme.layout.row_height.to_bits(),
+        s.theme.radius.control.to_bits(),
+        flags,
+        tab_space_color,
+        &t.url,
+        &t.title,
+        t.saved_url.as_deref(),
+        t.saved_title.as_deref(),
+        s.icon(id).map(|px| px.signature()),
+        (ext, audio_code, audio_lbl),
+    );
+    rune::memo(tab_cell_key(id.0), version, || tab_row(s, l, id, active, is_first, nested))
 }
 
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested: bool) -> El {
@@ -2787,7 +2911,6 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     }
     let r = drag::source(r, id);
     let mut cell = el()
-        .key(format!("tab-cell-{}", id.0))
         .w_full()
         .pt(if is_first { drag::ROW_TOP_FIRST } else { drag::ROW_PAD_Y })
         .pb(drag::ROW_PAD_Y)
