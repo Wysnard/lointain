@@ -2663,3 +2663,27 @@ ts	id	event	commit	hash	note	result
 2026-12-14T13:33:49Z	seam-sweep	sync	aa3f749	268486a4eeb3f04f	lib.rs/main.rs: nine ExcludeFromParent call sites merged into one loop (one allow mark); sweep.py --no-check still plants 660 sites, allowed 70->62 from the merged copies; engine_replay passes	holds
 2026-12-14T14:08:00Z	seam-sweep	run	82dc0a2	9ce5c0f8e3d51373	exit 0, 1 s	holds
 2026-12-14T14:08:01Z	seam-sweep	sync	82dc0a2	9ce5c0f8e3d51373	re-checked at the top of the dedupe stack (scope, CLI/IPC, overlay windows); check passed	holds
+2026-12-14T15:01:32Z	bar-scope	run	7de5c63	f7e19b8a4e23de0f	exit 0, 13 s	holds
+2026-12-14T15:01:45Z	drag-flows	run	7de5c63	dcf3f376fb42867e	exit 0, 0.7 s	holds
+2026-12-14T15:01:45Z	extensions-dock	run	7de5c63	744971a9584883f4	exit 0, 1 s	holds
+2026-12-14T15:01:47Z	look-cache	run	7de5c63	3736dc5b541fa664	exit 0, 0.3 s	holds
+2026-12-14T15:01:47Z	private-flow	run	7de5c63	669b9408d506c949	exit 0, 0.3 s	holds
+2026-12-14T15:01:47Z	seam-app-side	run	7de5c63	22979bfa52dcd4ce	exit 0, 0.3 s	holds
+2026-12-14T15:01:48Z	seam-events	run	7de5c63	be244d5d3db3b60b	exit 0, 0.3 s	holds
+2026-12-14T15:01:48Z	seam-events-sweep	run	7de5c63	65070509637f39dc	exit 0, 1 s	holds
+2026-12-14T15:01:49Z	seam-flows	run	7de5c63	c543935c004c30c1	exit 0, 0.3 s	holds
+2026-12-14T15:01:49Z	seam-sweep	run	7de5c63	4ef37e91c65fc5df	exit 0, 1 s	holds
+2026-12-14T15:01:50Z	split-flows	run	7de5c63	5f1081039ac3ca5c	exit 0, 0.3 s	holds
+2026-12-14T15:01:51Z	tab-row-memo	run	7de5c63	1e0fc7eac837c513	exit 0, 0.3 s	holds
+2026-12-14T15:06:41Z	bar-scope	sync	7de5c63	f7e19b8a4e23de0f	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:41Z	drag-flows	sync	7de5c63	dcf3f376fb42867e	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:41Z	extensions-dock	sync	7de5c63	744971a9584883f4	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:41Z	look-cache	sync	7de5c63	3736dc5b541fa664	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:41Z	private-flow	sync	7de5c63	669b9408d506c949	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:41Z	seam-app-side	sync	7de5c63	22979bfa52dcd4ce	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:42Z	seam-events	sync	7de5c63	be244d5d3db3b60b	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:42Z	seam-events-sweep	sync	7de5c63	65070509637f39dc	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:42Z	seam-flows	sync	7de5c63	c543935c004c30c1	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:42Z	seam-sweep	sync	7de5c63	4ef37e91c65fc5df	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:42Z	split-flows	sync	7de5c63	5f1081039ac3ca5c	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
+2026-12-14T15:06:42Z	tab-row-memo	sync	7de5c63	1e0fc7eac837c513	Read the diff: test-only WCAG helpers moved to look::wcag, contact_shadow and Look::bar_border_or replace identical inline code; no behaviour change, scenes and trees byte-identical; check passes	holds
