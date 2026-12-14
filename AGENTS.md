@@ -12,6 +12,7 @@ Sessions here lose the most time to exploration: many small `sed -n` slices of t
 - **Batch independent lookups in one message** (several reads, searches or LSP calls in parallel), not one per turn.
 - **Edit with the Edit tool,** not `python3` heredocs or `sed -i`. Mixing the two made `Write` refuse stale files.
 - Use `grep`/`rg` for text (strings, log lines, comments, `sweep: allow` marks), not for finding Rust symbols.
+- **Blame past the big moves:** `git blame -C -C --ignore-revs-file .git-blame-ignore-revs <file>` (the file lists commits that only moved code, such as #55; `-C -C` follows lines into the files they moved to).
 
 **Code map** (`cargo` workspace: `crates/core` → `crates/engine` → `crates/app`)
 - `crates/core`: the model, no drawing, no Chromium, all unit-tested.
