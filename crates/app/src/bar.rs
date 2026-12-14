@@ -1087,7 +1087,6 @@ fn marker(l: &Look, ink: Color, h: f32) -> El {
     el().key("row-marker").absolute(0.0, (h - 16.0) / 2.0).size(2.0, 16.0).radius(1.0).fill(if l.dark { ink } else { ink.alpha(0.95) })
 }
 
-#[allow(clippy::too_many_arguments)]
 /// A search suggestion row: a `Search` row the provider suggested, not the typed query itself.
 fn is_suggestion(s: &State, item: &Item) -> bool {
     if item.kind != Kind::Search || s.bar.suggestions.is_empty() || s.b.in_private() {
@@ -1103,6 +1102,7 @@ pub fn suggestions_heading(provider: &str) -> String {
     if provider.is_empty() { "Suggestions".to_string() } else { format!("{provider} suggestions") }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32) -> El {
     let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate));
     let danger_tone = danger.then(|| l.danger_tone());
