@@ -26,7 +26,9 @@ use lointain::state::State;
 use lointain_core::{Section, Side};
 use lointain_engine::seam::{Host, Replay, Step, World};
 use lointain_engine::{Event, PeekSignal};
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, Env, Key, Mods, Runtime};
+
+use crate::common::{has_key, send_key};
 
 fn runtime_with(size: (f32, f32), env: Env, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
@@ -56,21 +58,12 @@ fn rect_of(rt: &Runtime<State>, key: &str) -> [f32; 4] {
         .rect
 }
 
-fn has_key(rt: &Runtime<State>, key: &str) -> bool {
-    rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
-}
-
 fn click_key(rt: &mut Runtime<State>, key: &str) {
     let r = rect_of(rt, key);
     let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
     rt.pointer_move(x, y);
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-}
-
-fn send_key(rt: &mut Runtime<State>, key: Key, mods: Mods) {
-    rt.key(KeyEvent { key, mods });
     rt.frame(1.0 / 60.0);
 }
 

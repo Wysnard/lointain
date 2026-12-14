@@ -13,6 +13,8 @@ use lointain_engine::seam::{Host, Replay, Step, World};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
+use crate::common::rect_of;
+
 fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let steps = vec![Step::Got(Event::Ready)];
     let (engine, replay) = Replay::shared(steps);
@@ -41,10 +43,6 @@ fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
     (rt, replay)
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
 }
 
 fn click_key(rt: &mut Runtime<State>, key: &str) {

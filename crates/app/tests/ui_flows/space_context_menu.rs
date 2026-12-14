@@ -16,19 +16,9 @@ use lointain::state::State;
 use lointain_core::commands::Action as CoreAction;
 use lointain_core::scope::{BarScope, CommandScope};
 use lointain_core::SpaceColor;
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Key, Runtime};
 
-fn press_key(rt: &mut Runtime<State>, key: Key) {
-    rt.key(KeyEvent { key, mods: Mods::default() });
-    rt.frame(1.0 / 60.0);
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements()
-        .into_iter()
-        .find(|e| !e.exiting && e.key.as_deref() == Some(key))
-        .map(|e| e.rect)
-}
+use crate::common::{main_runtime, press_key, right_click_key};
 
 fn rect_of_text(rt: &Runtime<State>, label: &str) -> Option<[f32; 4]> {
     rt.elements()
@@ -45,28 +35,6 @@ fn click_rect(rt: &mut Runtime<State>, r: [f32; 4]) {
     rt.pointer_up(x, y);
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
-}
-
-fn right_click_key(rt: &mut Runtime<State>, key: &str) {
-    let r = rect_of(rt, key).unwrap_or_else(|| panic!("missing element {key:?}"));
-    let x = r[0] + r[2] * 0.5;
-    let y = r[1] + r[3] * 0.5;
-    rt.pointer_move(x, y);
-    rt.secondary_down(x, y);
-    rt.secondary_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.frame(1.0 / 60.0);
-}
-
-fn main_runtime(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<State> {
-    let mut s = State::demo();
-    s.bar_inline = true;
-    setup(&mut s);
-    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
-    let mut rt = App::new(lointain::spec()).headless_runtime(size, Env::new(true, 1.0));
-    rt.frame(0.0);
-    rt.frame(1.0 / 60.0);
-    rt
 }
 
 fn visible_texts(rt: &Runtime<State>) -> Vec<String> {

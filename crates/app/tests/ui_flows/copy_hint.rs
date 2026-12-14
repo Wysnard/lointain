@@ -14,7 +14,9 @@ use lointain_core::keys::Keymap;
 use lointain_core::theme::Theme;
 use lointain_engine::Event;
 use lointain_engine::seam::{Replay, World};
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, Env, Key, Mods, Runtime};
+
+use crate::common::{info_of, rect_of, redraws, send_key};
 
 fn unique_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("lointain-copy-hint-{tag}-{}", std::process::id()));
@@ -57,14 +59,6 @@ fn app(tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) 
     app_in(PathBuf::from("/nonexistent"), (1280.0, 800.0), false, tweak)
 }
 
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
-}
-
-fn info_of(rt: &Runtime<State>, key: &str) -> Option<rune::ElementInfo> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting)
-}
-
 fn tooltip_texts(rt: &Runtime<State>) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(lbl) = info_of(rt, "copy-hint-label").and_then(|e| e.text) {
@@ -103,15 +97,6 @@ fn advance(rt: &mut Runtime<State>, secs: f64) {
     for _ in 0..steps {
         rt.frame(dt);
     }
-}
-
-fn send_key(rt: &mut Runtime<State>, key: Key, mods: Mods) {
-    rt.key(KeyEvent { key, mods });
-    rt.frame(1.0 / 60.0);
-}
-
-fn redraws() -> u64 {
-    lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws))
 }
 
 #[test]

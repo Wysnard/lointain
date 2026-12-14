@@ -19,7 +19,9 @@ use lointain_core::theme::Theme;
 use lointain_core::{Browser, Side, TabId};
 use lointain_engine::seam::{Replay, Step, World};
 use lointain_engine::{Command, Event};
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, Env, Key, Mods, Runtime};
+
+use crate::common::{has_key, redraws, send_key, texts_in};
 
 fn runtime_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
@@ -43,23 +45,6 @@ fn rect_of(rt: &Runtime<State>, key: &str) -> [f32; 4] {
         .rect
 }
 
-fn has_key(rt: &Runtime<State>, key: &str) -> bool {
-    rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
-}
-
-fn texts_in(rt: &Runtime<State>, key: &str) -> Vec<String> {
-    let all = rt.elements();
-    let Some(box_el) = all.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting) else {
-        return vec![];
-    };
-    let [x, y, w, h] = box_el.rect;
-    let inside = |r: [f32; 4]| r[0] >= x - 0.5 && r[1] >= y - 0.5 && r[0] + r[2] <= x + w + 0.5 && r[1] + r[3] <= y + h + 0.5;
-    all.iter()
-        .filter(|e| !e.exiting && inside(e.rect))
-        .filter_map(|e| e.text.clone())
-        .collect()
-}
-
 fn hover_key(rt: &mut Runtime<State>, key: &str) {
     let r = rect_of(rt, key);
     rt.pointer_move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
@@ -81,11 +66,6 @@ fn click_key(rt: &mut Runtime<State>, key: &str) {
     rt.pointer_move(x, y);
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-}
-
-fn send_key(rt: &mut Runtime<State>, key: Key, mods: Mods) {
-    rt.key(KeyEvent { key, mods });
     rt.frame(1.0 / 60.0);
 }
 
@@ -132,10 +112,6 @@ fn wait_for_thumb_cached(rt: &mut Runtime<State>, tab: TabId, url: &str) -> bool
         rt.frame(1.0 / 60.0);
     }
     false
-}
-
-fn redraws() -> u64 {
-    lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws))
 }
 
 #[test]

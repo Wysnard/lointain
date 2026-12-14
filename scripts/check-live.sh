@@ -15,7 +15,7 @@
 #   7. tabs and the window's place come back after quit and relaunch
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
-# (crates/app/tests/engine_replay.rs, scripts/check-traces.sh): pages, titles, navigation, find,
+# (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
 # the bar's rows, themes.
 # Usage: scripts/bundle.sh && scripts/check-live.sh
 set -uo pipefail

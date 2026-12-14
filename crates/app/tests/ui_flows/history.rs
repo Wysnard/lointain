@@ -23,6 +23,8 @@ use lointain_engine::seam::{Replay, Step};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 
+use crate::common::all_texts;
+
 fn replay_state(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     let dir = std::path::PathBuf::from("/nonexistent");
@@ -69,14 +71,6 @@ fn click_key(rt: &mut Runtime<State>, key: &str, t: &mut f64) {
     assert!(rt.presented(key).is_some(), "missing element key {key:?}");
     rt.click(key);
     settle(rt, t);
-}
-
-fn all_texts(rt: &Runtime<State>) -> Vec<String> {
-    rt.elements()
-        .iter()
-        .filter(|e| !e.exiting)
-        .filter_map(|e| e.text.clone())
-        .collect()
 }
 
 fn press_cmd(rt: &mut Runtime<State>, ch: char, shift: bool, t: &mut f64) {

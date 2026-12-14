@@ -9,7 +9,7 @@
 //! - Current Space opens useful actions directly on Enter or Tab.
 //! - Private isolation, stale target safety, real URL navigation, search scopes, and compact geometry.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use lointain::bar;
 use lointain::state::{BarMode, State};
@@ -17,18 +17,9 @@ use lointain::suggest::{self, Suggester};
 use lointain_core::commands::{Kind, Target};
 use lointain_core::scope::{self, BarScope, FollowupTarget};
 use lointain_core::{SpaceId, TabId, TabKind};
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, Runtime};
 
-fn press(rt: &mut Runtime<State>, key: Key) {
-    rt.key(KeyEvent { key, mods: Mods::default() });
-    rt.frame(1.0 / 60.0);
-}
-
-fn type_text(rt: &mut Runtime<State>, s: &str) {
-    for c in s.chars() {
-        press(rt, Key::Text(c.to_string()));
-    }
-}
+use crate::common::{press, type_text, wait_for};
 
 fn runtime_with(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<State> {
     let mut s = State::demo();
@@ -39,17 +30,6 @@ fn runtime_with(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<Sta
     rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
     rt.frame(1.0);
     rt
-}
-
-fn wait_for(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
-    let start = Instant::now();
-    while start.elapsed() < timeout {
-        if f() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    false
 }
 
 #[test]

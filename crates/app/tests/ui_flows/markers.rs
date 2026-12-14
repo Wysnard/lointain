@@ -23,6 +23,8 @@ use lointain_engine::seam::{Replay, Step, World};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
+use crate::common::{click_point, info_of, rect_of, texts_in};
+
 fn harness(steps: Vec<Step>, size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
     replay.borrow_mut().world = World::default();
@@ -65,30 +67,6 @@ fn stale_marker_undo_never_discards_a_later_tab() {
     s.undo_move();
     assert_eq!(s.b, before);
     assert!(s.created.contains(&later));
-}
-
-fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
-}
-
-fn info_of(rt: &Runtime<State>, key: &str) -> Option<rune::ElementInfo> {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting)
-}
-
-fn texts_in(rt: &Runtime<State>, key: &str) -> Vec<String> {
-    let all = rt.elements();
-    let Some(box_el) = all.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting) else { return vec![] };
-    let [x, y, w, h] = box_el.rect;
-    let inside = |r: [f32; 4]| r[0] >= x - 0.5 && r[1] >= y - 0.5 && r[0] + r[2] <= x + w + 0.5 && r[1] + r[3] <= y + h + 0.5;
-    all.iter().filter(|e| !e.exiting && inside(e.rect)).filter_map(|e| e.text.clone()).collect()
-}
-
-fn click_point(rt: &mut Runtime<State>, x: f32, y: f32) {
-    rt.pointer_move(x, y);
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.frame(1.0 / 60.0);
 }
 
 fn click_key(rt: &mut Runtime<State>, key: &str) {

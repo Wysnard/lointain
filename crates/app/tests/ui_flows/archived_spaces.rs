@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use lointain::bar;
 use lointain::spaces_footer;
@@ -17,20 +17,11 @@ use lointain_engine::seam::{Replay, Step, World};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
-fn press(rt: &mut Runtime<State>, key: Key) {
-    rt.key(KeyEvent { key, mods: Mods::default() });
-    rt.frame(1.0 / 60.0);
-}
+use crate::common::{press, type_text, wait_for};
 
 fn press_mods(rt: &mut Runtime<State>, key: Key, mods: Mods) {
     rt.key(KeyEvent { key, mods });
     rt.frame(1.0 / 60.0);
-}
-
-fn type_text(rt: &mut Runtime<State>, s: &str) {
-    for c in s.chars() {
-        press(rt, Key::Text(c.to_string()));
-    }
 }
 
 fn runtime_with(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<State> {
@@ -42,17 +33,6 @@ fn runtime_with(setup: impl FnOnce(&mut State), size: (f32, f32)) -> Runtime<Sta
     rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
     rt.frame(1.0);
     rt
-}
-
-fn wait_for(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
-    let start = Instant::now();
-    while start.elapsed() < timeout {
-        if f() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    false
 }
 
 fn replay_app(steps: Vec<Step>, setup: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
