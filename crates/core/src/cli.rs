@@ -133,6 +133,27 @@ pub enum ScrollDir {
     Right,
 }
 
+impl ScrollDir {
+    const ALL: [ScrollDir; 6] = [ScrollDir::Down, ScrollDir::Up, ScrollDir::Top, ScrollDir::Bottom, ScrollDir::Left, ScrollDir::Right];
+
+    /// The word for this direction on the command line, in the wire format and in `scroll_js`.
+    pub fn word(&self) -> &'static str {
+        match self {
+            ScrollDir::Down => "down",
+            ScrollDir::Up => "up",
+            ScrollDir::Top => "top",
+            ScrollDir::Bottom => "bottom",
+            ScrollDir::Left => "left",
+            ScrollDir::Right => "right",
+        }
+    }
+
+    /// The direction a command-line word names, if it names one.
+    pub fn from_word(word: &str) -> Option<ScrollDir> {
+        Self::ALL.into_iter().find(|d| d.word() == word)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum WaitSpec {
@@ -191,20 +212,20 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
                 i += 1;
             }
             "--session" => {
-                let Some(name) = args.get(i + 1) else { return Err("--session requires a name".into()) };
-                validate_session_name(name)?;
-                global.session = Some(name.clone());
+                let name = arg_at(args, i + 1, "--session requires a name")?;
+                validate_session_name(&name)?;
+                global.session = Some(name);
                 global.headless = true;
                 i += 2;
             }
             "--tab" => {
-                let Some(val) = args.get(i + 1) else { return Err("--tab requires a tab id".into()) };
+                let val = arg_at(args, i + 1, "--tab requires a tab id")?;
                 let id: u64 = val.parse().map_err(|_| format!("invalid --tab id: {val}"))?;
                 global.tab = Some(id);
                 i += 2;
             }
             "--timeout" => {
-                let Some(val) = args.get(i + 1) else { return Err("--timeout requires seconds".into()) };
+                let val = arg_at(args, i + 1, "--timeout requires seconds")?;
                 let secs: f64 = val.parse().map_err(|_| format!("invalid --timeout value: {val}"))?;
                 if !secs.is_finite() || secs <= 0.0 {
                     return Err("--timeout must be a positive number".into());
@@ -228,41 +249,22 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "-h" | "--help" | "help" => Cmd::Help(tail.first().cloned()),
         "-V" | "--version" | "version" => Cmd::Version,
         "--headless-daemon" => {
-            let Some(name) = tail.first() else { return Err("--headless-daemon requires a session name".into()) };
-            validate_session_name(name)?;
-            Cmd::HeadlessDaemon { name: name.clone() }
+            let name = arg_at(tail, 0, "--headless-daemon requires a session name")?;
+            validate_session_name(&name)?;
+            Cmd::HeadlessDaemon { name }
         }
         "status" => Cmd::Status,
         "open" => parse_open(tail)?,
         "tabs" => parse_tabs(tail)?,
-        "focus" => {
-            let Some(v) = tail.first() else { return Err("usage: lointain focus <tab-id>".into()) };
-            let tab: u64 = v.parse().map_err(|_| format!("invalid tab id: {v}"))?;
-            Cmd::Focus { tab }
-        }
-        "close" => {
-            let tab = match tail.first() {
-                Some(v) => Some(v.parse::<u64>().map_err(|_| format!("invalid tab id: {v}"))?),
-                None => global.tab,
-            };
-            Cmd::Close { tab }
-        }
+        "focus" => Cmd::Focus { tab: parse_tab_id(&arg_at(tail, 0, "usage: lointain focus <tab-id>")?)? },
+        "close" => Cmd::Close { tab: optional_tab_id(tail.first())?.or(global.tab) },
         "spaces" | "space" => Cmd::Spaces(parse_spaces(tail)?),
         "action" | "actions" => parse_action(tail)?,
-        "goto" | "navigate" => {
-            let Some(url) = tail.first() else { return Err("usage: lointain goto <url>".into()) };
-            Cmd::Goto { url: url.clone() }
-        }
+        "goto" | "navigate" => Cmd::Goto { url: arg_at(tail, 0, "usage: lointain goto <url>")? },
         "snapshot" | "snap" => parse_snapshot(tail)?,
-        "click" => {
-            let Some(target) = tail.first() else { return Err("usage: lointain click <@ref|selector>".into()) };
-            Cmd::Click { target: target.clone() }
-        }
+        "click" => Cmd::Click { target: arg_at(tail, 0, "usage: lointain click <@ref|selector>")? },
         "type" | "fill" => parse_type(tail)?,
-        "press" | "key" => {
-            let Some(key) = tail.first() else { return Err("usage: lointain press <key>".into()) };
-            Cmd::Press { key: key.clone() }
-        }
+        "press" | "key" => Cmd::Press { key: arg_at(tail, 0, "usage: lointain press <key>")? },
         "scroll" => parse_scroll(tail)?,
         "eval" | "js" => parse_eval(tail)?,
         "text" => parse_text(tail)?,
@@ -289,6 +291,26 @@ pub fn validate_session_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The argument at `i`, or `missing` as the error (a usage line, or what a flag needs).
+fn arg_at(args: &[String], i: usize, missing: &str) -> Result<String, String> {
+    args.get(i).cloned().ok_or_else(|| missing.to_string())
+}
+
+/// A tab id typed on the command line.
+fn parse_tab_id(v: &str) -> Result<u64, String> {
+    v.parse().map_err(|_| format!("invalid tab id: {v}"))
+}
+
+/// An optional tab id: none when the argument is absent, an error when it is not a number.
+fn optional_tab_id(v: Option<&String>) -> Result<Option<u64>, String> {
+    v.map(|v| parse_tab_id(v)).transpose()
+}
+
+/// True for a positional argument that reads as a page address rather than a selector or a path.
+fn looks_like_url(a: &str) -> bool {
+    a.contains("://") || a.starts_with("about:") || a.starts_with("file:")
+}
+
 fn parse_open(args: &[String]) -> Result<Cmd, String> {
     let mut url = None;
     let mut space = None;
@@ -298,7 +320,7 @@ fn parse_open(args: &[String]) -> Result<Cmd, String> {
     while i < args.len() {
         match args[i].as_str() {
             "--space" | "-s" => {
-                space = Some(args.get(i + 1).ok_or("--space requires a name")?.clone());
+                space = Some(arg_at(args, i + 1, "--space requires a name")?);
                 i += 2;
             }
             "--private" | "-p" => {
@@ -330,7 +352,7 @@ fn parse_tabs(args: &[String]) -> Result<Cmd, String> {
     while i < args.len() {
         match args[i].as_str() {
             "--space" | "-s" => {
-                space = Some(args.get(i + 1).ok_or("--space requires a name")?.clone());
+                space = Some(arg_at(args, i + 1, "--space requires a name")?);
                 i += 2;
             }
             "--all" | "-a" => {
@@ -338,18 +360,8 @@ fn parse_tabs(args: &[String]) -> Result<Cmd, String> {
                 i += 1;
             }
             "list" => i += 1,
-            "focus" => {
-                let Some(v) = args.get(i + 1) else { return Err("usage: lointain tabs focus <tab-id>".into()) };
-                let tab: u64 = v.parse().map_err(|_| format!("invalid tab id: {v}"))?;
-                return Ok(Cmd::Focus { tab });
-            }
-            "close" => {
-                let tab = match args.get(i + 1) {
-                    Some(v) => Some(v.parse::<u64>().map_err(|_| format!("invalid tab id: {v}"))?),
-                    None => None,
-                };
-                return Ok(Cmd::Close { tab });
-            }
+            "focus" => return Ok(Cmd::Focus { tab: parse_tab_id(&arg_at(args, i + 1, "usage: lointain tabs focus <tab-id>")?)? }),
+            "close" => return Ok(Cmd::Close { tab: optional_tab_id(args.get(i + 1))? }),
             a => return Err(format!("unknown argument for tabs: {a}")),
         }
     }
@@ -359,18 +371,9 @@ fn parse_tabs(args: &[String]) -> Result<Cmd, String> {
 fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("list") => Ok(SpaceCmd::List),
-        Some("switch") | Some("use") => {
-            let name = args.get(1).ok_or("usage: lointain spaces switch <name|id>")?;
-            Ok(SpaceCmd::Switch(name.clone()))
-        }
-        Some("new") | Some("create") => {
-            let name = args.get(1).ok_or("usage: lointain spaces new <name>")?;
-            Ok(SpaceCmd::New(name.clone()))
-        }
-        Some("delete") | Some("rm") => {
-            let name = args.get(1).ok_or("usage: lointain spaces delete <name|id>")?;
-            Ok(SpaceCmd::Delete(name.clone()))
-        }
+        Some("switch") | Some("use") => Ok(SpaceCmd::Switch(arg_at(args, 1, "usage: lointain spaces switch <name|id>")?)),
+        Some("new") | Some("create") => Ok(SpaceCmd::New(arg_at(args, 1, "usage: lointain spaces new <name>")?)),
+        Some("delete") | Some("rm") => Ok(SpaceCmd::Delete(arg_at(args, 1, "usage: lointain spaces delete <name|id>")?)),
         Some(other) => Err(format!("unknown spaces subcommand '{other}' (expected list, switch, new, delete)")),
     }
 }
@@ -426,33 +429,14 @@ fn parse_scroll(args: &[String]) -> Result<Cmd, String> {
     let mut selector = None;
     let mut i = 0;
     while i < args.len() {
+        if let Some(d) = ScrollDir::from_word(&args[i]) {
+            dir = d;
+            i += 1;
+            continue;
+        }
         match args[i].as_str() {
-            "down" => {
-                dir = ScrollDir::Down;
-                i += 1;
-            }
-            "up" => {
-                dir = ScrollDir::Up;
-                i += 1;
-            }
-            "top" => {
-                dir = ScrollDir::Top;
-                i += 1;
-            }
-            "bottom" => {
-                dir = ScrollDir::Bottom;
-                i += 1;
-            }
-            "left" => {
-                dir = ScrollDir::Left;
-                i += 1;
-            }
-            "right" => {
-                dir = ScrollDir::Right;
-                i += 1;
-            }
             "--selector" | "-s" => {
-                selector = Some(args.get(i + 1).ok_or("--selector requires a CSS selector")?.clone());
+                selector = Some(arg_at(args, i + 1, "--selector requires a CSS selector")?);
                 i += 2;
             }
             v => {
@@ -478,7 +462,7 @@ fn parse_eval(args: &[String]) -> Result<Cmd, String> {
     while i < args.len() {
         match args[i].as_str() {
             "--url" => {
-                url = Some(args.get(i + 1).ok_or("--url requires a URL")?.clone());
+                url = Some(arg_at(args, i + 1, "--url requires a URL")?);
                 i += 2;
             }
             a => {
@@ -501,16 +485,16 @@ fn parse_text(args: &[String]) -> Result<Cmd, String> {
     while i < args.len() {
         match args[i].as_str() {
             "--selector" | "-s" => {
-                selector = Some(args.get(i + 1).ok_or("--selector requires a CSS selector")?.clone());
+                selector = Some(arg_at(args, i + 1, "--selector requires a CSS selector")?);
                 i += 2;
             }
             "--url" => {
-                url = Some(args.get(i + 1).ok_or("--url requires a URL")?.clone());
+                url = Some(arg_at(args, i + 1, "--url requires a URL")?);
                 i += 2;
             }
             a if a.starts_with('-') => return Err(format!("unknown flag for text: {a}")),
             a => {
-                if url.is_none() && (a.contains("://") || a.starts_with("about:") || a.starts_with("file:")) {
+                if url.is_none() && looks_like_url(a) {
                     url = Some(a.to_string());
                 } else if selector.is_none() {
                     selector = Some(a.to_string());
@@ -532,7 +516,7 @@ fn parse_screenshot(args: &[String]) -> Result<Cmd, String> {
     while i < args.len() {
         match args[i].as_str() {
             "-o" | "--out" | "--output" => {
-                out = Some(args.get(i + 1).ok_or("-o requires an output path")?.clone());
+                out = Some(arg_at(args, i + 1, "-o requires an output path")?);
                 i += 2;
             }
             "--full-page" | "--full" => {
@@ -541,7 +525,7 @@ fn parse_screenshot(args: &[String]) -> Result<Cmd, String> {
             }
             a if a.starts_with('-') => return Err(format!("unknown flag for screenshot: {a}")),
             a => {
-                if url.is_none() && (a.contains("://") || a.starts_with("about:") || a.starts_with("file:")) {
+                if url.is_none() && looks_like_url(a) {
                     url = Some(a.to_string());
                 } else if out.is_none() {
                     out = Some(a.to_string());
@@ -560,11 +544,11 @@ fn parse_wait(args: &[String]) -> Result<WaitSpec, String> {
         return Err("usage: lointain wait <--selector CSS | --text STR | --url SUBSTR | --ms N>".into());
     }
     match args[0].as_str() {
-        "--selector" | "-s" => Ok(WaitSpec::Selector { selector: args.get(1).ok_or("--selector requires a CSS selector")?.clone() }),
-        "--text" | "-t" => Ok(WaitSpec::Text { text: args.get(1).ok_or("--text requires text")?.clone() }),
-        "--url" | "-u" => Ok(WaitSpec::Url { contains: args.get(1).ok_or("--url requires a substring")?.clone() }),
+        "--selector" | "-s" => Ok(WaitSpec::Selector { selector: arg_at(args, 1, "--selector requires a CSS selector")? }),
+        "--text" | "-t" => Ok(WaitSpec::Text { text: arg_at(args, 1, "--text requires text")? }),
+        "--url" | "-u" => Ok(WaitSpec::Url { contains: arg_at(args, 1, "--url requires a substring")? }),
         "--ms" => {
-            let v = args.get(1).ok_or("--ms requires milliseconds")?;
+            let v = arg_at(args, 1, "--ms requires milliseconds")?;
             let ms: u64 = v.parse().map_err(|_| format!("invalid --ms value: {v}"))?;
             Ok(WaitSpec::Ms { ms })
         }
@@ -598,11 +582,10 @@ fn parse_config(args: &[String]) -> Result<ConfigCmd, String> {
         None | Some("show") => Ok(ConfigCmd::Show),
         Some("path") => Ok(ConfigCmd::Path),
         Some("list") | Some("keys") => Ok(ConfigCmd::List),
-        Some("get") => Ok(ConfigCmd::Get(args.get(1).ok_or("usage: lointain config get <key>")?.clone())),
+        Some("get") => Ok(ConfigCmd::Get(arg_at(args, 1, "usage: lointain config get <key>")?)),
         Some("set") => {
-            let k = args.get(1).ok_or("usage: lointain config set <key> <value>")?;
-            let v = args.get(2).ok_or("usage: lointain config set <key> <value>")?;
-            Ok(ConfigCmd::Set(k.clone(), v.clone()))
+            let usage = "usage: lointain config set <key> <value>";
+            Ok(ConfigCmd::Set(arg_at(args, 1, usage)?, arg_at(args, 2, usage)?))
         }
         Some("reset") => Ok(ConfigCmd::Reset(args.get(1).cloned())),
         Some(other) => Err(format!("unknown config subcommand '{other}' (expected path, show, list, get, set, reset)")),
@@ -613,7 +596,7 @@ fn parse_keys(args: &[String]) -> Result<KeysCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("list") => Ok(KeysCmd::List),
         Some("path") => Ok(KeysCmd::Path),
-        Some("get") => Ok(KeysCmd::Get(args.get(1).ok_or("usage: lointain keys get <command>")?.clone())),
+        Some("get") => Ok(KeysCmd::Get(arg_at(args, 1, "usage: lointain keys get <command>")?)),
         Some("set") => {
             let mut replace = false;
             let mut pos = Vec::new();
@@ -630,7 +613,7 @@ fn parse_keys(args: &[String]) -> Result<KeysCmd, String> {
             let id = pos.remove(0);
             Ok(KeysCmd::Set { id, chords: pos, replace })
         }
-        Some("unbind") | Some("clear") => Ok(KeysCmd::Unbind(args.get(1).ok_or("usage: lointain keys unbind <command>")?.clone())),
+        Some("unbind") | Some("clear") => Ok(KeysCmd::Unbind(arg_at(args, 1, "usage: lointain keys unbind <command>")?)),
         Some("reset") => Ok(KeysCmd::Reset(args.get(1).cloned())),
         Some(other) => Err(format!("unknown keys subcommand '{other}' (expected path, list, get, set, unbind, reset)")),
     }
@@ -639,14 +622,14 @@ fn parse_keys(args: &[String]) -> Result<KeysCmd, String> {
 fn parse_theme(args: &[String]) -> Result<ThemeCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("show") => Ok(ThemeCmd::Show),
-        Some("transparency") | Some("glass") => Ok(ThemeCmd::Transparency(args.get(1).ok_or("usage: lointain theme transparency <none|low|medium|high>")?.clone())),
-        Some("scheme") | Some("pages") => Ok(ThemeCmd::Scheme(args.get(1).ok_or("usage: lointain theme scheme <light|dark|system|theme>")?.clone())),
-        Some("private-look") | Some("private") => Ok(ThemeCmd::PrivateLook(args.get(1).ok_or("usage: lointain theme private-look <night|theme>")?.clone())),
-        Some("space-color") | Some("color") | Some("colour") => Ok(ThemeCmd::SpaceColor(
-            args.get(1)
-                .ok_or("usage: lointain theme color <grey|blue|pink|green|sand|lilac|stone|#rrggbb|none>")?
-                .clone(),
-        )),
+        Some("transparency") | Some("glass") => Ok(ThemeCmd::Transparency(arg_at(args, 1, "usage: lointain theme transparency <none|low|medium|high>")?)),
+        Some("scheme") | Some("pages") => Ok(ThemeCmd::Scheme(arg_at(args, 1, "usage: lointain theme scheme <light|dark|system|theme>")?)),
+        Some("private-look") | Some("private") => Ok(ThemeCmd::PrivateLook(arg_at(args, 1, "usage: lointain theme private-look <night|theme>")?)),
+        Some("space-color") | Some("color") | Some("colour") => Ok(ThemeCmd::SpaceColor(arg_at(
+            args,
+            1,
+            "usage: lointain theme color <grey|blue|pink|green|sand|lilac|stone|#rrggbb|none>",
+        )?)),
         Some(other) => Err(format!("unknown theme subcommand '{other}' (expected show, transparency, scheme, private-look, color)")),
     }
 }
@@ -654,10 +637,10 @@ fn parse_theme(args: &[String]) -> Result<ThemeCmd, String> {
 fn parse_extensions(args: &[String]) -> Result<ExtCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("list") => Ok(ExtCmd::List),
-        Some("add") => Ok(ExtCmd::Add(args.get(1).ok_or("usage: lointain extensions add <folder>")?.clone())),
-        Some("remove") | Some("rm") => Ok(ExtCmd::Remove(args.get(1).ok_or("usage: lointain extensions remove <folder>")?.clone())),
-        Some("pin") => Ok(ExtCmd::Pin(args.get(1).ok_or("usage: lointain extensions pin <id>")?.clone())),
-        Some("unpin") => Ok(ExtCmd::Unpin(args.get(1).ok_or("usage: lointain extensions unpin <id>")?.clone())),
+        Some("add") => Ok(ExtCmd::Add(arg_at(args, 1, "usage: lointain extensions add <folder>")?)),
+        Some("remove") | Some("rm") => Ok(ExtCmd::Remove(arg_at(args, 1, "usage: lointain extensions remove <folder>")?)),
+        Some("pin") => Ok(ExtCmd::Pin(arg_at(args, 1, "usage: lointain extensions pin <id>")?)),
+        Some("unpin") => Ok(ExtCmd::Unpin(arg_at(args, 1, "usage: lointain extensions unpin <id>")?)),
         Some(other) => Err(format!("unknown extensions subcommand '{other}' (expected list, add, remove, pin, unpin)")),
     }
 }
@@ -675,7 +658,7 @@ fn parse_mods(args: &[String]) -> Result<ModCmd, String> {
 fn parse_session(args: &[String]) -> Result<SessionCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("list") => Ok(SessionCmd::List),
-        Some("stop") | Some("close") => Ok(SessionCmd::Stop(args.get(1).ok_or("usage: lointain session stop <name>")?.clone())),
+        Some("stop") | Some("close") => Ok(SessionCmd::Stop(arg_at(args, 1, "usage: lointain session stop <name>")?)),
         Some("stop-all") | Some("clear") => Ok(SessionCmd::StopAll),
         Some(other) => Err(format!("unknown session subcommand '{other}' (expected list, stop, stop-all)")),
     }
@@ -997,9 +980,15 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     )
 }
 
-/// Resolves an `@e1` ref or CSS selector in JS, scrolls it into view, and returns its viewport center.
-pub fn resolve_target_js(target: &str) -> String {
-    let target_json = serde_json::to_string(target).unwrap_or_else(|_| "\"\"".into());
+/// `value` as a JS string literal (`""` if it cannot be encoded).
+fn js_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into())
+}
+
+/// Wraps `body` in a JS function that first finds an `@e1` ref or CSS selector and scrolls it
+/// into view, returning `{ ok: false, error }` when nothing matches.
+fn target_js(target: &str, body: &str) -> String {
+    let target_json = js_string(target);
     format!(
         r#"(() => {{
   const raw = {target_json};
@@ -1013,42 +1002,39 @@ pub fn resolve_target_js(target: &str) -> String {
   }}
   if (!el) return {{ ok: false, error: 'element not found: ' + raw }};
   el.scrollIntoView({{ block: 'center', inline: 'center', behavior: 'instant' }});
-  const r = el.getBoundingClientRect();
-  return {{
+{body}
+}})()"#
+    )
+}
+
+/// Resolves an `@e1` ref or CSS selector in JS, scrolls it into view, and returns its viewport center.
+pub fn resolve_target_js(target: &str) -> String {
+    target_js(
+        target,
+        r#"  const r = el.getBoundingClientRect();
+  return {
     ok: true,
     x: r.left + r.width / 2,
     y: r.top + r.height / 2,
     tag: el.tagName.toLowerCase(),
     text: (el.innerText || el.value || '').trim().slice(0, 80)
-  }};
-}})()"#
+  };"#,
     )
 }
 
 /// Focuses an `@e1` ref or CSS selector, optionally clearing its value.
 pub fn focus_target_js(target: &str, clear: bool) -> String {
-    let target_json = serde_json::to_string(target).unwrap_or_else(|_| "\"\"".into());
-    format!(
-        r#"(() => {{
-  const raw = {target_json};
-  let el = null;
-  const refName = raw.startsWith('@') ? raw.slice(1) : (/^e\d+$/.test(raw) ? raw : null);
-  if (refName) {{
-    el = (window.__lointainRefs && window.__lointainRefs[refName]) || document.querySelector('[data-lointain-ref="' + refName + '"]');
-  }}
-  if (!el) {{
-    try {{ el = document.querySelector(raw); }} catch (_) {{}}
-  }}
-  if (!el) return {{ ok: false, error: 'element not found: ' + raw }};
-  el.scrollIntoView({{ block: 'center', inline: 'center', behavior: 'instant' }});
-  el.focus();
+    target_js(
+        target,
+        &format!(
+            r#"  el.focus();
   if ({clear} && 'value' in el) {{
     el.value = '';
     el.dispatchEvent(new Event('input', {{ bubbles: true }}));
   }}
   const r = el.getBoundingClientRect();
-  return {{ ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() }};
-}})()"#
+  return {{ ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() }};"#
+        ),
     )
 }
 
@@ -1056,7 +1042,7 @@ pub fn focus_target_js(target: &str, clear: bool) -> String {
 pub fn text_js(selector: Option<&str>) -> String {
     match selector {
         Some(sel) => {
-            let sel_json = serde_json::to_string(sel).unwrap_or_else(|_| "\"\"".into());
+            let sel_json = js_string(sel);
             format!(
                 r#"(() => {{
   const el = document.querySelector({sel_json});
@@ -1075,14 +1061,7 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
         Some(s) => serde_json::to_string(s).unwrap_or_else(|_| "null".into()),
         None => "null".into(),
     };
-    let dir_str = match dir {
-        ScrollDir::Down => "down",
-        ScrollDir::Up => "up",
-        ScrollDir::Top => "top",
-        ScrollDir::Bottom => "bottom",
-        ScrollDir::Left => "left",
-        ScrollDir::Right => "right",
-    };
+    let dir_str = dir.word();
     format!(
         r#"(() => {{
   const sel = {sel_json};
@@ -1109,15 +1088,15 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
 pub fn wait_condition_js(spec: &WaitSpec) -> String {
     match spec {
         WaitSpec::Selector { selector } => {
-            let s = serde_json::to_string(selector).unwrap_or_else(|_| "\"\"".into());
+            let s = js_string(selector);
             format!("Boolean(document.querySelector({s}))")
         }
         WaitSpec::Text { text } => {
-            let t = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into());
+            let t = js_string(text);
             format!("Boolean(document.body && document.body.innerText && document.body.innerText.includes({t}))")
         }
         WaitSpec::Url { contains } => {
-            let u = serde_json::to_string(contains).unwrap_or_else(|_| "\"\"".into());
+            let u = js_string(contains);
             format!("location.href.includes({u})")
         }
         WaitSpec::Ms { .. } => "true".into(),

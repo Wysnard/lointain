@@ -21,11 +21,7 @@ fn main() {
         let parsed = match lointain_core::cli::parse_args(&cli_args) {
             Ok(p) => p,
             Err(e) => {
-                if cli_args.iter().any(|a| a == "--json") {
-                    println!("{}", serde_json::to_string(&lointain_core::cli::IpcResponse::err(&e)).unwrap_or_default());
-                } else {
-                    eprintln!("error: {e}");
-                }
+                lointain::cli::print_error(cli_args.iter().any(|a| a == "--json"), &e);
                 std::process::exit(2);
             }
         };
