@@ -1722,10 +1722,10 @@
   "why": "crates/app/src/view.rs:259 s.open_tab(&u) does nothing"
  },
  {
-  "file": "crates/app/src/view.rs",
+  "file": "crates/app/src/view/sidebar.rs",
   "find": "        .child(icon_button(l, &icons::SIDEBAR, \"Hide sidebar\", true, |s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx)))",
   "replace": "        .child(icon_button(l, &icons::SIDEBAR, \"Hide sidebar\", true, |s, tx| { let _ = (&lointain_core::commands::Action::ToggleSidebar, &tx,); }))",
-  "why": "crates/app/src/view.rs:318 s.run(lointain_core::commands::Action::ToggleSidebar, tx) does nothing"
+  "why": "crates/app/src/view/sidebar.rs:51 s.run(lointain_core::commands::Action::ToggleSidebar, tx) does nothing"
  },
  {
   "file": "crates/app/src/view.rs",
@@ -1740,16 +1740,16 @@
   "why": "crates/app/src/view.rs:320 s.run(lointain_core::commands::Action::Forward, tx) does nothing"
  },
  {
-  "file": "crates/app/src/view.rs",
+  "file": "crates/app/src/view/sidebar.rs",
   "find": "                    s.engine.send(lointain_engine::Command::Stop(t.0))",
   "replace": "                    { let _ = (&lointain_engine::Command::Stop(t.0),); }",
-  "why": "crates/app/src/view.rs:324 s.engine.send(lointain_engine::Command::Stop(t.0)) does nothing"
+  "why": "crates/app/src/view/sidebar.rs:57 s.engine.send(lointain_engine::Command::Stop(t.0)) does nothing"
  },
  {
-  "file": "crates/app/src/view.rs",
+  "file": "crates/app/src/view/sidebar.rs",
   "find": "                    s.run(lointain_core::commands::Action::Reload, tx)",
   "replace": "                    { let _ = (&lointain_core::commands::Action::Reload, &tx,); }",
-  "why": "crates/app/src/view.rs:326 s.run(lointain_core::commands::Action::Reload, tx) does nothing"
+  "why": "crates/app/src/view/sidebar.rs:59 s.run(lointain_core::commands::Action::Reload, tx) does nothing"
  },
  {
   "file": "crates/app/src/view.rs",

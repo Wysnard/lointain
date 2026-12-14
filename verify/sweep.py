@@ -80,7 +80,7 @@ def close_paren(s, i):
 
 def main():
     edits, skipped, allowed = [], [], []
-    for path in sorted([*SRC.glob("*.rs"), *(SRC / "state").glob("*.rs")]):
+    for path in sorted(SRC.rglob("*.rs")):
         if path.name in SKIP_FILES:
             continue
         rel = str(path.relative_to(ROOT))

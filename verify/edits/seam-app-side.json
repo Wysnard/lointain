@@ -1,7 +1,7 @@
 [
  {"file": "crates/app/src/state/actions.rs", "find": "                    self.engine.send(Command::Print(id.0));", "replace": "", "why": "print does nothing"},
  {"file": "crates/app/src/state/actions.rs", "find": "                    self.engine.send(Command::DevTools(id.0));", "replace": "                    self.engine.send(Command::Print(id.0));", "why": "devtools prints"},
- {"file": "crates/app/src/view.rs", "find": "                    s.engine.send(lointain_engine::Command::Stop(t.0))", "replace": "                    s.engine.send(lointain_engine::Command::Reload(t.0))", "why": "stop reloads"},
+ {"file": "crates/app/src/view/sidebar.rs", "find": "                    s.engine.send(lointain_engine::Command::Stop(t.0))", "replace": "                    s.engine.send(lointain_engine::Command::Reload(t.0))", "why": "stop reloads"},
  {"file": "crates/app/src/extensions.rs", "find": "        Some(tab) if s.engine.open_popover(tab.0, &url) => {", "replace": "        Some(tab) if false && s.engine.open_popover(tab.0, &url) => {", "why": "a popup always opens as a tab"},
  {"file": "crates/app/src/state/events.rs", "find": "            E::PopoverClosed => self.popover = None,", "replace": "            E::PopoverClosed => {}", "why": "a closed popup is still thought open"},
  {"file": "crates/app/src/downloads.rs", "find": "        s.engine.send(engine::Command::CancelDownload(id));", "replace": "", "why": "dismiss leaves the download running"},
