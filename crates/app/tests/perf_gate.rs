@@ -231,6 +231,12 @@ fn a_redraw_of_the_browser_ui_is_cheap() {
     // sidebar rows (#42), so losing that win fails here.
     let budget = std::env::var("LOINTAIN_PERF_REDRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1.3);
     eprintln!("200 tabs: full redraw {mean_ms:.3} ms");
+    // Rune's memo check (`RUNE_VERIFY_MEMO`, `RUNE_MEMO_AUDIT`) rebuilds every reused row to
+    // compare it, so the time is then the checker's (about 1.7 ms), not the app's.
+    let on = |v: &str| std::env::var(v).is_ok_and(|v| !matches!(v.to_ascii_lowercase().as_str(), "" | "0" | "off" | "false"));
+    if on("RUNE_VERIFY_MEMO") || on("RUNE_MEMO_AUDIT") {
+        return;
+    }
     assert!(mean_ms < budget, "a redraw of the browser UI with 200 tabs takes {mean_ms:.2} ms on average (budget {budget} ms; about 0.65 ms today, 2.0 ms before the memoized rows, 0.1 ms with one tab)");
 }
 
