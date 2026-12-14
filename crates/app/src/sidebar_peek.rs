@@ -17,7 +17,7 @@ use lointain_engine::seam::Host;
 use lointain_engine::{PeekSignal, PeekZone};
 use rune::{Color, Cx, El, KeyEvent, PointerEvent, Shadow, Spring, SystemMaterial, Transition, Tx, col, el};
 
-use crate::look::{Look, color, mix_oklab};
+use crate::look::{Look, color, contact_shadow, mix_oklab};
 use crate::state::State;
 use crate::view::{look, sidebar_on_right};
 
@@ -592,16 +592,9 @@ pub fn palette(s: &State, l: &Look, reduced_transparency: bool) -> Palette {
     if s.b.in_private() && crate::private::is_night(s) {
         return Palette {
             bg: l.frame,
-            border: if l.border_bar.0 > 0.0 { l.border_bar.1 } else { l.line },
+            border: l.bar_border_or(l.line),
             shadow_far: (14.0, 40.0, Color::BLACK.alpha(0.55)),
-            shadow_near: Shadow {
-                x: 0.0,
-                y: 2.0,
-                blur: 8.0,
-                spread: 0.0,
-                color: Color::BLACK.alpha(0.32),
-                inset: false,
-            },
+            shadow_near: contact_shadow(8.0, Color::BLACK.alpha(0.32)),
             frost: false,
             private_dawn: true,
         };
@@ -609,16 +602,9 @@ pub fn palette(s: &State, l: &Look, reduced_transparency: bool) -> Palette {
     if l.dark {
         return Palette {
             bg: l.frame,
-            border: if l.border_bar.0 > 0.0 { l.border_bar.1 } else { l.line },
+            border: l.bar_border_or(l.line),
             shadow_far: (14.0, 40.0, Color::BLACK.alpha(0.50)),
-            shadow_near: Shadow {
-                x: 0.0,
-                y: 2.0,
-                blur: 8.0,
-                spread: 0.0,
-                color: Color::BLACK.alpha(0.28),
-                inset: false,
-            },
+            shadow_near: contact_shadow(8.0, Color::BLACK.alpha(0.28)),
             frost: false,
             private_dawn: s.b.in_private(),
         };
@@ -636,14 +622,7 @@ pub fn palette(s: &State, l: &Look, reduced_transparency: bool) -> Palette {
             Color::BLACK.alpha(0.08)
         },
         shadow_far: (12.0, 36.0, color("#172331").alpha(0.14)),
-        shadow_near: Shadow {
-            x: 0.0,
-            y: 2.0,
-            blur: 7.0,
-            spread: 0.0,
-            color: color("#172331").alpha(0.055),
-            inset: false,
-        },
+        shadow_near: contact_shadow(7.0, color("#172331").alpha(0.055)),
         frost,
         private_dawn: s.b.in_private(),
     }
@@ -802,22 +781,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn wcag_contrast(a: Color, b: Color) -> f32 {
-        let la = a.luminance();
-        let lb = b.luminance();
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
-    }
-
-    fn blend(fg: Color, bg: Color) -> Color {
-        Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        }
-    }
+    use crate::look::wcag::{blend, wcag_contrast};
 
     #[test]
     fn card_and_edge_geometry_match_spec_on_left_right_and_compact() {

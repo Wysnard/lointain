@@ -21,7 +21,7 @@ use rune::{
     col, el, icon, row, text,
 };
 
-use crate::look::{Edges, Look, color};
+use crate::look::{Edges, Look, color, contact_shadow};
 use crate::state::State;
 use crate::view::{address_of, favicon, look, sidebar_on_right};
 
@@ -1004,7 +1004,7 @@ pub fn palette(l: &Look, blur: bool) -> Palette {
     if l.dark {
         Palette {
             bg: if blur { color("#1E1B2A").alpha(0.96) } else { color("#1E1B2A") },
-            border: if l.border_bar.0 > 0.0 { l.border_bar.1 } else { l.line },
+            border: l.bar_border_or(l.line),
             rim: l.ink.alpha(0.06),
             sep: l.line,
             ink: l.ink,
@@ -1012,14 +1012,7 @@ pub fn palette(l: &Look, blur: bool) -> Palette {
             shot_bg: l.page,
             shot_border: Color::WHITE.alpha(0.10),
             shadow_far: (8.0, 24.0, Color::BLACK.alpha(0.52)),
-            shadow_near: Shadow {
-                x: 0.0,
-                y: 2.0,
-                blur: 6.0,
-                spread: 0.0,
-                color: Color::BLACK.alpha(0.30),
-                inset: false,
-            },
+            shadow_near: contact_shadow(6.0, Color::BLACK.alpha(0.30)),
         }
     } else {
         Palette {
@@ -1032,14 +1025,7 @@ pub fn palette(l: &Look, blur: bool) -> Palette {
             shot_bg: Color::WHITE,
             shot_border: Color::BLACK.alpha(0.08),
             shadow_far: (6.0, 22.0, color("#142135").alpha(0.12)),
-            shadow_near: Shadow {
-                x: 0.0,
-                y: 2.0,
-                blur: 5.0,
-                spread: 0.0,
-                color: color("#142135").alpha(0.05),
-                inset: false,
-            },
+            shadow_near: contact_shadow(5.0, color("#142135").alpha(0.05)),
         }
     }
 }
@@ -1397,22 +1383,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn wcag_contrast(a: Color, b: Color) -> f32 {
-        let la = a.luminance();
-        let lb = b.luminance();
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
-    }
-
-    fn blend(fg: Color, bg: Color) -> Color {
-        Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        }
-    }
+    use crate::look::wcag::{blend, wcag_contrast};
 
     #[test]
     fn hover_preview_palettes_meet_wcag_aa_in_air_and_private_night() {

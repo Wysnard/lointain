@@ -875,13 +875,7 @@ pub fn overlay_view(s: &State, cx: &mut rune::Cx<State>) -> El {
 mod tests {
     use super::*;
     use lointain_core::theme::Theme;
-
-    fn wcag_contrast(a: Color, b: Color) -> f32 {
-        let la = a.luminance();
-        let lb = b.luminance();
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
-    }
+    use crate::look::wcag::wcag_contrast;
 
     #[test]
     fn direction_entries_are_nearest_first_with_accurate_title_and_host() {

@@ -9,10 +9,10 @@
 //! `find`/`find-next` steps and the find line of `dump`.
 
 use lointain_engine::Command;
-use rune::{Color, Cursor, El, Key, KeyEvent, Shadow, Transition, Tx, el, icon, row, text, text_input};
+use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
 
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::{Edges, Look, color, contact_shadow};
 use crate::state::{BarMode, State};
 
 /// Compact Air Refined Find pill height (`5pt` vertical padding + `29pt` controls + `1pt` rim).
@@ -357,14 +357,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .h(pill_h)
         .radius(r)
         .shade(primary_shadow)
-        .box_shadow(Shadow {
-            x: 0.0,
-            y: 2.0,
-            blur: 6.0,
-            spread: 0.0,
-            color: if l.dark { Color::BLACK.alpha(0.32) } else { AIR_FIND_CONTACT },
-            inset: false,
-        })
+        .box_shadow(contact_shadow(6.0, if l.dark { Color::BLACK.alpha(0.32) } else { AIR_FIND_CONTACT }))
         .on_press(|_s: &mut State| {})
         // A modal, so its `autofocus` field takes the keys as soon as it opens.
         .modal_tx(true, |s: &mut State, tx| close(s, tx)) // sweep: allow, one of a pair with the backdrop's close below; a_click_outside_closes_find checks the pair
@@ -521,10 +514,7 @@ mod tests {
         assert_eq!(btn_rects(&rt), baseline_rects, "arrows stay fixed on No matches");
 
         // Contrast check for counter text (active, muted, and no-matches badge) on both Air light and Private Night.
-        let contrast = |a: Color, b: Color| {
-            let (hi, lo) = if a.luminance() > b.luminance() { (a.luminance(), b.luminance()) } else { (b.luminance(), a.luminance()) };
-            (hi + 0.05) / (lo + 0.05)
-        };
+        use crate::look::wcag::wcag_contrast as contrast;
         let air = lointain_core::theme::Theme::default_theme();
         let night = crate::private::night(&air);
         for (name, theme) in [("air", &air), ("private-night", &night)] {

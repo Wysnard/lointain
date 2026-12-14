@@ -1084,17 +1084,7 @@ mod tests {
 
     #[test]
     fn air_refined_split_tokens_preserve_contrast_across_spaces_and_private() {
-        let blend = |fg: Color, bg: Color| Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        };
-        let contrast = |a: Color, b: Color| {
-            let (la, lb) = (a.luminance(), b.luminance());
-            let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-            (hi + 0.05) / (lo + 0.05)
-        };
+        use crate::look::wcag::{blend, wcag_contrast as contrast};
         let s = State::demo();
         let theme = lointain_core::theme::Theme::default_theme();
 
