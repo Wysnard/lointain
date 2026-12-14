@@ -23,7 +23,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
     let loading = s.b.active_tab().is_some_and(|t| t.loading);
 
-    // The top row, built again only when something it draws changed (`rune::memo`).
+    // The top row, built again only when something it draws changed (`rune::memo`). The memo keys
+    // it, and a keyed box is an accessibility group: `role("none")` keeps it out of the tree, so
+    // its buttons stay the sidebar's own, as before the memo.
     let look_key = l.fingerprint();
     let on_right = sidebar_on_right(s);
     let back_exp = s.nav_history.is_expanded_for(active, crate::nav_history::NavDirection::Back);
@@ -37,7 +39,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
                 .h(38.0)
                 .center_y()
                 .gap(2.0)
-                .window_drag();
+                .window_drag()
+                .role("none");
             if !on_right {
                 top = top.child(el().w(74.0));
             }
