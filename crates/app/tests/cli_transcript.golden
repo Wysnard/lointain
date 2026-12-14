@@ -1,0 +1,2708 @@
+$ lointain --help
+exit: Some(0)
+stdout:
+lointain — control Lointain, automate pages headlessly, and manage config.
+
+USAGE:
+  lointain [GLOBAL FLAGS] <COMMAND> [ARGS]
+
+GLOBAL FLAGS:
+  --json               Output machine-readable JSON
+  --headless           Run page commands in hidden Chromium (no focus stolen)
+  --session <NAME>     Use a persistent headless Chromium session
+  --tab <ID>           Target a specific tab id
+  --timeout <SECS>     Timeout in seconds (default: 15)
+
+LIVE BROWSER CONTROL:
+  status               Show running status, active space, and active tab
+  open <url>           Open a URL in a new tab [--space NAME] [--private] [--background]
+  tabs                 List open tabs [--space NAME] [--all]
+  focus <tab-id>       Switch to a tab
+  close [tab-id]       Close a tab (default: active tab)
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  action [id|--list]   Run a built-in command-bar action or mod command
+
+PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
+  goto <url>           Navigate and wait for load
+  snapshot [url]       Accessibility/interactive tree with @e1 refs [-i]
+  click <@ref|css>     Click an element by @ref or CSS selector
+  type <target> <text> Focus and type into an element [--clear] [--submit]
+  press <key>          Send a key press (Enter, Tab, Escape, cmd+a, ...)
+  scroll <dir|px>      Scroll down|up|top|bottom|left|right [--selector CSS]
+  eval [--url U] <js>  Evaluate JavaScript and print the result
+  text [url]           Extract page text [--selector CSS]
+  screenshot [url]     Capture PNG screenshot [-o path.png] [--full-page]
+  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N
+
+APP & CONFIG:
+  launch [url...]      Launch Lointain.app [--background] [--fresh]
+  config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
+  keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
+  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
+  extensions [cmd]     list | add <folder> | remove <folder>
+  mods [cmd]           list | path | enable | disable
+  session [cmd]        list | stop <name> | stop-all
+  install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
+stderr:
+
+$ lointain help keys
+exit: Some(0)
+stdout:
+lointain — control Lointain, automate pages headlessly, and manage config.
+
+USAGE:
+  lointain [GLOBAL FLAGS] <COMMAND> [ARGS]
+
+GLOBAL FLAGS:
+  --json               Output machine-readable JSON
+  --headless           Run page commands in hidden Chromium (no focus stolen)
+  --session <NAME>     Use a persistent headless Chromium session
+  --tab <ID>           Target a specific tab id
+  --timeout <SECS>     Timeout in seconds (default: 15)
+
+LIVE BROWSER CONTROL:
+  status               Show running status, active space, and active tab
+  open <url>           Open a URL in a new tab [--space NAME] [--private] [--background]
+  tabs                 List open tabs [--space NAME] [--all]
+  focus <tab-id>       Switch to a tab
+  close [tab-id]       Close a tab (default: active tab)
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  action [id|--list]   Run a built-in command-bar action or mod command
+
+PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
+  goto <url>           Navigate and wait for load
+  snapshot [url]       Accessibility/interactive tree with @e1 refs [-i]
+  click <@ref|css>     Click an element by @ref or CSS selector
+  type <target> <text> Focus and type into an element [--clear] [--submit]
+  press <key>          Send a key press (Enter, Tab, Escape, cmd+a, ...)
+  scroll <dir|px>      Scroll down|up|top|bottom|left|right [--selector CSS]
+  eval [--url U] <js>  Evaluate JavaScript and print the result
+  text [url]           Extract page text [--selector CSS]
+  screenshot [url]     Capture PNG screenshot [-o path.png] [--full-page]
+  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N
+
+APP & CONFIG:
+  launch [url...]      Launch Lointain.app [--background] [--fresh]
+  config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
+  keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
+  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
+  extensions [cmd]     list | add <folder> | remove <folder>
+  mods [cmd]           list | path | enable | disable
+  session [cmd]        list | stop <name> | stop-all
+  install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
+stderr:
+
+$ lointain --json --help
+exit: Some(0)
+stdout:
+lointain — control Lointain, automate pages headlessly, and manage config.
+
+USAGE:
+  lointain [GLOBAL FLAGS] <COMMAND> [ARGS]
+
+GLOBAL FLAGS:
+  --json               Output machine-readable JSON
+  --headless           Run page commands in hidden Chromium (no focus stolen)
+  --session <NAME>     Use a persistent headless Chromium session
+  --tab <ID>           Target a specific tab id
+  --timeout <SECS>     Timeout in seconds (default: 15)
+
+LIVE BROWSER CONTROL:
+  status               Show running status, active space, and active tab
+  open <url>           Open a URL in a new tab [--space NAME] [--private] [--background]
+  tabs                 List open tabs [--space NAME] [--all]
+  focus <tab-id>       Switch to a tab
+  close [tab-id]       Close a tab (default: active tab)
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  action [id|--list]   Run a built-in command-bar action or mod command
+
+PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
+  goto <url>           Navigate and wait for load
+  snapshot [url]       Accessibility/interactive tree with @e1 refs [-i]
+  click <@ref|css>     Click an element by @ref or CSS selector
+  type <target> <text> Focus and type into an element [--clear] [--submit]
+  press <key>          Send a key press (Enter, Tab, Escape, cmd+a, ...)
+  scroll <dir|px>      Scroll down|up|top|bottom|left|right [--selector CSS]
+  eval [--url U] <js>  Evaluate JavaScript and print the result
+  text [url]           Extract page text [--selector CSS]
+  screenshot [url]     Capture PNG screenshot [-o path.png] [--full-page]
+  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N
+
+APP & CONFIG:
+  launch [url...]      Launch Lointain.app [--background] [--fresh]
+  config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
+  keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
+  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
+  extensions [cmd]     list | add <folder> | remove <folder>
+  mods [cmd]           list | path | enable | disable
+  session [cmd]        list | stop <name> | stop-all
+  install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
+stderr:
+
+$ lointain version
+exit: Some(0)
+stdout:
+lointain 0.1.0
+stderr:
+
+$ lointain --json version
+exit: Some(0)
+stdout:
+{
+  "name": "lointain",
+  "version": "0.1.0"
+}
+stderr:
+
+$ lointain not-a-command
+exit: Some(2)
+stdout:
+stderr:
+error: unknown command 'not-a-command'. Run 'lointain --help' for usage.
+
+$ lointain --json not-a-command
+exit: Some(2)
+stdout:
+{"ok":false,"error":"unknown command 'not-a-command'. Run 'lointain --help' for usage."}
+stderr:
+
+$ lointain --json open
+exit: Some(2)
+stdout:
+{"ok":false,"error":"usage: lointain open <url> [--space NAME] [--private] [--background]"}
+stderr:
+
+$ lointain status
+exit: Some(1)
+stdout:
+Lointain is not running (socket: <HOME>/lointain.sock)
+stderr:
+
+$ lointain --json status
+exit: Some(1)
+stdout:
+{
+  "running": false,
+  "pid": 0,
+  "config_dir": "<HOME>",
+  "socket": "<HOME>/lointain.sock",
+  "active_space": null,
+  "active_tab": null,
+  "spaces": 0,
+  "tabs": 0
+}
+stderr:
+
+$ lointain tabs
+exit: Some(1)
+stdout:
+stderr:
+error: Lointain is not running. Start it with `lointain launch` or pass `--headless` / `--session <name>`.
+
+$ lointain --json tabs
+exit: Some(1)
+stdout:
+{"ok":false,"error":"Lointain is not running. Start it with `lointain launch` or pass `--headless` / `--session <name>`."}
+stderr:
+
+$ lointain click @e1
+exit: Some(1)
+stdout:
+stderr:
+error: Lointain is not running. Start it with `lointain launch` or pass `--headless` / `--session <name>`.
+
+$ lointain action --list
+exit: Some(0)
+stdout:
+space.new            New space
+space.rename         Rename Space
+private.open         Private browsing
+private.end          End private browsing
+space.delete         Delete this space
+space.archive        Archive this space
+space.archived       Archived Spaces
+space.next           Next space
+space.prev           Previous space
+sidebar.toggle       Toggle sidebar
+appearance.open      Colour and transparency
+settings.open        Settings
+welcome.open         Welcome and setup
+tab.close            Close tab
+tab.pin              Pin or unpin tab
+tab.keep             Keep link
+tab.release          Move to regular tabs
+tab.return_original  Return to original URL
+tab.update_saved     Update saved URL
+folder.new_kept      New kept folder
+folder.new_regular   New regular folder
+tab.move_up          Move tab up
+tab.move_down        Move tab down
+page.reload          Reload page
+page.back            Go back
+page.forward         Go forward
+page.copy_url        Copy page URL
+config.open          Open config folder
+extensions.load      Load unpacked extension
+extensions.manage    Manage extensions
+history.open         History
+downloads.open       Downloads
+chromium.settings    Passwords and privacy
+page.zoom_in         Zoom in
+page.zoom_out        Zoom out
+page.zoom_reset      Actual size
+page.print           Print
+page.dev_tools       Developer tools
+split.with           Split with…
+split.new_tab        New tab in split
+split.flip           Flip split: side by side or stacked
+split.swap           Swap split sides
+split.end            Separate split tabs
+tabs.sleep_others    Sleep other tabs
+toast.dismiss        Dismiss notification
+toast.action         Run notification action
+app.quit             Quit Lointain
+stderr:
+
+$ lointain --json action
+exit: Some(0)
+stdout:
+[
+  {
+    "id": "space.new",
+    "title": "New space"
+  },
+  {
+    "id": "space.rename",
+    "title": "Rename Space"
+  },
+  {
+    "id": "private.open",
+    "title": "Private browsing"
+  },
+  {
+    "id": "private.end",
+    "title": "End private browsing"
+  },
+  {
+    "id": "space.delete",
+    "title": "Delete this space"
+  },
+  {
+    "id": "space.archive",
+    "title": "Archive this space"
+  },
+  {
+    "id": "space.archived",
+    "title": "Archived Spaces"
+  },
+  {
+    "id": "space.next",
+    "title": "Next space"
+  },
+  {
+    "id": "space.prev",
+    "title": "Previous space"
+  },
+  {
+    "id": "sidebar.toggle",
+    "title": "Toggle sidebar"
+  },
+  {
+    "id": "appearance.open",
+    "title": "Colour and transparency"
+  },
+  {
+    "id": "settings.open",
+    "title": "Settings"
+  },
+  {
+    "id": "welcome.open",
+    "title": "Welcome and setup"
+  },
+  {
+    "id": "tab.close",
+    "title": "Close tab"
+  },
+  {
+    "id": "tab.pin",
+    "title": "Pin or unpin tab"
+  },
+  {
+    "id": "tab.keep",
+    "title": "Keep link"
+  },
+  {
+    "id": "tab.release",
+    "title": "Move to regular tabs"
+  },
+  {
+    "id": "tab.return_original",
+    "title": "Return to original URL"
+  },
+  {
+    "id": "tab.update_saved",
+    "title": "Update saved URL"
+  },
+  {
+    "id": "folder.new_kept",
+    "title": "New kept folder"
+  },
+  {
+    "id": "folder.new_regular",
+    "title": "New regular folder"
+  },
+  {
+    "id": "tab.move_up",
+    "title": "Move tab up"
+  },
+  {
+    "id": "tab.move_down",
+    "title": "Move tab down"
+  },
+  {
+    "id": "page.reload",
+    "title": "Reload page"
+  },
+  {
+    "id": "page.back",
+    "title": "Go back"
+  },
+  {
+    "id": "page.forward",
+    "title": "Go forward"
+  },
+  {
+    "id": "page.copy_url",
+    "title": "Copy page URL"
+  },
+  {
+    "id": "config.open",
+    "title": "Open config folder"
+  },
+  {
+    "id": "extensions.load",
+    "title": "Load unpacked extension"
+  },
+  {
+    "id": "extensions.manage",
+    "title": "Manage extensions"
+  },
+  {
+    "id": "history.open",
+    "title": "History"
+  },
+  {
+    "id": "downloads.open",
+    "title": "Downloads"
+  },
+  {
+    "id": "chromium.settings",
+    "title": "Passwords and privacy"
+  },
+  {
+    "id": "page.zoom_in",
+    "title": "Zoom in"
+  },
+  {
+    "id": "page.zoom_out",
+    "title": "Zoom out"
+  },
+  {
+    "id": "page.zoom_reset",
+    "title": "Actual size"
+  },
+  {
+    "id": "page.print",
+    "title": "Print"
+  },
+  {
+    "id": "page.dev_tools",
+    "title": "Developer tools"
+  },
+  {
+    "id": "split.with",
+    "title": "Split with…"
+  },
+  {
+    "id": "split.new_tab",
+    "title": "New tab in split"
+  },
+  {
+    "id": "split.flip",
+    "title": "Flip split: side by side or stacked"
+  },
+  {
+    "id": "split.swap",
+    "title": "Swap split sides"
+  },
+  {
+    "id": "split.end",
+    "title": "Separate split tabs"
+  },
+  {
+    "id": "tabs.sleep_others",
+    "title": "Sleep other tabs"
+  },
+  {
+    "id": "toast.dismiss",
+    "title": "Dismiss notification"
+  },
+  {
+    "id": "toast.action",
+    "title": "Run notification action"
+  },
+  {
+    "id": "app.quit",
+    "title": "Quit Lointain"
+  }
+]
+stderr:
+
+$ lointain config path
+exit: Some(0)
+stdout:
+<HOME>/config.toml
+stderr:
+
+$ lointain --json config path
+exit: Some(0)
+stdout:
+{
+  "dir": "<HOME>",
+  "path": "<HOME>/config.toml"
+}
+stderr:
+
+$ lointain config show
+exit: Some(0)
+stdout:
+# Lointain settings. Save this file and the browser picks it up at once, no restart.
+# Every key is optional: delete one to get its default back.
+
+# How much of the desktop shows through the window frame, blurred: "none", "low", "medium" or
+# "high". The page always stays solid. Each space's colour is picked in the app: the palette
+# button at the foot of the sidebar, or "colour" in the command bar.
+transparency = "medium"
+
+# Unpacked Chrome extensions to load at startup (folders with a manifest.json).
+# ~ is your home folder; relative paths are under this config folder.
+# Changes here apply at the next launch. You can also use chrome://extensions.
+extensions = []
+
+# The spaces made on first run.
+spaces = ["Personal", "Work"]
+
+# Bring back your tabs and spaces when Lointain starts.
+restore_session = true
+
+[search]
+name = "DuckDuckGo"
+url = "https://duckduckgo.com/?q={}"
+# Search suggestions as you type (off in private browsing). Known engines (DuckDuckGo, Google,
+# Kagi) fill in a default automatically; other engines show none unless you set a URL template
+# with `{}` here. Set to false (or "") to turn suggestions off.
+# suggest = false
+
+[sidebar]
+visible = true
+# Show installed extensions in a dock above the Spaces bar (one row; it scrolls when they don't all fit).
+extensions = true
+# How extensions open when clicked or run from the command bar: "popover" (floating popup over the page) or "tab" (full page).
+extension_open = "popover"
+# Where an extension's popup opens over the page: "right" (top-right corner) or "left".
+popup = "right"
+# Extension ids kept in the dock, in order (empty: every extension with a page).
+pinned_extensions = []
+
+[tabs]
+# Sleeping tabs: minutes a tab stays out of view before its page is let go (its row stays, and
+# waking it loads the page again). A whole number; 0 = never. Private tabs and a page that is
+# playing or in a call never sleep.
+sleep_after = 120
+
+[pages]
+# Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
+# own dark mode on a dark Mac), "light", "dark", or "theme" (the Lointain theme's).
+scheme = "system"
+
+[private]
+# Private browsing (⇧⌘N): "night" gives the private space its own dark frame, so you always
+# know where you are; "theme" keeps Lointain's light look, with the private marks only.
+look = "night"
+
+[downloads]
+# Downloads go straight here, no dialog. ~ is your home folder.
+folder = "~/Downloads"
+# Show downloads as cards at the bottom of the sidebar.
+sidebar = true
+# Open finished PDF downloads and local PDF paths inside Lointain tabs instead of your system app.
+# Inline web PDFs always preview in-tab.
+preview_pdfs = true
+
+[mods]
+# Luau scripts in mods/ that add commands to the command bar.
+enabled = true
+stderr:
+
+$ lointain --json config show
+exit: Some(0)
+stdout:
+{
+  "transparency": "medium",
+  "search": {
+    "name": "DuckDuckGo",
+    "url": "https://duckduckgo.com/?q={}",
+    "suggest": true
+  },
+  "home": "",
+  "extensions": [],
+  "sidebar": {
+    "side": "left",
+    "visible": true,
+    "extensions": true,
+    "extension_open": "popover",
+    "popup": "right",
+    "pinned_extensions": []
+  },
+  "spaces": [
+    "Personal",
+    "Work"
+  ],
+  "restore_session": true,
+  "icon_labels": false,
+  "mods": {
+    "enabled": true
+  },
+  "downloads": {
+    "folder": "~/Downloads",
+    "sidebar": true,
+    "preview_pdfs": true
+  },
+  "pages": {
+    "scheme": "system"
+  },
+  "private": {
+    "look": "night"
+  },
+  "ai": {
+    "provider": "",
+    "model": "",
+    "endpoint": ""
+  },
+  "tabs": {
+    "sleep_after": 120
+  }
+}
+stderr:
+
+$ lointain config list
+exit: Some(0)
+stdout:
+transparency             Medium                   [none|low|medium|high]
+pages.scheme             System                   [light|dark|system|theme]
+private.look             Night                    [night|theme]
+icon_labels              Off                      [bool (true|false)]
+search.name              DuckDuckGo               [string (non-empty)]
+search.url               https://duckduckgo.com/?q={} [url with {}]
+search.suggest           Auto                     [auto|off|url with {}]
+sidebar.visible          On                       [bool (true|false)]
+sidebar.side             Left                     [left|right]
+sidebar.extensions       On                       [bool (true|false)]
+sidebar.extension_open   Popup over page          [popover|tab]
+sidebar.popup            Top right                [right|left]
+downloads.folder         ~/Downloads              [folder path]
+downloads.sidebar        On                       [bool (true|false)]
+downloads.preview_pdfs   On                       [bool (true|false)]
+restore_session          On                       [bool (true|false)]
+home                     None                     [string]
+tabs.sleep_after         2 h                      [minutes (whole number, 0 = never)]
+spaces                   Personal, Work           [list (1+ items)]
+ai.provider              None                     [none|openrouter|chatgpt|ollama]
+ai.model                 None                     [string]
+ai.endpoint              None                     [http(s) url|empty]
+sidebar.pinned_extensions None                     [list]
+mods.enabled             On                       [bool (true|false)]
+extensions               None                     [list]
+stderr:
+
+$ lointain --json config list
+exit: Some(0)
+stdout:
+[
+  {
+    "description": "How much desktop glass shows through the frame",
+    "display": "Medium",
+    "key": "transparency",
+    "section": "APPEARANCE",
+    "title": "Window transparency",
+    "type": "none|low|medium|high",
+    "value": "medium"
+  },
+  {
+    "description": "Light, dark, system, or theme appearance for web pages",
+    "display": "System",
+    "key": "pages.scheme",
+    "section": "APPEARANCE",
+    "title": "Page colour scheme",
+    "type": "light|dark|system|theme",
+    "value": "system"
+  },
+  {
+    "description": "Dark Night frame or Air theme in private browsing",
+    "display": "Night",
+    "key": "private.look",
+    "section": "APPEARANCE",
+    "title": "Private browsing look",
+    "type": "night|theme",
+    "value": "night"
+  },
+  {
+    "description": "Show short text captions on icon pickers in Settings and Welcome",
+    "display": "Off",
+    "key": "icon_labels",
+    "section": "APPEARANCE",
+    "title": "Show icon labels",
+    "type": "bool (true|false)",
+    "value": false
+  },
+  {
+    "description": "Label shown for your default search engine",
+    "display": "DuckDuckGo",
+    "key": "search.name",
+    "section": "SEARCH",
+    "title": "Search engine name",
+    "type": "string (non-empty)",
+    "value": "DuckDuckGo"
+  },
+  {
+    "description": "Search URL template with {} where query words go",
+    "display": "https://duckduckgo.com/?q={}",
+    "key": "search.url",
+    "section": "SEARCH",
+    "title": "Search engine URL",
+    "type": "url with {}",
+    "value": "https://duckduckgo.com/?q={}"
+  },
+  {
+    "description": "Autocomplete suggestions in the command bar (auto, off, or URL with {})",
+    "display": "Auto",
+    "key": "search.suggest",
+    "section": "SEARCH",
+    "title": "Search suggestions",
+    "type": "auto|off|url with {}",
+    "value": true
+  },
+  {
+    "description": "Whether the sidebar starts visible when Lointain opens",
+    "display": "On",
+    "key": "sidebar.visible",
+    "section": "SIDEBAR",
+    "title": "Show sidebar on launch",
+    "type": "bool (true|false)",
+    "value": true
+  },
+  {
+    "description": "Place the sidebar on the left or right edge of the window",
+    "display": "Left",
+    "key": "sidebar.side",
+    "section": "SIDEBAR",
+    "title": "Sidebar side",
+    "type": "left|right",
+    "value": "left"
+  },
+  {
+    "description": "Show installed extensions in a dock above the Spaces bar",
+    "display": "On",
+    "key": "sidebar.extensions",
+    "section": "SIDEBAR",
+    "title": "Extension dock in sidebar",
+    "type": "bool (true|false)",
+    "value": true
+  },
+  {
+    "description": "Open extensions in a small popup window over the page (default) or a full tab",
+    "display": "Popup over page",
+    "key": "sidebar.extension_open",
+    "section": "SIDEBAR",
+    "title": "Open extensions in",
+    "type": "popover|tab",
+    "value": "popover"
+  },
+  {
+    "description": "Open extension popups at top right or top left of the page",
+    "display": "Top right",
+    "key": "sidebar.popup",
+    "section": "SIDEBAR",
+    "title": "Extension popup corner",
+    "type": "right|left",
+    "value": "right"
+  },
+  {
+    "description": "Folder where downloaded files are saved automatically",
+    "display": "~/Downloads",
+    "key": "downloads.folder",
+    "section": "DOWNLOADS",
+    "title": "Downloads folder",
+    "type": "folder path",
+    "value": "~/Downloads"
+  },
+  {
+    "description": "Show active and recent download cards at the foot of the sidebar",
+    "display": "On",
+    "key": "downloads.sidebar",
+    "section": "DOWNLOADS",
+    "title": "Downloads in sidebar",
+    "type": "bool (true|false)",
+    "value": true
+  },
+  {
+    "description": "Open local and downloaded PDFs in Lointain tabs instead of Preview.app",
+    "display": "On",
+    "key": "downloads.preview_pdfs",
+    "section": "DOWNLOADS",
+    "title": "Preview PDFs in Lointain",
+    "type": "bool (true|false)",
+    "value": true
+  },
+  {
+    "description": "Bring back your spaces and tabs when Lointain starts",
+    "display": "On",
+    "key": "restore_session",
+    "section": "GENERAL",
+    "title": "Restore previous session",
+    "type": "bool (true|false)",
+    "value": true
+  },
+  {
+    "description": "Optional page opened in a new tab (empty = command bar only)",
+    "display": "None",
+    "key": "home",
+    "section": "GENERAL",
+    "title": "Home page URL",
+    "type": "string",
+    "value": ""
+  },
+  {
+    "description": "Minutes a tab stays out of view before its page is let go (0 = never)",
+    "display": "2 h",
+    "key": "tabs.sleep_after",
+    "section": "GENERAL",
+    "title": "Sleep tabs after",
+    "type": "minutes (whole number, 0 = never)",
+    "value": 120
+  },
+  {
+    "description": "Spaces created on first run (at least one required)",
+    "display": "Personal, Work",
+    "key": "spaces",
+    "section": "GENERAL",
+    "title": "Startup spaces",
+    "type": "list (1+ items)",
+    "value": [
+      "Personal",
+      "Work"
+    ]
+  },
+  {
+    "description": "Active AI provider (none, openrouter, chatgpt, or ollama)",
+    "display": "None",
+    "key": "ai.provider",
+    "section": "AI",
+    "title": "AI provider",
+    "type": "none|openrouter|chatgpt|ollama",
+    "value": ""
+  },
+  {
+    "description": "Optional model identifier for the active AI provider",
+    "display": "None",
+    "key": "ai.model",
+    "section": "AI",
+    "title": "AI model",
+    "type": "string",
+    "value": ""
+  },
+  {
+    "description": "Optional local endpoint URL (e.g. http://127.0.0.1:11434)",
+    "display": "None",
+    "key": "ai.endpoint",
+    "section": "AI",
+    "title": "AI endpoint URL",
+    "type": "http(s) url|empty",
+    "value": ""
+  },
+  {
+    "description": "Extension ids kept in the sidebar's dock, in order (empty: every extension with a page)",
+    "display": "None",
+    "key": "sidebar.pinned_extensions",
+    "section": "EXTENSIONS & MODS",
+    "title": "Pinned dock extensions",
+    "type": "list",
+    "value": []
+  },
+  {
+    "description": "Load Luau scripts from mods/ into the command bar",
+    "display": "On",
+    "key": "mods.enabled",
+    "section": "EXTENSIONS & MODS",
+    "title": "Enable Luau mods",
+    "type": "bool (true|false)",
+    "value": true
+  },
+  {
+    "description": "Chrome extension folders loaded at startup (applies on next launch)",
+    "display": "None",
+    "key": "extensions",
+    "section": "EXTENSIONS & MODS",
+    "title": "Unpacked extensions",
+    "type": "list",
+    "value": []
+  }
+]
+stderr:
+
+$ lointain config get transparency
+exit: Some(0)
+stdout:
+medium
+stderr:
+
+$ lointain --json config get spaces
+exit: Some(0)
+stdout:
+{
+  "key": "spaces",
+  "value": [
+    "Personal",
+    "Work"
+  ]
+}
+stderr:
+
+$ lointain config get nope.key
+exit: Some(1)
+stdout:
+stderr:
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
+
+$ lointain --json config get nope.key
+exit: Some(1)
+stdout:
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys."}
+stderr:
+
+$ lointain config set transparency high
+exit: Some(0)
+stdout:
+transparency = High
+stderr:
+
+$ lointain --json config set pages.scheme dark
+exit: Some(0)
+stdout:
+{
+  "config": {
+    "ai": {
+      "endpoint": "",
+      "model": "",
+      "provider": ""
+    },
+    "downloads": {
+      "folder": "~/Downloads",
+      "preview_pdfs": true,
+      "sidebar": true
+    },
+    "extensions": [],
+    "home": "",
+    "icon_labels": false,
+    "mods": {
+      "enabled": true
+    },
+    "pages": {
+      "scheme": "dark"
+    },
+    "private": {
+      "look": "night"
+    },
+    "restore_session": true,
+    "search": {
+      "name": "DuckDuckGo",
+      "suggest": true,
+      "url": "https://duckduckgo.com/?q={}"
+    },
+    "sidebar": {
+      "extension_open": "popover",
+      "extensions": true,
+      "pinned_extensions": [],
+      "popup": "right",
+      "side": "left",
+      "visible": true
+    },
+    "spaces": [
+      "Personal",
+      "Work"
+    ],
+    "tabs": {
+      "sleep_after": 120
+    },
+    "transparency": "high"
+  },
+  "key": "pages.scheme",
+  "value": "dark"
+}
+stderr:
+
+$ lointain config set extensions <HOME>/my-ext
+exit: Some(0)
+stdout:
+extensions = <HOME>/my-ext
+(extension changes take effect on next launch)
+stderr:
+
+$ lointain config set downloads.folder /nonexistent/lointain
+exit: Some(1)
+stdout:
+stderr:
+error: download folder '/nonexistent/lointain' does not exist
+
+$ lointain config set pages.scheme bogus
+exit: Some(1)
+stdout:
+stderr:
+error: invalid value 'bogus' for 'pages.scheme' (expected one of: light, dark, system, theme)
+
+$ lointain config reset pages.scheme
+exit: Some(0)
+stdout:
+reset pages.scheme = System
+stderr:
+
+$ lointain --json config reset transparency
+exit: Some(0)
+stdout:
+{
+  "config": {
+    "ai": {
+      "endpoint": "",
+      "model": "",
+      "provider": ""
+    },
+    "downloads": {
+      "folder": "~/Downloads",
+      "preview_pdfs": true,
+      "sidebar": true
+    },
+    "extensions": [
+      "<HOME>/my-ext"
+    ],
+    "home": "",
+    "icon_labels": false,
+    "mods": {
+      "enabled": true
+    },
+    "pages": {
+      "scheme": "system"
+    },
+    "private": {
+      "look": "night"
+    },
+    "restore_session": true,
+    "search": {
+      "name": "DuckDuckGo",
+      "suggest": true,
+      "url": "https://duckduckgo.com/?q={}"
+    },
+    "sidebar": {
+      "extension_open": "popover",
+      "extensions": true,
+      "pinned_extensions": [],
+      "popup": "right",
+      "side": "left",
+      "visible": true
+    },
+    "spaces": [
+      "Personal",
+      "Work"
+    ],
+    "tabs": {
+      "sleep_after": 120
+    },
+    "transparency": "medium"
+  },
+  "reset": "transparency",
+  "value": "medium"
+}
+stderr:
+
+$ lointain config reset nope.key
+exit: Some(1)
+stdout:
+stderr:
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
+
+$ lointain --json config reset
+exit: Some(0)
+stdout:
+{
+  "config": {
+    "ai": {
+      "endpoint": "",
+      "model": "",
+      "provider": ""
+    },
+    "downloads": {
+      "folder": "~/Downloads",
+      "preview_pdfs": true,
+      "sidebar": true
+    },
+    "extensions": [
+      "<HOME>/my-ext"
+    ],
+    "home": "",
+    "icon_labels": false,
+    "mods": {
+      "enabled": true
+    },
+    "pages": {
+      "scheme": "system"
+    },
+    "private": {
+      "look": "night"
+    },
+    "restore_session": true,
+    "search": {
+      "name": "DuckDuckGo",
+      "suggest": true,
+      "url": "https://duckduckgo.com/?q={}"
+    },
+    "sidebar": {
+      "extension_open": "popover",
+      "extensions": true,
+      "pinned_extensions": [],
+      "popup": "right",
+      "side": "left",
+      "visible": true
+    },
+    "spaces": [
+      "Personal",
+      "Work"
+    ],
+    "tabs": {
+      "sleep_after": 120
+    },
+    "transparency": "medium"
+  },
+  "preserved": [
+    "extensions"
+  ],
+  "reset": "all"
+}
+stderr:
+
+$ lointain config reset
+exit: Some(0)
+stdout:
+reset all settings to defaults (extensions preserved)
+stderr:
+
+$ lointain config set extensions 
+exit: Some(0)
+stdout:
+extensions = None
+(extension changes take effect on next launch)
+stderr:
+
+$ lointain keys path
+exit: Some(0)
+stdout:
+<HOME>/keys.toml
+stderr:
+
+$ lointain --json keys path
+exit: Some(0)
+stdout:
+{
+  "path": "<HOME>/keys.toml"
+}
+stderr:
+
+$ lointain keys list
+exit: Some(0)
+stdout:
+bar.open               ⌘T             Command bar
+bar.edit               ⌘L             Edit the address
+find.open              ⌘F             Find in page
+tab.close              ⌘W             Close tab
+tab.reopen             ⇧⌘T            Reopen closed tab
+page.reload            ⌘R             Reload page
+page.back              ⌘[             Go back
+page.forward           ⌘]             Go forward
+page.copy_url          ⇧⌘C            Copy page URL
+page.zoom_in           ⌘=             Zoom in
+page.zoom_out          ⌘-             Zoom out
+page.zoom_reset        ⌘0             Actual size
+sidebar.toggle         ⌘S             Show or hide the sidebar
+tab.next               ⌥⌘↓            Next tab
+tab.prev               ⌥⌘↑            Previous tab
+tab.move_down          ⌥⇧⌘↓           Move tab down
+tab.move_up            ⌥⇧⌘↑           Move tab up
+space.next             ⌥⌘→            Next space
+space.prev             ⌥⌘←            Previous space
+space.new              ⌘N             New space
+private.open           ⇧⌘N            Private browsing
+split.new_tab          ⌥⌘T            New tab in split
+split.flip             ⌥⌘\            Flip split: side by side or stacked
+settings.open          ⌘,             Settings
+history.open           ⌘Y             History
+tab.1                  ⌘1             Go to tab 1
+tab.2                  ⌘2             Go to tab 2
+tab.3                  ⌘3             Go to tab 3
+tab.4                  ⌘4             Go to tab 4
+tab.5                  ⌘5             Go to tab 5
+tab.6                  ⌘6             Go to tab 6
+tab.7                  ⌘7             Go to tab 7
+tab.8                  ⌘8             Go to tab 8
+tab.9                  ⌘9             Go to the last tab
+toast.dismiss          ⌃⌘.            Dismiss notification
+extension.popup        (unbound)      Open the first extension's popup
+keys.open              (unbound)      Keyboard shortcuts
+space.rename           (unbound)      Rename Space
+private.end            (unbound)      End private browsing
+space.delete           (unbound)      Delete this space
+space.archive          (unbound)      Archive this space
+space.archived         (unbound)      Archived Spaces
+appearance.open        (unbound)      Colour and transparency
+welcome.open           (unbound)      Welcome and setup
+tab.pin                (unbound)      Pin or unpin tab
+tab.keep               (unbound)      Keep link
+tab.release            (unbound)      Move to regular tabs
+tab.return_original    (unbound)      Return to original URL
+tab.update_saved       (unbound)      Update saved URL
+folder.new_kept        (unbound)      New kept folder
+folder.new_regular     (unbound)      New regular folder
+config.open            (unbound)      Open config folder
+extensions.load        (unbound)      Load unpacked extension
+extensions.manage      (unbound)      Manage extensions
+downloads.open         (unbound)      Downloads
+chromium.settings      (unbound)      Passwords and privacy
+page.print             (unbound)      Print
+page.dev_tools         (unbound)      Developer tools
+split.with             (unbound)      Split with…
+split.swap             (unbound)      Swap split sides
+split.end              (unbound)      Separate split tabs
+tabs.sleep_others      (unbound)      Sleep other tabs
+toast.action           (unbound)      Run notification action
+app.quit               (unbound)      Quit Lointain
+stderr:
+
+$ lointain --json keys list
+exit: Some(0)
+stdout:
+[
+  {
+    "chords": [
+      "cmd+t"
+    ],
+    "glyphs": "⌘T",
+    "id": "bar.open",
+    "title": "Command bar"
+  },
+  {
+    "chords": [
+      "cmd+l"
+    ],
+    "glyphs": "⌘L",
+    "id": "bar.edit",
+    "title": "Edit the address"
+  },
+  {
+    "chords": [
+      "cmd+f"
+    ],
+    "glyphs": "⌘F",
+    "id": "find.open",
+    "title": "Find in page"
+  },
+  {
+    "chords": [
+      "cmd+w"
+    ],
+    "glyphs": "⌘W",
+    "id": "tab.close",
+    "title": "Close tab"
+  },
+  {
+    "chords": [
+      "shift+cmd+t"
+    ],
+    "glyphs": "⇧⌘T",
+    "id": "tab.reopen",
+    "title": "Reopen closed tab"
+  },
+  {
+    "chords": [
+      "cmd+r"
+    ],
+    "glyphs": "⌘R",
+    "id": "page.reload",
+    "title": "Reload page"
+  },
+  {
+    "chords": [
+      "cmd+["
+    ],
+    "glyphs": "⌘[",
+    "id": "page.back",
+    "title": "Go back"
+  },
+  {
+    "chords": [
+      "cmd+]"
+    ],
+    "glyphs": "⌘]",
+    "id": "page.forward",
+    "title": "Go forward"
+  },
+  {
+    "chords": [
+      "shift+cmd+c"
+    ],
+    "glyphs": "⇧⌘C",
+    "id": "page.copy_url",
+    "title": "Copy page URL"
+  },
+  {
+    "chords": [
+      "cmd+=",
+      "shift+cmd+="
+    ],
+    "glyphs": "⌘=",
+    "id": "page.zoom_in",
+    "title": "Zoom in"
+  },
+  {
+    "chords": [
+      "cmd+-"
+    ],
+    "glyphs": "⌘-",
+    "id": "page.zoom_out",
+    "title": "Zoom out"
+  },
+  {
+    "chords": [
+      "cmd+0"
+    ],
+    "glyphs": "⌘0",
+    "id": "page.zoom_reset",
+    "title": "Actual size"
+  },
+  {
+    "chords": [
+      "cmd+s"
+    ],
+    "glyphs": "⌘S",
+    "id": "sidebar.toggle",
+    "title": "Show or hide the sidebar"
+  },
+  {
+    "chords": [
+      "alt+cmd+down",
+      "ctrl+tab"
+    ],
+    "glyphs": "⌥⌘↓",
+    "id": "tab.next",
+    "title": "Next tab"
+  },
+  {
+    "chords": [
+      "alt+cmd+up",
+      "ctrl+shift+tab"
+    ],
+    "glyphs": "⌥⌘↑",
+    "id": "tab.prev",
+    "title": "Previous tab"
+  },
+  {
+    "chords": [
+      "alt+shift+cmd+down"
+    ],
+    "glyphs": "⌥⇧⌘↓",
+    "id": "tab.move_down",
+    "title": "Move tab down"
+  },
+  {
+    "chords": [
+      "alt+shift+cmd+up"
+    ],
+    "glyphs": "⌥⇧⌘↑",
+    "id": "tab.move_up",
+    "title": "Move tab up"
+  },
+  {
+    "chords": [
+      "alt+cmd+right"
+    ],
+    "glyphs": "⌥⌘→",
+    "id": "space.next",
+    "title": "Next space"
+  },
+  {
+    "chords": [
+      "alt+cmd+left"
+    ],
+    "glyphs": "⌥⌘←",
+    "id": "space.prev",
+    "title": "Previous space"
+  },
+  {
+    "chords": [
+      "cmd+n"
+    ],
+    "glyphs": "⌘N",
+    "id": "space.new",
+    "title": "New space"
+  },
+  {
+    "chords": [
+      "shift+cmd+n"
+    ],
+    "glyphs": "⇧⌘N",
+    "id": "private.open",
+    "title": "Private browsing"
+  },
+  {
+    "chords": [
+      "alt+cmd+t"
+    ],
+    "glyphs": "⌥⌘T",
+    "id": "split.new_tab",
+    "title": "New tab in split"
+  },
+  {
+    "chords": [
+      "alt+cmd+\\"
+    ],
+    "glyphs": "⌥⌘\\",
+    "id": "split.flip",
+    "title": "Flip split: side by side or stacked"
+  },
+  {
+    "chords": [
+      "cmd+,"
+    ],
+    "glyphs": "⌘,",
+    "id": "settings.open",
+    "title": "Settings"
+  },
+  {
+    "chords": [
+      "cmd+y"
+    ],
+    "glyphs": "⌘Y",
+    "id": "history.open",
+    "title": "History"
+  },
+  {
+    "chords": [
+      "cmd+1"
+    ],
+    "glyphs": "⌘1",
+    "id": "tab.1",
+    "title": "Go to tab 1"
+  },
+  {
+    "chords": [
+      "cmd+2"
+    ],
+    "glyphs": "⌘2",
+    "id": "tab.2",
+    "title": "Go to tab 2"
+  },
+  {
+    "chords": [
+      "cmd+3"
+    ],
+    "glyphs": "⌘3",
+    "id": "tab.3",
+    "title": "Go to tab 3"
+  },
+  {
+    "chords": [
+      "cmd+4"
+    ],
+    "glyphs": "⌘4",
+    "id": "tab.4",
+    "title": "Go to tab 4"
+  },
+  {
+    "chords": [
+      "cmd+5"
+    ],
+    "glyphs": "⌘5",
+    "id": "tab.5",
+    "title": "Go to tab 5"
+  },
+  {
+    "chords": [
+      "cmd+6"
+    ],
+    "glyphs": "⌘6",
+    "id": "tab.6",
+    "title": "Go to tab 6"
+  },
+  {
+    "chords": [
+      "cmd+7"
+    ],
+    "glyphs": "⌘7",
+    "id": "tab.7",
+    "title": "Go to tab 7"
+  },
+  {
+    "chords": [
+      "cmd+8"
+    ],
+    "glyphs": "⌘8",
+    "id": "tab.8",
+    "title": "Go to tab 8"
+  },
+  {
+    "chords": [
+      "cmd+9"
+    ],
+    "glyphs": "⌘9",
+    "id": "tab.9",
+    "title": "Go to the last tab"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+."
+    ],
+    "glyphs": "⌃⌘.",
+    "id": "toast.dismiss",
+    "title": "Dismiss notification"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "extension.popup",
+    "title": "Open the first extension's popup"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "keys.open",
+    "title": "Keyboard shortcuts"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "space.rename",
+    "title": "Rename Space"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "private.end",
+    "title": "End private browsing"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "space.delete",
+    "title": "Delete this space"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "space.archive",
+    "title": "Archive this space"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "space.archived",
+    "title": "Archived Spaces"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "appearance.open",
+    "title": "Colour and transparency"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "welcome.open",
+    "title": "Welcome and setup"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "tab.pin",
+    "title": "Pin or unpin tab"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "tab.keep",
+    "title": "Keep link"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "tab.release",
+    "title": "Move to regular tabs"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "tab.return_original",
+    "title": "Return to original URL"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "tab.update_saved",
+    "title": "Update saved URL"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.new_kept",
+    "title": "New kept folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.new_regular",
+    "title": "New regular folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "config.open",
+    "title": "Open config folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "extensions.load",
+    "title": "Load unpacked extension"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "extensions.manage",
+    "title": "Manage extensions"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "downloads.open",
+    "title": "Downloads"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "chromium.settings",
+    "title": "Passwords and privacy"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "page.print",
+    "title": "Print"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "page.dev_tools",
+    "title": "Developer tools"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "split.with",
+    "title": "Split with…"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "split.swap",
+    "title": "Swap split sides"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "split.end",
+    "title": "Separate split tabs"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "tabs.sleep_others",
+    "title": "Sleep other tabs"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "toast.action",
+    "title": "Run notification action"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "app.quit",
+    "title": "Quit Lointain"
+  }
+]
+stderr:
+
+$ lointain keys get sidebar.toggle
+exit: Some(0)
+stdout:
+cmd+s  (⌘S)
+stderr:
+
+$ lointain --json keys get sidebar.toggle
+exit: Some(0)
+stdout:
+{
+  "chords": [
+    "cmd+s"
+  ],
+  "glyphs": "⌘S",
+  "id": "sidebar.toggle",
+  "title": "Show or hide the sidebar"
+}
+stderr:
+
+$ lointain keys get nope.cmd
+exit: Some(1)
+stdout:
+stderr:
+error: unknown shortcut command 'nope.cmd'. Run `lointain keys list` to see all commands.
+
+$ lointain keys set sidebar.toggle cmd+q
+exit: Some(1)
+stdout:
+stderr:
+error: ⌘Q (cmd+q) is reserved by macOS
+
+$ lointain keys set sidebar.toggle cmd+nope
+exit: Some(1)
+stdout:
+stderr:
+error: invalid shortcut chord 'cmd+nope': "nope" is not a key name in "cmd+nope" (use e.g. cmd+b, ctrl+shift+k, f5)
+
+$ lointain keys set sidebar.toggle cmd+b
+exit: Some(0)
+stdout:
+sidebar.toggle = cmd+b (⌘B)
+stderr:
+
+$ lointain keys get sidebar.toggle
+exit: Some(0)
+stdout:
+cmd+b  (⌘B)
+stderr:
+
+$ lointain keys set page.dev_tools cmd+b
+exit: Some(1)
+stdout:
+stderr:
+error: ⌘B (cmd+b) is already used by sidebar.toggle (Show or hide the sidebar); pass --replace to reassign
+
+$ lointain --json keys set page.dev_tools cmd+b --replace
+exit: Some(0)
+stdout:
+{
+  "chords": [
+    "cmd+b"
+  ],
+  "glyphs": "⌘B",
+  "id": "page.dev_tools",
+  "replaced": [
+    "sidebar.toggle"
+  ]
+}
+stderr:
+
+$ lointain keys get sidebar.toggle
+exit: Some(0)
+stdout:
+(unbound)
+stderr:
+
+$ lointain keys unbind page.dev_tools
+exit: Some(0)
+stdout:
+unbound page.dev_tools
+stderr:
+
+$ lointain --json keys unbind page.dev_tools
+exit: Some(0)
+stdout:
+{
+  "chords": [],
+  "id": "page.dev_tools",
+  "unbound": true
+}
+stderr:
+
+$ lointain keys reset sidebar.toggle
+exit: Some(0)
+stdout:
+reset sidebar.toggle = ⌘S
+stderr:
+
+$ lointain --json keys reset page.dev_tools
+exit: Some(0)
+stdout:
+{
+  "chords": [],
+  "glyphs": "",
+  "reset": "page.dev_tools"
+}
+stderr:
+
+$ lointain keys reset
+exit: Some(0)
+stdout:
+reset all shortcuts to defaults
+stderr:
+
+$ lointain --json keys reset
+exit: Some(0)
+stdout:
+{
+  "reset": "all"
+}
+stderr:
+
+$ lointain theme
+exit: Some(0)
+stdout:
+transparency: medium
+pages.scheme: system
+private.look: night
+stderr:
+
+$ lointain --json theme show
+exit: Some(0)
+stdout:
+{
+  "pages_scheme": "system",
+  "private_look": "night",
+  "transparency": "medium"
+}
+stderr:
+
+$ lointain theme transparency low
+exit: Some(0)
+stdout:
+transparency = low
+stderr:
+
+$ lointain --json theme transparency medium
+exit: Some(0)
+stdout:
+{
+  "transparency": "medium"
+}
+stderr:
+
+$ lointain theme transparency bogus
+exit: Some(1)
+stdout:
+stderr:
+error: invalid value 'bogus' for 'transparency' (expected one of: none, low, medium, high)
+
+$ lointain theme scheme light
+exit: Some(0)
+stdout:
+pages.scheme = light
+stderr:
+
+$ lointain --json theme scheme system
+exit: Some(0)
+stdout:
+{
+  "pages_scheme": "system"
+}
+stderr:
+
+$ lointain theme private-look theme
+exit: Some(0)
+stdout:
+private.look = theme
+stderr:
+
+$ lointain --json theme private-look night
+exit: Some(0)
+stdout:
+{
+  "private_look": "night"
+}
+stderr:
+
+$ lointain theme private-look bogus
+exit: Some(1)
+stdout:
+stderr:
+error: invalid value 'bogus' for 'private.look' (expected one of: night, theme)
+
+$ lointain theme color blue
+exit: Some(1)
+stdout:
+stderr:
+error: Lointain is not running. Start it with `lointain launch` or pass `--headless` / `--session <name>`.
+
+$ lointain extensions
+exit: Some(0)
+stdout:
+(no extensions configured)
+stderr:
+
+$ lointain extensions add <HOME>/my-ext
+exit: Some(0)
+stdout:
+added extension <HOME>/my-ext (takes effect on next launch)
+stderr:
+
+$ lointain --json extensions add <HOME>/my-ext
+exit: Some(0)
+stdout:
+{
+  "added": "<HOME>/my-ext",
+  "path": "<HOME>/my-ext"
+}
+stderr:
+
+$ lointain extensions add <HOME>/nothing
+exit: Some(1)
+stdout:
+stderr:
+error: no manifest.json found in <HOME>/nothing
+
+$ lointain extensions add <HOME>/bad-ext
+exit: Some(1)
+stdout:
+stderr:
+error: invalid manifest.json in <HOME>/bad-ext: key must be a string at line 1 column 2
+
+$ lointain extensions list
+exit: Some(0)
+stdout:
+<HOME>/my-ext  [ok]
+stderr:
+
+$ lointain --json extensions list
+exit: Some(0)
+stdout:
+[
+  {
+    "configured": "<HOME>/my-ext",
+    "name": null,
+    "path": "<HOME>/my-ext",
+    "valid": true
+  }
+]
+stderr:
+
+$ lointain extensions pin abcdefghijklmnopabcdefghijklmnop
+exit: Some(0)
+stdout:
+pinned extension abcdefghijklmnopabcdefghijklmnop to the dock
+stderr:
+
+$ lointain --json extensions pin abcdefghijklmnopabcdefghijklmnop
+exit: Some(0)
+stdout:
+{
+  "pinned": "abcdefghijklmnopabcdefghijklmnop",
+  "pinned_extensions": [
+    "abcdefghijklmnopabcdefghijklmnop"
+  ]
+}
+stderr:
+
+$ lointain extensions unpin zzz
+exit: Some(1)
+stdout:
+stderr:
+error: extension 'zzz' is not pinned to the dock
+
+$ lointain extensions unpin abcdefghijklmnopabcdefghijklmnop
+exit: Some(1)
+stdout:
+stderr:
+error: An empty pin list shows all extensions. Hide the dock with `lointain config set sidebar.extensions false` instead.
+
+$ lointain extensions pin ponmlkjihgfedcbaponmlkjihgfedcba
+exit: Some(0)
+stdout:
+pinned extension ponmlkjihgfedcbaponmlkjihgfedcba to the dock
+stderr:
+
+$ lointain --json extensions unpin abcdefghijklmnopabcdefghijklmnop
+exit: Some(0)
+stdout:
+{
+  "pinned_extensions": [
+    "ponmlkjihgfedcbaponmlkjihgfedcba"
+  ],
+  "unpinned": "abcdefghijklmnopabcdefghijklmnop"
+}
+stderr:
+
+$ lointain extensions remove <HOME>/my-ext
+exit: Some(0)
+stdout:
+removed extension <HOME>/my-ext (takes effect on next launch)
+stderr:
+
+$ lointain --json extensions remove <HOME>/my-ext
+exit: Some(1)
+stdout:
+{"ok":false,"error":"extension '<HOME>/my-ext' is not in config.toml"}
+stderr:
+
+$ lointain extensions remove <HOME>/my-ext
+exit: Some(1)
+stdout:
+stderr:
+error: extension '<HOME>/my-ext' is not in config.toml
+
+$ lointain mods path
+exit: Some(0)
+stdout:
+<HOME>/mods
+stderr:
+
+$ lointain --json mods path
+exit: Some(0)
+stdout:
+{
+  "path": "<HOME>/mods"
+}
+stderr:
+
+$ lointain mods list
+exit: Some(0)
+stdout:
+mods enabled: true (<HOME>/mods)
+  examples:random-article  Random Wikipedia article
+  examples:search-tabs-on-hn Discuss this page on Hacker News
+stderr:
+
+$ lointain --json mods list
+exit: Some(0)
+stdout:
+{
+  "commands": [
+    {
+      "id": "examples:random-article",
+      "keywords": "wiki read surprise",
+      "title": "Random Wikipedia article"
+    },
+    {
+      "id": "examples:search-tabs-on-hn",
+      "keywords": "hn comments",
+      "title": "Discuss this page on Hacker News"
+    }
+  ],
+  "dir": "<HOME>/mods",
+  "enabled": true,
+  "problems": []
+}
+stderr:
+
+$ lointain mods disable
+exit: Some(0)
+stdout:
+mods disabled
+stderr:
+
+$ lointain --json mods disable
+exit: Some(0)
+stdout:
+{
+  "mods_enabled": false
+}
+stderr:
+
+$ lointain mods enable
+exit: Some(0)
+stdout:
+mods enabled
+stderr:
+
+$ lointain --json mods enable
+exit: Some(0)
+stdout:
+{
+  "mods_enabled": true
+}
+stderr:
+
+$ lointain session list
+exit: Some(0)
+stdout:
+(no active headless sessions)
+stderr:
+
+$ lointain --json session list
+exit: Some(0)
+stdout:
+[]
+stderr:
+
+$ lointain session stop dev
+exit: Some(1)
+stdout:
+stderr:
+error: session 'dev' is not running
+
+$ lointain --json session stop dev
+exit: Some(1)
+stdout:
+{"ok":false,"error":"session 'dev' is not running"}
+stderr:
+
+$ lointain session stop-all
+exit: Some(0)
+stdout:
+no active sessions
+stderr:
+
+$ lointain --json session stop-all
+exit: Some(0)
+stdout:
+{
+  "stopped": []
+}
+stderr:
+
+$ lointain install-cli <HOME>/bin
+exit: Some(0)
+stdout:
+installed <HOME>/bin/lointain -> <EXE>
+note: <HOME>/bin is not on your PATH; add `export PATH="<HOME>/bin:$PATH"` to your shell profile.
+stderr:
+
+$ lointain --json install-cli <HOME>/bin
+exit: Some(0)
+stdout:
+{
+  "link": "<HOME>/bin/lointain",
+  "on_path": false,
+  "target": "<EXE>"
+}
+stderr:
+
+==== live app
+$ lointain status
+exit: Some(0)
+sent: {"op":"status"}
+stdout:
+Lointain is running (pid 42)
+  config: /cfg
+  socket: /cfg/lointain.sock
+  space:  Personal (2 spaces, 4 tabs)
+  active: [3] Home — https://example.com/3
+stderr:
+
+$ lointain --json status
+exit: Some(0)
+sent: {"op":"status"}
+stdout:
+{
+  "active_space": "Personal",
+  "active_tab": {
+    "active": true,
+    "id": 3,
+    "loading": false,
+    "pinned": false,
+    "private": false,
+    "space": "Personal",
+    "space_id": 1,
+    "title": "Home",
+    "url": "https://example.com/3"
+  },
+  "config_dir": "/cfg",
+  "pid": 42,
+  "running": true,
+  "socket": "/cfg/lointain.sock",
+  "spaces": 2,
+  "tabs": 4
+}
+stderr:
+
+$ lointain open example.com --space Work --private --background
+exit: Some(0)
+sent: {"op":"open","url":"example.com","space":"Work","private":true,"background":true}
+stdout:
+opened [5] https://example.com/5
+stderr:
+
+$ lointain --json open example.com
+exit: Some(0)
+sent: {"op":"open","url":"example.com","space":null,"private":false,"background":false}
+stdout:
+{
+  "active": true,
+  "id": 5,
+  "loading": false,
+  "pinned": false,
+  "private": false,
+  "space": "Personal",
+  "space_id": 1,
+  "title": "Opened",
+  "url": "https://example.com/5"
+}
+stderr:
+
+$ lointain tabs
+exit: Some(0)
+sent: {"op":"tabs","space":null,"all":false}
+stdout:
+* [3] (Personal) [pin] Home — https://example.com/3
+  [4] (Personal) (untitled) — https://example.com/4
+stderr:
+
+$ lointain tabs --all
+exit: Some(0)
+sent: {"op":"tabs","space":null,"all":true}
+stdout:
+(no tabs)
+stderr:
+
+$ lointain --json tabs --space Work
+exit: Some(0)
+sent: {"op":"tabs","space":"Work","all":false}
+stdout:
+[
+  {
+    "active": true,
+    "id": 3,
+    "loading": false,
+    "pinned": true,
+    "private": false,
+    "space": "Personal",
+    "space_id": 1,
+    "title": "Home",
+    "url": "https://example.com/3"
+  },
+  {
+    "active": false,
+    "id": 4,
+    "loading": false,
+    "pinned": false,
+    "private": false,
+    "space": "Personal",
+    "space_id": 1,
+    "title": "",
+    "url": "https://example.com/4"
+  }
+]
+stderr:
+
+$ lointain focus 4
+exit: Some(0)
+sent: {"op":"focus","tab":4}
+stdout:
+focused tab 4
+stderr:
+
+$ lointain --json focus 4
+exit: Some(0)
+sent: {"op":"focus","tab":4}
+stdout:
+{
+  "active": true,
+  "id": 5,
+  "loading": false,
+  "pinned": false,
+  "private": false,
+  "space": "Personal",
+  "space_id": 1,
+  "title": "Opened",
+  "url": "https://example.com/5"
+}
+stderr:
+
+$ lointain close
+exit: Some(0)
+sent: {"op":"close","tab":null}
+stdout:
+closed tab 3
+stderr:
+
+$ lointain close 99
+exit: Some(0)
+sent: {"op":"close","tab":99}
+stdout:
+stderr:
+
+$ lointain --tab 7 --json close
+exit: Some(0)
+sent: {"op":"close","tab":7}
+stdout:
+{
+  "closed": 7
+}
+stderr:
+
+$ lointain spaces
+exit: Some(0)
+sent: {"op":"spaces_list"}
+stdout:
+* [1] Personal (2 tabs, 1 pinned)
+  [9] Private [private] #112233 (0 tabs, 0 pinned)
+stderr:
+
+$ lointain --json spaces
+exit: Some(0)
+sent: {"op":"spaces_list"}
+stdout:
+[
+  {
+    "active": true,
+    "id": 1,
+    "name": "Personal",
+    "pinned": 1,
+    "private": false,
+    "tabs": 2
+  },
+  {
+    "active": false,
+    "color": "#112233",
+    "id": 9,
+    "name": "Private",
+    "pinned": 0,
+    "private": true,
+    "tabs": 0
+  }
+]
+stderr:
+
+$ lointain spaces switch Work
+exit: Some(0)
+sent: {"op":"space_switch","target":"Work"}
+stdout:
+switched to space Work
+stderr:
+
+$ lointain spaces switch nameless
+exit: Some(0)
+sent: {"op":"space_switch","target":"nameless"}
+stdout:
+switched to space nameless
+stderr:
+
+$ lointain --json spaces switch Work
+exit: Some(0)
+sent: {"op":"space_switch","target":"Work"}
+stdout:
+{
+  "name": "Work",
+  "space_id": 2
+}
+stderr:
+
+$ lointain spaces new Research
+exit: Some(0)
+sent: {"op":"space_new","name":"Research"}
+stdout:
+created space Research
+stderr:
+
+$ lointain --json spaces new Research
+exit: Some(0)
+sent: {"op":"space_new","name":"Research"}
+stdout:
+{
+  "name": "Research",
+  "space_id": 3
+}
+stderr:
+
+$ lointain spaces delete Work
+exit: Some(0)
+sent: {"op":"space_delete","target":"Work"}
+stdout:
+deleted space Work
+stderr:
+
+$ lointain --json spaces delete Work
+exit: Some(0)
+sent: {"op":"space_delete","target":"Work"}
+stdout:
+{
+  "closed_tabs": 1,
+  "deleted": 2
+}
+stderr:
+
+$ lointain action sidebar.toggle
+exit: Some(0)
+sent: {"op":"action","id":"sidebar.toggle"}
+stdout:
+ran sidebar.toggle
+stderr:
+
+$ lointain --json action sidebar.toggle
+exit: Some(0)
+sent: {"op":"action","id":"sidebar.toggle"}
+stdout:
+{
+  "action": "sidebar.toggle",
+  "title": "Toggle"
+}
+stderr:
+
+$ lointain action bad
+exit: Some(1)
+sent: {"op":"action","id":"bad"}
+stdout:
+stderr:
+error: unknown action 'bad'
+
+$ lointain --json action bad
+exit: Some(1)
+sent: {"op":"action","id":"bad"}
+stdout:
+{"ok":false,"error":"unknown action 'bad'"}
+stderr:
+
+$ lointain theme color none
+exit: Some(0)
+sent: {"op":"space_color","color":"none"}
+stdout:
+space color updated: blue
+stderr:
+
+$ lointain theme color plain
+exit: Some(0)
+sent: {"op":"space_color","color":"plain"}
+stdout:
+space color updated: none
+stderr:
+
+$ lointain theme color #112233
+exit: Some(0)
+sent: {"op":"space_color","color":"#112233"}
+stdout:
+space color updated: #112233
+stderr:
+
+$ lointain --json theme color #112233
+exit: Some(0)
+sent: {"op":"space_color","color":"#112233"}
+stdout:
+{
+  "color": "#112233",
+  "hex": "#112233",
+  "palette": null,
+  "space": "Personal"
+}
+stderr:
+
+$ lointain --timeout 3 goto example.com
+exit: Some(0)
+sent: {"op":"goto","tab":null,"url":"example.com","timeout_ms":3000}
+stdout:
+[5] Opened — https://example.com/5
+stderr:
+
+$ lointain --tab 4 --json goto example.com
+exit: Some(0)
+sent: {"op":"goto","tab":4,"url":"example.com","timeout_ms":15000}
+stdout:
+{
+  "active": true,
+  "id": 5,
+  "loading": false,
+  "pinned": false,
+  "private": false,
+  "space": "Personal",
+  "space_id": 1,
+  "title": "Opened",
+  "url": "https://example.com/5"
+}
+stderr:
+
+$ lointain snapshot
+exit: Some(0)
+sent: {"op":"snapshot","tab":null,"interactive_only":false}
+stdout:
+Example (https://example.com/)
+link "More" -> /more [@e1]
+stderr:
+
+$ lointain --json snapshot -i
+exit: Some(0)
+sent: {"op":"snapshot","tab":null,"interactive_only":true}
+stdout:
+{
+  "nodes": [
+    {
+      "depth": 0,
+      "href": "/more",
+      "interactive": true,
+      "name": "More",
+      "ref": "e1",
+      "role": "link",
+      "tag": "a"
+    }
+  ],
+  "title": "Example",
+  "url": "https://example.com/"
+}
+stderr:
+
+$ lointain --tab 4 snapshot https://example.com
+exit: Some(0)
+sent: {"op":"goto","tab":4,"url":"https://example.com","timeout_ms":15000}
+sent: {"op":"snapshot","tab":4,"interactive_only":false}
+stdout:
+Example (https://example.com/)
+link "More" -> /more [@e1]
+stderr:
+
+$ lointain click @e1
+exit: Some(0)
+sent: {"op":"click","tab":null,"target":"@e1"}
+stdout:
+clicked @e1
+stderr:
+
+$ lointain --json click @e1
+exit: Some(0)
+sent: {"op":"click","tab":null,"target":"@e1"}
+stdout:
+{
+  "clicked": true,
+  "tag": "a",
+  "text": "More",
+  "x": 10,
+  "y": 20
+}
+stderr:
+
+$ lointain click @missing
+exit: Some(1)
+sent: {"op":"click","tab":null,"target":"@missing"}
+stdout:
+stderr:
+error: element not found: @missing
+
+$ lointain --json click @missing
+exit: Some(1)
+sent: {"op":"click","tab":null,"target":"@missing"}
+stdout:
+{"ok":false,"error":"element not found: @missing"}
+stderr:
+
+$ lointain type @e2 hello world --clear --submit
+exit: Some(0)
+sent: {"op":"type","tab":null,"target":"@e2","text":"hello world","clear":true,"submit":true}
+stdout:
+typed into @e2
+stderr:
+
+$ lointain --json type @e2 x
+exit: Some(0)
+sent: {"op":"type","tab":null,"target":"@e2","text":"x","clear":false,"submit":false}
+stdout:
+{
+  "tag": "input",
+  "typed": true
+}
+stderr:
+
+$ lointain press Enter
+exit: Some(0)
+sent: {"op":"press","tab":null,"key":"Enter"}
+stdout:
+pressed Enter
+stderr:
+
+$ lointain --json --tab 2 press cmd+a
+exit: Some(0)
+sent: {"op":"press","tab":2,"key":"cmd+a"}
+stdout:
+{
+  "pressed": "cmd+a"
+}
+stderr:
+
+$ lointain scroll
+exit: Some(0)
+sent: {"op":"scroll","tab":null,"dir":"down","amount":500,"selector":null}
+stdout:
+scrolled to y=351
+stderr:
+
+$ lointain scroll 1
+exit: Some(0)
+sent: {"op":"scroll","tab":null,"dir":"down","amount":1,"selector":null}
+stdout:
+scrolled to y=0
+stderr:
+
+$ lointain --json scroll up 50 --selector #list
+exit: Some(0)
+sent: {"op":"scroll","tab":null,"dir":"up","amount":50,"selector":"#list"}
+stdout:
+{
+  "maxY": 1000,
+  "ok": true,
+  "x": 0,
+  "y": 350.6
+}
+stderr:
+
+$ lointain eval document.title
+exit: Some(0)
+sent: {"op":"eval","tab":null,"expr":"document.title"}
+stdout:
+Example
+stderr:
+
+$ lointain eval obj
+exit: Some(0)
+sent: {"op":"eval","tab":null,"expr":"obj"}
+stdout:
+{
+  "a": [
+    1,
+    2
+  ]
+}
+stderr:
+
+$ lointain eval bare
+exit: Some(0)
+sent: {"op":"eval","tab":null,"expr":"bare"}
+stdout:
+7
+stderr:
+
+$ lointain --json eval obj
+exit: Some(0)
+sent: {"op":"eval","tab":null,"expr":"obj"}
+stdout:
+{
+  "a": [
+    1,
+    2
+  ]
+}
+stderr:
+
+$ lointain eval fail
+exit: Some(1)
+sent: {"op":"eval","tab":null,"expr":"fail"}
+stdout:
+stderr:
+error: ReferenceError: fail is not defined
+
+$ lointain --json eval fail
+exit: Some(1)
+sent: {"op":"eval","tab":null,"expr":"fail"}
+stdout:
+{"ok":false,"error":"ReferenceError: fail is not defined"}
+stderr:
+
+$ lointain eval --url https://example.com document.title
+exit: Some(0)
+sent: {"op":"goto","tab":null,"url":"https://example.com","timeout_ms":15000}
+sent: {"op":"eval","tab":null,"expr":"document.title"}
+stdout:
+Example
+stderr:
+
+$ lointain text
+exit: Some(0)
+sent: {"op":"text","tab":null,"selector":null}
+stdout:
+Hello
+world
+stderr:
+
+$ lointain text -s none
+exit: Some(0)
+sent: {"op":"text","tab":null,"selector":"none"}
+stdout:
+stderr:
+
+$ lointain --json text https://example.com main
+exit: Some(0)
+sent: {"op":"goto","tab":null,"url":"https://example.com","timeout_ms":15000}
+sent: {"op":"text","tab":null,"selector":"main"}
+stdout:
+{
+  "text": "Hello\nworld"
+}
+stderr:
+
+$ lointain screenshot -o shots/a.png
+exit: Some(0)
+sent: {"op":"screenshot","tab":null,"full_page":false}
+stdout:
+saved shots/a.png (8 bytes)
+stderr:
+
+$ lointain --json screenshot https://example.com -o b.png
+exit: Some(0)
+sent: {"op":"goto","tab":null,"url":"https://example.com","timeout_ms":15000}
+sent: {"op":"screenshot","tab":null,"full_page":false}
+stdout:
+{
+  "bytes": 8,
+  "path": "b.png"
+}
+stderr:
+
+$ lointain screenshot --full-page -o c.png
+exit: Some(1)
+sent: {"op":"screenshot","tab":null,"full_page":true}
+stdout:
+stderr:
+error: no screenshot data returned
+
+$ lointain wait --ms 5
+exit: Some(0)
+sent: {"op":"wait","tab":null,"spec":{"kind":"ms","ms":5},"timeout_ms":15000}
+stdout:
+ok
+stderr:
+
+$ lointain --json wait --ms 5
+exit: Some(0)
+sent: {"op":"wait","tab":null,"spec":{"kind":"ms","ms":5},"timeout_ms":15000}
+stdout:
+{
+  "waited_ms": 5
+}
+stderr:
+
+$ lointain --timeout 1 wait --text Loaded
+exit: Some(1)
+sent: {"op":"wait","tab":null,"spec":{"kind":"text","text":"Loaded"},"timeout_ms":1000}
+stdout:
+stderr:
+error: unknown error
+
+$ lointain --json wait #ready
+exit: Some(1)
+sent: {"op":"wait","tab":null,"spec":{"kind":"selector","selector":"#ready"},"timeout_ms":15000}
+stdout:
+{"ok":false,"error":"unknown error"}
+stderr:
+
+file shots/a.png: Some(8)
+file b.png: Some(8)
+file c.png: None
