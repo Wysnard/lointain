@@ -1841,7 +1841,8 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
         if POP.with(|pop| pop.borrow().as_ref().is_some_and(|pop| Some(pop.tab) != key)) {
             close_popover();
         }
-        SHOWN.with(|s| s.set(key.map(|k| (k, rect))));
+        // A native recovery card still occupies the page slot while CEF is parked offscreen.
+        SHOWN.with(|s| s.set(Some((key, rect))));
         ANCHOR_WIN.with(|a| {
             if let Some(a) = a.borrow_mut().take()
                 && let Some(h) = a.browser.host()
@@ -1963,6 +1964,7 @@ struct Pop {
     tab: TabKey,
     size: (i32, i32),
     tile: Option<PopoverTile>,
+    opening: Option<(std::time::Instant, f64)>,
     url: String,
 }
 
@@ -1986,7 +1988,7 @@ thread_local! {
     /// Shadow `browser.identifier()` -> Lointain `TabKey`.
     static TAB_BY_SHADOW: RefCell<HashMap<i32, TabKey>> = RefCell::new(HashMap::new());
     /// The tab on screen and its rect (content points), from the last [`show`].
-    static SHOWN: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    static SHOWN: std::cell::Cell<Option<(Option<TabKey>, [f64; 4])>> = const { std::cell::Cell::new(None) };
     /// Visible page windows are click-through while the browser UI drags a tab from the sidebar.
     static PAGES_IGNORE_MOUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -2186,14 +2188,23 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     if debug() {
         eprintln!("[popover] open {url} over tab {tab} target={target:?}");
     }
-    POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, tab, size: (360, 240), tile, url: url.to_string() }));
+    let fade = POP_LOOK.lock().unwrap().fade;
+    // Wait for the first content size so the empty startup window doesn't slide in.
+    // Fixed-size extensions that never resize still appear after a short grace period.
+    let opening = tile.filter(|t| !t.reduced_motion && fade > 0.0).map(|_| {
+        (std::time::Instant::now() + std::time::Duration::from_millis(150), fade)
+    });
+    POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, tab, size: (360, 240), tile, opening, url: url.to_string() }));
     place_popover();
+    #[cfg(target_os = "macos")]
+    if opening.is_some() {
+        schedule_popup_frame();
+    }
     #[cfg(target_os = "macos")]
     POP.with(|p| {
         if let (false, false, Some(n)) = (HIDDEN.load(Ordering::SeqCst), BACKGROUND.load(Ordering::Relaxed), p.borrow().as_ref().and_then(|p| p.ns.clone())) {
             n.makeKeyAndOrderFront(None);
-            let fade = POP_LOOK.lock().unwrap().fade;
-            if fade > 0.0 {
+            if tile.is_none() && fade > 0.0 {
                 mac::fade_in(&n, fade);
             }
         }
@@ -2306,6 +2317,9 @@ fn popover_resized(w: i32, h: i32) {
     POP.with(|p| {
         if let Some(p) = p.borrow_mut().as_mut() {
             p.size = (w.clamp(25, 800), h.clamp(25, 600));
+            if let Some((start, _)) = &mut p.opening {
+                *start = (*start).min(std::time::Instant::now());
+            }
         }
     });
     if debug() {
@@ -2365,6 +2379,41 @@ pub fn popover_rect(page: [f64; 4], size: (i32, i32), left: bool) -> [f64; 4] {
 pub struct PopoverTile {
     pub rect: [f64; 4],
     pub on_right: bool,
+    pub reduced_motion: bool,
+}
+
+// Move the whole window, leaving Chromium's layout and auto-sizing untouched.
+fn popup_motion(mut rect: [f64; 4], tile: PopoverTile, progress: f64) -> ([f64; 4], f64) {
+    let remaining = (1.0 - progress.clamp(0.0, 1.0)).powi(3);
+    let offset = if tile.on_right { 22.0 } else { -22.0 };
+    rect[0] += offset * remaining;
+    (rect, 1.0 - remaining)
+}
+
+#[cfg(target_os = "macos")]
+fn schedule_popup_frame() {
+    thread_local! { static PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    extern "C" fn tick(_: *mut c_void) {
+        PENDING.with(|p| p.set(false));
+        let Some((start, duration)) = POP.with(|p| p.borrow().as_ref()?.opening) else { return };
+        if std::time::Instant::now() < start {
+            schedule_popup_frame();
+            return;
+        }
+        if start.elapsed().as_secs_f64() < duration {
+            schedule_popup_frame();
+        } else {
+            POP.with(|p| {
+                if let Some(pop) = p.borrow_mut().as_mut() {
+                    pop.opening = None;
+                }
+            });
+        }
+        place_popover();
+    }
+    if !PENDING.with(|p| p.replace(true)) {
+        mac::on_main_after(8, tick);
+    }
 }
 
 fn popup_beside_tile(page: [f64; 4], size: (i32, i32), tile: PopoverTile) -> [f64; 4] {
@@ -2380,12 +2429,16 @@ fn popup_beside_tile(page: [f64; 4], size: (i32, i32), tile: PopoverTile) -> [f6
 #[test]
 fn sidebar_popup_follows_its_row_and_fits_after_resize() {
     let page = [260., 10., 800., 500.];
-    let tile = PopoverTile { rect: [80., 154., 52., 42.], on_right: false };
+    let tile = PopoverTile { rect: [80., 154., 52., 42.], on_right: false, reduced_motion: false };
     assert_eq!(popup_beside_tile(page, (360, 240), tile), [270., 154., 360., 240.]);
     assert_eq!(popup_beside_tile(page, (800, 600), tile), [270., 20., 780., 480.]);
     assert_eq!(popup_beside_tile([0., 0., 800., 500.], (360, 240), tile), [142., 154., 360., 240.]);
-    let right = PopoverTile { rect: [1100., 200., 52., 42.], on_right: true };
+    let right = PopoverTile { rect: [1100., 200., 52., 42.], on_right: true, ..tile };
     assert_eq!(popup_beside_tile(page, (360, 240), right), [690., 200., 360., 240.]);
+    let end = popup_beside_tile(page, (360, 240), tile);
+    assert_eq!(popup_motion(end, tile, 0.0), ([248., 154., 360., 240.], 0.0));
+    assert_eq!(popup_motion(end, right, 0.5), ([272.75, 154., 360., 240.], 0.875));
+    assert_eq!(popup_motion(end, tile, 1.0), (end, 1.0));
 }
 
 /// Where the panel is now, in the browser window's content (for checks), and its page's key.
@@ -2419,12 +2472,16 @@ fn place_popover_now() {
         POP.with(|pop| {
             let pop = pop.borrow();
             let Some(pop) = pop.as_ref() else { return };
-            if pop.tab != key {
+            if key.is_some_and(|key| pop.tab != key) {
                 return;
             }
             let r = match pop.tile {
                 Some(tile) => popup_beside_tile(page, pop.size, tile),
                 None => popover_rect(page, pop.size, POP_LEFT.load(Ordering::SeqCst)),
+            };
+            let (r, alpha) = match (pop.tile, pop.opening) {
+                (Some(tile), Some((start, duration))) => popup_motion(r, tile, start.elapsed().as_secs_f64() / duration),
+                _ => (r, 1.0),
             };
             if let Some([x, y, w, h]) = mac::screen_rect(&p, r) {
                 let want = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
@@ -2437,7 +2494,11 @@ fn place_popover_now() {
                 }
             }
             if let Some(ns) = &pop.ns {
-                mac::set_visible(ns, true);
+                if pop.opening.is_some() {
+                    mac::set_alpha(ns, alpha);
+                } else {
+                    mac::set_visible(ns, true);
+                }
             }
         });
     }

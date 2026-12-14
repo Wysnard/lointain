@@ -391,6 +391,14 @@ pub fn toggle_popup(s: &mut State, id: &str) {
     toggle_popup_at(s, id, None);
 }
 
+pub(crate) fn open_tile(s: &mut State, id: &str) {
+    if s.config.sidebar.extension_open.eq_ignore_ascii_case("popover") {
+        toggle_popup_at(s, id, s.extension_tiles.get(id).copied());
+    } else {
+        open(s, id);
+    }
+}
+
 fn toggle_popup_at(s: &mut State, id: &str, tile: Option<[f32; 4]>) {
     let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
     let Some(url) = url_for(&e) else { return };
@@ -408,6 +416,7 @@ fn toggle_popup_at(s: &mut State, id: &str, tile: Option<[f32; 4]>) {
         let tile = lointain_engine::PopoverTile {
             rect: rect.map(f64::from),
             on_right: crate::view::sidebar_on_right(s),
+            reduced_motion: s.peek.reduced_motion.get(),
         };
         s.engine.host(lointain_engine::seam::Host::PopoverTile(tile));
     }
@@ -542,11 +551,7 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
                 }
             })
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                if s.config.sidebar.extension_open.eq_ignore_ascii_case("popover") {
-                    toggle_popup_at(s, &id, s.extension_tiles.get(&id).copied());
-                } else {
-                    open(s, &id);
-                }
+                open_tile(s, &id);
                 tx.animated();
             })
             .child(glyph(s, l, &e.id, &e.name, 20.0));
@@ -581,7 +586,10 @@ pub fn tiles(s: &State, l: &crate::look::Look) -> Option<rune::El> {
                     .child(icon(&crate::icons::CLOSE, 10.0).color(l.muted)),
             );
         }
-        tile = if active {
+        tile = if s.popover.as_deref() == Some(e.id.as_str()) {
+            let ring = crate::look::mix_oklab(active_color, l.ink, 0.36);
+            tile.fill(active_color.alpha(0.36)).border(2.0, ring)
+        } else if active {
             tile.fill(active_color.alpha(if s.b.in_private() { 0.20 } else { 0.22 }))
                 .border(1.5, active_color.alpha(0.70))
         } else {
