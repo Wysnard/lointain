@@ -227,9 +227,11 @@ fn a_redraw_of_the_browser_ui_is_cheap() {
     }
     let mean_ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
     assert_eq!(redraws() - before, n as u64, "every frame was meant to redraw");
-    let budget = std::env::var("LOINTAIN_PERF_REDRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
+    // 1.3 ms: about twice today's cost, and under the 2.0 ms a redraw cost before the memoized
+    // sidebar rows (#42), so losing that win fails here.
+    let budget = std::env::var("LOINTAIN_PERF_REDRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1.3);
     eprintln!("200 tabs: full redraw {mean_ms:.3} ms");
-    assert!(mean_ms < budget, "a redraw of the browser UI with 200 tabs takes {mean_ms:.2} ms on average (budget {budget} ms; about 1.2 ms today, 0.1 ms with one tab)");
+    assert!(mean_ms < budget, "a redraw of the browser UI with 200 tabs takes {mean_ms:.2} ms on average (budget {budget} ms; about 0.65 ms today, 2.0 ms before the memoized rows, 0.1 ms with one tab)");
 }
 
 /// The worst case of the redraw above: the space's colour flips every frame, so the look changes
