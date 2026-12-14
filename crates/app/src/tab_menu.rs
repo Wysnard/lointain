@@ -13,7 +13,7 @@ use lointain_engine::Command;
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Shadow, Spring, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::{Edges, Look, color, contact_shadow};
 use crate::state::State;
 use crate::view::{favicon, look, sidebar_on_right};
 
@@ -1526,7 +1526,7 @@ fn palette(l: &Look, blur: bool) -> Palette {
     if l.dark {
         Palette {
             bg: if blur { color("#201D2C").alpha(0.96) } else { color("#201D2C") },
-            border: if l.border_bar.0 > 0.0 { l.border_bar.1 } else { Color::WHITE.alpha(0.09) },
+            border: l.bar_border_or(Color::WHITE.alpha(0.09)),
             rim: l.ink.alpha(0.06),
             sep: Color::WHITE.alpha(0.09),
             ink: color("#EFECFA"),
@@ -1536,7 +1536,7 @@ fn palette(l: &Look, blur: bool) -> Palette {
             danger_ink: color("#FFAFA6"),
             danger_bg: color("#482C38"),
             shadow_far: (10.0, 28.0, Color::BLACK.alpha(0.52)),
-            shadow_near: Shadow { x: 0.0, y: 2.0, blur: 6.0, spread: 0.0, color: Color::BLACK.alpha(0.30), inset: false },
+            shadow_near: contact_shadow(6.0, Color::BLACK.alpha(0.30)),
         }
     } else {
         Palette {
@@ -1551,7 +1551,7 @@ fn palette(l: &Look, blur: bool) -> Palette {
             danger_ink: color("#AC3528"),
             danger_bg: color("#FCECE8"),
             shadow_far: (7.0, 25.0, Color::BLACK.alpha(0.12)),
-            shadow_near: Shadow { x: 0.0, y: 2.0, blur: 5.0, spread: 0.0, color: Color::BLACK.alpha(0.07), inset: false },
+            shadow_near: contact_shadow(5.0, Color::BLACK.alpha(0.07)),
         }
     }
 }
@@ -1765,22 +1765,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn wcag_contrast(a: Color, b: Color) -> f32 {
-        let la = a.luminance();
-        let lb = b.luminance();
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
-    }
-
-    fn blend(fg: Color, bg: Color) -> Color {
-        Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        }
-    }
+    use crate::look::wcag::{blend, wcag_contrast};
 
     #[test]
     fn menu_palettes_meet_wcag_aa_in_air_and_private_night() {

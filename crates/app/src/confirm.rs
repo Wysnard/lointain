@@ -609,22 +609,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn wcag_contrast(a: Color, b: Color) -> f32 {
-        let la = a.luminance();
-        let lb = b.luminance();
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
-    }
-
-    fn blend(fg: Color, bg: Color) -> Color {
-        Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        }
-    }
+    use crate::look::wcag::{blend, wcag_contrast};
 
     #[test]
     fn confirm_palettes_meet_wcag_aa_contrast_in_light_and_dark() {

@@ -860,20 +860,7 @@ mod tests {
 
     #[test]
     fn air_refined_sidebar_tokens_keep_wcag_aa_contrast_across_spaces() {
-        let blend = |fg: Color, bg: Color| Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        };
-        let contrast = |a: Color, b: Color| {
-            let (hi, lo) = if a.luminance() > b.luminance() {
-                (a.luminance(), b.luminance())
-            } else {
-                (b.luminance(), a.luminance())
-            };
-            (hi + 0.05) / (lo + 0.05)
-        };
+        use crate::look::wcag::{blend, wcag_contrast as contrast};
         let theme = lointain_core::theme::Theme::default_theme();
         for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#1B2A4A", "#F2A65A"]) {
             let l = Look::new(&theme, hex);

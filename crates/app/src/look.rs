@@ -232,6 +232,12 @@ impl Look {
         self.ink.alpha(if self.dark { strength } else { strength * 0.8 })
     }
 
+    /// The theme's bar border colour where the theme draws one, else `fallback`: the rim of the
+    /// floating cards (menus, hover preview, sidebar peek) in dark themes.
+    pub fn bar_border_or(&self, fallback: Color) -> Color {
+        if self.border_bar.0 > 0.0 { self.border_bar.1 } else { fallback }
+    }
+
     /// Text that sits on a filled space colour.
     pub fn on_space(&self) -> Color {
         if self.space.luminance() > 0.45 { color("#121016") } else { Color::WHITE }
@@ -299,6 +305,12 @@ pub fn mix_oklab(a: Color, b: Color, t: f32) -> Color {
     Color::from_oklab(std::array::from_fn(|i| x[i] + (y[i] - x[i]) * t))
 }
 
+/// The tight contact shadow right under a floating card (menus, hover preview, sidebar peek,
+/// find): 2 pt down, no spread, `blur` wide, paired with the card's wider ambient shadow.
+pub fn contact_shadow(blur: f32, color: Color) -> rune::Shadow {
+    rune::Shadow { x: 0.0, y: 2.0, blur, spread: 0.0, color, inset: false }
+}
+
 /// Draws a theme border or shadow on an element (nothing for a zero width or no shadow).
 pub trait Edges: Sized {
     fn edge(self, e: (f32, Color)) -> Self;
@@ -317,16 +329,35 @@ impl Edges for rune::El {
     }
 }
 
+/// Colour arithmetic the palette tests share to check WCAG contrast in Air and Private Night.
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub(crate) mod wcag {
+    use rune::Color;
 
-    fn wcag_contrast(a: Color, b: Color) -> f32 {
+    /// WCAG 2 contrast ratio between two colours (`1.0..=21.0`), in either order; alpha is ignored,
+    /// so [`blend`] a translucent colour over its background first.
+    pub(crate) fn wcag_contrast(a: Color, b: Color) -> f32 {
         let la = a.luminance();
         let lb = b.luminance();
         let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
         (hi + 0.05) / (lo + 0.05)
     }
+
+    /// `fg` drawn over an opaque `bg` at `fg`'s alpha: the opaque colour a reader sees.
+    pub(crate) fn blend(fg: Color, bg: Color) -> Color {
+        Color {
+            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
+            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
+            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
+            a: 1.0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::wcag::{blend, wcag_contrast};
 
     #[test]
     fn every_space_colour_keeps_wcag_aa_contrast_on_air() {
@@ -364,13 +395,6 @@ mod tests {
         let night = crate::private::night(&air);
         let mut single_red = air.clone();
         single_red.spaces = vec!["#E04040".into()];
-
-        let blend = |fg: Color, bg: Color| Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        };
 
         for (label, theme) in [("air", &air), ("private-night", &night), ("single-space-colour", &single_red)] {
             let l = Look::new(theme, theme.space_color(0));

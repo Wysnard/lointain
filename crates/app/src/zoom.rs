@@ -564,22 +564,7 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
 mod tests {
     use super::*;
     use lointain_core::theme::Theme;
-
-    fn wcag_contrast(a: Color, b: Color) -> f32 {
-        let la = a.luminance();
-        let lb = b.luminance();
-        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-        (hi + 0.05) / (lo + 0.05)
-    }
-
-    fn blend(fg: Color, bg: Color) -> Color {
-        Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        }
-    }
+    use crate::look::wcag::{blend, wcag_contrast};
 
     #[test]
     fn zoom_badge_and_popover_keep_wcag_aa_on_air_and_private_night() {

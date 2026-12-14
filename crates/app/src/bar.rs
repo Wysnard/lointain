@@ -2454,17 +2454,7 @@ mod tests {
         // 5. Lighter metadata keeps >= 4.5:1 WCAG AA contrast on unselected & selected rows in Air & Private Night.
         let air = lointain_core::theme::Theme::default_theme();
         let night = crate::private::night(&air);
-        let blend = |fg: Color, bg: Color| Color {
-            r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-            g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-            b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-            a: 1.0,
-        };
-        let wcag = |a: Color, b: Color| {
-            let (la, lb) = (a.luminance(), b.luminance());
-            let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-            (hi + 0.05) / (lo + 0.05)
-        };
+        use crate::look::wcag::{blend, wcag_contrast as wcag};
         for (name, theme) in [("Air", &air), ("Private Night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
             let meta_idle = bar_meta_color(&l, false);

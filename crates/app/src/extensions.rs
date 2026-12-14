@@ -1151,6 +1151,7 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::look::wcag::wcag_contrast as contrast;
 
     #[test]
     fn the_id_follows_chromiums_rule_for_unpacked_extensions() {
@@ -1750,10 +1751,6 @@ mod tests {
         st.popover = Some(ids[0].clone());
         assert!(step_dock(&mut st, 1));
         assert_eq!(st.popover, None, "left the view: closed");
-    }
-    fn contrast(a: rune::Color, b: rune::Color) -> f32 {
-        let (la, lb) = (a.luminance(), b.luminance());
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
     }
 
     fn info(rt: &rune::Runtime<State>, key: &str) -> rune::ElementInfo {
