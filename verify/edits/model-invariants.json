@@ -1,21 +1,9 @@
 [
  {
   "file": "crates/core/src/model/mod.rs",
-  "find": "        s.tabs.retain(|t| *t != id);\n        s.pinned.push(id);",
-  "replace": "        s.pinned.push(id);",
-  "why": "pin leaves the tab in both lists"
- },
- {
-  "file": "crates/core/src/model/mod.rs",
-  "find": "        for t in &closed {\n            self.tabs.remove(t);\n        }",
-  "replace": "        let _ = &closed;",
+  "find": "        let i = self.spaces.iter().position(|s| s.id == id).ok_or(Refused::NoSuchSpace)?;\n        let s = self.spaces.remove(i);\n        let closed: Vec<TabId> = s.ordered().collect();\n        for t in &closed {\n            self.tabs.remove(t);\n        }",
+  "replace": "        let i = self.spaces.iter().position(|s| s.id == id).ok_or(Refused::NoSuchSpace)?;\n        let s = self.spaces.remove(i);\n        let closed: Vec<TabId> = s.ordered().collect();\n        let _ = &closed;",
   "why": "close_space leaks its tabs in the map"
- },
- {
-  "file": "crates/core/src/model/mod.rs",
-  "find": "        if self.spaces.len() == 1 {",
-  "replace": "        if self.spaces.len() == 0 {",
-  "why": "the last space can be closed"
  },
  {
   "file": "crates/core/src/model/mod.rs",

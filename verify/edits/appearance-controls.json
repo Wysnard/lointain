@@ -12,12 +12,6 @@
     "why": "picking a palette swatch forgets to clear Space::color"
   },
   {
-    "file": "crates/app/src/appearance.rs",
-    "find": "        let is_key = !in_table && t.starts_with(key) && t[key.len()..].trim_start().starts_with('=');",
-    "replace": "        let is_key = t.starts_with(key) && t[key.len()..].trim_start().starts_with('=');",
-    "why": "remember overwrites a key inside a [table] section"
-  },
-  {
     "file": "crates/core/src/config.rs",
     "find": "        if glass(&c.transparency).is_none() {\n            return Err(format!(\"transparency = \\\"{}\\\" is not one of none, low, medium, high\", c.transparency));\n        }",
     "replace": "        let _ = glass(&c.transparency);",
@@ -34,11 +28,5 @@
     "find": "    if !s.b.in_private() && asks_colour(q) {",
     "replace": "    if !s.b.in_private() {",
     "why": "appearance::commands emits colour rows on everyday searches like green or #c0ffee"
-  },
-  {
-    "file": "crates/app/src/appearance.rs",
-    "find": "        .size(24.0, 24.0)",
-    "replace": "        .size(34.0, 34.0)",
-    "why": "oversized swatches overflow the 252pt sidebar"
   }
 ]

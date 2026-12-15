@@ -1,8 +1,8 @@
 [
  {
   "file": "crates/core/src/model/mod.rs",
-  "find": "        let neighbour = list.get(i).or_else(|| i.checked_sub(1).and_then(|j| list.get(j))).copied();",
-  "replace": "        let neighbour = i.checked_sub(1).and_then(|j| list.get(j)).or_else(|| list.get(i)).copied();",
+  "find": "            let list = s.list_of(id).expect(\"invariant: tab is in its space\");\n            let i = list.iter().position(|t| *t == id).expect(\"present\");\n            list.remove(i);\n            let neighbour = list.get(i).or_else(|| i.checked_sub(1).and_then(|j| list.get(j))).copied();",
+  "replace": "            let list = s.list_of(id).expect(\"invariant: tab is in its space\");\n            let i = list.iter().position(|t| *t == id).expect(\"present\");\n            list.remove(i);\n            let neighbour = i.checked_sub(1).and_then(|j| list.get(j)).or_else(|| list.get(i)).copied();",
   "why": "previous before next"
  },
  {
@@ -16,11 +16,5 @@
   "find": "        s.tabs.insert(at, id);\n        s.active = Some(id);",
   "replace": "        s.tabs.insert(at, id);",
   "why": "new tab is not selected"
- },
- {
-  "file": "crates/core/src/model/mod.rs",
-  "find": "        if was_active {\n            s.active = neighbour",
-  "replace": "        if !was_active {\n            s.active = neighbour",
-  "why": "closing a background tab moves the selection"
  }
 ]

@@ -1,0 +1,20 @@
+$ cargo test -q -p lointain --lib appearance::tests && cargo test -q -p lointain --test engine_replay -- appearance transparency && cargo test -q -p lointain-core -- config::tests model::tests::a_space_takes_a_palette_colour_or_its_own_and_refuses_a_bad_one session::tests
+mutate appearance-controls
+files crates/core/src/model/mod.rs, crates/core/src/config.rs, crates/app/src/appearance.rs
+planted 5 edits from the list you wrote.
+killed    5. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     5 of 5 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/model/mod.rs:1242  edit: set_color accepts invalid hex instead of refusing with BadColor. exit 101
+  killed    crates/core/src/model/mod.rs:1246  edit: picking a palette swatch forgets to clear Space::color. exit 101
+  killed    crates/core/src/config.rs:243  edit: Config::parse silently accepts an invalid transparency value. exit 101
+  killed    crates/app/src/appearance.rs:297  edit: appearance::commands leaks space colour rows into private browsing. exit 101
+  killed    crates/app/src/appearance.rs:297  edit: appearance::commands emits colour rows on everyday searches like green or #c0ffee. exit 101

@@ -1,26 +1,25 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain --test engine_replay split
-# defect: crates/app/src/state.rs:890 edit: Chromium focusing a new page steals the keys
+# defect: crates/app/src/split.rs:155 edit: the page windows ignore the divider
 # exit: 101
-# digest: e80953cbc85ed145
-FAIL  split-flows. a planted defect made the check fail at crates/app/src/state.rs:890: edit: Chromium focusing a new page steals the keys (exit 101)
-running 2 tests
-a_split_from_the_keyboard --- FAILED
-.
+# digest: 8683f51535032ede
+FAIL  split-flows. a planted defect made the check fail at crates/app/src/split.rs:155: edit: the page windows ignore the divider (exit 101)
+running 16 tests
+............ 12/16
+two_pages::drag_a_tab_onto_the_page_to_split --- FAILED
+...
 failures:
 
----- a_split_from_the_keyboard stdout ----
+---- two_pages::drag_a_tab_onto_the_page_to_split stdout ----
 
-thread 'a_split_from_the_keyboard' (5227343) panicked at crates/app/tests/engine_replay.rs:1836:5:
-assertion `left == right` failed: a page focused by Chromium alone keeps nothing
-  left: Some(TabId(3))
- right: Some(TabId(4))
+thread 'two_pages::drag_a_tab_onto_the_page_to_split' (18640692) panicked at crates/app/tests/engine_replay/two_pages.rs:174:5:
+the right page sits on its card the same frame: [787.0, 9.0, 524.0, 842.0] vs [587.125, 9.0, 723.875, 842.0]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    a_split_from_the_keyboard
+    two_pages::drag_a_tab_onto_the_page_to_split
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 83 filtered out; finished in 0.20s
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 159 filtered out; finished in 0.09s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

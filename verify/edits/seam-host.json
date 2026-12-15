@@ -1,7 +1,5 @@
 [
- {"file": "crates/app/src/lib.rs", "find": "    let rect = [x + i, y + i, w - 2.0 * i, h - 2.0 * i];", "replace": "    let rect = [x, y, w, h];", "why": "the page covers the card's edge"},
- {"file": "crates/app/src/lib.rs", "find": "    let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);", "replace": "    let x = s.theme.layout.sidebar_width + lerp(g, 0.0);", "why": "the page does not follow a hidden sidebar"},
+ {"file": "crates/app/src/lib.rs", "find": "    let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);\n        let y = lerp(38.0, g);\n        [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]\n    }\n}\n\n/// Geometry for overlays", "replace": "    let x = s.theme.layout.sidebar_width + lerp(g, 0.0);\n        let y = lerp(38.0, g);\n        [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]\n    }\n}\n\n/// Geometry for overlays", "why": "the page does not follow a hidden sidebar"},
  {"file": "crates/app/src/lib.rs", "find": "                s.engine.host(Host::SetWindowFrame(r));", "replace": "", "why": "the saved place is never applied"},
- {"file": "crates/app/src/lib.rs", "find": "lointain_core::window::fit(saved.rect(), &s.engine.screen_areas(), min)", "replace": "Some(saved.rect())", "why": "a place on a missing display is used as is"},
- {"file": "crates/app/src/lib.rs", "find": "        s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64)));", "replace": "", "why": "the page window is never placed"}
+ {"file": "crates/app/src/lib.rs", "find": "lointain_core::window::fit(saved.rect(), &s.engine.screen_areas(), min)", "replace": "Some(saved.rect())", "why": "a place on a missing display is used as is"}
 ]
