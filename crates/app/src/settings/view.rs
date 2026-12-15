@@ -1273,9 +1273,25 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
 
 fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
     let mut out = vec![];
-    let r = s.theme.radius.control;
+    search_engine_card(s, l, query, compact, narrow, &mut out);
 
-    // 1. Search engine (3-column preset grid + custom template + suggestions)
+    // 1b. Import bookmarks (Settings → General inline folder importer)
+    if let Some(card) = crate::bookmark_import::general_entry_card(s, l, query, compact, narrow) {
+        out.push(card);
+    }
+
+    startup_card(s, l, query, compact, narrow, &mut out);
+    tabs_card(s, l, query, compact, narrow, &mut out);
+    downloads_card(s, l, query, compact, narrow, &mut out);
+    privacy_card(s, l, query, compact, narrow, &mut out);
+    ai_card(s, l, query, compact, narrow, &mut out);
+    reset_card(s, l, query, compact, narrow, &mut out);
+    out
+}
+
+/// 1. Search engine (3-column preset grid + custom template + suggestions)
+fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    let r = s.theme.radius.control;
     if matches_query(query, "search engine duckduckgo kagi google brave perplexity startpage custom url query general") {
         let cols = if narrow { 1 } else if compact { 2 } else { 3 };
         let tracks: Vec<GridTrack> = (0..cols).map(|_| GridTrack::new(0.0, 1.0)).collect();
@@ -1553,13 +1569,11 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             ],
         ));
     }
+}
 
-    // 1b. Import bookmarks (Settings → General inline folder importer)
-    if let Some(card) = crate::bookmark_import::general_entry_card(s, l, query, compact, narrow) {
-        out.push(card);
-    }
-
-    // 2. Startup & Sidebar (matches 6.1.png top rows + preserves Sidebar side & Home page URL)
+/// 2. Startup & Sidebar (matches 6.1.png top rows + preserves Sidebar side & Home page URL)
+fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    let r = s.theme.radius.control;
     let mut startup_rows: Vec<El> = vec![];
     if matches_query(query, "restore previous session bring back startup tabs spaces reopen general") {
         startup_rows.push(compact_toggle_row(
@@ -1748,8 +1762,11 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     if !startup_rows.is_empty() {
         out.push(general_card(s, l, "Startup & Sidebar", compact, interleave_dividers(l, startup_rows)));
     }
+}
 
-    // 2b. Tabs: sleeping tabs
+/// 2b. Tabs: sleeping tabs
+fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    let r = s.theme.radius.control;
     if matches_query(query, "tabs sleep tabs after sleeping asleep wake unload suspend memory idle never minutes hours general") {
         let minutes = s.config.tabs.sleep_after;
         let options: Vec<(&'static str, String)> = SLEEP_AFTER_KEYS
@@ -1792,8 +1809,11 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
         }
         out.push(general_card(s, l, "Tabs", compact, vec![block]));
     }
+}
 
-    // 3. Downloads
+/// 3. Downloads
+fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    let r = s.theme.radius.control;
     let mut dl_rows: Vec<El> = vec![];
     if matches_query(query, "downloads folder path save location home folder dialog finder general") {
         let dl_err = field_has_err(s, &FeedbackField::Downloads);
@@ -1890,8 +1910,11 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     if !dl_rows.is_empty() {
         out.push(general_card(s, l, "Downloads", compact, interleave_dividers(l, dl_rows)));
     }
+}
 
-    // 4. Privacy & site data (explicitly names passwords, cookies, and site permissions)
+/// 4. Privacy & site data (explicitly names passwords, cookies, and site permissions)
+fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    let r = s.theme.radius.control;
     if matches_query(query, "privacy passwords cookies site permissions security history cache chromium chrome://settings general") {
         let mut actions = row()
             .gap(8.0)
@@ -1933,8 +1956,11 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 .child(body),
         );
     }
+}
 
-    // 5. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml)
+/// 5. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml)
+fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    let r = s.theme.radius.control;
     if matches_query(query, "ai assistant provider model endpoint openrouter chatgpt ollama llm general") {
         let current_provider = if s.config.ai.provider.is_empty() { "none" } else { s.config.ai.provider.as_str() };
         let prov_seg = segmented(
@@ -2072,8 +2098,11 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
             ),
         ));
     }
+}
 
-    // 6. Reset defaults
+/// 6. Reset defaults
+fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    let r = s.theme.radius.control;
     if matches_query(query, "reset defaults config restore factory general") {
         let reset_content = if s.settings.reset_armed {
             col()
@@ -2170,9 +2199,8 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
                 .child(reset_content),
         );
     }
-
-    out
 }
+
 
 // ---- General cards, toggle rows & dividers ------------------------------------------------------
 
