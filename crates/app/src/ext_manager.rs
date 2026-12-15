@@ -619,6 +619,11 @@ pub fn load_unpacked(s: &mut State) {
     }
     let (tx, rx) = std::sync::mpsc::channel();
     s.ext_bridge.picker = Some(rx);
+    if !s.engine.shows_dialogs() {
+        // A replay (tests): no Mac dialog behind the tests' back; answered as cancelled.
+        let _ = tx.send(Ok(None));
+        return;
+    }
     std::thread::spawn(move || {
         let out = std::process::Command::new("osascript")
             .args(["-e", "POSIX path of (choose folder with prompt \"Choose an unpacked extension folder (the one with manifest.json)\")"])

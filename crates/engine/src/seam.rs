@@ -235,6 +235,11 @@ pub trait Engine {
     fn system_dark(&self) -> bool {
         false
     }
+    /// Whether the app may open the Mac's own dialogs (Load unpacked's folder picker): only
+    /// the real app. A replay answers no, so `cargo test` never opens one.
+    fn shows_dialogs(&self) -> bool {
+        false
+    }
 }
 
 /// The real Chromium: each command is the same call into this crate the app made before.
@@ -359,6 +364,10 @@ impl Engine for Cef {
 
     fn system_dark(&self) -> bool {
         crate::system_dark()
+    }
+
+    fn shows_dialogs(&self) -> bool {
+        true
     }
 
     fn take_events(&mut self) -> Vec<Event> {
@@ -569,6 +578,10 @@ impl Engine for SharedReplay {
     fn system_dark(&self) -> bool {
         self.0.borrow().system_dark()
     }
+
+    fn shows_dialogs(&self) -> bool {
+        self.0.borrow().shows_dialogs()
+    }
 }
 
 impl Engine for Replay {
@@ -711,6 +724,10 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn system_dark(&self) -> bool {
         self.inner.system_dark()
+    }
+
+    fn shows_dialogs(&self) -> bool {
+        self.inner.shows_dialogs()
     }
 }
 
