@@ -199,8 +199,6 @@ fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_mot
         .gap(gap)
         .center_y()
         .radius(RADIUS)
-        .fill(pal.bg)
-        .edge((1.0, pal.border))
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
             if s.toast.set_hovered_for(s.b.in_private(), inside) {
@@ -215,15 +213,27 @@ fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_mot
             if sz[0] >= 80.0 && sz[1] >= PILL_MIN_H && s.toast_measured_size != Some(sz) {
                 s.toast_measured_size = Some(sz);
             }
-        })
-        .child(lead)
-        .child(msg);
+        });
 
     if inline {
-        p = p.shade(Some(pal.shadow));
+        p = p.fill(pal.bg).edge((1.0, pal.border)).shade(Some(pal.shadow));
     } else if pal.bg.a < 1.0 {
-        p = p.system_material(rune::SystemMaterial::Glass);
+        // A native material drops its element's own fill, so the tint (and the rim over it) is
+        // a layer of its own over the glass, under the text.
+        p = p.system_material(rune::SystemMaterial::Glass).child(
+            el().key("toast-tint")
+                .w_full()
+                .h_full()
+                .absolute(0.0, 0.0)
+                .radius(RADIUS)
+                .continuous_corners()
+                .fill(pal.bg)
+                .edge((1.0, pal.border)),
+        );
+    } else {
+        p = p.fill(pal.bg).edge((1.0, pal.border));
     }
+    p = p.child(lead).child(msg);
 
     if let Some(action) = active_action {
         let act = action.clone();
@@ -353,6 +363,28 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
 mod tests {
     use super::*;
     use crate::look::wcag::{blend, wcag_contrast};
+
+    /// The live panel's native glass drops the pill's own fill, so the tint and rim must be a
+    /// layer of their own, painted before (under) the text, or a dark Mac shows dark ink on
+    /// dark glass.
+    #[test]
+    fn live_glass_pill_keeps_its_tint_on_a_layer_under_the_text() {
+        use rune::{Env, Runtime};
+        let mut s = State::demo();
+        s.config.transparency = "medium".into();
+        s.notify_success("Link copied");
+        let mut rt = Runtime::new(s, overlay_view, (360.0, 40.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+        let els = rt.elements();
+        let at = |key: &str| els.iter().position(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key}"));
+        let (pill, tint) = (&els[at("notice")], &els[at("toast-tint")]);
+        assert_eq!(pill.fill.a, 0.0, "the glass element carries no fill of its own");
+        assert!(tint.fill.a > 0.0 && tint.fill.a < 1.0 && tint.border_color.is_some());
+        assert_eq!(tint.rect, pill.rect);
+        let text = els.iter().position(|e| e.text.as_deref() == Some("Link copied")).expect("message");
+        assert!(at("toast-tint") < text, "the tint draws under the message");
+    }
 
     #[test]
     fn tint_tracks_space_and_transparency_without_losing_contrast() {

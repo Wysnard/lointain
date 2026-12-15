@@ -961,10 +961,23 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
         Axis::Row => (col(), el().size(15.0, 1.0).my(2.0)),
         Axis::Column => (row(), el().size(1.0, 15.0).mx(2.0)),
     };
+    let tint = l.surface.alpha(if opaque { 1.0 } else { 0.90 });
     if inline {
-        rail = rail.absolute(x, y).shadow(4.0, 14.0, Color::BLACK.alpha(0.14));
+        rail = rail.absolute(x, y).shadow(4.0, 14.0, Color::BLACK.alpha(0.14)).fill(tint).border(1.0, l.line);
     } else if !opaque {
-        rail = rail.system_material(rune::SystemMaterial::Popover);
+        // A native material drops its element's own fill, so the tint (and the rim over it) is
+        // a layer of its own over the material, under the buttons.
+        rail = rail.system_material(rune::SystemMaterial::Popover).child(
+            el().key("split-controls-tint")
+                .w_full()
+                .h_full()
+                .absolute(0.0, 0.0)
+                .radius(12.0)
+                .fill(tint)
+                .border(1.0, l.line),
+        );
+    } else {
+        rail = rail.fill(tint).border(1.0, l.line);
     }
     Some(
         rail.key(CONTROLS)
@@ -976,8 +989,6 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
             .gap(2.0)
             .center()
             .radius(12.0)
-            .fill(l.surface.alpha(if opaque { 1.0 } else { 0.90 }))
-            .border(1.0, l.line)
             .hover_delays(Duration::ZERO, Duration::from_millis(300))
             .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
                 s.split_hover.panel = inside;
@@ -1176,5 +1187,26 @@ mod tests {
         let (card, _) = rt.presented("drop-preview-card").expect("preview card presented");
         assert!(card[0] >= zone[0] + 12.0, "card left {} must stay inset inside zone left {}", card[0], zone[0]);
         assert!(card[0] + card[2] <= zone[0] + zone[2] - 12.0, "card right {} must stay inset inside zone right {}", card[0] + card[2], zone[0] + zone[2]);
+    }
+
+    /// The live rail's native material drops the rail's own fill, so the tint and rim must be a
+    /// layer of their own, painted before (under) the buttons.
+    #[test]
+    fn live_rail_keeps_its_tint_on_a_layer_under_the_buttons() {
+        use rune::{Env, Runtime};
+        let mut s = State::demo();
+        let tabs = s.b.current().tabs.clone();
+        s.b.split(tabs[0], tabs[1], Side::Right).unwrap();
+        s.split_hover.grip = true;
+        let mut rt = Runtime::new(s, crate::nav_history::overlay_view, crate::WINDOW, Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+        let els = rt.elements();
+        let at = |key: &str| els.iter().position(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key}"));
+        let (rail, tint) = (&els[at(CONTROLS)], &els[at("split-controls-tint")]);
+        assert_eq!(rail.fill.a, 0.0, "the material element carries no fill of its own");
+        assert!(tint.fill.a > 0.0 && tint.border_color.is_some());
+        assert_eq!(tint.rect, rail.rect);
+        assert!(at("split-controls-tint") < at(BTN_SIDE_BY_SIDE), "the tint draws under the buttons");
     }
 }

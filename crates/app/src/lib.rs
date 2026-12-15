@@ -525,20 +525,27 @@ fn keychain_hint(s: &mut State, tx: &mut Tx) -> bool {
 }
 
 /// Light themes get the light system appearance and dark themes the dark one, so the bar's
-/// frosted material reads as the theme's surface instead of the Mac's own setting.
+/// frosted material reads as the theme's surface instead of the Mac's own setting. The toast
+/// and the nav-history window (the split rail too) follow the chrome around them, which is
+/// dark in Private Night as well: their native glass drops their own fill, so on a dark Mac a
+/// light theme's dark ink would otherwise sit on dark glass.
 fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     let dark = s.theme.dark();
-    if s.scheme == Some(dark) {
+    let chrome_dark = toast::is_dark(s);
+    if s.scheme == Some((dark, chrome_dark)) {
         return;
     }
-    let scheme = if dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
-    tx.set_color_scheme(scheme);
+    let of = |dark: bool| if dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
+    tx.set_color_scheme(of(dark));
     let Some(bar) = &s.bar_window else { return };
-    bar.set_color_scheme(scheme);
+    bar.set_color_scheme(of(dark));
     if let Some(peek) = &s.peek_window {
-        peek.set_color_scheme(scheme);
+        peek.set_color_scheme(of(dark));
     }
-    s.scheme = Some(dark);
+    for w in [&s.toast_window, &s.nav_history.overlay_window].into_iter().flatten() {
+        w.set_color_scheme(of(chrome_dark));
+    }
+    s.scheme = Some((dark, chrome_dark));
 }
 
 // ---- Where the page goes: the card, pages and overlays ------------------------------------------
