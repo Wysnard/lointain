@@ -195,8 +195,9 @@ pub struct State {
     pub hover_preview: crate::hover_preview::HoverPreview,
     /// Subtle page-corner hovered link destination status pill state (`link_status.rs`).
     pub link_status: crate::link_status::LinkStatus,
-    /// Element key in the main browser window to restore keyboard focus to on the next frame.
-    pub restore_focus: Option<String>,
+    /// Element key in the main browser window to restore keyboard focus to on the next frame, and
+    /// whether it shows its ring (only when the keyboard was driving, never after a click).
+    pub restore_focus: Option<(String, bool)>,
     /// A tab being dragged in the sidebar, and where it would land (`drag.rs`).
     pub drag: Option<crate::drag::Drag>,
     /// The tab the last drop landed, which alone animates in (a space switch redraws every
