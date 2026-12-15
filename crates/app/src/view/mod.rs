@@ -448,6 +448,10 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
                 .clip_rounded(s.theme.radius.page)
                 .child(crate::recovery::view(s, l, id, Some(card_w), Some(card_h)));
         }
+        // A web page alone on screen covers the card's place with no card behind it.
+        if crate::page_without_card(s) {
+            return col().key("card").grow(1.0).w_full();
+        }
         // The empty card a page sits on: built again only when the look changes.
         return rune::memo("card", (l.fingerprint(), s.theme.radius.page.to_bits(), s.b.in_private()), card);
     }

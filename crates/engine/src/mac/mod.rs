@@ -998,8 +998,9 @@ pub fn dump_windows(tag: &str) {
             );
         }
         eprintln!(
-            "[win {tag}] #{} title={:?} vis={} alpha={:.2} frame=({:.0},{:.0} {:.0}x{:.0}) parent={:?} kids={}",
+            "[win {tag}] #{} order={} title={:?} vis={} alpha={:.2} frame=({:.0},{:.0} {:.0}x{:.0}) parent={:?} kids={}",
             w.windowNumber(),
+            w.orderedIndex(),
             w.title().to_string(),
             w.isVisible(),
             w.alphaValue(),

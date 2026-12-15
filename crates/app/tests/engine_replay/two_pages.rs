@@ -15,8 +15,8 @@ fn last_show(r: &RefCell<Replay>) -> Option<(Option<u64>, [f64; 4], Option<(u64,
 /// The rect of the element with this key, inside its 1 pt edge (where a page window sits).
 fn card_of(rt: &Runtime<State>, key: &str) -> [f64; 4] {
     let e = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("no {key} on screen"));
-    let r = e.rect;
-    [r[0] + 1.0, r[1] + 1.0, r[2] - 2.0, r[3] - 2.0].map(|v| v as f64)
+    // A web page fills its place: no card is drawn behind it, so it has no edge to sit inside.
+    e.rect.map(|v| v as f64)
 }
 
 /// ⌥⌘T opens a page beside the one on screen, both page windows sit on their cards, ⌥⌘\ stacks

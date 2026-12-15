@@ -588,6 +588,25 @@ fn page_card_rect_with(s: &State, laid: [f32; 4], live: bool) -> [f32; 4] {
     [x, y, w, h]
 }
 
+/// Whether a web page is alone on screen, with no card drawn behind it: it fills the card's
+/// place and its window's rounded corners are its edge. Rune's frames reach the screen a frame
+/// or two after a page window moves, so a card drawn behind the page trailed it (a ripple at
+/// its edge while the sidebar slid). Native tabs, the start screen, a crashed page and a split
+/// keep their cards. `LOINTAIN_PAGE_CARD=rune` keeps the card, for a comparison.
+pub(crate) fn page_without_card(s: &State) -> bool {
+    matches!(split::layout(s), split::Layout::Single) && s.b.current().active.is_some_and(|t| bare_page(s, t))
+}
+
+/// Whether `t` is a web page whose window is made, so it fills its place with no card behind
+/// it: alone ([`page_without_card`]) or as a split's half (`split::pane` draws no card there).
+pub(crate) fn bare_page(s: &State, t: lointain_core::TabId) -> bool {
+    static RUNE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *RUNE.get_or_init(|| std::env::var("LOINTAIN_PAGE_CARD").is_ok_and(|v| v == "rune")) {
+        return false;
+    }
+    s.engine_live && !s.welcome.open && !s.is_native_tab(t) && !s.is_recovery_tab(t) && s.created.contains(&t)
+}
+
 fn card_rect_at(s: &State, laid: [f32; 4], shown: f32) -> [f32; 4] {
     let g = s.theme.layout.gutter;
     let v = shown.clamp(0.0, 1.0);
@@ -826,15 +845,18 @@ fn place_page(s: &mut State) {
     {
         eprintln!("[place] mismatch card={:?} laid={laid:?}", [x, y, w, h]);
     }
-    // Inside the card's border (1 pt for the usual hairline, more for a thicker theme edge),
-    // so the edge stays visible around the page.
-    let i = s.theme.borders.page.width.max(1.0);
-    let inset = |[x, y, w, h]: [f32; 4]| [x + i, y + i, w - 2.0 * i, h - 2.0 * i];
+    // A web page fills its place (no card behind it). Otherwise inside the card's border (1 pt
+    // for the usual hairline, more for a thicker theme edge), so the edge stays visible.
+    let edge = s.theme.borders.page.width.max(1.0);
+    let inset = |t: Option<lointain_core::TabId>, [x, y, w, h]: [f32; 4]| {
+        let i = if t.is_some_and(|t| bare_page(s, t)) { 0.0 } else { edge };
+        [x + i, y + i, w - 2.0 * i, h - 2.0 * i]
+    };
     // A split shares the card between two pages; a dragged tab's preview leaves one half empty.
     // Native Settings tabs (`lointain://settings`) are filtered out by `split::place`.
     let (main, mine, partner) = split::place(s, [x, y, w, h]);
-    let rect = inset(mine);
-    let partner = partner.map(|(t, r)| (t, inset(r)));
+    let rect = inset(main, mine);
+    let partner = partner.map(|(t, r)| (t, inset(Some(t), r)));
     let target = (main.filter(|t| s.created.contains(t)), rect, partner);
     if s.shown != Some(target) {
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
@@ -1343,6 +1365,40 @@ mod sidebar_slide_tests {
                 assert_ne!(edge(rects[1]), edge(rects[rects.len() - 2]), "the page moves with the sidebar");
             }
         }
+    }
+
+    #[test]
+    fn web_pages_fill_their_places_alone_and_split() {
+        let (mut s, laid) = in_window("left");
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        s.engine = engine;
+        replay.borrow_mut().world.window_frame = Some([0.0, 0.0, 1260.0, 846.0]);
+        s.engine_live = true;
+        s.slot = Some(laid);
+        let tabs = s.b.current().tabs.clone();
+        let (a, b) = (tabs[0], tabs[1]);
+        s.b.select_tab(a).unwrap();
+        let last_show = |r: &std::cell::RefCell<lointain_engine::seam::Replay>| {
+            r.borrow().host.iter().rev().find_map(|h| if let Host::Show(_, rect, p) = h { Some((*rect, p.map(|p| p.1))) } else { None })
+        };
+        // Not made yet: the card holds the place.
+        assert!(!page_without_card(&s));
+        s.created.insert(a);
+        s.created.insert(b);
+        assert!(page_without_card(&s));
+        place_page(&mut s);
+        assert_eq!(last_show(&replay), Some((laid.map(f64::from), None)), "a page alone fills the card's place");
+        s.b.split(a, b, lointain_core::Side::Right).unwrap();
+        place_page(&mut s);
+        let (mine, theirs) = last_show(&replay).unwrap();
+        let theirs = theirs.expect("both halves on screen");
+        let (left, right) = if mine[0] < theirs[0] { (mine, theirs) } else { (theirs, mine) };
+        let [x, y, w, h] = laid.map(f64::from);
+        assert_eq!((left[0], left[1], left[3]), (x, y, h), "the first half starts at the card's corner: {left:?}");
+        assert!((right[0] + right[2] - (x + w)).abs() < 0.01 && right[3] == h, "the second ends at its edge: {right:?}");
+        // A native tab in a split keeps its card, and its page window none.
+        s.created.remove(&b);
+        assert!(!bare_page(&s, b) && bare_page(&s, a));
     }
 
     #[test]
