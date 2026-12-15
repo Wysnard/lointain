@@ -15,8 +15,8 @@ fn last_show(r: &RefCell<Replay>) -> Option<(Option<u64>, [f64; 4], Option<(u64,
 /// The rect of the element with this key, inside its 1 pt edge (where a page window sits).
 fn card_of(rt: &Runtime<State>, key: &str) -> [f64; 4] {
     let e = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("no {key} on screen"));
-    let r = e.rect;
-    [r[0] + 1.0, r[1] + 1.0, r[2] - 2.0, r[3] - 2.0].map(|v| v as f64)
+    // A web page fills its place: no card is drawn behind it, so it has no edge to sit inside.
+    e.rect.map(|v| v as f64)
 }
 
 /// ⌥⌘T opens a page beside the one on screen, both page windows sit on their cards, ⌥⌘\ stacks
@@ -81,9 +81,7 @@ fn a_split_from_the_keyboard() {
     assert_eq!(rt.state.b.current().active, Some(TabId(3)), "its partner stays on screen");
     let (main, rect, partner) = last_show(&replay).unwrap();
     assert_eq!((main, partner), (Some(3), None));
-    let whole = card_of(&rt, lointain::view::PAGE);
-    let whole = [whole[0] - 1.0, whole[1] - 1.0, whole[2] + 2.0, whole[3] + 2.0];
-    assert!(near(rect, whole), "full size again, alone, with no card's edge around it: {rect:?}");
+    assert!(near(rect, card_of(&rt, lointain::view::PAGE)), "full size again: {rect:?}");
     played_to_the_end(&replay, "split");
 }
 

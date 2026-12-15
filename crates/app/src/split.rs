@@ -544,6 +544,11 @@ fn grip_colors(s: &State, l: &Look) -> (Color, Color) {
 
 #[allow(clippy::too_many_arguments)]
 fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: bool, axis: Axis, width_hint: Option<f32>, height_hint: Option<f32>, reduced_transparency: bool) -> El {
+    // A web page's window fills its half with no card behind it: a card drawn by Rune reaches
+    // the screen a frame or two after the page window moves, and trailed it.
+    if tab.is_some_and(|t| crate::bare_page(s, t)) {
+        return half(col().key(key), axis);
+    }
     let show_focus = focused && !matches!(layout(s), Layout::Single);
     let edge = unfocused_pane_edge(s, l);
     let shade = if show_focus { focused_pane_shadow(s, l) } else { l.shadow_page };
