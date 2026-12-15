@@ -332,7 +332,7 @@ fn private_boundary_blocks_cross_space_drag_both_ways_while_keeping_dots_invaria
     assert_eq!(rt.state.b.tab(normal_tab).unwrap().space, lointain_core::SpaceId(1), "normal tab never enters Private");
 }
 
-// ---- sleeping tabs (the flows in full: tests/sleeping_tabs.rs) ----------------------------------
+// ---- sleeping tabs (the flows in full: tests/ui_flows/sleeping_tabs.rs) ----------------------------------
 
 /// A tab out of view for two hours (`[tabs] sleep_after`, on Rune's clock) is asked whether it
 /// is busy; on "not busy" its page is closed and its row stays, saying it is asleep. Chromium's
@@ -371,7 +371,7 @@ fn a_tab_out_of_view_for_two_hours_sleeps_and_keeps_its_row() {
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     assert!(!rt.state.is_asleep(TabId(3)));
     // Its page has a fresh Snapshot already (as after a hover), so it sleeps with no capture
-    // (the last Snapshot before sleep is in tests/sleeping_tabs.rs).
+    // (the last Snapshot before sleep is in tests/ui_flows/sleeping_tabs.rs).
     rt.update(|s, _| s.hover_preview.seed_thumbnail(TabId(3), home.clone(), rune::Pixels::from_rgba(1, 1, vec![0; 4]), 4));
 
     // Just short of two hours: still awake, nothing asked.

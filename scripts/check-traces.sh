@@ -57,10 +57,28 @@ if [ "${1:-}" = "--record" ]; then
 fi
 
 [ $# -gt 0 ] || set -- crates/app/tests/traces/*.jsonl
-changed=0; unread=0; passed=0
+# The traces are independent (each run makes its own profile, named by its pid), so they play
+# side by side, LOINTAIN_CHECK_JOBS at a time (default 4; 1 plays them one after another).
+# Results are read and printed in the order given, as before.
+jobs=${LOINTAIN_CHECK_JOBS:-4}
+work=$(mktemp -d)
+pids=()
+trap 'for p in ${pids[@]+"${pids[@]}"}; do pkill -P "$p" 2>/dev/null; done; kill $server 2>/dev/null; wait $server 2>/dev/null; rm -rf "$work"' EXIT
+running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo $n; }
+i=0
 for t in "$@"; do
-  err=$(mktemp); out=$(mktemp)
-  "$bin" --check-trace "$t" >"$out" 2>"$err"; code=$?
+  i=$((i + 1))
+  while [ "$(running)" -ge "$jobs" ]; do sleep 0.1; done
+  ( "$bin" --check-trace "$t" >"$work/$i.out" 2>"$work/$i.err"; echo $? >"$work/$i.code" ) &
+  pids+=($!)
+done
+wait ${pids[@]+"${pids[@]}"}
+changed=0; unread=0; passed=0
+i=0
+for t in "$@"; do
+  i=$((i + 1))
+  err="$work/$i.err"; out="$work/$i.out"
+  code=$(cat "$work/$i.code" 2>/dev/null || echo 3)
   cat "$out"; cat "$err" >>"$log"
   # A run killed before it checked anything exits 0 with no output: a pass needs its "ok" line.
   if [ $code -eq 0 ] && ! grep -qF "ok   $t:" "$out"; then code=3; fi
@@ -70,8 +88,8 @@ for t in "$@"; do
     3) unread=$((unread + 1)); echo "no result for $t: the check ended without saying ok (killed or crashed?)" ;;
     *) unread=$((unread + 1)); echo "could not check $t (exit $code):"; show_err "$err" ;;
   esac
-  rm -f "$err" "$out"
 done
+rm -rf "$work"
 [ $((passed + changed + unread)) -eq $# ] || { echo "only $((passed + changed + unread)) of $# traces gave a result"; unread=$((unread + 1)); }
 [ $unread -eq 0 ] || echo "$unread trace(s) could not be checked: read the lines above (a stale bundle, a trace this build cannot read, a run that was killed)"
 [ $changed -eq 0 ] || echo "$changed trace(s) no longer match Chromium: the FAIL lines above name the event that did not come (Chromium's log: $log)"

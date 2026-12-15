@@ -45,6 +45,8 @@ mod selection_drag;
 mod sidebar_peek;
 #[path = "ui_flows/site_info.rs"]
 mod site_info;
+#[path = "ui_flows/sleeping_tabs.rs"]
+mod sleeping_tabs;
 #[path = "ui_flows/space_context_menu.rs"]
 mod space_context_menu;
 #[path = "ui_flows/space_create.rs"]

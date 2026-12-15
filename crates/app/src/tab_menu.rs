@@ -1177,7 +1177,7 @@ impl State {
             }
             Action::WakeTab => {
                 if self.is_asleep(target) {
-                    self.select(target); // sweep: allow, the tab menu's sleep rows are driven in tests/sleeping_tabs.rs (put_to_sleep_and_wake_from_the_tab_menu), not in the replay suite the sweep runs
+                    self.select(target);
                 }
             }
             Action::SleepOtherTabs => {

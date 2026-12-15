@@ -2,20 +2,20 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
 # defect: crates/app/src/appearance.rs:551 edit: crates/app/src/appearance.rs:551 set_colour(s, SpaceColor::Palette(i)) does nothing
 # exit: 101
-# digest: e607b30963bdbba0
+# digest: 1c45f456ec3d7e46
 FAIL  seam-sweep. a planted defect made the check fail at crates/app/src/appearance.rs:551: edit: crates/app/src/appearance.rs:551 set_colour(s, SpaceColor::Palette(i)) does nothing (exit 101)
-running 175 tests
-........................... 27/175
+running 176 tests
+.................... 20/176
 arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves --- FAILED
-.....................................The file /nonexistent-lointain-test/Quarterly Report.pdf does not exist.
-.........................The file /nonexistent-lointain-test/My Doc.pdf does not exist.
-......................... 115/175
-............................................................
+...............................................The file /nonexistent-lointain-test/Quarterly Report.pdf does not exist.
+......................The file /nonexistent-lointain-test/My Doc.pdf does not exist.
+.................. 108/176
+....................................................................
 failures:
 
 ---- arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves stdout ----
 
-thread 'arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves' (16624101) panicked at crates/app/tests/engine_replay/arguments_and_aftermath.rs:374:5:
+thread 'arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves' (20358903) panicked at crates/app/tests/engine_replay/arguments_and_aftermath.rs:374:5:
 assertion `left == right` failed
   left: 6
  right: 2
@@ -25,6 +25,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves
 
-test result: FAILED. 174 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+test result: FAILED. 175 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

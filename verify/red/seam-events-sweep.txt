@@ -2,9 +2,8 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
 # defect: crates/app/src/state/events.rs:9 edit: crates/app/src/state/events.rs:9 E::Ready ignored
 # exit: 101
-# digest: 8bb0a06c6754ed72
+# digest: 3a2a0e72cb91c267
 FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state/events.rs:9: edit: crates/app/src/state/events.rs:9 E::Ready ignored (exit 101)
-                None,
             ),
         ),
         got: FocusPage(
@@ -93,6 +92,7 @@ failures:
     core_flows::a_download_shows_and_cancels
     core_flows::a_failed_load_and_a_crash_are_marked
     core_flows::a_link_from_another_app_opens_and_comes_forward
+    core_flows::a_link_from_another_app_to_a_file_opens_a_tab_and_comes_forward
     core_flows::a_link_opens_a_tab_in_front_or_behind
     core_flows::a_named_favicon_is_fetched
     core_flows::a_page_closed_by_quitting_keeps_its_tab
@@ -201,6 +201,6 @@ failures:
     ui_entry::the_palette_button_opens_appearance_panel_and_applies_choices
     ui_entry::the_toolbar_buttons_in_both_layouts
 
-test result: FAILED. 27 passed; 148 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+test result: FAILED. 27 passed; 149 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

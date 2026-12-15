@@ -1,0 +1,5 @@
+[
+ {"file": "crates/app/src/state/events.rs", "find": "                    if !self.b.is_private(id) {\n                        self.record_visit(&u, \"\");", "replace": "                    if true {\n                        self.record_visit(&u, \"\");", "why": "a private page's address reaches history"},
+ {"file": "crates/app/src/state/events.rs", "find": "                    if !private {\n                        session::retitle(&mut self.history, &u, &title);", "replace": "                    if true {\n                        session::retitle(&mut self.history, &u, &title);", "why": "a private page's title reaches history"},
+ {"file": "crates/app/src/state/events.rs", "find": "                    if self.b.is_private(TabId(k)) {\n                        let clean", "replace": "                    if false {\n                        let clean", "why": "a private site's icon is kept"}
+]

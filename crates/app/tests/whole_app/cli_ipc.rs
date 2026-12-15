@@ -492,7 +492,7 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
 
 /// Every CLI command the binary can run without Chromium, as a golden transcript: exit code,
 /// requests sent to the app, stdout and stderr, with machine paths replaced by placeholders.
-/// Bless an intended change with `LOINTAIN_BLESS=1 cargo test -p lointain --test cli_ipc`.
+/// Bless an intended change with `LOINTAIN_BLESS=1 cargo test -p lointain --test whole_app -- cli_ipc::`.
 #[test]
 fn cli_binary_transcript_matches_golden() {
     let home = PathBuf::from(format!("/tmp/ltn-golden-{}", std::process::id()));
@@ -718,10 +718,10 @@ fn cli_binary_transcript_matches_golden() {
         std::fs::write(&path, &transcript).unwrap();
         return;
     }
-    let want = std::fs::read_to_string(&path).expect("golden file (bless with LOINTAIN_BLESS=1)");
+    let want = std::fs::read_to_string(&path).expect("golden file (bless with `LOINTAIN_BLESS=1 cargo test -p lointain --test whole_app -- cli_ipc::`)");
     if transcript != want {
         let first = transcript.lines().zip(want.lines()).position(|(a, b)| a != b);
         let got_line = transcript.lines().nth(first.unwrap_or(0)).unwrap_or("");
-        panic!("CLI transcript changed at line {first:?}: {got_line:?}; bless with LOINTAIN_BLESS=1 if intended");
+        panic!("CLI transcript changed at line {first:?}: {got_line:?}; bless with `LOINTAIN_BLESS=1 cargo test -p lointain --test whole_app -- cli_ipc::` if intended");
     }
 }
