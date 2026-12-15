@@ -195,6 +195,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
         root = root.cursor(if not_allowed { Cursor::NotAllowed } else { Cursor::Grabbing });
     }
+    if s.nav_history.overlay_window.is_none()
+        && let Some(rail) = crate::split::controls(s, &l, true, reduced_motion, reduced_transparency)
+    {
+        root = root.child(rail);
+    }
     if (s.nav_history.overlay_window.is_none() || !s.nav_history.overlay_attached)
         && let Some(card) = crate::nav_history::panel(s, &l, (win_w, win_h), reduced_motion, true)
     {

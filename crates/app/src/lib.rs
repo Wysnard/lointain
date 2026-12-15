@@ -558,6 +558,23 @@ pub(crate) fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
     }
 }
 
+/// Geometry for overlays rendered before the first page layout has reported its slot.
+fn initial_card_rect(s: &State, win_size: (f32, f32)) -> [f32; 4] {
+    let g = s.theme.layout.gutter;
+    let v = s.sidebar_shown.clamp(0.0, 1.0);
+    let lerp = |a: f32, b: f32| a + (b - a) * v;
+    let on_right = crate::view::sidebar_on_right(s);
+    let (win_w, win_h) = win_size;
+    if on_right {
+        let right_pad = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
+        [g, 38.0, (win_w - g - right_pad).max(1.0), (win_h - 38.0 - g).max(1.0)]
+    } else {
+        let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
+        let y = lerp(38.0, g);
+        [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
+    }
+}
+
 fn sync_pinned_tabs(s: &mut State) {
     let mut count = 0usize;
     let mut same = true;
@@ -794,12 +811,18 @@ fn place_page(s: &mut State) {
     }
 }
 
+// These two popovers are mutually exclusive and share one non-activating panel above CEF.
 fn place_nav_history_overlay(s: &mut State) {
+    if s.split_hover.visible() && split::controls_rect(s).is_none() {
+        s.split_hover = Default::default();
+    }
     let want_rect = if s.nav_history.is_visible() && !s.bar_inline {
         s.nav_history.open.as_ref().map(|m| {
             let r = nav_history::compute_panel_rect(m.anchor, m.items.len(), s.nav_history.win_size.get());
             [r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64]
         })
+    } else if !s.bar_inline {
+        split::controls_rect(s).map(|r| r.map(f64::from))
     } else {
         None
     };

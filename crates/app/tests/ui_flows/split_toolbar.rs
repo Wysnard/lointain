@@ -34,7 +34,16 @@ fn split_runtime(size: (f32, f32), private: bool) -> Runtime<State> {
     let mut rt = Runtime::new(s, lointain::view::view, size, Env::new(true, 1.0));
     rt.frame(0.0);
     rt.frame(1.0);
+    reveal(&mut rt);
     rt
+}
+
+fn reveal(rt: &mut Runtime<State>) {
+    let (g, _) = rt.presented(lointain::split::DIVIDER_GRIP).unwrap();
+    rt.pointer_move(g[0] + g[2] / 2.0, g[1] + g[3] / 2.0);
+    rt.frame(0.0);
+    rt.frame(0.26);
+    rt.frame(0.4);
 }
 
 fn is_highlighted(rt: &Runtime<State>, key: &str) -> bool {
@@ -69,7 +78,7 @@ fn explicit_layout_buttons_highlight_active_and_preserve_focus_share_and_identit
 
     // Clicking Stack vertically flips to Column while preserving focus, share, and pane order.
     click_key(&mut rt, BTN_STACK);
-    rt.frame(1.0);
+    reveal(&mut rt);
     let sp = rt.state.b.active_split().expect("still split");
     assert_eq!(sp.axis, Axis::Column);
     assert_eq!(sp.share, 620, "stacking preserves custom share");
@@ -138,29 +147,29 @@ fn compact_air_and_private_night_fit_all_four_controls_inside_toolbar() {
     for private in [false, true] {
         let rt = split_runtime((720.0, 480.0), private);
         let (bar, _) = rt.presented(CONTROLS).expect("split controls bar");
-        assert_eq!(bar[2], 232.0, "compact toolbar keeps 232pt sidebar inner width");
-        assert_eq!(bar[3], 34.0, "compact toolbar keeps 34pt row height");
+        assert_eq!((bar[2], bar[3]), (38.0, 137.0));
 
         let keys = [BTN_SIDE_BY_SIDE, BTN_STACK, BTN_SWAP, BTN_SEPARATE];
-        let mut prev_right = bar[0];
+        let mut prev_bottom = bar[1];
         for k in keys {
             let (r, _) = rt.presented(k).unwrap_or_else(|| panic!("missing {k}"));
-            assert!(r[0] >= prev_right - 0.5, "{k} overlaps previous element");
+            assert!(r[1] >= prev_bottom - 0.5, "{k} overlaps previous element");
             assert!(r[0] + r[2] <= bar[0] + bar[2] + 0.5, "{k} overflows toolbar right edge");
             assert!((r[2] - 30.0).abs() < 0.5 && (r[3] - 28.0).abs() < 0.5, "{k} keeps 30x28pt hit target: {r:?}");
-            prev_right = r[0] + r[2];
+            prev_bottom = r[1] + r[3];
+            assert!(prev_bottom <= bar[1] + bar[3] + 0.5);
         }
 
-        // Active and inactive panes remain cleanly separated by the 8pt gutter so the 1.5pt
+        // Active and inactive panes remain cleanly separated by the 12pt gutter so the 1.5pt
         // outer active outline never collides with the divider grip or partner pane.
         let (pa, _) = rt.presented(PANE_A).expect("pane a");
         let (pb, _) = rt.presented(PANE_B).expect("pane b");
-        assert!((pb[0] - (pa[0] + pa[2]) - 8.0).abs() < 0.6, "8pt gutter preserved in compact split");
+        assert!((pb[0] - (pa[0] + pa[2]) - 12.0).abs() < 0.6, "12pt gutter preserved in compact split");
     }
 }
 
 #[test]
-fn sidebar_peek_renders_all_split_toolbar_controls() {
+fn sidebar_peek_keeps_controls_at_the_grip() {
     let mut s = State::demo();
     let tabs = s.b.current().tabs.clone();
     s.b.split(tabs[0], tabs[1], Side::Right).unwrap();
@@ -172,10 +181,47 @@ fn sidebar_peek_renders_all_split_toolbar_controls() {
     rt.frame(0.0);
     rt.frame(1.0);
 
-    let (bar, _) = rt.presented(CONTROLS).expect("split controls in sidebar peek");
-    assert_eq!(bar[2], 232.0);
+    assert!(rt.presented(CONTROLS).is_none());
+    reveal(&mut rt);
+    let (bar, _) = rt.presented(CONTROLS).unwrap();
+    assert!(bar[0] > 480.0);
     for k in [BTN_SIDE_BY_SIDE, BTN_STACK, BTN_SWAP, BTN_SEPARATE] {
         let (r, _) = rt.presented(k).unwrap_or_else(|| panic!("missing {k} in sidebar peek"));
         assert!(r[0] + r[2] <= bar[0] + bar[2] + 0.5, "{k} fits inside peek toolbar");
+    }
+}
+
+#[test]
+fn rail_handoff_and_resize_work_in_both_orientations() {
+    for stacked in [false, true] {
+        let mut rt = split_runtime((900.0, 600.0), false);
+        if stacked {
+            click_key(&mut rt, BTN_STACK);
+            reveal(&mut rt);
+        }
+        let (bar, _) = rt.presented(CONTROLS).expect("hover opens rail");
+        let (g, _) = rt.presented(lointain::split::DIVIDER_GRIP).unwrap();
+        let (x, y) = (g[0] + g[2] / 2.0, g[1] + g[3] / 2.0);
+        let axis = usize::from(stacked);
+        assert!(bar[axis] > [x, y][axis] + 6.0);
+        rt.pointer_move(bar[0] + 12.0, bar[1] + 12.0);
+        rt.frame(0.0);
+        rt.frame(0.5);
+        assert!(rt.presented(CONTROLS).is_some(), "moving onto a button keeps the rail open");
+        rt.pointer_move(40.0, 40.0);
+        rt.frame(0.0);
+        rt.frame(0.4);
+        rt.frame(0.4);
+        assert!(rt.presented(CONTROLS).is_none());
+        reveal(&mut rt);
+        rt.pointer_down(x, y);
+        let (dx, dy) = if stacked { (0.0, 65.0) } else { (65.0, 0.0) };
+        rt.pointer_move(x + dx, y + dy);
+        rt.frame(0.4);
+        assert!(rt.state.divider_held);
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some(CONTROLS)));
+        rt.pointer_up(x + dx, y + dy);
+        rt.frame(0.1);
+        assert!(rt.state.b.active_split().unwrap().share > 550);
     }
 }

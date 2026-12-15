@@ -168,7 +168,7 @@ fn drag_a_tab_onto_the_page_to_split() {
         "page windows take mouse events again once the divider is released",
     );
     let sp = rt.state.b.active_split().unwrap();
-    let want = ((card[2] - 8.0) / 2.0 - 200.0) / (card[2] - 8.0) * 1000.0;
+    let want = ((card[2] - lointain::split::gap(&rt.state)) / 2.0 - 200.0) / (card[2] - lointain::split::gap(&rt.state)) * 1000.0;
     assert!((sp.share as f32 - want).abs() <= 1.5, "share {} for a 200 pt drag (want about {want})", sp.share);
     let (_, rect, partner) = last_show(&replay).unwrap();
     assert!(near(rect, card_of(&rt, lointain::split::PANE_B)), "the right page sits on its card the same frame: {rect:?} vs {:?}", card_of(&rt, lointain::split::PANE_B));

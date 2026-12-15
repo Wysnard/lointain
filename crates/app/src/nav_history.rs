@@ -867,6 +867,8 @@ pub fn overlay_view(s: &State, cx: &mut rune::Cx<State>) -> El {
         if let Some(card) = panel(s, &l, s.nav_history.win_size.get(), reduced_motion, false) {
             root = root.child(card);
         }
+    } else if let Some(rail) = crate::split::controls(s, &crate::view::look(s), false, cx.system_reduced_motion(), cx.system_reduced_transparency()) {
+        root = root.child(rail);
     }
     root
 }

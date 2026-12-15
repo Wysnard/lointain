@@ -248,11 +248,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let sp = s.b.current();
     let pins = pins(s, l);
     let ext_dock = crate::extensions::dock(s, l, reduced_motion);
-    let split_bar = crate::split::controls(s, l);
     let tray_el = crate::tab_selection::tray(s, l, reduced_motion);
     let ext_dock = ext_dock.filter(|_| ext_dock_fits(s, win_h, peeking, tray_el.is_some()));
     let has_ext_dock = ext_dock.is_some();
-    let has_split_bar = split_bar.is_some();
     let has_kept = sp.has_kept_content()
         || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept)
         || matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
@@ -266,7 +264,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         win_h,
         peeking,
         has_ext_dock,
-        has_split_bar,
         has_kept,
         has_reg_folders,
         tray_el.is_some(),
@@ -550,9 +547,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             .gap(10.0)
             .scroll(rune::ScrollSpec::default());
         upper = upper.child(header);
-        if let Some(bar) = split_bar {
-            upper = upper.child(drag::nowhere(s, bar));
-        }
         upper = upper.child(pins.unwrap_or_else(el));
         if let Some(kept) = kept_el {
             if !sp.pinned.is_empty() {
@@ -569,9 +563,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         c = c.child(header);
         // Always a child, empty for a space with no pins, so switching spaces keeps every row after
         // it in its place (a child coming and going made the old rows ghost over the new ones).
-        if let Some(bar) = split_bar {
-            c = c.child(drag::nowhere(s, bar));
-        }
         c = c.child(pins.unwrap_or_else(el));
         if let Some(kept) = kept_el {
             if !sp.pinned.is_empty() {
@@ -723,7 +714,7 @@ fn ext_dock_fits(s: &State, win_h: f32, peeking: bool, has_tray: bool) -> bool {
 /// Guarantees that the Spaces footer (with its full bottom inset), selection tray (when shown),
 /// usable tab list, and—whenever downloads are visible—at least the 44pt compact Downloads card
 /// stay inside the window in both docked and peeking sidebars. When dense upper content
-/// (multiple pin rows, split bar, kept tabs, folders) would otherwise overflow
+/// (multiple pin rows, kept tabs, folders) would otherwise overflow
 /// or crowd out the compact card, `scroll_upper` wraps the upper workspace in a scrollable region
 /// while capping downloads to the compact summary so content stays reachable without oscillation.
 #[allow(clippy::too_many_arguments)]
@@ -732,7 +723,6 @@ fn sidebar_layout_plan(
     win_h: f32,
     peeking: bool,
     has_ext_dock: bool,
-    has_split_bar: bool,
     has_kept: bool,
     has_reg_folders: bool,
     has_tray: bool,
@@ -763,9 +753,6 @@ fn sidebar_layout_plan(
         22.0
     };
     upper_min += header_h + gap;
-    if has_split_bar {
-        upper_min += s.theme.layout.row_height + gap;
-    }
     if sp.pinned.is_empty() {
         upper_min += gap; // empty pin placeholder still occupies a flex slot
     } else {

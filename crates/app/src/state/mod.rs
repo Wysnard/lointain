@@ -156,6 +156,7 @@ pub struct State {
     pub drop_preview: Option<(TabId, lointain_core::Side)>,
     /// The split's divider is being dragged.
     pub divider_held: bool,
+    pub split_hover: crate::split::SplitHover,
     /// The split's share when a divider drag began, restored if the drag is cancelled (Escape).
     pub divider_start_share: Option<u16>,
     /// Laid-out rect and scroll offset of the sidebar's scrollable tab list while dragging, so
@@ -435,6 +436,7 @@ impl State {
             shown: None,
             drop_preview: None,
             divider_held: false,
+            split_hover: Default::default(),
             divider_start_share: None,
             tab_list_rect: None,
             tab_list_scroll: std::rc::Rc::new(std::cell::Cell::new(0.0)),

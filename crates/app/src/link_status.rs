@@ -147,7 +147,7 @@ pub fn pane_rect_for(s: &State, tab: TabId, card: [f32; 4]) -> Option<[f32; 4]> 
     match split::layout(s) {
         Layout::Single => Some(card),
         Layout::Pair(sp) => {
-            let (ra, rb) = split::panes(card, sp.axis, s.theme.layout.gutter, sp.share);
+            let (ra, rb) = split::panes(card, sp.axis, split::gap(s), sp.share);
             if tab == sp.a {
                 Some(ra)
             } else if tab == sp.b {
@@ -346,21 +346,7 @@ fn pill_in_pane(s: &State, win_size: (f32, f32)) -> Option<El> {
     if !can_show(s) {
         return None;
     }
-    let card = s.slot.map(|r| crate::card_rect(s, r)).unwrap_or_else(|| {
-        let g = s.theme.layout.gutter;
-        let v = s.sidebar_shown.clamp(0.0, 1.0);
-        let lerp = |a: f32, b: f32| a + (b - a) * v;
-        let on_right = crate::view::sidebar_on_right(s);
-        let (win_w, win_h) = win_size;
-        if on_right {
-            let right_pad = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
-            [g, 38.0, (win_w - g - right_pad).max(1.0), (win_h - 38.0 - g).max(1.0)]
-        } else {
-            let x = s.theme.layout.sidebar_width * v + lerp(g, 0.0);
-            let y = lerp(38.0, g);
-            [x, y, (win_w - x - g).max(1.0), (win_h - y - g).max(1.0)]
-        }
-    });
+    let card = s.slot.map(|r| crate::card_rect(s, r)).unwrap_or_else(|| crate::initial_card_rect(s, win_size));
     let pane = pane_rect_for(s, active.tab, card)?;
     let max_w = pill_max_width(pane[2]);
     if max_w < 36.0 || pane[3] < PILL_H + INSET * 2.0 {
