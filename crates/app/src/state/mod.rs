@@ -249,9 +249,11 @@ pub struct State {
     pub hover_overlay_shown: bool,
     pub hover_overlay_attached: bool,
     pub hover_excluded: bool,
-    /// The light or dark system appearance last given to the windows (`true` = dark), so the
-    /// bar's system blur and the traffic lights follow the theme, not the Mac's setting.
-    pub scheme: Option<bool>,
+    /// The light or dark system appearance last given to the windows (`true` = dark): the
+    /// theme's, for the browser window, the bar and the peek, and the chrome's (dark in Private
+    /// Night too), for the toast and nav-history windows. So system blur and the traffic lights
+    /// follow the theme, not the Mac's setting.
+    pub scheme: Option<(bool, bool)>,
     /// Loaded extensions (startup unpacked + Chromium profile), for address bar buttons and the bar.
     pub extensions: Vec<crate::extensions::Extension>,
     /// Validated unpacked extension folders passed to Chromium at startup (from config.toml / env).
