@@ -38,7 +38,7 @@ Sessions here lose the most time to exploration: many small `sed -n` slices of t
   - `tests/engine_replay.rs`: the headless flows' harness (`app`, `app_with`, `played_to_the_end`, `texts_in`); the flows themselves are in `tests/engine_replay/*.rs`, one module per area. `tests/traces/*.jsonl`, `tests/pages/`.
   - `tests/ui_flows.rs`: one test binary for the headless UI flows, one module per file in `tests/ui_flows/*.rs` (run one with `cargo test -p lointain --test ui_flows -- <module>::`); their shared helpers are in `tests/common/mod.rs`. `perf_gate`, `private_props`, `sleeping_tabs` and `cli_ipc` stay binaries of their own.
 - `verify/`: the property ledger (`ledger.tsv`), mutation edit lists (`edits/`), `sweep.py`. `scripts/`: see the sections below (`perf-audit.sh`, `perf-live.sh`: Performance).
-- A new source file gets a clause in this map: `scripts/code-map-gaps.sh` lists the files it does not name (zero today).
+- A new source file gets a clause in this map: `scripts/code-map-gaps.sh` lists the files it does not name (zero today), and the test `every_source_file_is_named_in_the_code_map` (`crates/app/src/lib.rs`, run by `cargo test`) fails on one.
 
 **Rune** (pinned rev in `Cargo.toml`; source at `opensrc path anomalyco/rune`, or `~/.cargo/git/checkouts/rune-*/<first 7 of the rev>`). Prefer `goToDefinition` from a use site. Where the usual lookups live:
 - `TextStyle`, `Family`: `crates/rune-core/src/tok.rs`. `Color`: `crates/rune-core/src/color.rs`.
