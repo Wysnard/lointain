@@ -70,8 +70,26 @@ pub struct Bridge {
     pub snapshot: Option<Snapshot>,
     /// Chromium's refusal of the last change, or why it could not be asked, until the next one.
     pub error: Option<String>,
-    /// macOS's folder picker for Load unpacked, open off the UI thread: its answer.
+    /// The folder picker for Load unpacked, open off the UI thread: its answer.
     pub picker: Option<mpsc::Receiver<Result<Option<String>, ()>>>,
+    /// Who answers Load unpacked's "which folder?". None unless `main.rs` says a person is there.
+    pub folder_picker: FolderPicker,
+}
+
+/// Who answers Load unpacked's "which folder?" ([`crate::ext_manager::load_unpacked`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum FolderPicker {
+    /// No picker: every state a test builds, and the runs nobody watches (`LOINTAIN_BACKGROUND=1`;
+    /// `--check-trace`, `--record-trace` and `--check-ext-api` build no state). Load unpacked
+    /// says so and points to `lointain extensions load`.
+    #[default]
+    None,
+    /// macOS's own folder picker (`osascript`), which takes focus: only `main.rs` sets it, for
+    /// the app a person runs.
+    Mac,
+    /// A canned answer, handed back through [`Bridge::picker`] as the Mac's would be: a folder,
+    /// or `None` for a person who cancelled. For tests.
+    Answer(Option<String>),
 }
 
 impl Bridge {

@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lointain::ext_bridge::Page;
+use lointain::ext_bridge::{FolderPicker, Page};
 use lointain::ext_manager::{
     ExtensionAccess, HostScope, ManifestAccess, ProfileAccess, SiteAccess, can_manage_site_access, demo_snapshot, inspect_all, is_pinned,
     resolve_site_access, seed_demo_extensions, toggle_pin, toolbar_extensions,
@@ -504,6 +504,42 @@ fn removing_a_startup_folder_asks_chromium_then_leaves_config() {
 
 // ---- Load unpacked: Chromium loads the folder now ------------------------------------------------
 
+/// A state built for a test never starts macOS's folder picker: it opens on the person's screen
+/// and takes focus. Only `main.rs` turns it on, for a person. Load unpacked from the bar and from
+/// Settings, with Chromium "running": no picker, and the toast says how to load one instead.
+#[test]
+fn load_unpacked_in_a_test_never_opens_macs_folder_picker() {
+    for st in [live().0, State::with(std::env::temp_dir(), Config::default(), lointain_core::theme::Theme::default_theme(), Browser::first_run(&["Personal".into()]), vec![], Default::default(), Replay::shared(vec![]).0)] {
+        assert_eq!(st.ext_bridge.folder_picker, FolderPicker::None, "a state built outside main.rs has no folder picker");
+        let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
+        rt.update(|s, _| s.engine_live = true);
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::LoadExtension, tx));
+        rt.update(|s, _| lointain::ext_manager::load_unpacked(s));
+        rt.frame(1.0);
+        assert!(!rt.state.ext_bridge.picking());
+        assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("lointain extensions load")), "{:?}", rt.state.toast.active().map(|t| t.message.clone()));
+    }
+    assert_eq!(lointain::ext_manager::mac_picker_opened(), 0, "a test started macOS's folder picker (osascript)");
+}
+
+/// The person cancels the picker: nothing goes to Chromium, nothing is said.
+#[test]
+fn load_unpacked_cancelled_sends_nothing() {
+    let (mut st, replay) = live();
+    st.ext_bridge.page = Page::Ready;
+    st.ext_bridge.snapshot = Some(Snapshot::default());
+    st.ext_bridge.folder_picker = FolderPicker::Answer(None);
+    let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let n = sent(&replay).len();
+    rt.update(|s, _| lointain::ext_manager::load_unpacked(s));
+    assert!(rt.state.ext_bridge.picking(), "the picker is open until its answer is read");
+    rt.update(|s, tx| assert!(lointain::poll(s, 1.0, tx), "its answer redraws"));
+    assert!(!rt.state.ext_bridge.picking());
+    assert_eq!(sent(&replay).len(), n, "a cancelled picker sends Chromium nothing");
+    assert_eq!(lointain::ext_manager::mac_picker_opened(), 0);
+}
+
 #[test]
 fn load_unpacked_hands_chromium_the_folder_and_shows_it_at_once() {
     let dir = std::env::temp_dir().join(format!("lointain-ext-load-{}", std::process::id()));
@@ -520,8 +556,14 @@ fn load_unpacked_hands_chromium_the_folder_and_shows_it_at_once() {
         s.ext_bridge.page = Page::Ready;
         s.ext_bridge.snapshot = Some(Snapshot::default());
     });
-    let f = folder.to_string_lossy().into_owned();
-    rt.update(move |s, _| lointain::ext_manager::load_folder(s, &f, None).unwrap());
+    // Load unpacked as Settings and the bar ask for it: the picker (a canned answer here, never
+    // macOS's) hands back the folder, read on the next poll.
+    rt.update(|s, _| s.ext_bridge.folder_picker = FolderPicker::Answer(Some(folder.to_string_lossy().into_owned())));
+    rt.update(|s, _| lointain::ext_manager::load_unpacked(s));
+    assert!(rt.state.ext_bridge.picking());
+    rt.update(|s, tx| assert!(lointain::poll(s, 1.0, tx)));
+    assert!(!rt.state.ext_bridge.picking());
+    assert_eq!(lointain::ext_manager::mac_picker_opened(), 0);
     // Developer mode first (Chromium loads unpacked folders only then).
     assert!(calls(&replay).pop().unwrap().1.contains("inDeveloperMode: true"));
     answer(&mut rt, &replay, &Snapshot { developer_mode: true, ..Default::default() }, None);

@@ -179,6 +179,11 @@ fn main() {
     state.apply_theme();
     state.host_icons = files::load_icons(&dir);
     state.real_keychain = !mock_keychain;
+    // macOS's folder picker (Load unpacked) takes focus: only for a person, never for a run
+    // behind every window. Tests build their state elsewhere and get none.
+    if !background {
+        state.ext_bridge.folder_picker = lointain::ext_bridge::FolderPicker::Mac;
+    }
     let automated = background
         || std::env::var_os("LOINTAIN_POKE").is_some()
         || std::env::var_os("LOINTAIN_OPEN").is_some_and(|v| !v.is_empty());
