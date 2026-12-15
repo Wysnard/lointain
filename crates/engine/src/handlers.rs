@@ -46,6 +46,108 @@ wrap_client! {
 thread_local! {
     /// Running downloads' cancel handles, by Chromium's download id.
     static DOWNLOADS: RefCell<HashMap<u32, DownloadItemCallback>> = RefCell::new(HashMap::new());
+    /// Downloads that are an extension being installed (see `is_extension_package`), by id.
+    static EXTENSION_DOWNLOADS: RefCell<std::collections::HashSet<u32>> = RefCell::new(std::collections::HashSet::new());
+}
+
+/// Whether a download is an extension's package that Chrome installs itself (the Chrome Web
+/// Store's "Add to Chrome", Edge Add-ons, a `.crx` link), not a file for the person: it never
+/// goes to the Downloads folder or the sidebar's Downloads.
+pub(crate) fn is_extension_package(url: &str, mime: &str, path: &str) -> bool {
+    let url = url.to_ascii_lowercase();
+    let address = url.split(['?', '#']).next().unwrap_or("");
+    mime.eq_ignore_ascii_case("application/x-chrome-extension")
+        || url.contains("/service/update2/crx")
+        || url.contains("/extensionwebstorebase/")
+        || address.ends_with(".crx")
+        || path.to_ascii_lowercase().ends_with(".crx")
+        || path.contains("Webstore Downloads")
+}
+
+thread_local! {
+    /// Until when a window Chromium opens on its own is taken for the one its extension
+    /// installer opens (see [`after_extension_install`]).
+    static INSTALL_UI_UNTIL: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    /// Chrome's own tabbed windows opened for an install, kept hidden for good (see
+    /// [`hide_install_window`]).
+    static INSTALL_WINDOWS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A page Chrome opens in a window of its own when it has nothing else to show: its New Tab
+/// page, its apps page, or a blank page.
+pub(crate) fn is_chrome_start_page(url: &str) -> bool {
+    let u = url.trim().to_ascii_lowercase();
+    u.is_empty()
+        || u == "about:blank"
+        || ["chrome://newtab", "chrome://new-tab-page", "chrome-search://local-ntp", "chrome://apps"].iter().any(|p| u.starts_with(p))
+}
+
+/// After an extension's package is saved, Chrome installs it and then wants to show its "added
+/// to Chrome" bubble in one of its own tabbed windows. Lointain's pages are not in one, so Chrome
+/// opens a new window on its New Tab page for it (or shows one it opened before, or the hidden
+/// anchor window). For a while, all of them are kept out of sight.
+fn after_extension_install() {
+    INSTALL_UI_UNTIL.with(|u| u.set(Some(std::time::Instant::now() + std::time::Duration::from_secs(60))));
+    #[cfg(target_os = "macos")]
+    for ms in [0, 50, 150, 400, 900, 1600, 2500, 4000, 6500, 10_000, 20_000, 30_000] {
+        mac::on_main_after(ms, keep_anchor_hidden);
+        mac::on_main_after(ms, keep_install_windows_hidden);
+    }
+}
+
+/// Hides a window Chromium opened on its own right after an extension install (see
+/// [`after_extension_install`]). It is never closed: Chrome's post-install bubble still refers to
+/// it, and closing it under that bubble crashes Chromium. Hidden, it is also the tabbed window
+/// Chrome finds next time, so it opens no other. True when it was one.
+fn hide_install_window(browser: &mut Browser, url: &str) -> bool {
+    let recent = INSTALL_UI_UNTIL.with(|u| u.get().is_some_and(|t| std::time::Instant::now() < t));
+    if !recent || browser.is_popup() != 0 || !is_chrome_start_page(url) {
+        return false;
+    }
+    let id = browser.identifier();
+    INSTALL_WINDOWS.with(|w| {
+        let mut w = w.borrow_mut();
+        if !w.iter().any(|b| b.identifier() == id) {
+            w.push(browser.clone());
+        }
+    });
+    if debug() {
+        eprintln!("[extension] hid Chrome's post-install window id={id} url={url}");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        keep_install_windows_hidden(std::ptr::null_mut());
+        for ms in [0, 16, 50, 150, 400] {
+            mac::on_main_after(ms, keep_install_windows_hidden);
+        }
+    }
+    true
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn keep_install_windows_hidden(_: *mut c_void) {
+    let windows: Vec<_> = INSTALL_WINDOWS.with(|w| w.borrow().iter().filter_map(|b| b.host()).filter_map(|h| mac::window_of_view(h.window_handle())).collect());
+    for ns in windows {
+        if ns.isVisible() || ns.alphaValue() > 0.0 {
+            mac::set_visible(&ns, false);
+        }
+    }
+}
+
+fn item_is_extension(item: &DownloadItem) -> bool {
+    let id = item.id();
+    if EXTENSION_DOWNLOADS.with(|d| d.borrow().contains(&id)) {
+        return true;
+    }
+    let found = is_extension_package(
+        &CefString::from(&item.original_url()).to_string(),
+        &CefString::from(&item.mime_type()).to_string(),
+        &CefString::from(&item.full_path()).to_string(),
+    ) || is_extension_package(&CefString::from(&item.url()).to_string(), "", "");
+    if found {
+        EXTENSION_DOWNLOADS.with(|d| d.borrow_mut().insert(id));
+    }
+    found
 }
 
 static DOWNLOAD_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -115,6 +217,17 @@ wrap_download_handler! {
         }
         fn on_before_download(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, suggested_name: Option<&CefString>, callback: Option<&mut BeforeDownloadCallback>) -> i32 {
             let (Some(item), Some(cb)) = (item, callback) else { return 0 };
+            if item_is_extension(item) {
+                // Chrome's installer installs the package once it is saved. Saved out of sight,
+                // not in Downloads, and never through Chrome's default handling: that hands the
+                // finished `.crx` to macOS, which opens it in Google Chrome.
+                let dir = std::env::temp_dir().join("lointain-extension-packages");
+                let _ = std::fs::create_dir_all(&dir);
+                let name = suggested_name.map(|n| n.to_string()).unwrap_or_default();
+                let path = unique_path(&dir, if name.is_empty() { "extension.crx" } else { &name });
+                cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
+                return 1;
+            }
             if browser.is_some_and(|b| in_private(b)) {
                 PRIVATE_DOWNLOADS.with(|d| d.borrow_mut().insert(item.id()));
             }
@@ -131,6 +244,15 @@ wrap_download_handler! {
         fn on_download_updated(&self, _browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
             let Some(item) = item else { return };
             let id = item.id();
+            if item_is_extension(item) {
+                if item.is_in_progress() == 0 {
+                    EXTENSION_DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
+                }
+                if item.is_complete() != 0 {
+                    after_extension_install();
+                }
+                return;
+            }
             let state = if item.is_complete() != 0 {
                 DownloadState::Done
             } else if item.is_canceled() != 0 {
@@ -197,6 +319,11 @@ wrap_display_handler! {
                 return;
             }
             if key == POPUP {
+                if frame.is_some_and(|f| f.is_main() != 0)
+                    && let (Some(b), Some(u)) = (_browser, url)
+                {
+                    hide_install_window(b, &u.to_string());
+                }
                 return;
             }
             let main = frame.map(|f| f.is_main() != 0).unwrap_or(false);
@@ -516,6 +643,14 @@ wrap_life_span_handler! {
                 }
                 return;
             }
+            if key == POPUP
+                && let Some(mut b) = browser.as_deref().cloned()
+            {
+                let url = b.main_frame().map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
+                if hide_install_window(&mut b, &url) {
+                    return;
+                }
+            }
             // A private page's popup window (a sign-in) closes when private browsing ends.
             if key == POPUP
                 && let Some(b) = browser.as_deref()
@@ -540,6 +675,11 @@ wrap_life_span_handler! {
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             let key = key_of(&self.key);
+            if key == POPUP
+                && let Some(id) = _browser.as_deref().map(|b| b.identifier())
+            {
+                INSTALL_WINDOWS.with(|w| w.borrow_mut().retain(|b| b.identifier() != id));
+            }
             if key == POPOVER {
                 popover_gone();
                 return;
@@ -1081,6 +1221,34 @@ wrap_dev_tools_message_observer! {
             if let Some(playing) = on_audio_cdp_event(self.key, &m, &text) {
                 emit(Event::Audio { tab: self.key, playing });
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_extension_package;
+
+    #[test]
+    fn extension_packages_are_not_downloads() {
+        let store = "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=158&x=id%3Dabc%26installsource%3Dondemand";
+        assert!(is_extension_package(store, "", ""));
+        assert!(is_extension_package("https://edge.microsoft.com/extensionwebstorebase/v1/crx?x=id", "", ""));
+        assert!(is_extension_package("https://example.com/tool.CRX?v=2", "", ""));
+        assert!(is_extension_package("https://example.com/get", "application/x-chrome-extension", ""));
+        assert!(is_extension_package("https://example.com/get", "", "/Users/me/Downloads/Webstore Downloads/abc_1.crx"));
+        assert!(!is_extension_package("https://example.com/report.pdf", "application/pdf", "/Users/me/Downloads/report.pdf"));
+        assert!(!is_extension_package("https://example.com/crx-notes.zip?f=a.crx", "application/zip", ""));
+    }
+
+    #[test]
+    fn chrome_start_pages_are_what_its_post_install_window_shows() {
+        use super::is_chrome_start_page;
+        for u in ["", "about:blank", "chrome://newtab/", "chrome://new-tab-page/", "chrome://apps/", "CHROME://NEWTAB"] {
+            assert!(is_chrome_start_page(u), "{u}");
+        }
+        for u in ["https://accounts.google.com/", "chrome-extension://abc/welcome.html", "chrome://extensions/"] {
+            assert!(!is_chrome_start_page(u), "{u}");
         }
     }
 }
