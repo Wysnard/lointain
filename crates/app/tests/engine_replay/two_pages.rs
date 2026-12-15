@@ -81,7 +81,9 @@ fn a_split_from_the_keyboard() {
     assert_eq!(rt.state.b.current().active, Some(TabId(3)), "its partner stays on screen");
     let (main, rect, partner) = last_show(&replay).unwrap();
     assert_eq!((main, partner), (Some(3), None));
-    assert!(near(rect, card_of(&rt, lointain::view::PAGE)), "full size again: {rect:?}");
+    let whole = card_of(&rt, lointain::view::PAGE);
+    let whole = [whole[0] - 1.0, whole[1] - 1.0, whole[2] + 2.0, whole[3] + 2.0];
+    assert!(near(rect, whole), "full size again, alone, with no card's edge around it: {rect:?}");
     played_to_the_end(&replay, "split");
 }
 

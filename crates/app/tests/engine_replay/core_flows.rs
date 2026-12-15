@@ -162,7 +162,8 @@ fn the_address_says_not_secure_only_when_chromium_does() {
     assert!(texts(&rt).iter().any(|t| t == "Not secure"), "an insecure page is not marked");
 }
 
-/// The page window sits exactly inside the page card, and follows it when the sidebar hides.
+/// A page alone fills the card's place exactly (no card is drawn behind it, so none can trail
+/// it), and follows it when the sidebar hides.
 #[test]
 fn the_page_window_sits_on_the_card() {
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
@@ -171,8 +172,8 @@ fn the_page_window_sits_on_the_card() {
     open_from_bar(&mut rt, "www.gnu.org");
     let shown = |r: &RefCell<Replay>| r.borrow().host.iter().rev().find_map(|h| if let Host::Show(t, rect, _) = h { Some((*t, *rect)) } else { None });
     let slot = rt.state.slot.expect("the view laid out a page card");
-    let inset = |s: [f32; 4]| [s[0] + 1.0, s[1] + 1.0, s[2] - 2.0, s[3] - 2.0].map(|v| v as f64);
-    assert_eq!(shown(&replay), Some((Some(TAB), inset(slot))), "the page is shown inside the card's 1 pt edge");
+    let whole = |s: [f32; 4]| s.map(|v| v as f64);
+    assert_eq!(shown(&replay), Some((Some(TAB), whole(slot))), "the page fills the card's place");
     let with_sidebar = shown(&replay).unwrap().1;
     key(&mut rt, Key::Command('s'), true);
     for _ in 0..90 {
@@ -180,7 +181,7 @@ fn the_page_window_sits_on_the_card() {
     }
     let without = shown(&replay).unwrap().1;
     assert!(without[0] < with_sidebar[0] && without[2] > with_sidebar[2], "hiding the sidebar widens the page: {with_sidebar:?} -> {without:?}");
-    let card = inset(rt.state.slot.unwrap());
+    let card = whole(rt.state.slot.unwrap());
     assert!(without.iter().zip(card).all(|(a, b)| (a - b).abs() < 0.05), "and it still sits on the card: {without:?} vs {card:?}");
     played_to_the_end(&replay, "open-page");
 }
