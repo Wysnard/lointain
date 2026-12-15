@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/engine", "crates/app", "site"]
-default-members = ["crates/core", "crates/engine", "crates/app"]
+members = ["crates/core", "crates/ui", "crates/engine", "crates/app", "site"]
+default-members = ["crates/core", "crates/ui", "crates/engine", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ rust-version = "1.99"
 [workspace.dependencies]
 lointain-core = { path = "crates/core" }
 lointain-engine = { path = "crates/engine" }
+lointain-ui = { path = "crates/ui" }
 
 # Rune is pre-release: one exact `dev` rev for every Rune line and every [patch.crates-io] line.
 rune = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312" }

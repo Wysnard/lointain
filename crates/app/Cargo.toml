@@ -19,6 +19,7 @@ tooling = ["rune/tooling"]
 [dependencies]
 lointain-core = { workspace = true }
 lointain-engine = { workspace = true }
+lointain-ui = { workspace = true }
 rune = { workspace = true }
 mlua = { version = "0.11", features = ["luau", "vendored"] }
 serde = { workspace = true }

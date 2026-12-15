@@ -4,10 +4,11 @@ use rune::{Color, Cursor, El, Transition, Tx, el, icon, row, text};
 use crate::drag::{self, Spot};
 use crate::icons;
 use crate::look::{Edges, Look};
+use lointain_ui::sidebar::{self as ui_sidebar, RowFill, TitleInk};
 use crate::state::State;
 
 use super::pins::insert_line_color;
-use super::{audio_button, favicon, hand, sidebar_active_fill, sidebar_hover, sidebar_icon, sidebar_ink, sidebar_regular};
+use super::{audio_button, favicon, hand, sidebar_active_fill, sidebar_hover, sidebar_icon};
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
@@ -283,19 +284,12 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
 
     let base_label = if asleep { format!("{}, asleep", t.label()) } else { t.label() };
     let row_label = if selected { format!("{base_label}, selected") } else { base_label };
-    let mut r = row()
+    let mut r = ui_sidebar::tab_row(s.theme.layout.row_height, s.theme.radius.control)
         .key(format!("tab-{}", id.0))
         .role("tab")
         .label(row_label)
         .focusable(true)
         .press_on_return()
-        .w_full()
-        .h(s.theme.layout.row_height)
-        .pl(4.0)
-        .pr(5.0)
-        .gap(3.0)
-        .center_y()
-        .radius(s.theme.radius.control)
         .cursor(hand(s, Cursor::Pointer))
         .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
             if inside {
@@ -345,15 +339,15 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         let m = crate::private::mark(l);
         r = r.fill(m.alpha(0.16)).border(1.0, m.alpha(0.35));
     } else if active {
-        r = r.fill(if l.dark { l.ink.alpha(0.11) } else { sidebar_active_fill() }).shade(l.shadow_tab).edge(l.border_tab);
+        r = ui_sidebar::tab_row_fill(r, l, RowFill::Active);
     } else if selected {
         r = r.fill(crate::tab_selection::selected_row_fill(s, l));
     } else if chosen {
-        r = r.fill(if l.dark { l.wash(0.08) } else { l.ink.alpha(0.05) });
+        r = ui_sidebar::tab_row_fill(r, l, RowFill::Chosen);
     } else if s.hover_preview.highlights(id) {
-        r = r.fill(if l.dark { l.wash(0.08) } else { l.ink.alpha(0.055) });
+        r = ui_sidebar::tab_row_fill(r, l, RowFill::Highlighted);
     } else {
-        r = r.hover_fill(if l.dark { l.wash(0.06) } else { sidebar_hover(l) });
+        r = ui_sidebar::tab_row_fill(r, l, RowFill::Rest);
     }
     if selected {
         r = r.child(crate::tab_selection::selected_marker(s, l, s.theme.layout.row_height));
@@ -371,20 +365,10 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         } else {
             l.ink.alpha(0.85)
         };
-        row()
+        ui_sidebar::mark_button(l, icon(&icons::RETURN_ORIGIN, 13.5).color(c))
             .key(format!("tab-mark-{}", id.0))
-            .size(21.0, 23.0)
-            .center()
-            .radius(6.0)
-            .role("button")
             .label("Return to original URL")
-            .focusable(true)
-            .press_on_return()
-            .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
             .on_press(move |s: &mut State| s.return_to_original(id))
-            .child(icon(&icons::RETURN_ORIGIN, 13.5).color(c))
     } else if preserved {
         let base_c = if s.b.in_private() {
             crate::private::mark_ink(l)
@@ -404,43 +388,23 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         if !l.dark {
             g = g.group_color(l.ink);
         }
-        row()
+        ui_sidebar::mark_button(l, g)
             .key(format!("tab-mark-{}", id.0))
-            .size(21.0, 23.0)
-            .center()
-            .radius(6.0)
-            .role("button")
             .label("Move to regular tabs")
-            .focusable(true)
-            .press_on_return()
             .hover_group()
-            .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
             .on_press(move |s: &mut State| s.release_tab(id))
-            .child(g)
     } else if (hovered || focused || chosen) && s.drag.is_none() {
         let mut g = icon(&icons::BOOKMARK, 13.0).color(if l.dark { l.muted } else { sidebar_icon(l) });
         if !l.dark {
             g = g.group_color(l.ink);
         }
-        row()
+        ui_sidebar::mark_button(l, g)
             .key(format!("tab-mark-{}", id.0))
-            .size(21.0, 23.0)
-            .center()
-            .radius(6.0)
-            .role("button")
             .label("Keep link")
-            .focusable(true)
-            .press_on_return()
             .hover_group()
-            .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
             .on_press(move |s: &mut State| s.keep_tab(id))
-            .child(g)
     } else {
-        el().size(21.0, 23.0).shrink_by(0.0)
+        ui_sidebar::mark_spacer()
     };
 
     let failed = s.failed.contains(&id);
@@ -453,35 +417,19 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     if t.loading || dim {
         fav = fav.opacity(if dim { 0.48 } else { 0.45 });
     }
-    let ink = if failed {
-        l.muted
-    } else if dim {
-        if l.dark { l.muted.alpha(0.76) } else { l.muted.alpha(0.84) }
-    } else if active || (!l.dark && (hovered || chosen)) {
-        l.ink
-    } else if l.dark {
-        l.ink.alpha(0.78)
-    } else {
-        sidebar_ink(l)
-    };
-    let row_font = if active {
-        l.strong()
-    } else if l.dark {
-        l.body()
-    } else {
-        sidebar_regular(l)
-    };
-    r = r
-        .child(mark_el)
-        .child(
-            row()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(8.0)
-                .center_y()
-                .child(fav.shrink_by(0.0))
-                .child(text(t.label()).font(row_font).color(ink).truncate().grow(1.0)),
-        );
+    let ink = ui_sidebar::title_ink(
+        l,
+        if failed {
+            TitleInk::Failed
+        } else if dim {
+            TitleInk::Dim
+        } else if active || (!l.dark && (hovered || chosen)) {
+            TitleInk::Strong
+        } else {
+            TitleInk::Rest
+        },
+    );
+    r = r.child(mark_el).child(ui_sidebar::tab_body(fav, t.label(), ui_sidebar::title_font(l, active), ink));
     if failed {
         r = r.label(format!("{} (did not load)", t.label()));
     }
@@ -491,27 +439,13 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         r = r.child(audio_button(s, l, id, ind, 22.0, 14.5, format!("tab-audio-{}", id.0)));
     }
     if show_close {
-        let close_color = if !l.dark && !hovered && !focused && !chosen { l.muted.alpha(0.68) } else { l.muted };
         let close_ic = if preserved { &icons::MINUS } else { &icons::CLOSE };
         let close_lbl = if preserved { "Close tab and keep link" } else { "Close tab" };
-        let mut close_glyph = icon(close_ic, 14.0).color(close_color);
-        if !l.dark {
-            close_glyph = close_glyph.group_color(l.ink);
-        }
         r = r.child(
-            row()
+            ui_sidebar::close_button(l, close_ic, !hovered && !focused && !chosen)
                 .key(format!("tab-close-{}", id.0))
-                .size(22.0, 23.0)
-                .center()
-                .radius(6.0)
-                .role("button")
                 .label(close_lbl)
-                .focusable(true)
-                .press_on_return()
-                .hover_group()
-                .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
-                .on_press(move |s: &mut State| s.close(id))
-                .child(close_glyph),
+                .on_press(move |s: &mut State| s.close(id)),
         );
     } else if audio_ind.is_some() {
         // Reserve the close button's width when a speaker is shown so hovering the row never

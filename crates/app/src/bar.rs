@@ -23,37 +23,14 @@ const AIR_CONTACT_SHADOW: Color = Color { r: 20.0 / 255.0, g: 33.0 / 255.0, b: 5
 pub const INPUT: &str = "bar-input";
 /// A follow-up row (title above its subtitle).
 const ROW: f32 = 46.0;
-/// A result row: one line, the detail beside the title.
-const RESULT_ROW: f32 = 43.0;
 /// A section heading above a kind's rows ("TABS", "COMMANDS").
 const SECTION: f32 = 24.0;
 /// Footer bar height at the bottom of the panel.
 const FOOTER_H: f32 = 36.0;
 
-/// Subtle hairline used inside the command bar (header bottom, section dividers).
-fn bar_line(l: &Look) -> Color {
-    if l.dark { l.line } else { l.ink.alpha(0.07) }
-}
-
-/// Soft slate-charcoal tint for neutral bar icons on Air light, matching the refined palette.
-fn bar_icon_color(l: &Look) -> Color {
-    if l.dark { l.muted } else { l.ink.alpha(0.75) }
-}
-
-/// Lighter secondary metadata colour for result subtitles and counts, keeping >= 4.5:1 WCAG AA
-/// contrast on both unselected and selected rows in Air and Private Night.
-fn bar_meta_color(l: &Look, selected: bool) -> Color {
-    if l.dark {
-        if selected { l.muted } else { l.muted.alpha(0.86) }
-    } else {
-        l.muted.alpha(0.92)
-    }
-}
-
-/// Selected row wash: quiet soft ink tint (`#17171710` on Air light, subtle lift on dark).
-fn selected_wash(l: &Look) -> Color {
-    if l.dark { l.wash(0.085) } else { l.ink.alpha(0.063) }
-}
+// The bar's tokens, key caps and result row are shared with the site (`lointain_ui::bar`).
+use lointain_ui::bar::{self as ui_bar, RESULT_ROW, icon_ink as bar_icon_color, line as bar_line, marker, meta as bar_meta_color, selected_wash};
+pub use lointain_ui::bar::{hint, key_cap, return_cap};
 
 fn upper_first(s: &str) -> Cow<'static, str> {
     match s {
@@ -850,51 +827,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 // ---- Key caps, hints & the scope chip -----------------------------------------------------------
 
-/// A small tactile key cap ("esc", "⌘T", "↵").
-pub fn key_cap(l: &crate::look::Look, keys: &str) -> El {
-    let (bg, border, ink) = if l.dark {
-        (l.ink.alpha(0.08), l.line, l.muted)
-    } else {
-        (Color::WHITE.alpha(0.76), Color::BLACK.alpha(0.13), l.ink.alpha(0.80))
-    };
-    row()
-        .h(20.0)
-        .px(5.5)
-        .center_y()
-        .radius(5.0)
-        .fill(bg)
-        .border(1.0, border)
-        .child(text(keys.to_string()).font(l.font(11.0, 500.0)).color(ink))
-}
-
-fn return_cap(l: &crate::look::Look, danger: bool) -> El {
-    let (bg, border, ink) = if danger {
-        let dt = l.danger_tone();
-        (if l.dark { dt.fill } else { Color::WHITE.alpha(0.80) }, dt.border, dt.ink)
-    } else if l.dark {
-        (l.ink.alpha(0.08), l.line, l.muted)
-    } else {
-        (Color::WHITE.alpha(0.76), Color::BLACK.alpha(0.13), l.ink.alpha(0.80))
-    };
-    row()
-        .h(20.0)
-        .px(5.5)
-        .center_y()
-        .radius(5.0)
-        .fill(bg)
-        .border(1.0, border)
-        .child(icon(&icons::RETURN, 12.0).color(ink))
-}
-
-fn hint(l: &crate::look::Look, keys: &str, what: &str) -> El {
-    row()
-        .key(format!("foot-{keys}"))
-        .gap(6.0)
-        .center_y()
-        .child(key_cap(l, keys))
-        .child(text(what.to_string()).font(l.font(12.0, 450.0)).color(l.muted))
-}
-
 /// Colour only for what destroys something; every other mode stays plain ink.
 fn tone_for(l: &Look, mode: VisualMode) -> Option<ModeTone> {
     match mode {
@@ -1092,11 +1024,6 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTo
 
 // ---- Result rows, follow-up rows & the archive card ---------------------------------------------
 
-/// The fine 2pt marker flush at the selected row's leading edge.
-fn marker(l: &Look, ink: Color, h: f32) -> El {
-    el().key("row-marker").absolute(0.0, (h - 16.0) / 2.0).size(2.0, 16.0).radius(1.0).fill(if l.dark { ink } else { ink.alpha(0.95) })
-}
-
 /// A search suggestion row: a `Search` row the provider suggested, not the typed query itself.
 fn is_suggestion(s: &State, item: &Item) -> bool {
     if item.kind != Kind::Search || s.bar.suggestions.is_empty() || s.b.in_private() {
@@ -1186,7 +1113,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         suggestion,
     );
     memo(result_key(i).as_ref(), row_version, || {
-        let lead = row().size(20.0, 20.0).shrink_by(0.0).center().child(fav.build(l));
+        let lead = ui_bar::result_lead(fav.build(l));
         let detail: &str = if hint_row {
             "Type 3 or 6 hex digits, e.g. #F2A65A"
         } else if let Target::Mod(m) = &item.target
@@ -1224,33 +1151,12 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             Kind::Space => if current_space { "Show actions" } else { "Switch to Space" },
         };
         let it = item.clone();
-        let title_el = text(item.title.clone())
-            .font(l.font(14.0, if selected { 600.0 } else { 450.0 }))
-            .color(if danger && selected { tint } else { l.ink })
-            .truncate()
-            .min_w(0.0)
-            .shrink_by(1.0);
-        let words = if detail.is_empty() {
-            title_el.grow(1.0)
-        } else {
-            row()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(10.0)
-                .center_y()
-                .child(title_el)
-                .child(text(detail).font(l.font(12.0, 400.0)).color(bar_meta_color(l, selected)).truncate().min_w(0.0).shrink_by(4.0))
-        };
-        let mut r = row()
+        let title_el = ui_bar::result_title(l, item.title.clone(), selected, if danger && selected { tint } else { l.ink });
+        let words = ui_bar::result_words(l, title_el, detail, selected);
+        let mut r = ui_bar::result_row(s.theme.radius.bar)
             .role("option")
             .label(item.title.clone())
             .checked(selected)
-            .w_full()
-            .h(RESULT_ROW)
-            .px(13.0)
-            .gap(12.0)
-            .center_y()
-            .radius((s.theme.radius.bar - 6.0).max(4.0))
             .cursor(Cursor::Pointer)
             .on_pointer_move_local(move |s: &mut State, ev: rune::PointerEvent, tx: &mut Tx| {
                 let pos = [ev.window_x, ev.window_y];
@@ -1282,10 +1188,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             r = r.child(key_cap(l, &keys).key(result_keys_key(i).as_ref()).shrink_by(0.0));
         }
         if selected {
-            let action_ink = if danger { tint } else { l.muted };
-            r = r
-                .fill(if let Some(dt) = danger_tone { dt.row_fill } else { selected_wash(l) })
-                .child(marker(l, if danger { tint } else { l.accent }, RESULT_ROW));
+            r = ui_bar::select_row(r, l, danger_tone);
             if can_tab {
                 // Tab opens this command or space's follow-up; clicking the cap does the same.
                 let pill_label = if item.kind == Kind::Space { "Space options" } else { "Command options" };
@@ -1312,13 +1215,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
                 if can_tab {
                     r = r.child(el().w(1.0).h(12.0).fill(bar_line(l)).shrink_by(0.0));
                 }
-                r = r.child(memo("row-action", (action, danger, show_verb, look_key), || {
-                    let mut cue = row().shrink_by(0.0).gap(8.0).center_y();
-                    if show_verb {
-                        cue = cue.child(text(action).font(l.font(12.0, if danger { 600.0 } else { 450.0 })).color(action_ink));
-                    }
-                    cue.child(return_cap(l, danger))
-                }));
+                r = r.child(memo("row-action", (action, danger, show_verb, look_key), || ui_bar::action_cue(l, action, danger_tone, show_verb)));
             }
         }
         r
