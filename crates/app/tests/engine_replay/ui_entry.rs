@@ -542,12 +542,17 @@ fn chromium_pages_from_the_bar() {
         Command::ClosePopover,
         Command::FocusPage(5),
     ];
-    let (mut rt, replay) = after_open_page(&more, |_| {});
+    // Load unpacked's folder picker: a person who cancels it (never macOS's own in a test).
+    let (mut rt, replay) = after_open_page(&more, |s| s.ext_bridge.folder_picker = lointain::ext_bridge::FolderPicker::Answer(None));
     run_from_bar(&mut rt, "manage extensions");
     let settings = rt.state.b.current().active.unwrap();
     assert!(rt.state.is_settings_tab(settings) && rt.state.settings.section == lointain::settings::Section::Extensions, "Manage extensions: Settings → Extensions");
     run_from_bar(&mut rt, "load unpacked extension");
     assert_eq!(rt.state.b.current().active, Some(settings), "Load unpacked: the same Settings tab");
+    // The frames' poll read the picker's answer: cancelled, so nothing to wait for or say.
+    assert!(!rt.state.ext_bridge.picking(), "cancelled: nothing more to wait for");
+    assert!(rt.state.toast.active().is_none_or(|t| !t.message.contains("folder picker")), "{:?}", rt.state.toast.active().map(|t| t.message.clone()));
+    assert_eq!(lointain::ext_manager::mac_picker_opened(), 0, "a test started macOS's folder picker");
     assert!(rt.state.b.tabs.values().all(|t| !lointain_core::url::is_extensions(&t.url)), "no tab shows Chromium's manager");
     run_from_bar(&mut rt, "passwords and privacy");
     run_from_bar(&mut rt, "downloads");

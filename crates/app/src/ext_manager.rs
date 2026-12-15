@@ -22,6 +22,7 @@ use lointain_core::config_edit::{TomlValue, save_config_key};
 use lointain_engine::Command;
 use rune::{Color, Cursor, El, TextEdit, col, el, icon, row, spacer, text};
 
+use crate::ext_bridge::FolderPicker;
 use crate::extensions::Extension;
 use crate::icons;
 use crate::look::{Look, color};
@@ -610,6 +611,15 @@ impl State {
 
 // ---- Unpacked folders ---------------------------------------------------------------------------
 
+/// How many times this process started macOS's folder picker (`osascript`): a test asserts it
+/// stays 0, since the picker takes focus on the person's screen.
+static MAC_PICKER_OPENED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// How many times this process started macOS's folder picker.
+pub fn mac_picker_opened() -> usize {
+    MAC_PICKER_OPENED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Developer mode's "Load unpacked" (Settings, the bar): asks for a folder with macOS's own
 /// picker, off the UI thread, then has Chromium load it now ([`load_folder`]). Chromium's own
 /// picker is not used: it would open on its hidden page's window.
@@ -618,7 +628,21 @@ pub fn load_unpacked(s: &mut State) {
         return;
     }
     let (tx, rx) = std::sync::mpsc::channel();
+    match s.ext_bridge.folder_picker.clone() {
+        FolderPicker::None => {
+            s.notify("No folder picker in this run: `lointain extensions load FOLDER` loads one");
+            return;
+        }
+        FolderPicker::Answer(folder) => {
+            // Read on the next poll, as the Mac's answer is.
+            let _ = tx.send(Ok(folder));
+            s.ext_bridge.picker = Some(rx);
+            return;
+        }
+        FolderPicker::Mac => {}
+    }
     s.ext_bridge.picker = Some(rx);
+    MAC_PICKER_OPENED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     std::thread::spawn(move || {
         let out = std::process::Command::new("osascript")
             .args(["-e", "POSIX path of (choose folder with prompt \"Choose an unpacked extension folder (the one with manifest.json)\")"])
