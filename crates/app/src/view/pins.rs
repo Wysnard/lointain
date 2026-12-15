@@ -6,7 +6,8 @@ use crate::icons;
 use crate::look::{Edges, Look};
 use crate::state::State;
 
-use super::{audio_button, favicon, hand, pointer_at_sidebar_edge, sidebar_active_fill, sidebar_hover, sidebar_on_right, sidebar_pin_fill};
+use super::{audio_button, favicon, hand, pointer_at_sidebar_edge, sidebar_on_right};
+use lointain_ui::sidebar as ui_sidebar;
 
 /// Distance before the sidebar's page-side edge at which a horizontal drag transitions into split
 /// pull-out mode. Strictly inside the 10pt outer padding so tab rows, pins, and space dots have
@@ -341,36 +342,14 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     tile = if half {
         tile.w(0.0).grow(1.0).h_full().radius((s.theme.radius.control - 1.0).max(2.0)).focus_ring(2.0, 0.0, crate::split::focus_ring_color(l))
     } else {
-        let pin_bg = sidebar_pin_fill(l);
-        tile.h(42.0)
-            .w_full()
-            .radius(s.theme.radius.control)
-            .fill(if resting {
-                if l.dark { l.wash(0.03) } else { pin_bg.alpha(pin_bg.a * 0.45) }
-            } else if l.dark {
-                l.wash(0.06)
-            } else {
-                pin_bg
-            })
+        ui_sidebar::pin_tile(tile, l, s.theme.radius.control, resting)
     };
     if active {
-        if l.dark || s.b.in_private() {
-            let m = if s.b.in_private() { crate::private::mark(l) } else { l.space };
-            tile = tile.fill(m.alpha(0.22)).border(1.5, m.alpha(0.7));
-        } else {
-            tile = tile.fill(sidebar_active_fill()).shade(l.shadow_tab).edge(l.border_tab);
-        }
+        tile = ui_sidebar::pin_active(tile, l, s.b.in_private().then(|| crate::private::mark(l)));
     } else if chosen {
-        let ring = if l.dark { l.accent.alpha(0.55) } else { l.ink.alpha(0.14) };
-        tile = tile.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }).border(1.0, ring);
+        tile = ui_sidebar::pin_chosen(tile, l);
     } else {
-        tile = tile.hover_fill(if l.dark {
-            l.wash(0.10)
-        } else if half {
-            Color::WHITE.alpha(0.52)
-        } else {
-            sidebar_hover(l)
-        });
+        tile = tile.hover_fill(if half && !l.dark { Color::WHITE.alpha(0.52) } else { ui_sidebar::pin_hover(l) });
     }
     if s.dragging() == Some(id) {
         tile = tile.opacity(0.35);

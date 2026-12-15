@@ -471,33 +471,10 @@ pub fn chord(l: &Look, keys: &str) -> El {
         .child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
 }
 
-/// Air Refined sidebar tokens (light mode only; dark / Private Night keeps its own tokens).
-fn sidebar_regular(l: &Look) -> rune::TextStyle {
-    l.font(l.size, 400.0)
-}
-
-/// Opaque space-harmonized slate for inactive sidebar labels (~#343d49 on Personal Blue,
-/// keeping >= 7:1 WCAG AAA contrast across every Space pastel tint in linear sRGB).
-fn sidebar_ink(l: &Look) -> Color {
-    crate::look::mix_oklab(l.ink, l.frame, 0.20)
-}
-
-/// Opaque space-harmonized slate for quiet sidebar icons at rest (~#404957 on Personal Blue).
-pub(crate) fn sidebar_icon(l: &Look) -> Color {
-    crate::look::mix_oklab(l.ink, l.frame, 0.28)
-}
-
-pub(crate) fn sidebar_hover(l: &Look) -> Color {
-    l.ink.alpha(0.075)
-}
-
-fn sidebar_pin_fill(l: &Look) -> Color {
-    l.ink.alpha(0.05)
-}
-
-pub(crate) fn sidebar_active_fill() -> Color {
-    Color::WHITE.alpha(0.94)
-}
+// Air Refined sidebar tokens (light mode only; dark / Private Night keeps its own tokens), shared
+// with the site (`lointain_ui::sidebar`).
+pub(crate) use lointain_ui::sidebar::{active_fill as sidebar_active_fill, hover as sidebar_hover, icon_ink as sidebar_icon};
+use lointain_ui::sidebar::{ink as sidebar_ink, regular as sidebar_regular};
 
 fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     let rest = if enabled {

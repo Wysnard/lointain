@@ -1,6 +1,7 @@
 //! The page's tokens, all from Lointain's one bundled look (Air) through `lointain_core::theme`:
 //! the site wears the browser's own colours, radii and motion. Nothing here names a colour of its
-//! own; `tests::no_colour_literals` keeps it that way.
+//! own; `tests::no_colour_literals` keeps it that way. The hex reading and colour mixing come
+//! from `lointain_ui`, the tokens crate the browser uses.
 
 use lointain_core::theme::Theme;
 use rune::{Color, TextStyle};
@@ -30,27 +31,8 @@ pub struct Look {
     pub tab_shadow: Color,
 }
 
-/// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` (as the theme checked it) to a Rune colour. Rune's
-/// `Color` holds linear channels, so this goes through Rune's own sRGB reader, as the app does
-/// (`crates/app/src/look.rs`); only `#rgba` needs spelling out first.
-pub fn color(hex: &str) -> Color {
-    let long;
-    let hex = match hex.strip_prefix('#') {
-        Some(h) if h.len() == 4 => {
-            long = format!("#{}", h.chars().flat_map(|c| [c, c]).collect::<String>());
-            long.as_str()
-        }
-        _ => hex,
-    };
-    // A theme that failed its own check never gets here; the frame colour stands in.
-    rune::color::hex(hex).or_else(|| rune::color::hex(&Theme::default_theme().colors.frame)).unwrap_or_default()
-}
-
-/// Mixes in Oklab, as the app tints its frame.
-pub fn mix(a: Color, b: Color, t: f32) -> Color {
-    let (x, y) = (a.to_oklab(), b.to_oklab());
-    Color::from_oklab(std::array::from_fn(|i| x[i] + (y[i] - x[i]) * t))
-}
+// Hex to colour, shared with the browser so both read the theme alike.
+pub use lointain_ui::color;
 
 impl Look {
     /// Air, Lointain's one bundled look.
@@ -63,7 +45,7 @@ impl Look {
         let bg = color(&t.colors.page);
         let line = color(&t.colors.line);
         Look {
-            frame: mix(card, color(t.space_color(0)), t.colors.tint),
+            frame: lointain_ui::Look::new(&t, t.space_color(0)).frame,
             bg,
             card,
             surface: color(&t.colors.surface),
@@ -86,9 +68,16 @@ impl Look {
         color(self.t.space_color(i))
     }
 
-    /// Air's window frame tinted by space `i`'s pastel colour, as the app blends it.
+    /// The browser's own look with space `i`'s colour active: what the shared sidebar and bar
+    /// pieces (`lointain_ui::sidebar`, `lointain_ui::bar`) draw with.
+    pub fn browser(&self, i: usize) -> lointain_ui::Look {
+        lointain_ui::Look::new(&self.t, self.t.space_color(i))
+    }
+
+    /// Air's window frame tinted by space `i`'s colour, exactly as the browser tints it (the
+    /// colour first eased to a pastel wash).
     pub fn frame_for(&self, i: usize) -> Color {
-        mix(self.card, self.space(i), self.t.colors.tint)
+        self.browser(i).frame
     }
 
     /// Soft ink wash for subtle surfaces, borders and shadows.
