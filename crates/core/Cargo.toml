@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+# No doctests in this crate: skipping rustdoc keeps `cargo test` from spending seconds on none.
+[lib]
+doctest = false
+
 [dependencies]
 serde = { workspace = true }
 toml = { workspace = true }

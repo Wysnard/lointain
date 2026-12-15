@@ -6,13 +6,20 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+# No doctests in this crate: skipping rustdoc keeps `cargo test` from spending seconds on none.
+[lib]
+doctest = false
+
+# The helper and the bundler hold no tests: no test binary for them.
 [[bin]]
 name = "lointain_helper"
 path = "src/bin/helper.rs"
+test = false
 
 [[bin]]
 name = "lointain-bundle"
 path = "src/bin/bundle.rs"
+test = false
 
 [dependencies]
 cef = { workspace = true }

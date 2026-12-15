@@ -1,0 +1,11 @@
+//! Checks that drive the whole app and cost more than a flow, in one binary so they run side by
+//! side (each test binary costs a link and, on macOS, a check on its first launch):
+//! - `private_props`: private browsing's promise over random sequences of what a person and
+//!   Chromium do (run alone with `cargo test -p lointain --test whole_app -- private_props::`);
+//! - `cli_ipc`: the `lointain` CLI as a real process, its config commands, its Unix-socket IPC and
+//!   the golden transcript (`-- cli_ipc::`).
+
+#[path = "whole_app/cli_ipc.rs"]
+mod cli_ipc;
+#[path = "whole_app/private_props.rs"]
+mod private_props;

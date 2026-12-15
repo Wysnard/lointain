@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+# No doctests in this crate: skipping rustdoc keeps `cargo test` from spending seconds on none.
+[lib]
+doctest = false
+
 [dependencies]
 lointain-core = { workspace = true }
 # Rune at the workspace's pinned rev with no default features, so the site's wasm stays slim; the

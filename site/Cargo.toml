@@ -9,11 +9,14 @@ publish = false
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+# No doctests in this crate: skipping rustdoc keeps `cargo test` from spending seconds on none.
+doctest = false
 
 # Native only: `--html` writes the static first frame (and `--snap`/`--tree` for headless checks).
 [[bin]]
 name = "lointain-site"
 path = "src/main.rs"
+test = false
 
 [dependencies]
 lointain-core = { workspace = true }

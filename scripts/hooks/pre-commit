@@ -3,25 +3,85 @@
 # runs the headless replay tests, the headless UI flows (ui_flows, which the event sweep rests on)
 # and the headless perf gate (crates/app/tests/perf_gate.rs: idle frames do nothing, repeated page
 # news costs no redraw, a frame of the loop stays cheap, and Chromium's work is scheduled on time)
-# when the commit touches Rust code. No window, no
-# Chromium, no focus taken. The live perf audit (real Chromium) runs before a push: pre-push.
-# Installed by scripts/install-hooks.sh. Skip once with `git commit --no-verify`.
+# when the commit touches Rust code, and the seam's and the pump's unit tests when it touches the
+# engine. No window, no Chromium, no focus taken. The live perf audit (real Chromium) runs before
+# a push: pre-push. Installed by scripts/install-hooks.sh. Skip once with `git commit --no-verify`.
+#
+# How it runs: cargo builds the three app suites once (a build error shows as cargo prints it),
+# then the replay tests and the UI flows run side by side, with the environment `cargo test`
+# gives them (.cargo/config.toml's [env]); the perf gate runs last and alone, so its timings
+# share the machine with nothing of ours. Every suite runs even when one fails, so one commit
+# shows every failure. Most of what a commit waits after an edit is compiling the app crate.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-if ! git diff --cached --name-only | grep -qE '^(crates/|Cargo\.(toml|lock)$)'; then
+staged=$(git diff --cached --name-only)
+if ! printf '%s\n' "$staged" | grep -qE '^(crates/|Cargo\.(toml|lock)$)'; then
   exit 0
 fi
-echo "pre-commit: replay tests, UI flows, the seam's and the pump's unit tests, the perf gate"
+started=$(date +%s)
+echo "pre-commit: building, then the replay tests, UI flows and perf gate (the seam's unit tests when the engine changed)"
 mkdir -p target  # a fresh clone has none yet
-if ! cargo test -q -p lointain --test engine_replay --test ui_flows >target/pre-commit.log 2>&1 \
-  || ! cargo test -q -p lointain --test perf_gate >>target/pre-commit.log 2>&1 \
-  || ! cargo test -q -p lointain-engine --lib -- seam:: pump:: pointer:: >>target/pre-commit.log 2>&1; then
-  grep -E -A2 'panicked at|error(\[|:)' target/pre-commit.log | head -30 >&2 || true
-  if grep -q 'test result: FAILED' target/pre-commit.log; then
-    echo "pre-commit: a replay, UI-flow or perf-gate test failed (full output: target/pre-commit.log). Fix it, or commit with --no-verify to skip." >&2
-  else
-    echo "pre-commit: the tests did not build or run (full output: target/pre-commit.log)." >&2
-  fi
+log=target/pre-commit.log
+: >"$log"
+failed=()
+say_failed() {
+  grep -E -A2 'panicked at|error(\[|:)' "$log" | head -30 >&2 || true
+  echo "pre-commit: $1 (full output: $log). Fix it, or commit with --no-verify to skip." >&2
   exit 1
+}
+
+if ! cargo test --no-run -p lointain --test engine_replay --test ui_flows --test perf_gate >>"$log" 2>&1; then
+  say_failed "the tests did not build"
 fi
-echo "pre-commit: ok"
+exe() { # cargo prints the path relative to here, or absolute when CARGO_TARGET_DIR is outside
+  local p; p=$(sed -n "s|.*Executable tests/$1\.rs (\(.*\))|\1|p" "$log" | tail -1)
+  case "$p" in /*|"") echo "$p" ;; *) echo "$PWD/$p" ;; esac
+}
+replay=$(exe engine_replay); flows=$(exe ui_flows); gate=$(exe perf_gate)
+[ -n "$replay" ] && [ -n "$flows" ] && [ -n "$gate" ] || say_failed "cargo did not say where the test binaries are"
+
+# What `cargo test` sets for a test it runs: [env] from .cargo/config.toml (bundled fonts only,
+# the CEF folder), and the package folder as the working folder.
+envs=$(python3 -I -c '
+import shlex, sys, pathlib
+try:
+    import tomllib
+except ImportError:
+    sys.exit("python 3.11 or newer is needed to read .cargo/config.toml")
+root = pathlib.Path.cwd()
+env = tomllib.loads((root / ".cargo/config.toml").read_text()).get("env", {})
+for k, v in env.items():
+    if isinstance(v, dict):
+        val = v["value"]
+        if v.get("relative"): val = str(root / val)
+    else:
+        val = v
+    print(f"export {k}={shlex.quote(str(val))}")
+' 2>>"$log") || say_failed "could not read [env] from .cargo/config.toml"
+eval "$envs"
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+pids=()
+suite() { # name dir binary args...: runs one suite, its output and exit code kept apart
+  local name=$1 dir=$2; shift 2
+  (cd "$dir" && "$@" >"$work/$name" 2>&1; echo $? >"$work/$name.code")
+}
+run() { suite "$@" & pids+=($!); }  # the same, in the background
+run replay crates/app "$replay" -q
+run flows crates/app "$flows" -q
+if printf '%s\n' "$staged" | grep -qE '^(crates/engine/|crates/core/|Cargo\.(toml|lock)$)'; then
+  run seam . cargo test -q -p lointain-engine --lib -- seam:: pump:: pointer::
+fi
+"$gate" --list >/dev/null 2>&1 & pids+=($!)  # the perf gate's first launch, paid now rather than in its timed run
+# Each pid by name: bash 3.2's bare `wait` can return before its jobs end.
+for p in "${pids[@]}"; do wait "$p" || true; done  # each suite's result is in its .code file
+suite gate crates/app "$gate" -q || true
+for t in replay flows seam gate; do
+  if [ "$t" = seam ] && [ ! -f "$work/seam" ]; then continue; fi  # the engine was not staged
+  [ -f "$work/$t.code" ] || { failed+=("$t (no result)"); continue; }
+  cat "$work/$t" >>"$log"
+  [ "$(cat "$work/$t.code")" = 0 ] || failed+=("$t")
+done
+if [ ${#failed[@]} -gt 0 ]; then
+  say_failed "failed: ${failed[*]} (replay = engine_replay, flows = ui_flows, seam = the engine's unit tests, gate = perf_gate)"
+fi
+echo "pre-commit: ok ($(( $(date +%s) - started )) s)"

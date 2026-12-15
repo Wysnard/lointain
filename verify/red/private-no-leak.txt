@@ -1,35 +1,206 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test private_props
-# defect: crates/app/src/state.rs:459 logic: || becomes &&
+# command: cargo test -q -p lointain --test whole_app -- private_props::
+# defect: crates/app/src/state/events.rs:73 edit: a private page's address reaches history
 # exit: 101
-# digest: 642f0b2eba2e4bca
-FAIL  private-no-leak. a planted defect made the check fail at crates/app/src/state.rs:459: logic: || becomes && (exit 101)
-error[E0277]: expected an `Fn()` closure, found `Option<SpaceId>`
-   --> crates/app/src/state.rs:459:55
-    |
-459 |             let back = self.b.private_return.or_else(&& self.b.spaces.iter().find(|s| !s.private).map(|s| s.id));
-    |                                              -------  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected an `Fn()` closure, found `Option<SpaceId>`
-    |                                              |
-    |                                              required by a bound introduced by this call
-    |
-    = help: the trait `Fn()` is not implemented for `Option<SpaceId>`
-    = note: wrap the `Option<SpaceId>` in a closure with no arguments: `|| { /* code */ }`
-    = note: required for `&Option<SpaceId>` to implement `FnOnce()`
-note: required by a bound in `Option::<T>::or_else`
-   --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs:1643:4
+# digest: 71570928c48c28f6
+FAIL  private-no-leak. a planted defect made the check fail at crates/app/src/state/events.rs:73: edit: a private page's address reaches history (exit 101)
 
-error[E0277]: expected an `FnOnce()` closure, found `Option<SpaceId>`
-   --> crates/app/src/state.rs:459:54
-    |
-459 |             let back = self.b.private_return.or_else(&& self.b.spaces.iter().find(|s| !s.private).map(|s| s.id));
-    |                                              ------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected an `FnOnce()` closure, found `Option<SpaceId>`
-    |                                              |
-    |                                              required by a bound introduced by this call
-    |
-    = help: the trait `FnOnce()` is not implemented for `Option<SpaceId>`
-    = note: wrap the `Option<SpaceId>` in a closure with no arguments: `|| { /* code */ }`
-note: required by a bound in `Option::<T>::or_else`
-   --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs:1643:4
+---- private_props::nothing_private_survives_or_leaks_1 stdout ----
+lointain: link from another app: https://open27.example/p
+lointain: link from another app: https://open55.example/p
+lointain: link from another app: https://open33.example/p
 
-For more information about this error, try `rustc --explain E0277`.
-error: could not compile `lointain` (lib) due to 2 previous errors
+thread 'private_props::nothing_private_survives_or_leaks_1' (19908944) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 13: switch to SpaceId(1) → ⇧⌘N → find secret words → no load → switch to SpaceId(3) → no failure → bar https://secret8.example/p ↵ → popup opens https://open9.example/p → popup opens https://open10.example/p → open https://open11.example/p → TabId(5) fails https://open12.example/p → ⇧⌘N → close TabId(5) → end private → open https://open16.example/p → TabId(4) fails https://open17.example/p → ⇧⌘N → key tab.reopen → end private → popup opens https://open21.example/p → find open words → esc → close TabId(9) → end private → find open words → end private → popup opens https://open28.example/p → drag TabId(4) to SpaceId(2) → popup opens https://open30.example/p → key space.next → ⇧⌘N → outside link https://open33.example/p → open https://secret34.example/p → ⌘L https://secret35.example/p → TabId(12) fails https://open36.example/p → bar https://secret37.example/p ↵ → esc → drag TabId(14) to SpaceId(13) → popup opens https://secret40.example/p → switch to SpaceId(2) → open https://open42.example/p → TabId(14) loads https://secret43.example/p: history holds a private page: HistoryEntry { url: "https://secret43.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_5 stdout ----
+lointain: link from another app: https://open51.example/p
+lointain: link from another app: https://open52.example/p
+lointain: link from another app: https://open1.example/p
+lointain: link from another app: https://open10.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_5' (19908950) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 17: outside link https://open1.example/p → switch to SpaceId(1) → esc → close nothing → close nothing → ⇧⌘N → ⇧⌘N → open https://open8.example/p → end private → outside link https://open10.example/p → bar https://open11.example/p ⌘↵ → ⇧⌘N → esc → drag TabId(4) to SpaceId(5) → popup opens https://secret15.example/p → ⇧⌘N → open https://open17.example/p → switch to SpaceId(1) → ⇧⌘N → ⇧⌘N → popup opens https://secret21.example/p → find secret words → TabId(6) loads https://secret23.example/p: history holds a private page: HistoryEntry { url: "https://secret23.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_2 stdout ----
+lointain: link from another app: https://open25.example/p
+lointain: link from another app: https://open13.example/p
+lointain: link from another app: https://open36.example/p
+lointain: link from another app: https://open42.example/p
+lointain: link from another app: https://open58.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_2' (19908947) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 26: switch to SpaceId(1) → bar https://open2.example/p ↵ → no load → key space.prev → close nothing → ⇧⌘N → open https://secret7.example/p → popup opens https://secret8.example/p → bar https://secret9.example/p ↵ → ⇧⌘N → popup opens https://secret11.example/p → open https://secret12.example/p → TabId(7) fails https://secret13.example/p → TabId(4) loads https://secret14.example/p: history holds a private page: HistoryEntry { url: "https://secret14.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_10 stdout ----
+lointain: link from another app: https://open54.example/p
+lointain: link from another app: https://open7.example/p
+lointain: link from another app: https://open12.example/p
+lointain: link from another app: https://open36.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_10' (19908945) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 22: popup opens https://open1.example/p → ⌘L https://open2.example/p → ⇧⌘T → close TabId(3) → no failure → ⇧⌘T → outside link https://open7.example/p → drag TabId(4) to SpaceId(1) → ⇧⌘T → find open words → end private → outside link https://open12.example/p → end private → TabId(4) loads https://open14.example/p → TabId(4) loads https://open15.example/p → popup opens https://open16.example/p → TabId(5) fails https://open17.example/p → TabId(5) fails https://open18.example/p → ⇧⌘N → bar https://secret20.example/p ⌘↵ → switch to SpaceId(1) → bar https://secret22.example/p ⇧⌘↵ → find open words → esc → close TabId(4) → ⇧⌘N → ⇧⌘T → switch to SpaceId(1) → ⇧⌘N → TabId(7) loads https://open30.example/p → open https://secret31.example/p → open https://secret32.example/p → end private → end private → ⇧⌘N → outside link https://open36.example/p → TabId(7) fails https://open37.example/p → open https://secret38.example/p → key space.next → popup opens https://open40.example/p → TabId(11) opens a tab https://secret41.example/p → switch to SpaceId(2) → popup opens https://secret44.example/p → TabId(11) loads https://secret45.example/p: history holds a private page: HistoryEntry { url: "https://secret45.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_9 stdout ----
+lointain: link from another app: https://open19.example/p
+lointain: link from another app: https://open58.example/p
+lointain: link from another app: https://open59.example/p
+lointain: link from another app: https://open15.example/p
+lointain: link from another app: https://open27.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_9' (19908954) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 33: popup opens https://open1.example/p → bar https://open2.example/p ↵ → ⇧⌘T → bar https://open4.example/p ↵ → switch to SpaceId(1) → TabId(3) fails https://open6.example/p → ⇧⌘N → popup opens https://secret8.example/p → drag TabId(5) to SpaceId(1) → bar https://secret10.example/p ↵ → bar https://secret11.example/p ↵ → ⇧⌘N → ⌘L https://open13.example/p → ⇧⌘N → ⇧⌘T → TabId(3) fails https://open16.example/p → open https://secret17.example/p → TabId(6) opens a tab https://secret18.example/p → close TabId(5) → ⇧⌘T → open https://secret21.example/p → bar https://secret17.example/p ⌘↵ → switch to SpaceId(2) → key private.open → ⇧⌘N → outside link https://open27.example/p → ⇧⌘T → esc → drag TabId(9) to SpaceId(2) → popup opens https://secret31.example/p → TabId(9) loads https://secret32.example/p: history holds a private page: HistoryEntry { url: "https://secret32.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_4 stdout ----
+lointain: link from another app: https://open21.example/p
+lointain: link from another app: https://open29.example/p
+lointain: link from another app: https://open42.example/p
+lointain: link from another app: https://open56.example/p
+lointain: link from another app: https://open1.example/p
+lointain: link from another app: https://open24.example/p
+lointain: link from another app: https://open52.example/p
+lointain: link from another app: https://open16.example/p
+lointain: link from another app: https://open37.example/p
+lointain: link from another app: https://open50.example/p
+lointain: link from another app: https://open55.example/p
+lointain: link from another app: https://open59.example/p
+lointain: link from another app: https://open8.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_4' (19908949) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 40: switch to SpaceId(1) → open https://open2.example/p → ⇧⌘T → bar https://secret4.example/p ⇧⌘↵ → end private → switch to SpaceId(1) → ⌘L https://open7.example/p → outside link https://open8.example/p → ⇧⌘N → popup opens https://secret10.example/p → TabId(3) fails https://open11.example/p → open https://secret12.example/p → bar https://secret12.example/p ⇧⌘↵ → ⇧⌘T → find secret words → TabId(5) opens a tab https://secret16.example/p → drag TabId(3) to SpaceId(4) → TabId(3) fails https://open18.example/p → find secret words → find secret words → open https://secret21.example/p → TabId(6) loads https://secret22.example/p: history holds a private page: HistoryEntry { url: "https://secret22.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_7 stdout ----
+lointain: link from another app: https://open3.example/p
+lointain: link from another app: https://open35.example/p
+lointain: link from another app: https://open37.example/p
+lointain: link from another app: https://open8.example/p
+lointain: link from another app: https://open32.example/p
+lointain: link from another app: https://open4.example/p
+lointain: link from another app: https://open9.example/p
+lointain: link from another app: https://open10.example/p
+lointain: link from another app: https://open34.example/p
+lointain: link from another app: https://open50.example/p
+lointain: link from another app: https://open54.example/p
+lointain: link from another app: https://open58.example/p
+lointain: link from another app: https://open2.example/p
+lointain: link from another app: https://open20.example/p
+lointain: link from another app: https://open30.example/p
+lointain: link from another app: https://open49.example/p
+lointain: link from another app: https://open7.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_7' (19908952) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 55: end private → ⇧⌘N → ⇧⌘N → no drag → no load → esc → outside link https://open7.example/p → find open words → find open words → switch to SpaceId(2) → no failure → switch to SpaceId(1) → ⇧⌘N → popup opens https://secret14.example/p → drag TabId(5) to SpaceId(2) → TabId(5) loads https://secret16.example/p: history holds a private page: HistoryEntry { url: "https://secret16.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_8 stdout ----
+lointain: link from another app: https://open7.example/p
+lointain: link from another app: https://open23.example/p
+lointain: link from another app: https://open29.example/p
+lointain: link from another app: https://open37.example/p
+lointain: link from another app: https://open48.example/p
+lointain: link from another app: https://open11.example/p
+lointain: link from another app: https://open12.example/p
+lointain: link from another app: https://open32.example/p
+lointain: link from another app: https://open47.example/p
+lointain: link from another app: https://open26.example/p
+lointain: link from another app: https://open53.example/p
+lointain: link from another app: https://open11.example/p
+lointain: link from another app: https://open28.example/p
+lointain: link from another app: https://open41.example/p
+lointain: link from another app: https://open56.example/p
+lointain: link from another app: https://open10.example/p
+lointain: link from another app: https://open23.example/p
+lointain: link from another app: https://open46.example/p
+lointain: link from another app: https://open22.example/p
+lointain: link from another app: https://open60.example/p
+lointain: link from another app: https://open6.example/p
+lointain: link from another app: https://open14.example/p
+lointain: link from another app: https://open17.example/p
+lointain: link from another app: https://open42.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_8' (19908953) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 104: close nothing → switch to SpaceId(2) → switch to SpaceId(2) → ⇧⌘N → end private → popup opens https://open6.example/p → key space.prev → drag TabId(4) to SpaceId(1) → ⌘L https://open9.example/p → ⇧⌘N → end private → esc → bar https://open13.example/p ↵ → drag TabId(4) to SpaceId(2) → close TabId(4) → no failure → end private → esc → ⇧⌘T → close TabId(6) → end private → switch to SpaceId(1) → bar https://open23.example/p ↵ → no failure → no popup → bar https://secret26.example/p ⇧⌘↵ → popup opens https://open27.example/p → ⇧⌘T → TabId(7) fails https://open29.example/p → key tab.reopen → drag TabId(8) to SpaceId(2) → ⌘L https://open32.example/p → switch to SpaceId(2) → ⌘L https://open34.example/p → ⇧⌘T → drag TabId(7) to SpaceId(1) → TabId(7) opens a tab https://open37.example/p → open https://open38.example/p → key tab.close → bar https://open37.example/p ⌘↵ → TabId(8) fails https://open41.example/p → ⌘L https://open42.example/p → ⇧⌘N → popup opens https://secret45.example/p → close TabId(7) → ⇧⌘N → open https://open48.example/p → bar https://open6.example/p ↵ → open https://open50.example/p → switch to SpaceId(1) → ⌘L https://open52.example/p → ⌘L https://open53.example/p → ⇧⌘N → TabId(12) loads https://secret55.example/p: history holds a private page: HistoryEntry { url: "https://secret55.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_0 stdout ----
+lointain: link from another app: https://open40.example/p
+lointain: link from another app: https://open43.example/p
+lointain: link from another app: https://open60.example/p
+lointain: link from another app: https://open2.example/p
+lointain: link from another app: https://open14.example/p
+lointain: link from another app: https://open15.example/p
+lointain: link from another app: https://open36.example/p
+lointain: link from another app: https://open52.example/p
+lointain: link from another app: https://open9.example/p
+lointain: link from another app: https://open27.example/p
+lointain: link from another app: https://open20.example/p
+lointain: link from another app: https://open22.example/p
+lointain: link from another app: https://open44.example/p
+lointain: link from another app: https://open14.example/p
+lointain: link from another app: https://open36.example/p
+lointain: link from another app: https://open48.example/p
+lointain: link from another app: https://open4.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_0' (19908943) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 108: bar https://open1.example/p ↵ → no load → ⇧⌘N → outside link https://open4.example/p → switch to SpaceId(3) → popup opens https://secret6.example/p → drag TabId(4) to SpaceId(2) → TabId(4) loads https://secret8.example/p: history holds a private page: HistoryEntry { url: "https://secret8.example/p", title: "", visits: 1, last: 1797303334 }
+
+---- private_props::nothing_private_survives_or_leaks_6 stdout ----
+lointain: link from another app: https://open4.example/p
+lointain: link from another app: https://open28.example/p
+lointain: link from another app: https://open57.example/p
+lointain: link from another app: https://open30.example/p
+lointain: link from another app: https://open38.example/p
+lointain: link from another app: https://open58.example/p
+lointain: link from another app: https://open21.example/p
+lointain: link from another app: https://open29.example/p
+lointain: link from another app: https://open18.example/p
+lointain: link from another app: https://open46.example/p
+lointain: link from another app: https://open23.example/p
+lointain: link from another app: https://open29.example/p
+lointain: link from another app: https://open54.example/p
+lointain: link from another app: https://open6.example/p
+lointain: link from another app: https://open7.example/p
+lointain: link from another app: https://open15.example/p
+lointain: link from another app: https://open40.example/p
+lointain: link from another app: https://open53.example/p
+lointain: link from another app: https://open10.example/p
+lointain: link from another app: https://open15.example/p
+lointain: link from another app: https://open33.example/p
+lointain: link from another app: https://open39.example/p
+lointain: link from another app: https://open59.example/p
+lointain: link from another app: https://open7.example/p
+lointain: link from another app: https://open12.example/p
+lointain: link from another app: https://open37.example/p
+lointain: link from another app: https://open57.example/p
+lointain: link from another app: https://open13.example/p
+lointain: link from another app: https://open20.example/p
+lointain: link from another app: https://open23.example/p
+lointain: link from another app: https://open54.example/p
+lointain: link from another app: https://open44.example/p
+lointain: link from another app: https://open57.example/p
+lointain: link from another app: https://open58.example/p
+lointain: link from another app: https://open1.example/p
+lointain: link from another app: https://open11.example/p
+lointain: link from another app: https://open13.example/p
+lointain: link from another app: https://open20.example/p
+lointain: link from another app: https://open40.example/p
+
+thread 'private_props::nothing_private_survives_or_leaks_6' (19908951) panicked at crates/app/tests/whole_app/private_props.rs:90:9:
+after seed 138: bar https://secret1.example/p ⇧⌘↵ → find open words → bar https://open4.example/p ↵ → switch to SpaceId(2) → ⇧⌘N → no load → find secret words → ⇧⌘T → bar https://secret10.example/p ⌘↵ → esc → bar https://secret12.example/p ↵ → esc → popup opens https://secret14.example/p → TabId(4) loads https://secret15.example/p: history holds a private page: HistoryEntry { url: "https://secret15.example/p", title: "", visits: 1, last: 1797303334 }
+
+
+failures:
+    private_props::nothing_private_survives_or_leaks_0
+    private_props::nothing_private_survives_or_leaks_1
+    private_props::nothing_private_survives_or_leaks_10
+    private_props::nothing_private_survives_or_leaks_11
+    private_props::nothing_private_survives_or_leaks_2
+    private_props::nothing_private_survives_or_leaks_3
+    private_props::nothing_private_survives_or_leaks_4
+    private_props::nothing_private_survives_or_leaks_5
+    private_props::nothing_private_survives_or_leaks_6
+    private_props::nothing_private_survives_or_leaks_7
+    private_props::nothing_private_survives_or_leaks_8
+    private_props::nothing_private_survives_or_leaks_9
+
+test result: FAILED. 1 passed; 12 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.51s
+
+error: test failed, to rerun pass `-p lointain --test whole_app`

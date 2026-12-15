@@ -17,6 +17,9 @@ use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
 const SEQUENCES: u64 = 300;
 const STEPS: usize = 60;
+/// The seeds run in this many tests, so the harness spreads them over the cores (each seed is its
+/// own app; nothing is shared between them).
+const SHARDS: u64 = 12;
 
 /// xorshift64: deterministic, no dependency.
 struct Rng(u64);
@@ -132,9 +135,33 @@ fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, created_
     *was_open = open;
 }
 
-#[test]
-fn nothing_private_survives_or_leaks() {
-    for seed in 1..=SEQUENCES {
+macro_rules! shards {
+    ($($name:ident = $i:literal),* $(,)?) => {
+        $(#[test]
+        fn $name() {
+            sequences((1..=SEQUENCES).filter(|seed| seed % SHARDS == $i));
+        })*
+        /// Every seed runs in exactly one shard.
+        #[test]
+        fn the_shards_cover_every_seed_once() {
+            let shards = [$($i),*];
+            assert_eq!(shards.len() as u64, SHARDS);
+            for seed in 1..=SEQUENCES {
+                assert_eq!(shards.iter().filter(|&&i| seed % SHARDS == i).count(), 1, "seed {seed}");
+            }
+        }
+    };
+}
+
+shards!(
+    nothing_private_survives_or_leaks_0 = 0, nothing_private_survives_or_leaks_1 = 1, nothing_private_survives_or_leaks_2 = 2,
+    nothing_private_survives_or_leaks_3 = 3, nothing_private_survives_or_leaks_4 = 4, nothing_private_survives_or_leaks_5 = 5,
+    nothing_private_survives_or_leaks_6 = 6, nothing_private_survives_or_leaks_7 = 7, nothing_private_survives_or_leaks_8 = 8,
+    nothing_private_survives_or_leaks_9 = 9, nothing_private_survives_or_leaks_10 = 10, nothing_private_survives_or_leaks_11 = 11,
+);
+
+fn sequences(seeds: impl Iterator<Item = u64>) {
+    for seed in seeds {
         let (mut rt, replay) = app(&format!("seed{seed}"));
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut n = 0u64;
@@ -238,8 +265,16 @@ fn nothing_private_survives_or_leaks() {
                 }
                 8 => match pick(&mut rng) {
                     Some(t) => {
-                        let u = address(rt.state.b.is_private(t), n);
                         let secret = rt.state.b.is_private(t);
+                        // Now and then a private page is on an address normal history already
+                        // holds (the same mail page opened both ways): its "secret" title must
+                        // still not reach that history entry.
+                        let shared = if secret && !rt.state.history.is_empty() && rng.below(3) == 0 {
+                            Some(rt.state.history[rng.below(rt.state.history.len())].url.clone())
+                        } else {
+                            None
+                        };
+                        let u = shared.unwrap_or_else(|| address(secret, n));
                         deliver(&mut rt, &replay, Event::Url(t.0, u.clone()));
                         deliver(&mut rt, &replay, Event::Title(t.0, if secret { format!("secret title {n}") } else { format!("open title {n}") }));
                         deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: true, forward: false, secure: true });
