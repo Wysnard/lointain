@@ -96,13 +96,26 @@ pub enum ExtOp {
     SetDeveloperMode(bool),
     /// Checks for updates of every extension now.
     UpdateAll,
+    /// Removes an extension. Chromium always asks the person first, in its own dialog (it
+    /// shows one for any removal it is asked for from its manager page, and refuses without the
+    /// person's gesture), so the call waits for their answer.
+    Uninstall { id: String },
+    /// Loads an unpacked extension from `path` (an absolute folder) now, as Chromium's own
+    /// "Load unpacked" does: Chromium asks for the folder and the app hands it the one the
+    /// person already picked (developer mode).
+    LoadUnpacked { path: String },
+    /// Sets one of an extension's keyboard shortcuts (`keybinding` in Chromium's form, from
+    /// [`parse_keybinding`]; empty clears it).
+    SetShortcut { id: String, command: String, keybinding: String },
+    /// Makes a shortcut work everywhere on the Mac (`true`) or only in Lointain.
+    SetShortcutScope { id: String, command: String, global: bool },
 }
 
 impl ExtOp {
     /// The extension this changes, if any.
     pub fn target(&self) -> Option<&str> {
         match self {
-            ExtOp::Refresh | ExtOp::SetDeveloperMode(_) | ExtOp::UpdateAll => None,
+            ExtOp::Refresh | ExtOp::SetDeveloperMode(_) | ExtOp::UpdateAll | ExtOp::LoadUnpacked { .. } => None,
             ExtOp::SetEnabled { id, .. }
             | ExtOp::SetHostAccess { id, .. }
             | ExtOp::AllowSite { id, .. }
@@ -112,14 +125,26 @@ impl ExtOp {
             | ExtOp::SetErrorCollection { id, .. }
             | ExtOp::ClearErrors { id }
             | ExtOp::Reload { id }
-            | ExtOp::Inspect { id } => Some(id),
+            | ExtOp::Inspect { id }
+            | ExtOp::Uninstall { id }
+            | ExtOp::SetShortcut { id, .. }
+            | ExtOp::SetShortcutScope { id, .. } => Some(id),
         }
+    }
+
+    /// True when Chromium's answer waits for the person (its removal dialog): the app shows the
+    /// dialog over its window and gives the call [`PERSON_TIMEOUT_SECS`] instead of the usual.
+    pub fn waits_for_person(&self) -> bool {
+        matches!(self, ExtOp::Uninstall { .. })
     }
 
     /// True for a change that needs Chromium's Developer mode on (Chromium's own page only
     /// shows these controls then).
     pub fn needs_developer_mode(&self) -> bool {
-        matches!(self, ExtOp::SetErrorCollection { .. } | ExtOp::ClearErrors { .. } | ExtOp::Reload { .. } | ExtOp::Inspect { .. })
+        matches!(
+            self,
+            ExtOp::SetErrorCollection { .. } | ExtOp::ClearErrors { .. } | ExtOp::Reload { .. } | ExtOp::Inspect { .. } | ExtOp::LoadUnpacked { .. }
+        )
     }
 
     /// Checks the arguments before anything reaches Chromium: a well-formed id and site.
@@ -133,6 +158,22 @@ impl ExtOp {
             && site_pattern(site).as_deref() != Some(site.as_str())
         {
             return Err(format!("'{site}' is not a site pattern such as *://example.com/*"));
+        }
+        if let ExtOp::LoadUnpacked { path } = self
+            && !(path.starts_with('/') && path.len() > 1 && !path.contains('\0'))
+        {
+            return Err(format!("'{path}' is not a folder's full path"));
+        }
+        if let ExtOp::SetShortcut { command, .. } | ExtOp::SetShortcutScope { command, .. } = self
+            && command.trim().is_empty()
+        {
+            return Err("Name one of the extension's shortcuts".into());
+        }
+        if let ExtOp::SetShortcut { keybinding, .. } = self
+            && !keybinding.is_empty()
+            && parse_keybinding(keybinding).as_deref() != Some(keybinding.as_str())
+        {
+            return Err(format!("'{keybinding}' is not a shortcut Chromium takes, like Command+Shift+Y"));
         }
         Ok(())
     }
@@ -158,9 +199,18 @@ impl ExtOp {
             ExtOp::SetDeveloperMode(true) => "Developer mode on".into(),
             ExtOp::SetDeveloperMode(false) => "Developer mode off".into(),
             ExtOp::UpdateAll => "Checked extensions for updates".into(),
+            ExtOp::Uninstall { .. } => format!("Removed {name}"),
+            ExtOp::LoadUnpacked { .. } => format!("Loaded {name}"),
+            ExtOp::SetShortcut { keybinding, .. } if keybinding.is_empty() => format!("Cleared a shortcut of {name}"),
+            ExtOp::SetShortcut { keybinding, .. } => format!("{} now runs {name}", keybinding_glyphs(keybinding)),
+            ExtOp::SetShortcutScope { global: true, .. } => format!("{name}'s shortcut works everywhere on your Mac"),
+            ExtOp::SetShortcutScope { global: false, .. } => format!("{name}'s shortcut works only in Lointain"),
         }
     }
 }
+
+/// How long a call that waits for the person ([`ExtOp::waits_for_person`]) may take.
+pub const PERSON_TIMEOUT_SECS: u64 = 300;
 
 /// True when `id` has the shape of a Chromium extension id (32 letters `a` to `p`).
 pub fn is_extension_id(id: &str) -> bool {
@@ -251,6 +301,29 @@ pub fn script(op: &ExtOp) -> String {
         ),
         ExtOp::SetDeveloperMode(on) => format!("await dp.updateProfileConfiguration({{inDeveloperMode: {on}}});"),
         ExtOp::UpdateAll => "await dp.autoUpdate();".into(),
+        // Chromium shows its own confirmation for this (always, from its manager page) and
+        // answers when the person does: "canceled by user" comes back as the error.
+        ExtOp::Uninstall { id } => format!("await mg.uninstall({}, {{showConfirmDialog: true}});", q(id)),
+        // Chromium asks for the folder through its file dialog, which the app answers with
+        // `path` (`Host::ManagerFolder`); a folder it cannot load comes back as a LoadError.
+        ExtOp::LoadUnpacked { .. } => "const le = await dp.loadUnpacked({failQuietly: true, populateError: true}); \
+             if (le && le.error) throw new Error(le.error);"
+            .into(),
+        // `updateExtensionCommand` in newer Chromium; the two older calls before it.
+        ExtOp::SetShortcut { id, command, keybinding } => format!(
+            "if (dp.updateExtensionCommand) await dp.updateExtensionCommand({{extensionId: {id}, commandName: {c}, keybinding: {k}}}); \
+             else await dp.updateExtensionCommandKeybinding({id}, {c}, {k});",
+            id = q(id),
+            c = q(command),
+            k = q(keybinding)
+        ),
+        ExtOp::SetShortcutScope { id, command, global } => format!(
+            "if (dp.updateExtensionCommand) await dp.updateExtensionCommand({{extensionId: {id}, commandName: {c}, scope: {sc}}}); \
+             else await dp.updateExtensionCommandScope({id}, {c}, {sc});",
+            id = q(id),
+            c = q(command),
+            sc = q(if *global { "GLOBAL" } else { "CHROME" })
+        ),
     };
     format!(
         "(async () => {{ const dp = chrome.developerPrivate, mg = chrome.management; let error = null; \
@@ -278,7 +351,10 @@ const READ: &str = "const [p, items] = await Promise.all([dp.getProfileConfigura
     errors: (i.manifestErrors || []).length + (i.runtimeErrors || []).length, \
     views: (i.views || []).length, options_page: i.optionsPage ? i.optionsPage.url : null, \
     disable_reasons: Object.keys(i.disableReasons || {}).filter((k) => i.disableReasons[k]), \
-    controlled_by: i.controlledInfo ? i.controlledInfo.text : null}; })});";
+    controlled_by: i.controlledInfo ? i.controlledInfo.text : null, \
+    commands: (i.commands || []).map((c) => ({name: c.name, description: c.description || '', \
+    keybinding: c.keybinding || '', global: c.scope === 'GLOBAL', active: !!c.isActive, \
+    action: !!c.isExtensionAction}))}; })});";
 
 /// The DevTools `Runtime.evaluate` parameters for `op`: awaited, returned by value, and marked
 /// as the person's gesture (some of Chromium's calls want one).
@@ -355,6 +431,43 @@ pub struct ExtInfo {
     /// Who controls it, in Chromium's words, when policy does.
     #[serde(default)]
     pub controlled_by: Option<String>,
+    /// Its keyboard shortcuts (the manifest's `commands`), as Chromium has them now.
+    #[serde(default)]
+    pub commands: Vec<ExtCommand>,
+}
+
+/// One of an extension's keyboard shortcuts, as Chromium reports it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtCommand {
+    /// The manifest's name for it (`_execute_action` opens the popup).
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// As Chromium reads it out: on the Mac its display form (`⇧⌘Y`), empty when none is set.
+    /// [`parse_keybinding`] turns it into the form Chromium takes to set one.
+    #[serde(default)]
+    pub keybinding: String,
+    /// Works everywhere on the Mac, not only in the browser.
+    #[serde(default)]
+    pub global: bool,
+    #[serde(default)]
+    pub active: bool,
+    /// The one that opens the extension's popup.
+    #[serde(default)]
+    pub action: bool,
+}
+
+impl ExtCommand {
+    /// What the person reads: the description, or for the popup's own "Activate the extension".
+    pub fn title(&self) -> String {
+        if !self.description.is_empty() {
+            self.description.clone()
+        } else if self.action {
+            "Activate the extension".into()
+        } else {
+            self.name.clone()
+        }
+    }
 }
 
 fn host_access_opt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<HostAccess>, D::Error> {
@@ -488,10 +601,191 @@ pub fn parse_answer(ok: bool, result: &str) -> Result<Answer, String> {
     Ok(Answer { snapshot: wire.snapshot, error: wire.error })
 }
 
-/// Where an address meant for an extension manager (`chrome://extensions`, Lointain's former
-/// `lointain://extensions`) points: `Some(None)` for the list, `Some(Some(id))` for one
-/// extension (`?id=`, `?errors=`), `None` for any other address.
-pub fn manager_target(url: &str) -> Option<Option<String>> {
+// ---- Keyboard shortcuts in Chromium's form ------------------------------------------------------
+
+/// The keys Chromium takes for an extension shortcut besides A–Z and 0–9 (its own names).
+const NAMED_KEYS: [&str; 18] = [
+    "Comma", "Period", "Up", "Down", "Left", "Right", "Insert", "Delete", "Home", "End", "PageUp", "PageDown", "Space", "Tab",
+    "MediaNextTrack", "MediaPlayPause", "MediaPrevTrack", "MediaStop",
+];
+
+fn is_media(key: &str) -> bool {
+    key.starts_with("Media")
+}
+
+/// Reads a shortcut as a person or the CLI writes it (`cmd+shift+y`, `⌘⇧Y`, `Command+Shift+Y`,
+/// `ctrl+alt+period`) into Chromium's form on the Mac: modifiers in Chromium's order (`Ctrl`
+/// for ⌃, `Alt` for ⌥, `Command` for ⌘, `Shift`) then one key. `None` when Chromium would
+/// refuse it: no key, two keys, a key it does not take, no ⌘/⌃/⌥ (Shift alone is not enough),
+/// ⌥ together with ⌃ or ⌘, or a modifier on a media key (those stand alone).
+pub fn parse_keybinding(input: &str) -> Option<String> {
+    let mut t = input.trim().to_string();
+    // Glyphs first: ⌘⇧Y has no separators.
+    for (g, word) in [("⌘", "Command+"), ("⌃", "Ctrl+"), ("⌥", "Alt+"), ("⇧", "Shift+")] {
+        t = t.replace(g, word);
+    }
+    let (mut ctrl, mut alt, mut cmd, mut shift) = (false, false, false, false);
+    let mut key: Option<String> = None;
+    for raw in t.split('+').map(str::trim) {
+        if raw.is_empty() {
+            continue;
+        }
+        let low = raw.to_ascii_lowercase();
+        match low.as_str() {
+            "command" | "cmd" | "meta" | "super" => cmd = true,
+            "ctrl" | "control" | "macctrl" => ctrl = true,
+            "alt" | "option" | "opt" => alt = true,
+            "shift" => shift = true,
+            _ => {
+                let k = if raw.chars().count() == 1 && raw.chars().all(|c| c.is_ascii_alphanumeric()) {
+                    raw.to_ascii_uppercase()
+                } else {
+                    let alias = match low.as_str() {
+                        "," => "comma",
+                        "." => "period",
+                        "ins" => "insert",
+                        "del" => "delete",
+                        "pgup" => "pageup",
+                        "pgdn" | "pgdown" => "pagedown",
+                        "↑" => "up",
+                        "↓" => "down",
+                        "←" => "left",
+                        "→" => "right",
+                        "⇥" => "tab",
+                        "⌦" => "delete",
+                        "↖" => "home",
+                        "↘" => "end",
+                        "⇞" => "pageup",
+                        "⇟" => "pagedown",
+                        other => other,
+                    };
+                    NAMED_KEYS.iter().find(|n| n.eq_ignore_ascii_case(alias))?.to_string()
+                };
+                if key.replace(k).is_some() {
+                    return None;
+                }
+            }
+        }
+    }
+    let key = key?;
+    let any = ctrl || alt || cmd;
+    if is_media(&key) {
+        if any || shift {
+            return None;
+        }
+    } else if !any || (alt && (ctrl || cmd)) {
+        // Chromium drops ⌥ with ⌃ or ⌘ without a word (its update path parses with
+        // `allow_ctrl_alt` off; seen in scripts/check-ext-api.sh).
+        return None;
+    }
+    let mut out = vec![];
+    for (on, name) in [(ctrl, "Ctrl"), (alt, "Alt"), (cmd, "Command"), (shift, "Shift")] {
+        if on {
+            out.push(name.to_string());
+        }
+    }
+    out.push(key);
+    Some(out.join("+"))
+}
+
+/// A pressed chord (Settings records one) in Chromium's form, or `None` for a key Chromium does
+/// not take for extensions (F-keys, Enter, Backspace, most punctuation) or with no ⌘/⌃/⌥.
+pub fn keybinding_of(chord: &crate::keys::Chord) -> Option<String> {
+    use crate::keys::Key as K;
+    let key = match chord.key {
+        K::Char(c) if c.is_ascii_alphanumeric() => c.to_ascii_uppercase().to_string(),
+        K::Char(',') => "Comma".into(),
+        K::Char('.') => "Period".into(),
+        K::Up => "Up".into(),
+        K::Down => "Down".into(),
+        K::Left => "Left".into(),
+        K::Right => "Right".into(),
+        K::Tab => "Tab".into(),
+        K::Space => "Space".into(),
+        K::Delete => "Delete".into(),
+        K::Home => "Home".into(),
+        K::End => "End".into(),
+        K::PageUp => "PageUp".into(),
+        K::PageDown => "PageDown".into(),
+        _ => return None,
+    };
+    let mut parts = vec![];
+    for (on, name) in [(chord.ctrl, "Ctrl"), (chord.alt, "Alt"), (chord.cmd, "Command"), (chord.shift, "Shift")] {
+        if on {
+            parts.push(name);
+        }
+    }
+    parts.push(&key);
+    parse_keybinding(&parts.join("+"))
+}
+
+/// A shortcut in Chromium's form as the Mac writes it: `Ctrl+Command+Shift+Y` is `⌃⇧⌘Y`
+/// (the Mac's modifier order: ⌃ ⌥ ⇧ ⌘). Anything it does not know stays as written.
+pub fn keybinding_glyphs(keybinding: &str) -> String {
+    // Chromium's read on the Mac is already in this form.
+    if keybinding.is_empty() || !keybinding.contains('+') {
+        return keybinding.to_string();
+    }
+    let tokens: Vec<&str> = keybinding.split('+').collect();
+    let has = |m: &str| tokens.iter().any(|t| t.eq_ignore_ascii_case(m));
+    let mut out = String::new();
+    if has("Ctrl") || has("MacCtrl") {
+        out.push('⌃');
+    }
+    if has("Alt") || has("Option") {
+        out.push('⌥');
+    }
+    if has("Shift") {
+        out.push('⇧');
+    }
+    if has("Command") {
+        out.push('⌘');
+    }
+    let key = tokens.iter().rev().find(|t| !["ctrl", "macctrl", "alt", "option", "shift", "command"].contains(&t.to_ascii_lowercase().as_str()));
+    let k = match key.copied().unwrap_or("") {
+        "Comma" => ",".to_string(),
+        "Period" => ".".to_string(),
+        "Up" => "↑".to_string(),
+        "Down" => "↓".to_string(),
+        "Left" => "←".to_string(),
+        "Right" => "→".to_string(),
+        "Space" => "Space".to_string(),
+        "Tab" => "⇥".to_string(),
+        "Delete" => "⌦".to_string(),
+        "PageUp" => "⇞".to_string(),
+        "PageDown" => "⇟".to_string(),
+        "Home" => "↖".to_string(),
+        "End" => "↘".to_string(),
+        other => other.to_string(),
+    };
+    out.push_str(&k);
+    out
+}
+
+/// Where an extension manager's address leads in Settings → Extensions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ManagerTarget {
+    /// The list.
+    List,
+    /// One extension's details (`?id=`, `?errors=`).
+    Extension(String),
+    /// Keyboard shortcuts (`chrome://extensions/shortcuts`).
+    Shortcuts,
+}
+
+impl ManagerTarget {
+    /// The extension it opens, if one.
+    pub fn extension(&self) -> Option<&str> {
+        match self {
+            ManagerTarget::Extension(id) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+/// Where an extension manager's address (`chrome://extensions`, `lointain://extensions`, with
+/// `/shortcuts`, `?id=`, `?errors=`) leads; `None` for any other address.
+pub fn manager_page(url: &str) -> Option<ManagerTarget> {
     let t = url.trim();
     let lower = t.to_ascii_lowercase();
     let rest = ["chrome://extensions", "lointain://extensions", "about:extensions"]
@@ -501,6 +795,10 @@ pub fn manager_target(url: &str) -> Option<Option<String>> {
     if !(rest.is_empty() || rest.starts_with(['/', '?', '#'])) {
         return None;
     }
+    let path = rest.split(['?', '#']).next().unwrap_or("").trim_matches('/').to_ascii_lowercase();
+    if path == "shortcuts" || path == "configurecommands" {
+        return Some(ManagerTarget::Shortcuts);
+    }
     let query = rest.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or(q)).unwrap_or("");
     let id = query
         .split('&')
@@ -508,7 +806,14 @@ pub fn manager_target(url: &str) -> Option<Option<String>> {
         .find(|(k, _)| matches!(*k, "id" | "errors"))
         .map(|(_, v)| v.trim().to_ascii_lowercase())
         .filter(|v| is_extension_id(v));
-    Some(id)
+    Some(id.map_or(ManagerTarget::List, ManagerTarget::Extension))
+}
+
+/// Where an address meant for an extension manager (`chrome://extensions`, Lointain's former
+/// `lointain://extensions`) points: `Some(None)` for the list, `Some(Some(id))` for one
+/// extension (`?id=`, `?errors=`), `None` for any other address.
+pub fn manager_target(url: &str) -> Option<Option<String>> {
+    manager_page(url).map(|t| t.extension().map(str::to_string))
 }
 
 #[cfg(test)]
@@ -527,11 +832,74 @@ mod tests {
         assert_eq!(manager_target(&format!("chrome://extensions/?errors={ID}")), Some(Some(ID.into())));
         assert_eq!(manager_target(&format!("lointain://extensions?id={ID}#x")), Some(Some(ID.into())));
         assert_eq!(manager_target("chrome://extensions/shortcuts"), Some(None));
+        assert_eq!(manager_page("chrome://extensions/shortcuts"), Some(ManagerTarget::Shortcuts));
+        assert_eq!(manager_page("chrome://extensions/shortcuts/"), Some(ManagerTarget::Shortcuts));
+        assert_eq!(manager_page("lointain://extensions/shortcuts"), Some(ManagerTarget::Shortcuts));
+        assert_eq!(manager_page("chrome://extensions/configureCommands"), Some(ManagerTarget::Shortcuts), "Chromium's old address");
+        assert_eq!(manager_page(&format!("chrome://extensions/?id={ID}")), Some(ManagerTarget::Extension(ID.into())));
+        assert_eq!(manager_page("chrome://extensions/"), Some(ManagerTarget::List));
         // A malformed id opens the list, never an empty selection.
         assert_eq!(manager_target("chrome://extensions/?id=not-an-id"), Some(None));
         assert_eq!(manager_target("chrome://extensions-frame/"), None);
         assert_eq!(manager_target("https://example.com/chrome://extensions"), None);
         assert_eq!(manager_target("lointain://settings"), None);
+    }
+
+    #[test]
+    fn shortcuts_people_type_become_chromiums_keybindings() {
+        assert_eq!(parse_keybinding("cmd+shift+y").as_deref(), Some("Command+Shift+Y"));
+        assert_eq!(parse_keybinding("⌘⇧Y").as_deref(), Some("Command+Shift+Y"));
+        assert_eq!(parse_keybinding("Command+Shift+Y").as_deref(), Some("Command+Shift+Y"));
+        assert_eq!(parse_keybinding("shift+ctrl+cmd+period").as_deref(), Some("Ctrl+Command+Shift+Period"), "Chromium's order");
+        assert_eq!(parse_keybinding("ctrl+alt+8"), None, "Chromium drops ⌥ with ⌃");
+        assert_eq!(parse_keybinding("cmd+opt+8"), None, "and ⌥ with ⌘");
+        assert_eq!(parse_keybinding("MacCtrl+.").as_deref(), Some("Ctrl+Period"));
+        assert_eq!(parse_keybinding("opt+5").as_deref(), Some("Alt+5"));
+        assert_eq!(parse_keybinding("MediaPlayPause").as_deref(), Some("MediaPlayPause"), "media keys stand alone");
+        assert_eq!(parse_keybinding("cmd+pgdn").as_deref(), Some("Command+PageDown"));
+        for bad in ["", "Y", "shift+y", "cmd", "cmd+y+u", "cmd+f5", "cmd+mediastop", "ctrl+é", "cmd+enter"] {
+            assert_eq!(parse_keybinding(bad), None, "{bad}");
+        }
+        assert_eq!(keybinding_glyphs("Ctrl+Alt+Command+Shift+Y"), "⌃⌥⇧⌘Y", "the Mac's order");
+        use crate::keys::Chord;
+        assert_eq!(keybinding_of(&Chord::parse("cmd+shift+y").unwrap()).as_deref(), Some("Command+Shift+Y"));
+        assert_eq!(keybinding_of(&Chord::parse("ctrl+.").unwrap()).as_deref(), Some("Ctrl+Period"));
+        assert_eq!(keybinding_of(&Chord::parse("cmd+f5").unwrap()), None, "Chromium takes no F-keys");
+        assert_eq!(keybinding_of(&Chord::parse("cmd+enter").unwrap()), None);
+        assert_eq!(keybinding_glyphs("Command+Comma"), "⌘,");
+        assert_eq!(keybinding_glyphs(""), "");
+        // What Chromium reads out on the Mac (seen in scripts/check-ext-api.sh) parses back.
+        assert_eq!(keybinding_glyphs("⇧⌘Y"), "⇧⌘Y");
+        assert_eq!(parse_keybinding("⇧⌘Y").as_deref(), Some("Command+Shift+Y"));
+        assert_eq!(parse_keybinding("⌥⇧8").as_deref(), Some("Alt+Shift+8"));
+        assert_eq!(parse_keybinding("⌘⇞").as_deref(), Some("Command+PageUp"));
+        // What Settings and the CLI send is what Chromium prints back.
+        assert!(ExtOp::SetShortcut { id: ID.into(), command: "_execute_action".into(), keybinding: "Command+Shift+Y".into() }.validate().is_ok());
+        assert!(ExtOp::SetShortcut { id: ID.into(), command: "x".into(), keybinding: String::new() }.validate().is_ok(), "empty clears");
+        assert!(ExtOp::SetShortcut { id: ID.into(), command: "x".into(), keybinding: "cmd+shift+y".into() }.validate().is_err(), "parsed first");
+        assert!(ExtOp::SetShortcut { id: ID.into(), command: " ".into(), keybinding: String::new() }.validate().is_err());
+    }
+
+    #[test]
+    fn removing_loading_and_shortcuts_are_chromiums_own_calls() {
+        let s = script(&ExtOp::Uninstall { id: ID.into() });
+        assert!(s.contains(&format!("mg.uninstall(\"{ID}\", {{showConfirmDialog: true}})")), "Chromium asks the person: {s}");
+        assert!(ExtOp::Uninstall { id: ID.into() }.waits_for_person());
+        assert!(!ExtOp::SetEnabled { id: ID.into(), on: true }.waits_for_person());
+
+        let s = script(&ExtOp::LoadUnpacked { path: "/Users/me/ext".into() });
+        assert!(s.contains("dp.loadUnpacked({failQuietly: true, populateError: true})"), "{s}");
+        assert!(!s.contains("/Users/me/ext"), "the folder goes through Chromium's file dialog, not the script");
+        assert!(ExtOp::LoadUnpacked { path: "/Users/me/ext".into() }.needs_developer_mode());
+        assert!(ExtOp::LoadUnpacked { path: "ext".into() }.validate().is_err(), "a full path");
+        assert_eq!(ExtOp::LoadUnpacked { path: "/x".into() }.target(), None);
+
+        let s = script(&ExtOp::SetShortcut { id: ID.into(), command: "_execute_action".into(), keybinding: "Command+Shift+Y".into() });
+        assert!(s.contains(&format!("dp.updateExtensionCommand({{extensionId: \"{ID}\", commandName: \"_execute_action\", keybinding: \"Command+Shift+Y\"}})")), "{s}");
+        assert!(s.contains("updateExtensionCommandKeybinding"), "and the older call where that is missing");
+        let s = script(&ExtOp::SetShortcutScope { id: ID.into(), command: "go".into(), global: true });
+        assert!(s.contains("scope: \"GLOBAL\""), "{s}");
+        assert!(s.contains("commands: (i.commands || [])"), "the read carries the shortcuts");
     }
 
     #[test]
@@ -599,7 +967,8 @@ mod tests {
                 "hosts": [{"site": "https://example.com/*", "granted": true}, {"site": "https://*.wikipedia.org/*", "granted": false}],
                 "permissions": ["Read your browsing history"], "incognito": {"available": true, "on": false},
                 "file_access": {"available": true, "on": true}, "error_collection": {"available": true, "on": false},
-                "path": "~/ext", "errors": 2, "views": 1, "options_page": null, "disable_reasons": [], "controlled_by": null
+                "path": "~/ext", "errors": 2, "views": 1, "options_page": null, "disable_reasons": [], "controlled_by": null,
+                "commands": [{"name": "_execute_action", "description": "", "keybinding": "Command+Shift+Y", "global": false, "active": true, "action": true}]
             }]
         }));
         let a = parse_answer(true, &result).unwrap();
@@ -610,6 +979,8 @@ mod tests {
         assert_eq!(it.granted_sites(), vec!["https://example.com/*"]);
         assert_eq!(it.summary(), "Runs on example.com");
         assert!(it.enabled() && it.unpacked() && it.can_toggle() && it.can_remove());
+        assert_eq!(it.commands[0].keybinding, "Command+Shift+Y");
+        assert_eq!(it.commands[0].title(), "Activate the extension");
 
         let refused = wire(serde_json::json!({ "error": "chrome.management.uninstall requires a user gesture.", "items": [] }));
         let a = parse_answer(true, &refused).unwrap();

@@ -951,7 +951,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if welcome::on_key(s, ev, tx) {
         return true;
     }
-    if s.settings.recording_key.is_some() && settings::on_key(s, ev, tx) {
+    // Recording a shortcut (keys.toml's, or an extension's): the keys go to it before the keymap.
+    if (s.settings.recording_key.is_some() || s.ext_manager.recording_shortcut.is_some()) && settings::on_key(s, ev, tx) {
         return true;
     }
     if site_info::on_key(s, ev, tx) {

@@ -3413,6 +3413,7 @@ Command | Open config folder | config.open · Unbound | Rebind | EnterScope(Shor
 Command | Load unpacked extension | extensions.load · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.load")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Manage extensions | extensions.manage · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.manage")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Toggle extension developer mode | extensions.developer_mode · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.developer_mode")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Extension keyboard shortcuts | extensions.shortcuts · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.shortcuts")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Downloads | downloads.open · Unbound | Rebind | EnterScope(ShortcutEdit("downloads.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Passwords and privacy | chromium.settings · Unbound | Rebind | EnterScope(ShortcutEdit("chromium.settings")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Print | page.print · Unbound | Rebind | EnterScope(ShortcutEdit("page.print")) | None | Some("KEYBOARD SHORTCUTS") | false

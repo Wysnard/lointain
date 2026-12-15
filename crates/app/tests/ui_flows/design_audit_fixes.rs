@@ -53,6 +53,13 @@ fn find_el<'a>(els: &'a [ElementInfo], key: &str) -> &'a ElementInfo {
     maybe_el(els, key).unwrap_or_else(|| panic!("missing element key '{key}'"))
 }
 
+fn heading_rect_of(els: &[ElementInfo]) -> [f32; 4] {
+    els.iter()
+        .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
+        .map(|e| e.rect)
+        .expect("EXTENSIONS heading")
+}
+
 fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
     let eps = 0.5;
     a[0] + eps < b[0] + b[2]
@@ -766,12 +773,13 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
 fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
     for (scene, is_private) in [("settings-extensions", false), ("settings-private", true)] {
         for (size, expect_stacked) in [
-            ((720.0, 480.0), true),   // compact nav, inner ~408pt < 450
-            ((930.0, 640.0), false),  // just below 680pt nav breakpoint, inner ~618pt >= 450
-            ((940.0, 640.0), true),   // just above 680pt nav breakpoint, side nav shrinks inner to ~379pt < 450
-            ((960.0, 640.0), true),   // side nav inner ~399pt < 450
-            ((1006.0, 640.0), true),  // adjacent below 450pt inner threshold (inner ~445pt -> catches M22!)
-            ((1014.0, 640.0), false), // adjacent above 450pt inner threshold (inner ~453pt)
+            ((720.0, 480.0), true),   // compact nav, inner ~408pt < 600
+            ((930.0, 640.0), false),  // just below 680pt nav breakpoint, inner ~618pt >= 600
+            ((940.0, 640.0), true),   // just above 680pt nav breakpoint, side nav shrinks inner to ~379pt < 600
+            ((960.0, 640.0), true),   // side nav inner ~399pt < 600
+            ((1014.0, 640.0), true),  // inner ~453pt: three chips no longer fit beside the heading
+            ((1156.0, 640.0), true),  // adjacent below the 600pt inner threshold (inner ~595pt)
+            ((1166.0, 640.0), false), // adjacent above it (inner ~605pt)
             ((1320.0, 860.0), false), // desktop full card (inner 648pt)
         ] {
             let rt = run_scene(scene, size, |s| {
@@ -783,6 +791,9 @@ fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
             let card = find_el(&els, "settings-card-chrome-extensions").rect;
             let toolbar_btn = find_el(&els, "settings-ext-devmode").rect;
             let manage_btn = find_el(&els, "settings-ext-store").rect;
+            let keys_btn = find_el(&els, "settings-ext-shortcuts").rect;
+            assert_inside_x(&format!("{scene} {size:?} keys_btn"), card, keys_btn);
+            assert!(!rects_overlap(heading_rect_of(&els), keys_btn) && !rects_overlap(keys_btn, manage_btn) && !rects_overlap(keys_btn, toolbar_btn));
             let heading = els
                 .iter()
                 .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))

@@ -253,6 +253,33 @@ pub fn overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
     overlay.makeKeyAndOrderFront(None);
 }
 
+/// Hosts Chromium's confirmation for the hidden extension manager page `w` (see
+/// `Host::ManagerConsent`): with `on`, lays `w` over `parent`'s content above every page window,
+/// at alpha 0 and click-through, and makes it key, so Chromium parents its dialog to it and
+/// centres it over Lointain; the dialog is a child window of its own, fully opaque. Without,
+/// detaches it, orders it out back off screen and gives the keys back to `parent`.
+pub fn consent_host(parent: &NSWindow, w: &NSWindow, on: bool) {
+    if let Some(p) = w.parentWindow() {
+        p.removeChildWindow(w);
+    }
+    if on {
+        if let Some(content) = parent.contentView() {
+            let r = content.convertRect_toView(content.bounds(), None);
+            w.setFrame_display(parent.convertRectToScreen(r), false);
+        }
+        w.setAlphaValue(0.0);
+        w.setIgnoresMouseEvents(true);
+        unsafe { parent.addChildWindow_ordered(w, NSWindowOrderingMode::Above) };
+        w.makeKeyAndOrderFront(None);
+        return;
+    }
+    w.orderOut(None);
+    set_frame_top_left(w, [-30000.0, 0.0, 1280.0, 800.0]);
+    if w.isKeyWindow() || parent.isVisible() {
+        parent.makeKeyWindow();
+    }
+}
+
 /// Lays a click-through drag overlay above every page window without taking keyboard focus, so a
 /// dragged tab card can float freely out of the sidebar over live web pages while the browser
 /// window keeps tracking the pointer drag.

@@ -41,7 +41,7 @@ pub fn unpacked_id(path: &Path) -> String {
 }
 
 /// Reads a single unpacked extension folder's manifest.json with the given Chromium extension id.
-fn read_one(p: &Path, id: String) -> Option<Extension> {
+pub fn read_one(p: &Path, id: String) -> Option<Extension> {
     let m: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p.join("manifest.json")).ok()?).ok()?;
     let s = |v: &serde_json::Value| v.as_str().map(str::to_string);
     let name = s(&m["name"])

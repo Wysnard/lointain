@@ -2763,6 +2763,31 @@ pub fn quick_window(window_number: u32, rect: Option<[f64; 4]>) {
 }
 
 /// Brings a specific Rune window to the front and gives it keyboard focus.
+/// The folder the extension manager page's next file dialog gets (see `Host::ManagerFolder`).
+static MANAGER_FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub fn set_manager_folder(folder: Option<PathBuf>) {
+    *MANAGER_FOLDER.lock().unwrap() = folder;
+}
+
+/// Takes the folder for the manager page's file dialog (once: a second dialog is cancelled).
+pub(crate) fn take_manager_folder() -> Option<PathBuf> {
+    MANAGER_FOLDER.lock().unwrap().take()
+}
+
+/// See `Host::ManagerConsent`. The manager page itself never shows: its window stays at alpha 0
+/// and lets the mouse through; only Chromium's dialog, a child window of it, is seen.
+pub fn manager_consent(on: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let ns = TABS.with(|t| t.try_borrow().ok().and_then(|t| t.get(&MANAGER).and_then(|w| w.ns.clone())));
+        let (Some(p), Some(ns)) = (parent(), ns) else { return };
+        mac::consent_host(&p, &ns, on);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = on;
+}
+
 pub fn focus_window(window_number: u32) {
     #[cfg(target_os = "macos")]
     {

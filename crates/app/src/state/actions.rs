@@ -215,10 +215,18 @@ impl State {
             }
             // Load unpacked sits behind Developer mode in Settings (its folder picker is the
             // Mac's, which a command must not open behind the person's back).
+            // The person asked for it: macOS's folder picker, then Chromium loads it at once
+            // (turning Developer mode on first, which Settings shows).
             Action::LoadExtension => {
                 self.open_extensions_page();
-                let dev = self.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode);
-                self.notify(if dev { "Choose Load unpacked, then the extension's folder" } else { "Turn on Developer mode, then choose Load unpacked" });
+                if self.engine_live {
+                    crate::ext_manager::load_unpacked(self);
+                } else {
+                    self.notify("Chromium loads unpacked extensions once it has started");
+                }
+            }
+            Action::ExtensionShortcuts => {
+                self.open_extension_shortcuts();
             }
             Action::Extensions => self.open_extensions_page(),
             Action::ExtensionDeveloperMode => {
@@ -424,6 +432,17 @@ impl State {
         // What Chromium says is off stays out of the dock (a startup folder's files cannot say).
         if let Some(snap) = &self.ext_bridge.snapshot {
             next.retain(|e| snap.item(&e.id).is_none_or(|i| i.enabled()));
+            // A folder Chromium loaded just now (Load unpacked) is in its read before its
+            // profile is written: read it from the folder Chromium names.
+            for it in snap.items.iter().filter(|i| i.enabled() && i.unpacked()) {
+                if next.iter().any(|e| e.id == it.id) {
+                    continue;
+                }
+                let Some(dir) = it.path.as_deref().map(expand_home) else { continue };
+                if let Some(e) = crate::extensions::read_one(&dir, it.id.clone()) {
+                    next.push(e);
+                }
+            }
         }
         let next_access = crate::ext_manager::inspect_all(&next, &self.unpacked_extensions, &self.dir.join("Profile"));
         if next == self.extensions && next_access == self.ext_manager.access {
@@ -845,5 +864,13 @@ impl State {
         if let Some(s) = &self.saver {
             s.save(session::save(&self.b, &self.history));
         }
+    }
+}
+
+/// Chromium's `~/…` (its prettified path) as a full path.
+fn expand_home(p: &str) -> std::path::PathBuf {
+    match (p.strip_prefix("~/"), std::env::var_os("HOME")) {
+        (Some(rest), Some(home)) => std::path::Path::new(&home).join(rest),
+        _ => std::path::PathBuf::from(p),
     }
 }

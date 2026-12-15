@@ -1159,6 +1159,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !s.settings_active() && s.settings.recording_key.is_none() {
         return false;
     }
+    if s.ext_manager.recording_shortcut.is_some() && extensions::record_key(s, ev, tx) {
+        return true;
+    }
     if let Some(id) = s.settings.recording_key.clone() {
         if ev.key == Key::Escape {
             s.settings.recording_key = None;

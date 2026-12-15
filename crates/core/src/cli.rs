@@ -131,8 +131,18 @@ pub enum ExtAction {
     Inspect,
     DeveloperMode(bool),
     Update,
-    /// Removes it (the CLI asks for `--yes` first, as Settings asks).
+    /// Removes it: Chromium asks the person in its own dialog, over Lointain (the CLI asks for
+    /// `--yes` first, then waits for their answer).
     Uninstall,
+    /// Has Chromium load an unpacked folder now (a full path; Developer mode turns on).
+    Load(String),
+    /// Chromium's read of every extension's keyboard shortcuts (or one's).
+    Shortcuts,
+    /// Sets one of its shortcuts (`None` clears it): a command name (`popup` for the
+    /// extension's popup) and keys as typed (`cmd+shift+y`).
+    Shortcut { command: String, keys: Option<String> },
+    /// Makes a shortcut work everywhere on the Mac, or only in Lointain.
+    ShortcutScope { command: String, global: bool },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -712,6 +722,35 @@ fn parse_extensions_live(sub: &str, args: &[String]) -> Result<ExtCmd, String> {
         "inspect" => live(Some(ext("inspect <id|name>")?), ExtAction::Inspect),
         "developer-mode" | "dev-mode" | "devmode" => live(None, ExtAction::DeveloperMode(on_off(0, "developer-mode <on|off>")?)),
         "update" => live(None, ExtAction::Update),
+        "load" | "load-unpacked" => live(None, ExtAction::Load(arg_at(args, 0, "usage: lointain extensions load <folder>")?)),
+        "shortcuts" | "commands" => live(args.first().cloned(), ExtAction::Shortcuts),
+        "shortcut" => {
+            let usage = "usage: lointain extensions shortcut <id|name> <command|popup> <keys|none>";
+            let id = arg_at(args, 0, usage)?;
+            let command = arg_at(args, 1, usage)?;
+            let keys = arg_at(args, 2, usage)?;
+            let keys = match keys.to_ascii_lowercase().as_str() {
+                "none" | "clear" | "-" | "" => None,
+                _ => {
+                    if crate::ext_manage::parse_keybinding(&keys).is_none() {
+                        return Err(format!("'{keys}' is not a shortcut Chromium takes: ⌘ or ⌃ (or ⌥ without them) and one key, like cmd+shift+y"));
+                    }
+                    Some(keys)
+                }
+            };
+            live(Some(id), ExtAction::Shortcut { command, keys })
+        }
+        "shortcut-scope" => {
+            let usage = "usage: lointain extensions shortcut-scope <id|name> <command|popup> <global|lointain>";
+            let id = arg_at(args, 0, usage)?;
+            let command = arg_at(args, 1, usage)?;
+            let global = match args.get(2).map(|a| a.to_ascii_lowercase()).as_deref() {
+                Some("global" | "everywhere" | "mac") => true,
+                Some("lointain" | "browser" | "app" | "chrome" | "local") => false,
+                _ => return Err(usage.to_string()),
+            };
+            live(Some(id), ExtAction::ShortcutScope { command, global })
+        }
         "uninstall" => {
             let id = ext("uninstall <id|name> --yes")?;
             if !args.iter().any(|a| a == "--yes" || a == "-y") {
@@ -721,7 +760,7 @@ fn parse_extensions_live(sub: &str, args: &[String]) -> Result<ExtCmd, String> {
             live(Some(id), ExtAction::Uninstall)
         }
         other => Err(format!(
-            "unknown extensions subcommand '{other}' (expected list, add, remove, pin, unpin, info, settings, enable, disable, access, allow, revoke, private, file-access, errors, clear-errors, reload, inspect, developer-mode, update, uninstall)"
+            "unknown extensions subcommand '{other}' (expected list, add, remove, pin, unpin, info, settings, enable, disable, access, allow, revoke, private, file-access, errors, clear-errors, reload, inspect, developer-mode, update, load, shortcuts, shortcut, shortcut-scope, uninstall)"
         )),
     }
 }
@@ -790,7 +829,9 @@ APP & CONFIG:
                        access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
                        private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
                        clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
-                       update | uninstall <ext> --yes
+                       update | load <folder> | uninstall <ext> --yes (Chromium asks you)
+                       shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
+                       shortcut-scope <ext> <command|popup> <global|lointain>
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -1319,6 +1360,18 @@ mod tests {
         assert_eq!(live(&["ext", "inspect", "uBlock Origin"]), Ok((ub.clone(), ExtAction::Inspect)));
         assert_eq!(live(&["ext", "developer-mode", "on"]), Ok((None, ExtAction::DeveloperMode(true))));
         assert_eq!(live(&["ext", "update"]), Ok((None, ExtAction::Update)));
+        assert_eq!(live(&["ext", "load", "/tmp/my-ext"]), Ok((None, ExtAction::Load("/tmp/my-ext".into()))));
+        assert_eq!(live(&["ext", "shortcuts"]), Ok((None, ExtAction::Shortcuts)));
+        assert_eq!(
+            live(&["ext", "shortcut", "uBlock Origin", "popup", "cmd+shift+u"]),
+            Ok((ub.clone(), ExtAction::Shortcut { command: "popup".into(), keys: Some("cmd+shift+u".into()) }))
+        );
+        assert_eq!(live(&["ext", "shortcut", "uBlock Origin", "popup", "none"]), Ok((ub.clone(), ExtAction::Shortcut { command: "popup".into(), keys: None })));
+        assert!(live(&["ext", "shortcut", "uBlock Origin", "popup", "shift+u"]).unwrap_err().contains("not a shortcut"));
+        assert_eq!(
+            live(&["ext", "shortcut-scope", "uBlock Origin", "popup", "global"]),
+            Ok((ub.clone(), ExtAction::ShortcutScope { command: "popup".into(), global: true }))
+        );
         assert_eq!(live(&["ext", "uninstall", "uBlock Origin", "--yes"]), Ok((ub.clone(), ExtAction::Uninstall)));
         // Consent, and the checks Settings makes before Chromium sees anything.
         assert!(live(&["ext", "uninstall", "uBlock Origin"]).unwrap_err().contains("--yes"));

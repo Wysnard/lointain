@@ -53,12 +53,12 @@ impl State {
                 self.pending.remove(&id);
                 // A page that lands on Chromium's extension manager (an extension sending its
                 // tab there) gives way to Settings → Extensions: Chromium's page never shows.
-                let to_manager = self.b.tab(id).is_some().then(|| lointain_core::ext_manage::manager_target(&u)).flatten();
-                if let Some(focus) = to_manager {
+                let to_manager = self.b.tab(id).is_some().then(|| lointain_core::ext_manage::manager_page(&u)).flatten();
+                if let Some(target) = to_manager {
                     let was_active = self.b.current().active == Some(id);
                     self.close(id);
                     if was_active {
-                        self.open_extensions_settings(focus.as_deref());
+                        self.open_manager_page(&target);
                     }
                     return true;
                 }
@@ -247,9 +247,9 @@ impl State {
                 }
                 // An extension's or Chromium's "manage extensions" (an install's bubble, an
                 // extension's own link) opens Settings → Extensions, never Chromium's page.
-                if let Some(focus) = lointain_core::ext_manage::manager_target(&url) {
+                if let Some(target) = lointain_core::ext_manage::manager_page(&url) {
                     if foreground {
-                        self.open_extensions_settings(focus.as_deref());
+                        self.open_manager_page(&target);
                     }
                     return true;
                 }

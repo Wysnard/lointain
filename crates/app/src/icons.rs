@@ -339,6 +339,7 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::CopyUrl => &COPY,
         Action::OpenConfig => &FOLDER,
         Action::LoadExtension | Action::Extensions | Action::ExtensionDeveloperMode => &PUZZLE,
+        Action::ExtensionShortcuts => &KEYBOARD,
         Action::History => &HISTORY,
         Action::Downloads => &DOWNLOAD,
         Action::ZoomIn => &ZOOM_IN,

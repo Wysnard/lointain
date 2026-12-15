@@ -908,8 +908,26 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
 /// the running app, which asks Chromium and answers with Chromium's read.
 fn run_extensions_live(dir: &Path, parsed: &ParsedCli, ext: Option<String>, action: ExtAction, timeout: Duration, json: bool) -> Result<i32, String> {
     let info = action == ExtAction::Info;
+    let shortcuts = action == ExtAction::Shortcuts;
     let wanted = ext.clone();
-    let data = call_target(dir, parsed, &IpcRequest::Extension { ext, action }, timeout.max(Duration::from_secs(25)))?;
+    // The folder is the caller's: a relative one means from where they typed it.
+    let action = match action {
+        ExtAction::Load(folder) if !Path::new(&folder).is_absolute() => {
+            let cwd = std::env::current_dir().map_err(|e| format!("no current folder: {e}"))?;
+            ExtAction::Load(cwd.join(folder).to_string_lossy().into_owned())
+        }
+        other => other,
+    };
+    // Removing waits for the person's answer in Chromium's dialog.
+    let wait = if action == ExtAction::Uninstall {
+        if !json {
+            eprintln!("Chromium asks you to confirm in Lointain's window…");
+        }
+        Duration::from_secs(lointain_core::ext_manage::PERSON_TIMEOUT_SECS + 10)
+    } else {
+        Duration::from_secs(25)
+    };
+    let data = call_target(dir, parsed, &IpcRequest::Extension { ext, action }, timeout.max(wait))?;
     emit(json, &data, || {
         if let Some(done) = data.get("done").and_then(|d| d.as_str())
             && !info
@@ -917,6 +935,28 @@ fn run_extensions_live(dir: &Path, parsed: &ParsedCli, ext: Option<String>, acti
             println!("{done}");
         }
         let Some(snap) = data.get("snapshot") else { return };
+        if shortcuts {
+            for it in snap.get("items").and_then(|v| v.as_array()).into_iter().flatten() {
+                let id = it.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let name = it.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let cmds = it.get("commands").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                if cmds.is_empty() || wanted.as_deref().is_some_and(|w| w != id && !w.eq_ignore_ascii_case(name)) {
+                    continue;
+                }
+                println!("{name} ({id})");
+                for c in cmds {
+                    let c: lointain_core::ext_manage::ExtCommand = serde_json::from_value(c).unwrap_or_default();
+                    let keys = if c.keybinding.is_empty() {
+                        "not set".to_string()
+                    } else {
+                        let typed = lointain_core::ext_manage::parse_keybinding(&c.keybinding).unwrap_or_default();
+                        format!("{} ({typed})", lointain_core::ext_manage::keybinding_glyphs(&c.keybinding))
+                    };
+                    let scope = if c.global { "  everywhere" } else { "" };
+                    println!("  {:<22} {}  {}{}", c.name, c.title(), keys, scope);
+                }
+            }
+        }
         if info {
             let dev = snap.get("developer_mode").and_then(|v| v.as_bool()).unwrap_or(false);
             println!("developer mode: {}", if dev { "on" } else { "off" });

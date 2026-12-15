@@ -175,11 +175,12 @@ impl State {
         self.private_info_open = false;
         let space = self.b.active_space;
         // Every extension manager's address is Settings → Extensions, the only one.
-        if let Some(focus) = lointain_core::ext_manage::manager_target(url) {
-            return self.open_extensions_settings(focus.as_deref());
+        if let Some(target) = lointain_core::ext_manage::manager_page(url) {
+            return self.open_manager_page(&target);
         }
         if let Some((section, id)) = url::settings_target(url) {
             if section == crate::settings::Section::Extensions.id() {
+                self.ext_manager.shortcuts = false;
                 return self.open_extensions_settings(id.as_deref());
             }
             if let Some(sec) = crate::settings::Section::ALL.into_iter().find(|s| s.id() == section) {

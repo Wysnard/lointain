@@ -136,8 +136,18 @@ impl State {
                 }
                 rows.push(FollowupItem {
                     kind: commands::Kind::Command,
+                    title: Action::ExtensionShortcuts.title().into(),
+                    subtitle: "Settings → Extensions → Keyboard shortcuts".into(),
+                    action_label: "Open",
+                    target: FollowupTarget::Action(Action::ExtensionShortcuts),
+                    badge: None,
+                    group: Some("MANAGE"),
+                    danger: false,
+                });
+                rows.push(FollowupItem {
+                    kind: commands::Kind::Command,
                     title: Action::LoadExtension.title().into(),
-                    subtitle: "Install an unpacked Chrome extension".into(),
+                    subtitle: "Choose a folder; Chromium loads it now".into(),
                     action_label: "Open",
                     target: FollowupTarget::Action(Action::LoadExtension),
                     badge: Some("Load"),

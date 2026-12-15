@@ -45,7 +45,9 @@ APP & CONFIG:
                        access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
                        private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
                        clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
-                       update | uninstall <ext> --yes
+                       update | load <folder> | uninstall <ext> --yes (Chromium asks you)
+                       shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
+                       shortcut-scope <ext> <command|popup> <global|lointain>
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -98,7 +100,9 @@ APP & CONFIG:
                        access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
                        private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
                        clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
-                       update | uninstall <ext> --yes
+                       update | load <folder> | uninstall <ext> --yes (Chromium asks you)
+                       shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
+                       shortcut-scope <ext> <command|popup> <global|lointain>
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -151,7 +155,9 @@ APP & CONFIG:
                        access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
                        private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
                        clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
-                       update | uninstall <ext> --yes
+                       update | load <folder> | uninstall <ext> --yes (Chromium asks you)
+                       shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
+                       shortcut-scope <ext> <command|popup> <global|lointain>
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -263,6 +269,7 @@ config.open          Open config folder
 extensions.load      Load unpacked extension
 extensions.manage    Manage extensions
 extensions.developer_mode Toggle extension developer mode
+extensions.shortcuts Extension keyboard shortcuts
 history.open         History
 downloads.open       Downloads
 chromium.settings    Passwords and privacy
@@ -409,6 +416,10 @@ stdout:
   {
     "id": "extensions.developer_mode",
     "title": "Toggle extension developer mode"
+  },
+  {
+    "id": "extensions.shortcuts",
+    "title": "Extension keyboard shortcuts"
   },
   {
     "id": "history.open",
@@ -1206,6 +1217,7 @@ config.open            (unbound)      Open config folder
 extensions.load        (unbound)      Load unpacked extension
 extensions.manage      (unbound)      Manage extensions
 extensions.developer_mode (unbound)      Toggle extension developer mode
+extensions.shortcuts   (unbound)      Extension keyboard shortcuts
 downloads.open         (unbound)      Downloads
 chromium.settings      (unbound)      Passwords and privacy
 page.print             (unbound)      Print
@@ -1624,6 +1636,12 @@ stdout:
     "glyphs": "",
     "id": "extensions.developer_mode",
     "title": "Toggle extension developer mode"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "extensions.shortcuts",
+    "title": "Extension keyboard shortcuts"
   },
   {
     "chords": [],
@@ -2767,6 +2785,19 @@ stdout:
     "developer_mode": false,
     "items": [
       {
+        "commands": [
+          {
+            "action": true,
+            "description": "Activate the extension",
+            "keybinding": "⇧⌘U",
+            "name": "_execute_action"
+          },
+          {
+            "description": "Block an element",
+            "keybinding": "",
+            "name": "launch-element-picker"
+          }
+        ],
         "host_access": "ON_CLICK",
         "id": "cjpalhdlnbpafiamejdnhcphjbkeiagm",
         "name": "uBlock Origin",
@@ -2809,6 +2840,7 @@ sent: {"op":"extension","ext":"uBlock Origin","action":"Uninstall"}
 stdout:
 Uninstall uBlock Origin
 stderr:
+Chromium asks you to confirm in Lointain's window…
 
 $ lointain extensions reload nope
 exit: Some(1)
@@ -2816,6 +2848,89 @@ sent: {"op":"extension","ext":"nope","action":"Reload"}
 stdout:
 stderr:
 error: no extension 'nope' (`lointain extensions info` lists them)
+
+$ lointain extensions load /tmp/my-ext
+exit: Some(0)
+sent: {"op":"extension","ext":null,"action":{"Load":"/tmp/my-ext"}}
+stdout:
+Load("/tmp/my-ext") 
+stderr:
+
+$ lointain extensions shortcuts
+exit: Some(0)
+sent: {"op":"extension","ext":null,"action":"Shortcuts"}
+stdout:
+Shortcuts 
+uBlock Origin (cjpalhdlnbpafiamejdnhcphjbkeiagm)
+  _execute_action        Activate the extension  ⇧⌘U (Command+Shift+U)
+  launch-element-picker  Block an element  not set
+stderr:
+
+$ lointain --json extensions shortcuts uBlock Origin
+exit: Some(0)
+sent: {"op":"extension","ext":"uBlock Origin","action":"Shortcuts"}
+stdout:
+{
+  "done": "Shortcuts uBlock Origin",
+  "snapshot": {
+    "developer_mode": false,
+    "items": [
+      {
+        "commands": [
+          {
+            "action": true,
+            "description": "Activate the extension",
+            "keybinding": "⇧⌘U",
+            "name": "_execute_action"
+          },
+          {
+            "description": "Block an element",
+            "keybinding": "",
+            "name": "launch-element-picker"
+          }
+        ],
+        "host_access": "ON_CLICK",
+        "id": "cjpalhdlnbpafiamejdnhcphjbkeiagm",
+        "name": "uBlock Origin",
+        "state": "ENABLED"
+      },
+      {
+        "host_access": null,
+        "id": "jjhefcfhmnkfeepcpnilbbkaadhngkbi",
+        "name": "Readwise",
+        "state": "DISABLED"
+      }
+    ]
+  }
+}
+stderr:
+
+$ lointain extensions shortcut uBlock Origin popup cmd+shift+o
+exit: Some(0)
+sent: {"op":"extension","ext":"uBlock Origin","action":{"Shortcut":{"command":"popup","keys":"cmd+shift+o"}}}
+stdout:
+Shortcut { command: "popup", keys: Some("cmd+shift+o") } uBlock Origin
+stderr:
+
+$ lointain extensions shortcut uBlock Origin popup ctrl+alt+o
+exit: Some(2)
+stdout:
+stderr:
+error: 'ctrl+alt+o' is not a shortcut Chromium takes: ⌘ or ⌃ (or ⌥ without them) and one key, like cmd+shift+y
+
+$ lointain extensions shortcut uBlock Origin launch-element-picker none
+exit: Some(0)
+sent: {"op":"extension","ext":"uBlock Origin","action":{"Shortcut":{"command":"launch-element-picker","keys":null}}}
+stdout:
+Shortcut { command: "launch-element-picker", keys: None } uBlock Origin
+stderr:
+
+$ lointain extensions shortcut-scope uBlock Origin launch-element-picker global
+exit: Some(0)
+sent: {"op":"extension","ext":"uBlock Origin","action":{"ShortcutScope":{"command":"launch-element-picker","global":true}}}
+stdout:
+ShortcutScope { command: "launch-element-picker", global: true } uBlock Origin
+stderr:
 
 file shots/a.png: Some(8)
 file b.png: Some(8)

@@ -2258,7 +2258,7 @@ fn shortcut_group(id: &str) -> &'static str {
     }
 }
 
-fn shortcut_cap(l: &Look, keys: &str, conflict: bool) -> El {
+pub(super) fn shortcut_cap(l: &Look, keys: &str, conflict: bool) -> El {
     row()
         .h(22.0)
         .px(7.0)
@@ -2602,9 +2602,10 @@ fn shortcut_btn(l: &Look, key: String, label: &str, aria_label: String, elevated
 
 // ---- Extensions & Mods section ------------------------------------------------------------------
 
-/// Minimum inner card width (points) for "EXTENSIONS", the Developer mode switch and "Get
-/// extensions" to sit on one row, and for a row's controls to sit beside its name.
-const CHROME_EXT_HEAD_INLINE_MIN_W: f32 = 450.0;
+/// Minimum inner card width (points) for "EXTENSIONS", the Developer mode switch, "Keyboard
+/// shortcuts" and "Get extensions" to sit on one row, and for a row's controls to sit beside
+/// its name.
+const CHROME_EXT_HEAD_INLINE_MIN_W: f32 = 600.0;
 
 fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, card_inner_w: f32) -> Vec<El> {
     let mut out = vec![];
@@ -2691,9 +2692,13 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     }
 
     // 2. Installed extensions: Lointain's only extension manager (settings/extensions.rs).
-    if matches_query(query, "extensions chrome unpacked addon plugin chromium developer mode site access permissions remove install web store private") {
+    if matches_query(query, "extensions chrome unpacked addon plugin chromium developer mode site access permissions remove install web store private keyboard shortcuts commands") {
         let stack_head = narrow || card_inner_w < CHROME_EXT_HEAD_INLINE_MIN_W;
-        out.push(super::extensions::installed_card(s, l, compact, narrow, stack_head));
+        out.push(if s.ext_manager.shortcuts {
+            super::extensions::shortcuts_card(s, l, compact, narrow, stack_head)
+        } else {
+            super::extensions::installed_card(s, l, compact, narrow, stack_head)
+        });
     }
 
     // 3. Luau mods

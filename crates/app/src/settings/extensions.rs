@@ -3,11 +3,12 @@
 //! Every row and control shows Chromium's read (`ext_bridge::Bridge::snapshot`) and every
 //! change goes to Chromium through `State::ext_request`: turning on and off, site access (on
 //! click, specific sites, all sites, one site at a time), private browsing, file pages,
-//! removal (confirmed here first), and, behind Developer mode, reload, inspect, errors and
-//! loading an unpacked folder. Before Chromium answers (or in a headless scene with no
+//! removal (Chromium asks in its own dialog, shown over Lointain), keyboard shortcuts
+//! (`chrome://extensions/shortcuts` leads to [`shortcuts_card`]), and, behind Developer mode,
+//! reload, inspect, errors and loading an unpacked folder (Chromium loads it at once). Before Chromium answers (or in a headless scene with no
 //! snapshot), the rows come from the files on disk and the controls that need Chromium wait.
 
-use lointain_core::ext_manage::{ExtInfo, ExtOp, HostAccess, site_label, site_pattern};
+use lointain_core::ext_manage::{ExtCommand, ExtInfo, ExtOp, HostAccess, keybinding_glyphs, site_label, site_pattern};
 
 use super::view::{action_button, active_accent, card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, toggle_switch};
 use super::*;
@@ -64,7 +65,12 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             })
             .opacity(if snap.is_none() || dev_locked { 0.5 } else { 1.0 }),
         );
-    let controls = row().gap(10.0).center_y().flex_wrap().child(dev_switch).child(store_btn);
+    let keys_btn = chip(l, "settings-ext-shortcuts", "Keyboard shortcuts", &icons::KEYBOARD, |s, tx| {
+        s.ext_manager.shortcuts = true;
+        s.ext_manager.recording_shortcut = None;
+        tx.animated();
+    });
+    let controls = row().gap(10.0).center_y().flex_wrap().child(dev_switch).child(keys_btn).child(store_btn);
     let head = if stack {
         col()
             .key("settings-chrome-ext-head")
@@ -170,10 +176,16 @@ fn developer_tools(s: &State, l: &Look) -> El {
         .gap(6.0)
         .flex_wrap()
         .center_y()
-        .child(chip(l, "settings-ext-load-unpacked", "Load unpacked", &icons::FOLDER_PLUS, |s, tx| {
-            crate::ext_manager::load_unpacked(s);
-            tx.animated();
-        }))
+        .child(chip(
+            l,
+            "settings-ext-load-unpacked",
+            if s.ext_bridge.picking() || s.ext_bridge.busy().is_some_and(|op| matches!(op, ExtOp::LoadUnpacked { .. })) { "Loading…" } else { "Load unpacked" },
+            &icons::FOLDER_PLUS,
+            |s, tx| {
+                crate::ext_manager::load_unpacked(s);
+                tx.animated();
+            },
+        ))
         .child(chip(l, "settings-ext-update", "Update now", &icons::RELOAD, |s, tx| {
             s.ext_request(ExtOp::UpdateAll, None);
             tx.animated();
@@ -181,6 +193,7 @@ fn developer_tools(s: &State, l: &Look) -> El {
     let pending = crate::ext_manager::pending_unpacked(s);
     let mut out = col().w_full().min_w(0.0).gap(8.0);
     if !pending.is_empty() {
+        // Folders `lointain extensions add` put in config.toml: Chromium loads them at launch.
         tools = tools.child(text("Loads at next launch:").font(l.small()).color(muted_fg(l)));
         for (raw, abs) in pending {
             let key = format!("settings-ext-pending-{}", raw.replace(['/', ' ', '~', '.'], "-"));
@@ -344,7 +357,6 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
             .on_press(move |s: &mut State, tx: &mut Tx| {
                 let open = s.ext_manager.expanded.as_deref() == Some(more_id.as_str());
                 s.ext_manager.expanded = if open { None } else { Some(more_id.clone()) };
-                s.ext_manager.confirm_remove = None;
                 s.ext_manager.site_input = TextEdit::new("");
                 tx.animated();
             })
@@ -631,7 +643,9 @@ fn developer_details(l: &Look, i: &ExtInfo) -> El {
     c
 }
 
-/// Its options page, and removal: one press asks, the second (Remove) does it.
+/// Its options page, and removal: Chromium asks the person in its own dialog, over Lointain,
+/// and removes it only on their yes (see `ext_manager::remove`). While it asks, the footer says
+/// so and offers to keep the extension, which closes Chromium's question.
 fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
     let r = s.theme.radius.control;
     let mut f = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
@@ -646,65 +660,35 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
     if !i.can_remove() {
         return f.child(text("Your organization keeps this extension installed").font(l.small()).color(muted_fg(l)));
     }
-    // How Chromium lets it go (see `ext_manager::remove`): a startup folder stops loading; a
-    // store extension goes on its store page, where Chromium asks once more.
-    let folder = !crate::ext_manager::startup_folders_of(s, &id).is_empty();
-    if !folder && i.location != "FROM_STORE" {
-        return f.child(
-            text("Chromium removes this one only with its own confirmation, which Lointain can't show yet. Turn it off instead.")
-                .key(format!("settings-ext-remove-refused-{id}"))
-                .font(l.small())
-                .color(muted_fg(l))
-                .wrap(),
-        );
-    }
-    if s.ext_manager.confirm_remove.as_deref() == Some(i.id.as_str()) {
-        let cancel_id = id.clone();
-        let danger = err_fg(l);
-        let ask = if folder {
-            format!("Stop loading {}? Its folder leaves your startup list.", i.name)
-        } else {
-            format!("Remove {}? Chromium confirms on its store page.", i.name)
-        };
+    if s.ext_manager.removing.as_deref() == Some(i.id.as_str()) {
+        let ask = format!("Chromium is asking you to confirm removing {} in the dialog over this window.", i.name);
         return f
-            .child(text(ask).key(format!("settings-ext-remove-ask-{id}")).font(l.font(12.0, 550.0)).color(l.ink).wrap())
-            .child(
-                action_button(l, r, "Cancel", false, move |s, tx| {
-                    if s.ext_manager.confirm_remove.as_deref() == Some(cancel_id.as_str()) {
-                        s.ext_manager.confirm_remove = None;
-                    }
-                    tx.animated();
-                })
-                .key(format!("settings-ext-remove-cancel-{id}")),
-            )
             .child(
                 row()
-                    .key(format!("settings-ext-remove-confirm-{id}"))
-                    .role("button")
-                    .focusable(true)
-                    .label(format!("Remove {}", i.name))
-                    .h(32.0)
-                    .px(13.0)
-                    .center()
-                    .radius(r)
-                    .fill(danger)
-                    .hover_fill(danger.alpha(0.88))
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut State, tx: &mut Tx| {
-                        if s.ext_manager.confirm_remove.as_deref() == Some(id.as_str()) {
-                            crate::ext_manager::remove(s, &id, None);
-                        }
-                        tx.animated();
-                    })
-                    .child(text("Remove").font(l.font(12.5, 600.0)).color(Color::WHITE)),
+                    .key(format!("settings-ext-remove-asking-{id}"))
+                    .min_w(0.0)
+                    .shrink()
+                    .gap(6.0)
+                    .center_y()
+                    .child(icon(&icons::ALERT, 13.0).color(err_fg(l)))
+                    .child(text(ask).font(l.font(12.0, 550.0)).color(l.ink).wrap()),
+            )
+            .child(
+                action_button(l, r, "Keep it", false, |s, tx| {
+                    crate::ext_manager::stop_removal(s);
+                    tx.animated();
+                })
+                .key(format!("settings-ext-remove-keep-{id}")),
             );
     }
+    let folder = !crate::ext_manager::startup_folders_of(s, &id).is_empty();
+    let name = i.name.clone();
     f.child(
         row()
             .key(format!("settings-ext-remove-{id}"))
             .role("button")
             .focusable(true)
-            .label(format!("Remove {}", i.name))
+            .label(if folder { format!("Remove {name} and stop loading its folder") } else { format!("Remove {name}") })
             .h(28.0)
             .px(10.0)
             .gap(6.0)
@@ -713,10 +697,242 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
             .hover_fill(err_fg(l).alpha(0.10))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State, tx: &mut Tx| {
-                s.ext_manager.confirm_remove = Some(id.clone());
+                crate::ext_manager::remove(s, &id, None);
                 tx.animated();
             })
             .child(icon(&icons::TRASH, 13.0).color(err_fg(l)))
             .child(text("Remove").font(l.font(12.0, 550.0)).color(err_fg(l))),
     )
+}
+
+// ---- Keyboard shortcuts (`chrome://extensions/shortcuts`) ---------------------------------------
+
+/// Keyboard shortcuts: every turned-on extension's commands as Chromium has them, each set by
+/// pressing it (Chromium's own rules: ⌘, ⌃ or ⌥ and a letter, digit, arrow or a few named
+/// keys), cleared, and made to work only in Lointain or everywhere on the Mac.
+pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, stack: bool) -> El {
+    let r = s.theme.radius.control;
+    let pad = if compact { 12.0 } else { 16.0 };
+    let soft_bg = if l.dark { l.surface } else { l.wash(0.025) };
+    let back = chip(l, "settings-ext-shortcuts-back", "All extensions", &icons::PUZZLE, |s, tx| {
+        s.ext_manager.shortcuts = false;
+        s.ext_manager.recording_shortcut = None;
+        tx.animated();
+    });
+    let head = if stack {
+        col().key("settings-ext-shortcuts-head").w_full().min_w(0.0).gap(8.0).child(text("KEYBOARD SHORTCUTS").font(l.label()).color(muted_fg(l))).child(back)
+    } else {
+        row()
+            .key("settings-ext-shortcuts-head")
+            .w_full()
+            .min_w(0.0)
+            .gap(8.0)
+            .center_y()
+            .child(text("KEYBOARD SHORTCUTS").font(l.label()).color(muted_fg(l)).shrink_by(0.0))
+            .child(spacer())
+            .child(back)
+    };
+    let mut card = col()
+        .key("settings-card-ext-shortcuts")
+        .w_full()
+        .min_w(0.0)
+        .padding(pad)
+        .gap(12.0)
+        .radius(r + 4.0)
+        .fill(soft_bg)
+        .border(1.0, card_border(l))
+        .child(head);
+    if let Some(e) = &s.ext_bridge.error {
+        card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(err_fg(l))).child(inline_err_text(l, e)));
+    }
+    let Some(snap) = &s.ext_bridge.snapshot else {
+        let why = if s.engine_live { "Reading your extensions' shortcuts from Chromium…" } else { "Shortcuts are Chromium's: they show once it starts." };
+        return card.child(text(why).key("settings-ext-status").font(l.small()).color(muted_fg(l)).wrap());
+    };
+    let with: Vec<&ExtInfo> = snap.items.iter().filter(|i| i.enabled() && !i.commands.is_empty()).collect();
+    if with.is_empty() {
+        return card.child(
+            text("None of your turned-on extensions offers a keyboard shortcut.")
+                .key("settings-ext-shortcuts-empty")
+                .font(l.small())
+                .color(muted_fg(l))
+                .wrap(),
+        );
+    }
+    for i in with {
+        let mut body = col()
+            .key(format!("settings-ext-shortcuts-{}", i.id))
+            .w_full()
+            .min_w(0.0)
+            .gap(0.0)
+            .radius(r)
+            .clip_rounded(r)
+            .fill(l.page)
+            .border(1.0, card_border(l))
+            .child(
+                row()
+                    .w_full()
+                    .min_w(0.0)
+                    .px(if narrow { 10.0 } else { 14.0 })
+                    .pt(10.0)
+                    .pb(4.0)
+                    .gap(8.0)
+                    .center_y()
+                    .child(text(i.name.clone()).font(l.font(13.0, 600.0)).color(l.ink).truncate().min_w(0.0)),
+            );
+        for c in &i.commands {
+            body = body.child(command_row(s, l, i, c, narrow));
+        }
+        card = card.child(body);
+    }
+    card.child(
+        text("Chromium keeps these and runs them; a shortcut set to work everywhere reaches the extension even when Lointain is in the background.")
+            .font(l.small())
+            .color(muted_fg(l))
+            .wrap(),
+    )
+}
+
+/// One command: what it does, its keys (or "Press shortcut…" while recording), Edit / Clear /
+/// Cancel, and where it works.
+fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -> El {
+    let key = format!("{}-{}", i.id, c.name.replace(|ch: char| !ch.is_ascii_alphanumeric(), "-"));
+    let recording = s.ext_manager.recording_shortcut.as_ref().is_some_and(|(e, n)| *e == i.id && *n == c.name);
+    let busy = s.ext_bridge.busy().is_some_and(|op| matches!(op, ExtOp::SetShortcut { id, command, .. } | ExtOp::SetShortcutScope { id, command, .. } if *id == i.id && *command == c.name));
+    let accent = super::view::active_accent(l);
+    let mut keys = row().key(format!("settings-ext-keys-{key}")).gap(5.0).center_y();
+    if recording {
+        keys = keys.child(
+            row()
+                .h(26.0)
+                .px(11.0)
+                .center_y()
+                .radius(13.0)
+                .fill(if l.dark { l.surface } else { l.page })
+                .border(1.0, accent)
+                .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent)),
+        );
+    } else if c.keybinding.is_empty() {
+        keys = keys.child(text("Not set").font(l.small()).color(muted_fg(l).alpha(0.8)));
+    } else {
+        keys = keys.child(super::view::shortcut_cap(l, &keybinding_glyphs(&c.keybinding), false).opacity(if busy { 0.5 } else { 1.0 }));
+    }
+    let (ext, cmd) = (i.id.clone(), c.name.clone());
+    let mut actions = row().gap(6.0).center_y();
+    if recording {
+        if !c.keybinding.is_empty() {
+            let (e, n) = (ext.clone(), cmd.clone());
+            actions = actions.child(small_btn(l, format!("settings-ext-key-clear-{key}"), "Clear", true, move |s, tx| {
+                s.ext_manager.recording_shortcut = None;
+                s.ext_request(ExtOp::SetShortcut { id: e.clone(), command: n.clone(), keybinding: String::new() }, None);
+                tx.animated();
+            }));
+        }
+        actions = actions.child(small_btn(l, format!("settings-ext-key-edit-{key}"), "Cancel", true, |s, tx| {
+            s.ext_manager.recording_shortcut = None;
+            tx.animated();
+        }));
+    } else {
+        let (e, n) = (ext.clone(), cmd.clone());
+        actions = actions.child(small_btn(l, format!("settings-ext-key-edit-{key}"), "Edit", false, move |s, tx| {
+            s.ext_manager.recording_shortcut = Some((e.clone(), n.clone()));
+            tx.animated();
+        }));
+    }
+    let title = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(1.0)
+        .child(text(c.title()).font(l.font(12.5, 520.0)).color(l.ink).truncate())
+        .child(text(if c.action { "Opens its popup".to_string() } else { c.name.clone() }).font(l.font(11.0, 450.0)).color(muted_fg(l)).truncate());
+    let mut out = col()
+        .key(format!("settings-ext-command-{key}"))
+        .w_full()
+        .min_w(0.0)
+        .px(if narrow { 10.0 } else { 14.0 })
+        .py(9.0)
+        .gap(6.0)
+        .fill(if recording { l.wash(0.04) } else { Color::TRANSPARENT });
+    out = if narrow {
+        out.child(title).child(row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y().child(keys).child(spacer()).child(actions))
+    } else {
+        out.child(row().w_full().min_w(0.0).gap(10.0).center_y().child(title).child(keys).child(actions))
+    };
+    // A shortcut with keys can work everywhere on the Mac; the popup's own cannot (Chromium).
+    if !c.keybinding.is_empty() && !c.action {
+        let r = s.theme.radius.control;
+        let mut seg = row().role("radiogroup").label("Where it works").padding(2.0).gap(2.0).radius(r).fill(l.wash(0.055)).border(1.0, quiet_line(l));
+        for (global, label) in [(false, "In Lointain"), (true, "Everywhere")] {
+            let on = c.global == global;
+            let (e, n) = (ext.clone(), cmd.clone());
+            let mut b = row()
+                .key(format!("settings-ext-scope-{key}-{}", if global { "global" } else { "lointain" }))
+                .role("radio")
+                .checked(on)
+                .focusable(true)
+                .label(label)
+                .h(24.0)
+                .px(9.0)
+                .center()
+                .radius((r - 2.0).max(4.0))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    let now = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&e)).and_then(|i| i.commands.iter().find(|c| c.name == n)).map(|c| c.global);
+                    if now != Some(global) {
+                        s.ext_request(ExtOp::SetShortcutScope { id: e.clone(), command: n.clone(), global }, None);
+                    }
+                    tx.animated();
+                })
+                .child(text(label).font(l.font(11.0, if on { 600.0 } else { 500.0 })).color(if on { l.ink } else { muted_fg(l) }));
+            if on {
+                b = b.fill(if l.dark { l.ink.alpha(0.16) } else { l.page }).shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
+            } else {
+                b = b.hover_fill(l.wash(0.05));
+            }
+            seg = seg.child(b);
+        }
+        out = out.child(row().w_full().min_w(0.0).gap(8.0).center_y().child(text("Works").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(seg));
+    }
+    out
+}
+
+fn small_btn(l: &Look, key: String, label: &str, elevated: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(label.to_string())
+        .h(26.0)
+        .px(10.0)
+        .center()
+        .radius(7.0)
+        .fill(if elevated { if l.dark { l.surface } else { l.page } } else { l.wash(0.04) })
+        .hover_fill(l.wash(0.09))
+        .border(1.0, card_border(l))
+        .cursor(Cursor::Pointer)
+        .shrink_by(0.0)
+        .on_press(f)
+        .child(text(label.to_string()).font(l.font(11.5, 500.0)).color(if elevated { l.ink } else { muted_fg(l) }))
+}
+
+/// Settings' keys while a shortcut is being recorded: Escape cancels, Delete clears, a chord
+/// Chromium takes sets it, anything else says what Chromium takes. True when it used the key.
+pub fn record_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some((id, command)) = s.ext_manager.recording_shortcut.clone() else { return false };
+    let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt);
+    if ev.key == Key::Escape {
+        s.ext_manager.recording_shortcut = None;
+    } else if plain && matches!(ev.key, Key::Backspace | Key::Delete) {
+        s.ext_manager.recording_shortcut = None;
+        s.ext_request(ExtOp::SetShortcut { id, command, keybinding: String::new() }, None);
+    } else if let Some(kb) = crate::chord_of(ev).as_ref().and_then(lointain_core::ext_manage::keybinding_of) {
+        s.ext_manager.recording_shortcut = None;
+        s.ext_request(ExtOp::SetShortcut { id, command, keybinding: kb }, None);
+    } else if matches!(ev.key, Key::Text(_) | Key::Command(_) | Key::Enter | Key::Function(_) | Key::Tab | Key::Up | Key::Down | Key::Left | Key::Right) {
+        s.notify("Chromium takes ⌘ or ⌃ (or ⌥ alone) with a letter, a digit, an arrow, comma, period or space");
+    } else {
+        return false;
+    }
+    tx.animated();
+    true
 }

@@ -20,7 +20,8 @@ use lointain_core::model::Browser;
 use lointain_core::url;
 use lointain_engine::seam::{Replay, Step};
 use lointain_engine::{Command, Event, MANAGER};
-use rune::{Env, Runtime};
+use lointain_engine::seam::Host;
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
 fn click(rt: &mut Runtime<State>, key: &str) {
     let ([x, y, w, h], _) = rt.presented(key).unwrap_or_else(|| panic!("expected element {key:?} to be presented"));
@@ -374,10 +375,21 @@ fn developer_tools_reload_inspect_and_errors_reach_chromium() {
     assert_eq!(rt.state.ext_bridge.error.as_deref(), Some("Turn on Developer mode first"));
 }
 
-// ---- Removing asks first, then goes as far as Chromium allows ----------------------------------
+// ---- Removing: Chromium asks the person in its own dialog, shown over Lointain -----------------
+
+/// A key at the window, as the app's key handler gets it.
+fn press(rt: &mut Runtime<State>, ev: KeyEvent) {
+    rt.update(move |s, tx| {
+        lointain::on_key(s, &ev, tx);
+    });
+}
+
+fn hosts(replay: &RefCell<Replay>) -> Vec<Host> {
+    replay.borrow().host.clone()
+}
 
 #[test]
-fn remove_asks_first_then_a_store_extension_goes_to_chromiums_store_page() {
+fn remove_asks_chromium_over_lointain_and_a_no_keeps_it() {
     let (mut st, replay) = live();
     st.ext_bridge.page = Page::Ready;
     let ublock = st.extensions[0].id.clone();
@@ -386,24 +398,68 @@ fn remove_asks_first_then_a_store_extension_goes_to_chromiums_store_page() {
     rt.frame(0.0);
     let snap = demo_snapshot(&rt.state, false);
     answer(&mut rt, &replay, &snap, None);
-    let n = sent(&replay).len();
 
     click(&mut rt, &format!("settings-ext-remove-{ublock}"));
-    assert!(rt.presented(&format!("settings-ext-remove-ask-{ublock}")).is_some(), "it asks first");
-    assert_eq!(sent(&replay).len(), n, "asking sends nothing");
-    click(&mut rt, &format!("settings-ext-remove-cancel-{ublock}"));
-    assert_eq!(rt.state.ext_manager.confirm_remove, None);
-    assert!(rt.presented(&format!("settings-ext-remove-ask-{ublock}")).is_none());
+    let (_, js) = calls(&replay).pop().unwrap();
+    assert!(js.contains(&format!("mg.uninstall(\"{ublock}\", {{showConfirmDialog: true}})")), "Chromium's own removal, with its dialog: {js}");
+    let h = hosts(&replay);
+    let consent = h.iter().rposition(|x| matches!(x, Host::ManagerConsent(true))).expect("the manager window hosts Chromium's dialog over Lointain");
+    assert!(!h[consent..].iter().any(|x| matches!(x, Host::ManagerConsent(false))), "and stays until the person answers");
+    assert!(rt.presented(&format!("settings-ext-remove-asking-{ublock}")).is_some(), "Settings says Chromium is asking");
+    assert!(texts(&rt).iter().any(|t| t.contains("Chromium is asking you to confirm removing uBlock Origin")));
+    // A second removal while Chromium asks is not stacked.
+    let n = calls(&replay).len();
+    rt.update(|s, _| {
+        let id = s.extensions[1].id.clone();
+        assert!(!lointain::ext_manager::remove(s, &id, None));
+    });
+    assert_eq!(calls(&replay).len(), n);
 
+    // The person says no in Chromium's dialog.
+    answer(&mut rt, &replay, &snap, Some(&format!("Extension {ublock} uninstall canceled by user.")));
+    assert!(matches!(hosts(&replay).last(), Some(Host::ManagerConsent(false))), "the manager window goes back out of sight");
+    assert_eq!(rt.state.ext_manager.removing, None);
+    assert_eq!(rt.state.ext_bridge.error, None, "a no is not an error");
+    assert!(rt.state.ext_bridge.snapshot.as_ref().unwrap().item(&ublock).is_some(), "kept");
+    assert!(rt.presented(&format!("settings-ext-remove-{ublock}")).is_some());
+
+    // And yes: Chromium's read has it gone, and so does Settings.
     click(&mut rt, &format!("settings-ext-remove-{ublock}"));
-    click(&mut rt, &format!("settings-ext-remove-confirm-{ublock}"));
+    let mut gone = demo_snapshot(&rt.state, false);
+    gone.items.retain(|i| i.id != ublock);
+    answer(&mut rt, &replay, &gone, None);
+    assert!(rt.presented(&format!("settings-ext-row-{ublock}")).is_none(), "its row went");
+    assert_eq!(rt.state.ext_manager.expanded, None, "and its details");
+    assert!(!calls(&replay).iter().any(|(_, js)| js.contains("chromewebstore")), "never Chromium's store page");
     let active = rt.state.b.current().active.unwrap();
-    assert_eq!(rt.state.b.tab(active).unwrap().url, lointain::ext_manager::store_page(&ublock), "Chromium's store page, where it asks and removes");
-    assert!(!calls(&replay).iter().any(|(_, js)| js.contains("uninstall")), "never Chromium's hidden dialog");
+    assert!(rt.state.is_settings_tab(active), "Settings stays on screen");
 }
 
 #[test]
-fn removing_a_startup_folder_drops_it_from_config_and_turns_it_off() {
+fn keep_it_closes_chromiums_question_and_a_silent_dialog_times_out() {
+    let (mut st, replay) = live();
+    st.ext_bridge.page = Page::Ready;
+    let ublock = st.extensions[0].id.clone();
+    st.ext_bridge.snapshot = Some(demo_snapshot(&st, false));
+    st.open_extensions_settings(Some(&ublock));
+    let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 1400.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let snap = demo_snapshot(&rt.state, false);
+    answer(&mut rt, &replay, &snap, None);
+    click(&mut rt, &format!("settings-ext-remove-{ublock}"));
+    click(&mut rt, &format!("settings-ext-remove-keep-{ublock}"));
+    assert!(sent(&replay).contains(&Command::CloseTab(MANAGER)), "closing the page closes Chromium's dialog: a no");
+    assert_eq!(rt.state.ext_manager.removing, None);
+    // The page's close fails the call and puts the window back.
+    rt.update(|s, tx| {
+        s.on_engine(Event::Closed(MANAGER), tx);
+    });
+    assert!(matches!(hosts(&replay).last(), Some(Host::ManagerConsent(false))));
+    assert_eq!(rt.state.ext_bridge.page, Page::Closed);
+}
+
+#[test]
+fn removing_a_startup_folder_asks_chromium_then_leaves_config() {
     let dir = std::env::temp_dir().join(format!("lointain-ext-remove-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let folder = dir.join("my-ext");
@@ -414,22 +470,157 @@ fn removing_a_startup_folder_drops_it_from_config_and_turns_it_off() {
 
     let (engine, replay) = Replay::shared(vec![]);
     let config = Config::parse(&std::fs::read_to_string(dir.join("config.toml")).unwrap()).unwrap();
-    let mut st = State::with(dir.clone(), config, lointain_core::theme::Theme::default_theme(), Browser::first_run(&["Personal".into()]), vec![], Default::default(), engine);
-    st.engine_live = true;
-    st.ext_bridge.page = Page::Ready;
-    st.ext_bridge.snapshot = Some(Snapshot {
+    let st = State::with(dir.clone(), config, lointain_core::theme::Theme::default_theme(), Browser::first_run(&["Personal".into()]), vec![], Default::default(), engine);
+    let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
+    rt.update(|s, _| {
+        s.engine_live = true;
+        s.ext_bridge.page = Page::Ready;
+    });
+    let mine = Snapshot {
         items: vec![ExtInfo { id: id.clone(), name: "Mine".into(), state: "ENABLED".into(), location: "UNPACKED".into(), may_modify: true, ..Default::default() }],
         ..Default::default()
-    });
-    assert_eq!(lointain::ext_manager::remove(&mut st, &id, None), lointain::ext_manager::Removal::StartupFolder);
+    };
+    rt.update(|s, _| s.ext_bridge.snapshot = Some(mine.clone()));
+    let i = id.clone();
+    rt.update(move |s, _| assert!(lointain::ext_manager::remove(s, &i, None)));
+    assert!(calls(&replay).pop().unwrap().1.contains("mg.uninstall"), "Chromium asks, as for any extension");
+    let kept = Config::parse(&std::fs::read_to_string(dir.join("config.toml")).unwrap()).unwrap();
+    assert_eq!(kept.extensions.len(), 1, "nothing leaves config.toml before the person says yes");
+    answer(&mut rt, &replay, &Snapshot::default(), None);
     let saved = Config::parse(&std::fs::read_to_string(dir.join("config.toml")).unwrap()).unwrap();
-    assert!(saved.extensions.is_empty(), "the folder left config.toml: {:?}", saved.extensions);
-    assert!(calls(&replay).iter().any(|(_, js)| js.contains(&format!("mg.setEnabled(\"{id}\", false)"))), "and Chromium turned it off now");
+    assert!(saved.extensions.is_empty(), "removed: the folder left config.toml: {:?}", saved.extensions);
+    assert!(folder.join("manifest.json").exists(), "its files stay on disk");
 
-    // A policy-held extension stays, and says why.
-    st.ext_bridge.snapshot.as_mut().unwrap().items[0].may_modify = false;
-    assert!(matches!(lointain::ext_manager::remove(&mut st, &id, None), lointain::ext_manager::Removal::Refused(_)));
+    // A policy-held extension stays, and says why; Chromium is not asked.
+    let n = calls(&replay).len();
+    let mut held = mine.clone();
+    held.items[0].may_modify = false;
+    rt.update(move |s, _| s.ext_bridge.snapshot = Some(held.clone()));
+    let i = id.clone();
+    rt.update(move |s, _| assert!(!lointain::ext_manager::remove(s, &i, None)));
+    assert_eq!(calls(&replay).len(), n);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- Load unpacked: Chromium loads the folder now ------------------------------------------------
+
+#[test]
+fn load_unpacked_hands_chromium_the_folder_and_shows_it_at_once() {
+    let dir = std::env::temp_dir().join(format!("lointain-ext-load-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let folder = dir.join("fresh-ext");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("manifest.json"), r#"{"manifest_version":3,"name":"Fresh","version":"2","action":{"default_popup":"p.html"}}"#).unwrap();
+    let folder = std::fs::canonicalize(&folder).unwrap();
+    let (engine, replay) = Replay::shared(vec![]);
+    let st = State::with(dir.clone(), Config::default(), lointain_core::theme::Theme::default_theme(), Browser::first_run(&["Personal".into()]), vec![], Default::default(), engine);
+    let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
+    rt.update(|s, _| {
+        s.engine_live = true;
+        s.ext_bridge.page = Page::Ready;
+        s.ext_bridge.snapshot = Some(Snapshot::default());
+    });
+    let f = folder.to_string_lossy().into_owned();
+    rt.update(move |s, _| lointain::ext_manager::load_folder(s, &f, None).unwrap());
+    // Developer mode first (Chromium loads unpacked folders only then).
+    assert!(calls(&replay).pop().unwrap().1.contains("inDeveloperMode: true"));
+    answer(&mut rt, &replay, &Snapshot { developer_mode: true, ..Default::default() }, None);
+    let (_, js) = calls(&replay).pop().unwrap();
+    assert!(js.contains("dp.loadUnpacked("), "Chromium's own Load unpacked: {js}");
+    let h = hosts(&replay);
+    assert!(h.iter().any(|x| matches!(x, Host::ManagerFolder(Some(p)) if *p == folder)), "the folder for Chromium's file dialog: {h:?}");
+    let fresh = ExtInfo {
+        id: "abcdefghijklmnopabcdefghijklmnop".into(),
+        name: "Fresh".into(),
+        state: "ENABLED".into(),
+        location: "UNPACKED".into(),
+        may_modify: true,
+        path: Some(folder.to_string_lossy().into_owned()),
+        ..Default::default()
+    };
+    answer(&mut rt, &replay, &Snapshot { developer_mode: true, items: vec![fresh], ..Default::default() }, None);
+    assert!(matches!(hosts(&replay).last(), Some(Host::ManagerFolder(None))), "the folder is not kept for another dialog");
+    assert!(rt.state.extensions.iter().any(|e| e.name == "Fresh" && e.popup), "in the dock now, no restart: {:?}", rt.state.extensions);
+    assert!(rt.state.config.extensions.is_empty(), "Chromium keeps it in its profile, not config.toml");
+    assert!(rt.state.toast.active().is_some_and(|t| t.message.contains("Loaded Fresh")), "{:?}", rt.state.toast.active().map(|t| t.message.clone()));
+
+    // A folder with no manifest is refused before Chromium sees it.
+    let n = calls(&replay).len();
+    let d = dir.to_string_lossy().into_owned();
+    rt.update(move |s, _| assert!(lointain::ext_manager::load_folder(s, &d, None).unwrap_err().contains("No manifest.json")));
+    assert_eq!(calls(&replay).len(), n);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- Keyboard shortcuts --------------------------------------------------------------------------
+
+#[test]
+fn shortcuts_open_from_chromes_address_and_are_set_by_pressing_them() {
+    let (mut st, replay) = live();
+    st.ext_bridge.page = Page::Ready;
+    st.ext_bridge.snapshot = Some(demo_snapshot(&st, false));
+    let readwise = st.extensions[1].id.clone();
+    let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 1400.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    for addr in ["chrome://extensions/shortcuts", "lointain://extensions/shortcuts"] {
+        rt.update(move |s, _| {
+            s.ext_manager.shortcuts = false;
+            s.open_tab(addr);
+        });
+        rt.frame(1.0);
+        let active = rt.state.b.current().active.unwrap();
+        assert!(rt.state.is_settings_tab(active), "{addr}");
+        assert!(rt.presented("settings-card-ext-shortcuts").is_some(), "{addr} shows the shortcuts");
+        assert!(rt.state.b.tabs.values().all(|t| !url::is_extensions(&t.url)));
+    }
+    let snap = demo_snapshot(&rt.state, false);
+    // Each opening asked Chromium for a fresh read.
+    answer(&mut rt, &replay, &snap, None);
+    answer(&mut rt, &replay, &snap, None);
+    assert!(texts(&rt).iter().any(|t| t == "⇧⌘U"), "uBlock's popup shortcut as Chromium reads it");
+
+    let key = format!("{readwise}-save-page");
+    click(&mut rt, &format!("settings-ext-key-edit-{key}"));
+    assert!(texts(&rt).iter().any(|t| t == "Press shortcut…"));
+    let cmd_shift = Mods { cmd: true, shift: true, ..Default::default() };
+    press(&mut rt, KeyEvent { key: Key::Command('k'), mods: cmd_shift });
+    rt.frame(1.0);
+    let (_, js) = calls(&replay).pop().unwrap();
+    assert!(js.contains(&format!("updateExtensionCommand({{extensionId: \"{readwise}\", commandName: \"save-page\", keybinding: \"Command+Shift+K\"}})")), "{js}");
+    assert_eq!(rt.state.ext_manager.recording_shortcut, None);
+    answer(&mut rt, &replay, &snap, None);
+
+    // ⌥ with ⌘ is one Chromium drops: refused here, nothing sent.
+    click(&mut rt, &format!("settings-ext-key-edit-{key}"));
+    let n = calls(&replay).len();
+    press(&mut rt, KeyEvent { key: Key::Command('k'), mods: Mods { cmd: true, alt: true, ..Default::default() } });
+    rt.frame(1.0);
+    assert_eq!(calls(&replay).len(), n);
+    assert!(rt.state.ext_manager.recording_shortcut.is_some(), "still recording");
+    // Delete clears it.
+    press(&mut rt, KeyEvent { key: Key::Backspace, mods: Mods::default() });
+    rt.frame(1.0);
+    assert!(calls(&replay).pop().unwrap().1.contains("keybinding: \"\""));
+    answer(&mut rt, &replay, &snap, None);
+
+    // Where it works: everywhere on the Mac.
+    click(&mut rt, &format!("settings-ext-scope-{key}-global"));
+    assert!(calls(&replay).pop().unwrap().1.contains("scope: \"GLOBAL\""));
+    answer(&mut rt, &replay, &snap, None);
+    // Escape stops recording without a change.
+    click(&mut rt, &format!("settings-ext-key-edit-{key}"));
+    let n = calls(&replay).len();
+    press(&mut rt, KeyEvent { key: Key::Escape, mods: Mods::default() });
+    rt.frame(1.0);
+    assert_eq!(calls(&replay).len(), n);
+    assert_eq!(rt.state.ext_manager.recording_shortcut, None);
+
+    // Back to the list, and the bar's action opens the shortcuts again.
+    click(&mut rt, "settings-ext-shortcuts-back");
+    assert!(rt.presented("settings-card-chrome-extensions").is_some());
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::ExtensionShortcuts, tx));
+    rt.frame(1.0);
+    assert!(rt.presented("settings-card-ext-shortcuts").is_some());
 }
 
 // ---- The CLI drives the same controls -----------------------------------------------------------
@@ -456,10 +647,26 @@ fn the_cli_reaches_the_same_chromium_calls_by_name() {
     rt.update(move |s, _| lointain::ext_manager::cli_request(s, Some("Nope"), ExtAction::Reload, t));
     assert!(rx.try_recv().unwrap().error.unwrap().contains("no extension 'Nope'"));
 
+    // Removal: Chromium asks the person; the CLI waits for the answer.
     let t = tx.clone();
     rt.update(move |s, _| lointain::ext_manager::cli_request(s, Some("Readwise"), ExtAction::Uninstall, t));
+    assert!(calls(&replay).pop().unwrap().1.contains(&format!("mg.uninstall(\"{readwise}\", {{showConfirmDialog: true}})")));
+    assert!(rx.try_recv().is_err(), "no answer until the person's");
+    answer(&mut rt, &replay, &snap, Some("Extension uninstall canceled by user."));
     let r = rx.try_recv().unwrap();
-    assert!(r.ok && r.data.unwrap()["detail"]["store_page"].as_str().unwrap().contains(&readwise), "removal goes where Chromium asks");
+    assert!(!r.ok && r.error.unwrap().contains("Kept Readwise"));
+
+    // Shortcuts by the popup's alias and keys as typed.
+    let t = tx.clone();
+    rt.update(move |s, _| {
+        lointain::ext_manager::cli_request(s, Some("uBlock Origin"), ExtAction::Shortcut { command: "popup".into(), keys: Some("cmd+shift+o".into()) }, t)
+    });
+    assert!(calls(&replay).pop().unwrap().1.contains("commandName: \"_execute_action\", keybinding: \"Command+Shift+O\""));
+    answer(&mut rt, &replay, &snap, None);
+    assert!(rx.try_recv().unwrap().ok);
+    let t = tx.clone();
+    rt.update(move |s, _| lointain::ext_manager::cli_request(s, Some("Readwise"), ExtAction::Shortcut { command: "nope".into(), keys: None }, t));
+    assert!(rx.try_recv().unwrap().error.unwrap().contains("has no shortcut 'nope'"));
 }
 
 // ---- The dock, popups and site access read from disk --------------------------------------------

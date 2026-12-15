@@ -132,8 +132,12 @@ pub struct ExtManagerState {
     pub active_site_hint: Option<String>,
     /// The extension whose details are open in Settings (a deep link's `?id=` opens it).
     pub expanded: Option<String>,
-    /// The extension the person asked to remove, waiting for them to confirm.
-    pub confirm_remove: Option<String>,
+    /// The extension Chromium is asking the person about removing, in its own dialog.
+    pub removing: Option<String>,
+    /// Settings → Extensions shows the keyboard shortcuts (`chrome://extensions/shortcuts`).
+    pub shortcuts: bool,
+    /// The shortcut being recorded: (extension id, command name).
+    pub recording_shortcut: Option<(String, String)>,
     /// "Add a site" in the open extension's site access.
     pub site_input: TextEdit,
 }
@@ -551,7 +555,7 @@ impl State {
         self.open_settings_section(crate::settings::Section::Extensions);
         if let Some(id) = focus {
             self.ext_manager.expanded = Some(id.to_string());
-            self.ext_manager.confirm_remove = None;
+            self.ext_manager.shortcuts = false;
         }
         self.refresh_extension_access();
         self.ext_refresh();
@@ -561,7 +565,32 @@ impl State {
 
     /// Opens Settings → Extensions on the list (the dock's heading, the bar's Extensions).
     pub fn open_extensions_page(&mut self) {
+        self.ext_manager.shortcuts = false;
         self.open_extensions_settings(None);
+    }
+
+    /// Opens Settings → Extensions on the keyboard shortcuts (`chrome://extensions/shortcuts`,
+    /// `lointain://extensions/shortcuts`, the bar). The Settings tab's id.
+    pub fn open_extension_shortcuts(&mut self) -> Option<lointain_core::TabId> {
+        self.ext_manager.shortcuts = true;
+        self.ext_manager.recording_shortcut = None;
+        self.open_extensions_settings(None)
+    }
+
+    /// Opens where an extension manager's address leads (see `ext_manage::manager_page`).
+    pub fn open_manager_page(&mut self, target: &lointain_core::ext_manage::ManagerTarget) -> Option<lointain_core::TabId> {
+        use lointain_core::ext_manage::ManagerTarget as T;
+        match target {
+            T::Shortcuts => self.open_extension_shortcuts(),
+            T::Extension(id) => {
+                self.ext_manager.shortcuts = false;
+                self.open_extensions_settings(Some(id))
+            }
+            T::List => {
+                self.ext_manager.shortcuts = false;
+                self.open_extensions_settings(None)
+            }
+        }
     }
 
     /// Refreshes real manifest + Chromium profile site-access metadata for all loaded extensions.
@@ -581,25 +610,60 @@ impl State {
 
 // ---- Unpacked folders ---------------------------------------------------------------------------
 
-/// Developer mode's "Load unpacked": asks for a folder (macOS's own picker), checks its
-/// `manifest.json`, and adds it to `config.toml`'s `extensions`, which Chromium loads at the
-/// next launch. Chromium's own picker is not used: it would open in its hidden page's window.
+/// Developer mode's "Load unpacked" (Settings, the bar): asks for a folder with macOS's own
+/// picker, off the UI thread, then has Chromium load it now ([`load_folder`]). Chromium's own
+/// picker is not used: it would open on its hidden page's window.
 pub fn load_unpacked(s: &mut State) {
-    let out = std::process::Command::new("osascript")
-        .args(["-e", "POSIX path of (choose folder with prompt \"Choose an unpacked extension folder (the one with manifest.json)\")"])
-        .output();
-    let Ok(out) = out else {
-        s.notify("Could not open the folder picker");
-        return;
-    };
-    if !out.status.success() {
+    if s.ext_bridge.picking() {
         return;
     }
-    let picked = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
-    match add_unpacked(s, &picked) {
-        Ok(name) => s.notify_success(&format!("Added {name}. It loads when Lointain restarts.")),
-        Err(e) => s.notify(&e),
+    let (tx, rx) = std::sync::mpsc::channel();
+    s.ext_bridge.picker = Some(rx);
+    std::thread::spawn(move || {
+        let out = std::process::Command::new("osascript")
+            .args(["-e", "POSIX path of (choose folder with prompt \"Choose an unpacked extension folder (the one with manifest.json)\")"])
+            .output();
+        let picked = match out {
+            Ok(o) if o.status.success() => Ok(Some(String::from_utf8_lossy(&o.stdout).trim().trim_end_matches('/').to_string())),
+            Ok(_) => Ok(None),
+            Err(_) => Err(()),
+        };
+        let _ = tx.send(picked);
+        crate::hover_preview::wake_ui();
+    });
+}
+
+/// The folder picker answered: `Ok(None)` when the person cancelled it.
+pub fn picked_folder(s: &mut State, picked: Result<Option<String>, ()>) {
+    match picked {
+        Err(()) => s.notify("Could not open the folder picker"),
+        Ok(None) => {}
+        Ok(Some(folder)) => {
+            if let Err(e) = load_folder(s, &folder, None) {
+                s.notify(&e);
+            }
+        }
     }
+}
+
+/// Has Chromium load the unpacked extension in `folder` now (Settings, the bar, the CLI's
+/// `extensions load`): checks its `manifest.json`, turns Developer mode on first when it is off
+/// (Chromium loads unpacked folders only then, and Settings shows it on), and asks. Chromium
+/// keeps it in its profile, so it loads at every launch after. `reply` answers the CLI.
+pub fn load_folder(s: &mut State, folder: &str, reply: Option<std::sync::mpsc::Sender<lointain_core::cli::IpcResponse>>) -> Result<(), String> {
+    use lointain_core::ext_manage::ExtOp;
+    let abs = crate::files::resolve(&s.dir, folder);
+    let abs = std::fs::canonicalize(&abs).unwrap_or(abs);
+    let manifest = std::fs::read_to_string(abs.join("manifest.json")).map_err(|_| format!("No manifest.json in {}", abs.display()))?;
+    serde_json::from_str::<serde_json::Value>(&manifest).map_err(|e| format!("manifest.json is not valid JSON: {e}"))?;
+    if s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode_locked && !x.developer_mode) {
+        return Err("Your organization keeps Developer mode off, so Chromium loads no unpacked extension".into());
+    }
+    if s.ext_bridge.snapshot.as_ref().is_none_or(|x| !x.developer_mode) {
+        s.ext_request(ExtOp::SetDeveloperMode(true), None);
+    }
+    s.ext_request(ExtOp::LoadUnpacked { path: abs.to_string_lossy().into_owned() }, reply);
+    Ok(())
 }
 
 /// Adds folder `folder` to `config.toml`'s `extensions` (the CLI's `extensions add` does the
@@ -657,62 +721,48 @@ pub fn startup_folders_of(s: &State, id: &str) -> Vec<String> {
         .collect()
 }
 
-/// An extension's page on the Chrome Web Store, where Chromium's own "Remove from Chrome"
-/// removes it.
-pub fn store_page(id: &str) -> String {
-    format!("https://chromewebstore.google.com/detail/{id}")
-}
-
-/// How [`remove`] went.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Removal {
-    /// A startup folder: taken out of `config.toml` and turned off in Chromium now.
-    StartupFolder,
-    /// Opened its store page, where Chromium asks for its own confirmation and removes it.
-    StorePage(String),
-    /// Chromium removes it only through a confirmation Lointain cannot show; the reason.
-    Refused(String),
-}
-
-/// Removes extension `id` after the person confirmed in Settings (or the CLI's `--yes`), as far
-/// as Chromium lets Lointain: Chromium shows its own confirmation for removing any extension
-/// except from that extension's own page or its store page, and in the hidden page nobody
-/// could answer it. So a startup folder (`config.toml`) is dropped there and turned off now
-/// (gone at the next launch, its data kept by Chromium until then), and a store extension
-/// opens its store page, where Chromium's "Remove from Chrome" asks and removes it. Settings
-/// shows the removal when Chromium's profile changes. `reply` answers the CLI.
-pub fn remove(s: &mut State, id: &str, reply: Option<std::sync::mpsc::Sender<lointain_core::cli::IpcResponse>>) -> Removal {
-    s.ext_manager.confirm_remove = None;
+/// Removes extension `id`: Chromium asks the person in its own dialog, shown over Lointain
+/// (see `ext_bridge`), and removes it only on their yes, whatever kind it is (from the Web
+/// Store, unpacked, a startup folder, another program's). A startup folder then leaves
+/// `config.toml`, so it does not come back at the next launch; its files stay on disk. One that
+/// policy holds is refused here with Chromium's reason, as Chromium would. `reply` answers the
+/// CLI. False when it was not asked.
+pub fn remove(s: &mut State, id: &str, reply: Option<std::sync::mpsc::Sender<lointain_core::cli::IpcResponse>>) -> bool {
+    use lointain_core::cli::IpcResponse;
     let info = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(id)).cloned();
-    let name = info.as_ref().map(|i| i.name.clone()).unwrap_or_else(|| "The extension".into());
     if info.as_ref().is_some_and(|i| !i.can_remove()) {
-        let why = "Your organization keeps this extension installed".to_string();
-        answer_removal(s, reply, Err(why.clone()));
-        return Removal::Refused(why);
-    }
-    let folders = startup_folders_of(s, id);
-    if !folders.is_empty() {
-        for raw in &folders {
-            forget_unpacked(s, raw);
+        let why = "Your organization keeps this extension installed";
+        match reply {
+            Some(tx) => {
+                let _ = tx.send(IpcResponse::err(why));
+            }
+            None => s.notify(why),
         }
-        let msg = format!("{name} won't load at the next launch");
-        if info.as_ref().is_some_and(|i| i.enabled()) {
-            s.ext_request(lointain_core::ext_manage::ExtOp::SetEnabled { id: id.to_string(), on: false }, None);
+        return false;
+    }
+    if s.ext_manager.removing.is_some() || s.ext_bridge.busy().is_some_and(|op| op.waits_for_person()) {
+        let why = "Chromium is already asking about removing an extension";
+        match reply {
+            Some(tx) => {
+                let _ = tx.send(IpcResponse::err(why));
+            }
+            None => s.notify(why),
         }
-        answer_removal(s, reply, Ok((msg, serde_json::json!({ "removed_from_config": folders }))));
-        return Removal::StartupFolder;
+        return false;
     }
-    let from_store = info.as_ref().is_none_or(|i| i.location == "FROM_STORE");
-    if from_store {
-        let url = store_page(id);
-        s.open_tab(&url);
-        let msg = format!("Remove {name} with “Remove from Chrome” on its store page: Chromium asks you there");
-        answer_removal(s, reply, Ok((msg, serde_json::json!({ "store_page": url }))));
-        return Removal::StorePage(url);
+    s.ext_manager.removing = Some(id.to_string());
+    s.ext_request(lointain_core::ext_manage::ExtOp::Uninstall { id: id.to_string() }, reply);
+    s.dirty = true;
+    true
+}
+
+/// Stops Chromium's removal question (Settings' "Keep it"): closing the hidden manager page
+/// closes its dialog, which counts as no; the page opens again with the next change.
+pub fn stop_removal(s: &mut State) {
+    if s.ext_manager.removing.take().is_some() && s.ext_bridge.busy().is_some_and(|op| op.waits_for_person()) {
+        s.engine.send(Command::CloseTab(lointain_engine::MANAGER));
     }
-    let why = format!("Chromium removes {name} only with its own confirmation, which Lointain cannot show yet. Turn it off instead.");
-    answer_removal(s, reply, Err(why.clone()));
-    Removal::Refused(why)
+    s.dirty = true;
 }
 
 /// The CLI's `lointain extensions <live cmd>`: the same controls as Settings → Extensions, made
@@ -759,8 +809,60 @@ pub fn cli_request(s: &mut State, ext: Option<&str>, action: lointain_core::cli:
         A::Inspect => ExtOp::Inspect { id: need(&id) },
         A::DeveloperMode(on) => ExtOp::SetDeveloperMode(on),
         A::Update => ExtOp::UpdateAll,
+        A::Load(folder) => {
+            if let Err(e) = load_folder(s, &folder, Some(reply.clone())) {
+                let _ = reply.send(IpcResponse::err(e));
+            }
+            return;
+        }
+        A::Shortcuts => ExtOp::Refresh,
+        A::Shortcut { command, keys } => {
+            let keybinding = match keys.as_deref() {
+                None => String::new(),
+                Some(k) => match lointain_core::ext_manage::parse_keybinding(k) {
+                    Some(kb) => kb,
+                    None => {
+                        let _ = reply.send(IpcResponse::err(format!("'{k}' is not a shortcut Chromium takes (try cmd+shift+y)")));
+                        return;
+                    }
+                },
+            };
+            match resolve_command(s, &need(&id), &command) {
+                Ok(command) => ExtOp::SetShortcut { id: need(&id), command, keybinding },
+                Err(e) => {
+                    let _ = reply.send(IpcResponse::err(e));
+                    return;
+                }
+            }
+        }
+        A::ShortcutScope { command, global } => match resolve_command(s, &need(&id), &command) {
+            Ok(command) => ExtOp::SetShortcutScope { id: need(&id), command, global },
+            Err(e) => {
+                let _ = reply.send(IpcResponse::err(e));
+                return;
+            }
+        },
     };
     s.ext_request(op, Some(reply));
+}
+
+/// One of extension `id`'s shortcuts by its name, or its description as Settings shows it (any
+/// case), in Chromium's last read. `_execute_action` is also `popup`.
+pub fn resolve_command(s: &State, id: &str, typed: &str) -> Result<String, String> {
+    let t = typed.trim();
+    let Some(info) = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(id)) else {
+        // Chromium has not answered yet: let it judge the name.
+        return Ok(t.to_string());
+    };
+    let wanted = if t.eq_ignore_ascii_case("popup") || t.eq_ignore_ascii_case("action") { "_execute_action" } else { t };
+    info.commands
+        .iter()
+        .find(|c| c.name == wanted || (c.action && wanted == "_execute_action") || c.title().eq_ignore_ascii_case(t))
+        .map(|c| c.name.clone())
+        .ok_or_else(|| {
+            let names: Vec<String> = info.commands.iter().map(|c| c.name.clone()).collect();
+            if names.is_empty() { format!("{} has no keyboard shortcuts", info.name) } else { format!("{} has no shortcut '{t}' (it has {})", info.name, names.join(", ")) }
+        })
 }
 
 /// The bar's "Turn off / Turn on <extension>" rows (`FollowupTarget::Mod`), followed by its id.
@@ -787,21 +889,6 @@ pub fn resolve_extension(s: &State, typed: &str) -> Option<String> {
         .as_ref()
         .and_then(|x| x.items.iter().find(|i| by_name(&i.name)).map(|i| i.id.clone()))
         .or_else(|| s.extensions.iter().find(|e| by_name(&e.name)).map(|e| e.id.clone()))
-}
-
-fn answer_removal(s: &mut State, reply: Option<std::sync::mpsc::Sender<lointain_core::cli::IpcResponse>>, r: Result<(String, serde_json::Value), String>) {
-    use lointain_core::cli::IpcResponse;
-    match (reply, r) {
-        (Some(tx), Ok((msg, data))) => {
-            let _ = tx.send(IpcResponse::ok(serde_json::json!({ "done": msg, "detail": data })));
-        }
-        (Some(tx), Err(e)) => {
-            let _ = tx.send(IpcResponse::err(e));
-        }
-        (None, Ok((msg, _))) => s.notify_success(&msg),
-        (None, Err(e)) => s.notify(&e),
-    }
-    s.dirty = true;
 }
 
 /// Opens an extension from Settings:
@@ -1147,7 +1234,7 @@ pub fn seed_demo_extensions(s: &mut State, active_site: Option<&str>, open_popup
 /// uBlock withheld, Readwise granted fieldnotes.co, Translate activeTab only), plus a turned-off
 /// unpacked one, so headless scenes and tests draw Chromium's full read.
 pub fn demo_snapshot(s: &State, developer_mode: bool) -> lointain_core::ext_manage::Snapshot {
-    use lointain_core::ext_manage::{ExtInfo, HostAccess, SiteGrant, Snapshot, Toggle};
+    use lointain_core::ext_manage::{ExtCommand, ExtInfo, HostAccess, SiteGrant, Snapshot, Toggle};
     let on = Toggle { available: true, on: true };
     let off = Toggle { available: true, on: false };
     let info = |e: &Extension, version: &str, description: &str| ExtInfo {
@@ -1167,6 +1254,10 @@ pub fn demo_snapshot(s: &State, developer_mode: bool) -> lointain_core::ext_mana
     for e in &s.extensions {
         let it = match e.name.as_str() {
             "uBlock Origin" => ExtInfo {
+                commands: vec![
+                    ExtCommand { name: "_execute_action".into(), keybinding: "⇧⌘U".into(), active: true, action: true, ..Default::default() },
+                    ExtCommand { name: "launch-element-picker".into(), description: "Block an element".into(), ..Default::default() },
+                ],
                 host_access: Some(HostAccess::OnClick),
                 has_all_hosts: true,
                 permissions: vec!["Read and change all your data on all websites".into(), "Block content on any page".into()],
@@ -1175,6 +1266,10 @@ pub fn demo_snapshot(s: &State, developer_mode: bool) -> lointain_core::ext_mana
                 ..info(e, "1.62.0", "Finally, an efficient blocker. Easy on CPU and memory.")
             },
             "Readwise" => ExtInfo {
+                commands: vec![
+                    ExtCommand { name: "save-page".into(), description: "Save this page to Readwise".into(), keybinding: "⌥⇧S".into(), active: true, ..Default::default() },
+                    ExtCommand { name: "open-reader".into(), description: "Open Reader".into(), keybinding: "⌃⇧R".into(), global: true, active: true, ..Default::default() },
+                ],
                 host_access: Some(HostAccess::OnSpecificSites),
                 has_all_hosts: true,
                 hosts: vec![SiteGrant { site: "https://fieldnotes.co/*".into(), granted: true }],

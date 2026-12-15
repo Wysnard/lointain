@@ -572,12 +572,21 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.ext_bridge.snapshot = Some(ext_manager::demo_snapshot(s, true));
         s.open_extensions_settings(Some("kbfnbcaeplbcioakkpcpgfkobkghlhen"));
     }),
-    // Remove asked for: the confirmation before Chromium's store page takes over.
+    // Remove pressed: Chromium asks in its own dialog over the window, and Settings says so,
+    // with "Keep it" to close Chromium's question.
     ("settings-extensions-remove", |s| {
         ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
         let id = s.extensions[0].id.clone();
         s.open_extensions_settings(Some(&id));
-        s.ext_manager.confirm_remove = Some(id);
+        s.ext_manager.removing = Some(id);
+    }),
+    // Keyboard shortcuts (`chrome://extensions/shortcuts`): uBlock's popup shortcut set, one of
+    // Readwise's recording, another set to work everywhere.
+    ("settings-extensions-shortcuts", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
+        s.open_tab("chrome://extensions/shortcuts");
+        let rw = s.extensions[1].id.clone();
+        s.ext_manager.recording_shortcut = Some((rw, "save-page".into()));
     }),
     // Chromium's refusal shown in place (here: a policy-held extension the person tried to change).
     ("settings-extensions-error", |s| {
