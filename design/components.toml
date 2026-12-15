@@ -95,12 +95,12 @@ source = "crates/app/src/spaces_footer.rs"
 about = "A space in the spaces bar, in that space's colour."
 
 [[component]]
-group = "Sidebar"
+group = "Page"
 name = "Split controls"
-scene = "split"
+scene = "split-controls"
 key = "split-controls"
 source = "crates/app/src/split.rs"
-about = "Flip, swap and separate for the split pair, above the tab list."
+about = "Hover beside the split grip to change layout, swap panes or separate tabs."
 
 # ---- Page ----------------------------------------------------------------------------------
 

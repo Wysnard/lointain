@@ -280,6 +280,16 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let tabs: Vec<_> = s.b.current().ordered().collect();
         s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
     }),
+    ("split-controls", |s| {
+        let tabs = s.b.current().tabs.clone();
+        s.b.split(tabs[0], tabs[1], lointain_core::Side::Right).unwrap();
+        s.split_hover.grip = true;
+    }),
+    ("split-controls-stacked", |s| {
+        let tabs = s.b.current().tabs.clone();
+        s.b.split(tabs[0], tabs[1], lointain_core::Side::Bottom).unwrap();
+        s.split_hover.grip = true;
+    }),
     // Two of today's tabs in a split: one row in the sidebar for the pair (right pane focused).
     ("split-group", |s| {
         let tabs: Vec<_> = s.b.current().tabs.clone();

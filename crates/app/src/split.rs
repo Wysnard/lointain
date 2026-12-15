@@ -6,6 +6,8 @@
 //! zone is never drawn over the page: while a tab is dragged over the card, the page moves into
 //! the half it will keep, and the empty half is the zone.
 
+use std::time::Duration;
+
 use lointain_core::{Axis, Side, Split, TabId};
 use lointain_engine::Command;
 use rune::{Color, Cursor, El, PayloadHover, PointerEvent, Transition, Tx, col, el, icon, row, text};
@@ -138,7 +140,7 @@ pub fn layout(s: &State) -> Layout {
 /// whose window the popup follows) and its rect, and a split partner's. Rects stay whole cards:
 /// the caller insets them by the border.
 pub fn place(s: &State, card: [f32; 4]) -> (Option<TabId>, [f32; 4], Option<(TabId, [f32; 4])>) {
-    let g = s.theme.layout.gutter;
+    let g = gap(s);
     let active = s.b.current().active;
     let web = |t: TabId| (!s.is_native_tab(t) && !s.is_recovery_tab(t)).then_some(t);
     match layout(s) {
@@ -293,7 +295,7 @@ impl State {
         if self.dragging() != Some(id) {
             return;
         }
-        let g = self.theme.layout.gutter;
+        let g = gap(self);
         let split = self.b.active_split();
         if h.over()
             && let Some(d) = &mut self.drag
@@ -367,8 +369,8 @@ fn accepts(s: &State, id: &TabId) -> bool {
 
 /// The card area: one card, a split's two, or a drag's preview; always a drop target for tabs.
 pub fn cards(s: &State, l: &Look, single: El, reduced_transparency: bool, window_w: f32, card_h: f32) -> El {
-    let g = s.theme.layout.gutter;
-    let fallback_w = (window_w - s.theme.layout.sidebar_width * s.sidebar_shown.clamp(0.0, 1.0) - g).max(0.0);
+    let g = gap(s);
+    let fallback_w = (window_w - s.theme.layout.sidebar_width * s.sidebar_shown.clamp(0.0, 1.0) - s.theme.layout.gutter).max(0.0);
     let card_w = s.slot.map(|r| r[2]).unwrap_or(fallback_w);
     let card_h = s.slot.map(|r| r[3]).unwrap_or(card_h);
     let base = match layout(s) {
@@ -450,7 +452,7 @@ pub fn cards(s: &State, l: &Look, single: El, reduced_transparency: bool, window
             if let Some(id) = crate::drag::tab_of(p)
                 && s.dragging() == Some(id)
             {
-                let side = target_side(s.b.active_split(), at.x, at.y, at.w, at.h, s.theme.layout.gutter);
+                let side = target_side(s.b.active_split(), at.x, at.y, at.w, at.h, gap(s));
                 s.drop_beside(id, side);
                 tx.animated();
             }
@@ -482,7 +484,7 @@ fn space_tone(space: Color, target_l: f32, max_c: f32) -> Color {
     Color::from_oklab(lab)
 }
 
-/// Recessed space-tinted tray fill shared by `split::controls` and the sidebar paired tab row.
+/// Recessed space-tinted tray fill for the sidebar paired tab row.
 pub(crate) fn tray_fill(l: &Look) -> Color {
     if l.dark { l.wash(0.06) } else { space_tone(l.space, 0.289, 0.060).alpha(0.055) }
 }
@@ -589,8 +591,25 @@ pub const DIVIDER: &str = "split-divider";
 /// Element key of the centred grip handle inside the split divider.
 pub const DIVIDER_GRIP: &str = "split-divider-grip";
 
+/// CEF covers the page rectangles, so the entire resize target must sit between them.
+pub fn gap(s: &State) -> f32 {
+    s.theme.layout.gutter.max(12.0)
+}
+
+#[derive(Default)]
+pub struct SplitHover {
+    pub(crate) grip: bool,
+    panel: bool,
+}
+
+impl SplitHover {
+    pub(crate) fn visible(&self) -> bool {
+        self.grip || self.panel
+    }
+}
+
 fn divider(s: &State, l: &Look, sp: Split) -> El {
-    let g = s.theme.layout.gutter;
+    let g = gap(s);
     let held = s.divider_held;
     let thickness = if held { 3.5 } else { 2.0 };
     let (bar, cursor) = match sp.axis {
@@ -603,6 +622,19 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
         .radius(thickness / 2.0)
         .fill(if held { active } else { rest })
         .group_fill(active);
+    // Hover only the middle of the separator. The full length still owns the drag.
+    let handle = match sp.axis {
+        Axis::Row => el().size(g, 56.0),
+        Axis::Column => el().size(56.0, g),
+    }
+    .key("split-handle")
+    .center()
+    .child(grip)
+    .hover_delays(Duration::from_millis(250), Duration::from_millis(180))
+    .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
+        s.split_hover.grip = inside && !s.divider_held && s.drag.is_none();
+        tx.animated();
+    });
     let e = match sp.axis {
         Axis::Row => row().w(g).h_full(),
         Axis::Column => row().h(g).w_full(),
@@ -614,17 +646,18 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
         .label("Resize the split")
         .cursor(cursor)
         .focus_ring(2.0, 0.0, focus_ring_color(l))
-        .child(grip)
+        .child(handle)
         .on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             let Some(card) = s.slot else { return };
             let Some(me) = s.b.current().active else { return };
             let Some(now) = s.b.active_split() else { return };
-            let g = s.theme.layout.gutter;
+            let g = gap(s);
             let (len, moved) = match sp.axis {
                 Axis::Row => (card[2], d.dx),
                 Axis::Column => (card[3], d.dy),
             };
             if d.phase == rune::Phase::Down {
+                s.split_hover = SplitHover::default();
                 // Where the divider's middle was when grabbed, from the card's start.
                 d.data = (len - g).max(1.0) * now.share as f32 / 1000.0 + g / 2.0;
                 s.divider_start_share = Some(now.share);
@@ -735,7 +768,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
     let tab = s.b.tab(dragged);
     let name = tab.map(|t| t.label()).unwrap_or_default();
     let other_title = other.and_then(|id| s.b.tab(id)).map(|t| t.label());
-    let g = s.theme.layout.gutter;
+    let g = gap(s);
 
     let final_share = match layout(s) {
         Layout::Preview { .. } => 500.0,
@@ -841,8 +874,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
     half(zone, side.axis())
 }
 
-/// While a split is on screen, a toolbar in the sidebar shows both layouts (highlighting the
-/// active one), swap, and a dedicated Separate tabs control that keeps both tabs open.
+/// Floating controls beside the grip, shared by the live panel and headless view.
 pub const CONTROLS: &str = "split-controls";
 /// Element keys for the four split toolbar buttons.
 pub const BTN_SIDE_BY_SIDE: &str = "split-side-by-side";
@@ -850,10 +882,25 @@ pub const BTN_STACK: &str = "split-stack";
 pub const BTN_SWAP: &str = "split-swap";
 pub const BTN_SEPARATE: &str = "split-separate";
 
-pub fn controls(s: &State, l: &Look) -> Option<El> {
+pub(crate) fn controls_rect(s: &State) -> Option<[f32; 4]> {
+    if !s.split_hover.visible() || s.divider_held || s.drag.is_some() || s.bar.open || s.nav_history.is_open() {
+        return None;
+    }
+    let sp = s.b.active_split()?;
+    let [x, y, w, h] = s.slot.unwrap_or_else(|| crate::initial_card_rect(s, s.nav_history.win_size.get()));
+    let (a, b) = panes([x, y, w, h], sp.axis, gap(s), sp.share);
+    // Use the roomier pane at extreme ratios and leave the entire gutter unobstructed.
+    Some(match sp.axis {
+        Axis::Row => [if a[2] > b[2] + 0.5 { x + a[2] - 42.0 } else { b[0] + 4.0 }, y + (h - 137.0) / 2.0, 38.0, 137.0],
+        Axis::Column => [x + (w - 145.0) / 2.0, if a[3] > b[3] + 0.5 { y + a[3] - 40.0 } else { b[1] + 4.0 }, 145.0, 36.0],
+    })
+}
+
+pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, opaque: bool) -> Option<El> {
+    let [x, y, w, h] = controls_rect(s)?;
     let sp = s.b.active_split()?;
     let in_private = s.b.in_private();
-    let dragging = s.drag.is_some();
+
     let ink = if in_private {
         if l.dark { l.ink.alpha(0.92) } else { crate::private::mark_ink(l) }
     } else {
@@ -883,7 +930,7 @@ pub fn controls(s: &State, l: &Look) -> Option<El> {
             .label(label)
             .focusable(true)
             .press_on_return()
-            .cursor(if dragging { Cursor::Grabbing } else { Cursor::Pointer })
+            .cursor(Cursor::Pointer)
             .hover_group()
             .focus_ring(2.0, 0.0, ring)
             .on_press(move |s: &mut State, tx: &mut Tx| {
@@ -906,47 +953,41 @@ pub fn controls(s: &State, l: &Look) -> Option<El> {
         } else {
             b = b.hover_fill(btn_hover);
         }
-        if !dragging {
-            b = b.help(label).help_side(rune::Side::Bottom);
-        }
-        b
+        b.help(label).help_side(rune::Side::Bottom)
     };
     let swap_icon = match sp.axis {
         Axis::Row => &icons::SWAP,
         Axis::Column => &icons::SWAP_VERTICAL,
     };
-    let (fill, border, sep_color) = if in_private {
-        let m = crate::private::mark(l);
-        (m.alpha(if l.dark { 0.12 } else { 0.10 }), (1.0, m.alpha(0.22)), l.line)
-    } else if l.dark {
-        (l.space.alpha(0.11), (1.0, l.space.alpha(0.20)), l.line)
-    } else {
-        (tray_fill(l), (0.0, Color::TRANSPARENT), l.line)
+    let (mut rail, separator) = match sp.axis {
+        Axis::Row => (col(), el().size(15.0, 1.0).my(2.0)),
+        Axis::Column => (row(), el().size(1.0, 15.0).mx(2.0)),
     };
+    if inline {
+        rail = rail.absolute(x, y).shadow(4.0, 14.0, Color::BLACK.alpha(0.14));
+    } else if !opaque {
+        rail = rail.system_material(rune::SystemMaterial::Popover);
+    }
     Some(
-        row()
-            .key(CONTROLS)
-            .transition(Transition::none())
-            .w_full()
-            .h(s.theme.layout.row_height)
-            .padding(3.0)
+        rail.key(CONTROLS)
+            .role("toolbar")
+            .label("Split view")
+            .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
+            .size(w, h)
+            .padding(4.0)
             .gap(2.0)
-            .center_y()
-            .radius(s.theme.radius.control + 1.0)
-            .fill(fill)
-            .edge(border)
-            .child(
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h_full()
-                    .pl(7.0)
-                    .center_y()
-                    .child(text("Split view").font(l.font(12.0, 550.0)).color(ink).truncate()),
-            )
+            .center()
+            .radius(12.0)
+            .fill(l.surface.alpha(if opaque { 1.0 } else { 0.90 }))
+            .border(1.0, l.line)
+            .hover_delays(Duration::ZERO, Duration::from_millis(300))
+            .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
+                s.split_hover.panel = inside;
+                tx.animated();
+            })
             .child(button(BTN_SIDE_BY_SIDE, &icons::SPLIT, "Side by side", Some(sp.axis == Axis::Row), |s| s.set_split_axis(Axis::Row)))
             .child(button(BTN_STACK, &icons::SPLIT_STACK, "Stack vertically", Some(sp.axis == Axis::Column), |s| s.set_split_axis(Axis::Column)))
-            .child(el().key("split-controls-divider").w(1.0).h(15.0).mx(2.0).shrink_by(0.0).fill(sep_color))
+            .child(separator.key("split-controls-divider").shrink_by(0.0).fill(l.line))
             .child(button(BTN_SWAP, swap_icon, "Swap panes", None, State::swap_split))
             .child(button(BTN_SEPARATE, &icons::SPLIT_SEPARATE, "Separate tabs", None, State::end_split)),
     )
@@ -1026,15 +1067,21 @@ mod tests {
             r
         };
 
-        // 8pt vertical divider with centered 2x36 grip.
+        // 12pt vertical divider with centered 2x36 grip.
         let div = rect(&rt, DIVIDER);
         let grip = rect(&rt, DIVIDER_GRIP);
-        assert_eq!(div[2], 8.0, "divider width must be 8pt");
+        assert_eq!(div[2], 12.0, "resize target");
         assert_eq!((grip[2], grip[3]), (2.0, 36.0), "side-by-side grip must be 2x36pt");
 
-        // Sidebar split controls & paired tab row align cleanly to the 232pt content column.
+        assert!(rt.presented(CONTROLS).is_none());
+        rt.pointer_move(grip[0] + 1.0, grip[1] + 18.0);
+        rt.frame(0.0);
+        rt.frame(0.20);
+        assert!(rt.presented(CONTROLS).is_none());
+        rt.frame(0.06);
+        rt.frame(0.4);
         let ctrl = rect(&rt, CONTROLS);
-        assert_eq!((ctrl[0], ctrl[2], ctrl[3]), (10.0, 232.0, 34.0));
+        assert!(ctrl[0] >= div[0] + div[2]);
         let pair_key = format!("split-{}-{}", a.0, b.0);
         let pair = rect(&rt, &pair_key);
         assert_eq!((pair[0], pair[2], pair[3]), (10.0, 232.0, 34.0));
@@ -1049,9 +1096,9 @@ mod tests {
         for i in 0..4 {
             assert!((pa[i] - mine[i]).abs() < 0.6, "pane-a[{i}] {} != mine {}", pa[i], mine[i]);
         }
-        assert!((pa[0] + pa[2] + 8.0 - pb[0]).abs() < 0.6, "8pt gap between panes");
+        assert!((pa[0] + pa[2] + 12.0 - pb[0]).abs() < 0.6, "12pt gap between panes");
 
-        // Clicking Stack vertically in sidebar controls stacks the panes and rotates the grip to 36x2.
+        // Clicking Stack vertically in the rail stacks the panes and rotates the grip to 36x2.
         let stack = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Stack vertically")).expect("stack button").rect;
         rt.pointer_move(stack[0] + stack[2] / 2.0, stack[1] + stack[3] / 2.0);
         rt.pointer_down(stack[0] + stack[2] / 2.0, stack[1] + stack[3] / 2.0);
@@ -1060,7 +1107,7 @@ mod tests {
         assert_eq!(rt.state.b.active_split().map(|sp| sp.axis), Some(Axis::Column));
         let div = rect(&rt, DIVIDER);
         let grip = rect(&rt, DIVIDER_GRIP);
-        assert_eq!(div[3], 8.0, "stacked divider height must be 8pt");
+        assert_eq!(div[3], 12.0, "stacked resize target");
         assert_eq!((grip[2], grip[3]), (36.0, 2.0), "stacked grip must be 36x2pt");
 
         // Clicking Swap panes swaps pane order.
