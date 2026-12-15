@@ -556,8 +556,6 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
         if s.is_native_tab(id) {
             let native = if s.is_settings_tab(id) {
                 crate::settings::view(s, l, reduced_transparency, width_hint)
-            } else if s.is_extensions_tab(id) {
-                crate::ext_manager::view(s, l, width_hint.unwrap_or(800.0))
             } else {
                 crate::history::view(s, l, width_hint, height_hint)
             };

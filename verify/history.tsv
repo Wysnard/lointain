@@ -2915,6 +2915,66 @@ ts	id	event	commit	hash	note	result
 2026-12-15T01:10:34Z	tab-row-memo	sync	4bd1bf2	e7ac64915654dada	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
 2026-12-15T01:10:34Z	extensions-dock	sync	4bd1bf2	2ca8eeb876819d78	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
 2026-12-15T01:22:03Z	seam-events	mutate	687a8d5	42af985d71f9932e	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-events.txt	killed 6 of 6
+2026-12-15T03:04:28Z	ext-manage-core	add	560c800	cc10861f42081b3e	Every chrome://extensions or lointain://extensions address (with ?id= or ?errors=) points at Settings → Extensions and keeps a well-formed id; typed sites become host patterns Chromium grants or are refused; each operation's script embeds its values as JSON and always ends with a fresh read; Chromium's answer, a refusal or an exception is read without guessing	unchecked
+2026-12-15T03:04:28Z	ext-settings-sole-manager	add	560c800	b44d207e6dfc5fb9	Every way into extension management (typed or opened manager addresses, deep links, the bar, the dock heading, Chromium or an extension opening chrome://extensions, a page landing there, the popup's Site access) ends on Settings → Extensions with no tab keeping a manager address; each control sends exactly Chromium's own call over the hidden MANAGER page, one at a time, never focusing it; the screen changes only with Chromium's read; a refusal or a closed page is said and fails what waited; removal asks first and never calls Chromium's hidden dialog	unchecked
+2026-12-15T03:04:31Z	ext-manage-core	run	560c800	cc10861f42081b3e	exit 0, 2.7 s	holds
+2026-12-15T03:04:34Z	ext-settings-sole-manager	run	560c800	b44d207e6dfc5fb9	exit 0, 0.3 s	holds
+2026-12-15T03:05:07Z	ext-manage-core	run	560c800	cc10861f42081b3e	exit 0, 2.6 s	holds
+2026-12-15T03:05:10Z	ext-settings-sole-manager	run	560c800	b44d207e6dfc5fb9	exit 0, 3.6 s	holds
+2026-12-15T03:05:22Z	rank-prefix	run	560c800	663d80832f87abfe	exit 0, 2 s	holds
+2026-12-15T03:05:24Z	seam-open-page	run	560c800	78c8593ea9bcbe33	exit 0, 2.9 s	holds
+2026-12-15T03:05:27Z	seam-flows	run	560c800	2efa08b2c8596d47	exit 0, 0.4 s	holds
+2026-12-15T03:05:27Z	seam-app-side	run	560c800	61772ddbc468031f	exit 0, 0.4 s	holds
+2026-12-15T03:05:28Z	seam-host	run	560c800	46d0c5fb52eab84a	exit 0, 0.3 s	holds
+2026-12-15T03:05:28Z	seam-events	run	560c800	570e89ee46e6642d	exit 0, 0.4 s	holds
+2026-12-15T03:05:28Z	ui-idle-no-work	run	560c800	8eb41dab1c32cbe5	exit 0, 2.2 s	holds
+2026-12-15T03:05:31Z	session-titled	run	560c800	8093e3de32b72fd3	exit 0, 0.2 s	holds
+2026-12-15T03:05:31Z	split-session	run	560c800	8093e3de32b72fd3	exit 0, 0.2 s	holds
+2026-12-15T03:05:31Z	split-layout	run	560c800	767536deed86a297	exit 0, 3.4 s	holds
+2026-12-15T03:05:35Z	split-flows	run	560c800	08ae0e132a45d96b	exit 0, 0.5 s	holds
+2026-12-15T03:05:35Z	drag-flows	run	560c800	e93fa02a2083873e	exit 0, 0.8 s	holds
+2026-12-15T03:05:36Z	private-model	run	560c800	d75968097c94bd74	exit 0, 0.2 s	holds
+2026-12-15T03:05:37Z	private-no-leak	run	560c800	b6dfa656d9e1fd4b	exit 0, 13.9 s	holds
+2026-12-15T03:05:51Z	private-flow	run	560c800	cb404eaabd821f01	exit 0, 0.4 s	holds
+2026-12-15T03:05:51Z	private-jars	run	560c800	a2afdf10ffb34526	exit 0, 6.1 s	holds
+2026-12-15T03:05:57Z	appearance-controls	run	560c800	02e57f85d22263ec	exit 0, 2 s	holds
+2026-12-15T03:05:59Z	bar-scope	run	560c800	46d78205d153ceb2	exit 0, 1 s	holds
+2026-12-15T03:06:00Z	settings-config-edit	run	560c800	824ed237731b72e7	exit 0, 1.1 s	holds
+2026-12-15T03:06:01Z	pdf-preview	run	560c800	ac44cd22f1b22ed4	exit 0, 1.3 s	holds
+2026-12-15T03:06:03Z	minimal-icons	run	560c800	863b741b79531903	exit 0, 0.4 s	holds
+2026-12-15T03:06:03Z	settings-parity	run	560c800	a88a9efeb7381843	exit 0, 1.2 s	holds
+2026-12-15T03:06:05Z	extensions-tiles	run	560c800	75bd8e8510b2b0ac	exit 0, 1.3 s	holds
+2026-12-15T03:06:06Z	score-early-reject	run	560c800	663d80832f87abfe	exit 0, 0.2 s	holds
+2026-12-15T03:06:06Z	tab-row-memo	run	560c800	7d513348792db897	exit 0, 0.3 s	holds
+2026-12-15T03:06:07Z	extensions-dock	run	560c800	f5f61ab0caf4de7c	exit 0, 1.1 s	holds
+2026-12-15T03:06:08Z	rank-equivalence	run	560c800	663d80832f87abfe	exit 0, 0.3 s	holds
+2026-12-15T03:06:38Z	rank-prefix	sync	560c800	663d80832f87abfe	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:38Z	seam-open-page	sync	560c800	78c8593ea9bcbe33	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:38Z	seam-flows	sync	560c800	2efa08b2c8596d47	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:38Z	seam-app-side	sync	560c800	61772ddbc468031f	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:38Z	seam-host	sync	560c800	46d0c5fb52eab84a	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:38Z	seam-events	sync	560c800	570e89ee46e6642d	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:38Z	ui-idle-no-work	sync	560c800	8eb41dab1c32cbe5	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:38Z	session-titled	sync	560c800	8093e3de32b72fd3	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:38Z	split-session	sync	560c800	8093e3de32b72fd3	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	split-layout	sync	560c800	767536deed86a297	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	split-flows	sync	560c800	08ae0e132a45d96b	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	drag-flows	sync	560c800	e93fa02a2083873e	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	private-model	sync	560c800	d75968097c94bd74	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	private-no-leak	sync	560c800	b6dfa656d9e1fd4b	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	private-flow	sync	560c800	cb404eaabd821f01	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	private-jars	sync	560c800	a2afdf10ffb34526	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	appearance-controls	sync	560c800	02e57f85d22263ec	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	bar-scope	sync	560c800	46d78205d153ceb2	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	settings-config-edit	sync	560c800	824ed237731b72e7	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	pdf-preview	sync	560c800	ac44cd22f1b22ed4	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	minimal-icons	sync	560c800	863b741b79531903	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:39Z	settings-parity	sync	560c800	a88a9efeb7381843	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:40Z	extensions-tiles	sync	560c800	75bd8e8510b2b0ac	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:40Z	score-early-reject	sync	560c800	663d80832f87abfe	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:40Z	tab-row-memo	sync	560c800	7d513348792db897	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:40Z	extensions-dock	sync	560c800	f5f61ab0caf4de7c	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
+2026-12-15T03:06:40Z	rank-equivalence	sync	560c800	663d80832f87abfe	Settings → Extensions became the only extension manager: covered files gained routing to it (open_new_tab, navigate_active, OpenTab/Url events), MANAGER-key event routing, a new Action, session migration of manager tabs; this property's behaviour is unchanged and its check passes (cargo test --workspace, 884 passed)	holds
 2026-12-15T04:19:55Z	look-cache	amend	560c800	4ba526f03422dbac	was {"property":"Look::new's thread-local 8-slot cache returns the same colours, bar tones, fingerprint and theme as a fresh Look::build across Air, Private Night, a custom theme, several space colours and eviction","covers":"crates/app/src/look.rs","command":"cargo test -q -p lointain --lib look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction","level":"bounded"} evidence: Look moved verbatim to crates/ui/src/look.rs (shared with the site); the cache test moved with it and uses a dark copy of Air for the dark path	unchecked
 2026-12-15T04:19:55Z	tab-row-memo	amend	560c800	55d3b21ace5c72de	was {"property":"Sidebar rows match fresh builds across favicon, URL, loading and title updates and command bar typing in the replay.","covers":"crates/app/src/view/mod.rs,crates/app/src/view/sidebar.rs,crates/app/src/view/rows.rs,crates/app/src/view/pins.rs,crates/app/src/look.rs","command":"sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_rows_never_go_stale","level":"sampled"} evidence: Look's code moved to crates/ui/src/look.rs; crates/app/src/look.rs re-exports it	unchecked
 2026-12-15T04:19:55Z	bar-scope	amend	560c800	0af83c9d07dff067	was {"property":"Tab enters SearchPicker on an empty bar at row 0 (never on a typed search query) and Command scope on any selected follow-up Command without inline completion; pop_scope unwinds SearchQuery->SearchPicker->None preserving typed words and restores saved_query verbatim for Command; SearchPicker omits the default engine, routes Split/Private/Shift+Cmd+Enter accurately, and respects private/split boundaries; DeleteSpace always keeps Cancel and Danger tone; Query/Command/Danger tones and muted subtitles keep >= 4.5:1 WCAG AA contrast on light and dark","covers":"crates/core/src/scope.rs,crates/app/src/bar.rs,crates/app/src/look.rs,crates/app/src/state/mod.rs,crates/app/src/state/bar.rs,crates/app/src/state/tabs.rs,crates/app/src/state/folders.rs,crates/app/src/state/actions.rs,crates/app/src/state/events.rs","command":"sh verify/cargo-test.sh -q -p lointain-core scope::tests && sh verify/cargo-test.sh -q -p lointain --lib -- bar::tests::tab_on_ bar::tests::long_input_ bar::tests::round2_regressions look::tests::query_command_and_danger && sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_followups_for_query_and_commands","level":"sampled"} evidence: The bar's mode tones moved to crates/ui/src/look.rs; their contrast test stays in crates/app/src/look.rs (it needs Private Night)	unchecked
@@ -2941,3 +3001,61 @@ ts	id	event	commit	hash	note	result
 2026-12-15T05:07:33Z	private-flow	sync	560c800	7644cfdf295b2d45	Shared components moved to crates/ui (sidebar tab row and pin tile, bar result row and key caps, glyphs); the app's calls draw the same (compare-scenes: 297 of 297 identical to origin/main); the check passes	holds
 2026-12-15T05:07:33Z	extensions-dock	sync	560c800	925116131b5b3a9d	Shared components moved to crates/ui (sidebar tab row and pin tile, bar result row and key caps, glyphs); the app's calls draw the same (compare-scenes: 297 of 297 identical to origin/main); the check passes	holds
 2026-12-15T05:07:33Z	site-rest-and-colours	sync	560c800	9f33253bbb517258	The hero's tab rows, pinned tiles and bar rows now use lointain_ui's shared pieces and the browser's look (frame tinted as the app tints it); still no colour literal in site sources; the check passes	holds
+2026-12-15T05:49:55Z	seam-flows	run	b8c2d2d	5258fd78badf8e84	exit 0, 0.8 s	holds
+2026-12-15T05:49:56Z	seam-app-side	run	b8c2d2d	cb5b709fa8d510a1	exit 0, 0.3 s	holds
+2026-12-15T05:49:57Z	drag-flows	run	b8c2d2d	342de67de6983f21	exit 0, 0.8 s	holds
+2026-12-15T05:49:58Z	private-flow	run	b8c2d2d	2163df380f98d5bf	exit 0, 0.4 s	holds
+2026-12-15T05:49:58Z	bar-scope	run	b8c2d2d	0c635500f87aa4dd	exit 0, 2 s	holds
+2026-12-15T05:50:00Z	minimal-icons	run	b8c2d2d	de9f9c27655aef25	exit 0, 0.3 s	holds
+2026-12-15T05:50:00Z	tab-row-memo	run	b8c2d2d	3443fb684a1410b6	exit 0, 0.3 s	holds
+2026-12-15T05:50:01Z	extensions-dock	run	b8c2d2d	bda1a0980f349805	exit 0, 1 s	holds
+2026-12-15T05:50:05Z	rank-prefix	run	b8c2d2d	0cd2a7b90b4e2c1b	exit 0, 0.3 s	holds
+2026-12-15T05:50:06Z	seam-replay	run	b8c2d2d	a4d6fc821436441e	exit 0, 8.4 s	holds
+2026-12-15T05:50:14Z	seam-open-page	run	b8c2d2d	9b02eff6286ca7a6	exit 0, 1 s	holds
+2026-12-15T05:50:15Z	seam-check	run	b8c2d2d	a4d6fc821436441e	exit 0, 0.4 s	holds
+2026-12-15T05:50:16Z	seam-flows	sync	b8c2d2d	5258fd78badf8e84	merge of main (#64 moved look, icons and bar components into crates/ui); covered code changed only by that move; checks re-run green	holds
+2026-12-15T05:50:16Z	seam-flows	run	b8c2d2d	5258fd78badf8e84	exit 0, 0.3 s	holds
+2026-12-15T05:50:16Z	seam-app-side	sync	b8c2d2d	cb5b709fa8d510a1	merge of main (#64 moved look, icons and bar components into crates/ui); covered code changed only by that move; checks re-run green	holds
+2026-12-15T05:50:16Z	seam-app-side	run	b8c2d2d	cb5b709fa8d510a1	exit 0, 0.3 s	holds
+2026-12-15T05:50:17Z	seam-host	run	b8c2d2d	ab1b048e9963d4cb	exit 0, 0.3 s	holds
+2026-12-15T05:50:17Z	seam-events	run	b8c2d2d	508985dccc1ccf8c	exit 0, 0.3 s	holds
+2026-12-15T05:50:18Z	seam-sweep	run	b8c2d2d	8932b92cfd60b48d	exit 0, 1.6 s	holds
+2026-12-15T05:50:20Z	seam-events-sweep	run	b8c2d2d	876841ca47189f4c	exit 0, 1.5 s	holds
+2026-12-15T05:50:21Z	ui-idle-no-work	run	b8c2d2d	691f660306604290	exit 0, 0.6 s	holds
+2026-12-15T05:50:22Z	split-flows	run	b8c2d2d	e655446193aab841	exit 0, 0.3 s	holds
+2026-12-15T05:50:22Z	drag-flows	sync	b8c2d2d	342de67de6983f21	merge of main (#64 moved look, icons and bar components into crates/ui); covered code changed only by that move; checks re-run green	holds
+2026-12-15T05:50:23Z	drag-flows	run	b8c2d2d	342de67de6983f21	exit 0, 0.8 s	holds
+2026-12-15T05:50:23Z	private-no-leak	run	b8c2d2d	42b623c02ae9923e	exit 0, 11.9 s	holds
+2026-12-15T05:50:35Z	private-flow	sync	b8c2d2d	2163df380f98d5bf	merge of main (#64 moved look, icons and bar components into crates/ui); covered code changed only by that move; checks re-run green	holds
+2026-12-15T05:50:35Z	private-flow	run	b8c2d2d	2163df380f98d5bf	exit 0, 0.4 s	holds
+2026-12-15T05:50:36Z	private-jars	run	b8c2d2d	09faf868436d038e	exit 0, 5.1 s	holds
+2026-12-15T05:50:41Z	bar-scope	sync	b8c2d2d	0c635500f87aa4dd	merge of main (#64 moved look, icons and bar components into crates/ui); covered code changed only by that move; checks re-run green	holds
+2026-12-15T05:50:41Z	bar-scope	run	b8c2d2d	0c635500f87aa4dd	exit 0, 0.9 s	holds
+2026-12-15T05:50:42Z	settings-config-edit	run	b8c2d2d	ba455a20a8f2076c	exit 0, 1 s	holds
+2026-12-15T05:50:43Z	minimal-icons	sync	b8c2d2d	de9f9c27655aef25	merge of main (#64 moved look, icons and bar components into crates/ui); covered code changed only by that move; checks re-run green	holds
+2026-12-15T05:50:43Z	minimal-icons	run	b8c2d2d	de9f9c27655aef25	exit 0, 0.3 s	holds
+2026-12-15T05:50:44Z	settings-parity	run	b8c2d2d	cb61e6a3821e48a3	exit 0, 0.9 s	holds
+2026-12-15T05:50:45Z	extensions-tiles	run	b8c2d2d	39fba9eb947d9c52	exit 0, 1.1 s	holds
+2026-12-15T05:50:46Z	score-early-reject	run	b8c2d2d	0cd2a7b90b4e2c1b	exit 0, 0.2 s	holds
+2026-12-15T05:50:46Z	tab-row-memo	sync	b8c2d2d	3443fb684a1410b6	merge of main (#64 moved look, icons and bar components into crates/ui); covered code changed only by that move; checks re-run green	holds
+2026-12-15T05:50:46Z	tab-row-memo	run	b8c2d2d	3443fb684a1410b6	exit 0, 0.3 s	holds
+2026-12-15T05:50:47Z	extensions-dock	sync	b8c2d2d	bda1a0980f349805	merge of main (#64 moved look, icons and bar components into crates/ui); covered code changed only by that move; checks re-run green	holds
+2026-12-15T05:50:47Z	extensions-dock	run	b8c2d2d	bda1a0980f349805	exit 0, 1 s	holds
+2026-12-15T05:50:48Z	rank-equivalence	run	b8c2d2d	0cd2a7b90b4e2c1b	exit 0, 0.3 s	holds
+2026-12-15T05:50:48Z	ext-manage-core	run	b8c2d2d	e03d96657de1f252	exit 0, 0.2 s	holds
+2026-12-15T05:50:49Z	ext-settings-sole-manager	run	b8c2d2d	bb95bb52ecdb4e67	exit 0, 0.3 s	holds
+2026-12-15T05:50:54Z	rank-prefix	run	b8c2d2d	0cd2a7b90b4e2c1b	exit 0, 0.3 s	holds
+2026-12-15T05:50:54Z	seam-replay	run	b8c2d2d	a4d6fc821436441e	exit 0, 0.3 s	holds
+2026-12-15T05:50:54Z	seam-open-page	run	b8c2d2d	9b02eff6286ca7a6	exit 0, 0.9 s	holds
+2026-12-15T05:50:55Z	seam-host	run	b8c2d2d	ab1b048e9963d4cb	exit 0, 0.3 s	holds
+2026-12-15T05:50:56Z	seam-events	run	b8c2d2d	508985dccc1ccf8c	exit 0, 0.3 s	holds
+2026-12-15T05:50:56Z	ui-idle-no-work	run	b8c2d2d	691f660306604290	exit 0, 0.5 s	holds
+2026-12-15T05:50:57Z	split-flows	run	b8c2d2d	e655446193aab841	exit 0, 0.4 s	holds
+2026-12-15T05:50:57Z	private-no-leak	run	b8c2d2d	42b623c02ae9923e	exit 0, 10.9 s	holds
+2026-12-15T05:51:08Z	settings-config-edit	run	b8c2d2d	ba455a20a8f2076c	exit 0, 1 s	holds
+2026-12-15T05:51:09Z	settings-parity	run	b8c2d2d	cb61e6a3821e48a3	exit 0, 1 s	holds
+2026-12-15T05:51:10Z	extensions-tiles	run	b8c2d2d	39fba9eb947d9c52	exit 0, 1 s	holds
+2026-12-15T05:51:11Z	score-early-reject	run	b8c2d2d	0cd2a7b90b4e2c1b	exit 0, 0.2 s	holds
+2026-12-15T05:51:12Z	rank-equivalence	run	b8c2d2d	0cd2a7b90b4e2c1b	exit 0, 0.3 s	holds
+2026-12-15T05:51:12Z	ext-manage-core	run	b8c2d2d	e03d96657de1f252	exit 0, 0.2 s	holds
+2026-12-15T05:51:12Z	ext-settings-sole-manager	run	b8c2d2d	bb95bb52ecdb4e67	exit 0, 0.3 s	holds

@@ -32,6 +32,10 @@ wrap_client! {
         fn download_handler(&self) -> Option<DownloadHandler> {
             Some(LointainDownloads::new(self.key.clone()))
         }
+        fn dialog_handler(&self) -> Option<DialogHandler> {
+            // Only the hidden extension manager page: pages keep Chromium's own file picker.
+            (key_of(&self.key) == MANAGER).then(LointainManagerDialogs::new)
+        }
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
             let k = key_of(&self.key);
             if k == POPOVER || k == POPUP || k == STRAY {
@@ -39,6 +43,37 @@ wrap_client! {
             } else {
                 Some(LointainContextMenu::new(self.key.clone()))
             }
+        }
+    }
+}
+
+// The hidden extension manager page's file dialogs (Chromium's "Load unpacked" asks for a
+// folder): nobody could answer one there, so each gets the folder the person already picked in
+// Lointain (`Host::ManagerFolder`), or is cancelled.
+wrap_dialog_handler! {
+    pub(crate) struct LointainManagerDialogs;
+    impl DialogHandler {
+        fn on_file_dialog(
+            &self,
+            _browser: Option<&mut Browser>,
+            _mode: FileDialogMode,
+            _title: Option<&CefString>,
+            _default_file_path: Option<&CefString>,
+            _accept_filters: Option<&mut CefStringList>,
+            _accept_extensions: Option<&mut CefStringList>,
+            _accept_descriptions: Option<&mut CefStringList>,
+            callback: Option<&mut FileDialogCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback else { return 0 };
+            match crate::take_manager_folder() {
+                Some(folder) => {
+                    let mut list = CefStringList::new();
+                    list.append(&folder.to_string_lossy());
+                    cb.cont(Some(&mut list));
+                }
+                None => cb.cancel(),
+            }
+            1
         }
     }
 }

@@ -60,6 +60,11 @@ pub fn set_waker(wake: impl Fn() + Send + Sync + 'static) {
     *APP_WAKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(wake));
 }
 
+/// Wakes the UI loop from another thread (a no-op headless and in tests).
+pub fn wake_ui() {
+    current_waker()();
+}
+
 fn current_waker() -> Arc<dyn Fn() + Send + Sync> {
     APP_WAKER
         .lock()

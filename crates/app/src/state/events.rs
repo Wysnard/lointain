@@ -5,6 +5,15 @@ impl State {
 
     pub fn on_engine(&mut self, e: engine::Event, tx: &mut Tx) -> bool {
         use engine::Event as E;
+        // Chromium's hidden extension manager page is no tab: its events go to the bridge.
+        let manager = match &e {
+            E::Url(k, _) | E::Title(k, _) | E::Favicon(k, _) | E::LoadFailed(k, _) | E::Crashed(k) | E::Closed(k) | E::PageFocused(k) => *k,
+            E::Loading { tab, .. } | E::CdpResult { tab, .. } | E::CrashedDetail { tab, .. } => *tab,
+            _ => 0,
+        } == engine::MANAGER;
+        if manager {
+            return crate::ext_bridge::on_event(self, &e);
+        }
         match e {
             E::Ready => {
                 // Chromium's start-up may install its own link handler: take it back.
@@ -42,6 +51,17 @@ impl State {
                     eprintln!("[url] tab={k} {u}");
                 }
                 self.pending.remove(&id);
+                // A page that lands on Chromium's extension manager (an extension sending its
+                // tab there) gives way to Settings → Extensions: Chromium's page never shows.
+                let to_manager = self.b.tab(id).is_some().then(|| lointain_core::ext_manage::manager_page(&u)).flatten();
+                if let Some(target) = to_manager {
+                    let was_active = self.b.current().active == Some(id);
+                    self.close(id);
+                    if was_active {
+                        self.open_manager_page(&target);
+                    }
+                    return true;
+                }
                 // Bound first, so the event sweep can turn each guard round.
                 let menu_on_tab = self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
                     || self.nav_history.pending_open.as_ref().is_some_and(|p| p.tab == id);
@@ -224,6 +244,14 @@ impl State {
                 // Web pages cannot open Lointain's internal `lointain://` tabs.
                 if url::is_internal(&url) {
                     return false;
+                }
+                // An extension's or Chromium's "manage extensions" (an install's bubble, an
+                // extension's own link) opens Settings → Extensions, never Chromium's page.
+                if let Some(target) = lointain_core::ext_manage::manager_page(&url) {
+                    if foreground {
+                        self.open_manager_page(&target);
+                    }
+                    return true;
                 }
                 // Placed by the profile the asking page runs in (Chromium says), never by the
                 // space on screen: a private popup's link stays private, a normal page's stays

@@ -6,14 +6,36 @@ pub const SETTINGS_URL: &str = "lointain://settings";
 /// Lointain's built-in native History tab URL.
 pub const HISTORY_URL: &str = "lointain://history";
 
-/// Lointain's built-in native Extensions tab URL.
+/// Lointain's former Extensions tab. Like `chrome://extensions`, it now leads to Settings →
+/// Extensions ([`is_extensions`]), and no tab keeps it.
 pub const EXTENSIONS_URL: &str = "lointain://extensions";
 
-/// True when `url` names Lointain's native Settings tab (`lointain://settings` with optional `/`, `?…`, or `#…`).
+/// True when `url` names Lointain's native Settings tab (`lointain://settings` with optional `/`,
+/// a section, `?…`, or `#…`: `lointain://settings/extensions?id=…`).
 pub fn is_settings(url: &str) -> bool {
     let t = url.trim();
     let base = t.split(['?', '#']).next().unwrap_or(t).trim_end_matches('/');
-    base.eq_ignore_ascii_case(SETTINGS_URL)
+    let base = match base.get(..SETTINGS_URL.len()) {
+        Some(head) if head.eq_ignore_ascii_case(SETTINGS_URL) => &base[SETTINGS_URL.len()..],
+        _ => return false,
+    };
+    base.is_empty() || (base.starts_with('/') && !base[1..].contains('/'))
+}
+
+/// The section a Settings address names (`lointain://settings/extensions` is `extensions`),
+/// lowercase, and the `?id=` it carries. `None` for the plain address or any other.
+pub fn settings_target(url: &str) -> Option<(String, Option<String>)> {
+    if !is_settings(url) {
+        return None;
+    }
+    let t = url.trim();
+    let (base, query) = match t.split_once('?') {
+        Some((b, q)) => (b, q.split('#').next().unwrap_or(q)),
+        None => (t.split('#').next().unwrap_or(t), ""),
+    };
+    let section = base.trim_end_matches('/').get(SETTINGS_URL.len() + 1..).filter(|s| !s.is_empty())?.to_ascii_lowercase();
+    let id = query.split('&').filter_map(|kv| kv.split_once('=')).find(|(k, _)| *k == "id").map(|(_, v)| v.to_string()).filter(|v| !v.is_empty());
+    Some((section, id))
 }
 
 /// True when `url` names Lointain's native History tab (`lointain://history` with optional `/`, `?…`, or `#…`).
@@ -23,16 +45,16 @@ pub fn is_history(url: &str) -> bool {
     base.eq_ignore_ascii_case(HISTORY_URL)
 }
 
-/// True when `url` names Lointain's native Extensions tab (`lointain://extensions` with optional `/`, `?…`, or `#…`).
+/// True when `url` is an extension manager's address (`chrome://extensions`,
+/// `lointain://extensions`, with `?id=` and the like): it opens Settings → Extensions, the one
+/// extension manager, never Chromium's page. See [`crate::ext_manage::manager_target`].
 pub fn is_extensions(url: &str) -> bool {
-    let t = url.trim();
-    let base = t.split(['?', '#']).next().unwrap_or(t).trim_end_matches('/');
-    base.eq_ignore_ascii_case(EXTENSIONS_URL)
+    crate::ext_manage::manager_target(url).is_some()
 }
 
 /// True when `url` is a built-in native Rune tab (never creating a Chromium process).
 pub fn is_native(url: &str) -> bool {
-    is_settings(url) || is_history(url) || is_extensions(url)
+    is_settings(url) || is_history(url)
 }
 
 /// True when `s` starts with `prefix`, ignoring ASCII case, without lowercasing a copy.
@@ -393,6 +415,20 @@ mod tests {
         assert!(is_history("lointain://history?q=alps"));
         assert!(is_native("lointain://history"));
         assert!(!is_history("https://example.com"));
+        // Settings sections are deep links; anything deeper is not Settings.
+        assert!(is_settings("lointain://settings/extensions?id=abc"));
+        assert!(!is_settings("lointain://settings/extensions/more"));
+        assert!(!is_settings("lointain://settingsx"));
+        assert_eq!(settings_target("lointain://settings"), None);
+        assert_eq!(settings_target("lointain://Settings/Extensions/?id=abc#x"), Some(("extensions".into(), Some("abc".into()))));
+        assert_eq!(settings_target("lointain://settings/general"), Some(("general".into(), None)));
+        // Both extension managers' addresses lead to Settings, and neither is a tab of its own.
+        assert_eq!(interpret("chrome://extensions"), Some(Typed::Url("chrome://extensions".into())));
+        for u in ["chrome://extensions", "chrome://extensions/?id=abc", "lointain://extensions", "LOINTAIN://EXTENSIONS/"] {
+            assert!(is_extensions(u), "{u}");
+            assert!(!is_native(u), "{u}");
+        }
+        assert!(!is_extensions("https://example.com/extensions"));
         assert_eq!(interpret("rust lang"), Some(Typed::Search("rust lang".into())));
         assert_eq!(interpret("wik"), Some(Typed::Search("wik".into())));
         assert_eq!(interpret("file.c"), Some(Typed::Search("file.c".into())));

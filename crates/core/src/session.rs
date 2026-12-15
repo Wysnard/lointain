@@ -344,9 +344,13 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
     for (s, &sid) in saved.spaces.iter().zip(&ids) {
         let mut order = vec![];
         let add_tab = |b: &mut Browser, st: &SavedTab, preserved: bool| -> Option<crate::TabId> {
-            let id = b.new_tab(sid, &st.url).ok()?;
+            // A saved extension manager tab (Lointain's former `lointain://extensions`, or
+            // Chromium's page) comes back as Settings, where extensions are managed now.
+            let manager = crate::url::is_extensions(&st.url);
+            let url = if manager { crate::url::SETTINGS_URL } else { st.url.as_str() };
+            let id = b.new_tab(sid, url).ok()?;
             if let Some(tab) = b.tab_mut(id) {
-                tab.title = st.title.clone();
+                tab.title = if manager { "Settings".into() } else { st.title.clone() };
                 tab.loading = false;
                 if preserved {
                     tab.open = st.open;
@@ -591,6 +595,21 @@ mod tests {
         assert_eq!((r.spaces[0].hue, r.spaces[0].color.as_deref()), (3, None), "and a palette pick");
         assert_eq!(r.current().name, "Personal");
         assert_eq!(r.active_tab().unwrap().url, "https://c.example");
+    }
+
+    /// Extensions are managed in Settings now: a saved `lointain://extensions` or
+    /// `chrome://extensions` tab comes back as Settings, never as a tab of its own.
+    #[test]
+    fn saved_extension_manager_tabs_come_back_as_settings() {
+        let saved = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[],"tabs":[
+            {"url":"lointain://extensions","title":"Extensions"},
+            {"url":"chrome://extensions/?id=cfgkpmnofieeifbffhinkhnpglkipllp","title":"Extensions"},
+            {"url":"https://a.example","title":"A"}],"active":2}],"active_space":0,"history":[]}"#;
+        let saved: Saved = serde_json::from_str(saved).unwrap();
+        let (r, _) = restore(&saved).unwrap();
+        assert!(r.check().is_empty());
+        let urls: Vec<(&str, &str)> = r.current().ordered().filter_map(|id| r.tab(id)).map(|t| (t.url.as_str(), t.title.as_str())).collect();
+        assert_eq!(urls, vec![(crate::url::SETTINGS_URL, "Settings"), (crate::url::SETTINGS_URL, "Settings"), ("https://a.example", "A")]);
     }
 
     #[test]

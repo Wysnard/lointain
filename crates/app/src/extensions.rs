@@ -41,7 +41,7 @@ pub fn unpacked_id(path: &Path) -> String {
 }
 
 /// Reads a single unpacked extension folder's manifest.json with the given Chromium extension id.
-fn read_one(p: &Path, id: String) -> Option<Extension> {
+pub fn read_one(p: &Path, id: String) -> Option<Extension> {
     let m: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(p.join("manifest.json")).ok()?).ok()?;
     let s = |v: &serde_json::Value| v.as_str().map(str::to_string);
     let name = s(&m["name"])
@@ -2035,7 +2035,7 @@ mod tests {
         rt.frame(2.0);
         assert!(rt.state.b.tab(tab).is_none(), "a middle click closed the page");
         tap(&mut rt, "ext-dock-manage");
-        assert!(rt.state.b.active_tab().is_some_and(|t| lointain_core::url::is_extensions(&t.url)), "the heading opened the Extensions page");
+        assert!(rt.state.settings_active() && rt.state.settings.section == crate::settings::Section::Extensions, "the heading opened Settings → Extensions");
     }
 
     /// Round 2 UI F7: on a 180pt sidebar with nine Spaces (both rows overflowing), the word

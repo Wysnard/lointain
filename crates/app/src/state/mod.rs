@@ -255,8 +255,10 @@ pub struct State {
     pub extensions: Vec<crate::extensions::Extension>,
     /// Validated unpacked extension folders passed to Chromium at startup (from config.toml / env).
     pub unpacked_extensions: Vec<PathBuf>,
-    /// Native Extension Management (`lointain://extensions`) state and inspected site access.
+    /// Settings → Extensions: what is open in it, and site access read from manifests and prefs.
     pub ext_manager: crate::ext_manager::ExtManagerState,
+    /// The line to Chromium's own extension manager, which makes every change (see `ext_bridge`).
+    pub ext_bridge: crate::ext_bridge::Bridge,
     pub renaming: Option<(SpaceId, TextEdit)>,
     pub(crate) renaming_dead: TextEdit,
     pub(crate) renaming_focused: bool,
@@ -524,6 +526,7 @@ impl State {
             extensions: vec![],
             unpacked_extensions: vec![],
             ext_manager: Default::default(),
+            ext_bridge: Default::default(),
             renaming: None,
             renaming_dead: TextEdit::new(""),
             renaming_focused: false,

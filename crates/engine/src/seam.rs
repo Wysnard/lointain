@@ -198,6 +198,15 @@ pub enum Host {
     /// Whether the lightweight Ctrl+Tab switcher is armed or visible (sent only on open/close
     /// transitions so AppKit Control-release and CEF key hooks run with zero idle polling).
     SwitcherActive(bool),
+    /// While Chromium asks the person to confirm a change made from its hidden extension manager
+    /// page (removing an extension), lays that page's window, invisible and deaf to the mouse,
+    /// over the browser window and gives it the keys, so Chromium's own dialog shows centred over
+    /// Lointain (`true`); then puts it back out of sight and gives the keys back (`false`).
+    ManagerConsent(bool),
+    /// The folder the hidden extension manager page's next file dialog answers with (Chromium's
+    /// "Load unpacked" asks for one): the one the person picked in Lointain. `None` cancels any
+    /// dialog it opens. Machine-specific, so not in a trace.
+    ManagerFolder(Option<std::path::PathBuf>),
 }
 
 /// Chromium as the app sees it: commands out, events in, a few answers on the spot, and the
@@ -319,6 +328,8 @@ impl Engine for Cef {
             Host::QuickWindow(n, rect) => crate::quick_window(n, rect),
             Host::FocusWindow(n) => crate::focus_window(n),
             Host::SwitcherActive(active) => crate::set_switcher_active(active),
+            Host::ManagerConsent(on) => crate::manager_consent(on),
+            Host::ManagerFolder(folder) => crate::set_manager_folder(folder),
         }
     }
 

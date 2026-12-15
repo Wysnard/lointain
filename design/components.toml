@@ -348,6 +348,40 @@ key = "settings-space-picker"
 source = "crates/app/src/settings/view.rs"
 about = "Chooses which space the colour settings apply to."
 
+[[component]]
+group = "Settings"
+name = "Extension manager"
+scene = "settings-extensions"
+key = "settings-card-chrome-extensions"
+source = "crates/app/src/settings/extensions.rs"
+about = "Lointain's only extension manager: Developer mode, Keyboard shortcuts, Get extensions, and every extension as Chromium reads it."
+
+[[component]]
+group = "Settings"
+name = "Extension removal"
+variant = "Chromium asking"
+scene = "settings-extensions-remove"
+key = "settings-ext-remove-asking-cjpalhdlnbpafiamejdnhcphjbkeiagm"
+source = "crates/app/src/settings/extensions.rs"
+about = "While Chromium's own confirmation is up over the window; Keep it closes Chromium's question."
+
+[[component]]
+group = "Settings"
+name = "Extension keyboard shortcuts"
+scene = "settings-extensions-shortcuts"
+key = "settings-card-ext-shortcuts"
+source = "crates/app/src/settings/extensions.rs"
+about = "chrome://extensions/shortcuts in Lointain: every turned-on extension's commands, set by pressing them."
+
+[[component]]
+group = "Settings"
+name = "Extension shortcut row"
+variant = "Recording"
+scene = "settings-extensions-shortcuts"
+key = "settings-ext-command-jjhefcfhmnkfeepcpnilbbkaadhngkbi-save-page"
+source = "crates/app/src/settings/extensions.rs"
+about = "One command: what it does, its keys or Press shortcut…, Clear and Cancel, and where it works (In Lointain or Everywhere)."
+
 # ---- Onboarding ----------------------------------------------------------------------------
 
 [[component]]

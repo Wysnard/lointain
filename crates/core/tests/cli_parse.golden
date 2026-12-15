@@ -37,7 +37,15 @@ APP & CONFIG:
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
   theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
-  extensions [cmd]     list | add <folder> | remove <folder>
+  extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
+                       Live, through Chromium (same as Settings → Extensions):
+                       info [ext] | settings [ext] | enable <ext> | disable <ext>
+                       access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
+                       private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
+                       clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
+                       update | load <folder> | uninstall <ext> --yes (Chromium asks you)
+                       shortcuts [ext] | shortcut <ext> <command|popup> <keys|none>
+                       shortcut-scope <ext> <command|popup> <global|lointain>
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -445,7 +453,31 @@ APP & CONFIG:
 ["extensions", "unpin"]
   => Err("usage: lointain extensions unpin <id>")
 ["extensions", "bogus"]
-  => Err("unknown extensions subcommand 'bogus' (expected list, add, remove, pin, unpin)")
+  => Err("unknown extensions subcommand 'bogus' (expected list, add, remove, pin, unpin, info, settings, enable, disable, access, allow, revoke, private, file-access, errors, clear-errors, reload, inspect, developer-mode, update, load, shortcuts, shortcut, shortcut-scope, uninstall)")
+["extensions", "load", "./ext"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: None, action: Load("./ext") }) })
+["extensions", "load"]
+  => Err("usage: lointain extensions load <folder>")
+["extensions", "shortcuts"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: None, action: Shortcuts }) })
+["extensions", "shortcuts", "uBlock"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcuts }) })
+["extensions", "shortcut", "uBlock", "popup", "cmd+shift+u"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcut { command: "popup", keys: Some("cmd+shift+u") } }) })
+["extensions", "shortcut", "uBlock", "popup", "none"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcut { command: "popup", keys: None } }) })
+["extensions", "shortcut", "uBlock", "popup", "shift+u"]
+  => Err("'shift+u' is not a shortcut Chromium takes: ⌘ or ⌃ (or ⌥ without them) and one key, like cmd+shift+y")
+["extensions", "shortcut", "uBlock", "popup"]
+  => Err("usage: lointain extensions shortcut <id|name> <command|popup> <keys|none>")
+["extensions", "shortcut-scope", "uBlock", "popup", "global"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: ShortcutScope { command: "popup", global: true } }) })
+["extensions", "shortcut-scope", "uBlock", "popup", "sideways"]
+  => Err("usage: lointain extensions shortcut-scope <id|name> <command|popup> <global|lointain>")
+["extensions", "uninstall", "uBlock"]
+  => Err("removing uBlock needs your consent: run `lointain extensions uninstall uBlock --yes`")
+["extensions", "uninstall", "uBlock", "--yes"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: Uninstall }) })
 ["mods"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Mods(List) })
 ["mod", "list"]

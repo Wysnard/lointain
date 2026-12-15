@@ -516,7 +516,7 @@ fn not_secure(rt: &Runtime<State>) -> bool {
 /// finished http(s) page Chromium did not call secure; never for chrome:// pages.
 #[test]
 fn the_address_pill_through_a_load() {
-    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: format!("http://{NEXT}") }, Command::FocusPage(TAB), Command::FetchFavicon { tab: TAB, url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://extensions".into() }, Command::FocusPage(4)]));
+    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: format!("http://{NEXT}") }, Command::FocusPage(TAB), Command::FetchFavicon { tab: TAB, url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://settings".into() }, Command::FocusPage(4)]));
     open_from_bar(&mut rt, "www.gnu.org");
     assert!(locked(&rt) && !not_secure(&rt), "a secure page: the lock");
     // A typed address the page has not taken yet: no lock, nothing said, while it loads.
@@ -532,7 +532,7 @@ fn the_address_pill_through_a_load() {
     deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: false });
     assert!(!locked(&rt) && not_secure(&rt), "a finished http page: Not secure");
     // Chromium's own pages are never called not secure.
-    run_from_bar(&mut rt, "manage extensions");
+    run_from_bar(&mut rt, "passwords and privacy");
     deliver(&mut rt, &replay, Event::Loading { tab: 4, loading: false, back: false, forward: false, secure: false });
     assert!(!not_secure(&rt), "chrome:// is not a web page");
     played_to_the_end(&replay, "pill");

@@ -1,0 +1,6 @@
+{
+  "manifest_version": 3,
+  "name": "Lointain Probe Two",
+  "version": "1.0",
+  "description": "A do-nothing extension scripts/check-ext-api.sh loads through Chromium's own Load unpacked, then asks Chromium to remove."
+}
