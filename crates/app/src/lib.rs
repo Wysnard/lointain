@@ -1115,7 +1115,14 @@ impl Overlay {
     /// Its window key, title, first size and options: what its factory builds the spec from.
     pub fn frame(self) -> (&'static str, &'static str, (f32, f32), rune::WindowOptions) {
         match self {
-            Overlay::Bar => (overlay::KEY, "Lointain command bar", WINDOW, rune::WindowOptions::launcher_panel()),
+            // Rune shadows the individual menus and bar. A native shadow would trace
+            // their translucent edges again across the transparent overlay.
+            Overlay::Bar => (
+                overlay::KEY,
+                "Lointain command bar",
+                WINDOW,
+                rune::WindowOptions::launcher_panel().macos(|m| m.shadow(false)),
+            ),
             Overlay::Drag => (overlay::DRAG_KEY, "Lointain drag overlay", WINDOW, hidden_overlay().click_through(true)),
             Overlay::Hover => (overlay::HOVER_KEY, "Lointain hover preview", WINDOW, hidden_overlay().click_through(true)),
             Overlay::Status => (overlay::STATUS_KEY, "Lointain link status", WINDOW, hidden_overlay().click_through(true)),
@@ -1276,13 +1283,13 @@ mod toast_overlay_tests {
 mod overlay_window_tests {
     use super::*;
 
-    /// Each overlay window's options as its factory spelled them out before `Overlay::frame`.
-    fn options_on_base(o: Overlay) -> rune::WindowOptions {
+    /// Expected window options for each overlay.
+    fn expected_options(o: Overlay) -> rune::WindowOptions {
         let hidden = || {
             rune::WindowOptions::default().visible(false).borderless(true).transparent(true).resizable(false).min_size((0.0, 0.0))
         };
         match o {
-            Overlay::Bar => rune::WindowOptions::launcher_panel(),
+            Overlay::Bar => rune::WindowOptions::launcher_panel().macos(|m| m.shadow(false)),
             Overlay::Drag | Overlay::Hover | Overlay::Status => rune::WindowOptions::default()
                 .visible(false)
                 .borderless(true)
@@ -1309,7 +1316,7 @@ mod overlay_window_tests {
     }
 
     #[test]
-    fn every_overlay_window_keeps_the_options_its_factory_had() {
+    fn every_overlay_window_has_the_expected_options() {
         let mut keys = std::collections::HashSet::new();
         for o in Overlay::ALL {
             let spec = o.spec();
@@ -1317,7 +1324,7 @@ mod overlay_window_tests {
             assert_eq!(spec.key(), key, "{o:?}: the spec is built from its frame");
             assert!(keys.insert(key), "{o:?}: keys are unique");
             assert_eq!(Overlay::ALL[o as usize], o, "{o:?}: its slot index is its place in ALL");
-            let base = options_on_base(o);
+            let expected = expected_options(o);
             assert!(!options.visible && options.borderless && options.transparent, "{o:?}: hidden, bare, transparent");
             assert_eq!(options.click_through, matches!(o, Overlay::Drag | Overlay::Hover | Overlay::Status), "{o:?}");
             assert_eq!(options.resizable, o == Overlay::Quick, "{o:?}");
@@ -1325,7 +1332,7 @@ mod overlay_window_tests {
             let panel = format!("{options:?}").contains("nonactivating_panel: true");
             assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory), "{o:?}");
             // Every field, the macOS ones (panel, corner radius, shadow) included.
-            assert_eq!(format!("{options:?}"), format!("{base:?}"), "{o:?}: options as on base");
+            assert_eq!(format!("{options:?}"), format!("{expected:?}"), "{o:?}: overlay options");
         }
         let frame = |o: Overlay| {
             let (key, title, size, _) = o.frame();
