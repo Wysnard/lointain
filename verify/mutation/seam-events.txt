@@ -2,15 +2,10 @@ $ cargo test -q -p lointain --test engine_replay -- switching_tabs a_link_opens 
 mutate seam-events
 files crates/app/src/state/events.rs, crates/app/src/state/actions.rs, crates/app/src/extensions.rs, crates/app/src/find.rs
 planted 6 edits from the list you wrote.
-killed    5. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+killed    6. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     5 of 6 caught of the defects that ran, 83.3%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/state/events.rs:478  edit: a link from another app does not bring Lointain forward
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     6 of 6 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -19,7 +14,7 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/app/src/state/events.rs:257  edit: a shortcut pressed in the page is ignored. exit 101
-  survived  crates/app/src/state/events.rs:478  edit: a link from another app does not bring Lointain forward
+  killed    crates/app/src/state/events.rs:478  edit: a link from another app does not bring Lointain forward. exit 101
   killed    crates/app/src/state/events.rs:208  edit: a named favicon is never fetched. exit 101
   killed    crates/app/src/state/actions.rs:51  edit: a deleted space's pages stay open in Chromium. exit 101
   killed    crates/app/src/extensions.rs:416  edit: a second pick does not close the popup in Chromium. exit 101
