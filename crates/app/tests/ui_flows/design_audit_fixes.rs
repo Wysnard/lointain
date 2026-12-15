@@ -781,17 +781,17 @@ fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
             });
             let els = rt.elements();
             let card = find_el(&els, "settings-card-chrome-extensions").rect;
-            let toolbar_btn = find_el(&els, "settings-open-ext-manager").rect;
-            let manage_btn = find_el(&els, "settings-manage-extensions").rect;
+            let toolbar_btn = find_el(&els, "settings-ext-devmode").rect;
+            let manage_btn = find_el(&els, "settings-ext-store").rect;
             let heading = els
                 .iter()
-                .find(|e| e.text.as_deref() == Some("CHROME EXTENSIONS") && !e.exiting)
-                .unwrap_or_else(|| panic!("{scene} {size:?}: missing CHROME EXTENSIONS heading"));
+                .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
+                .unwrap_or_else(|| panic!("{scene} {size:?}: missing EXTENSIONS heading"));
 
             if let Some(ts) = heading.text_size {
                 assert!(
                     heading.rect[2] + 1.0 >= ts[0],
-                    "{scene} {size:?}: CHROME EXTENSIONS squeezed to {}pt (needs {}pt)",
+                    "{scene} {size:?}: EXTENSIONS squeezed to {}pt (needs {}pt)",
                     heading.rect[2],
                     ts[0]
                 );

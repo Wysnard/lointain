@@ -2,31 +2,31 @@ use super::*;
 
 // ---- colour helpers -----------------------------------------------------------------------------
 
-fn err_fg(l: &Look) -> Color {
+pub(super) fn err_fg(l: &Look) -> Color {
     if l.dark { color("#F28B82") } else { color("#C5221F") }
 }
 
-fn err_bg(l: &Look) -> Color {
+pub(super) fn err_bg(l: &Look) -> Color {
     err_fg(l).alpha(if l.dark { 0.16 } else { 0.09 })
 }
 
-fn err_border(l: &Look) -> Color {
+pub(super) fn err_border(l: &Look) -> Color {
     err_fg(l).alpha(if l.dark { 0.55 } else { 0.45 })
 }
 
 /// Quiet structural hairline used for chrome dividers and inner row separators.
-fn quiet_line(l: &Look) -> Color {
+pub(super) fn quiet_line(l: &Look) -> Color {
     if l.dark { l.line } else { l.ink.alpha(0.07) }
 }
 
 /// Crisp card outline matching `border-on-surface/10` on Air and theme line in dark mode.
-fn card_border(l: &Look) -> Color {
+pub(super) fn card_border(l: &Look) -> Color {
     if l.dark { l.line } else { l.ink.alpha(0.10) }
 }
 
 /// Accent ink for selected controls and active status labels: harmonizes with coloured spaces and
 /// falls back to Air's calm slate-blue on neutral (Grey/Stone) spaces.
-fn active_accent(l: &Look) -> Color {
+pub(super) fn active_accent(l: &Look) -> Color {
     if l.dark {
         return l.space;
     }
@@ -51,7 +51,7 @@ fn active_tint_bg(l: &Look) -> Color {
 
 /// Formats a filesystem path cleanly for display, resolving `..` when possible and shortening
 /// `$HOME` to `~`.
-fn display_path(path: &std::path::Path) -> String {
+pub(super) fn display_path(path: &std::path::Path) -> String {
     let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if let Ok(home) = std::env::var("HOME")
         && !home.is_empty()
@@ -63,7 +63,7 @@ fn display_path(path: &std::path::Path) -> String {
 }
 
 /// Lifted muted ink in Private night so unselected labels comfortably exceed 4.5:1 AA contrast.
-fn muted_fg(l: &Look) -> Color {
+pub(super) fn muted_fg(l: &Look) -> Color {
     if l.dark { mix_oklab(l.muted, l.ink, 0.22) } else { l.muted }
 }
 
@@ -2602,8 +2602,8 @@ fn shortcut_btn(l: &Look, key: String, label: &str, aria_label: String, elevated
 
 // ---- Extensions & Mods section ------------------------------------------------------------------
 
-/// Minimum inner card width (points) needed for "CHROME EXTENSIONS" (~128pt),
-/// "Dock & access" (~120pt), and "Manage extensions" (~152pt) plus gaps to sit on one row.
+/// Minimum inner card width (points) for "EXTENSIONS", the Developer mode switch and "Get
+/// extensions" to sit on one row, and for a row's controls to sit beside its name.
 const CHROME_EXT_HEAD_INLINE_MIN_W: f32 = 450.0;
 
 fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, card_inner_w: f32) -> Vec<El> {
@@ -2690,215 +2690,10 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         out.push(card);
     }
 
-    // 2. Chrome extensions (matches 6.4.png card order: Chrome Extensions above Luau Mods)
-    if matches_query(query, "extensions chrome unpacked addon plugin chromium") {
-        let manage_btn = row()
-            .key("settings-manage-extensions")
-            .role("button")
-            .focusable(true)
-            .label("Manage extensions")
-            .h(28.0)
-            .px(10.0)
-            .gap(6.0)
-            .center_y()
-            .radius(7.0)
-            .fill(if l.dark { l.wash(0.06) } else { l.page })
-            .hover_fill(l.wash(0.09))
-            .border(1.0, card_border(l))
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::Extensions, tx))
-            .child(icon(&icons::ARROW_UP_RIGHT, 13.5).color(muted_fg(l)))
-            .child(text("Manage extensions").font(l.font(12.0, 550.0)).color(l.ink));
-
+    // 2. Installed extensions: Lointain's only extension manager (settings/extensions.rs).
+    if matches_query(query, "extensions chrome unpacked addon plugin chromium developer mode site access permissions remove install web store private") {
         let stack_head = narrow || card_inner_w < CHROME_EXT_HEAD_INLINE_MIN_W;
-        let head = if stack_head {
-            col()
-                .key("settings-chrome-ext-head")
-                .w_full()
-                .min_w(0.0)
-                .gap(8.0)
-                .child(text("CHROME EXTENSIONS").font(l.label()).color(muted_fg(l)).shrink_by(0.0))
-                .child(
-                    row()
-                        .w_full()
-                        .min_w(0.0)
-                        .gap(6.0)
-                        .flex_wrap()
-                        .center_y()
-                        .child(crate::ext_manager::settings_toolbar_access_button(l))
-                        .child(manage_btn),
-                )
-        } else {
-            row()
-                .key("settings-chrome-ext-head")
-                .w_full()
-                .min_w(0.0)
-                .gap(8.0)
-                .center_y()
-                .child(text("CHROME EXTENSIONS").font(l.label()).color(muted_fg(l)).shrink_by(0.0))
-                .child(spacer())
-                .child(
-                    row()
-                        .gap(6.0)
-                        .center_y()
-                        .shrink_by(0.0)
-                        .child(crate::ext_manager::settings_toolbar_access_button(l))
-                        .child(manage_btn),
-                )
-        };
-
-        let mut card = col()
-            .key("settings-card-chrome-extensions")
-            .w_full()
-            .min_w(0.0)
-            .padding(pad)
-            .gap(12.0)
-            .radius(r + 4.0)
-            .fill(soft_bg)
-            .border(1.0, card_border(l))
-            .child(head);
-
-        if s.extensions.is_empty() {
-            card = card.child(
-                text("No extensions loaded yet. Startup extensions listed in config.toml apply on next launch.")
-                    .font(l.small())
-                    .color(muted_fg(l))
-                    .wrap(),
-            );
-        } else {
-            let mut list_rows: Vec<El> = vec![];
-            for e in &s.extensions {
-                let badge = if e.popup {
-                    "Popup"
-                } else if e.page.is_some() {
-                    "Options"
-                } else {
-                    "Background"
-                };
-                let glyph = match s.extension_icons.get(&e.id) {
-                    Some(px) => el().size(18.0, 18.0).radius(4.0).pixels(px),
-                    None => icon(&icons::PUZZLE, 15.0).color(muted_fg(l)),
-                };
-                let icon_box = row()
-                    .size(28.0, 28.0)
-                    .center()
-                    .radius(7.0)
-                    .fill(l.wash(0.06))
-                    .shrink_by(0.0)
-                    .child(glyph);
-                let title_line = row()
-                    .w_full()
-                    .min_w(0.0)
-                    .gap(7.0)
-                    .center_y()
-                    .child(text(e.name.clone()).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0).shrink())
-                    .child(
-                        row()
-                            .h(18.0)
-                            .px(6.0)
-                            .center_y()
-                            .radius(4.0)
-                            .fill(l.wash(0.06))
-                            .shrink_by(0.0)
-                            .child(text(badge.to_string()).font(l.font(10.5, 500.0)).color(muted_fg(l))),
-                    );
-                let mut info = col().grow(1.0).min_w(0.0).gap(1.0).child(title_line);
-                if let Some(dir_path) = e.icon.as_ref().and_then(|p| p.parent()) {
-                    info = info.child(
-                        text(display_path(dir_path))
-                            .font(l.font(11.0, 450.0))
-                            .color(muted_fg(l).alpha(0.80))
-                            .truncate(),
-                    );
-                }
-                let mut row_ctrls = crate::ext_manager::settings_row_controls(s, e, l);
-                if e.page.is_some() {
-                    let ext_id = e.id.clone();
-                    let ext_name = e.name.clone();
-                    row_ctrls.push(
-                        row()
-                            .key(format!("settings-ext-{}", e.id))
-                            .role("button")
-                            .focusable(true)
-                            .label(format!("Open {ext_name}"))
-                            .h(28.0)
-                            .px(12.0)
-                            .center()
-                            .radius(7.0)
-                            .fill(l.wash(0.04))
-                            .hover_fill(l.wash(0.09))
-                            .border(1.0, card_border(l))
-                            .cursor(Cursor::Pointer)
-                            .shrink_by(0.0)
-                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                                crate::extensions::open(s, &ext_id);
-                                tx.animated();
-                            })
-                            .child(text("Open").font(l.font(12.0, 500.0)).color(l.ink)),
-                    );
-                }
-                let ext_row = if stack_head {
-                    // Below 450pt inner width (including 940–1012px with the side rail), place row
-                    // controls below the title line so extension names remain readable instead of
-                    // truncating to a few characters.
-                    let mut action_line = row()
-                        .w_full()
-                        .min_w(0.0)
-                        .pl(if narrow { 0.0 } else { 38.0 })
-                        .gap(6.0)
-                        .flex_wrap()
-                        .center_y();
-                    for ctrl in row_ctrls {
-                        action_line = action_line.child(ctrl);
-                    }
-                    col()
-                        .w_full()
-                        .min_w(0.0)
-                        .px(if narrow { 10.0 } else { 14.0 })
-                        .py(10.0)
-                        .gap(8.0)
-                        .hover_fill(l.wash(0.03))
-                        .child(row().w_full().min_w(0.0).gap(10.0).center_y().child(icon_box).child(info))
-                        .child(action_line)
-                } else {
-                    let mut r_el = row()
-                        .w_full()
-                        .min_w(0.0)
-                        .px(if narrow { 10.0 } else { 14.0 })
-                        .py(10.0)
-                        .gap(10.0)
-                        .center_y()
-                        .hover_fill(l.wash(0.03))
-                        .child(icon_box)
-                        .child(info);
-                    for ctrl in row_ctrls {
-                        r_el = r_el.child(ctrl);
-                    }
-                    r_el
-                };
-                list_rows.push(ext_row);
-            }
-            card = card
-                .child(
-                    col()
-                        .w_full()
-                        .min_w(0.0)
-                        .gap(0.0)
-                        .radius(r)
-                        .clip_rounded(r)
-                        .fill(l.page)
-                        .border(1.0, card_border(l))
-                        .children(interleave_dividers(l, list_rows)),
-                )
-                .child(
-                    text("Startup extension list changes in config.toml apply on next launch.")
-                        .font(l.small())
-                        .color(muted_fg(l))
-                        .wrap(),
-                );
-        }
-        out.push(card);
+        out.push(super::extensions::installed_card(s, l, compact, narrow, stack_head));
     }
 
     // 3. Luau mods
@@ -3046,7 +2841,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
 
 // ---- reusable primitives ------------------------------------------------------------------------
 
-fn inline_err_text(l: &Look, msg: &str) -> El {
+pub(super) fn inline_err_text(l: &Look, msg: &str) -> El {
     text(msg.to_string()).font(l.font(11.5, 550.0)).color(err_fg(l)).wrap()
 }
 
@@ -3064,15 +2859,15 @@ fn setting_row(s: &State, l: &Look, title: &str, desc: &str, control: El, stack:
     }
 }
 
-fn toggle_switch(l: &Look, key: &'static str, label: &'static str, on: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+pub(super) fn toggle_switch(l: &Look, key: impl Into<String>, label: impl Into<String>, on: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     let track = if on { active_accent(l) } else { l.wash(0.18) };
     let thumb_x = if on { 18.0 } else { 2.0 };
     el()
-        .key(key)
+        .key(key.into())
         .role("switch")
         .checked(on)
         .focusable(true)
-        .label(label.to_string())
+        .label(label.into())
         .size(38.0, 22.0)
         .radius(11.0)
         .fill(track)
@@ -3192,7 +2987,7 @@ fn solid_button(l: &Look, r: f32, label: &str, f: impl Fn(&mut State, &mut Tx) +
         .child(text(label.to_string()).font(l.font(12.5, 550.0)).color(fg))
 }
 
-fn action_button(l: &Look, r: f32, label: &str, primary: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+pub(super) fn action_button(l: &Look, r: f32, label: &str, primary: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     let bg = if primary {
         if l.dark { l.space.alpha(0.30) } else { active_tint_bg(l) }
     } else {

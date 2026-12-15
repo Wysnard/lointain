@@ -596,6 +596,11 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
 
 fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> bool {
     match req {
+        // Extensions: answered when Chromium answers (see `ext_bridge`).
+        IpcRequest::Extension { ext, action } => {
+            crate::ext_manager::cli_request(s, ext.as_deref(), action, reply);
+            true
+        }
         // Async page automation ops:
         IpcRequest::Goto { tab, url, timeout_ms } => {
             let resolved = resolve_url(&url, &s.config.search.url);
@@ -962,7 +967,7 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
             return None;
         }
     };
-    let native = [("settings", s.is_settings_tab(id)), ("history", s.is_history_tab(id)), ("extensions", s.is_extensions_tab(id))];
+    let native = [("settings", s.is_settings_tab(id)), ("history", s.is_history_tab(id))];
     if let Some((name, _)) = native.into_iter().find(|&(_, native)| native) {
         let _ = reply.send(IpcResponse::err(format!("cannot run page automation on native lointain://{name} tab")));
         return None;

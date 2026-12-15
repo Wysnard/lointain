@@ -416,6 +416,14 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
             log.lock().unwrap().push(line.trim().to_string());
             let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
             let resp = match req {
+                IpcRequest::Extension { ext: Some(e), .. } if e == "nope" => IpcResponse::err("no extension 'nope' (`lointain extensions info` lists them)"),
+                IpcRequest::Extension { ext, action } => IpcResponse::ok(serde_json::json!({
+                    "done": format!("{action:?} {}", ext.unwrap_or_default()),
+                    "snapshot": { "developer_mode": false, "items": [
+                        { "id": "cjpalhdlnbpafiamejdnhcphjbkeiagm", "name": "uBlock Origin", "state": "ENABLED", "host_access": "ON_CLICK" },
+                        { "id": "jjhefcfhmnkfeepcpnilbbkaadhngkbi", "name": "Readwise", "state": "DISABLED", "host_access": null }
+                    ] }
+                })),
                 IpcRequest::Status => IpcResponse::ok(StatusInfo {
                     running: true,
                     pid: 42,
@@ -704,6 +712,15 @@ fn cli_binary_transcript_matches_golden() {
         vec!["--json", "wait", "--ms", "5"],
         vec!["--timeout", "1", "wait", "--text", "Loaded"],
         vec!["--json", "wait", "#ready"],
+        vec!["extensions", "info"],
+        vec!["extensions", "info", "Readwise"],
+        vec!["extensions", "disable", "uBlock Origin"],
+        vec!["--json", "extensions", "access", "uBlock Origin", "specific"],
+        vec!["extensions", "allow", "uBlock Origin", "example.com"],
+        vec!["extensions", "developer-mode", "on"],
+        vec!["extensions", "uninstall", "uBlock Origin"],
+        vec!["extensions", "uninstall", "uBlock Origin", "--yes"],
+        vec!["extensions", "reload", "nope"],
     ];
     for args in &live {
         run(args, &mut transcript, &seen);

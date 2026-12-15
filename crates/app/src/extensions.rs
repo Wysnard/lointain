@@ -2035,7 +2035,7 @@ mod tests {
         rt.frame(2.0);
         assert!(rt.state.b.tab(tab).is_none(), "a middle click closed the page");
         tap(&mut rt, "ext-dock-manage");
-        assert!(rt.state.b.active_tab().is_some_and(|t| lointain_core::url::is_extensions(&t.url)), "the heading opened the Extensions page");
+        assert!(rt.state.settings_active() && rt.state.settings.section == crate::settings::Section::Extensions, "the heading opened Settings → Extensions");
     }
 
     /// Round 2 UI F7: on a 180pt sidebar with nine Spaces (both rows overflowing), the word

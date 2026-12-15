@@ -40,6 +40,8 @@ pub enum Action {
     CopyUrl,
     OpenConfig,
     LoadExtension,
+    /// Turns Chromium's extension Developer mode on or off (Settings → Extensions).
+    ExtensionDeveloperMode,
     Extensions,
     History,
     Downloads,
@@ -62,7 +64,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 47] = [
+    pub const ALL: [Action; 48] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -93,6 +95,7 @@ impl Action {
         Action::OpenConfig,
         Action::LoadExtension,
         Action::Extensions,
+        Action::ExtensionDeveloperMode,
         Action::History,
         Action::Downloads,
         Action::ChromiumSettings,
@@ -143,6 +146,7 @@ impl Action {
             Action::OpenConfig => "config.open",
             Action::LoadExtension => "extensions.load",
             Action::Extensions => "extensions.manage",
+            Action::ExtensionDeveloperMode => "extensions.developer_mode",
             Action::History => "history.open",
             Action::Downloads => "downloads.open",
             Action::ChromiumSettings => "chromium.settings",
@@ -197,6 +201,7 @@ impl Action {
             Action::OpenConfig => "Open config folder",
             Action::LoadExtension => "Load unpacked extension",
             Action::Extensions => "Manage extensions",
+            Action::ExtensionDeveloperMode => "Toggle extension developer mode",
             Action::History => "History",
             Action::Downloads => "Downloads",
             Action::ChromiumSettings => "Passwords and privacy",
@@ -244,7 +249,8 @@ impl Action {
             Action::CopyUrl => "link clipboard share",
             Action::OpenConfig => "settings preferences options customize toml mods",
             Action::LoadExtension => "addon plugin install unpacked",
-            Action::Extensions => "addon plugin chrome://extensions",
+            Action::Extensions => "addon plugin chrome://extensions lointain://extensions remove uninstall disable enable site access permissions",
+            Action::ExtensionDeveloperMode => "addon plugin extensions developer mode unpacked reload inspect",
             Action::History => "visited pages past lointain://history chrome://history",
             Action::Downloads => "files saved chrome://downloads",
             Action::ChromiumSettings => "chromium cookies site permissions autofill chrome://settings",

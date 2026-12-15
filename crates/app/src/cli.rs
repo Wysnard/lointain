@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use lointain_core::cli::{
-    Cmd, ConfigCmd, ExtCmd, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
+    Cmd, ConfigCmd, ExtAction, ExtCmd, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
     SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, focus_target_js,
     format_snapshot_human, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
 };
@@ -367,6 +367,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
         Cmd::Config(cc) => run_config(dir, cc, json),
         Cmd::Keys(kc) => run_keys(dir, kc, json),
         Cmd::Theme(tc) => run_theme(dir, parsed, tc, timeout, json),
+        Cmd::Extensions(ExtCmd::Live { ext, action }) => run_extensions_live(dir, parsed, ext.clone(), action.clone(), timeout, json),
         Cmd::Extensions(ec) => run_extensions(dir, ec, json),
         Cmd::Mods(mc) => run_mods(dir, mc, json),
         Cmd::Session(sc) => run_session_cmd(dir, sc, json),
@@ -899,7 +900,39 @@ fn run_extensions(dir: &Path, ec: &ExtCmd, json: bool) -> Result<i32, String> {
             emit(json, &serde_json::json!({ "unpinned": id, "pinned_extensions": list }), || println!("unpinned extension {id} from the dock"));
             Ok(0)
         }
+        ExtCmd::Live { .. } => Err("this command needs the running app".into()),
     }
+}
+
+/// `lointain extensions info|enable|disable|access|…`: Settings → Extensions' controls, sent to
+/// the running app, which asks Chromium and answers with Chromium's read.
+fn run_extensions_live(dir: &Path, parsed: &ParsedCli, ext: Option<String>, action: ExtAction, timeout: Duration, json: bool) -> Result<i32, String> {
+    let info = action == ExtAction::Info;
+    let wanted = ext.clone();
+    let data = call_target(dir, parsed, &IpcRequest::Extension { ext, action }, timeout.max(Duration::from_secs(25)))?;
+    emit(json, &data, || {
+        if let Some(done) = data.get("done").and_then(|d| d.as_str())
+            && !info
+        {
+            println!("{done}");
+        }
+        let Some(snap) = data.get("snapshot") else { return };
+        if info {
+            let dev = snap.get("developer_mode").and_then(|v| v.as_bool()).unwrap_or(false);
+            println!("developer mode: {}", if dev { "on" } else { "off" });
+            for it in snap.get("items").and_then(|v| v.as_array()).into_iter().flatten() {
+                let id = it.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let name = it.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                if wanted.as_deref().is_some_and(|w| w != id && !w.eq_ignore_ascii_case(name)) {
+                    continue;
+                }
+                let state = it.get("state").and_then(|v| v.as_str()).unwrap_or("");
+                let access = it.get("host_access").and_then(|v| v.as_str()).unwrap_or("none");
+                println!("{id}  {name}  {state}  site access: {access}");
+            }
+        }
+    });
+    Ok(0)
 }
 
 fn run_mods(dir: &Path, mc: &ModCmd, json: bool) -> Result<i32, String> {

@@ -174,6 +174,19 @@ impl State {
         self.close_site_info();
         self.private_info_open = false;
         let space = self.b.active_space;
+        // Every extension manager's address is Settings → Extensions, the only one.
+        if let Some(focus) = lointain_core::ext_manage::manager_target(url) {
+            return self.open_extensions_settings(focus.as_deref());
+        }
+        if let Some((section, id)) = url::settings_target(url) {
+            if section == crate::settings::Section::Extensions.id() {
+                return self.open_extensions_settings(id.as_deref());
+            }
+            if let Some(sec) = crate::settings::Section::ALL.into_iter().find(|s| s.id() == section) {
+                self.open_settings_section(sec);
+                return self.b.current().active.filter(|&id| self.is_settings_tab(id));
+            }
+        }
         if url::is_settings(url) {
             let existing = self.b.current().ordered().find(|&id| self.is_settings_tab(id));
             if let Some(existing) = existing {
@@ -212,25 +225,6 @@ impl State {
             self.dirty = true;
             return Some(id);
         }
-        if url::is_extensions(url) {
-            let existing = self.b.current().ordered().find(|&id| self.is_extensions_tab(id));
-            if let Some(existing) = existing {
-                self.select(existing);
-                return Some(existing);
-            }
-            if let Some(u) = crate::ext_manager::active_web_url(self) {
-                self.ext_manager.active_site_hint = Some(u);
-            }
-            let id = self.b.new_tab(space, url::EXTENSIONS_URL).ok()?;
-            if let Some(t) = self.b.tab_mut(id) {
-                t.title = "Extensions".into();
-                t.loading = false;
-            }
-            self.refresh_extension_access();
-            self.engine.send(Command::FocusUi);
-            self.dirty = true;
-            return Some(id);
-        }
         let clean = url::strip_pdf_navpanes(url);
         let id = self.b.new_tab(space, &clean).ok()?;
         self.settings.recording_key = None;
@@ -249,16 +243,17 @@ impl State {
         self.link_status.clear();
         self.close_site_info();
         self.close_nav_history();
+        // An extension manager's address or a Settings section: Settings, on that section.
+        if url::is_extensions(url) || url::settings_target(url).is_some() {
+            self.open_new_tab(url);
+            return;
+        }
         if url::is_settings(url) {
             self.open_settings();
             return;
         }
         if url::is_history(url) {
             self.open_history();
-            return;
-        }
-        if url::is_extensions(url) {
-            self.open_extensions_page();
             return;
         }
         let clean = url::strip_pdf_navpanes(url);

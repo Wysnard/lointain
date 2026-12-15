@@ -429,18 +429,6 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
             .h_full()
             .child(crate::history::view(s, l, Some(card_w), Some(card_h)));
     }
-    if s.extensions_active() {
-        return col()
-            .grow(1.0)
-            .w_full()
-            .min_w(0.0)
-            .h_full()
-            .radius(s.theme.radius.page)
-            .clip_rounded(s.theme.radius.page)
-            .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
-            .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
-            .child(crate::ext_manager::view(s, l, card_w));
-    }
     let card = || {
         col()
             .key("card")
@@ -641,16 +629,6 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
             .radius(size * 0.28)
             .fill(bg)
             .child(icon(&icons::HISTORY, (size * 0.72).max(11.0)).color(fg));
-    }
-    if s.is_extensions_tab(id) {
-        let bg = if l.dark { l.space.alpha(0.24) } else { crate::look::mix_oklab(l.surface, l.space, 0.24) };
-        let fg = if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.48) };
-        return row()
-            .size(size, size)
-            .center()
-            .radius(size * 0.28)
-            .fill(bg)
-            .child(icon(&icons::PUZZLE, (size * 0.72).max(11.0)).color(fg));
     }
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);

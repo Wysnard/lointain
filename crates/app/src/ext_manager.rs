@@ -1,24 +1,26 @@
-//! Native Extension Management (`lointain://extensions`), dock pinning, popup presentation,
-//! and real Chromium site-access inspection.
+//! Extensions around Settings → Extensions: where every manager address leads, dock pinning,
+//! popup presentation, and site access read from disk before Chromium answers.
 //!
-//! Security & truthfulness contract:
-//! - Site access is read from each extension's real `manifest.json` (`host_permissions`, MV2
-//!   host patterns in `permissions`, `content_scripts[].matches`, `activeTab`) combined with
-//!   Chromium's profile `Secure Preferences` / `Preferences` (`withholding_permissions`,
-//!   `active_permissions`, `runtime_granted_permissions`).
+//! Settings → Extensions is Lointain's only extension manager: `chrome://extensions`,
+//! `lointain://extensions` (with `?id=`), the bar, the dock's heading and the popup's site
+//! access all open it ([`State::open_extensions_settings`]). Its rows are drawn by
+//! `settings/extensions.rs`; its changes are made by Chromium through `ext_bridge`.
+//!
+//! Truthfulness contract:
+//! - Until Chromium answers, site access is read from each extension's real `manifest.json`
+//!   (`host_permissions`, MV2 host patterns in `permissions`, `content_scripts[].matches`,
+//!   `activeTab`) combined with Chromium's profile `Secure Preferences` / `Preferences`
+//!   (`withholding_permissions`, `active_permissions`, `runtime_granted_permissions`).
 //! - Lointain never fabricates local-only permission toggles that Chromium does not enforce, and
-//!   never broadens an extension's access beyond its declared manifest host permissions.
-//! - Changing site access opens Chromium's real per-extension details page
-//!   (`chrome://extensions/?id=<id>`), where Chromium updates `ScriptingPermissionsModifier` and
-//!   writes signed prefs that Lointain's profile watcher reloads automatically.
+//!   never broadens an extension's access beyond its declared manifest host permissions: the
+//!   choices it offers are Chromium's own, and Chromium refuses any other.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use lointain_core::config_edit::{TomlValue, save_config_key};
-use lointain_core::url;
 use lointain_engine::Command;
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, TextEdit, col, el, icon, row, spacer, text};
 
 use crate::extensions::Extension;
 use crate::icons;
@@ -118,30 +120,28 @@ impl SiteAccess {
     }
 }
 
-/// Transient and inspected state for native Extension Management (`lointain://extensions`).
-#[derive(Clone, Debug, Default)]
+/// What Settings → Extensions has open, and site access read from disk.
+#[derive(Clone, Default)]
 pub struct ExtManagerState {
     /// True once the user explicitly unpinned the last pinned extension in this session,
     /// preventing automatic fallback from re-showing unpinned icons.
     pub pins_cleared: bool,
     /// Real manifest + Chromium profile access metadata keyed by extension id.
     pub access: HashMap<String, ExtensionAccess>,
-    /// Most recent active web tab URL, used to evaluate "This site" while `lointain://extensions`
-    /// is focused.
+    /// The web page on screen when Settings opened, so "this site" still means it there.
     pub active_site_hint: Option<String>,
-    /// Optional status feedback shown at the bottom of `lointain://extensions`.
-    pub notice: Option<String>,
+    /// The extension whose details are open in Settings (a deep link's `?id=` opens it).
+    pub expanded: Option<String>,
+    /// The extension the person asked to remove, waiting for them to confirm.
+    pub confirm_remove: Option<String>,
+    /// "Add a site" in the open extension's site access.
+    pub site_input: TextEdit,
 }
 
 // ---- Chromium manifest & profile inspection -----------------------------------------------------
 
-/// Chromium's real per-extension details and Site Access URL (`chrome://extensions/?id=<id>`).
-pub fn chromium_details_url(id: &str) -> String {
-    format!("chrome://extensions/?id={id}")
-}
-
-/// True when the extension declares host permissions that Chromium allows configuring in
-/// `chrome://extensions/?id=<id>`. Extensions without host permissions cannot be broadened.
+/// True when the extension declares host permissions, so Chromium lets its site access be
+/// chosen. Extensions without host permissions cannot be broadened.
 pub fn can_manage_site_access(access: &ExtensionAccess) -> bool {
     access.manifest.scope != HostScope::None
 }
@@ -540,33 +540,28 @@ pub fn toggle_pin(s: &mut State, id: &str) -> bool {
 // ---- State transitions --------------------------------------------------------------------------
 
 impl State {
-    /// True when `id` is Lointain's built-in native Extensions tab (`lointain://extensions`).
-    pub fn is_extensions_tab(&self, id: lointain_core::TabId) -> bool {
-        self.b.tab(id).is_some_and(|t| url::is_extensions(&t.url))
-    }
-
-    /// True when the active tab in the current space is `lointain://extensions`.
-    pub fn extensions_active(&self) -> bool {
-        self.b.current().active.is_some_and(|id| self.is_extensions_tab(id))
-    }
-
-    /// Opens or focuses the native Extensions tab (`lointain://extensions`) in the current space.
-    pub fn open_extensions_page(&mut self) {
+    /// Opens Settings → Extensions, the one extension manager: every address and button that
+    /// manages extensions lands here. `focus` (a deep link's `?id=`) opens that extension's
+    /// details. Asks Chromium for a fresh read. The Settings tab's id.
+    pub fn open_extensions_settings(&mut self, focus: Option<&str>) -> Option<lointain_core::TabId> {
+        // The page on screen now is "this site" in the details, even with Settings in front.
         if let Some(u) = active_web_url(self) {
             self.ext_manager.active_site_hint = Some(u);
         }
-        self.close_appearance();
-        let existing = self.b.current().ordered().find(|&id| self.is_extensions_tab(id));
-        if let Some(existing) = existing {
-            if self.b.current().active != Some(existing) {
-                self.select(existing);
-            } else {
-                self.engine.send(Command::FocusUi);
-            }
-            return;
+        self.open_settings_section(crate::settings::Section::Extensions);
+        if let Some(id) = focus {
+            self.ext_manager.expanded = Some(id.to_string());
+            self.ext_manager.confirm_remove = None;
         }
-        self.engine.send(Command::ClosePopover);
-        self.open_new_tab(url::EXTENSIONS_URL);
+        self.refresh_extension_access();
+        self.ext_refresh();
+        self.dirty = true;
+        self.b.current().active.filter(|&id| self.is_settings_tab(id))
+    }
+
+    /// Opens Settings → Extensions on the list (the dock's heading, the bar's Extensions).
+    pub fn open_extensions_page(&mut self) {
+        self.open_extensions_settings(None);
     }
 
     /// Refreshes real manifest + Chromium profile site-access metadata for all loaded extensions.
@@ -584,7 +579,232 @@ impl State {
     }
 }
 
-/// Opens an extension from `lointain://extensions` or Settings:
+// ---- Unpacked folders ---------------------------------------------------------------------------
+
+/// Developer mode's "Load unpacked": asks for a folder (macOS's own picker), checks its
+/// `manifest.json`, and adds it to `config.toml`'s `extensions`, which Chromium loads at the
+/// next launch. Chromium's own picker is not used: it would open in its hidden page's window.
+pub fn load_unpacked(s: &mut State) {
+    let out = std::process::Command::new("osascript")
+        .args(["-e", "POSIX path of (choose folder with prompt \"Choose an unpacked extension folder (the one with manifest.json)\")"])
+        .output();
+    let Ok(out) = out else {
+        s.notify("Could not open the folder picker");
+        return;
+    };
+    if !out.status.success() {
+        return;
+    }
+    let picked = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
+    match add_unpacked(s, &picked) {
+        Ok(name) => s.notify_success(&format!("Added {name}. It loads when Lointain restarts.")),
+        Err(e) => s.notify(&e),
+    }
+}
+
+/// Adds folder `folder` to `config.toml`'s `extensions` (the CLI's `extensions add` does the
+/// same). The extension's name, or why the folder is not an extension.
+pub fn add_unpacked(s: &mut State, folder: &str) -> Result<String, String> {
+    let abs = crate::files::resolve(&s.dir, folder);
+    let manifest = std::fs::read_to_string(abs.join("manifest.json")).map_err(|_| format!("No manifest.json in {}", abs.display()))?;
+    let m: serde_json::Value = serde_json::from_str(&manifest).map_err(|e| format!("manifest.json is not valid JSON: {e}"))?;
+    let name = m.get("name").and_then(|v| v.as_str()).unwrap_or("the extension").to_string();
+    if !s.config.extensions.iter().any(|x| x == folder) {
+        let mut list = s.config.extensions.clone();
+        list.push(folder.to_string());
+        if s.dir.as_os_str() != "/nonexistent" {
+            save_config_key(&s.dir.join("config.toml"), None, "extensions", &TomlValue::StrArray(list.clone()))?;
+        }
+        s.config.extensions = list;
+    }
+    Ok(name)
+}
+
+/// `config.toml`'s folders that Chromium has not loaded yet (added since launch): the raw entry
+/// and its resolved path.
+pub fn pending_unpacked(s: &State) -> Vec<(String, PathBuf)> {
+    s.config
+        .extensions
+        .iter()
+        .map(|raw| (raw.clone(), crate::files::resolve(&s.dir, raw)))
+        .filter(|(_, abs)| !s.unpacked_extensions.iter().any(|u| u == abs))
+        .collect()
+}
+
+/// Takes folder `raw` out of `config.toml`'s `extensions`.
+pub fn forget_unpacked(s: &mut State, raw: &str) {
+    let mut list = s.config.extensions.clone();
+    list.retain(|x| x != raw);
+    if list.len() == s.config.extensions.len() {
+        return;
+    }
+    if s.dir.as_os_str() != "/nonexistent"
+        && let Err(e) = save_config_key(&s.dir.join("config.toml"), None, "extensions", &TomlValue::StrArray(list.clone()))
+    {
+        s.notify(&e);
+        return;
+    }
+    s.config.extensions = list;
+}
+
+/// `config.toml`'s startup folders that load extension `id`.
+pub fn startup_folders_of(s: &State, id: &str) -> Vec<String> {
+    s.config
+        .extensions
+        .iter()
+        .filter(|raw| crate::extensions::unpacked_id(&crate::files::resolve(&s.dir, raw)) == id)
+        .cloned()
+        .collect()
+}
+
+/// An extension's page on the Chrome Web Store, where Chromium's own "Remove from Chrome"
+/// removes it.
+pub fn store_page(id: &str) -> String {
+    format!("https://chromewebstore.google.com/detail/{id}")
+}
+
+/// How [`remove`] went.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Removal {
+    /// A startup folder: taken out of `config.toml` and turned off in Chromium now.
+    StartupFolder,
+    /// Opened its store page, where Chromium asks for its own confirmation and removes it.
+    StorePage(String),
+    /// Chromium removes it only through a confirmation Lointain cannot show; the reason.
+    Refused(String),
+}
+
+/// Removes extension `id` after the person confirmed in Settings (or the CLI's `--yes`), as far
+/// as Chromium lets Lointain: Chromium shows its own confirmation for removing any extension
+/// except from that extension's own page or its store page, and in the hidden page nobody
+/// could answer it. So a startup folder (`config.toml`) is dropped there and turned off now
+/// (gone at the next launch, its data kept by Chromium until then), and a store extension
+/// opens its store page, where Chromium's "Remove from Chrome" asks and removes it. Settings
+/// shows the removal when Chromium's profile changes. `reply` answers the CLI.
+pub fn remove(s: &mut State, id: &str, reply: Option<std::sync::mpsc::Sender<lointain_core::cli::IpcResponse>>) -> Removal {
+    s.ext_manager.confirm_remove = None;
+    let info = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(id)).cloned();
+    let name = info.as_ref().map(|i| i.name.clone()).unwrap_or_else(|| "The extension".into());
+    if info.as_ref().is_some_and(|i| !i.can_remove()) {
+        let why = "Your organization keeps this extension installed".to_string();
+        answer_removal(s, reply, Err(why.clone()));
+        return Removal::Refused(why);
+    }
+    let folders = startup_folders_of(s, id);
+    if !folders.is_empty() {
+        for raw in &folders {
+            forget_unpacked(s, raw);
+        }
+        let msg = format!("{name} won't load at the next launch");
+        if info.as_ref().is_some_and(|i| i.enabled()) {
+            s.ext_request(lointain_core::ext_manage::ExtOp::SetEnabled { id: id.to_string(), on: false }, None);
+        }
+        answer_removal(s, reply, Ok((msg, serde_json::json!({ "removed_from_config": folders }))));
+        return Removal::StartupFolder;
+    }
+    let from_store = info.as_ref().is_none_or(|i| i.location == "FROM_STORE");
+    if from_store {
+        let url = store_page(id);
+        s.open_tab(&url);
+        let msg = format!("Remove {name} with “Remove from Chrome” on its store page: Chromium asks you there");
+        answer_removal(s, reply, Ok((msg, serde_json::json!({ "store_page": url }))));
+        return Removal::StorePage(url);
+    }
+    let why = format!("Chromium removes {name} only with its own confirmation, which Lointain cannot show yet. Turn it off instead.");
+    answer_removal(s, reply, Err(why.clone()));
+    Removal::Refused(why)
+}
+
+/// The CLI's `lointain extensions <live cmd>`: the same controls as Settings → Extensions, made
+/// by Chromium. `ext` is an id, or a name Chromium's last read (or the dock) knows. `reply` gets
+/// Chromium's answer, with its read of every extension.
+pub fn cli_request(s: &mut State, ext: Option<&str>, action: lointain_core::cli::ExtAction, reply: std::sync::mpsc::Sender<lointain_core::cli::IpcResponse>) {
+    use lointain_core::cli::{ExtAction as A, IpcResponse};
+    use lointain_core::ext_manage::{ExtOp, site_pattern};
+    let id = match ext {
+        None => None,
+        Some(e) => match resolve_extension(s, e) {
+            Some(id) => Some(id),
+            None => {
+                let _ = reply.send(IpcResponse::err(format!("no extension '{e}' (`lointain extensions info` lists them)")));
+                return;
+            }
+        },
+    };
+    let need = |id: &Option<String>| id.clone().unwrap_or_default();
+    let op = match action {
+        A::Info => ExtOp::Refresh,
+        A::Settings => {
+            s.open_extensions_settings(id.as_deref());
+            let _ = reply.send(IpcResponse::ok(serde_json::json!({ "done": "Opened Settings → Extensions" })));
+            return;
+        }
+        A::Uninstall => {
+            remove(s, &need(&id), Some(reply));
+            return;
+        }
+        A::Enable(on) => ExtOp::SetEnabled { id: need(&id), on },
+        A::Access(access) => ExtOp::SetHostAccess { id: need(&id), access },
+        A::Allow(site) | A::Revoke(site) if site_pattern(&site).is_none() => {
+            let _ = reply.send(IpcResponse::err(format!("'{site}' is not a web site")));
+            return;
+        }
+        A::Allow(site) => ExtOp::AllowSite { id: need(&id), site: site_pattern(&site).unwrap_or_default() },
+        A::Revoke(site) => ExtOp::RevokeSite { id: need(&id), site: site_pattern(&site).unwrap_or_default() },
+        A::Private(on) => ExtOp::SetIncognito { id: need(&id), on },
+        A::FileAccess(on) => ExtOp::SetFileAccess { id: need(&id), on },
+        A::Errors(on) => ExtOp::SetErrorCollection { id: need(&id), on },
+        A::ClearErrors => ExtOp::ClearErrors { id: need(&id) },
+        A::Reload => ExtOp::Reload { id: need(&id) },
+        A::Inspect => ExtOp::Inspect { id: need(&id) },
+        A::DeveloperMode(on) => ExtOp::SetDeveloperMode(on),
+        A::Update => ExtOp::UpdateAll,
+    };
+    s.ext_request(op, Some(reply));
+}
+
+/// The bar's "Turn off / Turn on <extension>" rows (`FollowupTarget::Mod`), followed by its id.
+pub const BAR_TOGGLE: &str = "extmgr:toggle:";
+
+/// Runs a bar row of the Extensions scope's MANAGE group. False for anything else.
+pub fn run_bar(s: &mut State, id: &str) -> bool {
+    let Some(ext) = id.strip_prefix(BAR_TOGGLE) else { return false };
+    let on = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(ext)).map(|i| !i.enabled()).unwrap_or(true);
+    s.ext_request(lointain_core::ext_manage::ExtOp::SetEnabled { id: ext.to_string(), on }, None);
+    true
+}
+
+/// An extension id from what a person typed: an id, or a name (any case) in Chromium's last
+/// read or among the loaded extensions.
+pub fn resolve_extension(s: &State, typed: &str) -> Option<String> {
+    let t = typed.trim();
+    if lointain_core::ext_manage::is_extension_id(t) {
+        return Some(t.to_string());
+    }
+    let by_name = |name: &str| name.eq_ignore_ascii_case(t);
+    s.ext_bridge
+        .snapshot
+        .as_ref()
+        .and_then(|x| x.items.iter().find(|i| by_name(&i.name)).map(|i| i.id.clone()))
+        .or_else(|| s.extensions.iter().find(|e| by_name(&e.name)).map(|e| e.id.clone()))
+}
+
+fn answer_removal(s: &mut State, reply: Option<std::sync::mpsc::Sender<lointain_core::cli::IpcResponse>>, r: Result<(String, serde_json::Value), String>) {
+    use lointain_core::cli::IpcResponse;
+    match (reply, r) {
+        (Some(tx), Ok((msg, data))) => {
+            let _ = tx.send(IpcResponse::ok(serde_json::json!({ "done": msg, "detail": data })));
+        }
+        (Some(tx), Err(e)) => {
+            let _ = tx.send(IpcResponse::err(e));
+        }
+        (None, Ok((msg, _))) => s.notify_success(&msg),
+        (None, Err(e)) => s.notify(&e),
+    }
+    s.dirty = true;
+}
+
+/// Opens an extension from Settings:
 /// - In live Chromium, delegates to `extensions::toggle_popup` (which opens the real CEF popover
 ///   over an active web tab or falls back to a tab for options / when no web page is active).
 /// - In headless / demo mode (`!s.engine_live`), toggles `s.popover` directly for popup extensions
@@ -650,331 +870,18 @@ fn extension_tile(s: &State, e: &Extension, l: &Look, size: f32) -> El {
     }
 }
 
-// ---- Native `lointain://extensions` View --------------------------------------------------------
+// ---- Dock pin button ----------------------------------------------------------------------------
 
 fn card_border(l: &Look) -> Color {
     if l.dark { l.line.alpha(0.24) } else { l.line }
 }
 
 fn muted_fg(l: &Look) -> Color {
-    if l.dark { l.muted } else { l.muted }
+    l.muted
 }
 
-/// Renders the native `lointain://extensions` tab inside the page card or split pane.
-pub fn view(s: &State, l: &Look, width_hint: f32) -> El {
-    let narrow = width_hint < 620.0;
-    let pad_x = if narrow { 16.0 } else { 40.0 };
-    let pad_y = if narrow { 18.0 } else { 26.0 };
-    let r = s.theme.radius.control;
-    let active_url = active_web_url(s);
-    let active_host = active_url.as_deref().and_then(web_host);
-
-    // Top pagehead matching `target/air-twelve/review.html` start(9).
-    let settings_btn = row()
-        .key("ext-mgr-settings")
-        .role("button")
-        .focusable(true)
-        .label("Extension settings")
-        .h(28.0)
-        .px(10.0)
-        .gap(5.0)
-        .center_y()
-        .radius(7.0)
-        .fill(l.wash(0.05))
-        .hover_fill(l.wash(0.10))
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.open_settings_section(crate::settings::Section::Extensions);
-            tx.animated();
-        })
-        .child(icon(&icons::SETTINGS, 13.0).color(muted_fg(l)))
-        .child(text("Settings").font(l.font(12.0, 520.0)).color(l.ink));
-
-    let chromium_btn = row()
-        .key("ext-mgr-chromium")
-        .role("button")
-        .focusable(true)
-        .label("Manage extensions in Chromium")
-        .h(28.0)
-        .px(10.0)
-        .gap(5.0)
-        .center_y()
-        .radius(7.0)
-        .fill(if l.dark { l.wash(0.06) } else { l.page })
-        .hover_fill(l.wash(0.10))
-        .border(1.0, card_border(l))
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.open_tab("chrome://extensions");
-            tx.animated();
-        })
-        .child(icon(&icons::ARROW_UP_RIGHT, 13.0).color(muted_fg(l)))
-        .child(text(if narrow { "Chromium" } else { "Manage in Chromium" }).font(l.font(12.0, 540.0)).color(l.ink));
-
-    let pagehead = row()
-        .key("ext-mgr-head")
-        .w_full()
-        .h(50.0)
-        .px(16.0)
-        .gap(9.0)
-        .center_y()
-        .shrink_by(0.0)
-        .child(
-            row()
-                .size(26.0, 26.0)
-                .center()
-                .radius(7.0)
-                .fill(l.wash(0.07))
-                .shrink_by(0.0)
-                .child(icon(&icons::PUZZLE, 14.5).color(l.ink)),
-        )
-        .child(text("Extensions").font(l.font(14.5, 620.0)).color(l.ink))
-        .child(spacer())
-        .child(settings_btn)
-        .child(chromium_btn);
-
-    // Section heading + subtitle (+ active site context pill when a web tab is open).
-    let mut sub_row = row()
-        .w_full()
-        .min_w(0.0)
-        .gap(10.0)
-        .center_y()
-        .child(
-            text("Pin an extension to keep it in the dock.")
-                .font(l.font(13.0, 420.0))
-                .color(muted_fg(l))
-                .grow(1.0)
-                .wrap(),
-        );
-    if let Some(host) = &active_host {
-        sub_row = sub_row.child(
-            row()
-                .key("ext-mgr-active-site")
-                .h(22.0)
-                .px(8.0)
-                .gap(5.0)
-                .center_y()
-                .radius(6.0)
-                .fill(l.wash(0.06))
-                .shrink_by(0.0)
-                .child(icon(&icons::LOCK, 11.0).color(muted_fg(l)))
-                .child(text(host.clone()).font(l.font(11.5, 520.0)).color(l.ink)),
-        );
-    }
-
-    let mut inner = col()
-        .w_full()
-        .max_w(755.0)
-        .min_w(0.0)
-        .gap(6.0)
-        .child(text("Dock & access").font(l.font(21.0, 650.0)).color(l.ink))
-        .child(sub_row);
-
-    if s.extensions.is_empty() {
-        let empty = col()
-            .key("ext-mgr-empty")
-            .w_full()
-            .min_w(0.0)
-            .mt(12.0)
-            .padding(28.0)
-            .gap(10.0)
-            .center()
-            .radius(r + 3.0)
-            .fill(if l.dark { l.surface } else { l.wash(0.025) })
-            .border(1.0, card_border(l))
-            .child(
-                row()
-                    .size(38.0, 38.0)
-                    .center()
-                    .radius(10.0)
-                    .fill(l.wash(0.07))
-                    .child(icon(&icons::PUZZLE, 20.0).color(muted_fg(l))),
-            )
-            .child(text("No extensions installed").font(l.font(15.0, 600.0)).color(l.ink))
-            .child(
-                text("Install extensions from Chromium or list unpacked folders in config.toml.")
-                    .font(l.font(12.5, 420.0))
-                    .color(muted_fg(l))
-                    .wrap(),
-            )
-            .child(
-                row()
-                    .role("button")
-                    .focusable(true)
-                    .label("Open chrome://extensions")
-                    .mt(4.0)
-                    .h(30.0)
-                    .px(12.0)
-                    .gap(6.0)
-                    .center()
-                    .radius(7.0)
-                    .fill(l.wash(0.07))
-                    .hover_fill(l.wash(0.12))
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        s.open_tab("chrome://extensions");
-                        tx.animated();
-                    })
-                    .child(icon(&icons::ARROW_UP_RIGHT, 13.0).color(l.ink))
-                    .child(text("Open chrome://extensions").font(l.font(12.0, 550.0)).color(l.ink)),
-            );
-        inner = inner.child(empty);
-    } else {
-        let mut list = col()
-            .key("ext-mgr-list")
-            .w_full()
-            .min_w(0.0)
-            .mt(12.0)
-            .radius(r + 3.0)
-            .clip_rounded(r + 3.0)
-            .fill(if l.dark { l.surface } else { l.page })
-            .border(1.0, card_border(l));
-
-        for (idx, e) in s.extensions.iter().enumerate() {
-            if idx > 0 {
-                list = list.child(el().w_full().h(1.0).fill(card_border(l)));
-            }
-            list = list.child(manager_row(s, e, l, active_url.as_deref(), narrow));
-        }
-        inner = inner.child(list);
-
-        inner = inner.child(
-            text("Site access is enforced by Chromium. Changes made in chrome://extensions sync here automatically.")
-                .font(l.font(11.5, 430.0))
-                .color(muted_fg(l))
-                .mt(10.0)
-                .wrap(),
-        );
-    }
-
-    let scroll = col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .px(pad_x)
-        .py(pad_y)
-        .center_y()
-        .child(inner);
-
-    col()
-        .key("ext-mgr-page")
-        .w_full()
-        .h_full()
-        .min_w(0.0)
-        .min_h(0.0)
-        .fill(l.page)
-        .child(pagehead)
-        .child(el().w_full().h(1.0).fill(card_border(l)).shrink_by(0.0))
-        .child(scroll)
-}
-
-fn manager_row(s: &State, e: &Extension, l: &Look, active_url: Option<&str>, narrow: bool) -> El {
-    let ext_access = s.ext_manager.access.get(&e.id).cloned().unwrap_or_default();
-    let site_access = resolve_site_access(&ext_access, active_url);
-    let manageable = can_manage_site_access(&ext_access);
-    let pinned = is_pinned(s, &e.id);
-    let access_label = site_access.label();
-    let access_detail = site_access.detail();
-
-    let info = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text(e.name.clone()).font(l.font(13.5, 600.0)).color(l.ink).truncate())
-        .child(text(access_detail).font(l.font(12.0, 420.0)).color(muted_fg(l)).truncate());
-
-    // Real Chromium site access control: interactive link to `chrome://extensions/?id=<id>` only
-    // when the extension declares host permissions; honest read-only pill otherwise.
-    let access_control = if manageable {
-        let details_url = chromium_details_url(&e.id);
-        row()
-            .key(format!("ext-mgr-access-{}", e.id))
-            .role("button")
-            .focusable(true)
-            .label(format!("Site access for {}: {} (manage in Chromium)", e.name, access_label))
-            .h(30.0)
-            .px(10.0)
-            .gap(5.0)
-            .center_y()
-            .radius(7.0)
-            .fill(l.wash(0.06))
-            .hover_fill(l.wash(0.11))
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                s.open_tab(&details_url);
-                tx.animated();
-            })
-            .child(text(access_label).font(l.font(12.0, 520.0)).color(l.ink))
-            .child(icon(&icons::ARROW_UP_RIGHT, 11.5).color(muted_fg(l)))
-    } else {
-        row()
-            .key(format!("ext-mgr-access-{}", e.id))
-            .role("status")
-            .label(format!("Site access for {}: {} (no host permissions declared)", e.name, access_label))
-            .h(30.0)
-            .px(10.0)
-            .center_y()
-            .radius(7.0)
-            .fill(l.wash(0.04))
-            .shrink_by(0.0)
-            .child(text(access_label).font(l.font(12.0, 480.0)).color(muted_fg(l)))
-    };
-
-    let pin_btn = pin_button(e, l, pinned, format!("ext-mgr-pin-{}", e.id));
-
-    let mut actions = row()
-        .gap(7.0)
-        .center_y()
-        .shrink_by(0.0)
-        .child(access_control);
-
-    if e.page.is_some() {
-        actions = actions.child(pin_btn);
-        let id = e.id.clone();
-        let name = e.name.clone();
-        let is_open = s.popover.as_deref() == Some(e.id.as_str());
-        let mut open_btn = row()
-            .key(format!("ext-mgr-open-{}", e.id))
-            .role("button")
-            .focusable(true)
-            .label(format!("Open {name}"))
-            .h(30.0)
-            .px(11.0)
-            .center()
-            .radius(7.0)
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                open_extension(s, &id);
-                tx.animated();
-            })
-            .child(text("Open").font(l.font(12.0, 540.0)).color(l.ink));
-        open_btn = if is_open {
-            open_btn.fill(l.accent.alpha(0.14)).border(1.0, l.accent.alpha(0.45))
-        } else {
-            open_btn.fill(l.wash(0.06)).hover_fill(l.wash(0.11))
-        };
-        actions = actions.child(open_btn);
-    }
-
-    row()
-        .key(format!("ext-mgr-row-{}", e.id))
-        .w_full()
-        .min_w(0.0)
-        .px(if narrow { 11.0 } else { 14.0 })
-        .py(12.0)
-        .gap(11.0)
-        .center_y()
-        .hover_fill(l.wash(0.025))
-        .child(extension_tile(s, e, l, 32.0))
-        .child(info)
-        .child(actions)
-}
-
-fn pin_button(e: &Extension, l: &Look, pinned: bool, key: String) -> El {
+/// The pin that keeps an extension in the sidebar's dock (Settings → Extensions).
+pub(crate) fn pin_button(e: &Extension, l: &Look, pinned: bool, key: String) -> El {
     let id = e.id.clone();
     let name = e.name.clone();
     let pin_fg = if pinned {
@@ -1008,90 +915,6 @@ fn pin_button(e: &Extension, l: &Look, pinned: bool, key: String) -> El {
         b.fill(l.wash(0.06)).hover_fill(l.wash(0.11))
     };
     b
-}
-
-// ---- Settings -> Extensions row helpers ---------------------------------------------------------
-
-/// Compact site-access pill/button + dock pin toggle for each row in `lointain://settings`
-/// (`settings-card-chrome-extensions`), preserving existing Settings Extensions layout & controls.
-pub fn settings_row_controls(s: &State, e: &Extension, l: &Look) -> Vec<El> {
-    let mut out = Vec::new();
-    let active_url = active_web_url(s);
-    let ext_access = s.ext_manager.access.get(&e.id).cloned().unwrap_or_default();
-    let site_access = resolve_site_access(&ext_access, active_url.as_deref());
-    let access_label = site_access.label();
-
-    if can_manage_site_access(&ext_access) {
-        let details_url = chromium_details_url(&e.id);
-        out.push(
-            row()
-                .key(format!("settings-ext-access-{}", e.id))
-                .role("button")
-                .focusable(true)
-                .label(format!("Site access for {}: {} (manage in Chromium)", e.name, access_label))
-                .h(28.0)
-                .px(9.0)
-                .gap(4.0)
-                .center_y()
-                .radius(7.0)
-                .fill(l.wash(0.04))
-                .hover_fill(l.wash(0.09))
-                .border(1.0, card_border(l))
-                .cursor(Cursor::Pointer)
-                .shrink_by(0.0)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    s.open_tab(&details_url);
-                    tx.animated();
-                })
-                .child(text(access_label).font(l.font(11.5, 500.0)).color(l.ink))
-                .child(icon(&icons::ARROW_UP_RIGHT, 11.0).color(muted_fg(l))),
-        );
-    } else {
-        out.push(
-            row()
-                .key(format!("settings-ext-access-{}", e.id))
-                .role("status")
-                .label(format!("Site access for {}: {}", e.name, access_label))
-                .h(28.0)
-                .px(9.0)
-                .center_y()
-                .radius(7.0)
-                .fill(l.wash(0.03))
-                .shrink_by(0.0)
-                .child(text(access_label).font(l.font(11.5, 480.0)).color(muted_fg(l))),
-        );
-    }
-
-    if e.page.is_some() {
-        let pinned = is_pinned(s, &e.id);
-        out.push(pin_button(e, l, pinned, format!("settings-ext-pin-{}", e.id)));
-    }
-    out
-}
-
-/// Header button in Settings -> Extensions (`Dock & access`) to jump straight to
-/// `lointain://extensions`.
-pub fn settings_toolbar_access_button(l: &Look) -> El {
-    row()
-        .key("settings-open-ext-manager")
-        .role("button")
-        .focusable(true)
-        .label("Dock & access")
-        .h(28.0)
-        .px(10.0)
-        .gap(5.0)
-        .center_y()
-        .radius(7.0)
-        .fill(l.wash(0.05))
-        .hover_fill(l.wash(0.10))
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.open_extensions_page();
-            tx.animated();
-        })
-        .child(icon(&icons::PIN, 13.0).color(muted_fg(l)))
-        .child(text("Dock & access").font(l.font(12.0, 540.0)).color(l.ink))
 }
 
 // ---- Headless / Native Popup Presentation Panel -------------------------------------------------
@@ -1146,13 +969,13 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
 
     let mut footer = row().w_full().mt(10.0).gap(8.0).center_y();
     if manageable {
-        let details_url = chromium_details_url(&ext.id);
+        let ext_id = ext.id.clone();
         footer = footer.child(
             row()
                 .key("ext-popup-access")
                 .role("button")
                 .focusable(true)
-                .label(format!("Manage site access for {} in Chromium", ext.name))
+                .label(format!("Site access for {} in Settings", ext.name))
                 .h(30.0)
                 .px(10.0)
                 .gap(4.0)
@@ -1163,11 +986,11 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     s.popover = None;
-                    s.open_tab(&details_url);
+                    s.open_extensions_settings(Some(&ext_id));
                     tx.animated();
                 })
                 .child(text("Site access").font(l.font(12.0, 520.0)).color(l.ink))
-                .child(icon(&icons::ARROW_UP_RIGHT, 11.0).color(muted_fg(l))),
+                .child(icon(&icons::CHEVRON_RIGHT, 11.0).color(muted_fg(l))),
         );
     }
     footer = footer.child(spacer()).child(
@@ -1317,6 +1140,73 @@ pub fn seed_demo_extensions(s: &mut State, active_site: Option<&str>, open_popup
     );
 
     s.popover = open_popup_idx.and_then(|i| s.extensions.get(i).map(|e| e.id.clone()));
+    s.ext_bridge.snapshot = Some(demo_snapshot(s, false));
+}
+
+/// What Chromium answers for the demo extensions of [`seed_demo_extensions`] (the same states:
+/// uBlock withheld, Readwise granted fieldnotes.co, Translate activeTab only), plus a turned-off
+/// unpacked one, so headless scenes and tests draw Chromium's full read.
+pub fn demo_snapshot(s: &State, developer_mode: bool) -> lointain_core::ext_manage::Snapshot {
+    use lointain_core::ext_manage::{ExtInfo, HostAccess, SiteGrant, Snapshot, Toggle};
+    let on = Toggle { available: true, on: true };
+    let off = Toggle { available: true, on: false };
+    let info = |e: &Extension, version: &str, description: &str| ExtInfo {
+        id: e.id.clone(),
+        name: e.name.clone(),
+        version: version.into(),
+        description: description.into(),
+        state: "ENABLED".into(),
+        location: "FROM_STORE".into(),
+        may_modify: true,
+        incognito: off,
+        file_access: off,
+        error_collection: off,
+        ..Default::default()
+    };
+    let mut items: Vec<ExtInfo> = vec![];
+    for e in &s.extensions {
+        let it = match e.name.as_str() {
+            "uBlock Origin" => ExtInfo {
+                host_access: Some(HostAccess::OnClick),
+                has_all_hosts: true,
+                permissions: vec!["Read and change all your data on all websites".into(), "Block content on any page".into()],
+                views: 1,
+                options_page: Some(format!("chrome-extension://{}/dashboard.html", e.id)),
+                ..info(e, "1.62.0", "Finally, an efficient blocker. Easy on CPU and memory.")
+            },
+            "Readwise" => ExtInfo {
+                host_access: Some(HostAccess::OnSpecificSites),
+                has_all_hosts: true,
+                hosts: vec![SiteGrant { site: "https://fieldnotes.co/*".into(), granted: true }],
+                permissions: vec!["Read and change your data on fieldnotes.co".into()],
+                incognito: on,
+                ..info(e, "0.14.2", "Save highlights from the web to Readwise.")
+            },
+            _ => ExtInfo {
+                permissions: vec!["Read the page you click it on".into()],
+                ..info(e, "2.0.16", "Translate the page you are reading.")
+            },
+        };
+        items.push(it);
+    }
+    items.push(ExtInfo {
+        id: "kbfnbcaeplbcioakkpcpgfkobkghlhen".into(),
+        name: "Field Notes Clipper".into(),
+        version: "0.3.0".into(),
+        description: "An unpacked extension, turned off.".into(),
+        state: "DISABLED".into(),
+        location: "UNPACKED".into(),
+        may_modify: true,
+        host_access: Some(HostAccess::OnSpecificSites),
+        hosts: vec![SiteGrant { site: "https://fieldnotes.co/*".into(), granted: false }],
+        incognito: off,
+        file_access: on,
+        error_collection: Toggle { available: true, on: developer_mode },
+        path: Some("~/code/field-notes-clipper".into()),
+        errors: if developer_mode { 2 } else { 0 },
+        ..Default::default()
+    });
+    Snapshot { developer_mode, developer_mode_locked: false, can_load_unpacked: true, incognito_available: true, items }
 }
 
 #[cfg(test)]

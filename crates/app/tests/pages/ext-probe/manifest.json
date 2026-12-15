@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Lointain Probe",
+  "version": "1.0",
+  "description": "A do-nothing extension scripts/check-ext-api.sh manages through Chromium.",
+  "host_permissions": ["https://example.com/*", "https://*.wikipedia.org/*"],
+  "permissions": ["storage", "activeTab"],
+  "action": { "default_popup": "popup.html" }
+}

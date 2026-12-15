@@ -12,6 +12,7 @@ pub mod default_browser;
 pub mod downloads;
 pub mod downloads_drawer;
 pub mod drag;
+pub mod ext_bridge;
 pub mod ext_manager;
 pub mod extensions;
 pub mod file_drag;
@@ -371,6 +372,13 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
     }
     if EXTENSIONS_CHANGED.load(Ordering::Relaxed) && EXTENSIONS_CHANGED.swap(false, Ordering::SeqCst) && s.reload_extensions() {
+        // An install from the Web Store or a change by policy: Settings shows Chromium's read.
+        if s.settings_active() && s.settings.section == crate::settings::Section::Extensions {
+            s.ext_refresh();
+        }
+        changed = true;
+    }
+    if s.ext_bridge.waiting() && crate::ext_bridge::poll(s) {
         changed = true;
     }
     if s.bar.open

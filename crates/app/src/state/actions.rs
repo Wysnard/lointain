@@ -213,11 +213,21 @@ impl State {
                 let _ = std::process::Command::new("open").arg(&self.dir).spawn();
                 self.notify_success("Opened the config folder. Edits apply as you save.");
             }
+            // Load unpacked sits behind Developer mode in Settings (its folder picker is the
+            // Mac's, which a command must not open behind the person's back).
             Action::LoadExtension => {
-                self.open_tab("chrome://extensions");
-                self.notify("Turn on Developer mode, then Load unpacked");
+                self.open_extensions_page();
+                let dev = self.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode);
+                self.notify(if dev { "Choose Load unpacked, then the extension's folder" } else { "Turn on Developer mode, then choose Load unpacked" });
             }
-            Action::Extensions => self.open_tab("chrome://extensions"),
+            Action::Extensions => self.open_extensions_page(),
+            Action::ExtensionDeveloperMode => {
+                self.open_extensions_page();
+                match self.ext_bridge.snapshot.as_ref().map(|x| x.developer_mode) {
+                    Some(on) => self.ext_request(lointain_core::ext_manage::ExtOp::SetDeveloperMode(!on), None),
+                    None => self.notify("Developer mode is Chromium's: try again once Settings shows your extensions"),
+                }
+            }
             Action::History => {
                 self.close_appearance();
                 self.close_site_info();
@@ -410,7 +420,11 @@ impl State {
     /// Re-reads installed extensions (startup unpacked + Chromium profile) after Chromium updates
     /// its extension preferences. Returns true only when the visible extension list changed.
     pub fn reload_extensions(&mut self) -> bool {
-        let next = crate::extensions::read_all(&self.unpacked_extensions, &self.dir.join("Profile"));
+        let mut next = crate::extensions::read_all(&self.unpacked_extensions, &self.dir.join("Profile"));
+        // What Chromium says is off stays out of the dock (a startup folder's files cannot say).
+        if let Some(snap) = &self.ext_bridge.snapshot {
+            next.retain(|e| snap.item(&e.id).is_none_or(|i| i.enabled()));
+        }
         let next_access = crate::ext_manager::inspect_all(&next, &self.unpacked_extensions, &self.dir.join("Profile"));
         if next == self.extensions && next_access == self.ext_manager.access {
             return false;

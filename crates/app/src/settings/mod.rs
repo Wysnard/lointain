@@ -2,7 +2,9 @@
 //! or "Settings" in the command bar. Lives as a real browser tab in Rune's page card (including
 //! side-by-side or stacked split view) without creating a Chromium process.
 
+mod extensions;
 mod view;
+pub use extensions::add_typed_site;
 pub use view::view;
 
 use std::time::Instant;
@@ -66,7 +68,7 @@ impl Section {
             Section::Appearance => "Space colour, transparency, page scheme, and private look",
             Section::General => "Search engine, startup spaces, sidebar, downloads, and privacy",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
-            Section::Extensions => "Sidebar dock, popups, Luau mods, and Chrome extensions",
+            Section::Extensions => "Install, turn on and off, site access, the dock, popups, and Luau mods",
         }
     }
 

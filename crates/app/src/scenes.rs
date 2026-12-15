@@ -540,30 +540,50 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         }
         s.ext_dock.offset = 2;
     }),
-    ("ext-manager-air", |s| {
-        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
-        s.open_extensions_page();
-    }),
+    // Extension popups over the page on screen (headless: Lointain's own popup panel).
     ("ext-manager-popup", |s| {
         ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), Some(0));
-        s.open_extensions_page();
-        s.popover = s.extensions.first().map(|e| e.id.clone());
     }),
     ("ext-manager-popup-left", |s| {
         ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), Some(1));
         s.config.sidebar.popup = "left".into();
-        s.open_extensions_page();
-        s.popover = s.extensions.get(1).map(|e| e.id.clone());
     }),
     ("ext-manager-private", |s| {
         demo_private(s);
         ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), Some(1));
-        s.open_extensions_page();
-        s.popover = s.extensions.get(1).map(|e| e.id.clone());
     }),
+    // ---- Settings → Extensions: the one extension manager ---------------------------------------
+    // The list as Chromium reads it: three store extensions and a turned-off unpacked one.
     ("settings-extensions-09", |s| {
         ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
         s.open_settings_section(settings::Section::Extensions);
+    }),
+    // `chrome://extensions/?id=<Readwise>` typed in the bar: Settings, Readwise's details open
+    // (site access on specific sites, its granted site, private browsing, Remove).
+    ("settings-extensions-details", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
+        let id = s.extensions[1].id.clone();
+        s.open_tab(&format!("chrome://extensions/?id={id}"));
+    }),
+    // Developer mode on: Load unpacked and Update now, and the unpacked extension's id, folder,
+    // errors and Reload.
+    ("settings-extensions-developer", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
+        s.ext_bridge.snapshot = Some(ext_manager::demo_snapshot(s, true));
+        s.open_extensions_settings(Some("kbfnbcaeplbcioakkpcpgfkobkghlhen"));
+    }),
+    // Remove asked for: the confirmation before Chromium's store page takes over.
+    ("settings-extensions-remove", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
+        let id = s.extensions[0].id.clone();
+        s.open_extensions_settings(Some(&id));
+        s.ext_manager.confirm_remove = Some(id);
+    }),
+    // Chromium's refusal shown in place (here: a policy-held extension the person tried to change).
+    ("settings-extensions-error", |s| {
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
+        s.open_settings_section(settings::Section::Extensions);
+        s.ext_bridge.error = Some("Chromium could not do it: this extension is managed by your organization".into());
     }),
     // ---- Downloads & PDFs -----------------------------------------------------------------------
     ("downloads", |s| {

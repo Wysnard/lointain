@@ -105,6 +105,34 @@ pub enum ExtCmd {
     Remove(String),
     Pin(String),
     Unpin(String),
+    /// A change or read made by Chromium in the live app (Settings → Extensions' controls).
+    /// `ext` is an extension id or its name.
+    Live { ext: Option<String>, action: ExtAction },
+}
+
+/// What `lointain extensions <cmd>` asks the live app, which asks Chromium (see `ext_manage`):
+/// the same controls as Settings → Extensions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExtAction {
+    /// Chromium's read of every extension (or one) and of Developer mode.
+    Info,
+    /// Opens Settings → Extensions (on one extension).
+    Settings,
+    Enable(bool),
+    Access(crate::ext_manage::HostAccess),
+    /// Grants a site (as typed: `example.com`).
+    Allow(String),
+    Revoke(String),
+    Private(bool),
+    FileAccess(bool),
+    Errors(bool),
+    ClearErrors,
+    Reload,
+    Inspect,
+    DeveloperMode(bool),
+    Update,
+    /// Removes it (the CLI asks for `--yes` first, as Settings asks).
+    Uninstall,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -177,7 +205,7 @@ pub fn is_cli_invocation(args: &[String]) -> bool {
     // Existing internal flags handled directly by main.rs.
     if matches!(
         first.as_str(),
-        "--snap" | "--tree" | "--list-scenes" | "--scene" | "--script" | "--video" | "--check-trace" | "--record-trace" | "--bench"
+        "--snap" | "--tree" | "--list-scenes" | "--scene" | "--script" | "--video" | "--check-trace" | "--record-trace" | "--bench" | "--check-ext-api"
     ) {
         return false;
     }
@@ -641,7 +669,60 @@ fn parse_extensions(args: &[String]) -> Result<ExtCmd, String> {
         Some("remove") | Some("rm") => Ok(ExtCmd::Remove(arg_at(args, 1, "usage: lointain extensions remove <folder>")?)),
         Some("pin") => Ok(ExtCmd::Pin(arg_at(args, 1, "usage: lointain extensions pin <id>")?)),
         Some("unpin") => Ok(ExtCmd::Unpin(arg_at(args, 1, "usage: lointain extensions unpin <id>")?)),
-        Some(other) => Err(format!("unknown extensions subcommand '{other}' (expected list, add, remove, pin, unpin)")),
+        Some(sub) => parse_extensions_live(sub, &args[1..]),
+    }
+}
+
+/// The live subcommands: Settings → Extensions' controls, made by Chromium in the running app.
+fn parse_extensions_live(sub: &str, args: &[String]) -> Result<ExtCmd, String> {
+    let ext = |usage: &str| arg_at(args, 0, &format!("usage: lointain extensions {usage}"));
+    let on_off = |i: usize, usage: &str| -> Result<bool, String> {
+        match args.get(i).map(|s| s.to_ascii_lowercase()).as_deref() {
+            Some("on" | "true" | "yes" | "1") => Ok(true),
+            Some("off" | "false" | "no" | "0") => Ok(false),
+            _ => Err(format!("usage: lointain extensions {usage}")),
+        }
+    };
+    let live = |ext: Option<String>, action: ExtAction| Ok(ExtCmd::Live { ext, action });
+    match sub {
+        "info" | "status" | "show" => live(args.first().cloned(), ExtAction::Info),
+        "settings" | "manage" | "open-settings" => live(args.first().cloned(), ExtAction::Settings),
+        "enable" | "on" => live(Some(ext("enable <id|name>")?), ExtAction::Enable(true)),
+        "disable" | "off" => live(Some(ext("disable <id|name>")?), ExtAction::Enable(false)),
+        "access" | "site-access" => {
+            let usage = "access <id|name> <on-click|specific|all>";
+            let id = ext(usage)?;
+            let access = args.get(1).and_then(|a| crate::ext_manage::HostAccess::parse(a)).ok_or_else(|| format!("usage: lointain extensions {usage}"))?;
+            live(Some(id), ExtAction::Access(access))
+        }
+        "allow" | "revoke" => {
+            let usage = format!("{sub} <id|name> <site>");
+            let id = ext(&usage)?;
+            let site = arg_at(args, 1, &format!("usage: lointain extensions {usage}"))?;
+            if crate::ext_manage::site_pattern(&site).is_none() {
+                return Err(format!("'{site}' is not a web site (try example.com or *.example.com)"));
+            }
+            live(Some(id), if sub == "allow" { ExtAction::Allow(site) } else { ExtAction::Revoke(site) })
+        }
+        "private" | "incognito" => live(Some(ext("private <id|name> <on|off>")?), ExtAction::Private(on_off(1, "private <id|name> <on|off>")?)),
+        "file-access" | "files" => live(Some(ext("file-access <id|name> <on|off>")?), ExtAction::FileAccess(on_off(1, "file-access <id|name> <on|off>")?)),
+        "errors" => live(Some(ext("errors <id|name> <on|off>")?), ExtAction::Errors(on_off(1, "errors <id|name> <on|off>")?)),
+        "clear-errors" => live(Some(ext("clear-errors <id|name>")?), ExtAction::ClearErrors),
+        "reload" => live(Some(ext("reload <id|name>")?), ExtAction::Reload),
+        "inspect" => live(Some(ext("inspect <id|name>")?), ExtAction::Inspect),
+        "developer-mode" | "dev-mode" | "devmode" => live(None, ExtAction::DeveloperMode(on_off(0, "developer-mode <on|off>")?)),
+        "update" => live(None, ExtAction::Update),
+        "uninstall" => {
+            let id = ext("uninstall <id|name> --yes")?;
+            if !args.iter().any(|a| a == "--yes" || a == "-y") {
+                let shown = if id.contains(' ') { format!("\"{id}\"") } else { id.clone() };
+                return Err(format!("removing {id} needs your consent: run `lointain extensions uninstall {shown} --yes`"));
+            }
+            live(Some(id), ExtAction::Uninstall)
+        }
+        other => Err(format!(
+            "unknown extensions subcommand '{other}' (expected list, add, remove, pin, unpin, info, settings, enable, disable, access, allow, revoke, private, file-access, errors, clear-errors, reload, inspect, developer-mode, update, uninstall)"
+        )),
     }
 }
 
@@ -703,7 +784,13 @@ APP & CONFIG:
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
   theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
-  extensions [cmd]     list | add <folder> | remove <folder>
+  extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
+                       Live, through Chromium (same as Settings → Extensions):
+                       info [ext] | settings [ext] | enable <ext> | disable <ext>
+                       access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
+                       private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
+                       clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
+                       update | uninstall <ext> --yes
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -737,6 +824,8 @@ pub enum IpcRequest {
     Text { tab: Option<u64>, selector: Option<String> },
     Screenshot { tab: Option<u64>, full_page: bool },
     Wait { tab: Option<u64>, spec: WaitSpec, timeout_ms: u64 },
+    // Extensions, through Chromium (Settings → Extensions' controls)
+    Extension { ext: Option<String>, action: ExtAction },
     // Headless daemon lifecycle
     Shutdown,
 }
@@ -1203,12 +1292,51 @@ mod tests {
         args.iter().map(|x| x.to_string()).collect()
     }
 
+    /// The CLI reaches every control of Settings → Extensions (settings parity), and removing
+    /// asks for consent there as Settings does.
+    #[test]
+    fn extension_subcommands_reach_every_settings_control() {
+        use crate::ext_manage::HostAccess;
+        let live = |args: &[&str]| match parse_args(&s(args)).map(|p| p.cmd) {
+            Ok(Cmd::Extensions(ExtCmd::Live { ext, action })) => Ok((ext, action)),
+            Ok(other) => Err(format!("{other:?}")),
+            Err(e) => Err(e),
+        };
+        let ub = Some("uBlock Origin".to_string());
+        assert_eq!(live(&["extensions", "info"]), Ok((None, ExtAction::Info)));
+        assert_eq!(live(&["ext", "settings", "uBlock Origin"]), Ok((ub.clone(), ExtAction::Settings)));
+        assert_eq!(live(&["ext", "disable", "uBlock Origin"]), Ok((ub.clone(), ExtAction::Enable(false))));
+        assert_eq!(live(&["ext", "enable", "uBlock Origin"]), Ok((ub.clone(), ExtAction::Enable(true))));
+        assert_eq!(live(&["ext", "access", "uBlock Origin", "on-click"]), Ok((ub.clone(), ExtAction::Access(HostAccess::OnClick))));
+        assert_eq!(live(&["ext", "access", "uBlock Origin", "all"]), Ok((ub.clone(), ExtAction::Access(HostAccess::OnAllSites))));
+        assert_eq!(live(&["ext", "allow", "uBlock Origin", "example.com"]), Ok((ub.clone(), ExtAction::Allow("example.com".into()))));
+        assert_eq!(live(&["ext", "revoke", "uBlock Origin", "example.com"]), Ok((ub.clone(), ExtAction::Revoke("example.com".into()))));
+        assert_eq!(live(&["ext", "private", "uBlock Origin", "on"]), Ok((ub.clone(), ExtAction::Private(true))));
+        assert_eq!(live(&["ext", "file-access", "uBlock Origin", "off"]), Ok((ub.clone(), ExtAction::FileAccess(false))));
+        assert_eq!(live(&["ext", "errors", "uBlock Origin", "on"]), Ok((ub.clone(), ExtAction::Errors(true))));
+        assert_eq!(live(&["ext", "clear-errors", "uBlock Origin"]), Ok((ub.clone(), ExtAction::ClearErrors)));
+        assert_eq!(live(&["ext", "reload", "uBlock Origin"]), Ok((ub.clone(), ExtAction::Reload)));
+        assert_eq!(live(&["ext", "inspect", "uBlock Origin"]), Ok((ub.clone(), ExtAction::Inspect)));
+        assert_eq!(live(&["ext", "developer-mode", "on"]), Ok((None, ExtAction::DeveloperMode(true))));
+        assert_eq!(live(&["ext", "update"]), Ok((None, ExtAction::Update)));
+        assert_eq!(live(&["ext", "uninstall", "uBlock Origin", "--yes"]), Ok((ub.clone(), ExtAction::Uninstall)));
+        // Consent, and the checks Settings makes before Chromium sees anything.
+        assert!(live(&["ext", "uninstall", "uBlock Origin"]).unwrap_err().contains("--yes"));
+        assert!(live(&["ext", "access", "uBlock Origin", "sometimes"]).is_err());
+        assert!(live(&["ext", "allow", "uBlock Origin", "file:///etc"]).is_err());
+        assert!(live(&["ext", "private", "uBlock Origin"]).is_err());
+        assert!(live(&["ext", "frobnicate"]).is_err());
+        // The config-only commands stay as they were.
+        assert_eq!(parse_args(&s(&["ext", "add", "/tmp/x"])).unwrap().cmd, Cmd::Extensions(ExtCmd::Add("/tmp/x".into())));
+    }
+
     #[test]
     fn cli_invocation_filters_gui_and_internal_flags() {
         assert!(!is_cli_invocation(&[]));
         assert!(!is_cli_invocation(&s(&["-psn_0_12345"])));
         assert!(!is_cli_invocation(&s(&["--snap", "out.png"])));
         assert!(!is_cli_invocation(&s(&["--check-trace", "a.jsonl"])));
+        assert!(!is_cli_invocation(&s(&["--check-ext-api"])));
         assert!(!is_cli_invocation(&s(&["--type=renderer"])));
         assert!(is_cli_invocation(&s(&["tabs"])));
         assert!(is_cli_invocation(&s(&["--json", "status"])));

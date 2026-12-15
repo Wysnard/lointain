@@ -39,7 +39,13 @@ APP & CONFIG:
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
   theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
-  extensions [cmd]     list | add <folder> | remove <folder>
+  extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
+                       Live, through Chromium (same as Settings → Extensions):
+                       info [ext] | settings [ext] | enable <ext> | disable <ext>
+                       access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
+                       private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
+                       clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
+                       update | uninstall <ext> --yes
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -86,7 +92,13 @@ APP & CONFIG:
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
   theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
-  extensions [cmd]     list | add <folder> | remove <folder>
+  extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
+                       Live, through Chromium (same as Settings → Extensions):
+                       info [ext] | settings [ext] | enable <ext> | disable <ext>
+                       access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
+                       private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
+                       clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
+                       update | uninstall <ext> --yes
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -133,7 +145,13 @@ APP & CONFIG:
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
   theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
-  extensions [cmd]     list | add <folder> | remove <folder>
+  extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
+                       Live, through Chromium (same as Settings → Extensions):
+                       info [ext] | settings [ext] | enable <ext> | disable <ext>
+                       access <ext> <on-click|specific|all> | allow <ext> <site> | revoke <ext> <site>
+                       private <ext> <on|off> | file-access <ext> <on|off> | errors <ext> <on|off>
+                       clear-errors <ext> | reload <ext> | inspect <ext> | developer-mode <on|off>
+                       update | uninstall <ext> --yes
   mods [cmd]           list | path | enable | disable
   session [cmd]        list | stop <name> | stop-all
   install-cli [dir]    Symlink `lointain` onto $PATH (default: ~/.local/bin)
@@ -244,6 +262,7 @@ page.copy_url        Copy page URL
 config.open          Open config folder
 extensions.load      Load unpacked extension
 extensions.manage    Manage extensions
+extensions.developer_mode Toggle extension developer mode
 history.open         History
 downloads.open       Downloads
 chromium.settings    Passwords and privacy
@@ -386,6 +405,10 @@ stdout:
   {
     "id": "extensions.manage",
     "title": "Manage extensions"
+  },
+  {
+    "id": "extensions.developer_mode",
+    "title": "Toggle extension developer mode"
   },
   {
     "id": "history.open",
@@ -1182,6 +1205,7 @@ folder.new_regular     (unbound)      New regular folder
 config.open            (unbound)      Open config folder
 extensions.load        (unbound)      Load unpacked extension
 extensions.manage      (unbound)      Manage extensions
+extensions.developer_mode (unbound)      Toggle extension developer mode
 downloads.open         (unbound)      Downloads
 chromium.settings      (unbound)      Passwords and privacy
 page.print             (unbound)      Print
@@ -1594,6 +1618,12 @@ stdout:
     "glyphs": "",
     "id": "extensions.manage",
     "title": "Manage extensions"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "extensions.developer_mode",
+    "title": "Toggle extension developer mode"
   },
   {
     "chords": [],
@@ -2702,6 +2732,90 @@ sent: {"op":"wait","tab":null,"spec":{"kind":"selector","selector":"#ready"},"ti
 stdout:
 {"ok":false,"error":"unknown error"}
 stderr:
+
+$ lointain extensions info
+exit: Some(0)
+sent: {"op":"extension","ext":null,"action":"Info"}
+stdout:
+developer mode: off
+cjpalhdlnbpafiamejdnhcphjbkeiagm  uBlock Origin  ENABLED  site access: ON_CLICK
+jjhefcfhmnkfeepcpnilbbkaadhngkbi  Readwise  DISABLED  site access: none
+stderr:
+
+$ lointain extensions info Readwise
+exit: Some(0)
+sent: {"op":"extension","ext":"Readwise","action":"Info"}
+stdout:
+developer mode: off
+jjhefcfhmnkfeepcpnilbbkaadhngkbi  Readwise  DISABLED  site access: none
+stderr:
+
+$ lointain extensions disable uBlock Origin
+exit: Some(0)
+sent: {"op":"extension","ext":"uBlock Origin","action":{"Enable":false}}
+stdout:
+Enable(false) uBlock Origin
+stderr:
+
+$ lointain --json extensions access uBlock Origin specific
+exit: Some(0)
+sent: {"op":"extension","ext":"uBlock Origin","action":{"Access":"OnSpecificSites"}}
+stdout:
+{
+  "done": "Access(OnSpecificSites) uBlock Origin",
+  "snapshot": {
+    "developer_mode": false,
+    "items": [
+      {
+        "host_access": "ON_CLICK",
+        "id": "cjpalhdlnbpafiamejdnhcphjbkeiagm",
+        "name": "uBlock Origin",
+        "state": "ENABLED"
+      },
+      {
+        "host_access": null,
+        "id": "jjhefcfhmnkfeepcpnilbbkaadhngkbi",
+        "name": "Readwise",
+        "state": "DISABLED"
+      }
+    ]
+  }
+}
+stderr:
+
+$ lointain extensions allow uBlock Origin example.com
+exit: Some(0)
+sent: {"op":"extension","ext":"uBlock Origin","action":{"Allow":"example.com"}}
+stdout:
+Allow("example.com") uBlock Origin
+stderr:
+
+$ lointain extensions developer-mode on
+exit: Some(0)
+sent: {"op":"extension","ext":null,"action":{"DeveloperMode":true}}
+stdout:
+DeveloperMode(true) 
+stderr:
+
+$ lointain extensions uninstall uBlock Origin
+exit: Some(2)
+stdout:
+stderr:
+error: removing uBlock Origin needs your consent: run `lointain extensions uninstall "uBlock Origin" --yes`
+
+$ lointain extensions uninstall uBlock Origin --yes
+exit: Some(0)
+sent: {"op":"extension","ext":"uBlock Origin","action":"Uninstall"}
+stdout:
+Uninstall uBlock Origin
+stderr:
+
+$ lointain extensions reload nope
+exit: Some(1)
+sent: {"op":"extension","ext":"nope","action":"Reload"}
+stdout:
+stderr:
+error: no extension 'nope' (`lointain extensions info` lists them)
 
 file shots/a.png: Some(8)
 file b.png: Some(8)

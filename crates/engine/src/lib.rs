@@ -61,6 +61,12 @@ pub const POPOVER: TabKey = u64::MAX - 2;
 /// inside it via `chrome.tabs.create`, then reveals centered and hides again when closed.
 pub const ANCHOR: TabKey = u64::MAX - 3;
 
+/// Chromium's own extension manager (`chrome://extensions`), loaded in a page that is never
+/// shown: Settings → Extensions calls its `chrome.developerPrivate` / `chrome.management` API
+/// through DevTools (`Command::Cdp`), so every change is made and enforced by Chromium while the
+/// person only ever sees Lointain's screen. Its window stays off screen, with no parent.
+pub const MANAGER: TabKey = u64::MAX - 4;
+
 /// Base key for ephemeral Link Preview and external lightweight browser windows. Keys in
 /// `[LINK_PREVIEW_BASE, POPOVER)` never collide with real `TabId`s and never appear in the
 /// sidebar, session, or recents until promoted via [`seam::Command::PromoteTab`].
@@ -68,7 +74,7 @@ pub const LINK_PREVIEW_BASE: TabKey = 1 << 61;
 
 /// True when `key` belongs to an ephemeral Link Preview or external lightweight window.
 pub fn is_preview_key(key: TabKey) -> bool {
-    (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR
+    (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR && key != MANAGER
 }
 
 type SharedKey = Arc<AtomicU64>;
@@ -1161,8 +1167,8 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
-        if HIDDEN.load(Ordering::SeqCst) {
-            // Hidden (trace check / headless CLI): no parent window, never shown, but sized to a
+        if HIDDEN.load(Ordering::SeqCst) || key == MANAGER {
+            // Hidden (trace check / headless CLI, or the extension manager page): no parent window, never shown, but sized to a
             // real desktop viewport off-screen so layout, rects, and screenshots work properly.
             window.set_bounds(Some(&Rect { x: -30000, y: 0, width: 1280, height: 800 }));
             if let Some(n) = ns.as_ref() {

@@ -90,7 +90,7 @@ impl State {
                     rows.push(FollowupItem {
                         kind: commands::Kind::Command,
                         title: "No extensions installed yet".into(),
-                        subtitle: "Install from Chrome Web Store or load unpacked in chrome://extensions".into(),
+                        subtitle: "Get one from the Chrome Web Store, or load an unpacked folder".into(),
                         action_label: "Manage",
                         target: FollowupTarget::Action(Action::Extensions),
                         badge: None,
@@ -98,26 +98,42 @@ impl State {
                         danger: false,
                     });
                 }
-                rows.push(FollowupItem {
-                    kind: commands::Kind::Command,
-                    title: "Extension toolbar & access".into(),
-                    subtitle: "lointain://extensions".into(),
-                    action_label: "Open",
-                    target: FollowupTarget::Mod(format!("ext:{}", url::EXTENSIONS_URL)),
-                    badge: Some("Page"),
-                    group: Some("MANAGE"),
-                    danger: false,
-                });
+                // Settings → Extensions is the one manager; its everyday controls are here too.
                 rows.push(FollowupItem {
                     kind: commands::Kind::Command,
                     title: Action::Extensions.title().into(),
-                    subtitle: "chrome://extensions".into(),
+                    subtitle: "Settings → Extensions".into(),
                     action_label: "Open",
                     target: FollowupTarget::Action(Action::Extensions),
-                    badge: Some("Page"),
+                    badge: None,
                     group: Some("MANAGE"),
                     danger: false,
                 });
+                if let Some(snap) = &self.ext_bridge.snapshot {
+                    for it in snap.items.iter().filter(|i| i.can_toggle()) {
+                        let on = it.enabled();
+                        rows.push(FollowupItem {
+                            kind: commands::Kind::Command,
+                            title: format!("{} {}", if on { "Turn off" } else { "Turn on" }, it.name),
+                            subtitle: it.summary(),
+                            action_label: if on { "Turn off" } else { "Turn on" },
+                            target: FollowupTarget::Mod(format!("{}{}", crate::ext_manager::BAR_TOGGLE, it.id)),
+                            badge: None,
+                            group: Some("MANAGE"),
+                            danger: false,
+                        });
+                    }
+                    rows.push(FollowupItem {
+                        kind: commands::Kind::Command,
+                        title: Action::ExtensionDeveloperMode.title().into(),
+                        subtitle: if snap.developer_mode { "On: reload, inspect, errors" } else { "Off" }.into(),
+                        action_label: if snap.developer_mode { "Turn off" } else { "Turn on" },
+                        target: FollowupTarget::Action(Action::ExtensionDeveloperMode),
+                        badge: None,
+                        group: Some("MANAGE"),
+                        danger: false,
+                    });
+                }
                 rows.push(FollowupItem {
                     kind: commands::Kind::Command,
                     title: Action::LoadExtension.title().into(),
@@ -455,6 +471,7 @@ impl State {
                 if !crate::appearance::run(self, &id)
                     && !crate::moves::run(self, &id)
                     && !crate::extensions::run(self, &id)
+                    && !crate::ext_manager::run_bar(self, &id)
                     && !crate::settings::run_bar_command(self, &id)
                 {
                     self.run_mod(&id, tx);
