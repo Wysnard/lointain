@@ -342,8 +342,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= extensions::poll_readout(s, clock, tx);
     changed |= nav_history::poll(s, clock, tx);
     changed |= sleep::poll(s, clock, tx);
-    if let Some(key) = s.restore_focus.take() {
-        tx.focus(key, true);
+    if let Some((key, ring)) = s.restore_focus.take() {
+        tx.focus(key, ring);
     }
     changed |= ipc::poll(s, tx);
     changed |= poke::poll(s, tx);

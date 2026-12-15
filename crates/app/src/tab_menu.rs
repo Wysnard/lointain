@@ -960,9 +960,12 @@ impl State {
             MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
         };
         if restore_tab_focus && !menu.return_key.is_empty() && can_restore {
-            self.restore_focus = Some(menu.return_key.clone());
+            // The ring comes back only when the keyboard was driving (as a web menu's trigger):
+            // a click outside the menu dismisses it too, and must not leave a ring on the tab row.
+            let ring = menu.keyboard || tx.focus_visible();
+            self.restore_focus = Some((menu.return_key.clone(), ring));
             if self.bar_inline {
-                tx.focus(menu.return_key, true);
+                tx.focus(menu.return_key, ring);
             }
             if !self.bar_inline {
                 self.engine.send(Command::FocusUi);
@@ -1114,7 +1117,7 @@ impl State {
                         self.notify_undo(if was_pinned { "Tab unpinned" } else { "Tab pinned" });
                         if menu.keyboard {
                             let next_key = if was_pinned { format!("tab-{}", target.0) } else { format!("pin-{}", target.0) };
-                            self.restore_focus = Some(next_key.clone());
+                            self.restore_focus = Some((next_key.clone(), true));
                             if self.bar_inline {
                                 tx.focus(next_key, true);
                             }
@@ -1299,7 +1302,7 @@ impl State {
                 MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
             };
             if valid {
-                self.restore_focus = Some(menu.return_key.clone());
+                self.restore_focus = Some((menu.return_key.clone(), true));
                 if self.bar_inline {
                     tx.focus(menu.return_key.clone(), true);
                 }
@@ -2176,6 +2179,28 @@ mod tests {
         rt.pointer_up(800.0, 400.0);
         rt.frame(1.0 / 60.0);
         assert!(rt.state.tab_menu.is_none(), "outside click dismisses menu");
+    }
+
+    #[test]
+    fn a_menu_opened_and_closed_with_the_mouse_leaves_no_focus_ring() {
+        let (mut rt, _) = runtime_with(crate::WINDOW, |_| {});
+        rt.window_focus(true);
+        let bg = rt.state.b.current().tabs[2];
+        let bg_key = format!("tab-{}", bg.0);
+        let sidebar_w = rect_of(&rt, &bg_key)[2];
+        for (x, y) in [(800.0, 400.0), (sidebar_w * 0.5, 600.0)] {
+            rclick_key(&mut rt, &bg_key);
+            assert!(rt.state.tab_menu.is_some());
+            rt.pointer_move(x, y);
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            for _ in 0..3 {
+                rt.frame(1.0 / 60.0);
+            }
+            assert!(rt.state.tab_menu.is_none(), "a click at ({x}, {y}) dismisses the menu");
+            let ringed: Vec<_> = rt.elements().into_iter().filter(|e| e.focus_visible).filter_map(|e| e.key).collect();
+            assert!(ringed.is_empty(), "a click at ({x}, {y}) leaves a focus ring on {ringed:?}");
+        }
     }
 
     #[test]
