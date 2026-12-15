@@ -295,7 +295,7 @@ impl State {
             | SpaceConfirm::DeleteArchived { return_focus, .. }
             | SpaceConfirm::DeleteSpace { return_focus, .. } => {
                 if let Some(key) = return_focus {
-                    self.restore_focus = Some(key.clone());
+                    self.restore_focus = Some((key.clone(), false));
                     tx.focus(key, false);
                 } else {
                     self.keys_to_page(self.b.current().active.is_some());
