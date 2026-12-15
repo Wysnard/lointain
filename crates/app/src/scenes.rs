@@ -3326,7 +3326,21 @@ fn demo_extensions(s: &mut State) {
             icon: None,
         },
     ];
-    list.extend(extensions::read(&[dir]));
+    // Chromium's id for an unpacked extension hashes its folder, so the demo one takes a fixed
+    // fake id and folder: the scenes then draw the same on every checkout.
+    const DEMO_HELLO_ID: &str = "lointainhellodemoextension000000";
+    let mut loaded = extensions::read(&[dir]);
+    let mut icons = extensions::load_icons(&loaded);
+    for ext in &mut loaded {
+        if let Some(px) = icons.remove(&ext.id) {
+            icons.insert(DEMO_HELLO_ID.into(), px);
+        }
+        ext.id = DEMO_HELLO_ID.into();
+        if ext.icon.is_some() {
+            ext.icon = Some("~/Extensions/lointain-hello/icon.png".into());
+        }
+    }
+    list.extend(loaded);
     list.push(extensions::Extension {
         id: "ddkjiahejlhfcafbddmgiahcphecmpfh".into(),
         name: "uBlock Origin Lite".into(),
@@ -3341,7 +3355,7 @@ fn demo_extensions(s: &mut State) {
         popup: true,
         icon: None,
     });
-    s.extension_icons = extensions::load_icons(&list);
+    s.extension_icons = icons;
     s.extensions = list;
 }
 

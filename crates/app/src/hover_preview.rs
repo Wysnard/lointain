@@ -788,12 +788,13 @@ fn dispatch_capture(s: &mut State, id: TabId, url: String, nav_gen: u64) -> u64 
         "optimizeForSpeed": true,
     })
     .to_string();
-    s.engine.send(Command::Cdp {
+    let cmd = Command::Cdp {
         id: cdp_id,
         tab: id.0,
         method: "Page.captureScreenshot".into(),
         params,
-    });
+    };
+    s.engine.send(cmd);
     cdp_id
 }
 

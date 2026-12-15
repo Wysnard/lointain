@@ -2,14 +2,14 @@
 //! poll loop and sidebar) driven by keys, with Chromium played back from a trace. No window
 //! opens and no Chromium starts.
 
+#[path = "engine_replay/arguments_and_aftermath.rs"]
+mod arguments_and_aftermath;
 #[path = "engine_replay/core_flows.rs"]
 mod core_flows;
 #[path = "engine_replay/incognito.rs"]
 mod incognito;
 #[path = "engine_replay/prefs_notices_pdfs.rs"]
 mod prefs_notices_pdfs;
-#[path = "engine_replay/round6_7.rs"]
-mod round6_7;
 #[path = "engine_replay/sidebar_dnd_sleep.rs"]
 mod sidebar_dnd_sleep;
 #[path = "engine_replay/sidebar_moves.rs"]

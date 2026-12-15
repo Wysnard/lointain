@@ -337,3 +337,69 @@ fn idle_frames_do_zero_work_and_send_no_host_calls() {
     assert_eq!(replay.borrow().sent.len(), sent_before, "zero idle commands");
     assert!(!replay.borrow().host.iter().any(|h| matches!(h, Host::NavHistoryOpen(true))));
 }
+
+#[test]
+fn chromium_dismissing_the_menu_closes_it() {
+    // Escape pressed in the page, or a click on the page, while the menu is open: the engine
+    // says so with NavHistoryDismiss, and the menu must close rather than stay over the page.
+    let (mut rt, replay) = app_with((1280.0, 1024.0), |_| {});
+    let tab = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| {
+        s.nav_history.seed_open(tab, NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, sample_stack(), 3);
+        tx.animated();
+    });
+    advance(&mut rt, 0.05);
+    assert!(rect_of(&rt, "nav-history-popover").is_some(), "menu open before the dismiss");
+    replay.borrow_mut().deliver(Event::NavHistoryDismiss);
+    advance(&mut rt, 0.05);
+    assert!(!rt.state.nav_history.is_open(), "NavHistoryDismiss closes the menu");
+    assert!(rect_of(&rt, "nav-history-popover").is_none(), "no menu drawn after the dismiss");
+}
+
+fn other_tab(rt: &Runtime<State>, tab: lointain_core::TabId) -> lointain_core::TabId {
+    *rt.state.b.current().tabs.iter().find(|t| **t != tab).expect("a second tab")
+}
+
+#[test]
+fn a_new_address_or_an_ended_load_closes_the_menu_of_that_tab_only() {
+    // A page moving on (new address, or a load ending without taking the typed one) leaves its
+    // back/forward menu pointing at entries that are gone: it closes. Another tab's news does not.
+    for ev in ["url", "loaded"] {
+        let (mut rt, replay) = app_with((1280.0, 1024.0), |_| {});
+        let tab = rt.state.b.current().active.unwrap();
+        let other = other_tab(&rt, tab);
+        rt.update(|s, tx| {
+            s.nav_history.seed_open(tab, NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, sample_stack(), 3);
+            tx.animated();
+        });
+        advance(&mut rt, 0.05);
+        let news = |k: lointain_core::TabId| match ev {
+            "url" => Event::Url(k.0, "https://fieldnotes.travel/next".into()),
+            _ => Event::Loading { tab: k.0, loading: false, back: true, forward: true, secure: true },
+        };
+        replay.borrow_mut().deliver(news(other));
+        advance(&mut rt, 0.05);
+        assert!(rt.state.nav_history.is_open(), "{ev} for another tab leaves the menu open");
+        replay.borrow_mut().deliver(news(tab));
+        advance(&mut rt, 0.05);
+        assert!(!rt.state.nav_history.is_open(), "{ev} for the menu's tab closes it");
+    }
+}
+
+#[test]
+fn a_load_starting_in_the_menus_tab_closes_it_and_one_elsewhere_does_not() {
+    let (mut rt, replay) = app_with((1280.0, 1024.0), |_| {});
+    let tab = rt.state.b.current().active.unwrap();
+    let other = other_tab(&rt, tab);
+    rt.update(|s, tx| {
+        s.nav_history.seed_open(tab, NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, sample_stack(), 3);
+        tx.animated();
+    });
+    advance(&mut rt, 0.05);
+    replay.borrow_mut().deliver(Event::Loading { tab: other.0, loading: true, back: true, forward: true, secure: true });
+    advance(&mut rt, 0.05);
+    assert!(rt.state.nav_history.is_open(), "a load in another tab leaves the menu open");
+    replay.borrow_mut().deliver(Event::Loading { tab: tab.0, loading: true, back: true, forward: true, secure: true });
+    advance(&mut rt, 0.05);
+    assert!(!rt.state.nav_history.is_open(), "a load in the menu's tab closes it");
+}

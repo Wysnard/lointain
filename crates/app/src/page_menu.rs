@@ -1422,11 +1422,12 @@ impl State {
             }
             Action::Inspect => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::InspectElement {
+                let cmd = Command::InspectElement {
                     tab: tab.0,
                     x: menu.ctx.page_x,
                     y: menu.ctx.page_y,
-                });
+                };
+                self.engine.send(cmd);
             }
             Action::OpenZoomSubmenu | Action::OpenExtensionSubmenu { .. } | Action::ReturnRoot => {}
         }

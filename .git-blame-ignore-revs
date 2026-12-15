@@ -1,0 +1,6 @@
+# Commits that only move code. Skip them in blame:
+#   git blame --ignore-revs-file .git-blame-ignore-revs <file>
+# (or once per clone: git config blame.ignoreRevsFile .git-blame-ignore-revs)
+
+# #55: the verbatim splits and dedupes reviewed in #44-#54, squashed into one commit
+cb67e69134231ca8f3eff40ff03532607280760f

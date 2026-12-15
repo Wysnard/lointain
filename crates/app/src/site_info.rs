@@ -243,12 +243,13 @@ impl State {
             cleared: false,
             error: None,
         });
-        self.engine.send(Command::InspectSite {
+        let cmd = Command::InspectSite {
             tab: site.tab.0,
             origin: site.origin,
             url: site.url,
             req,
-        });
+        };
+        self.engine.send(cmd);
         tx.animated();
     }
 
@@ -297,13 +298,14 @@ impl State {
             info.req = req;
             info.error = None;
         }
-        self.engine.send(Command::SetSitePermission {
+        let cmd = Command::SetSitePermission {
             tab: tab.0,
             origin,
             permission,
             setting,
             req,
-        });
+        };
+        self.engine.send(cmd);
         tx.animated();
     }
 
@@ -323,11 +325,12 @@ impl State {
             info.open_perm = None;
             info.error = None;
         }
-        self.engine.send(Command::ResetSitePermissions {
+        let cmd = Command::ResetSitePermissions {
             tab: tab.0,
             origin,
             req,
-        });
+        };
+        self.engine.send(cmd);
         tx.animated();
     }
 
@@ -348,12 +351,13 @@ impl State {
             info.clearing = true;
             info.error = None;
         }
-        self.engine.send(Command::ClearSiteData {
+        let cmd = Command::ClearSiteData {
             tab: tab.0,
             origin,
             url,
             req,
-        });
+        };
+        self.engine.send(cmd);
         tx.animated();
     }
 

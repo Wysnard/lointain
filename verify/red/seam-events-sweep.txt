@@ -1,20 +1,10 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay
-# defect: crates/app/src/state.rs:778 edit: crates/app/src/state.rs:778 E::Ready ignored
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
+# defect: crates/app/src/state/events.rs:9 edit: crates/app/src/state/events.rs:9 E::Ready ignored
 # exit: 101
-# digest: 995b68a37a6d2253
-FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state.rs:778: edit: crates/app/src/state.rs:778 E::Ready ignored (exit 101)
-                ),
-            ),
-        ),
-        got: ClosePopover,
-    },
-    Mismatch {
-        expected: Some(
-            SetColorScheme(
-                Some(
-                    false,
-                ),
+# digest: 8bb0a06c6754ed72
+FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state/events.rs:9: edit: crates/app/src/state/events.rs:9 E::Ready ignored (exit 101)
+                None,
             ),
         ),
         got: FocusPage(
@@ -24,22 +14,7 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     Mismatch {
         expected: Some(
             SetColorScheme(
-                Some(
-                    false,
-                ),
-            ),
-        ),
-        got: Zoom {
-            tab: 3,
-            dir: -1,
-        },
-    },
-    Mismatch {
-        expected: Some(
-            SetColorScheme(
-                Some(
-                    false,
-                ),
+                None,
             ),
         ),
         got: ClosePopover,
@@ -47,27 +22,12 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     Mismatch {
         expected: Some(
             SetColorScheme(
-                Some(
-                    false,
-                ),
+                None,
             ),
         ),
         got: FocusPage(
             3,
         ),
-    },
-    Mismatch {
-        expected: Some(
-            SetColorScheme(
-                Some(
-                    false,
-                ),
-            ),
-        ),
-        got: Zoom {
-            tab: 3,
-            dir: 0,
-        },
     },
 ]
 sent: [
@@ -80,127 +40,167 @@ sent: [
     FocusPage(
         3,
     ),
-    Zoom {
-        tab: 3,
-        dir: 1,
-    },
     ClosePopover,
     FocusPage(
         3,
     ),
-    Zoom {
-        tab: 3,
-        dir: -1,
-    },
     ClosePopover,
     FocusPage(
         3,
     ),
-    Zoom {
-        tab: 3,
-        dir: 0,
-    },
 ]
-
----- two_tabs_against_chromium stdout ----
-
-thread 'two_tabs_against_chromium' (5535224) panicked at crates/app/tests/engine_replay.rs:1759:5:
-assertion `left == right` failed: the second tab's title from Chromium
-  left: Some("")
- right: Some("Lointain test next")
-
----- the_toolbar_buttons_in_both_layouts stdout ----
-
-thread 'the_toolbar_buttons_in_both_layouts' (5535220) panicked at crates/app/tests/engine_replay.rs:745:9:
-assertion `left == right` failed: forward, hidden=false
-  left: Some("http://127.0.0.1:47183/home.html")
- right: Some("http://127.0.0.1:47183/next.html")
 
 
 failures:
-    a_background_page_closing_itself_closes_its_own_tab
-    a_broken_config_file_keeps_the_last_good_one
-    a_click_outside_closes_find
-    a_click_outside_closes_the_bar
-    a_command_the_trace_does_not_expect_is_caught
-    a_crash_in_a_background_tab_is_quiet
-    a_deleted_spaces_pages_can_be_reopened
-    a_different_title_in_the_trace_shows_that_title
-    a_download_from_start_to_finish
-    a_download_shows_and_cancels
-    a_failed_load_and_a_crash_are_marked
-    a_failed_load_from_chromium_is_marked
-    a_failed_load_leaves_history
-    a_focus_event_from_a_page_without_the_keys_leaves_the_bar
-    a_link_from_another_app_opens_and_comes_forward
-    a_link_opens_a_tab_in_front_or_behind
-    a_link_opens_in_its_tabs_space
-    a_mod_opens_and_searches
-    a_mod_runs_a_command
-    a_named_favicon_is_fetched
-    a_new_site_gets_its_own_icon
-    a_notice_with_the_sidebar_hidden_brings_it_back
-    a_page_closed_by_quitting_keeps_its_tab
-    a_page_reached_by_a_link_goes_into_history
-    a_page_that_closes_itself_closes_its_tab
-    a_page_that_loads_after_failing_is_no_longer_marked
-    a_pinned_tile_picks_its_tab
-    a_recent_page_on_the_empty_page_opens
-    a_saved_config_file_reaches_chromium
-    a_shortcut_from_the_page_runs
-    a_split_from_the_keyboard
-    a_tab_opened_before_chromium_is_ready_waits
-    a_tab_picked_from_the_bar
-    a_theme_changed_on_disk_is_applied
-    an_extension_popup_opens_over_the_page
-    an_extension_popup_picked_again_closes
-    an_opened_page_is_saved_for_next_time
-    arrow_keys_in_the_bar_pick_the_row
-    chromium_pages_from_the_bar
-    clicking_a_tab_row_and_its_close_button
-    deleting_a_space_closes_its_pages
-    dismissing_a_finished_download_cancels_nothing
-    download_try_again_and_show_all
-    downloads_can_stay_out_of_the_sidebar
-    drag_a_tab_onto_the_page_to_split
-    edit_with_no_tab_opens_one
-    extension_buttons_options_and_a_refused_popup
-    find_closed_from_outside_clears_the_highlights
-    find_enter_on_nothing_and_a_new_search_waits
-    find_ignores_counts_for_another_tab
-    find_in_page_shows_chromiums_count_and_steps
-    find_previous_no_matches_close_and_reopen
-    going_to_another_space_makes_its_page
-    mods_and_extension_buttons_can_be_turned_off
-    navigate_back_forward_reload_close
-    new_tab_edit_and_cmd_enter
-    next_previous_close_and_reopen
-    nothing_is_said_before_chromium_reports
-    open_a_page_against_a_trace_from_the_real_app
-    open_a_page_and_get_its_title
-    picking_a_theme_applies_and_saves_it
-    print_and_dev_tools_reach_the_page
-    reopen_brings_back_the_last_closed_first
-    reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen
-    settings_reach_the_engine
-    stop_a_loading_page
-    switching_tabs_makes_a_page_once_and_focuses_it
-    the_address_pill_through_a_load
-    the_address_says_not_secure_only_when_chromium_does
-    the_bar_closes_only_when_another_app_took_focus
-    the_bar_key_from_the_page_closes_the_bar
-    the_bar_opens_and_closes_every_way
-    the_hidden_sidebar_title_shows_the_lock_only_when_secure
-    the_more_extensions_button_opens_the_bar
-    the_new_space_button
-    the_page_window_sits_on_the_card
-    the_theme_button_switches_theme_and_pages_follow
-    the_toolbar_buttons_in_both_layouts
-    the_typed_address_waits_for_chromium
-    three_tabs_next_previous_and_last
-    two_tabs_against_chromium
-    zoom_from_the_bar
+    arguments_and_aftermath::a_background_page_closing_itself_closes_its_own_tab
+    arguments_and_aftermath::a_broken_config_file_keeps_the_last_good_one
+    arguments_and_aftermath::a_click_outside_closes_find
+    arguments_and_aftermath::a_crash_in_a_background_tab_is_quiet
+    arguments_and_aftermath::a_deleted_spaces_pages_can_be_reopened
+    arguments_and_aftermath::a_download_from_start_to_finish
+    arguments_and_aftermath::a_failed_load_leaves_history
+    arguments_and_aftermath::a_focus_event_from_a_page_without_the_keys_leaves_the_bar
+    arguments_and_aftermath::a_link_opens_in_its_tabs_space
+    arguments_and_aftermath::a_mod_runs_a_command
+    arguments_and_aftermath::a_new_site_gets_its_own_icon
+    arguments_and_aftermath::a_page_reached_by_a_link_goes_into_history
+    arguments_and_aftermath::a_page_that_loads_after_failing_is_no_longer_marked
+    arguments_and_aftermath::a_saved_config_file_reaches_chromium
+    arguments_and_aftermath::a_tab_opened_before_chromium_is_ready_waits
+    arguments_and_aftermath::an_opened_page_is_saved_for_next_time
+    arguments_and_aftermath::arrow_keys_in_the_bar_pick_the_row
+    arguments_and_aftermath::dismissing_a_finished_download_cancels_nothing
+    arguments_and_aftermath::downloads_can_stay_out_of_the_sidebar
+    arguments_and_aftermath::find_enter_on_nothing_and_a_new_search_waits
+    arguments_and_aftermath::find_ignores_counts_for_another_tab
+    arguments_and_aftermath::find_previous_no_matches_close_and_reopen
+    arguments_and_aftermath::mods_and_extension_buttons_can_be_turned_off
+    arguments_and_aftermath::new_tab_edit_and_cmd_enter
+    arguments_and_aftermath::nothing_is_said_before_chromium_reports
+    arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves
+    arguments_and_aftermath::reopen_brings_back_the_last_closed_first
+    arguments_and_aftermath::reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen
+    arguments_and_aftermath::tab_rows_never_go_stale
+    arguments_and_aftermath::the_address_pill_through_a_load
+    arguments_and_aftermath::the_bar_key_from_the_page_closes_the_bar
+    arguments_and_aftermath::the_hidden_sidebar_title_shows_the_lock_only_when_secure
+    arguments_and_aftermath::the_typed_address_waits_for_chromium
+    arguments_and_aftermath::three_tabs_next_previous_and_last
+    arguments_and_aftermath::transparency_changed_on_disk_is_applied
+    arguments_and_aftermath::two_tabs_against_chromium
+    core_flows::a_command_the_trace_does_not_expect_is_caught
+    core_flows::a_different_title_in_the_trace_shows_that_title
+    core_flows::a_download_shows_and_cancels
+    core_flows::a_failed_load_and_a_crash_are_marked
+    core_flows::a_link_from_another_app_opens_and_comes_forward
+    core_flows::a_link_opens_a_tab_in_front_or_behind
+    core_flows::a_named_favicon_is_fetched
+    core_flows::a_page_closed_by_quitting_keeps_its_tab
+    core_flows::a_page_that_closes_itself_closes_its_tab
+    core_flows::a_shortcut_from_the_page_runs
+    core_flows::an_extension_popup_opens_over_the_page
+    core_flows::an_extension_popup_picked_again_closes
+    core_flows::deleting_a_space_closes_its_pages
+    core_flows::find_closed_from_outside_clears_the_highlights
+    core_flows::find_in_page_shows_chromiums_count_and_steps
+    core_flows::navigate_back_forward_reload_close
+    core_flows::open_a_page_against_a_trace_from_the_real_app
+    core_flows::open_a_page_and_get_its_title
+    core_flows::print_and_dev_tools_reach_the_page
+    core_flows::stop_a_loading_page
+    core_flows::switching_tabs_makes_a_page_once_and_focuses_it
+    core_flows::the_address_says_not_secure_only_when_chromium_does
+    core_flows::the_bar_closes_only_when_another_app_took_focus
+    core_flows::the_page_window_sits_on_the_card
+    core_flows::zoom_from_the_bar
+    incognito::a_private_pages_new_tab_is_private_and_ending_closes_all
+    incognito::cmd_n_makes_a_new_space
+    incognito::end_asks_with_several_tabs_and_an_empty_session_does_not_linger
+    incognito::every_way_in_and_out_of_private_browsing
+    incognito::open_privately_from_the_bar_and_outside_links_stay_normal
+    incognito::private_browsing_forgets_everything
+    incognito::quick_new_tab_search_completion_and_suggestions
+    incognito::tab_followups_for_query_and_commands
+    prefs_notices_pdfs::clicking_finished_pdf_download_previews_in_tab
+    prefs_notices_pdfs::collapsed_strip_find_trigger_and_compact_prev_next_close_buttons
+    prefs_notices_pdfs::collapsed_strip_nav_controls_and_find_toggle
+    prefs_notices_pdfs::download_clear_finished_and_retry_completion_respect_private_boundary
+    prefs_notices_pdfs::opening_local_pdf_from_another_app_previews_in_tab
+    prefs_notices_pdfs::pdf_previews_in_tab_with_title_find_and_zoom
+    prefs_notices_pdfs::pdf_private_preview_stays_out_of_history
+    prefs_notices_pdfs::pdf_tab_receives_print_command
+    prefs_notices_pdfs::settings_controls_apply_live_and_persist
+    prefs_notices_pdfs::settings_opens_hides_and_restores_pages_every_way
+    prefs_notices_pdfs::stray_popup_navigating_to_blob_pdf_opens_in_tab
+    prefs_notices_pdfs::toast_completed_failed_and_system_scheme_flows
+    prefs_notices_pdfs::toast_crash_reload_and_clear_on_load_or_close
+    prefs_notices_pdfs::toast_private_download_error_never_leaks_after_end_private
+    prefs_notices_pdfs::toast_private_download_isolation_and_active_tab_retry_parity
+    prefs_notices_pdfs::toast_private_retry_from_settings_and_page_dismiss_chord
+    prefs_notices_pdfs::toast_retry_from_settings_and_after_card_dismiss
+    prefs_notices_pdfs::typing_local_pdf_path_in_bar_opens_file_url_tab
+    prefs_notices_pdfs::typing_local_pdf_path_with_preview_off_does_not_open_tab
+    sidebar_dnd_sleep::a_busy_page_stays_awake_and_sleep_other_tabs_says_how_many
+    sidebar_dnd_sleep::a_tab_out_of_view_for_two_hours_sleeps_and_keeps_its_row
+    sidebar_moves::a_drop_after_switching_space_by_key_gives_the_page_the_keys
+    sidebar_moves::a_drop_in_a_scrolled_list_lands_where_shown
+    sidebar_moves::a_full_row_of_pins_does_not_push_the_list_down
+    sidebar_moves::a_move_to_a_space_can_be_undone_from_its_note
+    sidebar_moves::a_pin_moved_to_a_space_stays_pinned
+    sidebar_moves::a_still_hand_keeps_its_pin_slot
+    sidebar_moves::a_wobble_is_still_a_click
+    sidebar_moves::an_empty_list_still_shows_where_a_tab_lands
+    sidebar_moves::dragging_a_pin_out_unpins_it
+    sidebar_moves::dragging_a_tab_reorders_it
+    sidebar_moves::dragging_into_pins_pins_it
+    sidebar_moves::dragging_pins_reorders_them
+    sidebar_moves::dropping_on_a_space_moves_the_tab
+    sidebar_moves::dropping_where_it_was_changes_nothing
+    sidebar_moves::escape_cancels_a_drag
+    sidebar_moves::follow_the_tab_then_undo_from_its_new_space
+    sidebar_moves::letting_go_on_the_toolbar_changes_nothing
+    sidebar_moves::moving_a_tab_to_a_space_from_the_bar
+    sidebar_moves::moving_the_last_tab_away_gives_the_browser_the_keys
+    sidebar_moves::new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space
+    sidebar_moves::no_dead_zone_between_the_pins_and_the_rows
+    sidebar_moves::switching_space_forgets_the_landed_tab
+    sidebar_moves::the_lifted_card_keeps_up_with_the_hand
+    sidebar_moves::the_lifted_card_leaves_the_sidebar_and_hands_off_to_drop_preview
+    two_pages::a_restored_split_makes_both_pages
+    two_pages::a_split_from_the_keyboard
+    two_pages::a_tab_dropped_on_a_split_replaces_the_page_under_it
+    two_pages::a_tab_dropped_on_a_stacked_split_replaces_the_previewed_pane
+    two_pages::drag_a_tab_onto_the_page_to_split
+    two_pages::dragging_a_split_partner_onto_the_opposite_pane_swaps_the_split
+    two_pages::dragging_a_split_tab_out_of_its_split_row_unsplits_it
+    two_pages::dragging_outside_the_window_and_returning_still_completes_the_split
+    two_pages::dropping_a_pin_on_the_page_keeps_both_tabs_in_the_sidebar
+    two_pages::split_with_from_the_bar
+    ui_entry::a_click_outside_closes_the_bar
+    ui_entry::a_failed_load_from_chromium_is_marked
+    ui_entry::a_mod_opens_and_searches
+    ui_entry::a_notice_with_the_sidebar_hidden_shows_and_dismisses_in_full
+    ui_entry::a_pinned_tile_picks_its_tab
+    ui_entry::a_recent_page_on_the_empty_page_opens
+    ui_entry::a_tab_picked_from_the_bar
+    ui_entry::appearance_panel_closes_when_returning_to_browsing
+    ui_entry::chromium_pages_from_the_bar
+    ui_entry::clicking_a_tab_row_and_its_close_button
+    ui_entry::compact_downloads_card_opens_drawer
+    ui_entry::download_try_again_and_show_all
+    ui_entry::edit_with_no_tab_opens_one
+    ui_entry::extension_buttons_options_and_a_refused_popup
+    ui_entry::extension_strip_settings_and_edge_paths_reach_the_engine
+    ui_entry::extension_tile_and_bar_open_tab_and_reuse_without_duplicates
+    ui_entry::going_to_another_space_makes_its_page
+    ui_entry::next_previous_close_and_reopen
+    ui_entry::settings_reach_the_engine
+    ui_entry::the_bar_opens_and_closes_every_way
+    ui_entry::the_dock_scrolls_to_hidden_extensions
+    ui_entry::the_new_space_button
+    ui_entry::the_palette_button_opens_appearance_panel_and_applies_choices
+    ui_entry::the_toolbar_buttons_in_both_layouts
 
-test result: FAILED. 3 passed; 82 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: FAILED. 27 passed; 148 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

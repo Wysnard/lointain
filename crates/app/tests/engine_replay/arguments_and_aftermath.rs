@@ -1,6 +1,6 @@
 use super::*;
 
-// ---- round 6: the call is made, but in the wrong case or with the wrong argument ------------
+// ---- The call is made, but in the wrong case or with the wrong argument ---------------------
 
 /// Chromium's `Loaded` clears a tab's "did not load" mark.
 #[test]
@@ -458,7 +458,7 @@ fn an_opened_page_is_saved_for_next_time() {
     assert!(saved.contains("https://www.gnu.org"), "session.json names the open page: {saved}");
 }
 
-// ---- round 7: what the app does after an event, when no command follows --------------------
+// ---- What the app does after an event, when no command follows -----------------------------
 
 /// A download's life as Chromium reports it: a nameless first event is ignored; a card follows
 /// progress and the total; a failed update with no name keeps the card's name; newest first;
