@@ -1,6 +1,10 @@
-# Commits that only move code. Skip them in blame:
+# Commits that mostly move code. Skip them in blame:
 #   git blame --ignore-revs-file .git-blame-ignore-revs <file>
 # (or once per clone: git config blame.ignoreRevsFile .git-blame-ignore-revs)
 
-# #55: the verbatim splits and dedupes reviewed in #44-#54, squashed into one commit
+# #55: the verbatim splits and dedupes of #44-#54, squashed into one commit. Not only moves: the
+# dedupes of #52 (the command bar's follow-up rows, crates/core/src/scope.rs), #53 (the CLI and IPC
+# readers, crates/app/src/cli.rs, crates/app/src/ipc.rs, crates/core/src/cli.rs) and #54 (the
+# overlay window table in crates/app/src/lib.rs) rewrote code. Blame those without this file, or
+# it names an older commit for lines #55 wrote.
 cb67e69134231ca8f3eff40ff03532607280760f
