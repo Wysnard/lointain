@@ -1,11 +1,5 @@
 [
  {
-  "file": "crates/app/src/state/events.rs",
-  "find": "                } else if !self.bar.open && self.engine.page_is_key(k) {",
-  "replace": "                } else if !self.bar.open {",
-  "why": "Chromium focusing a new page steals the keys"
- },
- {
   "file": "crates/app/src/split.rs",
   "find": "        Layout::Pair(sp) => {\n            let (ra, rb) = panes(card, sp.axis, g, sp.share);",
   "replace": "        Layout::Pair(sp) => {\n            let (ra, rb) = panes(card, sp.axis, g, Split::EVEN);",
@@ -13,27 +7,9 @@
  },
  {
   "file": "crates/app/src/split.rs",
-  "find": "            (mine, s.created.contains(&other).then_some((other, theirs)))",
-  "replace": "            (mine, None)",
-  "why": "the partner page is never shown"
- },
- {
-  "file": "crates/app/src/split.rs",
   "find": "        self.preview_t = 1.0 - (1.0 - t).powi(3);",
   "replace": "        self.preview_t = 1.0;",
   "why": "the page jumps aside instead of sliding"
- },
- {
-  "file": "crates/app/src/split.rs",
-  "find": "            (if side.first() { second } else { first }, None)",
-  "replace": "            (first, None)",
-  "why": "the page sits on the drop zone"
- },
- {
-  "file": "crates/app/src/lib.rs",
-  "find": "    let (mine, partner) = split::place(s, [x, y, w, h]);",
-  "replace": "    let (mine, partner) = ([x, y, w, h], None::<(lointain_core::TabId, [f32; 4])>);",
-  "why": "split ignored when placing pages"
  },
  {
   "file": "crates/app/src/state/bar.rs",

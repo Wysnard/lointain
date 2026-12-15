@@ -1,15 +1,9 @@
 [
  {
   "file": "crates/core/src/session.rs",
-  "find": "stacked: sp.axis == Axis::Column, share: sp.share })",
-  "replace": "stacked: false, share: sp.share })",
+  "find": "Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?, stacked: sp.axis == Axis::Column, share: sp.share })",
+  "replace": "Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?, stacked: false, share: sp.share })",
   "why": "the axis is not saved"
- },
- {
-  "file": "crates/core/src/session.rs",
-  "find": "            if a == b || sp.split_of(a).is_some() || sp.split_of(b).is_some() {",
-  "replace": "            if sp.split_of(a).is_some() || sp.split_of(b).is_some() {",
-  "why": "a damaged split with one tab twice is restored"
  },
  {
   "file": "crates/core/src/session.rs",

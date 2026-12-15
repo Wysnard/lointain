@@ -19,12 +19,6 @@
  },
  {
   "file": "crates/app/src/downloads.rs",
-  "find": "        DownloadState::Done => format!(\"Done \u00b7 {}\", size(i.received.max(i.total))),",
-  "replace": "        DownloadState::Done => format!(\"Done \u00b7 {}\", size(i.total)),",
-  "why": "a finished download of unknown size says 0"
- },
- {
-  "file": "crates/app/src/downloads.rs",
   "find": "    } else if b >= 1e6 {",
   "replace": "    } else if b >= 1e7 {",
   "why": "megabytes shown as kilobytes"

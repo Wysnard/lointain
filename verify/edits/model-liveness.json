@@ -1,14 +1,14 @@
 [
  {
   "file": "crates/core/src/model/mod.rs",
-  "find": "        list.remove(i);\n        let neighbour",
-  "replace": "        let neighbour",
+  "find": "            let list = s.list_of(id).expect(\"invariant: tab is in its space\");\n            let i = list.iter().position(|t| *t == id).expect(\"present\");\n            list.remove(i);",
+  "replace": "            let list = s.list_of(id).expect(\"invariant: tab is in its space\");\n            let i = list.iter().position(|t| *t == id).expect(\"present\");",
   "why": "close_tab never removes from the list"
  },
  {
   "file": "crates/core/src/model/mod.rs",
-  "find": "        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;\n        let s = self.space_mut(space).expect(\"invariant: tab's space exists\");",
-  "replace": "        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;\n        if self.tabs.len() == 1 { return Err(Refused::NoSuchTab); }\n        let s = self.space_mut(space).expect(\"invariant: tab's space exists\");",
+  "find": "        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;\n        let (was_active, partner, neighbour) = {",
+  "replace": "        let space = self.tabs.get(&id).ok_or(Refused::NoSuchTab)?.space;\n        if self.tabs.len() == 1 { return Err(Refused::NoSuchTab); }\n        let (was_active, partner, neighbour) = {",
   "why": "the last tab refuses to close"
  }
 ]

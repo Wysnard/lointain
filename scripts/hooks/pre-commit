@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Blocks a commit that breaks a browser flow or makes the browser UI do work it should not:
-# runs the headless replay tests and the headless perf gate (crates/app/tests/perf_gate.rs: idle
-# frames do nothing, repeated page news costs no redraw, a frame of the loop stays cheap, and
-# Chromium's work is scheduled on time) when the commit touches Rust code. No window, no
+# runs the headless replay tests, the headless UI flows (ui_flows, which the event sweep rests on)
+# and the headless perf gate (crates/app/tests/perf_gate.rs: idle frames do nothing, repeated page
+# news costs no redraw, a frame of the loop stays cheap, and Chromium's work is scheduled on time)
+# when the commit touches Rust code. No window, no
 # Chromium, no focus taken. The live perf audit (real Chromium) runs before a push: pre-push.
 # Installed by scripts/install-hooks.sh. Skip once with `git commit --no-verify`.
 set -euo pipefail
@@ -10,14 +11,14 @@ cd "$(git rev-parse --show-toplevel)"
 if ! git diff --cached --name-only | grep -qE '^(crates/|Cargo\.(toml|lock)$)'; then
   exit 0
 fi
-echo "pre-commit: replay tests, the seam's and the pump's unit tests, the perf gate"
+echo "pre-commit: replay tests, UI flows, the seam's and the pump's unit tests, the perf gate"
 mkdir -p target  # a fresh clone has none yet
-if ! cargo test -q -p lointain --test engine_replay >target/pre-commit.log 2>&1 \
+if ! cargo test -q -p lointain --test engine_replay --test ui_flows >target/pre-commit.log 2>&1 \
   || ! cargo test -q -p lointain --test perf_gate >>target/pre-commit.log 2>&1 \
   || ! cargo test -q -p lointain-engine --lib -- seam:: pump:: pointer:: >>target/pre-commit.log 2>&1; then
   grep -E -A2 'panicked at|error(\[|:)' target/pre-commit.log | head -30 >&2 || true
   if grep -q 'test result: FAILED' target/pre-commit.log; then
-    echo "pre-commit: a replay or perf-gate test failed (full output: target/pre-commit.log). Fix it, or commit with --no-verify to skip." >&2
+    echo "pre-commit: a replay, UI-flow or perf-gate test failed (full output: target/pre-commit.log). Fix it, or commit with --no-verify to skip." >&2
   else
     echo "pre-commit: the tests did not build or run (full output: target/pre-commit.log)." >&2
   fi

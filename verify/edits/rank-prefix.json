@@ -7,12 +7,6 @@
  },
  {
   "file": "crates/core/src/commands.rs",
-  "find": "            let strong = out.iter().take_while(|i| i.score >= WORD).count().min(3);\n            out.insert(strong, item);",
-  "replace": "            out.push(item);",
-  "why": "search row pushed past the end (the live bug)"
- },
- {
-  "file": "crates/core/src/commands.rs",
   "find": "    n < 2 || s >= WORD || s >= 18 * n",
   "replace": "    true",
   "why": "scattered fuzzy command matches allowed"

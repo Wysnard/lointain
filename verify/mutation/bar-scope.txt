@@ -1,0 +1,22 @@
+$ sh verify/cargo-test.sh -q -p lointain-core scope::tests && sh verify/cargo-test.sh -q -p lointain --lib -- bar::tests::tab_on_ bar::tests::long_input_ bar::tests::round2_regressions look::tests::query_command_and_danger && sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_followups_for_query_and_commands
+mutate bar-scope
+files crates/core/src/scope.rs, crates/app/src/state/bar.rs
+planted 7 edits from the list you wrote.
+killed    7. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     7 of 7 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/scope.rs:356  edit: entering search picker on a typed search query violates empty-bar-only precondition. exit 101
+  killed    crates/core/src/scope.rs:352  edit: ignoring inline completion lets Tab scope steal completion acceptance. exit 101
+  killed    crates/core/src/scope.rs:390  edit: pop_scope discards typed words when backing out to SearchPicker. exit 101
+  killed    crates/core/src/scope.rs:752  edit: fuzzy-matching subtitles hijacks 'rust' onto Search privately. exit 101
+  killed    crates/app/src/state/bar.rs:393  edit: ignoring private modifier on Shift+Cmd+Enter in SearchQuery opens a normal tab instead of private. exit 101
+  killed    crates/app/src/state/bar.rs:407  edit: SearchSplit opening a regular tab fails to split beside the active page. exit 101
+  killed    crates/app/src/state/bar.rs:417  edit: SearchPrivate opening in the current normal space leaks a private search. exit 101

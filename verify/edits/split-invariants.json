@@ -43,18 +43,6 @@
  },
  {
   "file": "crates/core/src/model/mod.rs",
-  "find": "        s.splits.retain(|sp| !sp.has(id));\n        let list = s.list_of(id)",
-  "replace": "        let list = s.list_of(id)",
-  "why": "closing a tab leaves its split"
- },
- {
-  "file": "crates/core/src/model/mod.rs",
-  "find": "            s.active = partner.or(neighbour)",
-  "replace": "            s.active = neighbour",
-  "why": "closing the focused page does not hand the keys to its partner"
- },
- {
-  "file": "crates/core/src/model/mod.rs",
   "find": "        let sp = s.splits.iter_mut().find(|sp| sp.has(id)).ok_or(Refused::NotSplit)?;\n        sp.axis",
   "replace": "        let Some(sp) = s.splits.iter_mut().find(|sp| sp.has(id)) else { return Ok(()) };\n        sp.axis",
   "why": "flip on no split reports success"

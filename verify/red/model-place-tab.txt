@@ -1,206 +1,79 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain-core -- model::tests::invariants_hold_and_refusals_are_noops model::tests::placing model::tests::moving_the_active_tab_away model::tests::a_reorder_selects_nothing
-# defect: crates/core/src/model.rs:235 edit: room counts the tab itself: a drop one past the end is taken
+# defect: crates/core/src/model/mod.rs:804 edit: the end of a list is refused
 # exit: 101
-# digest: 300503b91c2c64ca
-FAIL  model-place-tab. a planted defect made the check fail at crates/core/src/model.rs:235: edit: room counts the tab itself: a drop one past the end is taken (exit 101)
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+# digest: ac5c8613170e191a
+FAIL  model-place-tab. a planted defect made the check fail at crates/core/src/model/mod.rs:804: edit: the end of a list is refused (exit 101)
+running 5 tests
+model::tests::moving_the_active_tab_away_selects_the_close_neighbour --- FAILED
+model::tests::a_reorder_selects_nothing --- FAILED
+model::tests::placing_out_of_range_or_unknown_changes_nothing --- FAILED
+model::tests::placing_reorders_pins_unpins_and_moves_between_spaces --- FAILED
+model::tests::invariants_hold_and_refusals_are_noops --- FAILED
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+failures:
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+---- model::tests::moving_the_active_tab_away_selects_the_close_neighbour stdout ----
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+thread 'model::tests::moving_the_active_tab_away_selects_the_close_neighbour' (18363222) panicked at crates/core/src/model/tests.rs:429:41:
+called `Result::unwrap()` on an `Err` value: IndexOutOfRange
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+---- model::tests::a_reorder_selects_nothing stdout ----
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+thread 'model::tests::a_reorder_selects_nothing' (18363220) panicked at crates/core/src/model/tests.rs:443:40:
+called `Result::unwrap()` on an `Err` value: IndexOutOfRange
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+---- model::tests::placing_out_of_range_or_unknown_changes_nothing stdout ----
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+thread 'model::tests::placing_out_of_range_or_unknown_changes_nothing' (18363223) panicked at crates/core/src/model/tests.rs:192:41:
+called `Result::unwrap()` on an `Err` value: IndexOutOfRange
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+---- model::tests::placing_reorders_pins_unpins_and_moves_between_spaces stdout ----
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+thread 'model::tests::placing_reorders_pins_unpins_and_moves_between_spaces' (18363224) panicked at crates/core/src/model/tests.rs:160:40:
+called `Result::unwrap()` on an `Err` value: IndexOutOfRange
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model.rs:252:62:
-insertion index (is 2) should be <= len (is 1)
+---- model::tests::invariants_hold_and_refusals_are_noops stdout ----
 proptest: Saving this and future failures in <project>/crates/core/proptest-regressions/model/tests.txt
-proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file. (You may need to create it.)
-cc 940e7cfc3137080b6bb681895e9d658d0bc53dee7b68563f4c821d7f468e54c3
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file.
+cc eec1a16cd8573e7d76cd491c27ce3dbc03161257457edc27532c4b772bdda9f1
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (2044116) panicked at crates/core/src/model/tests.rs:174:1:
-Test failed: insertion index (is 2) should be <= len (is 1).
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (18363221) panicked at crates/core/src/model/tests.rs:196:1:
+Test failed: assertion failed: `(left == right)` 
+  left: `false`, 
+ right: `true`: place_tab refused what the spec allows, or took what it forbids at crates/core/src/model/tests.rs:244.
 minimal failing input: ops = [
     New(
-        2,
+        0,
     ),
+    NewSpace,
     New(
         0,
     ),
-    Select(
-        0,
-    ),
     New(
-        0,
-    ),
-    Close(
         0,
     ),
     Place(
+        4,
         0,
+        true,
         0,
-        false,
-        2,
     ),
 ]
-	successes: 24
+	successes: 3
 	local rejects: 0
 	global rejects: 0
 
 
 
 failures:
+    model::tests::a_reorder_selects_nothing
     model::tests::invariants_hold_and_refusals_are_noops
+    model::tests::moving_the_active_tab_away_selects_the_close_neighbour
     model::tests::placing_out_of_range_or_unknown_changes_nothing
+    model::tests::placing_reorders_pins_unpins_and_moves_between_spaces
 
-test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 61 filtered out; finished in 0.00s
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 165 filtered out; finished in 0.02s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

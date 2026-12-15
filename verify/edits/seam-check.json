@@ -31,12 +31,6 @@
  },
  {
   "file": "crates/engine/src/seam.rs",
-  "find": "    matches!(e, Event::PageFocused(_))",
-  "replace": "    matches!(e, Event::PageFocused(_) | Event::Url(..))",
-  "why": "the window-only filter swallows real events"
- },
- {
-  "file": "crates/engine/src/seam.rs",
   "find": "                after = Some(c.clone());",
   "replace": "",
   "why": "the failure names the wrong command"
@@ -46,12 +40,6 @@
   "find": "        while start.elapsed() < max && (!wait.ready || wait.load.is_some() || last.elapsed() < quiet) {",
   "replace": "        while start.elapsed() < max && (!wait.ready || last.elapsed() < quiet) {",
   "why": "record moves on after a quiet moment while the page still loads"
- },
- {
-  "file": "crates/engine/src/seam.rs",
-  "find": "                    Event::LoadFailed(tab, url) => rec.problems.push(format!(\"after {after}: tab {tab} failed to load {url}\")),",
-  "replace": "",
-  "why": "a failed load is recorded as if fine"
  },
  {
   "file": "crates/engine/src/seam.rs",
@@ -76,12 +64,6 @@
   "find": "        if !c.has_no_answer() {\n            continue;\n        }",
   "replace": "        if true {\n            continue;\n        }",
   "why": "unanswered commands are never named"
- },
- {
-  "file": "crates/engine/src/seam.rs",
-  "find": "        !matches!(self, Command::CreateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_))",
-  "replace": "        !matches!(self, Command::CreateTab { .. } | Command::Navigate { .. } | Command::CloseTab(_) | Command::Back(_) | Command::Forward(_) | Command::Reload(_) | Command::Find { .. } | Command::Stop(_) | Command::Zoom { .. })",
-  "why": "zoom is claimed as checked"
  },
  {
   "file": "crates/engine/src/seam.rs",

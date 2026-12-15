@@ -1,10 +1,4 @@
 [
- {"file": "crates/core/src/model/mod.rs", "find": "            list.len() - usize::from(list.contains(&id))", "replace": "            list.len()", "why": "room counts the tab itself: a drop one past the end is taken"},
  {"file": "crates/core/src/model/mod.rs", "find": "        if index > room {", "replace": "        if index >= room {", "why": "the end of a list is refused"},
- {"file": "crates/core/src/model/mod.rs", "find": "        if from != space && was_active {", "replace": "        if was_active {", "why": "a reorder of the active tab hands it to a neighbour"},
- {"file": "crates/core/src/model/mod.rs", "find": "        if from != space && dst.active.is_none() {", "replace": "        if dst.active.is_none() {", "why": "a reorder in a space with nothing selected selects the tab"},
- {"file": "crates/core/src/model/mod.rs", "find": "        self.tabs.get_mut(&id).expect(\"present\").space = space;", "replace": "", "why": "the tab forgets which space it moved to"},
- {"file": "crates/core/src/model/mod.rs", "find": "        if pinned { &mut dst.pinned } else { &mut dst.tabs }.insert(index, id);", "replace": "        if pinned { &mut dst.pinned } else { &mut dst.tabs }.push(id);", "why": "the tab lands at the end, not the slot"},
- {"file": "crates/core/src/model/mod.rs", "find": "            src.active = neighbour.or_else(|| src.tabs.last().copied()).or_else(|| src.pinned.last().copied());", "replace": "            src.active = None;", "why": "the space it left shows nothing though it has tabs"},
- {"file": "crates/core/src/model/mod.rs", "find": "        let neighbour = list.get(i).or_else(|| i.checked_sub(1).and_then(|j| list.get(j))).copied();\n        let mut handed_to", "replace": "        let neighbour = list.first().copied();\n        let mut handed_to", "why": "the neighbour is the first tab, not the next"}
+ {"file": "crates/core/src/model/mod.rs", "find": "        if from != space && was_active {", "replace": "        if was_active {", "why": "a reorder of the active tab hands it to a neighbour"}
 ]

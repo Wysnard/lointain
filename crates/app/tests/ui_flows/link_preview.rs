@@ -351,6 +351,10 @@ fn external_non_http_url_opens_normal_tab_not_lightweight_window() {
     assert!(rt.state.quick_preview.is_none(), "file:// URL must not open lightweight HTTP(S) window");
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     assert!(replay.borrow().mismatches.is_empty(), "mismatches: {:?}", replay.borrow().mismatches);
+    assert!(
+        replay.borrow().sent.contains(&Command::Activate),
+        "a file opened from another app brings the window forward"
+    );
 }
 
 #[test]

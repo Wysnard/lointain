@@ -1,37 +1,26 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain --test engine_replay -- page_window_sits window_comes_back
-# defect: crates/app/src/lib.rs:353 edit: the page covers the card's edge
+# defect: crates/app/src/lib.rs:555 edit: the page does not follow a hidden sidebar
 # exit: 101
-# digest: 290bf1ffd7e2e53e
-FAIL  seam-host. a planted defect made the check fail at crates/app/src/lib.rs:353: edit: the page covers the card's edge (exit 101)
-warning: unused variable: `i`
-   --> crates/app/src/lib.rs:352:9
-    |
-352 |     let i = s.theme.borders.page.width.max(1.0);
-    |         ^ help: if this is intentional, prefix it with an underscore: `_i`
-    |
-    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
-
-
+# digest: dd0482d0eb5aafcc
+FAIL  seam-host. a planted defect made the check fail at crates/app/src/lib.rs:555: edit: the page does not follow a hidden sidebar (exit 101)
 running 2 tests
 . 1/2
-the_page_window_sits_on_the_card --- FAILED
+core_flows::the_page_window_sits_on_the_card --- FAILED
 
 failures:
 
----- the_page_window_sits_on_the_card stdout ----
-rune: unkeyed sibling shift under "#0" (2 -> 1 unkeyed children; reused "#0/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+---- core_flows::the_page_window_sits_on_the_card stdout ----
+rune: unkeyed sibling shift under "inline-root/main-layer" (3 -> 2 unkeyed children; reused "inline-root/main-layer/#2"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
 
-thread 'the_page_window_sits_on_the_card' (17965187) panicked at crates/app/tests/engine_replay.rs:287:5:
-assertion `left == right` failed: the page is shown inside the card's 1 pt edge
-  left: Some((Some(3), [252.0, 8.0, 1060.0, 844.0]))
- right: Some((Some(3), [253.0, 9.0, 1058.0, 842.0]))
+thread 'core_flows::the_page_window_sits_on_the_card' (18709858) panicked at crates/app/tests/engine_replay/core_flows.rs:182:5:
+hiding the sidebar widens the page: [253.0, 9.0, 1058.0, 842.0] -> [261.0, 39.0, 1050.0, 812.0]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    the_page_window_sits_on_the_card
+    core_flows::the_page_window_sits_on_the_card
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.02s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 173 filtered out; finished in 0.06s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

@@ -360,6 +360,25 @@ fn a_link_from_another_app_opens_and_comes_forward() {
     played_to_the_end(&replay, "open-url");
 }
 
+/// A file opened from another app (Finder's "Open With") opens as a normal tab, not in the
+/// lightweight window, and brings the browser forward.
+#[test]
+fn a_link_from_another_app_to_a_file_opens_a_tab_and_comes_forward() {
+    let file_url = "file:///tmp/Report.pdf";
+    let (mut rt, replay) = after_open_page(
+        &[
+            Command::CreateTab { tab: 4, url: format!("{file_url}#navpanes=0") },
+            Command::FocusPage(4),
+            Command::Activate,
+        ],
+        |_| {},
+    );
+    deliver(&mut rt, &replay, Event::OpenUrl(file_url.into()));
+    assert!(rt.state.quick_preview.is_none(), "a file opens as a tab, not in the lightweight window");
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    played_to_the_end(&replay, "open-url-file");
+}
+
 /// A browser shortcut pressed while the page had the keyboard runs as if pressed in the window.
 #[test]
 fn a_shortcut_from_the_page_runs() {

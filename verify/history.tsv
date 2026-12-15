@@ -2855,3 +2855,63 @@ ts	id	event	commit	hash	note	result
 2026-12-14T22:31:56Z	extensions-tiles	sync	2ef609d	b8d6ba10a9473da0	covered code changed by the verbatim file splits of #55, the speed and memo work of #42/#56/#57 and this branch (sidebar a11y, multi-line guards and calls bound to lets so the sweeps can plant them, no behaviour change); check re-run on 2026-12-14 and passes	holds
 2026-12-14T22:31:56Z	tab-row-memo	sync	2ef609d	779d4fd3f83738e4	covered code changed by the verbatim file splits of #55, the speed and memo work of #42/#56/#57 and this branch (sidebar a11y, multi-line guards and calls bound to lets so the sweeps can plant them, no behaviour change); check re-run on 2026-12-14 and passes	holds
 2026-12-14T22:31:56Z	extensions-dock	sync	2ef609d	5fcdbbf732342dc0	covered code changed by the verbatim file splits of #55, the speed and memo work of #42/#56/#57 and this branch (sidebar a11y, multi-line guards and calls bound to lets so the sweeps can plant them, no behaviour change); check re-run on 2026-12-14 and passes	holds
+2026-12-15T00:37:01Z	model-liveness	mutate	b38e5fd	42b5abcfc4ef8549	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/model-liveness.txt	killed 2 of 2
+2026-12-15T00:37:49Z	score-early-reject	mutate	b38e5fd	565d48d640516be9	killed 3 (1 by a timeout), survived 0, invalid 0. 3 planted. Report in verify/mutation/score-early-reject.txt	killed 3 of 3
+2026-12-15T00:39:38Z	score-early-reject	mutate	b38e5fd	565d48d640516be9	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/score-early-reject.txt	killed 3 of 3
+2026-12-15T00:40:08Z	model-place-tab	mutate	b38e5fd	42b5abcfc4ef8549	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/model-place-tab.txt	killed 2 of 2
+2026-12-15T00:40:36Z	rank-prefix	mutate	b38e5fd	565d48d640516be9	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/rank-prefix.txt	killed 3 of 3
+2026-12-15T00:42:10Z	split-invariants	mutate	b38e5fd	42b5abcfc4ef8549	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/split-invariants.txt	killed 8 of 8
+2026-12-15T00:42:50Z	split-session	mutate	b38e5fd	a4965e2798d4c8cb	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/split-session.txt	killed 4 of 4
+2026-12-15T00:44:47Z	seam-check	mutate	b38e5fd	0dc4a631b078b52d	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/seam-check.txt	killed 12 of 12
+2026-12-15T00:48:46Z	site-script-transitions	mutate	b38e5fd	eaff52e668171df4	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/site-script-transitions.txt	killed 6 of 6
+2026-12-15T00:52:54Z	downloads-text	mutate	b38e5fd	60a74b67332fe51b	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/downloads-text.txt	killed 4 of 4
+2026-12-15T00:55:12Z	appearance-controls	mutate	b38e5fd	67057b529cdab053	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/appearance-controls.txt	killed 5 of 5
+2026-12-15T00:57:43Z	bar-scope	mutate	b38e5fd	c54a9b33fe756491	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/bar-scope.txt	killed 7 of 7
+2026-12-15T00:58:38Z	extensions-tiles	mutate	b38e5fd	b8d6ba10a9473da0	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/extensions-tiles.txt	killed 2 of 2
+2026-12-15T00:59:32Z	seam-find	mutate	b38e5fd	71f51b1ae3852b20	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/seam-find.txt	killed 4 of 4
+2026-12-15T01:00:06Z	seam-flows	mutate	b38e5fd	1f6f425311b484e5	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/seam-flows.txt	killed 2 of 2
+2026-12-15T01:00:44Z	seam-host	mutate	b38e5fd	3a168af3ef8104ac	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/seam-host.txt	killed 3 of 3
+2026-12-15T01:01:36Z	seam-events	mutate	b38e5fd	4160626e69e4ebf6	killed 5, survived 1, invalid 0. 6 planted. Report in verify/mutation/seam-events.txt	killed 5 of 6
+2026-12-15T01:02:17Z	split-flows	mutate	b38e5fd	5962f849c5d1b5bb	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/split-flows.txt	killed 3 of 3
+2026-12-15T01:04:12Z	drag-flows	mutate	b38e5fd	02ccacee427d4278	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/drag-flows.txt	killed 7 of 7
+2026-12-15T01:04:52Z	model-close-neighbour	mutate	b38e5fd	42b5abcfc4ef8549	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/model-close-neighbour.txt	killed 3 of 3
+2026-12-15T01:05:33Z	model-invariants	mutate	b38e5fd	42b5abcfc4ef8549	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/model-invariants.txt	killed 4 of 4
+2026-12-15T01:06:57Z	ui-idle-no-work	mutate	b38e5fd	b48c49542e5c0f06	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 3 of 3
+2026-12-15T01:08:52Z	seam-host	mutate	f2998dd	28d760cfce627c97	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/seam-host.txt	killed 3 of 3
+2026-12-15T01:09:06Z	seam-open-page	run	4bd1bf2	8d0ccc47448d22e9	exit 0, 22 s	holds
+2026-12-15T01:09:28Z	seam-flows	run	4bd1bf2	0949303671b2d8c9	exit 0, 0.4 s	holds
+2026-12-15T01:09:29Z	seam-app-side	run	4bd1bf2	b3281fd9b638c437	exit 0, 0.3 s	holds
+2026-12-15T01:09:29Z	seam-host	run	4bd1bf2	28d760cfce627c97	exit 0, 0.3 s	holds
+2026-12-15T01:09:30Z	seam-events	run	4bd1bf2	42af985d71f9932e	exit 0, 0.3 s	holds
+2026-12-15T01:09:30Z	seam-sweep	run	4bd1bf2	351b43c2018592c8	exit 0, 6.8 s	holds
+2026-12-15T01:09:37Z	seam-events-sweep	run	4bd1bf2	96c1ccc7da85522f	exit 0, 1.5 s	holds
+2026-12-15T01:09:39Z	ui-idle-no-work	run	4bd1bf2	050185b8c892b432	exit 0, 4 s	holds
+2026-12-15T01:09:43Z	split-layout	run	4bd1bf2	729b9c2906e7b265	exit 0, 9.7 s	holds
+2026-12-15T01:09:52Z	split-flows	run	4bd1bf2	f0f4bb015d436fba	exit 0, 0.5 s	holds
+2026-12-15T01:09:53Z	drag-flows	run	4bd1bf2	f1dc4b5c486086f0	exit 0, 0.7 s	holds
+2026-12-15T01:09:54Z	private-no-leak	run	4bd1bf2	c5f5a90e946c00ad	exit 0, 14.3 s	holds
+2026-12-15T01:10:08Z	private-flow	run	4bd1bf2	9e6ab26ca8a8ff4c	exit 0, 0.5 s	holds
+2026-12-15T01:10:09Z	bar-scope	run	4bd1bf2	a4506672f1265b50	exit 0, 12.8 s	holds
+2026-12-15T01:10:22Z	settings-config-edit	run	4bd1bf2	0d5bbdfd573520ae	exit 0, 0.9 s	holds
+2026-12-15T01:10:23Z	settings-parity	run	4bd1bf2	34e64297b6e2d275	exit 0, 1 s	holds
+2026-12-15T01:10:24Z	tab-row-memo	run	4bd1bf2	e7ac64915654dada	exit 0, 0.3 s	holds
+2026-12-15T01:10:24Z	extensions-dock	run	4bd1bf2	2ca8eeb876819d78	exit 0, 1.1 s	holds
+2026-12-15T01:10:32Z	seam-open-page	sync	4bd1bf2	8d0ccc47448d22e9	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:32Z	seam-flows	sync	4bd1bf2	0949303671b2d8c9	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:32Z	seam-app-side	sync	4bd1bf2	b3281fd9b638c437	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	seam-host	sync	4bd1bf2	28d760cfce627c97	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	seam-events	sync	4bd1bf2	42af985d71f9932e	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	seam-sweep	sync	4bd1bf2	351b43c2018592c8	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	seam-events-sweep	sync	4bd1bf2	96c1ccc7da85522f	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	ui-idle-no-work	sync	4bd1bf2	050185b8c892b432	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	split-layout	sync	4bd1bf2	729b9c2906e7b265	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	split-flows	sync	4bd1bf2	f0f4bb015d436fba	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	drag-flows	sync	4bd1bf2	f1dc4b5c486086f0	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	private-no-leak	sync	4bd1bf2	c5f5a90e946c00ad	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	private-flow	sync	4bd1bf2	9e6ab26ca8a8ff4c	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:33Z	bar-scope	sync	4bd1bf2	a4506672f1265b50	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:34Z	settings-config-edit	sync	4bd1bf2	0d5bbdfd573520ae	Read the diff: settings/view.rs general_cards split into one function per card, each card's code moved verbatim and called in the same order; settings scenes' trees and all 295 scenes identical to origin/main; check passes	holds
+2026-12-15T01:10:34Z	settings-parity	sync	4bd1bf2	34e64297b6e2d275	Read the diff: settings/view.rs general_cards split into one function per card, each card's code moved verbatim and called in the same order; settings scenes' trees and all 295 scenes identical to origin/main; check passes	holds
+2026-12-15T01:10:34Z	tab-row-memo	sync	4bd1bf2	e7ac64915654dada	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:10:34Z	extensions-dock	sync	4bd1bf2	2ca8eeb876819d78	Read the diff: #60 moved the split controls beside the grip on hover (split.rs, view/, lib.rs card_rect unchanged), and lib.rs gained the test-only code-map test; edit lists still match the code (669 and 99 sweep edits); check passes	holds
+2026-12-15T01:22:03Z	seam-events	mutate	687a8d5	42af985d71f9932e	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/seam-events.txt	killed 6 of 6

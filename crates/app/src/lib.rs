@@ -1387,4 +1387,79 @@ mod section_banner_tests {
         }
         assert!(offending.is_empty(), "files over 1,500 lines need a named `// ---- Section ----` banner per 400 lines:\n{}", offending.join("\n"));
     }
+
+    /// `token` in `text`, not as part of a longer name: no word character, `.` or `-` just before
+    /// it, no word character or `-` just after (the rule of `scripts/code-map-gaps.sh`).
+    fn mentions(text: &str, token: &str) -> bool {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        text.match_indices(token).any(|(i, _)| {
+            let before = text[..i].chars().next_back();
+            let after = text[i + token.len()..].chars().next();
+            !before.is_some_and(|c| word(c) || c == '.' || c == '-') && !after.is_some_and(|c| word(c) || c == '-')
+        })
+    }
+
+    /// AGENTS.md's code map names every source file under `crates/*/src`, by the same rule as
+    /// `scripts/code-map-gaps.sh`: its path inside src (`state/bar.rs`), its file name (`bar.rs`)
+    /// or, for a mod.rs, its folder (`state/`) in its own crate's part of the map, or its path from
+    /// the crate (`app/src/cli.rs`) anywhere in the map.
+    #[test]
+    fn every_source_file_is_named_in_the_code_map() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let doc = std::fs::read_to_string(crates.join("../AGENTS.md")).unwrap();
+        let start = doc.find("**Code map**").expect("AGENTS.md has a **Code map**");
+        let end = doc[start + 1..].find("\n**").map_or(doc.len(), |i| start + 1 + i);
+        let code_map = &doc[start..end];
+
+        // Each crate's part of the map: from its "- `crates/<name>`" bullet to the next top-level bullet.
+        let mut parts: std::collections::BTreeMap<String, String> = Default::default();
+        let mut current: Option<String> = None;
+        for line in code_map.lines() {
+            if let Some(rest) = line.strip_prefix("- `crates/") {
+                let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                if !name.is_empty() {
+                    current = Some(name);
+                }
+            } else if line.starts_with("- ") {
+                current = None;
+            }
+            if let Some(c) = &current {
+                let part = parts.entry(c.clone()).or_default();
+                part.push_str(line);
+                part.push('\n');
+            }
+        }
+
+        let mut krates: Vec<PathBuf> = std::fs::read_dir(&crates).unwrap().map(|e| e.unwrap().path()).filter(|p| p.join("src").is_dir()).collect();
+        krates.sort();
+        let mut missing = Vec::new();
+        for krate in &krates {
+            let name = krate.file_name().unwrap().to_str().unwrap();
+            let src = krate.join("src");
+            let mut files = Vec::new();
+            rust_files(&src, &mut files);
+            files.sort();
+            let part = parts.get(name).map_or("", String::as_str);
+            for path in files {
+                let rel = path.strip_prefix(&src).unwrap().components().map(|c| c.as_os_str().to_str().unwrap()).collect::<Vec<_>>().join("/");
+                let file = path.file_name().unwrap().to_str().unwrap();
+                if mentions(part, &rel) || code_map.contains(&format!("{name}/src/{rel}")) {
+                    continue;
+                }
+                if !rel.contains('/') && mentions(part, file) {
+                    continue;
+                }
+                if let Some((folder, _)) = rel.rsplit_once('/') {
+                    // A file in a folder: the folder, then (on the same line) its file name, or for
+                    // a mod.rs the folder alone.
+                    let folder = format!("`{folder}/`");
+                    if part.lines().filter_map(|l| l.find(&folder).map(|i| &l[i..])).any(|l| file == "mod.rs" || mentions(l, file)) {
+                        continue;
+                    }
+                }
+                missing.push(format!("crates/{name}/src/{rel}"));
+            }
+        }
+        assert!(missing.is_empty(), "source files not named in AGENTS.md's code map (add a clause for each):\n{}", missing.join("\n"));
+    }
 }

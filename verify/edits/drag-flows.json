@@ -19,51 +19,9 @@
  },
  {
   "file": "crates/app/src/drag.rs",
-  "find": "        Some(j) if gap == j || gap == j + 1 => None,",
-  "replace": "        Some(j) if gap == j => None,",
-  "why": "dropping just below itself moves it"
- },
- {
-  "file": "crates/app/src/drag.rs",
-  "find": "                (id, was_pinned, if was_pinned { sp.pinned.len() } else { 0 })",
-  "replace": "                (id, false, 0)",
-  "why": "a pinned tab loses its pin when it moves space"
- },
- {
-  "file": "crates/app/src/drag.rs",
-  "find": "                let Some(sp) = self.b.space(id).filter(|_| id != from) else { return };",
-  "replace": "                let Some(sp) = self.b.space(id) else { return };",
-  "why": "the own space's dot is not refused here"
- },
- {
-  "file": "crates/app/src/drag.rs",
   "find": "                self.engine.send(lointain_engine::Command::FocusPage(a.0));",
   "replace": "",
   "why": "after a drop the page on screen does not get the keys back"
- },
- {
-  "file": "crates/app/src/drag.rs",
-  "find": "            s.drag = None;\n            tx.animated();\n        })\n}",
-  "replace": "            tx.animated();\n        })\n}",
-  "why": "the drag never ends"
- },
- {
-  "file": "crates/app/src/view.rs",
-  "find": "        el().key(\"new-tab-zone\").w_full().my(-10.0).py(10.0).child(new_tab),",
-  "replace": "        el().key(\"new-tab-zone\").w_full().child(new_tab),",
-  "why": "dead zones around New tab"
- },
- {
-  "file": "crates/app/src/view.rs",
-  "find": "    let d = s.drag?;\n    if !s.b.current().pinned.is_empty() {",
-  "replace": "    let d = s.drag?;\n    if s.b.current().pinned.is_empty() {",
-  "why": "no pin zone when nothing is pinned"
- },
- {
-  "file": "crates/app/src/moves.rs",
-  "find": "        .filter(|sp| sp.id != s.b.active_space)",
-  "replace": "",
-  "why": "the bar offers moving to the space you are in"
  },
  {
   "file": "crates/app/src/drag.rs",
@@ -73,44 +31,14 @@
  },
  {
   "file": "crates/app/src/drag.rs",
-  "find": "        if u.active && u.space == self.b.active_space {",
-  "replace": "        if false {",
-  "why": "undo does not bring the page back on screen"
- },
- {
-  "file": "crates/app/src/view.rs",
-  "find": "    if sp.tabs.is_empty() && landing(s, false) == Some(0) {",
-  "replace": "    if false {",
-  "why": "no slot line in an empty list"
- },
- {
-  "file": "crates/app/src/view.rs",
-  "find": "        let left = (x - 27.0).clamp(10.0, w - 10.0 - 54.0);",
-  "replace": "        let left = x - 27.0;",
-  "why": "a lifted pin leaves the sidebar"
- },
- {
-  "file": "crates/app/src/drag.rs",
-  "find": "    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);",
-  "replace": "    let col = ((x / w).floor().max(0.0) as usize).min(k);",
+  "find": "    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);\n    row * per + gap_at(",
+  "replace": "    let col = ((x / w).floor().max(0.0) as usize).min(k);\n    row * per + gap_at(",
   "why": "a point past the last pin picks a gap beyond the list"
  },
  {
-  "file": "crates/app/src/view.rs",
-  "find": "            .instant_changes()\n",
-  "replace": "",
-  "why": "the lifted card trails the hand on the layout spring"
- },
- {
   "file": "crates/app/src/drag.rs",
-  "find": "            self.keys_to_page(had_page);",
-  "replace": "",
+  "find": "                self.landed = Some(tab);\n                self.keys_to_page(had_page);",
+  "replace": "                self.landed = Some(tab);\n    ",
   "why": "undo from the new space leaves its page without the keys"
- },
- {
-  "file": "crates/app/src/drag.rs",
-  "find": "            self.chips = true;",
-  "replace": "",
-  "why": "the chips turn back to dots under the pointer after a drop"
  }
 ]

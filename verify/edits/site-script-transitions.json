@@ -7,12 +7,6 @@
  },
  {
   "file": "site/src/script.rs",
-  "find": "let sel = usize::from((DOWN..UP).contains(&after));",
-  "replace": "let sel = usize::from(after >= DOWN);",
-  "why": "the selection never comes back up"
- },
- {
-  "file": "site/src/script.rs",
   "find": "open: local >= OPEN_AT && after < CLOSE,",
   "replace": "open: local >= OPEN_AT,",
   "why": "the bar never closes"

@@ -1,26 +1,20 @@
 [
-  {
-    "file": "crates/core/src/commands.rs",
-    "find": "    if !q.chars().filter(|c| c.is_alphanumeric()).all(|qc| rest.any(|tc| tc == qc)) {",
-    "replace": "    if !q.chars().filter(|c| !c.is_whitespace()).all(|qc| rest.any(|tc| tc == qc)) {",
-    "why": "the reject also demands punctuation, which score_full's loose prefix ignores"
-  },
-  {
-    "file": "crates/core/src/commands.rs",
-    "find": "    let (q, t) = (query.to_lowercase(), text.to_lowercase());",
-    "replace": "    let (q, t) = (query.to_lowercase(), text.to_string());",
-    "why": "the reject compares against the text without lowercasing it"
-  },
-  {
-    "file": "crates/core/src/commands.rs",
-    "find": "    let mut rest = t.chars();\n    if !q.chars().filter(|c| c.is_alphanumeric()).all(|qc| rest.any(|tc| tc == qc)) {",
-    "replace": "    if !q.chars().filter(|c| c.is_alphanumeric()).all(|qc| t.contains(qc)) {",
-    "why": "the reject checks each letter anywhere instead of in order (too lenient: still correct, should survive)"
-  },
-  {
-    "file": "crates/core/src/commands.rs",
-    "find": "    if !q.chars().filter(|c| c.is_alphanumeric()).all(|qc| rest.any(|tc| tc == qc)) {\n        return None;\n    }\n    score_full(query, text)",
-    "replace": "    if q.chars().filter(|c| c.is_alphanumeric()).all(|qc| rest.any(|tc| tc == qc)) {\n        return None;\n    }\n    score_full(query, text)",
-    "why": "the reject is turned round: it drops exactly the texts that can match"
-  }
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "        let mut target = req[0];\n        for &b in tb {\n            if b.to_ascii_lowercase() == target {",
+  "replace": "        let mut target = req[0];\n        for &b in tb {\n            if b == target {",
+  "why": "the reject compares against the text without lowercasing it"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "        if !pq.ascii_subseq_ok(text.as_bytes()) && !text.contains(['\\u{0130}', '\\u{017F}', '\\u{212A}']) {",
+  "replace": "        if !pq.ascii_subseq_ok(text.as_bytes()) {",
+  "why": "non-ASCII text whose lowercase holds ASCII letters (U+0130, the Kelvin sign) is skipped though it can match"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "                if ri == req.len() {\n                    return true;\n                }\n                target = req[ri];\n            }\n        }\n        false",
+  "replace": "                if ri == req.len() {\n                    return false;\n                }\n                target = req[ri];\n            }\n        }\n        true",
+  "why": "the reject is turned round: it drops exactly the texts that can match"
+ }
 ]

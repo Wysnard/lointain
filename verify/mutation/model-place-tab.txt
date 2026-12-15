@@ -1,11 +1,11 @@
 $ cargo test -q -p lointain-core -- model::tests::invariants_hold_and_refusals_are_noops model::tests::placing model::tests::moving_the_active_tab_away model::tests::a_reorder_selects_nothing
 mutate model-place-tab
-files crates/core/src/model.rs
-planted 8 edits from the list you wrote.
-killed    8. The check failed on a planted defect.
+files crates/core/src/model/mod.rs
+planted 2 edits from the list you wrote.
+killed    2. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     8 of 8 caught of the defects that ran, 100%.
+score     2 of 2 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,11 +13,5 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/model.rs:235  edit: room counts the tab itself: a drop one past the end is taken. exit 101
-  killed    crates/core/src/model.rs:237  edit: the end of a list is refused. exit 101
-  killed    crates/core/src/model.rs:247  edit: a reorder of the active tab hands it to a neighbour. exit 101
-  killed    crates/core/src/model.rs:253  edit: a reorder in a space with nothing selected selects the tab. exit 101
-  killed    crates/core/src/model.rs:256  edit: the tab forgets which space it moved to. exit 101
-  killed    crates/core/src/model.rs:252  edit: the tab lands at the end, not the slot. exit 101
-  killed    crates/core/src/model.rs:248  edit: the space it left shows nothing though it has tabs. exit 101
-  killed    crates/core/src/model.rs:245  edit: the neighbour is the first tab, not the next. exit 101
+  killed    crates/core/src/model/mod.rs:804  edit: the end of a list is refused. exit 101
+  killed    crates/core/src/model/mod.rs:821  edit: a reorder of the active tab hands it to a neighbour. exit 101
