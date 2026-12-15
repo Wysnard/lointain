@@ -516,25 +516,44 @@ fn extension_buttons_options_and_a_refused_popup() {
     played_to_the_end(&replay, "ext-refused");
 }
 
-/// Chromium's own pages from the bar each open in a tab; Downloads opens in-place in the sidebar.
+/// Chromium's own pages from the bar each open in a tab, except its extension manager: Manage
+/// extensions and Load unpacked open Settings → Extensions, whose changes go through Chromium's
+/// manager page loaded hidden (`CreateTab` of `engine::MANAGER`, never focused or shown).
+/// Downloads opens in-place in the sidebar.
 #[test]
 fn chromium_pages_from_the_bar() {
-    let pages = [("manage extensions", "chrome://extensions"), ("load unpacked extension", "chrome://extensions"), ("passwords and privacy", "chrome://settings")];
-    let mut more = vec![];
-    let mut focused = TAB;
-    for (i, (_, url)) in pages.iter().enumerate() {
-        let tab = 4 + i as u64;
-        more.extend([Command::ClosePopover, Command::FocusPage(focused), Command::CreateTab { tab, url: url.to_string() }, Command::FocusPage(tab)]);
-        focused = tab;
-    }
-    more.extend([Command::ClosePopover, Command::FocusPage(focused)]);
+    let manager = Command::CreateTab { tab: lointain_engine::MANAGER, url: lointain_core::ext_manage::MANAGER_URL.into() };
+    let more = vec![
+        // Manage extensions: Settings, and Chromium's manager page asked for, hidden.
+        Command::ClosePopover,
+        Command::FocusPage(TAB),
+        Command::ClosePopover,
+        Command::FocusUi,
+        manager.clone(),
+        // Load unpacked: the same Settings tab, already on screen.
+        Command::ClosePopover,
+        Command::FocusUi,
+        Command::FocusUi,
+        // Passwords and privacy: Chromium's page, in a tab.
+        Command::ClosePopover,
+        Command::FocusUi,
+        Command::CreateTab { tab: 5, url: "chrome://settings".into() },
+        Command::FocusPage(5),
+        Command::ClosePopover,
+        Command::FocusPage(5),
+    ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
-    for (words, _) in pages {
-        run_from_bar(&mut rt, words);
-    }
+    run_from_bar(&mut rt, "manage extensions");
+    let settings = rt.state.b.current().active.unwrap();
+    assert!(rt.state.is_settings_tab(settings) && rt.state.settings.section == lointain::settings::Section::Extensions, "Manage extensions: Settings → Extensions");
+    run_from_bar(&mut rt, "load unpacked extension");
+    assert_eq!(rt.state.b.current().active, Some(settings), "Load unpacked: the same Settings tab");
+    assert!(rt.state.b.tabs.values().all(|t| !lointain_core::url::is_extensions(&t.url)), "no tab shows Chromium's manager");
+    run_from_bar(&mut rt, "passwords and privacy");
     run_from_bar(&mut rt, "downloads");
     assert!(rt.state.downloads_drawer.open, "Downloads command opens in-place sidebar");
-    assert_eq!(rt.state.b.current().active, Some(TabId(focused)), "website stays visible");
+    assert_eq!(rt.state.b.current().active, Some(TabId(5)), "website stays visible");
+    assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::FocusPage(k) if *k == lointain_engine::MANAGER)), "the manager page never takes focus");
     played_to_the_end(&replay, "chrome-pages");
 }
 

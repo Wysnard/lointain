@@ -10,6 +10,9 @@ use lointain_core::commands::{HistoryEntry, Item, Kind, Sources, Target, rank};
 use rune::{Cursor, Cx, El, Key, KeyEvent, Span, TextEdit, TextStyle, Tx, col, el, rich, row, spacer, text, text_input};
 use rune_motion::{Animated, Spring};
 
+use lointain_ui::bar as ui_bar;
+use lointain_ui::sidebar::{self as ui_sidebar, RowFill, TitleInk};
+
 use crate::State;
 use crate::look::{Bp, Look, MEASURE};
 use crate::script::{self, Beat};
@@ -354,8 +357,9 @@ fn bar_field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// `title` with the ranker's hit letters in ink and the rest muted, truncated cleanly on narrow rows.
-fn hit_text(item: &Item, look: &Look) -> El {
+/// The browser's result title (`ui_bar::title_font`), with the ranker's hit letters in ink and
+/// the rest muted: the site's one addition, so a visitor sees why a row matched.
+fn hit_text(item: &Item, ul: &lointain_ui::Look, selected: bool) -> El {
     let mut runs: Vec<(usize, usize)> = Vec::new();
     for (i, (at, ch)) in item.title.char_indices().enumerate() {
         if item.hits.contains(&i) {
@@ -365,11 +369,13 @@ fn hit_text(item: &Item, look: &Look) -> El {
             }
         }
     }
-    let spans = runs.into_iter().map(|(a, b)| Span::new(a, b).color(look.ink)).collect();
-    rich(item.title.clone(), spans).font(look.ui_medium()).color(look.muted).truncate().grow(1.0).min_w(0.0)
+    let spans = runs.into_iter().map(|(a, b)| Span::new(a, b).color(ul.ink)).collect();
+    rich(item.title.clone(), spans).font(ui_bar::title_font(ul, selected)).color(ul.muted).truncate().min_w(0.0).shrink_by(1.0)
 }
 
-fn kind_mark(item: &Item, look: &Look, i: usize) -> El {
+/// The row's kind as a text glyph in the browser's icon ink: the site draws no SVG icons (Rune's
+/// `svg` feature would weigh on the wasm), so it stands in for `lointain_ui::icons::for_kind`.
+fn kind_mark(item: &Item, ul: &lointain_ui::Look, i: usize) -> El {
     let glyph = match item.kind {
         Kind::Tab => "→",
         Kind::Open | Kind::Search => "↗",
@@ -377,22 +383,19 @@ fn kind_mark(item: &Item, look: &Look, i: usize) -> El {
         Kind::Command => "⌘",
         Kind::Space => "●",
     };
-    el().key(format!("mark-{i}")).size(22.0, 22.0).radius(6.0).fill(look.wash(0.05)).center()
-        .child(text(glyph).font(TextStyle::new(12.0, 500.0)).color(look.ink.alpha(0.75)))
+    ui_bar::result_lead(text(glyph).font(ul.font(13.0, 500.0)).color(ui_bar::icon_ink(ul))).key(format!("mark-{i}"))
 }
 
 /// The Air command bar floating over the page: backed by a real focusable `rune::text_input` so
 /// clicking, Tabbing, or pressing `/` focuses and types live (with Space never scrolling the page),
 /// while fitting its result count tightly.
-fn bar(s: &State, look: &Look, bp: Bp, width: f32) -> El {
+fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El {
     let b = &s.bar;
     let query = b.active_query();
     let items = s.demo.rank(&query);
-    let row_h = if bp.phone() { 28.0 } else { 34.0 };
+    let row_h = if bp.phone() { 28.0 } else { ui_bar::RESULT_ROW };
     let input_h = if bp.phone() { 38.0 } else { 44.0 };
     let foot_h = if bp.phone() { 26.0 } else { 28.0 };
-    let row_gap = if bp.narrow() { 6.0 } else { 10.0 };
-    let sub_max = if bp.narrow() { 74.0 } else { 180.0 };
     let open = b.open_now();
 
     // Live WebGPU canvas mounts the real focusable `rune::text_input`; the native static `--html`
@@ -449,32 +452,36 @@ fn bar(s: &State, look: &Look, bp: Bp, width: f32) -> El {
         })
         .child(text("›").font(TextStyle::new(16.0, 500.0)).color(look.ink).a11y_hidden())
         .child(field)
-        .child(row().key("bar-hint").h(22.0).px(6.0).center_y().radius(5.0).border(1.0, look.line).a11y_hidden()
-            .child(text("⌘T").font(TextStyle::new(12.0, 500.0)).color(look.muted)));
+        .child(ui_bar::key_cap(ul, "⌘T").key("bar-hint").a11y_hidden());
 
     let mut rows = col().key("bar-rows").w_full().py(5.0).a11y_hidden();
     let sel_y = 5.0 + b.sel_now().min(items.len().saturating_sub(1) as f32) * row_h;
+    // The browser's selected-row wash and leading marker, sliding between rows on a spring.
     rows = rows.child(
-        el().key("bar-sel").w((width - 12.0).max(0.0)).h(row_h).radius(look.t.radius.control)
-            .fill(if !b.interactive && b.beat.chosen { look.wash(0.11) } else { look.wash(0.055) })
+        el().key("bar-sel").w((width - 12.0).max(0.0)).h(row_h).radius(ui_bar::row_radius(look.t.radius.bar))
+            .fill(if !b.interactive && b.beat.chosen { ul.wash(0.11) } else { ui_bar::selected_wash(ul) })
             .absolute(6.0, sel_y)
-            .opacity(if items.is_empty() { 0.0 } else { 1.0 }),
+            .opacity(if items.is_empty() { 0.0 } else { 1.0 })
+            .child(ui_bar::marker(ul, ul.accent, row_h)),
     );
+    let selected = b.sel_now().round() as usize;
     for i in 0..ROWS {
         rows = rows.child(match items.get(i).cloned() {
             Some(item) => {
                 let pick = item.clone();
-                row().key(format!("row-{i}")).w_full().h(row_h).px(if bp.narrow() { 10.0 } else { 12.0 }).gap(row_gap).center_y()
-                    .cursor(Cursor::Pointer)
+                let mut r = ui_bar::result_row(look.t.radius.bar).key(format!("row-{i}")).h(row_h);
+                if bp.narrow() {
+                    r = r.px(10.0).gap(6.0);
+                }
+                r.cursor(Cursor::Pointer)
                     .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                         s.apply_bar_choice(&pick);
                         s.bar.after_choose(s.autoplay, &s.look);
                         tx.blur();
                         tx.instant();
                     })
-                    .child(kind_mark(&item, look, i))
-                    .child(hit_text(&item, look))
-                    .child(text(item.subtitle.clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate().min_w(0.0).max_w(sub_max))
+                    .child(kind_mark(&item, ul, i))
+                    .child(ui_bar::result_words(ul, hit_text(&item, ul, i == selected), &item.subtitle, i == selected))
             }
             None => row().key(format!("row-{i}")).w_full().h(0.0).clip_rounded(0.0),
         });
@@ -555,10 +562,8 @@ fn site_mark(variant: usize, tint: rune::Color, look: &Look, box_size: f32) -> E
 }
 
 /// An Arc-style pinned tile in the sidebar grid; lifts to crisp white when selected.
-fn pin_tile(key: String, id: lointain_core::TabId, variant: usize, active: bool, tint: rune::Color, look: &Look, bp: Bp) -> El {
-    let h = if bp.phone() { 32.0 } else { 36.0 };
-    let r = row().key(key).w(0.0).grow(1.0).h(h).radius(look.t.radius.control + 1.0)
-        .center().cursor(Cursor::Pointer)
+fn pin_tile(key: String, id: lointain_core::TabId, variant: usize, active: bool, tint: rune::Color, look: &Look, ul: &lointain_ui::Look, bp: Bp) -> El {
+    let r = row().key(key).center().cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.select_browser_tab(id);
             s.bar.after_choose(s.autoplay, &s.look);
@@ -566,22 +571,17 @@ fn pin_tile(key: String, id: lointain_core::TabId, variant: usize, active: bool,
             tx.instant();
         })
         .child(site_mark(variant, tint, look, 20.0));
-    if active {
-        r.fill(look.surface)
-            .border(1.0, look.wash(0.06))
-            .shadow(look.t.shadows.active_tab.y, look.t.shadows.active_tab.blur, look.tab_shadow)
-    } else {
-        r.fill(look.wash(0.06))
-    }
+    // The browser's tile, three to a row; shorter on phones.
+    let r = ui_sidebar::pin_tile(r, ul, look.t.radius.control, false).w(0.0).grow(1.0);
+    let r = if bp.phone() { r.h(32.0) } else { r };
+    if active { ui_sidebar::pin_active(r, ul, None) } else { r.hover_fill(ui_sidebar::pin_hover(ul)) }
 }
 
 /// A sidebar tab row: the selected tab is a crisp white pill with a soft shadow.
-fn tab_row(key: String, id: lointain_core::TabId, title: &str, variant: usize, active: bool, tint: rune::Color, look: &Look, bp: Bp) -> El {
-    let px = if bp.phone() { 6.0 } else { 8.0 };
-    let gap = if bp.phone() { 6.0 } else { 8.0 };
-    let row_h = if bp.phone() { 28.0 } else { 32.0 };
-    let r = row().key(key).w_full().h(row_h).px(px).gap(gap).center_y()
-        .radius(look.t.radius.control)
+fn tab_row(key: String, id: lointain_core::TabId, title: &str, variant: usize, active: bool, tint: rune::Color, look: &Look, ul: &lointain_ui::Look, bp: Bp) -> El {
+    // The browser's tab row; shorter on phones, where the mark slot's room goes to the title.
+    let row_h = if bp.phone() { 28.0 } else { ul.t.layout.row_height };
+    let r = ui_sidebar::tab_row(row_h, look.t.radius.control).key(key)
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.select_browser_tab(id);
@@ -589,18 +589,14 @@ fn tab_row(key: String, id: lointain_core::TabId, title: &str, variant: usize, a
             tx.blur();
             tx.instant();
         })
-        .child(site_mark(variant, tint, look, 18.0))
-        .child(text(title.to_owned())
-            .font(if active { look.ui_medium() } else { look.ui() })
-            .color(if active { look.ink } else { look.ink.alpha(0.68) })
-            .truncate().grow(1.0).min_w(0.0));
-    if active {
-        r.fill(look.surface)
-            .border(1.0, look.wash(0.05))
-            .shadow(look.t.shadows.active_tab.y, look.t.shadows.active_tab.blur, look.tab_shadow)
-    } else {
-        r
-    }
+        .child(if bp.phone() { el() } else { ui_sidebar::mark_spacer() })
+        .child(ui_sidebar::tab_body(
+            site_mark(variant, tint, look, 16.0),
+            title,
+            ui_sidebar::title_font(ul, active),
+            ui_sidebar::title_ink(ul, if active { TitleInk::Strong } else { TitleInk::Rest }),
+        ));
+    ui_sidebar::tab_row_fill(r, ul, if active { RowFill::Active } else { RowFill::Rest })
 }
 
 /// Real Air-quiet editorial copy and structured rows for every demo page (plus a clean neutral
@@ -805,6 +801,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let b = &s.demo.browser;
     let active_space = &b.spaces[s.active_space.min(b.spaces.len().saturating_sub(1))];
     let space_tint = look.space(s.space_idx);
+    let ul = look.browser(s.space_idx);
     let frame_bg = s.frame_fill();
 
     // Top window chrome inside sidebar: traffic lights + subtle nav glyphs.
@@ -838,7 +835,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     for (i, &id) in active_space.pinned.iter().take(3).enumerate() {
         let variant = (i + s.active_space * 3) % 6;
         let is_active = s.active_tab == Some(id);
-        pins = pins.child(pin_tile(format!("pin-{i}"), id, variant, is_active, look.space((i + s.active_space) % 6), look, bp));
+        pins = pins.child(pin_tile(format!("pin-{i}"), id, variant, is_active, look.space((i + s.active_space) % 6), look, &ul, bp));
     }
 
     // Real sidebar tabs from the active space: highlights the selected tab in place with zero
@@ -854,7 +851,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
             let label = if is_active { chosen.as_str() } else { tab.title.as_str() };
             let variant = (3 + i + s.active_space) % 6;
             let tint = if is_active { space_tint } else { look.space((i + 2 + s.active_space) % 6) };
-            tabs = tabs.child(tab_row(format!("tab-{i}"), id, label, variant, is_active, tint, look, bp));
+            tabs = tabs.child(tab_row(format!("tab-{i}"), id, label, variant, is_active, tint, look, &ul, bp));
         }
     }
 
@@ -985,7 +982,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
                 .fill(frame_bg)
                 .child(sidebar)
                 .child(card.a11y_hidden())
-                .child(bar(s, look, bp, bar_w).absolute(bar_x, bar_y)),
+                .child(bar(s, look, &ul, bp, bar_w).absolute(bar_x, bar_y)),
         )
 }
 

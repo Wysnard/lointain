@@ -1,0 +1,12 @@
+# seeded defect: script() splices values raw instead of as JSON strings (crates/core/src/ext_manage.rs, q closure)
+# command: cargo test -p lointain-core --lib ext_manage
+# exit: 101
+FAIL  ext-manage-core. a seeded defect made the check fail: script() splices values raw instead of as JSON strings (crates/core/src/ext_manage.rs, q closure) (exit 101)
+test ext_manage::tests::manager_addresses_point_at_settings_with_the_extension_kept ... ok
+test ext_manage::tests::sites_people_type_become_patterns_chromium_grants ... ok
+test ext_manage::tests::ops_refuse_bad_ids_and_sites_before_chromium_sees_them ... ok
+test ext_manage::tests::summaries_say_where_it_runs_or_why_it_is_off ... ok
+test ext_manage::tests::scripts_embed_values_as_json_and_always_read_back ... FAILED
+test ext_manage::tests::answers_read_chromiums_state_and_its_refusals ... ok
+thread 'ext_manage::tests::scripts_embed_values_as_json_and_always_read_back' (20008582) panicked at crates/core/src/ext_manage.rs:570:9:
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 172 filtered out; finished in 0.00s

@@ -65,6 +65,37 @@ fn main() {
             }
         }
     }
+    // `--check-ext-api`: Settings → Extensions' calls played into hidden Chromium
+    // (scripts/check-ext-api.sh). No window, no focus.
+    #[cfg(target_os = "macos")]
+    if args.iter().any(|a| a == "--check-ext-api") {
+        let dir = scratch_profile();
+        let r = engine::run_hidden(dir.clone(), lointain::ext_bridge::check_chromium);
+        let _ = std::fs::remove_dir_all(&dir);
+        let code = match r {
+            Ok((Ok(lines), intruded)) => {
+                for l in &lines {
+                    println!("{l}");
+                }
+                if intruded {
+                    println!("FAIL the check became the active app or showed a window");
+                    1
+                } else {
+                    println!("ok   Chromium made every change Settings asks for");
+                    0
+                }
+            }
+            Ok((Err(e), _)) => {
+                println!("FAIL {e}");
+                1
+            }
+            Err(e) => {
+                eprintln!("check-ext-api: {e}");
+                2
+            }
+        };
+        std::process::exit(code);
+    }
     if let Some(i) = args.iter().position(|a| a == "--record-trace") {
         std::process::exit(record_trace(args.get(i + 1).map(String::as_str), args.get(i + 2).map(String::as_str)));
     }

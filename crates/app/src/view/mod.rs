@@ -429,18 +429,6 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
             .h_full()
             .child(crate::history::view(s, l, Some(card_w), Some(card_h)));
     }
-    if s.extensions_active() {
-        return col()
-            .grow(1.0)
-            .w_full()
-            .min_w(0.0)
-            .h_full()
-            .radius(s.theme.radius.page)
-            .clip_rounded(s.theme.radius.page)
-            .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
-            .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
-            .child(crate::ext_manager::view(s, l, card_w));
-    }
     let card = || {
         col()
             .key("card")
@@ -483,33 +471,10 @@ pub fn chord(l: &Look, keys: &str) -> El {
         .child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
 }
 
-/// Air Refined sidebar tokens (light mode only; dark / Private Night keeps its own tokens).
-fn sidebar_regular(l: &Look) -> rune::TextStyle {
-    l.font(l.size, 400.0)
-}
-
-/// Opaque space-harmonized slate for inactive sidebar labels (~#343d49 on Personal Blue,
-/// keeping >= 7:1 WCAG AAA contrast across every Space pastel tint in linear sRGB).
-fn sidebar_ink(l: &Look) -> Color {
-    crate::look::mix_oklab(l.ink, l.frame, 0.20)
-}
-
-/// Opaque space-harmonized slate for quiet sidebar icons at rest (~#404957 on Personal Blue).
-pub(crate) fn sidebar_icon(l: &Look) -> Color {
-    crate::look::mix_oklab(l.ink, l.frame, 0.28)
-}
-
-pub(crate) fn sidebar_hover(l: &Look) -> Color {
-    l.ink.alpha(0.075)
-}
-
-fn sidebar_pin_fill(l: &Look) -> Color {
-    l.ink.alpha(0.05)
-}
-
-pub(crate) fn sidebar_active_fill() -> Color {
-    Color::WHITE.alpha(0.94)
-}
+// Air Refined sidebar tokens (light mode only; dark / Private Night keeps its own tokens), shared
+// with the site (`lointain_ui::sidebar`).
+pub(crate) use lointain_ui::sidebar::{active_fill as sidebar_active_fill, hover as sidebar_hover, icon_ink as sidebar_icon};
+use lointain_ui::sidebar::{ink as sidebar_ink, regular as sidebar_regular};
 
 fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     let rest = if enabled {
@@ -641,16 +606,6 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
             .radius(size * 0.28)
             .fill(bg)
             .child(icon(&icons::HISTORY, (size * 0.72).max(11.0)).color(fg));
-    }
-    if s.is_extensions_tab(id) {
-        let bg = if l.dark { l.space.alpha(0.24) } else { crate::look::mix_oklab(l.surface, l.space, 0.24) };
-        let fg = if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.48) };
-        return row()
-            .size(size, size)
-            .center()
-            .radius(size * 0.28)
-            .fill(bg)
-            .child(icon(&icons::PUZZLE, (size * 0.72).max(11.0)).color(fg));
     }
     if let Some(px) = s.icon(id) {
         return el().size(size, size).radius(3.0).pixels(px);

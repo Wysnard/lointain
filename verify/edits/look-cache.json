@@ -1,12 +1,12 @@
 [
  {
-  "file": "crates/app/src/look.rs",
+  "file": "crates/ui/src/look.rs",
   "find": ".position(|e| e.space == space && *e.look.t == *t)",
   "replace": ".position(|e| e.space == space)",
-  "why": "look.rs: a cache hit ignores the theme (Air's tokens under Private Night)"
+  "why": "look.rs: a cache hit ignores the theme (Air's tokens under a dark theme)"
  },
  {
-  "file": "crates/app/src/look.rs",
+  "file": "crates/ui/src/look.rs",
   "find": ".position(|e| e.space == space && *e.look.t == *t)",
   "replace": ".position(|e| *e.look.t == *t)",
   "why": "look.rs: a cache hit ignores the space colour"

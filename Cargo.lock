@@ -2089,6 +2089,7 @@ version = "0.1.0"
 dependencies = [
  "lointain-core",
  "lointain-engine",
+ "lointain-ui",
  "mlua",
  "png",
  "rune",
@@ -2127,9 +2128,18 @@ name = "lointain-site"
 version = "0.1.0"
 dependencies = [
  "lointain-core",
+ "lointain-ui",
  "rune",
  "rune-motion",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "lointain-ui"
+version = "0.1.0"
+dependencies = [
+ "lointain-core",
+ "rune",
 ]
 
 [[package]]

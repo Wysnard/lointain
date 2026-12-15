@@ -29,7 +29,13 @@ pub fn record_trace(commands: &[seam::Command], data_dir: PathBuf, quiet: std::t
 #[cfg(target_os = "macos")]
 fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn FnMut()) -> R) -> Result<(R, bool), String> {
     mac::stay_in_background();
-    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions: vec![], bench: false, background: false })?;
+    // Unpacked folders in `LOINTAIN_HIDDEN_EXTENSIONS` (colon-separated) load as the live app
+    // loads `config.toml`'s: `scripts/check-ext-api.sh` drives Chromium's extension management
+    // against one. Unset (the trace check, the CLI), none load.
+    let extensions = std::env::var("LOINTAIN_HIDDEN_EXTENSIONS")
+        .map(|v| v.split(':').filter(|p| !p.is_empty()).map(PathBuf::from).collect())
+        .unwrap_or_default();
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions, bench: false, background: false })?;
     let mut intruded = false;
     let r = {
         let mut turn = || {

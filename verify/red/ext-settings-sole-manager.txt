@@ -1,0 +1,20 @@
+# seeded defect: the bridge drops Chromium's read instead of showing it (crates/app/src/ext_bridge.rs, on_answer)
+# command: cargo test -p lointain --test ui_flows -- extensions_manager::
+# exit: 101
+FAIL  ext-settings-sole-manager. a seeded defect made the check fail: the bridge drops Chromium's read instead of showing it (crates/app/src/ext_bridge.rs, on_answer) (exit 101)
+test extensions_manager::toggle_pin_from_auto_mode_materializes_and_clears_cleanly ... ok
+test extensions_manager::a_manager_page_that_closes_fails_what_waits_and_opens_again_next_time ... ok
+test extensions_manager::the_manager_page_is_no_tab_and_its_events_change_nothing_on_screen ... ok
+test extensions_manager::the_cli_reaches_the_same_chromium_calls_by_name ... ok
+test extensions_manager::turning_an_extension_off_asks_chromium_and_shows_its_read ... FAILED
+test extensions_manager::settings_matches_the_dock_and_one_unpin_removes_one ... ok
+test extensions_manager::opening_a_popup_from_settings_honours_the_corner ... ok
+test extensions_manager::a_refused_change_shows_chromiums_reason_and_keeps_its_state ... ok
+test extensions_manager::developer_tools_reload_inspect_and_errors_reach_chromium ... ok
+test extensions_manager::remove_asks_first_then_a_store_extension_goes_to_chromiums_store_page ... ok
+test extensions_manager::removing_a_startup_folder_drops_it_from_config_and_turns_it_off ... ok
+test extensions_manager::site_access_private_browsing_and_developer_mode_are_chromiums_own_calls ... FAILED
+test extensions_manager::every_manager_address_and_button_opens_settings_extensions_never_chromium ... ok
+test extensions_manager::site_access_reads_real_manifest_and_chromium_profile_and_syncs_on_reload ... ok
+test extensions_manager::pins_from_settings_update_the_dock_and_config ... ok
+test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 211 filtered out; finished in 0.05s

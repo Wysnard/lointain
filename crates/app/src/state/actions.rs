@@ -213,11 +213,29 @@ impl State {
                 let _ = std::process::Command::new("open").arg(&self.dir).spawn();
                 self.notify_success("Opened the config folder. Edits apply as you save.");
             }
+            // Load unpacked sits behind Developer mode in Settings (its folder picker is the
+            // Mac's, which a command must not open behind the person's back).
+            // The person asked for it: macOS's folder picker, then Chromium loads it at once
+            // (turning Developer mode on first, which Settings shows).
             Action::LoadExtension => {
-                self.open_tab("chrome://extensions");
-                self.notify("Turn on Developer mode, then Load unpacked");
+                self.open_extensions_page();
+                if self.engine_live {
+                    crate::ext_manager::load_unpacked(self);
+                } else {
+                    self.notify("Chromium loads unpacked extensions once it has started");
+                }
             }
-            Action::Extensions => self.open_tab("chrome://extensions"),
+            Action::ExtensionShortcuts => {
+                self.open_extension_shortcuts();
+            }
+            Action::Extensions => self.open_extensions_page(),
+            Action::ExtensionDeveloperMode => {
+                self.open_extensions_page();
+                match self.ext_bridge.snapshot.as_ref().map(|x| x.developer_mode) {
+                    Some(on) => self.ext_request(lointain_core::ext_manage::ExtOp::SetDeveloperMode(!on), None),
+                    None => self.notify("Developer mode is Chromium's: try again once Settings shows your extensions"),
+                }
+            }
             Action::History => {
                 self.close_appearance();
                 self.close_site_info();
@@ -410,7 +428,22 @@ impl State {
     /// Re-reads installed extensions (startup unpacked + Chromium profile) after Chromium updates
     /// its extension preferences. Returns true only when the visible extension list changed.
     pub fn reload_extensions(&mut self) -> bool {
-        let next = crate::extensions::read_all(&self.unpacked_extensions, &self.dir.join("Profile"));
+        let mut next = crate::extensions::read_all(&self.unpacked_extensions, &self.dir.join("Profile"));
+        // What Chromium says is off stays out of the dock (a startup folder's files cannot say).
+        if let Some(snap) = &self.ext_bridge.snapshot {
+            next.retain(|e| snap.item(&e.id).is_none_or(|i| i.enabled()));
+            // A folder Chromium loaded just now (Load unpacked) is in its read before its
+            // profile is written: read it from the folder Chromium names.
+            for it in snap.items.iter().filter(|i| i.enabled() && i.unpacked()) {
+                if next.iter().any(|e| e.id == it.id) {
+                    continue;
+                }
+                let Some(dir) = it.path.as_deref().map(expand_home) else { continue };
+                if let Some(e) = crate::extensions::read_one(&dir, it.id.clone()) {
+                    next.push(e);
+                }
+            }
+        }
         let next_access = crate::ext_manager::inspect_all(&next, &self.unpacked_extensions, &self.dir.join("Profile"));
         if next == self.extensions && next_access == self.ext_manager.access {
             return false;
@@ -831,5 +864,13 @@ impl State {
         if let Some(s) = &self.saver {
             s.save(session::save(&self.b, &self.history));
         }
+    }
+}
+
+/// Chromium's `~/…` (its prettified path) as a full path.
+fn expand_home(p: &str) -> std::path::PathBuf {
+    match (p.strip_prefix("~/"), std::env::var_os("HOME")) {
+        (Some(rest), Some(home)) => std::path::Path::new(&home).join(rest),
+        _ => std::path::PathBuf::from(p),
     }
 }

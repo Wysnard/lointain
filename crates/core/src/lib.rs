@@ -7,6 +7,7 @@ pub mod commands;
 pub mod config;
 pub mod config_edit;
 pub mod duplicate;
+pub mod ext_manage;
 pub mod history;
 pub mod import;
 pub mod keys;
