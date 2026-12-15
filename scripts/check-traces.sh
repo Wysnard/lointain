@@ -57,6 +57,8 @@ if [ "${1:-}" = "--record" ]; then
 fi
 
 [ $# -gt 0 ] || set -- crates/app/tests/traces/*.jsonl
+# open-page.jsonl and open-page-live.jsonl visit www.gnu.org (the lock needs real https).
+curl -s -o /dev/null --max-time 8 https://www.gnu.org/ || echo "note: https://www.gnu.org/ does not answer now; open-page.jsonl and open-page-live.jsonl may fail for that reason (not Chromium)"
 # The traces are independent (each run makes its own profile, named by its pid), so they play
 # side by side, LOINTAIN_CHECK_JOBS at a time (default 4; 1 plays them one after another).
 # Results are read and printed in the order given, as before.

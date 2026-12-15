@@ -33,14 +33,21 @@ say_failed() {
 if ! cargo test --no-run -p lointain --test engine_replay --test ui_flows --test perf_gate >>"$log" 2>&1; then
   say_failed "the tests did not build"
 fi
-exe() { sed -n "s|.*Executable tests/$1\.rs (\(.*\))|$PWD/\1|p" "$log" | tail -1; }
+exe() { # cargo prints the path relative to here, or absolute when CARGO_TARGET_DIR is outside
+  local p; p=$(sed -n "s|.*Executable tests/$1\.rs (\(.*\))|\1|p" "$log" | tail -1)
+  case "$p" in /*|"") echo "$p" ;; *) echo "$PWD/$p" ;; esac
+}
 replay=$(exe engine_replay); flows=$(exe ui_flows); gate=$(exe perf_gate)
 [ -n "$replay" ] && [ -n "$flows" ] && [ -n "$gate" ] || say_failed "cargo did not say where the test binaries are"
 
 # What `cargo test` sets for a test it runs: [env] from .cargo/config.toml (bundled fonts only,
 # the CEF folder), and the package folder as the working folder.
-eval "$(python3 -I -c '
-import shlex, tomllib, pathlib
+envs=$(python3 -I -c '
+import shlex, sys, pathlib
+try:
+    import tomllib
+except ImportError:
+    sys.exit("python 3.11 or newer is needed to read .cargo/config.toml")
 root = pathlib.Path.cwd()
 env = tomllib.loads((root / ".cargo/config.toml").read_text()).get("env", {})
 for k, v in env.items():
@@ -50,7 +57,8 @@ for k, v in env.items():
     else:
         val = v
     print(f"export {k}={shlex.quote(str(val))}")
-')"
+' 2>>"$log") || say_failed "could not read [env] from .cargo/config.toml"
+eval "$envs"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 pids=()
 suite() { # name dir binary args...: runs one suite, its output and exit code kept apart

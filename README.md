@@ -264,7 +264,7 @@ scripts/check-live-focus.sh                    # the few checks that need focus 
 
 The live checks launch the real bundled app, muted, with a scratch profile. They drive it with `LOINTAIN_POKE`, a test hook that runs the same code paths a key press does (macOS won't let scripts type into other apps), and post real key and click events into the app itself (`press=cmd+s`, `click-page`) where the path through AppKit and Chromium is what is being checked. Each step is checked from the log. Most runs load public sites (Wikipedia, gnu.org, badssl.com), so the checks need a network. They check only what the headless replay tests and the traces cannot: pages, titles, navigation, find, the bar's rows and appearance are proven there.
 
-`check-live.sh` runs the app in the background (`LOINTAIN_BACKGROUND=1`): it can't become the active app, its window stays behind every other window, and each run fails if it ever took focus. About 2 minutes:
+`check-live.sh` runs the app in the background (`LOINTAIN_BACKGROUND=1`): it can't become the active app, its window stays behind every other window, and each run fails if it ever took focus. About 50 s (9 checks, 4 at a time; `LOINTAIN_CHECK_JOBS=1` runs them one by one):
 
 - the test extension's content script runs, and its marker is absent with no extension (the control)
 - an extension's popup opens over the page, at its top-right corner, follows it, its tab query answers with the page, and a click on the page closes it

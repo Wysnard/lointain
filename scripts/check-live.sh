@@ -219,9 +219,28 @@ order="6 8 7 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 rm -rf "$out"; mkdir -p "$out"
 pids=()
-trap 'for p in ${pids[@]+"${pids[@]}"}; do pkill -P "$p" 2>/dev/null; done; rm -rf "$lock"' EXIT
+# On exit (a kill, a timeout): stop each run first, so it cannot make its next launch, then its
+# app, then wait for both before letting go of the lock.
+stop_runs() {
+  local p
+  for p in ${pids[@]+"${pids[@]}"}; do kill "$p" 2>/dev/null; done
+  for p in ${pids[@]+"${pids[@]}"}; do pkill -P "$p" 2>/dev/null; done
+  for p in $(cat "$out/apps" 2>/dev/null); do
+    case "$(ps -p "$p" -o command= 2>/dev/null)" in *Lointain.app/Contents/MacOS/lointain*) kill "$p" 2>/dev/null ;; esac
+  done
+  for p in ${pids[@]+"${pids[@]}"} $(cat "$out/apps" 2>/dev/null); do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$p" 2>/dev/null || break; sleep 0.3; done
+  done
+}
+trap 'stop_runs; rm -rf "$lock"' EXIT
+trap 'exit 143' TERM INT
 running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo $n; }
-echo "9 runs, $jobs at a time (about 50 s); each prints its report when all are done"
+# The outside sites the runs visit: a site that does not answer fails its checks for that reason
+# alone, so say so before the report.
+for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
+  curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
+done
+echo "9 checks, $jobs at a time (about 50 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
