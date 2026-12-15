@@ -89,6 +89,8 @@ pub static FILES_CHANGED: AtomicBool = AtomicBool::new(false);
 /// Set from the watcher thread when Chromium's extension preferences changed.
 pub static EXTENSIONS_CHANGED: AtomicBool = AtomicBool::new(false);
 
+// ---- The frame loop: start, poll, quit ----------------------------------------------------------
+
 fn init() -> State {
     INITIAL.with(|i| i.borrow_mut().take()).unwrap_or_else(State::demo)
 }
@@ -539,13 +541,49 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     s.scheme = Some(dark);
 }
 
+// ---- Where the page goes: the card, pages and overlays ------------------------------------------
+
 /// Where the card is this frame. The laid-out slot is a frame old while the sidebar slides, so
 /// the card is worked out from this frame's slide, as the view lays it out; the page then moves
 /// with the card instead of trailing it. At rest it equals the laid-out slot; debug runs log
 /// `[place] mismatch` when it does not.
 pub(crate) fn card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
+    card_rect_at(s, laid, s.sidebar_shown)
+}
+
+/// Whether the page slides at one size while the sidebar moves (the default) or is resized on
+/// every frame of the slide (`LOINTAIN_SIDEBAR_RESIZE=live`, the old way, kept for a comparison).
+fn live_sidebar_resize() -> bool {
+    static LIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LIVE.get_or_init(|| std::env::var("LOINTAIN_SIDEBAR_RESIZE").is_ok_and(|v| v == "live"))
+}
+
+/// The rect the page windows get this frame. At rest it is the card. While the sidebar slides,
+/// a new size would make Chromium lay out and paint the page again on every frame, a frame or
+/// more behind its window: the page flickers, trails the card and its edge ripples. So the page
+/// keeps one size for the whole slide, the smaller of where the slide started and where it
+/// ends, and only moves with the card's edge next to the sidebar: opening resizes it once at
+/// the start, closing once at the end. The card shows its own fill in the strip left over.
+pub(crate) fn page_card_rect(s: &State, laid: [f32; 4]) -> [f32; 4] {
+    page_card_rect_with(s, laid, live_sidebar_resize())
+}
+
+fn page_card_rect_with(s: &State, laid: [f32; 4], live: bool) -> [f32; 4] {
+    let card = card_rect(s, laid);
+    let Some((_, from)) = s.sidebar_anim.filter(|_| !live) else { return card };
+    let to = if s.sidebar { 1.0 } else { 0.0 };
+    let [_, _, fw, fh] = card_rect_at(s, laid, from);
+    let [_, _, tw, th] = card_rect_at(s, laid, to);
+    let (w, h) = (fw.min(tw).min(card[2]), fh.min(th).min(card[3]));
+    let [x, y, cw, _] = card;
+    // Anchored to the edge the sidebar pushes, so the page moves with it.
+    let x = if view::sidebar_on_right(s) { x + cw - w } else { x };
+    [x, y, w, h]
+}
+
+fn card_rect_at(s: &State, laid: [f32; 4], shown: f32) -> [f32; 4] {
     let g = s.theme.layout.gutter;
-    let v = s.sidebar_shown.clamp(0.0, 1.0);
+    let v = shown.clamp(0.0, 1.0);
     let lerp = |a: f32, b: f32| a + (b - a) * v;
     let on_right = view::sidebar_on_right(s);
     let right_pad = if on_right { s.theme.layout.sidebar_width * v + lerp(g, 0.0) } else { g };
@@ -774,7 +812,7 @@ fn place_page(s: &mut State) {
     if let Some(p) = s.b.active_split().zip(s.b.current().active).and_then(|(sp, a)| sp.partner(a)) {
         s.ensure_engine_tab(p);
     }
-    let [x, y, w, h] = card_rect(s, laid);
+    let [x, y, w, h] = page_card_rect(s, laid);
     if s.sidebar_anim.is_none()
         && [x, y, w, h].iter().zip(laid).any(|(a, b)| (a - b).abs() > 0.5)
         && std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty())
@@ -863,6 +901,8 @@ fn place_hover_overlay(s: &mut State) {
         s.hover_overlay_attached = true;
     }
 }
+
+// ---- Keys and focus -----------------------------------------------------------------------------
 
 /// The keys.toml chord for a key pressed in a Lointain window.
 pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
@@ -1069,6 +1109,8 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     sidebar_peek::on_main_focus(s, focused, tx);
 }
 
+// ---- Overlay windows ----------------------------------------------------------------------------
+
 /// One overlay window `main` makes beside the browser window, all sharing the browser's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overlay {
@@ -1243,6 +1285,66 @@ pub fn quick_window() -> rune::SharedWindowSpec<State> {
 /// page windows so the 275pt list never clips behind CEF in left/right sidebar, strip, peek, or split.
 pub fn nav_history_window() -> rune::SharedWindowSpec<State> {
     Overlay::NavHistory.window(nav_history::overlay_view).on_key(nav_history::on_key)
+}
+
+// ---- Tests --------------------------------------------------------------------------------------
+
+#[cfg(test)]
+mod sidebar_slide_tests {
+    use super::*;
+
+    /// A demo state in a 1260 × 846 window, the sidebar on `side`.
+    fn in_window(side: &str) -> (State, [f32; 4]) {
+        let mut s = State::demo();
+        let mut replay = lointain_engine::seam::Replay::new(vec![]);
+        replay.world.window_frame = Some([0.0, 0.0, 1260.0, 846.0]);
+        s.engine = Box::new(replay);
+        s.config.sidebar.side = side.into();
+        let laid = card_rect(&s, [0.0; 4]);
+        (s, laid)
+    }
+
+    /// Every page rect of one slide of the sidebar, frame by frame, from rest to rest.
+    fn slide(s: &mut State, laid: [f32; 4], live: bool) -> Vec<[f32; 4]> {
+        let mut out = vec![page_card_rect_with(s, laid, live)];
+        s.sidebar = !s.sidebar;
+        let mut clock = 0.0;
+        while s.step_sidebar(clock) && s.sidebar_anim.is_some() {
+            out.push(page_card_rect_with(s, laid, live));
+            clock += 1.0 / 60.0;
+        }
+        out.push(page_card_rect_with(s, laid, live));
+        out
+    }
+
+    #[test]
+    fn the_page_keeps_one_size_while_the_sidebar_slides() {
+        for on_right in [false, true] {
+            let (mut s, laid) = in_window(if on_right { "right" } else { "left" });
+            for (closing, rects) in [(true, slide(&mut s, laid, false)), (false, slide(&mut s, laid, false))] {
+                let (first, last) = (rects[0], *rects.last().unwrap());
+                let inner = &rects[1..rects.len() - 1];
+                // One size for the whole slide, inside both ends: the page is resized at most
+                // twice (where the slide starts and where it ends), never on every frame.
+                let size = (inner[0][2], inner[0][3]);
+                for r in inner {
+                    assert_eq!((r[2], r[3]), size, "on_right={on_right} closing={closing}: {rects:?}");
+                }
+                assert_eq!(size, (first[2].min(last[2]), first[3].min(last[3])));
+                // It moves with the edge next to the sidebar, so the slide still shows.
+                let edge = |r: [f32; 4]| if on_right { r[0] + r[2] } else { r[0] };
+                assert_ne!(edge(rects[1]), edge(rects[rects.len() - 2]), "the page moves with the sidebar");
+            }
+        }
+    }
+
+    #[test]
+    fn the_live_switch_resizes_on_every_frame() {
+        let (mut s, laid) = in_window("left");
+        let rects = slide(&mut s, laid, true);
+        let widths: std::collections::BTreeSet<_> = rects.iter().map(|r| r[2].to_bits()).collect();
+        assert!(widths.len() > 5, "{rects:?}");
+    }
 }
 
 #[cfg(test)]
