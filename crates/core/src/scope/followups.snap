@@ -1022,16 +1022,16 @@ Space | Old | 1 tab · 0 kept links | Restore | RestoreArchivedSpace(ArchiveId(1
 ## archived_folders demo "zzz"
 ## delete_archived_folder demo ArchiveId(19) ""
 Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
-Command | Delete “Trip” permanently | Forgets its 1 link · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+Command | Delete “Trip” permanently | Forgets its 1 tab · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
 ## delete_archived_folder demo ArchiveId(19) "delete"
-Command | Delete “Trip” permanently | Forgets its 1 link · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+Command | Delete “Trip” permanently | Forgets its 1 tab · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
 Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
 ## delete_archived_folder demo ArchiveId(19) "Trip"
-Command | Delete “Trip” permanently | Forgets its 1 link · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+Command | Delete “Trip” permanently | Forgets its 1 tab · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
 Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
 ## delete_archived_folder demo ArchiveId(19) "no"
 Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
-Command | Delete “Trip” permanently | Forgets its 1 link · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+Command | Delete “Trip” permanently | Forgets its 1 tab · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
 ## delete_archived_folder demo ArchiveId(999) ""
 Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
 ## delete_archived_folder demo ArchiveId(999) "delete"

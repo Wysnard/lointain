@@ -3369,3 +3369,93 @@ ts	id	event	commit	hash	note	result
 2026-12-16T17:36:12Z	folder-whole-steps	run	092b81a	9c4e49ec945bc9f7	exit 0, 0.2 s	holds
 2026-12-16T17:36:12Z	folder-app-flows	sync	092b81a	521447dfdc60d02e	Read the round 2 diff: handed-back folders lead the bar and carry Keep/Let go pills, the folder menu has one order, archived folders delete through a confirm, archive restores to its old place, toasts name folders. None of it changes what this row promises; its command passes on this head.	holds
 2026-12-16T17:36:12Z	folder-app-flows	run	092b81a	521447dfdc60d02e	exit 0, 0.6 s	holds
+2026-12-16T17:58:18Z	model-invariants	run	eb4c986	55ac18404edc8f11	exit 0, 6.6 s	holds
+2026-12-16T17:58:25Z	model-close-neighbour	run	eb4c986	55ac18404edc8f11	exit 0, 0.3 s	holds
+2026-12-16T17:58:26Z	model-liveness	run	eb4c986	55ac18404edc8f11	exit 0, 0.3 s	holds
+2026-12-16T17:58:27Z	rank-prefix	run	eb4c986	9762ef892519e52f	exit 0, 0.4 s	holds
+2026-12-16T17:58:27Z	seam-open-page	run	eb4c986	4013b13aa79f6ca6	exit 0, 1.4 s	holds
+2026-12-16T17:58:29Z	seam-flows	run	eb4c986	94dc9c092a7fe0fd	exit 0, 0.5 s	holds
+2026-12-16T17:58:30Z	seam-app-side	run	eb4c986	0088a1e8637dd305	exit 0, 0.5 s	holds
+2026-12-16T17:58:30Z	seam-events	run	eb4c986	a83cb7c2f2053941	exit 0, 0.6 s	holds
+2026-12-16T17:58:31Z	seam-sweep	run	eb4c986	30e637a430dd0c4f	exit 0, 2.3 s	holds
+2026-12-16T17:58:34Z	seam-events-sweep	run	eb4c986	0464226a73c437c5	exit 0, 2.2 s	holds
+2026-12-16T17:58:36Z	ui-idle-no-work	run	eb4c986	132284f60d39ddba	exit 101, 1.2 s	broken
+2026-12-16T17:58:38Z	session-titled	run	eb4c986	37609e71ef97aa4d	exit 0, 0.3 s	holds
+2026-12-16T17:58:38Z	split-invariants	run	eb4c986	55ac18404edc8f11	exit 0, 0.3 s	holds
+2026-12-16T17:58:39Z	split-session	run	eb4c986	37609e71ef97aa4d	exit 0, 0.3 s	holds
+2026-12-16T17:58:39Z	split-flows	run	eb4c986	3ce58e1e78034071	exit 0, 0.6 s	holds
+2026-12-16T17:58:40Z	model-place-tab	run	eb4c986	55ac18404edc8f11	exit 0, 0.3 s	holds
+2026-12-16T17:58:41Z	model-drop-undo	run	eb4c986	55ac18404edc8f11	exit 0, 0.3 s	holds
+2026-12-16T17:58:41Z	drag-flows	run	eb4c986	58553bb85aa95739	exit 0, 1 s	holds
+2026-12-16T17:58:43Z	private-model	run	eb4c986	0042083d18686a28	exit 0, 0.3 s	holds
+2026-12-16T17:58:43Z	private-no-leak	run	eb4c986	dafde774d6c9af65	exit 0, 4.5 s	holds
+2026-12-16T17:58:48Z	private-flow	run	eb4c986	ec854e2b92d987d7	exit 0, 0.6 s	holds
+2026-12-16T17:58:49Z	appearance-controls	run	eb4c986	2d9e602e680b97ec	exit 0, 1.9 s	holds
+2026-12-16T17:58:51Z	bar-scope	run	eb4c986	ad73ee84a39a80c1	exit 101, 0.3 s	broken
+2026-12-16T17:58:52Z	minimal-icons	run	eb4c986	95270f2e9ea3e899	exit 0, 0.5 s	holds
+2026-12-16T17:58:52Z	score-early-reject	run	eb4c986	9762ef892519e52f	exit 0, 0.3 s	holds
+2026-12-16T17:58:53Z	tab-row-memo	run	eb4c986	3deb690927c486ac	exit 0, 0.4 s	holds
+2026-12-16T17:58:54Z	extensions-dock	run	eb4c986	dfac8055596b8ac0	exit 0, 1.3 s	holds
+2026-12-16T17:58:55Z	rank-equivalence	run	eb4c986	9762ef892519e52f	exit 0, 0.4 s	holds
+2026-12-16T17:58:56Z	folder-whole-steps	run	eb4c986	5343c4770ed755b8	exit 0, 0.3 s	holds
+2026-12-16T17:58:56Z	folder-app-flows	run	eb4c986	481ecdac3d2ccab8	exit 0, 0.9 s	holds
+2026-12-16T17:59:00Z	ui-idle-no-work	run	eb4c986	132284f60d39ddba	exit 0, 0.6 s	holds
+2026-12-16T17:59:05Z	model-invariants	sync	eb4c986	55ac18404edc8f11	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:10Z	model-close-neighbour	sync	eb4c986	55ac18404edc8f11	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:10Z	model-close-neighbour	run	eb4c986	55ac18404edc8f11	exit 0, 0.2 s	holds
+2026-12-16T17:59:10Z	model-liveness	sync	eb4c986	55ac18404edc8f11	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:10Z	model-liveness	run	eb4c986	55ac18404edc8f11	exit 0, 0.2 s	holds
+2026-12-16T17:59:10Z	rank-prefix	sync	eb4c986	9762ef892519e52f	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:10Z	rank-prefix	run	eb4c986	9762ef892519e52f	exit 0, 0.3 s	holds
+2026-12-16T17:59:11Z	seam-open-page	sync	eb4c986	4013b13aa79f6ca6	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:11Z	seam-open-page	run	eb4c986	4013b13aa79f6ca6	exit 0, 0.9 s	holds
+2026-12-16T17:59:12Z	seam-flows	sync	eb4c986	94dc9c092a7fe0fd	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:12Z	seam-flows	run	eb4c986	94dc9c092a7fe0fd	exit 0, 0.3 s	holds
+2026-12-16T17:59:12Z	seam-app-side	sync	eb4c986	0088a1e8637dd305	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:12Z	seam-app-side	run	eb4c986	0088a1e8637dd305	exit 0, 0.3 s	holds
+2026-12-16T17:59:13Z	seam-events	sync	eb4c986	a83cb7c2f2053941	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:13Z	seam-events	run	eb4c986	a83cb7c2f2053941	exit 0, 0.3 s	holds
+2026-12-16T17:59:13Z	seam-sweep	sync	eb4c986	30e637a430dd0c4f	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:13Z	seam-sweep	run	eb4c986	30e637a430dd0c4f	exit 0, 1.4 s	holds
+2026-12-16T17:59:15Z	seam-events-sweep	sync	eb4c986	0464226a73c437c5	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:15Z	seam-events-sweep	run	eb4c986	0464226a73c437c5	exit 0, 1.3 s	holds
+2026-12-16T17:59:16Z	ui-idle-no-work	sync	eb4c986	132284f60d39ddba	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:16Z	ui-idle-no-work	run	eb4c986	132284f60d39ddba	exit 0, 0.5 s	holds
+2026-12-16T17:59:17Z	session-titled	sync	eb4c986	37609e71ef97aa4d	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:17Z	session-titled	run	eb4c986	37609e71ef97aa4d	exit 0, 0.2 s	holds
+2026-12-16T17:59:17Z	split-invariants	sync	eb4c986	55ac18404edc8f11	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:17Z	split-invariants	run	eb4c986	55ac18404edc8f11	exit 0, 0.2 s	holds
+2026-12-16T17:59:18Z	split-session	sync	eb4c986	37609e71ef97aa4d	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:18Z	split-session	run	eb4c986	37609e71ef97aa4d	exit 0, 0.2 s	holds
+2026-12-16T17:59:18Z	split-flows	sync	eb4c986	3ce58e1e78034071	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:18Z	split-flows	run	eb4c986	3ce58e1e78034071	exit 0, 0.3 s	holds
+2026-12-16T17:59:18Z	model-place-tab	sync	eb4c986	55ac18404edc8f11	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:18Z	model-place-tab	run	eb4c986	55ac18404edc8f11	exit 0, 0.2 s	holds
+2026-12-16T17:59:19Z	model-drop-undo	sync	eb4c986	55ac18404edc8f11	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:19Z	model-drop-undo	run	eb4c986	55ac18404edc8f11	exit 0, 0.2 s	holds
+2026-12-16T17:59:19Z	drag-flows	sync	eb4c986	58553bb85aa95739	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:19Z	drag-flows	run	eb4c986	58553bb85aa95739	exit 0, 0.7 s	holds
+2026-12-16T17:59:20Z	private-model	sync	eb4c986	0042083d18686a28	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:20Z	private-model	run	eb4c986	0042083d18686a28	exit 0, 0.2 s	holds
+2026-12-16T17:59:20Z	private-no-leak	sync	eb4c986	dafde774d6c9af65	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:20Z	private-no-leak	run	eb4c986	dafde774d6c9af65	exit 0, 1.7 s	holds
+2026-12-16T17:59:22Z	private-flow	sync	eb4c986	ec854e2b92d987d7	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:22Z	private-flow	run	eb4c986	ec854e2b92d987d7	exit 0, 0.4 s	holds
+2026-12-16T17:59:23Z	appearance-controls	sync	eb4c986	2d9e602e680b97ec	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:23Z	appearance-controls	run	eb4c986	2d9e602e680b97ec	exit 0, 1.3 s	holds
+2026-12-16T17:59:24Z	bar-scope	run	eb4c986	ad73ee84a39a80c1	exit 101, 0.2 s	broken
+2026-12-16T17:59:24Z	minimal-icons	sync	eb4c986	95270f2e9ea3e899	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:24Z	minimal-icons	run	eb4c986	95270f2e9ea3e899	exit 0, 0.3 s	holds
+2026-12-16T17:59:25Z	score-early-reject	sync	eb4c986	9762ef892519e52f	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:25Z	score-early-reject	run	eb4c986	9762ef892519e52f	exit 0, 0.2 s	holds
+2026-12-16T17:59:25Z	tab-row-memo	sync	eb4c986	3deb690927c486ac	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:25Z	tab-row-memo	run	eb4c986	3deb690927c486ac	exit 0, 0.3 s	holds
+2026-12-16T17:59:26Z	extensions-dock	sync	eb4c986	dfac8055596b8ac0	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:26Z	extensions-dock	run	eb4c986	dfac8055596b8ac0	exit 0, 1 s	holds
+2026-12-16T17:59:27Z	rank-equivalence	sync	eb4c986	9762ef892519e52f	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:27Z	rank-equivalence	run	eb4c986	9762ef892519e52f	exit 0, 0.3 s	holds
+2026-12-16T17:59:27Z	folder-whole-steps	sync	eb4c986	5343c4770ed755b8	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:27Z	folder-whole-steps	run	eb4c986	5343c4770ed755b8	exit 0, 0.2 s	holds
+2026-12-16T17:59:28Z	folder-app-flows	sync	eb4c986	481ecdac3d2ccab8	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T17:59:28Z	folder-app-flows	run	eb4c986	481ecdac3d2ccab8	exit 0, 0.6 s	holds
+2026-12-16T17:59:55Z	bar-scope	run	eb4c986	ad73ee84a39a80c1	exit 0, 1.2 s	holds
