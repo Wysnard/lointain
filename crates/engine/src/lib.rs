@@ -945,6 +945,33 @@ thread_local! {
     /// Each space's cookie jar that has a page made, by jar number (never 0: the original
     /// profile is Chromium's global context). Made on first use, kept until the jar is dropped.
     static JARS: RefCell<HashMap<u64, RequestContext>> = RefCell::new(HashMap::new());
+    /// Pages asked for in a jar whose profile Chromium is still setting up, by jar: a page made
+    /// before its profile is ready never loads its first address. Made when it is
+    /// ([`JarReady`]). A jar is listed here from the moment its context is asked for.
+    static JAR_WAIT: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
+}
+
+// Tells `jar_ready` when a space jar's profile is set up.
+wrap_request_context_handler! {
+    struct JarReady {
+        jar: u64,
+    }
+    impl RequestContextHandler {
+        fn on_request_context_initialized(&self, _ctx: Option<&mut RequestContext>) {
+            jar_ready(self.jar);
+        }
+    }
+}
+
+/// Jar `jar`'s profile is ready: makes the pages that waited for it.
+fn jar_ready(jar: u64) {
+    let waiting = JAR_WAIT.with(|w| w.borrow_mut().remove(&jar)).unwrap_or_default();
+    if debug() {
+        eprintln!("[jar] ready jar={jar} waiting={}", waiting.len());
+    }
+    for (key, url) in waiting {
+        create_tab_in(key, &url, Jar::Space(jar));
+    }
 }
 
 
@@ -1141,7 +1168,13 @@ fn jar_context(jar: u64) -> Option<RequestContext> {
     let root = OPTIONS.lock().unwrap().as_ref().map(|o| o.data_dir.clone())?;
     let path = jars::folder(&root, jar);
     let settings = RequestContextSettings { cache_path: CefString::from(path.to_string_lossy().as_ref()), persist_session_cookies: 1, ..Default::default() };
-    let ctx = request_context_create_context(Some(&settings), None)?;
+    // Waiting from now: Chromium may say the profile is ready before this returns.
+    JAR_WAIT.with(|w| w.borrow_mut().insert(jar, vec![]));
+    let mut handler = JarReady::new(jar);
+    let Some(ctx) = request_context_create_context(Some(&settings), Some(&mut handler)) else {
+        JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
+        return None;
+    };
     if let Some(v) = SCHEME.with(|c| c.get()) {
         ctx.set_chrome_color_scheme(v, 0);
     }
@@ -1157,6 +1190,7 @@ fn jar_context(jar: u64) -> Option<RequestContext> {
 /// profile, loses its cookies and stays.
 pub fn drop_jar(jar: u64) {
     PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
+    JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
     let ctx = if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow_mut().remove(&jar)) };
     if let Some(ctx) = ctx
         && let Some(cookies) = ctx.cookie_manager(None)
@@ -1240,6 +1274,11 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
             }
         },
         Jar::Space(n) => match jar_context(n) {
+            // Its profile is still being set up: the page is made when it is ready.
+            Some(_) if JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
+                JAR_WAIT.with(|w| w.borrow_mut().get_mut(&n).expect("checked").push((key, url.to_string())));
+                return;
+            }
             Some(c) => Some(c),
             // Never fall back to another jar: the page would read another space's logins.
             None => {
@@ -1313,6 +1352,7 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
             }
         }
     });
+    JAR_WAIT.with(|w| w.borrow_mut().values_mut().flatten().filter(|(k, _)| *k == from).for_each(|(k, _)| *k = to));
     PREVIEW_HOST_TAB.with(|m| {
         m.borrow_mut().retain(|_, k| *k != from);
     });
@@ -1553,6 +1593,8 @@ pub fn has_tab(key: TabKey) -> bool {
 }
 
 pub fn close_tab(key: TabKey) {
+    // A page still waiting for its jar's profile is never made.
+    JAR_WAIT.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
     if let Some((shadow, _)) = SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&key)) {
         TAB_BY_SHADOW.with(|m| m.borrow_mut().remove(&shadow.identifier()));
         if let Some(h) = shadow.host() {
