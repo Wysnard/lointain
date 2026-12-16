@@ -197,3 +197,61 @@ proptest! {
         }
     }
 }
+
+/// A US keyboard as macOS reports it: the hardware key code for each character key (the index),
+/// as `poke.rs` types into a page.
+const US: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm._`";
+
+/// What macOS says a press of `c` (an unshifted character) typed, with shift held or not.
+fn us_chars(c: char, shift: bool) -> String {
+    if !shift {
+        return c.to_string();
+    }
+    if c.is_ascii_alphabetic() {
+        return c.to_ascii_uppercase().to_string();
+    }
+    // The shifted character whose key is `c` ('+' for '=').
+    "{}+_<>?:\"~|!@#$%^&*()".chars().find(|s| unshift(*s) == c).unwrap_or(c).to_string()
+}
+
+#[test]
+fn every_default_chord_is_read_back_from_a_us_key_press() {
+    // Lointain reads a page's keys before Chromium from macOS's own event (`Chord::from_mac`):
+    // each default binding pressed on a US keyboard is the same chord, so it runs the same
+    // command it ran through Chromium's key codes.
+    let map = Keymap::default();
+    for (c, id) in &map.binds {
+        let (code, chars) = match c.key {
+            Key::Char(ch) => (US.find(ch).unwrap_or_else(|| panic!("{ch} on a US keyboard")) as u16, us_chars(ch, c.shift)),
+            named => (MAC_NAMED.iter().find(|(_, k)| *k == named).expect("a named key has a key code").0, String::new()),
+        };
+        let read = Chord::from_mac(code, &chars, c.flags());
+        assert_eq!(read.as_ref(), Some(c), "{} ({id})", c.text());
+        assert_eq!(map.lookup(read.as_ref().unwrap()), Some(id.as_str()));
+    }
+}
+
+#[test]
+fn mac_key_presses_read_as_chords() {
+    let chord = |s: &str| Some(Chord::parse(s).unwrap());
+    // Arrows by key code, whatever private character macOS sends for them.
+    assert_eq!(Chord::from_mac(0x7C, "\u{F703}", 128 | 8), chord("cmd+alt+right"));
+    assert_eq!(Chord::from_mac(0x7B, "\u{F702}", 128 | 8), chord("cmd+alt+left"));
+    // ⌘← alone is still a chord (the page gets it unless keys.toml binds it).
+    assert_eq!(Chord::from_mac(0x7B, "\u{F702}", 128), chord("cmd+left"));
+    // Shifted characters read as their key with shift: ⇧⌘T, ⌘+ (⇧⌘=).
+    assert_eq!(Chord::from_mac(0x11, "T", 128 | 2), chord("cmd+shift+t"));
+    assert_eq!(Chord::from_mac(0x18, "+", 128 | 2), chord("cmd++"));
+    // Keypad Enter is Enter.
+    assert_eq!(Chord::from_mac(0x4C, "\u{3}", 128), chord("cmd+enter"));
+    // A key that types a character keys.toml cannot name is no chord (AZERTY's ⌘&): Chromium's
+    // own key code decides it, as before.
+    assert_eq!(Chord::from_mac(0x12, "&", 128), None);
+    assert_eq!(Chord::from_mac(0x12, "é", 128), None);
+    assert_eq!(Chord::from_mac(0x12, "", 128), None);
+    // Typing is never a chord; an F-key alone is.
+    assert_eq!(Chord::from_mac(0x00, "a", 0), None);
+    assert_eq!(Chord::from_mac(0x00, "A", 2), None);
+    assert_eq!(Chord::from_mac(0x7B, "\u{F702}", 0), None);
+    assert_eq!(Chord::from_mac(0x60, "\u{F708}", 0), Some(Chord::new(Key::F(5))));
+}

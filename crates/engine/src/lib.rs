@@ -535,6 +535,18 @@ pub(crate) fn quit_key(code: i32, mods: u32) -> bool {
     quits
 }
 
+/// A page key Lointain takes before Chromium (`mac::page_shortcut_key`): runs the keys.toml
+/// binding for `code` (Windows key code) and `mods` (Lointain's modifier bits), if there is one.
+/// True when there was.
+pub(crate) fn page_shortcut(code: i32, mods: u32) -> bool {
+    let Some(id) = shortcut_for(code, mods) else { return false };
+    if debug() {
+        eprintln!("[key] page shortcut {id}, taken before Chromium");
+    }
+    emit(Event::Shortcut(id));
+    true
+}
+
 /// The app's Quit command, as keys.toml names it.
 const QUIT: &str = "app.quit";
 
@@ -2448,6 +2460,21 @@ mod tests {
         assert_eq!(shortcut_for('T' as i32, CMD | SHIFT).as_deref(), Some("tab.reopen"));
         assert_eq!(shortcut_for('T' as i32, CMD | ALT), None);
         assert_eq!(shortcut_for('T' as i32, 0), None);
+    }
+
+    /// A bound chord pressed in a page is taken before Chromium (whose Chrome runtime claims
+    /// ⌥⌘←/→ for its own tabs) and runs its binding; one keys.toml leaves unbound stays the page's.
+    #[test]
+    fn bound_page_keys_are_taken_before_chromium() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        set_page_keys(vec![(0x27, CMD | ALT, "space.next".into()), (0x25, CMD | ALT, "space.prev".into())]);
+        let _ = take_events();
+        assert!(page_shortcut(0x25, CMD | ALT));
+        assert!(page_shortcut(0x27, CMD | ALT));
+        assert!(!page_shortcut(0x25, CMD), "⌘← alone is the page's (start of the line in a field)");
+        let got: Vec<_> = take_events().into_iter().filter_map(|e| if let Event::Shortcut(id) = e { Some(id) } else { None }).collect();
+        assert_eq!(got, ["space.prev", "space.next"]);
+        set_page_keys(vec![]);
     }
 
     /// The page's answer to "is anything playing?": only a boolean counts; a script that threw
