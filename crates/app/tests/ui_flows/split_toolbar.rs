@@ -225,3 +225,71 @@ fn rail_handoff_and_resize_work_in_both_orientations() {
         assert!(rt.state.b.active_split().unwrap().share > 550);
     }
 }
+
+/// ⌘1–9 count a split pair once, like its single sidebar row: the tabs after it keep the
+/// numbers they would have had if the pair were one tab, and the pair's number goes back to
+/// the side used last.
+#[test]
+fn command_numbers_count_a_split_pair_once() {
+    let mut s = State::demo();
+    let tabs = s.b.current().tabs.clone();
+    assert!(tabs.len() >= 3, "the demo space has three regular tabs or more");
+    s.b.split(tabs[0], tabs[1], Side::Right).unwrap();
+    let rows = s.visible_ordered();
+    let slots = s.numbered_slots();
+    assert_eq!(slots.len(), rows.len() - 1, "the pair is one number");
+    let pair_slot = slots.iter().position(|t| *t == tabs[0] || *t == tabs[1]).expect("pair numbered");
+    assert!(!slots.contains(&tabs[0]) || !slots.contains(&tabs[1]), "never both sides");
+    assert_eq!(slots[pair_slot + 1], tabs[2], "the next tab follows the pair at once");
+
+    // Away from the pair, then back by number: the side used last comes back.
+    s.select(tabs[1]);
+    s.select(tabs[2]);
+    s.nth_tab(pair_slot as u8 + 1);
+    assert_eq!(s.b.current().active, Some(tabs[1]), "the side used last");
+    s.select(tabs[0]);
+    s.select(tabs[2]);
+    s.nth_tab(pair_slot as u8 + 1);
+    assert_eq!(s.b.current().active, Some(tabs[0]), "now the other side");
+    s.nth_tab(pair_slot as u8 + 2);
+    assert_eq!(s.b.current().active, Some(tabs[2]), "the tab after the pair is one number on");
+
+    // Next and previous tab step over the pair as one stop, from either side of it.
+    s.cycle_tab(-1);
+    assert_eq!(s.b.current().active, Some(tabs[0]), "previous lands on the pair, side used last");
+    s.cycle_tab(1);
+    assert_eq!(s.b.current().active, Some(tabs[2]), "next leaves the pair, not to its other side");
+    s.select(tabs[1]);
+    s.cycle_tab(1);
+    assert_eq!(s.b.current().active, Some(tabs[2]), "from the right side too");
+
+    // The pair's own number, pressed from inside the pair, walks to its other side and back.
+    s.select(tabs[0]);
+    s.nth_tab(pair_slot as u8 + 1);
+    assert_eq!(s.b.current().active, Some(tabs[1]), "again: the other side");
+    s.nth_tab(pair_slot as u8 + 1);
+    assert_eq!(s.b.current().active, Some(tabs[0]), "and back");
+    // A plain tab's own number leaves it where it is.
+    s.select(tabs[2]);
+    s.nth_tab(pair_slot as u8 + 2);
+    assert_eq!(s.b.current().active, Some(tabs[2]), "a single tab stays");
+}
+
+/// "Focus other side of split" hands the keys across the pair and back; with no split in view
+/// it changes nothing.
+#[test]
+fn focus_other_side_of_split_goes_across_and_back() {
+    use lointain_core::commands::Action;
+    let mut s = State::demo();
+    let tabs = s.b.current().tabs.clone();
+    s.b.split(tabs[0], tabs[1], Side::Right).unwrap();
+    s.select(tabs[0]);
+    assert_eq!(Action::from_id("split.focus_other"), Some(Action::FocusOtherSplit), "bindable by id");
+    s.focus_other_split();
+    assert_eq!(s.b.current().active, Some(tabs[1]), "across");
+    s.focus_other_split();
+    assert_eq!(s.b.current().active, Some(tabs[0]), "and back");
+    s.select(tabs[2]);
+    s.focus_other_split();
+    assert_eq!(s.b.current().active, Some(tabs[2]), "no split here: stays put");
+}

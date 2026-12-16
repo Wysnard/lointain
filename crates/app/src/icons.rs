@@ -217,7 +217,7 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::ZoomReset => &ZOOM_RESET,
         Action::Print => &PRINT,
         Action::DevTools => &TERMINAL,
-        Action::SplitWith | Action::NewTabInSplit => &SPLIT,
+        Action::SplitWith | Action::NewTabInSplit | Action::FocusOtherSplit => &SPLIT,
         Action::Unsplit => &SPLIT_SEPARATE,
         Action::FlipSplit => &SPLIT_STACK,
         Action::SwapSplit => &SWAP,

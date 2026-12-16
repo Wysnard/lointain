@@ -276,6 +276,7 @@ impl State {
             Action::NewTabInSplit => self.open_bar(BarMode::NewSplit, tx),
             Action::FlipSplit => self.flip_split(),
             Action::SwapSplit => self.swap_split(),
+            Action::FocusOtherSplit => self.focus_other_split(),
             Action::Unsplit => self.end_split(),
             Action::SleepOthers => {
                 // Private tabs never sleep: the private space is short-lived as it is.
