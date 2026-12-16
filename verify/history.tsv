@@ -3461,3 +3461,9 @@ ts	id	event	commit	hash	note	result
 2026-12-16T17:59:55Z	bar-scope	run	eb4c986	ad73ee84a39a80c1	exit 0, 1.2 s	holds
 2026-12-16T18:00:04Z	bar-scope	sync	c6043f1	ad73ee84a39a80c1	Read the round 3 diff and the re-recorded snapshot: the archived-folder delete row says tabs or kept links as the list does; the scope state machine and follow-up rows still match what this row promises; its command passes on this head.	holds
 2026-12-16T18:00:04Z	bar-scope	run	c6043f1	ad73ee84a39a80c1	exit 0, 0.9 s	holds
+2026-12-16T18:01:03Z	private-jars	run	9e5de9a	a88f62b02a5b1945	exit 2, 0.3 s	broken
+2026-12-16T18:01:51Z	private-jars	run	9e5de9a	a88f62b02a5b1945	exit 0, 11.1 s	holds
+2026-12-16T18:02:06Z	private-jars	sync	9e5de9a	a88f62b02a5b1945	Read the engine changes since the last sync: they came from main (#78, keys.toml chords routed in a page before Chromium), none from this branch; private pages still get their own jar, and the recorded private traces pass in hidden Chromium on this head.	holds
+2026-12-16T18:02:06Z	private-jars	run	9e5de9a	a88f62b02a5b1945	exit 0, 10.8 s	holds
+2026-12-16T18:02:30Z	look-cache	run	9e5de9a	4ba526f03422dbac	exit 0, 111.7 s	holds
+2026-12-16T18:04:34Z	look-cache	run	9e5de9a	4ba526f03422dbac	exit 0, 1.3 s	holds
