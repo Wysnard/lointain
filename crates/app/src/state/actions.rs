@@ -210,6 +210,11 @@ impl State {
             }
             Action::CopyUrl => self.copy_active_url(false, tx),
             Action::OpenConfig => {
+                let now = std::time::Instant::now();
+                if self.config_opened_at.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_millis(800)) {
+                    return;
+                }
+                self.config_opened_at = Some(now);
                 let _ = std::process::Command::new("open").arg(&self.dir).spawn();
                 self.notify_success("Opened the config folder. Edits apply as you save.");
             }
