@@ -1,8 +1,10 @@
-space-jar-folders: 5 of 6 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
+space-jar-folders: 9 of 9 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
 caught: every jar folder is removed, kept or not
 caught: jar 0 is not the original profile
+caught: a jar is copied over again on every start, losing its own logins
 caught: the upgrade leaves the cookies (Network/Cookies) behind
 caught: a copy cut short is left behind
 caught: a seed for a jar the session does not keep is copied anyway
-MISSED: a jar is copied over again on every start, losing its own logins
-note: the missed defect is equivalent: copying again into an existing jar fails at rename (the folder is not empty), so the jar keeps its own logins; only an error line is logged.
+caught: a signed-out first space's logins stay in the original profile
+caught: the cleanup also takes Local Storage, where extensions keep their state
+caught: a copy cut short is counted as a jar on disk

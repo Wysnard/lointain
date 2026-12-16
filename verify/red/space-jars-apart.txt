@@ -2,23 +2,25 @@
 # command: cargo test -q -p lointain-core --lib model::jars
 # exit 101
 FAIL  space-jars-apart. a planted defect made the check fail at crates/core/src/model/jars.rs: the counter never advances: every new space gets the same jar (exit 101)
-model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others --- FAILED
-model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own --- FAILED
 model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back --- FAILED
-model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back --- FAILED
-model::jars::tests::a_deleted_space_jar_is_never_given_out_again --- FAILED
 model::jars::tests::an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back --- FAILED
 model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding --- FAILED
-thread 'model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others' (24793680) panicked at crates/core/src/model/jars.rs:220:9:
+model::jars::tests::a_deleted_space_jar_is_never_given_out_again --- FAILED
+model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back --- FAILED
+model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others --- FAILED
+model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own --- FAILED
+model::jars::tests::an_older_builds_save_over_jar_folders_starts_its_spaces_empty_not_copied --- FAILED
+thread 'model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back' (25007205) panicked at crates/core/src/model/jars.rs:246:9:
+thread 'model::jars::tests::an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back' (25007203) panicked at crates/core/src/model/jars.rs:265:9:
 assertion `left == right` failed
-thread 'model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own' (24793673) panicked at crates/core/src/model/jars.rs:183:9:
-assertion `left == right` failed
-thread 'model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back' (24793678) panicked at crates/core/src/model/jars.rs:214:9:
-thread 'model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back' (24793679) panicked at crates/core/src/model/jars.rs:326:17:
-thread 'model::jars::tests::a_deleted_space_jar_is_never_given_out_again' (24793672) panicked at crates/core/src/model/jars.rs:204:9:
+thread 'model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding' (25007200) panicked at crates/core/src/model/jars.rs:310:9:
+thread 'model::jars::tests::a_deleted_space_jar_is_never_given_out_again' (25007197) panicked at crates/core/src/model/jars.rs:236:9:
 assertion `left == right` failed: jar 1 was Work's: a new space never reads it
-thread 'model::jars::tests::an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back' (24793676) panicked at crates/core/src/model/jars.rs:233:9:
+thread 'model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back' (25007206) panicked at crates/core/src/model/jars.rs:380:17:
+thread 'model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others' (25007207) panicked at crates/core/src/model/jars.rs:252:9:
 assertion `left == right` failed
-thread 'model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding' (24793674) panicked at crates/core/src/model/jars.rs:256:9:
-test result: FAILED. 2 passed; 7 failed; 0 ignored; 0 measured; 183 filtered out; finished in 0.00s
+thread 'model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own' (25007198) panicked at crates/core/src/model/jars.rs:215:9:
+assertion `left == right` failed
+thread 'model::jars::tests::an_older_builds_save_over_jar_folders_starts_its_spaces_empty_not_copied' (25007202) panicked at crates/core/src/model/jars.rs:287:9:
+test result: FAILED. 3 passed; 8 failed; 0 ignored; 0 measured; 183 filtered out; finished in 0.00s
 error: test failed, to rerun pass `-p lointain-core --lib`

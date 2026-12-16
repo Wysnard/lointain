@@ -26,8 +26,12 @@ fn signing_a_space_out_reopens_its_page_in_a_fresh_jar() {
     run_from_bar(&mut rt, "sign out of every site");
     assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::SignOut { .. })), "it asks first");
     assert!(texts(&rt).iter().any(|t| t == "Sign out of every site in Personal?"), "{:?}", texts(&rt));
+    let hosts = replay.borrow().host.len();
     click_label(&mut rt, "Sign out");
     settle(&mut rt);
+    // The page made again is a new, hidden window: it is put on screen, though its place is the same.
+    let shown: Vec<Host> = replay.borrow().host[hosts..].iter().filter(|h| matches!(h, Host::Show(Some(3), ..))).cloned().collect();
+    assert_eq!(shown.len(), 1, "the new page is shown: {:?}", &replay.borrow().host[hosts..]);
     assert_eq!(rt.state.b.current().jar, lointain_core::JarId(2));
     assert_eq!(rt.state.b.spaces[1].jar, lointain_core::JarId(1), "Work keeps its logins");
     assert!(texts_in(&rt, "notice").iter().any(|t| t == "Signed out of every site in Personal"), "{:?}", texts_in(&rt, "notice"));
@@ -129,9 +133,9 @@ fn a_preview_promoted_into_another_jar_opens_afresh() {
     played_to_the_end(&replay, "preview-other-jar");
 }
 
-/// A whole folder moved to Work (a drop on Work's dot) takes its tabs there. Its page is not in
-/// Work's jar yet: when Work shows it, that page is let go and made again in Work's jar, so a
-/// page on screen is always in its space's jar, whatever moved it.
+/// A whole folder moved to Work (a drop on Work's dot) takes its tabs there: its live page from
+/// Personal's jar is let go at once (no Work row runs on Personal's logins), the note names
+/// Work's logins, and Work shows the page made again in its own jar.
 #[test]
 fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
     let steps = vec![
@@ -139,11 +143,11 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
         Step::Sent(Command::SetColorScheme(None)),
         // Personal's page on screen: tab 4, in the folder.
         Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
-        // The folder leaves: Personal shows tab 3.
+        // The folder leaves: its page from Personal's jar goes at once, and Personal shows tab 3.
+        Step::Sent(Command::CloseTab(4)),
         Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
-        // Work shows tab 4: its page from Personal's jar goes, a new one opens in Work's.
-        Step::Sent(Command::CloseTab(4)),
+        // Work shows tab 4: its page opens in Work's jar.
         Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 1 }),
         Step::Sent(Command::FocusPage(4)),
     ];
@@ -160,6 +164,7 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
     rt.update(move |s, _| s.drop_folder(fid, lointain::drag::Spot::Space(work)));
     settle(&mut rt);
     assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work);
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work, with Work\u{2019}s logins"), "{:?}", texts_in(&rt, "notice"));
     click_label(&mut rt, "Space Work");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));

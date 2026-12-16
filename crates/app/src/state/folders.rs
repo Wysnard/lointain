@@ -418,10 +418,12 @@ impl State {
 
     pub fn move_folder_to_space(&mut self, fid: FolderId, dst: SpaceId) {
         let Some(dst_name) = self.b.space(dst).map(|s| s.name.clone()) else { return };
-        let note = format!("Moved to {dst_name}");
+        let note = self.moved_note(format!("Moved to {dst_name}"), dst);
         let snap = self.snapshot_undo(note.clone(), None);
         let had_page = self.b.current().active.is_some();
         if self.b.move_folder_to_space(fid, dst).is_ok() {
+            // Its pages lived in the old space's cookie jar: they open again in this one's.
+            self.rehome_pages();
             self.undo = Some(snap);
             self.notify_undo(note);
             self.dirty = true;

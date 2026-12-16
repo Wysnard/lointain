@@ -16,6 +16,16 @@ mod audio;
 mod bench;
 mod handlers;
 mod jars;
+
+/// The space jars that have a folder under a profile root (see `jars::on_disk`).
+pub fn jars_on_disk(root: &std::path::Path) -> Vec<u64> {
+    jars::on_disk(root)
+}
+
+/// The space jars whose copy of the original logins failed as Chromium started (see `jars::tidy`).
+pub fn jar_seed_failures() -> Vec<u64> {
+    jars::take_seed_failures()
+}
 mod page_menu;
 mod recovery;
 mod site_cdp;
@@ -949,6 +959,11 @@ thread_local! {
     /// before its profile is ready never loads its first address. Made when it is
     /// ([`JarReady`]). A jar is listed here from the moment its context is asked for.
     static JAR_WAIT: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
+    /// When each jar in [`JAR_WAIT`] was asked for: a profile not up within [`JAR_READY_WITHIN`]
+    /// fails its waiting pages ([`expire_jar_waits`]) instead of leaving them loading for ever.
+    static JAR_ASKED: RefCell<HashMap<u64, std::time::Instant>> = RefCell::new(HashMap::new());
+    /// Pages were made after their jar's profile came up: [`flush_pending`] says so once.
+    static LATE_MADE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 // Tells `jar_ready` when a space jar's profile is set up.
@@ -963,11 +978,38 @@ wrap_request_context_handler! {
     }
 }
 
+/// How long a space jar's profile may take to come up before its waiting pages fail.
+const JAR_READY_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Fails the pages waiting for a jar whose profile never came up (an unwritable folder, a
+/// profile Chromium refuses), as a jar that cannot be made does, and forgets that context so
+/// the next page tries afresh. Nothing to do (one check) when no page waits.
+fn expire_jar_waits() {
+    if JAR_ASKED.with(|a| a.borrow().is_empty()) {
+        return;
+    }
+    let now = std::time::Instant::now();
+    let late: Vec<u64> = JAR_ASKED.with(|a| a.borrow().iter().filter(|(_, t)| now.duration_since(**t) > JAR_READY_WITHIN).map(|(j, _)| *j).collect());
+    for jar in late {
+        JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
+        JARS.with(|j| j.borrow_mut().remove(&jar));
+        let waiting = JAR_WAIT.with(|w| w.borrow_mut().remove(&jar)).unwrap_or_default();
+        eprintln!("lointain: the cookie jar {jar} did not open in time; its pages were not opened");
+        for (key, url) in waiting {
+            emit(Event::LoadFailed(key, url));
+        }
+    }
+}
+
 /// Jar `jar`'s profile is ready: makes the pages that waited for it.
 fn jar_ready(jar: u64) {
+    JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
     let waiting = JAR_WAIT.with(|w| w.borrow_mut().remove(&jar)).unwrap_or_default();
     if debug() {
         eprintln!("[jar] ready jar={jar} waiting={}", waiting.len());
+    }
+    if !waiting.is_empty() {
+        LATE_MADE.with(|l| l.set(true));
     }
     for (key, url) in waiting {
         create_tab_in(key, &url, Jar::Space(jar));
@@ -1170,9 +1212,11 @@ fn jar_context(jar: u64) -> Option<RequestContext> {
     let settings = RequestContextSettings { cache_path: CefString::from(path.to_string_lossy().as_ref()), persist_session_cookies: 1, ..Default::default() };
     // Waiting from now: Chromium may say the profile is ready before this returns.
     JAR_WAIT.with(|w| w.borrow_mut().insert(jar, vec![]));
+    JAR_ASKED.with(|a| a.borrow_mut().insert(jar, std::time::Instant::now()));
     let mut handler = JarReady::new(jar);
     let Some(ctx) = request_context_create_context(Some(&settings), Some(&mut handler)) else {
         JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
+        JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
         return None;
     };
     if let Some(v) = SCHEME.with(|c| c.get()) {
@@ -1191,6 +1235,7 @@ fn jar_context(jar: u64) -> Option<RequestContext> {
 pub fn drop_jar(jar: u64) {
     PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
     JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
+    JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
     let ctx = if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow_mut().remove(&jar)) };
     if let Some(ctx) = ctx
         && let Some(cookies) = ctx.cookie_manager(None)
@@ -1402,14 +1447,17 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     }
 }
 
-/// Creates the tabs that were asked for before Chromium was ready. True when it made any,
-/// so the caller places them again.
+/// Creates the tabs that were asked for before Chromium was ready. True when it made any, or
+/// when a space jar's profile came up and made the pages that waited for it ([`jar_ready`]),
+/// so the caller places them again (the app's show for them came while they did not exist).
 pub fn flush_pending() -> bool {
     if !ready() {
         return false;
     }
+    expire_jar_waits();
+    let late = LATE_MADE.with(|l| l.replace(false));
     let pending = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
-    let made = !pending.is_empty();
+    let made = late || !pending.is_empty();
     for (k, u, jar) in pending {
         create_tab_in(k, &u, jar);
     }

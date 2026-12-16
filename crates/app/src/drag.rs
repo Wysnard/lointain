@@ -681,9 +681,11 @@ impl State {
                 if self.b.move_folder_to_space(fid, dst).is_err() {
                     return;
                 }
+                // Its pages lived in the old space's cookie jar: they open again in this one's.
+                self.rehome_pages();
                 self.dirty = true;
                 let name = self.b.space(dst).map(|s| s.name.clone()).unwrap_or_default();
-                let note = format!("Moved to {name}");
+                let note = self.moved_note(format!("Moved to {name}"), dst);
                 self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });
                 self.notify_undo(note);
                 self.keys_to_page(was_active.is_some());

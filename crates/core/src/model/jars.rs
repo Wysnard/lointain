@@ -92,6 +92,38 @@ impl Browser {
         }
     }
 
+    /// Jar folders on disk the session may not know (a lost or unreadable session, an older
+    /// build's save): no new space is ever given one of them.
+    pub fn reserve_jars(&mut self, on_disk: &[u64]) {
+        if let Some(m) = on_disk.iter().max() {
+            self.next_jar = self.next_jar.max(m + 1);
+        }
+    }
+
+    /// A save with no jars over a profile that already has jar folders is not an upgrade: an
+    /// older build saved it and dropped the jars it did not know. Which folder was whose is lost,
+    /// so the spaces it would have seeded start in fresh, empty jars (above every folder on disk)
+    /// instead of a copy of the first space's logins, and the caller leaves every folder alone.
+    /// True when that is what happened.
+    pub fn not_an_upgrade(&mut self, on_disk: &[u64]) -> bool {
+        if self.jar_seeds.is_empty() || on_disk.is_empty() {
+            return false;
+        }
+        self.reserve_jars(on_disk);
+        let seeds = std::mem::take(&mut self.jar_seeds);
+        for i in 0..self.spaces.len() {
+            if !self.spaces[i].private && seeds.contains(&self.spaces[i].jar) {
+                self.spaces[i].jar = self.fresh_jar();
+            }
+        }
+        for i in 0..self.archived.len() {
+            if seeds.contains(&self.archived[i].jar) {
+                self.archived[i].jar = self.fresh_jar();
+            }
+        }
+        true
+    }
+
     /// Every jar a space or an archived space still names.
     pub fn jars_in_use(&self) -> Vec<JarId> {
         let mut v: Vec<JarId> = self.spaces.iter().filter(|s| !s.private).map(|s| s.jar).chain(self.archived.iter().map(|a| a.jar)).collect();
@@ -235,6 +267,28 @@ mod tests {
         assert_eq!(older.new_space("Next").0, older.spaces.last().unwrap().id.0);
         assert_eq!(older.spaces.last().unwrap().jar, JarId(4), "jar 3 was given out already");
         assert!(older.check().is_empty(), "{:?}", older.check());
+    }
+
+    #[test]
+    fn a_lost_session_never_hands_out_a_jar_folder_still_on_disk() {
+        let (mut b, _, _) = two();
+        b.reserve_jars(&[2, 3]);
+        let n = b.new_space("Kids");
+        assert_eq!(b.space_jar(n), Some(JarId(4)), "Jar-2 and Jar-3 hold other spaces' logins");
+    }
+
+    #[test]
+    fn an_older_builds_save_over_jar_folders_starts_its_spaces_empty_not_copied() {
+        let (mut b, p, w) = two();
+        b.restore_jars(&[None, None], &[], 0);
+        assert_eq!(b.jar_seeds, vec![JarId(1)], "looks like an upgrade");
+        assert!(b.not_an_upgrade(&[1, 3]));
+        assert!(b.jar_seeds.is_empty(), "nothing is copied");
+        assert_eq!((b.space_jar(p), b.space_jar(w)), (Some(JarId::ORIGINAL), Some(JarId(4))), "Work never opens Jar-1 or Jar-3");
+        assert!(b.check().is_empty(), "{:?}", b.check());
+        let (mut fresh, _, _) = two();
+        fresh.restore_jars(&[None, None], &[], 0);
+        assert!(!fresh.not_an_upgrade(&[]), "no folders: a true upgrade");
     }
 
     #[test]

@@ -4,9 +4,9 @@
 FAIL  space-jar-folders. a planted defect made the check fail at crates/engine/src/jars.rs: every jar folder is removed, kept or not (exit 101)
 jars::tests::a_deleted_space_jar_folder_goes_and_the_others_stay --- FAILED
 jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches --- FAILED
-thread 'jars::tests::a_deleted_space_jar_folder_goes_and_the_others_stay' (24797382) panicked at crates/engine/src/jars.rs:135:9:
+thread 'jars::tests::a_deleted_space_jar_folder_goes_and_the_others_stay' (25020348) panicked at crates/engine/src/jars.rs:180:9:
 assertion `left == right` failed
-thread 'jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches' (24797384) panicked at crates/engine/src/jars.rs:153:9:
+thread 'jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches' (25020350) panicked at crates/engine/src/jars.rs:198:9:
 assertion failed: again.is_empty()
-test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.01s
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.01s
 error: test failed, to rerun pass `-p lointain-engine --lib`

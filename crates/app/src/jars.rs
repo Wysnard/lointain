@@ -30,6 +30,11 @@ impl State {
         self.engine.send(cmd);
         self.created.insert(id);
         self.page_jars.insert(id, self.b.tab_jar(id));
+        // A page made again where one was on screen (signed out, moved between jars) is a new,
+        // hidden window: place the pages again even though the place did not change.
+        if crate::sleep::in_view(self).contains(&Some(id)) {
+            self.shown = None;
+        }
     }
 
     /// The jar a page made outside [`State::create_page`] lives in (a promoted preview).

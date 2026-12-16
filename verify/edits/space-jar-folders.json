@@ -19,8 +19,8 @@
  },
  {
   "file": "crates/engine/src/jars.rs",
-  "find": "    \"Network\",\n",
-  "replace": "",
+  "find": "    \"Cookies-journal\",\n    \"Network\",\n    \"Local Storage\",",
+  "replace": "    \"Cookies-journal\",\n    \"Local Storage\",",
   "why": "the upgrade leaves the cookies (Network/Cookies) behind"
  },
  {
@@ -34,5 +34,23 @@
   "find": "    for &j in seed.iter().filter(|j| **j != 0 && keep.contains(j)) {",
   "replace": "    for &j in seed.iter().filter(|j| **j != 0) {",
   "why": "a seed for a jar the session does not keep is copied anyway"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "    if !keep.contains(&0) {\n        for item in ORIGINAL_SITE_DATA {",
+  "replace": "    if false {\n        for item in ORIGINAL_SITE_DATA {",
+  "why": "a signed-out first space's logins stay in the original profile"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "    \"Session Storage\",\n    \"Service Worker\",",
+  "replace": "    \"Session Storage\",\n    \"Local Storage\",\n    \"Service Worker\",",
+  "why": "the cleanup also takes Local Storage, where extensions keep their state"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "        .map(|d| d.flatten().filter_map(|e| jar_of(&e.file_name().to_string_lossy())).collect())",
+  "replace": "        .map(|d| d.flatten().filter_map(|e| jar_of(e.file_name().to_string_lossy().trim_end_matches(\".seeding\"))).collect())",
+  "why": "a copy cut short is counted as a jar on disk"
  }
 ]

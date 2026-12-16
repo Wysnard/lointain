@@ -34,5 +34,23 @@
   "find": "        let new = self.fresh_jar();\n        self.spaces.iter_mut().find(|s| s.id == space).expect(\"checked\").jar = new;",
   "replace": "        let new = JarId(old.0 + 1);\n        self.spaces.iter_mut().find(|s| s.id == space).expect(\"checked\").jar = new;",
   "why": "signing out takes the next number up, which another space may hold"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "            self.next_jar = self.next_jar.max(m + 1);",
+  "replace": "            self.next_jar = self.next_jar.max(*m);",
+  "why": "a lost session hands out the highest jar folder still on disk"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        if self.jar_seeds.is_empty() || on_disk.is_empty() {\n            return false;\n        }",
+  "replace": "        if self.jar_seeds.is_empty() {\n            return false;\n        }",
+  "why": "a true upgrade (no jar folders) is taken for an older build's save"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "            if !self.spaces[i].private && seeds.contains(&self.spaces[i].jar) {\n                self.spaces[i].jar = self.fresh_jar();",
+  "replace": "            if false {\n                self.spaces[i].jar = self.fresh_jar();",
+  "why": "an older build's save keeps the renumbered jars, opening other spaces' folders"
  }
 ]

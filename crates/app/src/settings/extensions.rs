@@ -140,6 +140,16 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .color(muted_fg(l))
             .wrap(),
     )
+    .child(text(spaces_line(s)).key("settings-ext-spaces").font(l.small()).color(muted_fg(l)).wrap())
+}
+
+/// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how.
+pub fn spaces_line(s: &State) -> String {
+    let first = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.clone());
+    let here = first.map(|n| format!("the switches here act on {n}")).unwrap_or_else(|| "the switches here act on Lointain\u{2019}s original profile".into());
+    format!(
+        "Each Space keeps its own extension data and sign-ins. Extensions loaded from your config folder run in every Space; one added from the Web Store stays in the Space you added it in, and {here}."
+    )
 }
 
 /// Where "Get extensions" goes: installing happens on the store's page, with Chromium's consent.

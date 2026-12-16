@@ -148,10 +148,18 @@ fn main() {
     } else {
         None
     };
-    let (browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
-    // A session that could not be read (or a fresh run beside one) may name jars this browser
-    // does not: then no jar folder is touched.
-    let jars = (!fresh && session_problem.is_none()).then(|| {
+    let from_session = restored.is_some();
+    let (mut browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
+    // Jar folders already on disk: whatever the session says, no new space is given one of them
+    // (a lost, unreadable or empty session would otherwise start numbering on top of them).
+    let on_disk = engine::jars_on_disk(&dir.join("Profile"));
+    browser.reserve_jars(&on_disk);
+    // A save with no jars over jar folders is an older build's, not an upgrade: its spaces start
+    // empty rather than as a copy of the first space's logins, and no folder is touched.
+    let older_build = browser.not_an_upgrade(&on_disk);
+    // Folders are removed (and an upgrade's copies made) only from a session that restored: a
+    // first run, a fresh run, or a session that could not be read may not name every jar.
+    let jars = (from_session && !fresh && session_problem.is_none() && !older_build).then(|| {
         let plan = browser.jar_plan();
         engine::Jars { keep: plan.keep.iter().map(|j| j.0).collect(), seed: plan.seed.iter().map(|j| j.0).collect() }
     });
@@ -166,6 +174,12 @@ fn main() {
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);
+    // An upgraded space whose copy of your logins failed starts signed out: say which.
+    for j in engine::jar_seed_failures() {
+        if let Some(sp) = browser.spaces.iter().find(|s| s.jar.0 == j) {
+            problems.push(format!("Your logins could not be copied into {}: it starts signed out.", sp.name));
+        }
+    }
     problems.extend(missing);
     // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
     let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, history, mods, engine::seam::live());
@@ -353,12 +367,17 @@ fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
             return 2;
         }
     };
-    let dir = scratch_profile();
+    // `LOINTAIN_RECORD_PROFILE`: record into that profile folder and keep it, so a second run
+    // reads what the first wrote (scripts/check-jar-upgrade.sh).
+    let kept = std::env::var_os("LOINTAIN_RECORD_PROFILE").map(std::path::PathBuf::from);
+    let dir = kept.clone().unwrap_or_else(scratch_profile);
     // `# expect: a failed load of <url>` in the script: the flow means that load to fail, so
     // keep Chromium's answer to it. Any other failed load is still a problem.
     let failing = text.lines().find_map(|l| l.trim().strip_prefix("# expect: a failed load of ").map(str::trim));
     let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0), failing);
-    let _ = std::fs::remove_dir_all(&dir);
+    if kept.is_none() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     let (rec, intruded) = match result {
         Ok(r) => r,
         Err(e) => {

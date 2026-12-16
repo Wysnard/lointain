@@ -211,7 +211,7 @@ pub fn delete_space_copy(sp: &Space) -> (String, String) {
 pub fn sign_out_copy(sp: &Space) -> (String, String) {
     let title = format!("Sign out of every site in {}?", sp.name);
     let body = format!(
-        "{}’s cookies, logins and site data are cleared, and its open pages load again. Your other Spaces stay signed in. This can’t be undone.",
+        "{} starts with a new, empty cookie jar: you’re signed out of every site at once, its open pages load again, and its old site data is removed when Lointain next starts. Your other Spaces stay signed in. This can’t be undone.",
         sp.name
     );
     (title, body)

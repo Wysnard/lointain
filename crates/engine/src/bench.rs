@@ -35,7 +35,13 @@ fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn F
     let extensions = std::env::var("LOINTAIN_HIDDEN_EXTENSIONS")
         .map(|v| v.split(':').filter(|p| !p.is_empty()).map(PathBuf::from).collect())
         .unwrap_or_default();
-    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions, bench: false, background: false, jars: None })?;
+    // `LOINTAIN_HIDDEN_SEED=1,2`: start those jars as a copy of the original profile, as an
+    // upgraded session does (scripts/check-jar-upgrade.sh). Unset, no jar folder is touched.
+    let jars = std::env::var("LOINTAIN_HIDDEN_SEED").ok().map(|v| {
+        let seed: Vec<u64> = v.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+        Jars { keep: std::iter::once(0).chain(seed.iter().copied()).collect(), seed }
+    });
+    start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions, bench: false, background: false, jars })?;
     let mut intruded = false;
     let r = {
         let mut turn = || {

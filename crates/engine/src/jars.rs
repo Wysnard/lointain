@@ -8,6 +8,14 @@
 
 use std::path::{Path, PathBuf};
 
+/// Jars whose upgrade copy failed at this start (they start signed out): the app says so.
+static FAILED: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+/// The jars whose copy of the original logins failed at this start, once.
+pub fn take_seed_failures() -> Vec<u64> {
+    std::mem::take(&mut *FAILED.lock().unwrap())
+}
+
 /// What a jar folder's name starts with.
 const PREFIX: &str = "Jar-";
 
@@ -36,6 +44,35 @@ pub(crate) fn folder(root: &Path, jar: u64) -> PathBuf {
     if jar == 0 { root.join("Default") } else { root.join(format!("{PREFIX}{jar}")) }
 }
 
+/// What of the original profile goes once no space uses it (its space was signed out or
+/// deleted): the stores that hold only web sites' logins and traces. Local Storage and IndexedDB
+/// stay: extensions keep their own state there too, and no space reads them any more.
+const ORIGINAL_SITE_DATA: &[&str] = &[
+    "Cookies",
+    "Cookies-journal",
+    "Network",
+    "Login Data",
+    "Login Data-journal",
+    "Login Data For Account",
+    "Login Data For Account-journal",
+    "Web Data",
+    "Web Data-journal",
+    "Session Storage",
+    "Service Worker",
+    "Cache",
+    "Code Cache",
+    "File System",
+];
+
+/// The jars that have a folder under the profile root `root` (not 0, the original profile).
+pub fn on_disk(root: &Path) -> Vec<u64> {
+    let mut v: Vec<u64> = std::fs::read_dir(root)
+        .map(|d| d.flatten().filter_map(|e| jar_of(&e.file_name().to_string_lossy())).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
 /// The jar a folder name belongs to (`Jar-3` is 3), or `None` for any other folder.
 fn jar_of(name: &str) -> Option<u64> {
     name.strip_prefix(PREFIX).and_then(|n| n.parse().ok()).filter(|n| *n != 0)
@@ -59,8 +96,15 @@ pub(crate) fn tidy(root: &Path, keep: &[u64], seed: &[u64]) -> (Vec<u64>, Vec<u6
             }
         }
     }
-    let mut seeded = vec![];
     let original = folder(root, 0);
+    // No space uses the original profile any more: its sites' logins and caches go.
+    if !keep.contains(&0) {
+        for item in ORIGINAL_SITE_DATA {
+            let p = original.join(item);
+            let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        }
+    }
+    let mut seeded = vec![];
     for &j in seed.iter().filter(|j| **j != 0 && keep.contains(j)) {
         let to = folder(root, j);
         if to.exists() || !original.exists() {
@@ -80,6 +124,7 @@ pub(crate) fn tidy(root: &Path, keep: &[u64], seed: &[u64]) -> (Vec<u64>, Vec<u6
         } else {
             let _ = std::fs::remove_dir_all(&tmp);
             eprintln!("lointain: could not copy your logins into space jar {j}; that space starts signed out");
+            FAILED.lock().unwrap().push(j);
         }
     }
     removed.sort();
@@ -153,6 +198,30 @@ mod tests {
         let (_, again) = tidy(&r, &[0, 1], &[1]);
         assert!(again.is_empty());
         assert_eq!(std::fs::read_to_string(r.join("Jar-1/Network/Cookies")).unwrap(), "other account");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn the_original_profiles_site_logins_go_once_no_space_uses_it() {
+        let r = root();
+        std::fs::create_dir_all(r.join("Default/Local Storage")).unwrap();
+        std::fs::write(r.join("Default/Preferences"), "{}").unwrap();
+        tidy(&r, &[0, 1], &[]);
+        assert!(r.join("Default/Network/Cookies").exists(), "still Personal's: kept");
+        tidy(&r, &[1], &[]);
+        assert!(!r.join("Default/Network").exists() && !r.join("Default/Cookies").exists() && !r.join("Default/Cache").exists(), "logins and caches go");
+        assert!(r.join("Default/Preferences").exists() && r.join("Default/Local Storage").exists(), "extensions' state stays");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn the_jar_folders_on_disk_are_listed() {
+        let r = root();
+        for j in [3, 1] {
+            std::fs::create_dir_all(folder(&r, j)).unwrap();
+        }
+        std::fs::create_dir_all(r.join("Jar-9.seeding")).unwrap();
+        assert_eq!(on_disk(&r), vec![1, 3], "not the original profile, not a copy cut short");
         let _ = std::fs::remove_dir_all(r);
     }
 
