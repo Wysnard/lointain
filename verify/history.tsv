@@ -3191,3 +3191,95 @@ ts	id	event	commit	hash	note	result
 2026-12-16T04:08:33Z	folder-whole-steps	run	a78ac81	9c39a64f5634551f	exit 0, 0.2 s	holds
 2026-12-16T04:08:43Z	folder-app-flows	add	a78ac81	3a7774c9d5499518	From the sidebar, the bar and the CLI: an agent's folder shows its mark, its menu keeps it (Kept, no owner) or lets it go (tabs gone, their pages closed, Undo brings it back); dragging it among kept folders keeps it; the colour submenu and the bar set a palette colour, the space's, or a hex; the bar's folder commands appear only inside a folder and search, split, duplicate, keep, archive and restore it; lointain folders makes, fills, hands back, colours, keeps and lets go of an agent's folder without taking the person's tab	unchecked
 2026-12-16T04:08:48Z	folder-app-flows	run	a78ac81	3a7774c9d5499518	exit 0, 5.2 s	holds
+2026-12-16T04:39:16Z	model-invariants	run	2718257	0f8b1e6488789122	exit 0, 6.6 s	holds
+2026-12-16T04:39:22Z	model-close-neighbour	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:39:23Z	model-liveness	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:39:23Z	rank-prefix	run	2718257	d70ab0c8d19de672	exit 0, 0.3 s	holds
+2026-12-16T04:39:23Z	keys-defaults	run	2718257	86ec2ab741c623fa	exit 0, 0.2 s	holds
+2026-12-16T04:39:24Z	seam-open-page	run	2718257	37895d64d16f9256	exit 0, 1.2 s	holds
+2026-12-16T04:39:25Z	seam-flows	run	2718257	a0b30dde7550c8ab	exit 0, 0.3 s	holds
+2026-12-16T04:39:25Z	seam-app-side	run	2718257	c8a8df0c7a5a850a	exit 0, 0.3 s	holds
+2026-12-16T04:39:26Z	seam-events	run	2718257	a3ed1d8e389d9d68	exit 0, 0.3 s	holds
+2026-12-16T04:39:26Z	seam-sweep	run	2718257	42975d68fade138d	exit 0, 1.4 s	holds
+2026-12-16T04:39:28Z	seam-events-sweep	run	2718257	bae5cd792ac84b2e	exit 0, 1.3 s	holds
+2026-12-16T04:39:29Z	ui-idle-no-work	run	2718257	b92ce3210466f668	exit 0, 0.6 s	holds
+2026-12-16T04:39:30Z	session-titled	run	2718257	07a44c0423a66286	exit 0, 0.1 s	holds
+2026-12-16T04:39:30Z	split-invariants	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:39:30Z	split-session	run	2718257	07a44c0423a66286	exit 0, 0.1 s	holds
+2026-12-16T04:39:31Z	split-flows	run	2718257	5db7c836f4e18177	exit 0, 0.3 s	holds
+2026-12-16T04:39:31Z	model-place-tab	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:39:31Z	model-drop-undo	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:39:32Z	drag-flows	run	2718257	85af0d32d171d381	exit 0, 0.7 s	holds
+2026-12-16T04:39:33Z	private-model	run	2718257	f1e0e13812c39847	exit 0, 0.2 s	holds
+2026-12-16T04:39:33Z	private-no-leak	run	2718257	1c694266af621d3e	exit 0, 1.7 s	holds
+2026-12-16T04:39:35Z	private-flow	run	2718257	581a6b18233a8266	exit 0, 0.4 s	holds
+2026-12-16T04:39:35Z	appearance-controls	run	2718257	5611064fe9858d73	exit 0, 1.4 s	holds
+2026-12-16T04:39:37Z	bar-scope	run	2718257	692246a7800cfa51	exit 0, 0.9 s	holds
+2026-12-16T04:39:38Z	settings-parity	run	2718257	cc28dfc8e7dccc6e	exit 0, 0.8 s	holds
+2026-12-16T04:39:39Z	score-early-reject	run	2718257	d70ab0c8d19de672	exit 0, 0.2 s	holds
+2026-12-16T04:39:39Z	tab-row-memo	run	2718257	f63a22d9db019541	exit 0, 0.3 s	holds
+2026-12-16T04:39:39Z	extensions-dock	run	2718257	85a721ec01d3b6b1	exit 0, 1 s	holds
+2026-12-16T04:39:41Z	rank-equivalence	run	2718257	d70ab0c8d19de672	exit 0, 0.3 s	holds
+2026-12-16T04:39:41Z	folder-whole-steps	run	2718257	d7b2541afb9dd0bd	exit 0, 0.2 s	holds
+2026-12-16T04:39:41Z	folder-app-flows	run	2718257	8cfa497e93d40d70	exit 0, 0.6 s	holds
+2026-12-16T04:39:45Z	model-liveness	sync	2718257	0f8b1e6488789122	review round 1 fixes; promise unchanged	holds
+2026-12-16T04:40:01Z	model-invariants	sync	2718257	0f8b1e6488789122	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:01Z	model-invariants	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:40:01Z	model-close-neighbour	sync	2718257	0f8b1e6488789122	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:01Z	model-close-neighbour	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:40:02Z	rank-prefix	sync	2718257	d70ab0c8d19de672	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:02Z	rank-prefix	run	2718257	d70ab0c8d19de672	exit 0, 0.3 s	holds
+2026-12-16T04:40:02Z	keys-defaults	sync	2718257	86ec2ab741c623fa	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:02Z	keys-defaults	run	2718257	86ec2ab741c623fa	exit 0, 0.2 s	holds
+2026-12-16T04:40:02Z	seam-open-page	sync	2718257	37895d64d16f9256	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:02Z	seam-open-page	run	2718257	37895d64d16f9256	exit 0, 0.9 s	holds
+2026-12-16T04:40:03Z	seam-flows	sync	2718257	a0b30dde7550c8ab	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:04Z	seam-flows	run	2718257	a0b30dde7550c8ab	exit 0, 0.3 s	holds
+2026-12-16T04:40:04Z	seam-app-side	sync	2718257	c8a8df0c7a5a850a	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:04Z	seam-app-side	run	2718257	c8a8df0c7a5a850a	exit 0, 0.3 s	holds
+2026-12-16T04:40:04Z	seam-events	sync	2718257	a3ed1d8e389d9d68	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:04Z	seam-events	run	2718257	a3ed1d8e389d9d68	exit 0, 0.3 s	holds
+2026-12-16T04:40:05Z	seam-sweep	sync	2718257	42975d68fade138d	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:05Z	seam-sweep	run	2718257	42975d68fade138d	exit 0, 1.3 s	holds
+2026-12-16T04:40:06Z	seam-events-sweep	sync	2718257	bae5cd792ac84b2e	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:06Z	seam-events-sweep	run	2718257	bae5cd792ac84b2e	exit 0, 1.4 s	holds
+2026-12-16T04:40:08Z	ui-idle-no-work	sync	2718257	b92ce3210466f668	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:08Z	ui-idle-no-work	run	2718257	b92ce3210466f668	exit 0, 0.5 s	holds
+2026-12-16T04:40:08Z	session-titled	sync	2718257	07a44c0423a66286	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:09Z	session-titled	run	2718257	07a44c0423a66286	exit 0, 0.1 s	holds
+2026-12-16T04:40:09Z	split-invariants	sync	2718257	0f8b1e6488789122	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:09Z	split-invariants	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:40:09Z	split-session	sync	2718257	07a44c0423a66286	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:09Z	split-session	run	2718257	07a44c0423a66286	exit 0, 0.2 s	holds
+2026-12-16T04:40:09Z	split-flows	sync	2718257	5db7c836f4e18177	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:09Z	split-flows	run	2718257	5db7c836f4e18177	exit 0, 0.3 s	holds
+2026-12-16T04:40:10Z	model-place-tab	sync	2718257	0f8b1e6488789122	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:10Z	model-place-tab	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:40:10Z	model-drop-undo	sync	2718257	0f8b1e6488789122	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:10Z	model-drop-undo	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
+2026-12-16T04:40:10Z	drag-flows	sync	2718257	85af0d32d171d381	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:11Z	drag-flows	run	2718257	85af0d32d171d381	exit 0, 0.7 s	holds
+2026-12-16T04:40:11Z	private-model	sync	2718257	f1e0e13812c39847	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:11Z	private-model	run	2718257	f1e0e13812c39847	exit 0, 0.2 s	holds
+2026-12-16T04:40:12Z	private-no-leak	sync	2718257	1c694266af621d3e	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:12Z	private-no-leak	run	2718257	1c694266af621d3e	exit 0, 1.5 s	holds
+2026-12-16T04:40:13Z	private-flow	sync	2718257	581a6b18233a8266	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:13Z	private-flow	run	2718257	581a6b18233a8266	exit 0, 0.3 s	holds
+2026-12-16T04:40:14Z	appearance-controls	sync	2718257	5611064fe9858d73	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:14Z	appearance-controls	run	2718257	5611064fe9858d73	exit 0, 1.3 s	holds
+2026-12-16T04:40:15Z	bar-scope	sync	2718257	692246a7800cfa51	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:15Z	bar-scope	run	2718257	692246a7800cfa51	exit 0, 0.8 s	holds
+2026-12-16T04:40:16Z	settings-parity	sync	2718257	cc28dfc8e7dccc6e	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:16Z	settings-parity	run	2718257	cc28dfc8e7dccc6e	exit 0, 0.9 s	holds
+2026-12-16T04:40:17Z	score-early-reject	sync	2718257	d70ab0c8d19de672	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:17Z	score-early-reject	run	2718257	d70ab0c8d19de672	exit 0, 0.2 s	holds
+2026-12-16T04:40:18Z	tab-row-memo	sync	2718257	f63a22d9db019541	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:18Z	tab-row-memo	run	2718257	f63a22d9db019541	exit 0, 0.3 s	holds
+2026-12-16T04:40:18Z	extensions-dock	sync	2718257	85a721ec01d3b6b1	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:18Z	extensions-dock	run	2718257	85a721ec01d3b6b1	exit 0, 1 s	holds
+2026-12-16T04:40:19Z	rank-equivalence	sync	2718257	d70ab0c8d19de672	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:19Z	rank-equivalence	run	2718257	d70ab0c8d19de672	exit 0, 0.3 s	holds
+2026-12-16T04:40:20Z	folder-whole-steps	sync	2718257	d7b2541afb9dd0bd	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:20Z	folder-whole-steps	run	2718257	d7b2541afb9dd0bd	exit 0, 0.2 s	holds
+2026-12-16T04:40:20Z	folder-app-flows	sync	2718257	8cfa497e93d40d70	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
+2026-12-16T04:40:20Z	folder-app-flows	run	2718257	8cfa497e93d40d70	exit 0, 0.6 s	holds
