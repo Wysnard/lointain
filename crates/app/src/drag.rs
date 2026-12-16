@@ -664,7 +664,7 @@ impl State {
                 }
                 self.dirty = true;
                 let note = if old_section != section {
-                    if section == Section::Kept { "Folder preserved" } else { "Moved to regular tabs" }
+                    if section == Section::Kept { "Folder kept" } else { "Moved to regular tabs" }
                 } else {
                     "Folder moved"
                 };

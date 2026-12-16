@@ -7,7 +7,7 @@ use std::process::Command;
 use lointain::ipc;
 use lointain::state::State;
 use lointain_core::Browser;
-use lointain_core::cli::{IpcRequest, SpaceInfo, StatusInfo, TabInfo};
+use lointain_core::cli::{FolderCmd, FolderInfo, IpcRequest, SpaceInfo, StatusInfo, TabInfo};
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
 use lointain_engine::seam::Replay;
@@ -43,6 +43,65 @@ fn temp_home(tag: &str) -> PathBuf {
 
 fn lointain_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_lointain"))
+}
+
+/// An agent's run through the CLI: a Regular folder of its own, tabs opened into it out of the
+/// person's way, handed back, then kept by the person; a second run let go; colour and listing.
+#[test]
+fn an_agent_run_fills_a_folder_hands_it_back_and_the_person_keeps_or_lets_it_go() {
+    let mut rt = make_app();
+    let mut tx = rune::Tx::default();
+    let mut folder = |rt: &mut Runtime<State>, cmd: FolderCmd| ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd });
+    let open = IpcRequest::Open { url: "https://mine.example".into(), space: None, private: false, background: false };
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut rune::Tx::default(), open);
+    let mine: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+
+    let (resp, changed) = folder(&mut rt, FolderCmd::New { name: "Flights".into(), agent: Some("claude".into()), space: None, kept: false });
+    assert!(resp.ok && changed, "{resp:?}");
+    let f: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!((f.section.as_str(), f.agent.as_deref(), f.done), ("regular", Some("claude"), false));
+
+    let mut opened = vec![];
+    for url in ["https://air.example/a", "https://air.example/b"] {
+        let (resp, _) = folder(&mut rt, FolderCmd::Open { folder: "Flights".into(), url: url.into() });
+        assert!(resp.ok, "{resp:?}");
+        opened.push(serde_json::from_value::<TabInfo>(resp.data.unwrap()).unwrap().id);
+    }
+    assert_eq!(rt.state.b.current().active.map(|t| t.0), Some(mine.id), "the person's tab stays selected");
+    let in_folder = &rt.state.b.current().folder(lointain_core::FolderId(f.id)).unwrap().tabs;
+    assert_eq!(in_folder.iter().map(|t| t.0).collect::<Vec<_>>(), opened);
+
+    let (resp, _) = folder(&mut rt, FolderCmd::Done { folder: f.id.to_string() });
+    let done: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert!(done.done && done.tabs.len() == 2);
+    let (resp, _) = folder(&mut rt, FolderCmd::Done { folder: "Nope".into() });
+    assert!(!resp.ok);
+
+    let (resp, _) = folder(&mut rt, FolderCmd::Color { folder: "Flights".into(), color: "sand".into() });
+    assert_eq!(serde_json::from_value::<FolderInfo>(resp.data.unwrap()).unwrap().color.as_deref(), Some("Sand"));
+    let (resp, _) = folder(&mut rt, FolderCmd::Color { folder: "Flights".into(), color: "chartreuse-ish".into() });
+    assert!(!resp.ok);
+
+    let (resp, _) = folder(&mut rt, FolderCmd::Keep { folder: "Flights".into() });
+    let kept: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!((kept.section.as_str(), kept.agent), ("kept", None));
+
+    let (resp, _) = folder(&mut rt, FolderCmd::New { name: "Hotels".into(), agent: Some("codex".into()), space: None, kept: false });
+    let h: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    let (resp, _) = folder(&mut rt, FolderCmd::Open { folder: h.id.to_string(), url: "hotel.example".into() });
+    let ht: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!(ht.url, "https://hotel.example");
+    let (resp, _) = folder(&mut rt, FolderCmd::LetGo { folder: "Hotels".into() });
+    assert!(resp.ok);
+    assert!(rt.state.b.tab(lointain_core::TabId(ht.id)).is_none());
+
+    let (resp, _) = folder(&mut rt, FolderCmd::List { space: None });
+    let list: Vec<FolderInfo> = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!(list.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Flights"]);
+    // The colour survives a save.
+    let saved = lointain_core::session::save(&rt.state.b, &[]);
+    let sand = lointain_core::theme::space_palette_index("sand").unwrap();
+    assert!(serde_json::to_string(&saved).unwrap().contains(&format!("\"hue\":{sand}")));
 }
 
 #[test]
@@ -451,6 +510,17 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                 IpcRequest::SpaceSwitch { .. } => IpcResponse::ok(serde_json::json!({ "space_id": 2, "name": "Work" })),
                 IpcRequest::SpaceNew { name } => IpcResponse::ok(serde_json::json!({ "space_id": 3, "name": name })),
                 IpcRequest::SpaceDelete { .. } => IpcResponse::ok(serde_json::json!({ "deleted": 2, "closed_tabs": 1 })),
+                IpcRequest::Folder { cmd: FolderCmd::List { .. } } => IpcResponse::ok(vec![
+                    FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8, 9], color: None, agent: Some("claude".into()), done: false },
+                    FolderInfo { id: 10, name: "Refs".into(), space: "Personal".into(), section: "kept".into(), tabs: vec![11], color: Some("Sand".into()), agent: None, done: false },
+                ]),
+                IpcRequest::Folder { cmd: FolderCmd::Open { .. } } => IpcResponse::ok(tab(8, "Opened", false, false)),
+                IpcRequest::Folder { cmd: FolderCmd::LetGo { .. } } => IpcResponse::ok(serde_json::json!({ "folder": 7, "removed": true })),
+                IpcRequest::Folder { cmd: FolderCmd::Done { folder } } if folder == "nope" => IpcResponse::err("folder 'nope' not found"),
+                IpcRequest::Folder { cmd } => {
+                    let done = matches!(cmd, FolderCmd::Done { .. });
+                    IpcResponse::ok(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done })
+                }
                 IpcRequest::Action { id } if id == "bad" => IpcResponse::err("unknown action 'bad'"),
                 IpcRequest::Action { id } => IpcResponse::ok(serde_json::json!({ "action": id, "title": "Toggle" })),
                 IpcRequest::SpaceColor { color } if color == "none" => {
@@ -654,6 +724,14 @@ fn cli_binary_transcript_matches_golden() {
     let live: Vec<Vec<&str>> = vec![
         vec!["status"],
         vec!["--json", "status"],
+        vec!["folders"],
+        vec!["--json", "folders", "list"],
+        vec!["folders", "new", "Flights", "--agent", "claude"],
+        vec!["folders", "open", "7", "https://air.example/a"],
+        vec!["folders", "done", "7"],
+        vec!["folders", "done", "nope"],
+        vec!["folders", "let-go", "7"],
+        vec!["folders", "fly"],
         vec!["open", "example.com", "--space", "Work", "--private", "--background"],
         vec!["--json", "open", "example.com"],
         vec!["tabs"],

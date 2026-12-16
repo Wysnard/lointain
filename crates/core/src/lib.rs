@@ -24,6 +24,6 @@ pub mod url;
 pub mod window;
 
 pub use model::{
-    ArchiveId, ArchivedFolder, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, CloseOutcome, Folder, FolderId, Placement, Refused, Section,
-    Side, Space, SpaceColor, SpaceId, Split, Tab, TabId, TabKind,
+    ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, CloseOutcome, Folder, FolderId,
+    FolderOwner, Placement, Refused, Section, Side, Space, SpaceColor, SpaceId, Split, Tab, TabId, TabKind,
 };

@@ -164,9 +164,13 @@ fn placed(before: &Browser, after: &Browser, t: TabId, s: SpaceId, pinned: bool,
         let dst_empty = as_.id == s && from != s && bs.active.is_none();
         if src_left && bs.active == Some(t) {
             assert_ne!(as_.active, Some(t), "the space it left no longer shows it");
-            assert_eq!(as_.active.is_none(), as_.pinned.is_empty() && as_.tabs.is_empty(), "the space it left picks a neighbour when it has one");
+            // Any open tab is a neighbour: pinned, loose, kept or in a folder.
+            let none_open = as_.ordered().all(|x| !after.tab(x).is_some_and(|t| t.open));
+            assert_eq!(as_.active.is_none(), none_open, "the space it left picks a neighbour when it has one");
         } else if dst_empty {
-            assert_eq!(as_.active, Some(t), "a space with nothing selected selects the tab that lands");
+            // A closed kept link (a duplicated kept folder's) lands without being selected.
+            let want = after.tab(t).unwrap().open.then_some(t);
+            assert_eq!(as_.active, want, "a space with nothing selected selects the tab that lands, when it is open");
         } else {
             assert_eq!(as_.active, bs.active, "every other space keeps its active tab");
         }

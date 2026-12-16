@@ -183,6 +183,9 @@ pub struct State {
     pub folder_editor: Option<FolderEditor>,
     /// Collapsed folder currently hovered during a tab drag (`(fid, start_clock)` for 480ms auto-expand).
     pub drag_folder_hover: Option<(FolderId, f64)>,
+    /// The folder the bar's Folder colour picker colours, when its menu opened it (else the
+    /// active tab's folder).
+    pub colour_folder: Option<FolderId>,
     /// Open sidebar tab/folder/section right-click or keyboard context menu.
     pub tab_menu: Option<crate::tab_menu::TabMenu>,
     /// Open web page or link context menu (`page_menu.rs`).
@@ -479,6 +482,7 @@ impl State {
             focused_folder: None,
             folder_editor: None,
             drag_folder_hover: None,
+            colour_folder: None,
             tab_menu: None,
             page_menu: None,
             switcher: Default::default(),

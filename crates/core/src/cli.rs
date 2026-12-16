@@ -36,6 +36,7 @@ pub enum Cmd {
     Focus { tab: u64 },
     Close { tab: Option<u64> },
     Spaces(SpaceCmd),
+    Folders(FolderCmd),
     Action { id: Option<String>, list: bool },
     // ---- Page automation (live tab or --headless / --session) ----
     Goto { url: String },
@@ -59,6 +60,47 @@ pub enum Cmd {
     InstallCli { dir: Option<String> },
     // ---- Internal background daemon for `--session <name>` ----
     HeadlessDaemon { name: String },
+}
+
+/// `lointain folders …`: folders, the one way to group tabs, and agent runs inside them. A
+/// `folder` is a folder id, or a folder name in the current space.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderCmd {
+    List { space: Option<String> },
+    /// A new folder (Regular unless `kept`); with `agent`, owned by that agent's run.
+    New { name: String, agent: Option<String>, space: Option<String>, kept: bool },
+    /// Opens `url` in a new tab at the end of the folder, without taking the person's tab.
+    Open { folder: String, url: String },
+    /// The agent's run is over: the folder waits for the person to keep it or let it go.
+    Done { folder: String },
+    Keep { folder: String },
+    Release { folder: String },
+    Close { folder: String },
+    LetGo { folder: String },
+    Archive { folder: String },
+    Duplicate { folder: String },
+    Split { folder: String },
+    /// `space` (its space's colour), a palette name, or `#hex`.
+    Color { folder: String, color: String },
+}
+
+/// One folder, as `folders list` and the folder commands answer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FolderInfo {
+    pub id: u64,
+    pub name: String,
+    pub space: String,
+    /// `kept` or `regular`.
+    pub section: String,
+    pub tabs: Vec<u64>,
+    /// Its own colour (`#hex` or a palette name); none means its space's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub done: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -297,6 +339,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "focus" => Cmd::Focus { tab: parse_tab_id(&arg_at(tail, 0, "usage: lointain focus <tab-id>")?)? },
         "close" => Cmd::Close { tab: optional_tab_id(tail.first())?.or(global.tab) },
         "spaces" | "space" => Cmd::Spaces(parse_spaces(tail)?),
+        "folders" | "folder" => Cmd::Folders(parse_folders(tail)?),
         "action" | "actions" => parse_action(tail)?,
         "goto" | "navigate" => Cmd::Goto { url: arg_at(tail, 0, "usage: lointain goto <url>")? },
         "snapshot" | "snap" => parse_snapshot(tail)?,
@@ -413,6 +456,64 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
         Some("new") | Some("create") => Ok(SpaceCmd::New(arg_at(args, 1, "usage: lointain spaces new <name>")?)),
         Some("delete") | Some("rm") => Ok(SpaceCmd::Delete(arg_at(args, 1, "usage: lointain spaces delete <name|id>")?)),
         Some(other) => Err(format!("unknown spaces subcommand '{other}' (expected list, switch, new, delete)")),
+    }
+}
+
+// ---- Folders: agent runs and whole-folder commands ---------------------------------------------
+
+const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | open <folder> <url> | done|keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex>";
+
+fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
+    let folder = || arg_at(args, 1, FOLDERS_USAGE);
+    match args.first().map(String::as_str) {
+        None => Ok(FolderCmd::List { space: None }),
+        Some("list") => match args.get(1).map(String::as_str) {
+            None => Ok(FolderCmd::List { space: None }),
+            Some("--space" | "-s") => Ok(FolderCmd::List { space: Some(arg_at(args, 2, "--space requires a name")?) }),
+            Some(other) => Err(format!("unknown argument for folders list: {other}")),
+        },
+        Some("new" | "create") => {
+            let (mut name, mut agent, mut space, mut kept) = (None, None, None, false);
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--agent" | "-a" => {
+                        agent = Some(arg_at(args, i + 1, "--agent requires a name")?);
+                        i += 2;
+                    }
+                    "--space" | "-s" => {
+                        space = Some(arg_at(args, i + 1, "--space requires a name")?);
+                        i += 2;
+                    }
+                    "--kept" => {
+                        kept = true;
+                        i += 1;
+                    }
+                    a if a.starts_with('-') => return Err(format!("unknown flag for folders new: {a}")),
+                    a if name.is_none() => {
+                        name = Some(a.to_string());
+                        i += 1;
+                    }
+                    _ => return Err(FOLDERS_USAGE.into()),
+                }
+            }
+            let name = name.ok_or(FOLDERS_USAGE)?;
+            if kept && agent.is_some() {
+                return Err("an agent's folder holds live tabs: leave out --kept".into());
+            }
+            Ok(FolderCmd::New { name, agent, space, kept })
+        }
+        Some("open") => Ok(FolderCmd::Open { folder: folder()?, url: arg_at(args, 2, FOLDERS_USAGE)? }),
+        Some("done" | "hand-back") => Ok(FolderCmd::Done { folder: folder()? }),
+        Some("keep") => Ok(FolderCmd::Keep { folder: folder()? }),
+        Some("release") => Ok(FolderCmd::Release { folder: folder()? }),
+        Some("close") => Ok(FolderCmd::Close { folder: folder()? }),
+        Some("let-go" | "letgo") => Ok(FolderCmd::LetGo { folder: folder()? }),
+        Some("archive") => Ok(FolderCmd::Archive { folder: folder()? }),
+        Some("duplicate" | "dup") => Ok(FolderCmd::Duplicate { folder: folder()? }),
+        Some("split") => Ok(FolderCmd::Split { folder: folder()? }),
+        Some("color" | "colour") => Ok(FolderCmd::Color { folder: folder()?, color: arg_at(args, 2, FOLDERS_USAGE)? }),
+        Some(other) => Err(format!("unknown folders subcommand '{other}' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color)")),
     }
 }
 
@@ -804,6 +905,10 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
+                       open <folder> <url> | done <folder> (an agent hands it back)
+                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       color <folder> <space|name|#hex>   (<folder>: id, or name in this space)
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -854,6 +959,7 @@ pub enum IpcRequest {
     SpaceDelete { target: String },
     Action { id: String },
     SpaceColor { color: String },
+    Folder { cmd: FolderCmd },
     // Page automation
     Goto { tab: Option<u64>, url: String, timeout_ms: u64 },
     Snapshot { tab: Option<u64>, interactive_only: bool },
@@ -1517,5 +1623,27 @@ mod tests {
         );
         assert_eq!(parse_args(&s(&["keys", "reset"])).unwrap().cmd, Cmd::Keys(KeysCmd::Reset(None)));
         assert!(parse_args(&s(&["keys", "set", "sidebar.toggle"])).is_err());
+    }
+
+    #[test]
+    fn folders_parse_for_agents_and_people() {
+        let p = |a: &[&str]| parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>()).map(|p| p.cmd);
+        assert_eq!(p(&["folders"]), Ok(Cmd::Folders(FolderCmd::List { space: None })));
+        assert_eq!(p(&["folders", "list", "--space", "Work"]), Ok(Cmd::Folders(FolderCmd::List { space: Some("Work".into()) })));
+        assert_eq!(
+            p(&["folders", "new", "Flights", "--agent", "claude", "--space", "Work"]),
+            Ok(Cmd::Folders(FolderCmd::New { name: "Flights".into(), agent: Some("claude".into()), space: Some("Work".into()), kept: false }))
+        );
+        assert_eq!(p(&["folder", "new", "Refs", "--kept"]), Ok(Cmd::Folders(FolderCmd::New { name: "Refs".into(), agent: None, space: None, kept: true })));
+        assert!(p(&["folders", "new", "X", "--agent", "a", "--kept"]).is_err(), "an agent's folder is never kept from the start");
+        assert_eq!(p(&["folders", "open", "12", "https://a.example"]), Ok(Cmd::Folders(FolderCmd::Open { folder: "12".into(), url: "https://a.example".into() })));
+        assert_eq!(p(&["folders", "done", "12"]), Ok(Cmd::Folders(FolderCmd::Done { folder: "12".into() })));
+        assert_eq!(p(&["folders", "let-go", "Flights"]), Ok(Cmd::Folders(FolderCmd::LetGo { folder: "Flights".into() })));
+        assert_eq!(p(&["folders", "colour", "Flights", "#abc"]), Ok(Cmd::Folders(FolderCmd::Color { folder: "Flights".into(), color: "#abc".into() })));
+        assert!(p(&["folders", "open", "12"]).is_err());
+        assert!(p(&["folders", "fly"]).is_err());
+        // The wire form an older or newer peer reads.
+        let wire = serde_json::to_string(&IpcRequest::Folder { cmd: FolderCmd::Done { folder: "7".into() } }).unwrap();
+        assert_eq!(wire, r#"{"op":"folder","cmd":{"done":{"folder":"7"}}}"#);
     }
 }

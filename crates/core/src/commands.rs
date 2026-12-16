@@ -32,6 +32,26 @@ pub enum Action {
     UpdateSavedUrl,
     NewKeptFolder,
     NewRegularFolder,
+    /// Keeps the active tab's folder: its tabs become kept links (and an agent's run ends).
+    KeepFolder,
+    /// Moves the active tab's kept folder to regular tabs.
+    ReleaseFolder,
+    /// Closes every tab in the active tab's folder (a kept folder keeps its links).
+    CloseFolderTabs,
+    /// Closes every tab in the active tab's folder and removes the folder.
+    LetGoFolder,
+    /// Archives the active tab's folder out of its space, to restore later.
+    ArchiveFolder,
+    /// Lists archived folders to restore.
+    ArchivedFolders,
+    /// Shows two tabs of the active tab's folder side by side.
+    SplitInFolder,
+    /// Duplicates the active tab's folder.
+    DuplicateFolder,
+    /// Searches only the active tab's folder (a bar scope).
+    SearchInFolder,
+    /// Picks the active tab's folder's colour.
+    FolderColour,
     MoveTabUp,
     MoveTabDown,
     Reload,
@@ -67,7 +87,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 50] = [
+    pub const ALL: [Action; 60] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -89,6 +109,16 @@ impl Action {
         Action::UpdateSavedUrl,
         Action::NewKeptFolder,
         Action::NewRegularFolder,
+        Action::KeepFolder,
+        Action::ReleaseFolder,
+        Action::CloseFolderTabs,
+        Action::LetGoFolder,
+        Action::ArchiveFolder,
+        Action::ArchivedFolders,
+        Action::SplitInFolder,
+        Action::DuplicateFolder,
+        Action::SearchInFolder,
+        Action::FolderColour,
         Action::MoveTabUp,
         Action::MoveTabDown,
         Action::Reload,
@@ -142,6 +172,16 @@ impl Action {
             Action::UpdateSavedUrl => "tab.update_saved",
             Action::NewKeptFolder => "folder.new_kept",
             Action::NewRegularFolder => "folder.new_regular",
+            Action::KeepFolder => "folder.keep",
+            Action::ReleaseFolder => "folder.release",
+            Action::CloseFolderTabs => "folder.close_tabs",
+            Action::LetGoFolder => "folder.let_go",
+            Action::ArchiveFolder => "folder.archive",
+            Action::ArchivedFolders => "folder.archived",
+            Action::SplitInFolder => "folder.split",
+            Action::DuplicateFolder => "folder.duplicate",
+            Action::SearchInFolder => "folder.search",
+            Action::FolderColour => "folder.colour",
             Action::MoveTabUp => "tab.move_up",
             Action::MoveTabDown => "tab.move_down",
             Action::Reload => "page.reload",
@@ -199,6 +239,16 @@ impl Action {
             Action::UpdateSavedUrl => "Update saved URL",
             Action::NewKeptFolder => "New kept folder",
             Action::NewRegularFolder => "New regular folder",
+            Action::KeepFolder => "Keep this folder",
+            Action::ReleaseFolder => "Move folder to regular tabs",
+            Action::CloseFolderTabs => "Close all tabs in this folder",
+            Action::LetGoFolder => "Let go of this folder",
+            Action::ArchiveFolder => "Archive this folder",
+            Action::ArchivedFolders => "Archived folders",
+            Action::SplitInFolder => "Split two tabs in this folder",
+            Action::DuplicateFolder => "Duplicate this folder",
+            Action::SearchInFolder => "Search in this folder",
+            Action::FolderColour => "Folder colour",
             Action::MoveTabUp => "Move tab up",
             Action::MoveTabDown => "Move tab down",
             Action::Reload => "Reload page",
@@ -252,6 +302,16 @@ impl Action {
             Action::UpdateSavedUrl => "save replace origin link preserved",
             Action::NewKeptFolder => "create group folder preserved bookmark links",
             Action::NewRegularFolder => "create group folder regular tabs",
+            Action::KeepFolder => "folder keep preserve bookmark save links group adopt agent",
+            Action::ReleaseFolder => "folder release unkeep regular tabs group",
+            Action::CloseFolderTabs => "folder close all tabs group",
+            Action::LetGoFolder => "folder let go delete remove close discard group agent",
+            Action::ArchiveFolder => "folder archive stow hide group",
+            Action::ArchivedFolders => "folder archived restore unarchive stowed group",
+            Action::SplitInFolder => "folder split view side by side two pages pair group",
+            Action::DuplicateFolder => "folder duplicate copy clone group",
+            Action::SearchInFolder => "folder search find filter tabs inside within group",
+            Action::FolderColour => "folder color colour tint palette hex group",
             Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",

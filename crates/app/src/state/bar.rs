@@ -162,6 +162,9 @@ impl State {
             BarScope::Command(CommandScope::ShortcutEdit(id)) => scope::shortcut_edit_followups(&self.keymap, *id, filter),
             BarScope::Command(CommandScope::ResetSettings) => scope::reset_settings_followups(filter),
             BarScope::Space(id) => scope::space_scope_followups(&self.b, *id, filter),
+            BarScope::Folder(id) => scope::folder_scope_followups(&self.b, *id, filter),
+            BarScope::Command(CommandScope::ArchivedFolders) => scope::archived_folders_followups(&self.b, filter),
+            BarScope::Command(CommandScope::FolderColour) => crate::appearance::folder_colour_items(self, self.colour_folder.or(self.bar_folder())),
         }
     }
 
@@ -206,6 +209,7 @@ impl State {
                 BarScope::Command(
                     CommandScope::RenameSpace { .. }
                         | CommandScope::ArchivedSpaces
+                        | CommandScope::ArchivedFolders
                         | CommandScope::ArchiveSpace { .. }
                         | CommandScope::DeleteArchivedSpace(_)
                 )
@@ -240,6 +244,20 @@ impl State {
         self.bar.saved_query = self.bar.query.text.clone();
         self.bar.saved_sel = self.bar.sel;
         self.bar.scope = Some(BarScope::Space(id));
+        self.bar.pop_swallow_repeat = false;
+        self.reset_bar_input("", 0);
+        crate::suggest::clear(self);
+        true
+    }
+
+    /// Enters `BarScope::Folder(fid)`, "search in this folder", saving the query as a space scope does.
+    pub fn enter_folder_scope(&mut self, fid: FolderId) -> bool {
+        if self.b.current().folder(fid).is_none() {
+            return false;
+        }
+        self.bar.saved_query = self.bar.query.text.clone();
+        self.bar.saved_sel = self.bar.sel;
+        self.bar.scope = Some(BarScope::Folder(fid));
         self.bar.pop_swallow_repeat = false;
         self.reset_bar_input("", 0);
         crate::suggest::clear(self);
@@ -301,6 +319,7 @@ impl State {
                 next_cmd,
                 CommandScope::RenameSpace { .. }
                     | CommandScope::ArchivedSpaces
+                    | CommandScope::ArchivedFolders
                     | CommandScope::ArchiveSpace { .. }
                     | CommandScope::DeleteArchivedSpace(_)
             )
@@ -474,6 +493,11 @@ impl State {
             FollowupTarget::ConfirmDeleteSpace => self.run(Action::DeleteSpace, tx),
             FollowupTarget::ConfirmArchiveSpace(id) => self.archive_space(id),
             FollowupTarget::RestoreArchivedSpace(id) => self.restore_archived_space(id),
+            FollowupTarget::RestoreArchivedFolder(id) => self.restore_archived_folder(id),
+            FollowupTarget::SetFolderColour { folder, color } => {
+                self.colour_folder = None;
+                self.set_folder_colour(folder, color);
+            }
             FollowupTarget::ConfirmDeleteArchivedSpace(_) => {}
             FollowupTarget::SplitWithTab(id) => self.split_with(id, lointain_core::Side::Right),
             FollowupTarget::Action(a) => self.run(a, tx),
@@ -673,6 +697,11 @@ impl State {
         let active_preserved = active_tab_id.is_some_and(|id| self.b.current().is_preserved(id));
         let active_away = active_tab.is_some_and(|t| t.is_away());
         let active_kept_loose = active_tab_id.is_some_and(|id| self.b.current().kept.contains(&id));
+        // Folder commands act on the active tab's folder, so they show only when it is in one.
+        let folder = self.b.active_folder();
+        let folder_kept = folder.is_some_and(|f| f.section == Section::Kept);
+        let folder_open = folder.map_or(0, |f| f.tabs.iter().filter(|&&t| self.b.tab(t).is_some_and(|x| x.open)).count());
+        let has_folder_archive = !self.b.archived_folders.is_empty() && !self.b.in_private();
         items.retain(|it| match &it.target {
             Target::Action(Action::DismissToast) => active_toast.is_some(),
             Target::Action(Action::ToastAction) => active_toast.as_ref().and_then(|t| t.action.as_ref()).is_some(),
@@ -682,6 +711,13 @@ impl State {
             Target::Action(Action::UpdateSavedUrl) => active_away,
             // Private tabs never sleep, so the private space does not offer it.
             Target::Action(Action::SleepOthers) => !self.b.in_private(),
+            Target::Action(Action::KeepFolder) => folder.is_some() && !folder_kept,
+            Target::Action(Action::ReleaseFolder) => folder_kept,
+            Target::Action(Action::SplitInFolder) => folder_open >= 2,
+            Target::Action(Action::ArchiveFolder) => folder.is_some() && !self.b.in_private(),
+            Target::Action(Action::CloseFolderTabs) => folder_open > 0,
+            Target::Action(Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour) => folder.is_some(),
+            Target::Action(Action::ArchivedFolders) => has_folder_archive,
             _ => true,
         });
         if let Some(t) = &active_toast

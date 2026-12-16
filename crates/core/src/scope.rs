@@ -18,7 +18,7 @@ use crate::commands::{self, Action, Item, Kind, Target};
 use crate::config::Config;
 use crate::config_edit::{SEARCH_PRESETS, TomlValue};
 use crate::keys::{Chord, Keymap};
-use crate::model::{ArchiveId, Browser, Section, SpaceId, TabId, TabKind};
+use crate::model::{ArchiveId, Browser, FolderId, Section, SpaceColor, SpaceId, TabId, TabKind};
 use crate::settings::{self, SettingKind};
 use crate::url::{self, Typed};
 
@@ -58,6 +58,8 @@ pub enum BarScope {
     Command(CommandScope),
     /// Space row + Tab (or Enter on current Space): scoped actions, open tabs, and kept links.
     Space(SpaceId),
+    /// Search in this folder: only its tabs, then what can be done to the whole folder.
+    Folder(FolderId),
 }
 
 /// Which command follow-up flow is active inside `BarScope::Command`.
@@ -103,6 +105,10 @@ pub enum CommandScope {
     ShortcutEdit(&'static str),
     /// Explicit confirmation before resetting all settings to defaults.
     ResetSettings,
+    /// Pick the active tab's folder's colour: its space's, a palette colour, or `#hex`.
+    FolderColour,
+    /// Searchable list of folders archived on their own (Restore via Enter).
+    ArchivedFolders,
 }
 
 /// What picking a follow-up row does.
@@ -130,6 +136,10 @@ pub enum FollowupTarget {
     ConfirmArchiveSpace(SpaceId),
     /// Restore an archived space back to active browsing.
     RestoreArchivedSpace(ArchiveId),
+    /// Restore a folder archived on its own.
+    RestoreArchivedFolder(ArchiveId),
+    /// Give a folder a colour of its own, or its space's (`None`).
+    SetFolderColour { folder: FolderId, color: Option<SpaceColor> },
     /// Confirmed permanent deletion of an archived space.
     ConfirmDeleteArchivedSpace(ArchiveId),
     /// Pair the active tab with this tab in a split.
@@ -260,7 +270,7 @@ pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &st
             BarScope::SearchPicker | BarScope::SearchQuery { .. } => VisualMode::Query,
             BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_)) => VisualMode::Danger,
             BarScope::Command(_) => VisualMode::Command,
-            BarScope::Space(_) => VisualMode::Neutral,
+            BarScope::Space(_) | BarScope::Folder(_) => VisualMode::Neutral,
         };
     }
     if query.trim().is_empty() && sel == 0 {
@@ -293,6 +303,8 @@ pub fn command_scope_for_item(item: &Item) -> Option<CommandScope> {
             Action::DeleteSpace | Action::EndPrivate => Some(CommandScope::DeleteSpace),
             Action::ArchiveSpace => Some(CommandScope::ArchiveSpace { space: None, from_space_scope: false }),
             Action::ArchivedSpaces => Some(CommandScope::ArchivedSpaces),
+            Action::FolderColour => Some(CommandScope::FolderColour),
+            Action::ArchivedFolders => Some(CommandScope::ArchivedFolders),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomReset => Some(CommandScope::Zoom),
             Action::NextSpace | Action::PrevSpace => Some(CommandScope::Spaces),
             Action::Extensions | Action::LoadExtension => Some(CommandScope::Extensions),
@@ -418,7 +430,7 @@ pub fn pop_scope(
         BarScope::Command(CommandScope::DeleteArchivedSpace(_)) => {
             Some((Some(BarScope::Command(CommandScope::ArchivedSpaces)), String::new(), saved_query.to_string()))
         }
-        BarScope::Command(_) | BarScope::Space(_) => Some((None, saved_query.to_string(), String::new())),
+        BarScope::Command(_) | BarScope::Space(_) | BarScope::Folder(_) => Some((None, saved_query.to_string(), String::new())),
     }
 }
 
@@ -526,8 +538,11 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> Stri
             CommandScope::Shortcuts => "Shortcuts".into(),
             CommandScope::ShortcutEdit(id) => settings::shortcut_title(id).into(),
             CommandScope::ResetSettings => "Reset settings".into(),
+            CommandScope::FolderColour => "Folder colour".into(),
+            CommandScope::ArchivedFolders => "Archived folders".into(),
         },
         BarScope::Space(_) => "Space".into(),
+        BarScope::Folder(_) => "Folder".into(),
     }
 }
 
@@ -566,8 +581,11 @@ pub fn field_label(scope: Option<&BarScope>, in_private: bool) -> String {
             CommandScope::Shortcuts => "Filter keyboard shortcuts".into(),
             CommandScope::ShortcutEdit(id) => format!("Edit shortcut for {}", settings::shortcut_title(id)),
             CommandScope::ResetSettings => "Confirm resetting all settings to defaults".into(),
+            CommandScope::FolderColour => "Filter folder colours".into(),
+            CommandScope::ArchivedFolders => "Filter archived folders".into(),
         },
         BarScope::Space(_) => "Find a page or action".into(),
+        BarScope::Folder(_) => "Find a tab in this folder".into(),
     }
 }
 
@@ -611,8 +629,11 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
             CommandScope::Shortcuts => "Filter commands or keys…",
             CommandScope::ShortcutEdit(_) => "Type a chord (e.g. cmd+b), or choose unbind / reset…",
             CommandScope::ResetSettings => "Press Enter to reset, or Esc to cancel",
+            CommandScope::FolderColour => "Colour or #hex…",
+            CommandScope::ArchivedFolders => "Filter by folder name",
         },
         BarScope::Space(_) => "Find a page or action",
+        BarScope::Folder(_) => "Find a tab in this folder…",
     }
 }
 
@@ -643,9 +664,9 @@ pub fn tab_hint(selected: Option<&Item>, query: &str, sel: usize) -> Option<&'st
     {
         return Some(match cmd {
             CommandScope::NewSpace | CommandScope::RenameSpace { .. } | CommandScope::NewKeptFolder | CommandScope::NewRegularFolder => "name",
-            CommandScope::Appearance => "pick",
+            CommandScope::Appearance | CommandScope::FolderColour => "pick",
             CommandScope::DeleteSpace | CommandScope::ArchiveSpace { .. } | CommandScope::DeleteArchivedSpace(_) => "review",
-            CommandScope::ArchivedSpaces => "open",
+            CommandScope::ArchivedSpaces | CommandScope::ArchivedFolders => "open",
             CommandScope::NewTabInSplit => "open beside",
             CommandScope::Settings | CommandScope::SettingEdit(_) => "edit",
             CommandScope::Shortcuts | CommandScope::ShortcutEdit(_) => "rebind",
@@ -1244,6 +1265,77 @@ pub fn delete_archived_space_followups(browser: &Browser, id: ArchiveId, filter:
     .danger();
     let q = filter.trim();
     confirm_rows(q.eq_ignore_ascii_case("delete") || q.eq_ignore_ascii_case(&arch.name), delete_row, cancel)
+}
+
+// ---- Folder follow-ups --------------------------------------------------------------------------
+
+/// Rows for `BarScope::Folder(fid)`, "search in this folder": the folder's tabs (open ones to
+/// switch to, closed kept links to open), then the whole-folder actions that apply to it.
+pub fn folder_scope_followups(browser: &Browser, fid: FolderId, filter: &str) -> Vec<FollowupItem> {
+    let sp = browser.current();
+    let Some(f) = sp.folder(fid) else {
+        return vec![back_row("Folder is no longer available", "Return to the command bar")];
+    };
+    let kept = f.section == Section::Kept;
+    let mut rows: Vec<FollowupItem> = Vec::with_capacity(f.tabs.len() + 8);
+    for t in f.tabs.iter().filter_map(|id| browser.tab(*id)) {
+        let disp = url::display(if t.open { &t.url } else { t.original_url() });
+        let badge = if sp.active == Some(t.id) {
+            Some("Active")
+        } else if !t.open {
+            Some("Closed")
+        } else {
+            None
+        };
+        let action = if t.open { "Switch to tab" } else { "Open" };
+        rows.push(FollowupItem::new(Kind::Tab, t.label(), disp, action, FollowupTarget::SelectTab(t.id)).badge(badge).group("IN THIS FOLDER"));
+    }
+    if f.tabs.is_empty() {
+        rows.push(prompt_row(Kind::Command, format!("“{}” is empty", f.name), "Drag a tab here, or move one with its menu").group("IN THIS FOLDER"));
+    }
+    let open = f.tabs.iter().filter(|&&t| browser.tab(t).is_some_and(|x| x.open)).count();
+    let n = f.tabs.len();
+    let tabs_word = |n: usize| format!("{n} tab{}", if n == 1 { "" } else { "s" });
+    if kept {
+        let sub = if n == 1 { "Its link becomes a regular tab".to_string() } else { format!("{n} links become regular tabs") };
+        rows.push(action_row(Action::ReleaseFolder, sub, "Move").group("FOLDER"));
+    } else {
+        let sub = if n == 1 { "Its tab becomes a kept link".to_string() } else { format!("{n} tabs become kept links") };
+        rows.push(action_row(Action::KeepFolder, sub, "Keep").group("FOLDER"));
+    }
+    if open >= 2 {
+        rows.push(action_row(Action::SplitInFolder, "Two of its pages side by side", "Split").group("FOLDER"));
+    }
+    rows.push(action_row(Action::DuplicateFolder, format!("A copy of “{}”", f.name), "Duplicate").group("FOLDER"));
+    rows.push(FollowupItem::command(Action::FolderColour.title(), "Its space’s colour, a palette colour, or #hex", "Pick", FollowupTarget::EnterScope(CommandScope::FolderColour)).group("FOLDER"));
+    if !sp.private {
+        rows.push(action_row(Action::ArchiveFolder, "Out of the sidebar, restore it later", "Archive").group("FOLDER"));
+    }
+    if open > 0 {
+        let sub = if kept { "Pages close, links stay" } else { "Pages close, the folder stays" };
+        rows.push(action_row(Action::CloseFolderTabs, sub, "Close").group("FOLDER"));
+    }
+    rows.push(action_row(Action::LetGoFolder, format!("Close {} and remove the folder", tabs_word(n)), "Let go").group("FOLDER").danger());
+    filter_followups_limit(rows, filter, 40)
+}
+
+/// Rows for `CommandScope::ArchivedFolders` (most recently archived first). Empty inside private
+/// browsing, which never sees normal spaces' archives.
+pub fn archived_folders_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
+    if browser.in_private() {
+        return vec![];
+    }
+    if browser.archived_folders.is_empty() {
+        return vec![back_row("No archived folders", "Archive one from its menu or the bar")];
+    }
+    let rows: Vec<_> = browser.archived_folders.iter().rev().collect();
+    rank_followups(rows, filter, usize::MAX, |q, a| commands::score(q, &a.folder.name).map(|(s, _)| s), |a| {
+        let n = a.folder.tabs.len();
+        let kind = if a.folder.section == Section::Kept { "kept link" } else { "tab" };
+        let into = if browser.space(a.space).is_some() { a.space_name.clone() } else { browser.current().name.clone() };
+        let sub = format!("{n} {kind}{} · back into {into}", if n == 1 { "" } else { "s" });
+        FollowupItem::new(Kind::Command, a.folder.name.clone(), sub, "Restore", FollowupTarget::RestoreArchivedFolder(a.id))
+    })
 }
 
 // ---- Settings & shortcuts follow-ups ------------------------------------------------------------
@@ -1938,6 +2030,11 @@ mod tests {
         b.archive_space(old, 7).unwrap();
         b.switch_space(sp).unwrap();
         b.select_tab(docs).unwrap();
+        // A folder archived on its own, waiting in the folder archive.
+        let trip = b.new_tab(sp, "https://trip.example").unwrap();
+        let tf = b.create_folder(sp, "Trip", Section::Regular, &[trip]).unwrap();
+        b.archive_folder(sp, tf, 9).unwrap();
+        b.select_tab(docs).unwrap();
         b
     }
 
@@ -2022,6 +2119,13 @@ mod tests {
             }
             for q in ["", "old", "zzz"] {
                 render_rows(o, &format!("archived_spaces {bn} {q:?}"), &archived_spaces_followups(br, q));
+                render_rows(o, &format!("archived_folders {bn} {q:?}"), &archived_folders_followups(br, q));
+            }
+            let folders: Vec<FolderId> = br.current().folders.iter().map(|f| f.id).chain([FolderId(999)]).collect();
+            for fid in folders {
+                for q in ["", "kept", "split", "zzz"] {
+                    render_rows(o, &format!("folder_scope {bn} {fid:?} {q:?}"), &folder_scope_followups(br, fid, q));
+                }
             }
             let archives: Vec<ArchiveId> = br.archived.iter().map(|a| a.id).chain([ArchiveId(999)]).collect();
             for id in archives {
@@ -2175,7 +2279,7 @@ mod tests {
                         prop_assert_eq!(restored, query);
                         prop_assert_eq!(kept, "");
                     }
-                    BarScope::SearchQuery { .. } | BarScope::Space(_) => prop_assert!(false),
+                    BarScope::SearchQuery { .. } | BarScope::Space(_) | BarScope::Folder(_) => prop_assert!(false),
                 }
             }
 

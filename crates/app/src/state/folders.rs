@@ -406,8 +406,8 @@ impl State {
     }
 
     pub fn convert_folder(&mut self, fid: FolderId, target: Section) {
-        let sp = self.b.active_space;
-        let note = if target == Section::Kept { "Folder preserved" } else { "Moved to regular tabs" };
+        let Some(sp) = self.b.folder_space(fid) else { return };
+        let note = if target == Section::Kept { "Folder kept" } else { "Moved to regular tabs" };
         let snap = self.snapshot_undo(note, None);
         if self.b.convert_folder(sp, fid, target).is_ok() {
             self.undo = Some(snap);
@@ -465,7 +465,7 @@ impl State {
     }
 
     pub fn close_all_keeping_links(&mut self, fid: FolderId) {
-        let sp = self.b.active_space;
+        let Some(sp) = self.b.folder_space(fid) else { return };
         let snap = self.snapshot_undo("Tabs closed · Links kept", None);
         if let Ok(closed) = self.b.close_all_keeping_links(sp, fid)
             && !closed.is_empty()
@@ -488,7 +488,7 @@ impl State {
     }
 
     pub fn close_all_regular_in_folder(&mut self, fid: FolderId) {
-        let sp = self.b.active_space;
+        let Some(sp) = self.b.folder_space(fid) else { return };
         let was_private = self.b.in_private();
         let snap = self.snapshot_undo("Tabs closed", None);
         if let Ok(removed) = self.b.close_all_regular_in_folder(sp, fid)
@@ -513,6 +513,154 @@ impl State {
             self.sync_focus_after_close(false);
             self.dirty = true;
         }
+    }
+
+    // ---- whole-folder actions: the bar, the folder menu and the CLI ---------------------------
+
+    /// The folder a bar command acts on: the one holding the active tab.
+    pub fn bar_folder(&self) -> Option<FolderId> {
+        self.b.active_folder().map(|f| f.id)
+    }
+
+    /// Closes the pages of tabs the model just let go of, and forgets them.
+    fn drop_tab_pages(&mut self, ids: &[TabId]) {
+        for &id in ids {
+            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
+            if !self.is_native_tab(id) && (self.created.remove(&id) || !self.engine_live) {
+                self.engine.send(Command::CloseTab(id.0));
+            }
+            self.favicons.remove(&id);
+            self.favicon_origin.remove(&id);
+            self.nav.remove(&id);
+            self.forget_tab(id);
+        }
+    }
+
+    /// Closes every page in folder `fid`: a Regular folder's tabs go, a Kept folder's links stay.
+    pub fn close_folder_tabs(&mut self, fid: FolderId) {
+        let section = self.b.folder_space(fid).and_then(|sp| self.b.space(sp)).and_then(|x| x.folder(fid)).map(|f| f.section);
+        match section {
+            Some(Section::Kept) => self.close_all_keeping_links(fid),
+            Some(Section::Regular) => self.close_all_regular_in_folder(fid),
+            None => {}
+        }
+    }
+
+    /// Lets folder `fid` go: its tabs close (kept links too) and the folder is removed, with Undo.
+    pub fn let_go_folder(&mut self, fid: FolderId) {
+        let Some(sp) = self.b.folder_space(fid) else { return };
+        let Some(name) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()) else { return };
+        let was_private = self.b.space(sp).is_some_and(|x| x.private);
+        let note = format!("Let go of “{name}”");
+        let snap = self.snapshot_undo(note.clone(), None);
+        let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
+        self.drop_tab_pages(&removed);
+        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
+            self.dismiss_tab_menu_quiet();
+        }
+        if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
+            self.end_private();
+            return;
+        }
+        self.undo = Some(snap);
+        self.notify_undo(note);
+        self.sync_focus_after_close(false);
+        self.dirty = true;
+    }
+
+    /// Archives folder `fid` out of the sidebar (its pages close); the bar's Archived folders
+    /// brings it back. Not in private browsing, whose pages are never kept.
+    pub fn archive_folder(&mut self, fid: FolderId) {
+        let Some(sp) = self.b.folder_space(fid) else { return };
+        let Some(name) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()) else { return };
+        if self.b.space(sp).is_some_and(|x| x.private) {
+            self.notify("Private folders are never archived");
+            return;
+        }
+        let at = lointain_core::session::unix_now_secs();
+        let Ok((_, removed)) = self.b.archive_folder(sp, fid, at) else { return };
+        self.drop_tab_pages(&removed);
+        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
+            self.dismiss_tab_menu_quiet();
+        }
+        self.notify_success(format!("Archived “{name}” · Archived folders in ⌘T brings it back"));
+        self.sync_focus_after_close(false);
+        self.dirty = true;
+    }
+
+    /// Restores an archived folder into its space (or the current one) and shows it.
+    pub fn restore_archived_folder(&mut self, id: lointain_core::ArchiveId) {
+        let cur = self.b.active_space;
+        let Ok((into, fid, _)) = self.b.restore_archived_folder(id, cur) else { return };
+        let name = self.b.space(into).and_then(|s| s.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
+        if into != cur {
+            self.switch_space(into);
+        }
+        self.notify_success(format!("Restored “{name}”"));
+        self.dirty = true;
+    }
+
+    /// Shows two of folder `fid`'s open tabs side by side.
+    pub fn split_in_folder(&mut self, fid: FolderId) {
+        let Some(sp) = self.b.folder_space(fid) else { return };
+        match self.b.split_in_folder(sp, fid) {
+            Ok((a, b)) => {
+                self.close_site_info();
+                self.ensure_engine_tab(a);
+                self.ensure_engine_tab(b);
+                self.engine.send(Command::FocusPage(b.0));
+                self.dirty = true;
+            }
+            Err(lointain_core::Refused::TooFewTabs) => self.notify("A split needs two open tabs in this folder"),
+            Err(_) => {}
+        }
+    }
+
+    /// Duplicates folder `fid` right below itself, with Undo.
+    pub fn duplicate_folder(&mut self, fid: FolderId) {
+        let Some(sp) = self.b.folder_space(fid) else { return };
+        let snap = self.snapshot_undo("Folder duplicated", None);
+        if self.b.duplicate_folder(sp, fid).is_ok() {
+            self.undo = Some(snap);
+            self.notify_undo("Folder duplicated");
+            self.dirty = true;
+        }
+    }
+
+    /// Gives folder `fid` a colour (`None`: its space's), with Undo.
+    pub fn set_folder_colour(&mut self, fid: FolderId, color: Option<lointain_core::SpaceColor>) {
+        let Some(sp) = self.b.folder_space(fid) else { return };
+        let snap = self.snapshot_undo("Folder colour changed", None);
+        if self.b.set_folder_color(sp, fid, color).is_ok() {
+            self.undo = Some(snap);
+            self.notify_undo("Folder colour changed");
+            self.dirty = true;
+        }
+    }
+
+    /// Opens the bar searching only folder `fid` ("Search in this folder").
+    pub fn open_folder_scope(&mut self, fid: FolderId, tx: &mut Tx) {
+        if self.b.current().folder(fid).is_none() {
+            return;
+        }
+        if !self.bar.open {
+            self.open_bar(BarMode::NewTab, tx);
+        }
+        self.enter_folder_scope(fid);
+        tx.instant();
+    }
+
+    /// Opens the bar's colour picker for folder `fid` (from its menu or the bar).
+    pub fn open_folder_colour(&mut self, fid: FolderId, tx: &mut Tx) {
+        if self.b.current().folder(fid).is_none() {
+            return;
+        }
+        self.colour_folder = Some(fid);
+        if !self.bar.open {
+            self.open_bar(BarMode::NewTab, tx);
+        }
+        self.enter_command_scope(CommandScope::FolderColour);
+        tx.instant();
     }
 
     /// Drops what the app kept about a tab that is gone (the lock, a failed load, a typed address).

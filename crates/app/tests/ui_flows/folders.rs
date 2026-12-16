@@ -1,0 +1,281 @@
+//! Folders as Lointain's one grouping unit, driven headlessly: an agent's folder kept or let go
+//! from its menu, a whole folder kept by dragging it into the Kept section, the colour submenu,
+//! and the bar's folder commands (keep, search in this folder, archive and restore, duplicate,
+//! split).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use lointain::state::State;
+use lointain_core::config::Config;
+use lointain_core::scope::{BarScope, CommandScope};
+use lointain_core::theme::Theme;
+use lointain_core::{Browser, FolderId, Section, SpaceColor, SpaceId, TabId, TabKind};
+use lointain_engine::Command;
+use lointain_engine::seam::{Replay, Step, World};
+use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+
+use crate::common::{click_point, rect_of};
+
+fn harness(tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    let (engine, replay) = Replay::shared(vec![Step::Got(lointain_engine::Event::Ready)]);
+    replay.borrow_mut().world = World::default();
+    let name = std::thread::current().name().unwrap_or("folders").replace("::", "-");
+    let dir = std::env::temp_dir().join(format!("lointain-folders-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    s.set_keymap(Default::default());
+    s.bar_inline = true;
+    tweak(&mut s);
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1280.0, 1024.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    (rt, replay)
+}
+
+fn open_tab(s: &mut State, sp: SpaceId, url: &str, title: &str) -> TabId {
+    let id = s.b.new_tab(sp, url).unwrap();
+    if let Some(t) = s.b.tab_mut(id) {
+        t.title = title.into();
+        t.loading = false;
+    }
+    s.created.insert(id);
+    id
+}
+
+/// An agent's folder of two live tabs (pages made), handed back when `done`.
+fn agent_folder(s: &mut State, name: &str, done: bool) -> (FolderId, Vec<TabId>) {
+    let sp = s.b.active_space;
+    let f = s.b.create_agent_folder(sp, name, "claude").unwrap();
+    let mut ids = vec![];
+    for (i, url) in ["https://a.example/x", "https://b.example/y"].iter().enumerate() {
+        let id = s.b.new_tab_in_folder(sp, f, url).unwrap();
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = format!("{name} {i}");
+            t.loading = false;
+        }
+        s.created.insert(id);
+        ids.push(id);
+    }
+    if done {
+        s.b.hand_back_folder(sp, f).unwrap();
+    }
+    (f, ids)
+}
+
+fn frames(rt: &mut Runtime<State>) {
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+}
+
+fn press(rt: &mut Runtime<State>, key: Key, cmd: bool) {
+    let mut mods = Mods::default();
+    mods.cmd = cmd;
+    rt.key(KeyEvent { key, mods });
+    frames(rt);
+}
+
+fn type_str(rt: &mut Runtime<State>, s: &str) {
+    for c in s.chars() {
+        rt.key(KeyEvent { key: Key::Text(c.to_string()), mods: Mods::default() });
+        rt.frame(1.0 / 60.0);
+    }
+    rt.frame(1.0 / 60.0);
+}
+
+/// Runs a bar command by typing its title and pressing Enter.
+fn bar(rt: &mut Runtime<State>, words: &str) {
+    press(rt, Key::Command('l'), true);
+    assert!(rt.state.bar.open);
+    type_str(rt, words);
+    press(rt, Key::Enter, false);
+}
+
+fn right_click(rt: &mut Runtime<State>, key: &str) {
+    let r = rect_of(rt, key).unwrap_or_else(|| panic!("expected element {key:?}"));
+    let (x, y) = (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    rt.pointer_move(x, y);
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    frames(rt);
+}
+
+fn menu_texts(rt: &Runtime<State>) -> Vec<String> {
+    rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.text).collect()
+}
+
+fn click_text(rt: &mut Runtime<State>, label: &str) {
+    let r = rt
+        .elements()
+        .into_iter()
+        .find(|e| !e.exiting && e.text.as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("nothing reads {label:?}; on screen: {:?}", menu_texts(rt)))
+        .rect;
+    click_point(rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    frames(rt);
+}
+
+#[test]
+fn an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu() {
+    let (mut fa, mut fb) = (FolderId(0), FolderId(0));
+    let mut b_tabs = vec![];
+    let (mut rt, replay) = harness(|s| {
+        let sp = s.b.active_space;
+        let mine = open_tab(s, sp, "https://mine.example", "Mine");
+        s.b.select_tab(mine).unwrap();
+        fa = agent_folder(s, "Flights", true).0;
+        (fb, b_tabs) = agent_folder(s, "Hotels", true);
+    });
+    // The quiet mark names the agent and says the run is over.
+    let mark = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&format!("folder-agent-{}", fa.0))).expect("agent mark");
+    assert_eq!(mark.label.as_deref(), Some("Handed back: claude"));
+
+    right_click(&mut rt, &format!("folder-{}", fa.0));
+    let texts = menu_texts(&rt);
+    let keep = texts.iter().position(|t| t == "Keep this folder").expect("Keep leads an agent's menu");
+    let go = texts.iter().position(|t| t == "Let go of this folder").expect("Let go is offered");
+    assert!(keep < go && texts.iter().position(|t| t == "Rename folder").unwrap() > go, "{texts:?}");
+    click_text(&mut rt, "Keep this folder");
+    let f = rt.state.b.current().folder(fa).unwrap();
+    assert_eq!((f.section, f.owner.clone()), (Section::Kept, None));
+    assert!(f.tabs.iter().all(|&t| rt.state.b.current().tab_kind(t) == Some(TabKind::Kept)));
+    assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some(&format!("folder-agent-{}", fa.0))), "the mark goes once kept");
+
+    right_click(&mut rt, &format!("folder-{}", fb.0));
+    click_text(&mut rt, "Let go of this folder");
+    assert!(rt.state.b.current().folder(fb).is_none());
+    assert!(b_tabs.iter().all(|t| rt.state.b.tab(*t).is_none()));
+    let sent = replay.borrow().sent.clone();
+    for t in &b_tabs {
+        assert!(sent.contains(&Command::CloseTab(t.0)), "the page of {t:?} closes; sent {sent:?}");
+    }
+    // Undo brings the folder back, with its agent.
+    rt.state.undo_move();
+    let back = rt.state.b.current().folders.iter().find(|f| f.name == "Hotels").expect("undo restores the folder");
+    assert_eq!(back.owner.as_ref().map(|o| o.agent.as_str()), Some("claude"));
+}
+
+#[test]
+fn dragging_an_agents_folder_into_kept_keeps_it_whole() {
+    let (mut agent, mut refs) = (FolderId(0), FolderId(0));
+    let mut tabs = vec![];
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        let k = open_tab(s, sp, "https://ref.example", "Ref");
+        s.b.keep_tab(k).unwrap();
+        refs = s.b.create_folder(sp, "Refs", Section::Kept, &[k]).unwrap();
+        (agent, tabs) = agent_folder(s, "Research", false);
+        s.b.select_tab(k).unwrap();
+    });
+    let target = rect_of(&rt, &format!("folder-{}", refs.0)).unwrap();
+    let src = rect_of(&rt, &format!("folder-{}", agent.0)).unwrap();
+    let (sx, sy) = (src[0] + src[2] * 0.5, src[1] + src[3] * 0.5);
+    rt.pointer_move(sx, sy);
+    rt.pointer_down(sx, sy);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_move(sx, sy - 10.0);
+    rt.frame(1.0 / 60.0);
+    // The upper half of Refs' header: before it, among the kept folders.
+    let (tx, ty) = (target[0] + target[2] * 0.5, target[1] + target[3] * 0.25);
+    rt.pointer_move(tx, ty);
+    frames(&mut rt);
+    rt.pointer_up(tx, ty);
+    frames(&mut rt);
+    let sp = rt.state.b.current();
+    let f = sp.folder(agent).unwrap();
+    assert_eq!(f.section, Section::Kept, "dropped among kept folders, the folder is kept");
+    assert_eq!(f.owner, None, "keeping it ends the agent's run");
+    assert!(tabs.iter().all(|&t| sp.tab_kind(t) == Some(TabKind::Kept)));
+    assert_eq!(sp.folders_in(Section::Kept).map(|f| f.id).collect::<Vec<_>>(), vec![agent, refs]);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Folder kept"));
+}
+
+#[test]
+fn a_folder_takes_a_colour_from_its_menu_and_back_its_spaces() {
+    let mut f = FolderId(0);
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        let t = open_tab(s, sp, "https://t.example", "T");
+        f = s.b.create_folder(sp, "Trip", Section::Regular, &[t]).unwrap();
+        s.b.select_tab(t).unwrap();
+    });
+    right_click(&mut rt, &format!("folder-{}", f.0));
+    click_text(&mut rt, "Folder colour");
+    let texts = menu_texts(&rt);
+    assert!(texts.iter().any(|t| t == "Same as Personal") && texts.iter().any(|t| t == "Custom #hex…"), "{texts:?}");
+    click_text(&mut rt, "Green");
+    let green = lointain_core::theme::space_palette_index("green").unwrap();
+    assert_eq!(rt.state.b.current().folder(f).unwrap().color, Some(SpaceColor::Palette(green)));
+    // From the bar: back to the space's colour, then a hex of its own.
+    bar(&mut rt, "Folder colour");
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::FolderColour)));
+    type_str(&mut rt, "same");
+    press(&mut rt, Key::Enter, false);
+    assert_eq!(rt.state.b.current().folder(f).unwrap().color, None);
+    bar(&mut rt, "Folder colour");
+    type_str(&mut rt, "#3366aa");
+    press(&mut rt, Key::Enter, false);
+    assert_eq!(rt.state.b.current().folder(f).unwrap().color, Some(SpaceColor::Own("#3366AA".into())));
+}
+
+#[test]
+fn the_bar_keeps_searches_archives_restores_duplicates_and_splits_a_folder() {
+    let mut f = FolderId(0);
+    let mut ids = vec![];
+    let mut loose = TabId(0);
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        loose = open_tab(s, sp, "https://loose.example", "Loose");
+        let a = open_tab(s, sp, "https://alps.example/huts", "Alpine huts");
+        let b = open_tab(s, sp, "https://alps.example/trains", "Mountain trains");
+        f = s.b.create_folder(sp, "Alps", Section::Regular, &[a, b]).unwrap();
+        ids = vec![a, b];
+        s.b.select_tab(loose).unwrap();
+    });
+    // Outside a folder the folder commands stay out of the bar (the search row says the words).
+    press(&mut rt, Key::Command('l'), true);
+    type_str(&mut rt, "this folder");
+    let titles: Vec<String> = rt.state.results().iter().map(|it| it.title.clone()).collect();
+    assert!(titles.iter().all(|t| t == "this folder" || !t.contains("this folder")), "no folder commands outside a folder: {titles:?}");
+    press(&mut rt, Key::Escape, false);
+    press(&mut rt, Key::Escape, false);
+
+    rt.state.select(ids[0]);
+    frames(&mut rt);
+    // Search in this folder: only its tabs, and Enter switches.
+    bar(&mut rt, "Search in this folder");
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Folder(f)));
+    type_str(&mut rt, "trains");
+    let rows = rt.state.scope_items();
+    assert_eq!(rows[0].title, "Mountain trains", "{:?}", rows.iter().map(|r| &r.title).collect::<Vec<_>>());
+    assert!(rows.iter().all(|r| r.title != "Loose"), "a tab outside the folder never shows");
+    press(&mut rt, Key::Enter, false);
+    assert_eq!(rt.state.b.current().active, Some(ids[1]));
+
+    // Split two tabs in this folder.
+    bar(&mut rt, "Split two tabs in this folder");
+    assert!(rt.state.b.active_split().is_some_and(|sp| sp.has(ids[0]) && sp.has(ids[1])));
+
+    // Duplicate, then keep the original and move it back to regular tabs.
+    bar(&mut rt, "Duplicate this folder");
+    assert!(rt.state.b.current().folders.iter().any(|x| x.name == "Alps (2)" && x.tabs.len() == 2));
+    bar(&mut rt, "Keep this folder");
+    assert_eq!(rt.state.b.current().folder(f).unwrap().section, Section::Kept);
+    bar(&mut rt, "Move folder to regular tabs");
+    assert_eq!(rt.state.b.current().folder(f).unwrap().section, Section::Regular);
+
+    // Archive it, then restore it from Archived folders.
+    rt.state.select(ids[0]);
+    frames(&mut rt);
+    bar(&mut rt, "Archive this folder");
+    assert!(rt.state.b.current().folder(f).is_none());
+    assert_eq!(rt.state.b.archived_folders.len(), 1);
+    bar(&mut rt, "Archived folders");
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedFolders)));
+    press(&mut rt, Key::Enter, false);
+    let back = rt.state.b.current().folders.iter().find(|x| x.name == "Alps").expect("restored");
+    let urls: Vec<String> = back.tabs.iter().map(|t| rt.state.b.tab(*t).unwrap().url.clone()).collect();
+    assert_eq!(urls, ["https://alps.example/huts", "https://alps.example/trains"]);
+    assert!(rt.state.b.archived_folders.is_empty());
+}

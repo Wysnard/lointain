@@ -174,6 +174,58 @@ impl State {
             Action::NewRegularFolder => {
                 self.start_folder_editor(None, Section::Regular, vec![], tx);
             }
+            Action::KeepFolder => {
+                if let Some(f) = self.bar_folder() {
+                    self.convert_folder(f, Section::Kept);
+                }
+            }
+            Action::ReleaseFolder => {
+                if let Some(f) = self.bar_folder() {
+                    self.convert_folder(f, Section::Regular);
+                }
+            }
+            Action::CloseFolderTabs => {
+                if let Some(f) = self.bar_folder() {
+                    self.close_folder_tabs(f);
+                }
+            }
+            Action::LetGoFolder => {
+                if let Some(f) = self.bar_folder() {
+                    self.let_go_folder(f);
+                }
+            }
+            Action::ArchiveFolder => {
+                if let Some(f) = self.bar_folder() {
+                    self.archive_folder(f);
+                }
+            }
+            Action::ArchivedFolders => {
+                if !self.b.in_private() {
+                    self.open_bar(BarMode::NewTab, tx);
+                    self.enter_command_scope(CommandScope::ArchivedFolders);
+                    tx.instant();
+                }
+            }
+            Action::SplitInFolder => {
+                if let Some(f) = self.bar_folder() {
+                    self.split_in_folder(f);
+                }
+            }
+            Action::DuplicateFolder => {
+                if let Some(f) = self.bar_folder() {
+                    self.duplicate_folder(f);
+                }
+            }
+            Action::SearchInFolder => {
+                if let Some(f) = self.bar_folder() {
+                    self.open_folder_scope(f, tx);
+                }
+            }
+            Action::FolderColour => {
+                if let Some(f) = self.bar_folder() {
+                    self.open_folder_colour(f, tx);
+                }
+            }
             Action::MoveTabUp | Action::MoveTabDown => {
                 if let Some(t) = active
                     && self.b.nudge_tab(t, if a == Action::MoveTabUp { -1 } else { 1 }).is_ok()

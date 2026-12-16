@@ -18,6 +18,10 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
+                       open <folder> <url> | done <folder> (an agent hands it back)
+                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       color <folder> <space|name|#hex>   (<folder>: id, or name in this space)
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -196,6 +200,30 @@ APP & CONFIG:
   => Err("usage: lointain spaces delete <name|id>")
 ["spaces", "bogus"]
   => Err("unknown spaces subcommand 'bogus' (expected list, switch, new, delete)")
+["folders"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(List { space: None }) })
+["folders", "list", "--space", "Work"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(List { space: Some("Work") }) })
+["folders", "new", "Flights", "--agent", "claude"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(New { name: "Flights", agent: Some("claude"), space: None, kept: false }) })
+["folders", "new", "Refs", "--kept"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(New { name: "Refs", agent: None, space: None, kept: true }) })
+["folders", "new", "X", "--agent", "a", "--kept"]
+  => Err("an agent's folder holds live tabs: leave out --kept")
+["folders", "new"]
+  => Err("usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | open <folder> <url> | done|keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex>")
+["folders", "open", "7", "https://a.example"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Open { folder: "7", url: "https://a.example" }) })
+["folders", "open", "7"]
+  => Err("usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | open <folder> <url> | done|keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex>")
+["folders", "done", "7"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Done { folder: "7" }) })
+["folders", "let-go", "Flights"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(LetGo { folder: "Flights" }) })
+["folders", "color", "7", "sand"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Color { folder: "7", color: "sand" }) })
+["folders", "bogus"]
+  => Err("unknown folders subcommand 'bogus' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color)")
 ["action"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Action { id: None, list: true } })
 ["actions", "--list"]

@@ -1386,6 +1386,19 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
     } else {
         let chev_ic = if is_open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
         let icon_c = if l.dark { l.muted } else { sidebar_icon(l) };
+        // A colour of its own tints the folder glyph, pulled toward the ink so pastels still read.
+        let folder_c = match &f.color {
+            Some(_) => {
+                let c = crate::look::color(f.color(sp, &s.theme));
+                crate::look::mix_oklab(c, if l.dark { l.ink } else { sidebar_ink(l) }, if l.dark { 0.15 } else { 0.38 })
+            }
+            None => icon_c,
+        };
+        let label = match &f.owner {
+            Some(o) if o.done => format!("{}, handed back by {}: keep it or let it go", f.name, o.agent),
+            Some(o) => format!("{}, {} is working in it", f.name, o.agent),
+            None => f.name.clone(),
+        };
         let ink = if l.dark {
             if hovered || chosen { l.ink } else { l.ink.alpha(0.86) }
         } else if hovered || chosen {
@@ -1412,7 +1425,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         let mut row_el = row()
             .key(format!("folder-{}", fid.0))
             .role("button")
-            .label(f.name.clone())
+            .label(label)
             .expanded(is_open)
             .focusable(true)
             .press_on_return()
@@ -1481,9 +1494,24 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     .min_w(0.0)
                     .gap(8.0)
                     .center_y()
-                    .child(icon(&icons::FOLDER, 15.0).color(icon_c).shrink_by(0.0))
+                    .child(icon(&icons::FOLDER, 15.0).color(folder_c).shrink_by(0.0))
                     .child(text(f.name.clone()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0)),
             );
+        // An agent's folder carries a quiet spark: tinted while its run is on, muted once handed back.
+        if let Some(o) = &f.owner {
+            let (c, tip) = if o.done { (l.muted, "Handed back") } else { (crate::look::mix_oklab(l.accent, l.muted, 0.35), "Agent working") };
+            row_el = row_el.child(
+                row()
+                    .key(format!("folder-agent-{}", fid.0))
+                    .label(format!("{tip}: {}", o.agent))
+                    .gap(3.0)
+                    .center_y()
+                    .shrink_by(0.0)
+                    .mr(if hovered || chosen || (focused && is_open) || !is_open { 0.0 } else { 6.0 })
+                    .child(icon(&icons::SPARK, 11.0).color(c).shrink_by(0.0))
+                    .child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate()),
+            );
+        }
 
         if (hovered || chosen || (focused && is_open)) && !dragging {
             let more = row()

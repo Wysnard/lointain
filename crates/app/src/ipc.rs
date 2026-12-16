@@ -14,7 +14,7 @@ use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use lointain_core::cli::{
-    CdpKeySpec, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec, focus_target_js, parse_key_combo,
+    CdpKeySpec, FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec, focus_target_js, parse_key_combo,
     resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
 };
 use lointain_core::commands::Action;
@@ -910,6 +910,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                 ),
             }
         }
+        IpcRequest::Folder { cmd } => folder_request(s, cmd),
         IpcRequest::Shutdown => {
             s.quitting = true;
             tx.quit();
@@ -927,6 +928,181 @@ pub fn resolve_url(raw: &str, search_template: &str) -> String {
         Some(Typed::Url(u)) => u,
         Some(Typed::Search(q)) => url::search_url(search_template, &q),
         None => raw.to_string(),
+    }
+}
+
+/// A folder by id (in any space) or by name (in the current space first, then any space).
+fn find_folder(s: &State, query: &str) -> Option<lointain_core::FolderId> {
+    if let Ok(n) = query.parse::<u64>()
+        && s.b.folder_space(lointain_core::FolderId(n)).is_some()
+    {
+        return Some(lointain_core::FolderId(n));
+    }
+    let by_name = |sp: &lointain_core::Space| sp.folders.iter().find(|f| f.name.eq_ignore_ascii_case(query.trim())).map(|f| f.id);
+    by_name(s.b.current()).or_else(|| s.b.spaces.iter().find_map(by_name))
+}
+
+fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
+    let sp = s.b.space(s.b.folder_space(fid)?)?;
+    let f = sp.folder(fid)?;
+    Some(FolderInfo {
+        id: fid.0,
+        name: f.name.clone(),
+        space: sp.name.clone(),
+        section: if f.section == lointain_core::Section::Kept { "kept" } else { "regular" }.into(),
+        tabs: f.tabs.iter().map(|t| t.0).collect(),
+        color: f.color.as_ref().map(|c| match c {
+            SpaceColor::Own(hex) => hex.clone(),
+            SpaceColor::Palette(i) => lointain_core::theme::space_name(*i).to_string(),
+        }),
+        agent: f.owner.as_ref().map(|o| o.agent.clone()),
+        done: f.owner.as_ref().is_some_and(|o| o.done),
+    })
+}
+
+/// `lointain folders …`: an agent makes a Regular folder for its run, opens tabs into it and
+/// hands it back; the person (or a script) keeps it, lets it go, or acts on it whole.
+fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
+    use lointain_core::Section;
+    let changed = |s: &State, fid| match folder_info(s, fid) {
+        Some(info) => (IpcResponse::ok(info), true),
+        None => (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "removed": true })), true),
+    };
+    let target = |s: &State, q: &str| find_folder(s, q).ok_or_else(|| format!("folder '{q}' not found"));
+    match cmd {
+        FolderCmd::List { space } => {
+            let spaces: Vec<lointain_core::SpaceId> = match space {
+                Some(name) => match find_space(s, &name) {
+                    Some(sid) => vec![sid],
+                    None => return (IpcResponse::err(format!("space '{name}' not found")), false),
+                },
+                None => s.b.spaces.iter().filter(|sp| !sp.private || s.b.in_private()).map(|sp| sp.id).collect(),
+            };
+            let out: Vec<FolderInfo> = spaces
+                .iter()
+                .filter_map(|&sid| s.b.space(sid))
+                .flat_map(|sp| sp.folders.iter().map(|f| f.id))
+                .filter_map(|fid| folder_info(s, fid))
+                .collect();
+            (IpcResponse::ok(out), false)
+        }
+        FolderCmd::New { name, agent, space, kept } => {
+            let sid = match space {
+                Some(q) => match find_space(s, &q) {
+                    Some(sid) => sid,
+                    None => return (IpcResponse::err(format!("space '{q}' not found")), false),
+                },
+                None => s.b.active_space,
+            };
+            let made = match agent {
+                Some(a) => s.b.create_agent_folder(sid, &name, &a),
+                None => s.b.create_folder(sid, &name, if kept { Section::Kept } else { Section::Regular }, &[]),
+            };
+            match made {
+                Ok(fid) => {
+                    s.dirty = true;
+                    changed(s, fid)
+                }
+                Err(lointain_core::Refused::DuplicateFolderName) => (IpcResponse::err(format!("a folder named '{name}' already exists there")), false),
+                Err(e) => (IpcResponse::err(format!("cannot create folder: {e:?}")), false),
+            }
+        }
+        FolderCmd::Open { folder, url } => {
+            let fid = match target(s, &folder) {
+                Ok(f) => f,
+                Err(e) => return (IpcResponse::err(e), false),
+            };
+            let sid = s.b.folder_space(fid).expect("found");
+            let resolved = resolve_url(&url, &s.config.search.url);
+            match s.b.new_tab_in_folder(sid, fid, &resolved) {
+                Ok(id) => {
+                    // The page loads out of view: the agent can drive it, the person keeps their tab.
+                    s.ensure_engine_tab(id);
+                    s.dirty = true;
+                    (IpcResponse::ok(tab_info(s, id)), true)
+                }
+                Err(e) => (IpcResponse::err(format!("cannot open in folder: {e:?}")), false),
+            }
+        }
+        FolderCmd::Color { folder, color } => {
+            let fid = match target(s, &folder) {
+                Ok(f) => f,
+                Err(e) => return (IpcResponse::err(e), false),
+            };
+            let c = color.trim();
+            let sc = if ["space", "none", "clear"].iter().any(|w| c.eq_ignore_ascii_case(w)) {
+                None
+            } else if let Some(i) = lointain_core::theme::space_palette_index(c) {
+                Some(SpaceColor::Palette(i))
+            } else {
+                Some(SpaceColor::Own(c.to_string()))
+            };
+            let sid = s.b.folder_space(fid).expect("found");
+            if s.b.clone().set_folder_color(sid, fid, sc.clone()).is_err() {
+                return (IpcResponse::err(format!("invalid folder color '{color}' (use space, grey, blue, pink, green, sand, lilac, stone, or #rrggbb)")), false);
+            }
+            s.set_folder_colour(fid, sc);
+            changed(s, fid)
+        }
+        cmd => {
+            let q = match &cmd {
+                FolderCmd::Done { folder }
+                | FolderCmd::Keep { folder }
+                | FolderCmd::Release { folder }
+                | FolderCmd::Close { folder }
+                | FolderCmd::LetGo { folder }
+                | FolderCmd::Archive { folder }
+                | FolderCmd::Duplicate { folder }
+                | FolderCmd::Split { folder } => folder.clone(),
+                _ => unreachable!("handled above"),
+            };
+            let fid = match target(s, &q) {
+                Ok(f) => f,
+                Err(e) => return (IpcResponse::err(e), false),
+            };
+            let sid = s.b.folder_space(fid).expect("found");
+            match cmd {
+                FolderCmd::Done { .. } => {
+                    if s.b.hand_back_folder(sid, fid).is_err() {
+                        return (IpcResponse::err(format!("folder '{q}' has no agent run to hand back")), false);
+                    }
+                    let name = s.b.space(sid).and_then(|x| x.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
+                    s.notify(format!("“{name}” is ready: keep it or let it go from its menu"));
+                    s.dirty = true;
+                }
+                FolderCmd::Keep { .. } => s.convert_folder(fid, Section::Kept),
+                FolderCmd::Release { .. } => s.convert_folder(fid, Section::Regular),
+                FolderCmd::Close { .. } => s.close_folder_tabs(fid),
+                FolderCmd::LetGo { .. } => s.let_go_folder(fid),
+                FolderCmd::Archive { .. } => {
+                    if s.b.space(sid).is_some_and(|x| x.private) {
+                        return (IpcResponse::err("private folders are never archived"), false);
+                    }
+                    s.archive_folder(fid);
+                }
+                FolderCmd::Duplicate { .. } => {
+                    let before: Vec<_> = s.b.space(sid).map(|x| x.folders.iter().map(|f| f.id).collect()).unwrap_or_default();
+                    s.duplicate_folder(fid);
+                    let copy = s.b.space(sid).and_then(|x| x.folders.iter().map(|f| f.id).find(|f| !before.contains(f)));
+                    return match copy {
+                        Some(c) => changed(s, c),
+                        None => (IpcResponse::err("cannot duplicate folder"), false),
+                    };
+                }
+                FolderCmd::Split { .. } => {
+                    let open = s.b.space(sid).and_then(|x| x.folder(fid)).map_or(0, |f| f.tabs.iter().filter(|&&t| s.b.tab(t).is_some_and(|x| x.open)).count());
+                    if open < 2 {
+                        return (IpcResponse::err(format!("folder '{q}' needs two open tabs to split")), false);
+                    }
+                    if sid != s.b.active_space {
+                        s.switch_space(sid);
+                    }
+                    s.split_in_folder(fid);
+                }
+                _ => unreachable!("handled above"),
+            }
+            changed(s, fid)
+        }
     }
 }
 

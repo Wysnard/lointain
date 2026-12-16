@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use lointain_core::cli::{
-    Cmd, ConfigCmd, ExtAction, ExtCmd, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
+    Cmd, ConfigCmd, ExtAction, ExtCmd, FolderCmd, FolderInfo, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
     SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, focus_target_js,
     format_snapshot_human, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
 };
@@ -320,6 +320,41 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 }
                 SpaceCmd::New(name) => println!("created space {name}"),
                 SpaceCmd::Delete(target) => println!("deleted space {target}"),
+            });
+            Ok(0)
+        }
+        Cmd::Folders(fc) => {
+            let data = call_target(dir, parsed, &IpcRequest::Folder { cmd: fc.clone() }, timeout)?;
+            let line = |f: &FolderInfo| {
+                let agent = match (&f.agent, f.done) {
+                    (Some(a), true) => format!(" [{a}, handed back]"),
+                    (Some(a), false) => format!(" [{a}]"),
+                    _ => String::new(),
+                };
+                let color = f.color.as_deref().map(|c| format!(" {c}")).unwrap_or_default();
+                let n = f.tabs.len();
+                format!("[{}] {} · {} · {}{color}{agent} ({n} tab{})", f.id, f.name, f.space, f.section, if n == 1 { "" } else { "s" })
+            };
+            emit(json, &data, || match fc {
+                FolderCmd::List { .. } => {
+                    if let Ok(list) = Vec::<FolderInfo>::deserialize(&data) {
+                        if list.is_empty() {
+                            println!("no folders");
+                        }
+                        for f in &list {
+                            println!("{}", line(f));
+                        }
+                    }
+                }
+                FolderCmd::Open { .. } => {
+                    if let Ok(t) = TabInfo::deserialize(&data) {
+                        println!("opened tab {} in folder: {}", t.id, t.url);
+                    }
+                }
+                _ => match FolderInfo::deserialize(&data) {
+                    Ok(f) => println!("{}", line(&f)),
+                    Err(_) => println!("folder removed"),
+                },
             });
             Ok(0)
         }

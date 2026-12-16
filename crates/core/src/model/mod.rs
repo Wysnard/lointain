@@ -264,6 +264,21 @@ impl Split {
     }
 }
 
+impl Folder {
+    /// The folder's colour: its own, else its space's (`space` holds it).
+    pub fn color<'a>(&'a self, space: &'a Space, theme: &'a crate::theme::Theme) -> &'a str {
+        match &self.color {
+            Some(SpaceColor::Own(hex)) => hex,
+            Some(SpaceColor::Palette(i)) => theme.space_color(*i),
+            None => space.color(theme),
+        }
+    }
+    /// An agent's run that still has the folder (not handed back yet).
+    pub fn agent_running(&self) -> bool {
+        self.owner.as_ref().is_some_and(|o| !o.done)
+    }
+}
+
 impl Space {
     /// The space's colour: the one it picked, else its palette colour in `theme`.
     pub fn color<'a>(&'a self, theme: &'a crate::theme::Theme) -> &'a str {

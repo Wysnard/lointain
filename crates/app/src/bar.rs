@@ -175,7 +175,11 @@ impl Hash for FollowupTargetHash<'_> {
             FollowupTarget::SplitWithTab(id) => id.0.hash(state),
             FollowupTarget::Action(a) => a.hash(state),
             FollowupTarget::Space(id) | FollowupTarget::KeepCurrentInSpace(id) | FollowupTarget::MoveActiveTabToSpace(id) | FollowupTarget::ConfirmArchiveSpace(id) => id.0.hash(state),
-            FollowupTarget::RestoreArchivedSpace(id) | FollowupTarget::ConfirmDeleteArchivedSpace(id) => id.0.hash(state),
+            FollowupTarget::RestoreArchivedSpace(id) | FollowupTarget::ConfirmDeleteArchivedSpace(id) | FollowupTarget::RestoreArchivedFolder(id) => id.0.hash(state),
+            FollowupTarget::SetFolderColour { folder, color } => {
+                folder.0.hash(state);
+                format!("{color:?}").hash(state);
+            }
             FollowupTarget::SelectTab(id) => id.0.hash(state),
             FollowupTarget::EnterScope(cs) => command_scope_hash(*cs, state),
             FollowupTarget::SetConfig { key, raw } => {
@@ -224,6 +228,7 @@ fn scope_hash<H: Hasher>(sc: &BarScope, state: &mut H) {
         BarScope::SearchQuery { target } => search_target_hash(*target, state),
         BarScope::Command(cs) => command_scope_hash(*cs, state),
         BarScope::Space(id) => id.0.hash(state),
+        BarScope::Folder(id) => id.0.hash(state),
     }
 }
 
@@ -867,6 +872,13 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTo
             Some(sp) => (sp.name.clone(), Some(crate::look::color(sp.color(&s.theme)))),
             None => ("Space".into(), Some(l.muted)),
         },
+        BarScope::Folder(id) => {
+            let sp = s.b.current();
+            match sp.folder(*id) {
+                Some(f) => (f.name.clone(), Some(crate::look::color(f.color(sp, &s.theme)))),
+                None => ("Folder".into(), Some(l.muted)),
+            }
+        }
         BarScope::Command(CommandScope::RenameSpace { space, .. }) => {
             let sid = space.unwrap_or(s.b.active_space);
             let name = s
@@ -982,7 +994,9 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTo
 
         let (glyph, radius) = match scope {
             BarScope::SearchPicker => (&icons::SEARCH, 999.0),
-            BarScope::SearchQuery { .. } | BarScope::Space(_) => unreachable!(),
+            BarScope::SearchQuery { .. } | BarScope::Space(_) | BarScope::Folder(_) => unreachable!(),
+            BarScope::Command(CommandScope::FolderColour) => (&icons::PALETTE, 8.0),
+            BarScope::Command(CommandScope::ArchivedFolders) => (&icons::ARCHIVE, 8.0),
             BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
             BarScope::Command(CommandScope::SplitWith | CommandScope::NewTabInSplit) => (&icons::SPLIT, 8.0),
             BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_)) => {
@@ -1238,6 +1252,17 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             Some(px) => RowFav::Pixels(px, 18.0),
             None => RowFav::Icon(&icons::SPLIT, 17.0, muted_or_active),
         },
+        FollowupTarget::SetFolderColour { color, .. } => {
+            let sp = s.b.current();
+            let hex = match color {
+                Some(lointain_core::SpaceColor::Own(h)) => h.as_str(),
+                Some(lointain_core::SpaceColor::Palette(i)) => s.theme.space_color(*i),
+                None => sp.color(&s.theme),
+            };
+            RowFav::Swatch(crate::look::color(hex), 16.0)
+        }
+        FollowupTarget::RestoreArchivedFolder(_) => RowFav::Icon(&icons::FOLDER, 17.0, muted_or_active),
+        FollowupTarget::EnterScope(CommandScope::FolderColour) => RowFav::Icon(&icons::PALETTE, 17.0, muted_or_active),
         FollowupTarget::Mod(m) => {
             if let Some(px) = crate::extensions::icon_for_command(s, m) {
                 RowFav::Pixels(px, 18.0)
