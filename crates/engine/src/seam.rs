@@ -257,6 +257,8 @@ pub trait Engine {
     fn shows_dialogs(&self) -> bool {
         false
     }
+    /// Writes every profile's cookies to disk now (the app is quitting). A replay has none.
+    fn flush_cookies(&mut self) {}
 }
 
 /// The real Chromium: each command is the same call into this crate the app made before.
@@ -365,6 +367,10 @@ impl Engine for Cef {
         crate::flush_pending()
     }
 
+    fn flush_cookies(&mut self) {
+        crate::flush_cookies()
+    }
+
     fn app_active(&self) -> bool {
         crate::app_active()
     }
@@ -466,6 +472,8 @@ pub struct Replay {
     pub world: World,
     /// `Ready` was handed to the app.
     ready: bool,
+    /// How many times the app asked for every profile's cookies to be written (at quit).
+    pub cookies_flushed: usize,
 }
 
 /// The answers a [`Replay`] gives on the spot, as a test sets them.
@@ -492,7 +500,7 @@ impl Default for World {
 
 impl Replay {
     pub fn new(steps: Vec<Step>) -> Replay {
-        let mut r = Replay { steps, cursor: 0, queue: VecDeque::new(), sent: vec![], mismatches: vec![], host: vec![], world: World::default(), ready: false };
+        let mut r = Replay { steps, cursor: 0, queue: VecDeque::new(), sent: vec![], mismatches: vec![], host: vec![], world: World::default(), ready: false, cookies_flushed: 0 };
         r.release();
         r
     }
@@ -605,9 +613,17 @@ impl Engine for SharedReplay {
     fn shows_dialogs(&self) -> bool {
         self.0.borrow().shows_dialogs()
     }
+
+    fn flush_cookies(&mut self) {
+        self.0.borrow_mut().flush_cookies()
+    }
 }
 
 impl Engine for Replay {
+    fn flush_cookies(&mut self) {
+        self.cookies_flushed += 1;
+    }
+
     fn send(&mut self, command: Command) {
         self.sent.push(command.clone());
         if self.expected() == Some(&command) {
@@ -751,6 +767,10 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn shows_dialogs(&self) -> bool {
         self.inner.shows_dialogs()
+    }
+
+    fn flush_cookies(&mut self) {
+        self.inner.flush_cookies()
     }
 }
 

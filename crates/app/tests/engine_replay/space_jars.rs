@@ -476,3 +476,16 @@ fn a_sign_in_page_out_of_view_is_asked_again() {
     deliver(&mut rt, &replay, Event::Loaded(other));
     assert_eq!(asked(&replay, other).len(), 2, "asked again at its next load, on screen");
 }
+
+/// Quitting writes every profile's cookies to disk first: the process ends right after the quit
+/// hook, and Chromium writes cookies only every half minute (seen live: a Work cookie set just
+/// before quit was gone at the next start).
+#[test]
+fn quitting_writes_every_jars_cookies() {
+    let (mut rt, replay) = app_with(started_in_work(), World::default(), in_work);
+    settle(&mut rt);
+    assert_eq!(replay.borrow().cookies_flushed, 0, "not before quit");
+    rt.update(|s, tx| lointain::on_quit(s, tx));
+    assert_eq!(replay.borrow().cookies_flushed, 1, "once, at quit");
+    played_to_the_end(&replay, "quit-flush");
+}

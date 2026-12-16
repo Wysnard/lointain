@@ -3365,3 +3365,19 @@ ts	id	event	commit	hash	note	result
 2026-12-16T22:40:13Z	bar-scope	sync	094a567	404adb463643518f	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
 2026-12-16T22:40:13Z	space-jar-folders	run	094a567	e448a3c4b7c745a8	exit 0, 0.2 s	holds
 2026-12-16T22:40:14Z	space-jar-folders	sync	094a567	e448a3c4b7c745a8	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T23:13:39Z	seam-replay	run	30e9244	2e90efad641360bf	exit 0, 0.3 s	holds
+2026-12-16T23:13:40Z	seam-replay	sync	30e9244	2e90efad641360bf	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:41Z	seam-open-page	run	30e9244	409fac264ae491b8	exit 0, 1.1 s	holds
+2026-12-16T23:13:42Z	seam-open-page	sync	30e9244	409fac264ae491b8	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:43Z	seam-check	run	30e9244	2e90efad641360bf	exit 0, 0.5 s	holds
+2026-12-16T23:13:43Z	seam-check	sync	30e9244	2e90efad641360bf	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:44Z	seam-host	run	30e9244	848ba214a44478a7	exit 0, 0.5 s	holds
+2026-12-16T23:13:44Z	seam-host	sync	30e9244	848ba214a44478a7	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:46Z	seam-sweep	run	30e9244	5432b375588f7cbd	exit 0, 1.8 s	holds
+2026-12-16T23:13:48Z	seam-sweep	sync	30e9244	5432b375588f7cbd	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:49Z	ui-idle-no-work	run	30e9244	c01b0d1d99d3d1e7	exit 0, 0.9 s	holds
+2026-12-16T23:13:50Z	ui-idle-no-work	sync	30e9244	c01b0d1d99d3d1e7	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:50Z	split-flows	run	30e9244	54d652915c303eb6	exit 0, 0.3 s	holds
+2026-12-16T23:13:51Z	split-flows	sync	30e9244	54d652915c303eb6	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:14:02Z	private-jars	run	30e9244	ee92b2a767e23333	exit 0, 11.1 s	holds
+2026-12-16T23:14:13Z	private-jars	sync	30e9244	ee92b2a767e23333	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds

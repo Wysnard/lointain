@@ -850,7 +850,47 @@ pub fn perf_line() -> String {
 
 // ---- Shutdown, colour scheme & readiness --------------------------------------------------------
 
+/// Space jars still writing their cookies to disk at quit (see [`shutdown`]).
+static JAR_FLUSHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+// One space jar's cookies are on disk.
+wrap_completion_callback! {
+    struct JarFlushed;
+    impl CompletionCallback {
+        fn on_complete(&self) {
+            JAR_FLUSHES.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Writes the cookies of the original profile and of every open space jar to disk, and waits
+/// for it (up to two seconds). Chromium writes cookies in batches (about every 30 s), and the
+/// app's process ends right after Rune's quit hook, before [`shutdown`] runs, so nothing else
+/// writes them out: a sign-in made in the last half minute before quit was lost (seen live:
+/// a Work cookie gone at the next start). Called from the app's quit hook.
+pub fn flush_cookies() {
+    let jars: Vec<RequestContext> = JARS.with(|j| j.borrow().values().cloned().chain(request_context_get_global_context()).collect());
+    for ctx in &jars {
+        if let Some(cookies) = ctx.cookie_manager(None) {
+            JAR_FLUSHES.fetch_add(1, Ordering::SeqCst);
+            let mut done = JarFlushed::new();
+            if cookies.flush_store(Some(&mut done)) == 0 {
+                JAR_FLUSHES.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+    }
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while JAR_FLUSHES.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < until {
+        do_message_loop_work();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    if std::env::var_os("LOINTAIN_DEBUG").is_some() {
+        eprintln!("[jar] cookies written for {} profile(s) at quit, {} left", jars.len(), JAR_FLUSHES.load(Ordering::SeqCst));
+    }
+}
+
 pub fn shutdown() {
+    flush_cookies();
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
             && let Some(h) = a.browser.host()
@@ -868,6 +908,13 @@ pub fn shutdown() {
         }
     });
     for _ in 0..30 {
+        do_message_loop_work();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // Let the space jars' contexts go before Chromium shuts down, so their profiles close as
+    // the original one does (site storage written out).
+    JARS.with(|j| j.borrow_mut().clear());
+    for _ in 0..10 {
         do_message_loop_work();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
@@ -1265,9 +1312,14 @@ pub(crate) fn live_jar_context(jar: u64) -> Option<RequestContext> {
 /// The space jar `tab`'s page lives in, when it is one of its own (not the original profile,
 /// not the private session's).
 fn space_jar_context_of(tab: TabKey) -> Option<RequestContext> {
+    space_jar_of(tab).map(|(_, c)| c)
+}
+
+/// [`space_jar_context_of`], with the jar's number.
+fn space_jar_of(tab: TabKey) -> Option<(u64, RequestContext)> {
     let ctx = TABS.with(|t| t.borrow().get(&tab).and_then(|w| w.view.browser()).and_then(|b| b.host()).and_then(|h| h.request_context()))?;
     let mine = |c: &mut RequestContext| ctx.is_same(Some(c)) != 0 || ctx.is_sharing_with(Some(c)) != 0;
-    JARS.with(|j| j.borrow_mut().values_mut().find_map(|c| mine(c).then(|| c.clone())))
+    JARS.with(|j| j.borrow_mut().iter_mut().find_map(|(n, c)| mine(c).then(|| (*n, c.clone()))))
 }
 
 /// The private session's request context, made on first use. An empty cache path asks CEF for
@@ -1330,7 +1382,10 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     let mut delegate = LointainBrowserViewDelegate::new(key);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
     let mut ctx = match jar {
-        Jar::Space(0) => None,
+        // The original profile, named: with no context, Chrome's runtime makes the page in the
+        // profile it used last, which after a page in a space's jar is that jar (seen live: a
+        // Personal page read and wrote Work's cookies). Never leave it to Chromium.
+        Jar::Space(0) => request_context_get_global_context(),
         Jar::Private => match private_context() {
             Some(c) => Some(c),
             // Never fall back to the normal profile: a private page there would keep its cookies.
@@ -1381,9 +1436,10 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
         }
         ns
     };
-    // An extension's shadow tab lives in the original profile: only a page there takes it over.
-    if jar == Jar::Space(0)
-        && let Some((shadow, initial_url)) = take_pending_shadow(url)
+    // An extension's shadow tab lives in the anchor's profile: only a page in that jar takes
+    // it over.
+    if let Jar::Space(n) = jar
+        && let Some((shadow, initial_url)) = take_pending_shadow(url, n)
     {
         let sid = shadow.identifier();
         SHADOW_BY_TAB.with(|m| m.borrow_mut().insert(key, (shadow, initial_url)));
@@ -1857,8 +1913,10 @@ thread_local! {
     static NEXT_TILE: std::cell::Cell<Option<PopoverTile>> = const { std::cell::Cell::new(None) };
     static ANCHOR_WIN: RefCell<Option<AnchorWin>> = const { RefCell::new(None) };
     static ANCHOR_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The jar the anchor window is (or is being) made in: 0 for the original profile.
+    static ANCHOR_JAR: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Extension-created tabs inside hidden `ANCHOR` waiting to be bound to a Lointain tab.
-    static PENDING_SHADOWS: RefCell<std::collections::VecDeque<(String, Browser)>> = const { RefCell::new(std::collections::VecDeque::new()) };
+    static PENDING_SHADOWS: RefCell<std::collections::VecDeque<(String, Browser, u64)>> = const { RefCell::new(std::collections::VecDeque::new()) };
     /// Shadow browsers already handed off to Lointain via `Event::OpenTab`.
     static ADOPTED_SHADOWS: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
     /// Lointain `TabKey` -> `(hidden shadow Browser, last mirrored URL)`.
@@ -1871,11 +1929,11 @@ thread_local! {
     static PAGES_IGNORE_MOUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-fn take_pending_shadow(url: &str) -> Option<(Browser, String)> {
+fn take_pending_shadow(url: &str, jar: u64) -> Option<(Browser, String)> {
     PENDING_SHADOWS.with(|q| {
         let mut q = q.borrow_mut();
-        let pos = q.iter().position(|(u, _)| u == url)?;
-        let (u, b) = q.remove(pos)?;
+        let pos = q.iter().position(|(u, _, j)| u == url && *j == jar)?;
+        let (u, b, _) = q.remove(pos)?;
         Some((b, u))
     })
 }
@@ -1892,7 +1950,9 @@ fn handoff_shadow_tab(browser: &mut Browser, url: &str) {
     // Keep the shadow tab parked quietly inside the hidden anchor window so its Chromium `tabId`
     // stays alive for `chrome.tabs.onUpdated` / `onRemoved`, while opening the real page in Lointain.
     browser.stop_load();
-    PENDING_SHADOWS.with(|q| q.borrow_mut().push_back((url.to_string(), browser.clone())));
+    // Parked in the anchor's profile: the page made for it must be in the same jar.
+    let jar = ANCHOR_JAR.with(|j| j.get());
+    PENDING_SHADOWS.with(|q| q.borrow_mut().push_back((url.to_string(), browser.clone(), jar)));
     if debug() {
         eprintln!("[shadow] handoff id={id} url={url} -> Lointain tab");
     }
@@ -1922,13 +1982,32 @@ fn mirror_url_to_shadow(key: TabKey, url: &str) {
     }
 }
 
-fn ensure_anchor_window() {
+/// Makes the hidden anchor window in jar `jar`'s profile (`ctx`; 0 and `None` for the original
+/// profile): an extension's `chrome.tabs.create` needs a normal Chrome window in its own
+/// profile, or Chrome drops the tab (seen live: a popup over a Work page opened nothing). One
+/// popup is open at a time, so one anchor: one in another jar is closed first.
+fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
     if HIDDEN.load(Ordering::SeqCst) || !ready() {
         return;
     }
-    if ANCHOR_WIN.with(|a| a.borrow().is_some()) || ANCHOR_PENDING.with(|p| p.replace(true)) {
+    if ANCHOR_WIN.with(|a| a.borrow().is_some()) {
+        if ANCHOR_JAR.with(|j| j.get()) == jar {
+            return;
+        }
+        ANCHOR_WIN.with(|a| {
+            if let Some(a) = a.borrow_mut().take()
+                && let Some(h) = a.browser.host()
+            {
+                h.close_browser(1);
+            }
+        });
+        ANCHOR_PENDING.with(|p| p.set(false));
+    }
+    if ANCHOR_PENDING.with(|p| p.replace(true)) {
         return;
     }
+    ANCHOR_JAR.with(|j| j.set(jar));
+    let mut ctx = ctx.or_else(request_context_get_global_context);
     let wi = WindowInfo {
         bounds: Rect { x: -30000, y: 0, width: 960, height: 720 },
         hidden: 1,
@@ -1943,7 +2022,7 @@ fn ensure_anchor_window() {
         Some(&CefString::from("about:blank")),
         Some(&settings),
         None,
-        None,
+        ctx.as_mut(),
     );
     if ok == 0 {
         ANCHOR_PENDING.with(|p| p.set(false));
@@ -2037,7 +2116,8 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     if same || !ready() {
         return false;
     }
-    ensure_anchor_window();
+    let jar = space_jar_of(tab);
+    ensure_anchor_window(jar.as_ref().map_or(0, |(n, _)| *n), jar.as_ref().map(|(_, c)| c.clone()));
     let Some(target) = TABS.with(|t| t.borrow().get(&tab).map(|w| w.window.bounds())) else { return false };
     let mut extra = dictionary_value_create();
     if let Some(d) = extra.as_mut() {
@@ -2049,7 +2129,9 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
     // Over a page in a space's own jar, the popup runs in that jar's profile, where the
     // extension's instance sees that space's logins and storage.
-    let mut ctx = space_jar_context_of(tab);
+    // Over any other page, the original profile, named (see `create_tab_in`: no context means
+    // the profile Chrome used last).
+    let mut ctx = space_jar_context_of(tab).or_else(request_context_get_global_context);
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), ctx.as_mut(), Some(&mut delegate)) else {
         return false;
     };
