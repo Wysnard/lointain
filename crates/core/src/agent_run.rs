@@ -16,10 +16,34 @@ use crate::model::{Browser, FolderId, TabId};
 /// tab exists, or whether the token was ever good.
 pub const REFUSED: &str = "this run token does not reach that (wrong or expired token, or a folder or tab outside its run)";
 
+/// What a request answers when its shape is outside any agent run's reach, whatever the token
+/// (so it says nothing about the token either).
+pub const AGENT_REACH: &str =
+    "an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>";
+
+/// What an agent may open: web pages, never Lointain's or Chromium's own.
+pub const AGENT_ADDRESSES: &str = "an agent run opens web pages only (http, https or about:blank)";
+
+/// The most tabs one run may hold in its folder.
+pub const MAX_RUN_TABS: usize = 100;
+
+/// Whether an agent may load `url`: web pages only.
+pub fn may_visit(url: &str) -> bool {
+    let u = url.trim().to_ascii_lowercase();
+    u.starts_with("http://") || u.starts_with("https://") || u == "about:blank"
+}
+
 /// The live runs: token (hex) to the folder it owns. Not saved anywhere.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Runs {
     tokens: BTreeMap<String, FolderId>,
+}
+
+/// Prints the folders only: a token must never reach a log through `{:?}`.
+impl std::fmt::Debug for Runs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Runs").field("folders", &self.tokens.values().collect::<Vec<_>>()).finish_non_exhaustive()
+    }
 }
 
 impl Runs {
@@ -163,6 +187,23 @@ mod tests {
         let mut ended = runs.clone();
         ended.end(fa);
         assert_eq!(ended.folder(&again, &b), None);
+    }
+
+    #[test]
+    fn debug_never_prints_a_token() {
+        let (_, runs, (_, ka, _), (_, kb, _), _) = two_runs();
+        let shown = format!("{runs:?}");
+        assert!(!shown.contains(&ka) && !shown.contains(&kb), "{shown}");
+    }
+
+    #[test]
+    fn agents_open_web_pages_only() {
+        for ok in ["https://a.example", "http://a.example/x", "about:blank", " HTTPS://A.example"] {
+            assert!(may_visit(ok), "{ok}");
+        }
+        for no in ["lointain://settings", "chrome://extensions", "file:///etc/passwd", "javascript:alert(1)", "data:text/html,x", "devtools://x"] {
+            assert!(!may_visit(no), "{no}");
+        }
     }
 
     #[test]

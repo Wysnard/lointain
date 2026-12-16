@@ -1540,7 +1540,10 @@ fn run_headless_daemon(dir: &Path, name: &str) -> Result<(), String> {
     let _ = std::fs::remove_file(&sock);
 
     let listener = UnixListener::bind(&sock).map_err(|e| format!("bind {}: {e}", sock.display()))?;
-    let _ = std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o600));
+    if !ipc::make_private(&sock) {
+        let _ = std::fs::remove_file(&sock);
+        return Err(format!("could not make the session socket {} private (0600)", sock.display()));
+    }
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
 
     let result = lointain_engine::run_hidden(profile, |engine, turn| -> Result<(), String> {
@@ -1553,6 +1556,9 @@ fn run_headless_daemon(dir: &Path, name: &str) -> Result<(), String> {
             world.drain(engine);
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    if !ipc::same_user(&stream) {
+                        continue; // another user's connection: closed unanswered
+                    }
                     last_activity = Instant::now();
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));

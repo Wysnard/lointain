@@ -305,10 +305,7 @@ pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'stati
             return;
         }
     };
-    // The owner's alone: refuse to serve a socket anyone else could open.
-    let private = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600)).is_ok()
-        && std::fs::metadata(&socket_path).is_ok_and(|m| m.permissions().mode() & 0o777 == 0o600 && m.uid() == current_uid());
-    if !private {
+    if !make_private(&socket_path) {
         eprintln!("lointain: IPC socket {} could not be made private (0600); the CLI is off", socket_path.display());
         let _ = std::fs::remove_file(&socket_path);
         return;
@@ -324,6 +321,19 @@ pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'stati
     });
 }
 
+/// Makes a just-bound socket the owner's alone (0600) and checks it took: a socket anyone else
+/// could open is not served. The live app and the `--session` daemon both use it.
+pub fn make_private(socket_path: &Path) -> bool {
+    std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600)).is_ok()
+        && std::fs::metadata(socket_path).is_ok_and(|m| m.permissions().mode() & 0o777 == 0o600 && m.uid() == current_uid())
+}
+
+/// Whether the other end of `stream` runs as this user: another user's connection is closed
+/// without an answer.
+pub fn same_user(stream: &UnixStream) -> bool {
+    peer_uid(stream) == Some(current_uid())
+}
+
 /// Removes the live IPC socket on quit.
 pub fn stop_server() {
     if let Some(path) = SERVER_SOCKET.lock().unwrap().take() {
@@ -333,7 +343,7 @@ pub fn stop_server() {
 
 fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
     // Same user only; another user's connection is closed without an answer.
-    if peer_uid(&stream) != Some(current_uid()) {
+    if !same_user(&stream) {
         return;
     }
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
@@ -436,7 +446,10 @@ impl ActiveOp {
     }
 
     fn reply_timeout(self) {
-        let msg = "timed out waiting for page response";
+        self.reply_err("timed out waiting for page response");
+    }
+
+    fn reply_err(self, msg: &str) {
         match self {
             ActiveOp::CdpEval { reply, .. }
             | ActiveOp::Screenshot { reply, .. }
@@ -453,13 +466,46 @@ impl ActiveOp {
     }
 }
 
+/// The longest a page op may wait: the CLI's connection waits no longer than this.
+const MAX_OP: Duration = Duration::from_secs(60);
+
+/// The agent run an op serves: its token and the tab it acts on (none for a plain wait). Memory
+/// only, like the token itself.
+type RunTag = Option<(String, Option<TabId>)>;
+
 thread_local! {
-    static OPS: std::cell::RefCell<Vec<ActiveOp>> = const { std::cell::RefCell::new(Vec::new()) };
+    static OPS: std::cell::RefCell<Vec<(RunTag, ActiveOp)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The run the request being dispatched serves, so the ops it starts carry it.
+    static SERVING: std::cell::RefCell<RunTag> = const { std::cell::RefCell::new(None) };
 }
 
 fn push_op(op: ActiveOp) {
-    OPS.with(|o| o.borrow_mut().push(op));
+    let tag = SERVING.with(|r| r.borrow().clone());
+    OPS.with(|o| o.borrow_mut().push((tag, op)));
     HAS_ACTIVE_OPS.store(true, Ordering::Release);
+}
+
+/// Ends every op whose run is over or whose tab left the run's folder: an agent learns nothing
+/// more about a page once its token stops reaching it.
+fn drop_lapsed_ops(s: &State) {
+    OPS.with(|o| {
+        let ops = std::mem::take(&mut *o.borrow_mut());
+        let mut kept = Vec::with_capacity(ops.len());
+        for (tag, op) in ops {
+            let live = match &tag {
+                None => true,
+                Some((token, Some(tab))) => s.runs.reaches_tab(token, *tab, &s.b),
+                Some((token, None)) => s.runs.folder(token, &s.b).is_some(),
+            };
+            if live {
+                kept.push((tag, op));
+            } else {
+                op.reply_err(lointain_core::agent_run::REFUSED);
+            }
+        }
+        *o.borrow_mut() = kept;
+    });
+    sync_active_flag();
 }
 
 fn sync_active_flag() {
@@ -472,8 +518,10 @@ fn sync_active_flag() {
 fn step_ops(mut step: impl FnMut(ActiveOp, &mut Vec<ActiveOp>)) {
     let mut next_ops = Vec::new();
     let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
-    for op in ops {
-        step(op, &mut next_ops);
+    for (tag, op) in ops {
+        let mut stepped = Vec::new();
+        step(op, &mut stepped);
+        next_ops.extend(stepped.into_iter().map(|o| (tag.clone(), o)));
     }
     OPS.with(|o| o.borrow_mut().extend(next_ops));
     sync_active_flag();
@@ -508,6 +556,7 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
         return;
     }
+    drop_lapsed_ops(s);
     step_ops(|op, next_ops| {
         match op {
             ActiveOp::CdpEval { cdp_id, kind, reply, .. } if cdp_id == id => {
@@ -578,6 +627,7 @@ pub fn on_loading(s: &State, tab: u64, loading: bool) {
     if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
         return;
     }
+    drop_lapsed_ops(s);
     step_ops(|op, next_ops| {
         match op {
             ActiveOp::GotoWait { tab: t, mut saw_loading, started, deadline, reply } if t == tab => {
@@ -597,6 +647,7 @@ pub fn on_loading(s: &State, tab: u64, loading: bool) {
 }
 
 fn tick_ops(s: &mut State, tx: &mut Tx) {
+    drop_lapsed_ops(s);
     let now = Instant::now();
     let mut wake_soon = false;
     step_ops(|op, next_ops| {
@@ -648,8 +699,8 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
     match req {
         // An agent run: only its own folder and the tabs in it.
         IpcRequest::AsAgent { token, req } => {
-            let fid = match agent_gate(s, &token, &req) {
-                Ok(fid) => fid,
+            let (fid, tab) = match agent_gate(s, &token, &req) {
+                Ok(reach) => reach,
                 Err(e) => {
                     let _ = reply.send(IpcResponse::err(e));
                     return false;
@@ -662,10 +713,11 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     changed
                 }
                 IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
+                    SERVING.with(|r| *r.borrow_mut() = Some((token, tab)));
                     // The agent's page loads where it is: the person keeps their tab.
                     let resolved = resolve_url(&url, &s.config.search.url);
-                    if !agent_may_visit(&resolved) {
-                        let _ = reply.send(IpcResponse::err(AGENT_ADDRESSES));
+                    if !lointain_core::agent_run::may_visit(&resolved) {
+                        let _ = reply.send(IpcResponse::err(lointain_core::agent_run::AGENT_ADDRESSES));
                         return false;
                     }
                     navigate_out_of_view(s, TabId(id), &resolved);
@@ -674,13 +726,20 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         tab: id,
                         saw_loading: false,
                         started: now,
-                        deadline: now + Duration::from_millis(timeout_ms.max(1000)),
+                        deadline: now + Duration::from_millis(timeout_ms.max(1000)).min(MAX_OP),
                         reply,
                     });
+                    SERVING.with(|r| *r.borrow_mut() = None);
                     tx.wake_after(Duration::from_millis(50));
                     true
                 }
-                page => dispatch_request(s, tx, page, reply),
+                page => {
+                    // The ops this starts carry the run, and end with it.
+                    SERVING.with(|r| *r.borrow_mut() = Some((token, tab)));
+                    let changed = dispatch_request(s, tx, page, reply);
+                    SERVING.with(|r| *r.borrow_mut() = None);
+                    changed
+                }
             }
         }
         // Extensions: answered when Chromium answers (see `ext_bridge`).
@@ -717,7 +776,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 tab: target_tab,
                 saw_loading: false,
                 started: now,
-                deadline: now + Duration::from_millis(timeout_ms.max(1000)),
+                deadline: now + Duration::from_millis(timeout_ms.max(1000)).min(MAX_OP),
                 reply,
             });
             tx.wake_after(Duration::from_millis(50));
@@ -775,6 +834,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
         IpcRequest::Wait { tab, spec, timeout_ms } => {
             let now = Instant::now();
             if let WaitSpec::Ms { ms } = spec {
+                let ms = ms.min(MAX_OP.as_millis() as u64);
                 push_op(ActiveOp::WaitPoll {
                     tab: 0,
                     spec: WaitSpec::Ms { ms },
@@ -792,7 +852,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 spec,
                 pending_cdp: None,
                 next_check: now,
-                deadline: now + Duration::from_millis(timeout_ms.max(500)),
+                deadline: now + Duration::from_millis(timeout_ms.max(500)).min(MAX_OP),
                 reply,
             });
             tx.wake_after(Duration::from_millis(10));
@@ -808,9 +868,15 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
 
 /// Answers `req` as the socket would, for tests: `None` while the answer waits on Chromium.
 pub fn answer_now(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (Option<IpcResponse>, bool) {
+    let (rx, changed) = answer_later(s, tx, req);
+    (rx.try_recv().ok(), changed)
+}
+
+/// Dispatches `req` as the socket would, for tests, and returns where its answer will come.
+pub fn answer_later(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (mpsc::Receiver<IpcResponse>, bool) {
     let (reply, rx) = mpsc::channel();
     let changed = dispatch_request(s, tx, req, reply);
-    (rx.try_recv().ok(), changed)
+    (rx, changed)
 }
 
 /// Evaluates `expr` in the page of `tab` (or the active tab) and answers `reply` when Chromium
@@ -1065,10 +1131,11 @@ fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
     })
 }
 
-/// `lointain folders …`: an agent makes a Regular folder for its run, opens tabs into it and
-/// hands it back; the person (or a script) keeps it, lets it go, or acts on it whole.
+/// `lointain folders …`, the person's commands: make a folder (or start an agent's run), keep it,
+/// let it go, or act on it whole. An agent run's own steps are `agent_folder`'s.
 fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
-    // An agent's call must not take the person's Undo or put its own toasts in their window.
+    // A command from the terminal is not a gesture in the window: it leaves the window's Undo
+    // (what the person last did there) and toasts as they were.
     let (undo, toast) = (s.undo.take(), s.toast.clone());
     let out = folder_step(s, cmd);
     s.undo = undo;
@@ -1076,20 +1143,9 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
     out
 }
 
-/// Answers an agent step refused for the request's shape, before the token is looked at.
-const AGENT_REACH: &str =
-    "an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>";
-/// What an agent may open: web pages, never Lointain's or Chromium's own.
-const AGENT_ADDRESSES: &str = "an agent run opens web pages only (http, https or about:blank)";
-
-fn agent_may_visit(url: &str) -> bool {
-    let u = url.trim().to_ascii_lowercase();
-    u.starts_with("http://") || u.starts_with("https://") || u == "about:blank"
-}
-
 /// The folder an agent's request may act on: the request's shape first (the same answer for any
 /// token), then the token, then the tab it names, which must be in the run's folder.
-fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<lointain_core::FolderId, &'static str> {
+fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<(lointain_core::FolderId, Option<TabId>), &'static str> {
     use lointain_core::agent_run::REFUSED;
     let tab = match req {
         IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => None,
@@ -1104,12 +1160,12 @@ fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<lointain_core:
         | IpcRequest::Type { tab: Some(t), .. }
         | IpcRequest::Press { tab: Some(t), .. }
         | IpcRequest::Wait { tab: Some(t), .. } => Some(TabId(*t)),
-        _ => return Err(AGENT_REACH),
+        _ => return Err(lointain_core::agent_run::AGENT_REACH),
     };
     let fid = s.runs.folder(token, &s.b).ok_or(REFUSED)?;
     match tab {
         Some(t) if !s.runs.reaches_tab(token, t, &s.b) => Err(REFUSED),
-        _ => Ok(fid),
+        _ => Ok((fid, tab)),
     }
 }
 
@@ -1136,8 +1192,12 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> 
                 return (IpcResponse::err("usage: lointain folders open <url> --token TOKEN: the address is empty"), false);
             }
             let resolved = resolve_url(url.trim(), &s.config.search.url);
-            if !agent_may_visit(&resolved) {
-                return (IpcResponse::err(AGENT_ADDRESSES), false);
+            if !lointain_core::agent_run::may_visit(&resolved) {
+                return (IpcResponse::err(lointain_core::agent_run::AGENT_ADDRESSES), false);
+            }
+            let held = s.b.space(sid).and_then(|x| x.folder(fid)).map_or(0, |f| f.tabs.len());
+            if held >= lointain_core::agent_run::MAX_RUN_TABS {
+                return (IpcResponse::err(format!("a run holds at most {} tabs: hand the folder back first", lointain_core::agent_run::MAX_RUN_TABS)), false);
             }
             match s.b.new_tab_in_folder(sid, fid, &resolved) {
                 Ok(id) => {
@@ -1167,7 +1227,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> 
             }
             (IpcResponse::ok(info), true)
         }
-        _ => (IpcResponse::err(AGENT_REACH), false),
+        _ => (IpcResponse::err(lointain_core::agent_run::AGENT_REACH), false),
     }
 }
 
@@ -1196,13 +1256,25 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
             (IpcResponse::ok(out), false)
         }
         FolderCmd::New { name, agent, space, kept } => {
-            let sid = match space {
+            let named = space.is_some();
+            let mut sid = match space {
                 Some(q) => match find_space(s, &q) {
                     Some(sid) => sid,
                     None => return (IpcResponse::err(format!("space '{q}' not found")), false),
                 },
                 None => s.b.active_space,
             };
+            // An agent's run never lives in private browsing: started while the person is in it,
+            // it goes to the space they came from.
+            if agent.is_some() && s.b.space(sid).is_some_and(|x| x.private) {
+                if named {
+                    return (IpcResponse::err("an agent run cannot start in a private space"), false);
+                }
+                match s.b.private_return.filter(|r| s.b.space(*r).is_some_and(|x| !x.private)).or_else(|| s.b.spaces.iter().find(|x| !x.private).map(|x| x.id)) {
+                    Some(normal) => sid = normal,
+                    None => return (IpcResponse::err("an agent run needs a space outside private browsing"), false),
+                }
+            }
             // An agent run's token comes from the OS's random source, drawn before anything changes.
             let secret = match agent {
                 Some(_) => match run_secret() {

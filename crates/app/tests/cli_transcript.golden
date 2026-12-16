@@ -2438,8 +2438,19 @@ Opened
 stderr:
 
 $ lointain folders let-go Refs --token run-token-7
-exit: Some(1)
-sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":{"let_go":{"folder":"Refs"}}}}
+exit: Some(2)
+stdout:
+stderr:
+error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+
+$ lointain status --token run-token-7
+exit: Some(2)
+stdout:
+stderr:
+error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+
+$ lointain eval document.title --token run-token-7
+exit: Some(2)
 stdout:
 stderr:
 error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>

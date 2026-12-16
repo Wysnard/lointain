@@ -381,8 +381,29 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "install-cli" => Cmd::InstallCli { dir: tail.first().cloned() },
         other => return Err(format!("unknown command '{other}'. Run 'lointain --help' for usage.")),
     };
-
+    if global.token.is_some() {
+        token_use(&global, &cmd)?;
+    }
     Ok(ParsedCli { global, cmd })
+}
+
+/// A command given `--token` runs as an agent run: only the run's own folder steps, and page
+/// commands on one of its tabs in the live browser. Anything else is refused here rather than
+/// run as the person with the token ignored.
+fn token_use(global: &GlobalOpts, cmd: &Cmd) -> Result<(), String> {
+    use crate::agent_run::AGENT_REACH;
+    let page = matches!(
+        cmd,
+        Cmd::Goto { .. } | Cmd::Snapshot { .. } | Cmd::Click { .. } | Cmd::Type { .. } | Cmd::Press { .. } | Cmd::Scroll { .. } | Cmd::Eval { .. } | Cmd::Text { .. } | Cmd::Screenshot { .. } | Cmd::Wait(_)
+    );
+    let own = matches!(cmd, Cmd::Folders(FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop));
+    if global.headless || global.session.is_some() {
+        return Err("--token is for an agent run in the live browser, not --headless or --session".into());
+    }
+    if own || (page && (global.tab.is_some() || matches!(cmd, Cmd::Wait(WaitSpec::Ms { .. })))) {
+        return Ok(());
+    }
+    Err(AGENT_REACH.into())
 }
 
 pub fn validate_session_name(name: &str) -> Result<(), String> {

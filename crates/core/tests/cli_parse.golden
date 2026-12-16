@@ -229,6 +229,20 @@ APP & CONFIG:
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Stop) })
 ["eval", "1", "--tab", "8", "--token"]
   => Err("--token requires the run token `folders new --agent` printed")
+["eval", "1", "--tab", "8", "--token", "t"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: Some(8), timeout_secs: 15.0, token: Some("t") }, cmd: Eval { url: None, expr: "1" } })
+["eval", "1", "--token", "t"]
+  => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
+["wait", "200", "--token", "t"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Wait(Ms { ms: 200 }) })
+["status", "--token", "t"]
+  => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
+["config", "get", "search.url", "--token", "t"]
+  => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
+["folders", "keep", "Refs", "--token", "t"]
+  => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
+["--headless", "eval", "1", "--tab", "8", "--token", "t"]
+  => Err("--token is for an agent run in the live browser, not --headless or --session")
 ["folders", "let-go", "Flights"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(LetGo { folder: "Flights" }) })
 ["folders", "color", "7", "sand"]

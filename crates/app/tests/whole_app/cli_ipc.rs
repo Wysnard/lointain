@@ -199,9 +199,47 @@ fn an_agent_token_reaches_only_its_own_folder_and_tabs() {
     assert_eq!(agent(&mut rt, &a, IpcRequest::Folder { cmd: FolderCmd::Tabs }).error.as_deref(), refused, "a handed-back token");
     assert_eq!(agent(&mut rt, &a, eval(ta.id)).error.as_deref(), refused);
     assert!(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Tabs }).ok, "the other run goes on");
+    // A page step still waiting when its run ends is answered with the refusal, not the page.
+    let wait = IpcRequest::Wait { tab: Some(tb.id), spec: lointain_core::cli::WaitSpec::Text { text: "x".into() }, timeout_ms: u64::MAX };
+    let (pending, _) = ipc::answer_later(&mut rt.state, &mut tx, IpcRequest::AsAgent { token: b.clone(), req: Box::new(wait) });
+    assert!(pending.try_recv().is_err(), "the wait is in flight");
     assert!(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Stop }).ok);
+    ipc::poll(&mut rt.state, &mut tx);
+    assert_eq!(pending.try_recv().ok().and_then(|r| r.error).as_deref(), refused, "the run's wait ended with it");
     assert_eq!(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Stop }).error.as_deref(), refused, "a stopped token");
+    rt.frame(1.0 / 60.0);
     assert!(rt.state.runs.is_empty());
+
+    // A run started while the person is in private browsing goes to the space they came from,
+    // and its token works; naming the private space is refused.
+    let mut tx = rune::Tx::default();
+    let (private, _) = rt.state.b.open_private("Private");
+    assert_eq!(rt.state.b.active_space, private);
+    let cmd = FolderCmd::New { name: "P".into(), agent: Some("claude".into()), space: None, kept: false };
+    let data = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd }).0.data.unwrap();
+    let fid = lointain_core::FolderId(data["id"].as_u64().unwrap());
+    assert_ne!(rt.state.b.folder_space(fid), Some(private), "never in the private space");
+    let token = data["token"].as_str().unwrap().to_string();
+    assert!(agent(&mut rt, &token, IpcRequest::Folder { cmd: FolderCmd::Tabs }).ok, "a live token");
+    let private_name = rt.state.b.space(private).unwrap().name.clone();
+    let cmd = FolderCmd::New { name: "Q".into(), agent: Some("claude".into()), space: Some(private_name), kept: false };
+    assert!(!ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd }).0.ok);
+}
+
+/// The socket is the owner's alone: made 0600 and checked, and a connection from this user is
+/// recognised as the same user (another user's is closed unanswered).
+#[test]
+fn the_socket_is_the_owners_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = temp_home("sockmode");
+    let sock = home.join("t.sock");
+    let _listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+    std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(ipc::make_private(&sock));
+    assert_eq!(std::fs::metadata(&sock).unwrap().permissions().mode() & 0o777, 0o600);
+    let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+    assert!(ipc::same_user(&a));
+    assert!(!ipc::make_private(&home.join("missing.sock")), "a socket that is not there is not served");
 }
 
 #[test]
@@ -629,7 +667,7 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                     }
                     IpcRequest::Eval { tab: Some(8), .. } => IpcResponse::ok(serde_json::json!({ "value": "Opened" })),
                     IpcRequest::Eval { tab: Some(_), .. } => IpcResponse::err(lointain_core::agent_run::REFUSED),
-                    _ => IpcResponse::err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>"),
+                    _ => IpcResponse::err(lointain_core::agent_run::AGENT_REACH),
                 },
                 IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => {
                     IpcResponse::err("`folders open|tabs|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN")
@@ -856,6 +894,8 @@ fn cli_binary_transcript_matches_golden() {
         // Refused: a person's command under a token, no token, a wrong token, a tab outside the
         // run's folder, and (after `done`) a handed-back token.
         vec!["folders", "let-go", "Refs", "--token", "run-token-7"],
+        vec!["status", "--token", "run-token-7"],
+        vec!["eval", "document.title", "--token", "run-token-7"],
         vec!["folders", "done"],
         vec!["folders", "tabs", "--token", "wrong"],
         vec!["eval", "document.title", "--tab", "3", "--token", "run-token-7"],

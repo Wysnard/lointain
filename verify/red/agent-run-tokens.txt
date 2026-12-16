@@ -1,15 +1,15 @@
-# planted defect (by hand, reverted): crates/app/src/ipc.rs: agent_gate skips the check that a page command's tab is in the run's folder
-# command: cargo test -q -p lointain-core --lib agent_run && cargo test -q -p lointain --test whole_app -- cli_ipc::
+# planted defect (by hand, reverted): crates/app/src/state/events.rs: OpenTab from an agent's running folder skips the folder (opens as a normal foreground tab)
+# command: cargo test -q -p lointain-core --lib agent_run && cargo test -q -p lointain-core --test cli_parse && cargo test -q -p lointain --test whole_app -- cli_ipc:: && cargo test -q -p lointain --test ui_flows -- folders::a_tab_opened_by folders::undo_or_restore
 # exit: 101
-FAIL  agent-run-tokens. a planted defect made the check fail at crates/app/src/ipc.rs: agent_gate skips the tab-in-folder check (exit 101)
-cli_ipc::an_agent_token_reaches_only_its_own_folder_and_tabs --- FAILED
-...
+FAIL  agent-run-tokens. a planted defect made the check fail at crates/app/src/state/events.rs: a popup from an agent's tab lands outside its folder (exit 101)
+folders::a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view --- FAILED
+
 failures:
 --
-thread 'cli_ipc::an_agent_token_reaches_only_its_own_folder_and_tabs' (26712895) panicked at crates/app/tests/whole_app/cli_ipc.rs:139:73:
-answered at once
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+thread 'folders::a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view' (26893002) panicked at crates/app/tests/ui_flows/folders.rs:508:5:
+assertion `left == right` failed: the person's tab and space stay
+  left: (SpaceId(1), Some(TabId(8)))
 --
-test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 3.18s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 261 filtered out; finished in 0.02s
 
-error: test failed, to rerun pass `-p lointain --test whole_app`
+error: test failed, to rerun pass `-p lointain --test ui_flows`

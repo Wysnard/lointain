@@ -274,10 +274,11 @@ impl State {
                     it.subtitle = self.handed_back_subtitle(m);
                 }
             }
-            // Typing the start of a waiting row's own title ("keep", "let go") answers it first;
-            // any other word ranks it like any command.
+            // Typing a waiting row's whole verb ("keep", "let go") and on into its title answers
+            // it first; part of a verb ("kee", "let") or any other word ranks it like any command,
+            // so Enter on an everyday word never keeps or lets go of a folder.
             let q = self.bar.query.text.trim().to_lowercase();
-            if q.chars().count() >= 3 {
+            if q.starts_with("keep") || q.starts_with("let go") {
                 let starts = |it: &Item| is_waiting(it) && it.title.to_lowercase().starts_with(&q);
                 let lead: Vec<Item> = items.iter().filter(|it| starts(it)).cloned().collect();
                 if !lead.is_empty() {

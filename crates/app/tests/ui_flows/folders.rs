@@ -451,7 +451,7 @@ fn everyday_words_never_answer_a_waiting_folder_and_its_own_commands_do() {
         a = agent_folder(s, "Hut availability", true).0;
         s.b.select_tab(mine).unwrap();
     });
-    for q in ["close", "go", "back", "claude", "hut", "cl", "folder"] {
+    for q in ["close", "go", "back", "claude", "hut", "cl", "folder", "let", "kee", "let g"] {
         press(&mut rt, Key::Command('t'), true);
         type_str(&mut rt, q);
         let first = rt.state.results().into_iter().next().map(|it| it.target);
@@ -484,4 +484,61 @@ fn everyday_words_never_answer_a_waiting_folder_and_its_own_commands_do() {
     rt.state.undo_move();
     let back = rt.state.b.current().folders.iter().find(|f| f.name == "Transit").expect("Transit back");
     assert_eq!(rt.state.b.tab(back.tabs[0]).unwrap().url, "https://mine.example");
+}
+
+/// A page in an agent's running folder that opens a tab (a `target=_blank` link the agent
+/// clicked) opens it into that folder, out of view: the person's tab and space stay, and the
+/// agent's token reaches the new tab (judge round 4, F1). A Lointain or Chromium page is dropped.
+#[test]
+fn a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view() {
+    let mut f = FolderId(0);
+    let mut from = TabId(0);
+    let mut mine = TabId(0);
+    let (mut rt, replay) = harness(|s| {
+        let sp = s.b.active_space;
+        mine = open_tab(s, sp, "https://mine.example", "Mine");
+        let (fid, tabs) = agent_folder(s, "Research", false);
+        (f, from) = (fid, tabs[0]);
+        s.b.select_tab(mine).unwrap();
+    });
+    let space = rt.state.b.active_space;
+    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "https://popup.example/".into(), foreground: true, private: false });
+    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "chrome://settings".into(), foreground: true, private: false });
+    frames(&mut rt);
+    assert_eq!((rt.state.b.active_space, rt.state.b.current().active), (space, Some(mine)), "the person's tab and space stay");
+    let folder = rt.state.b.current().folder(f).unwrap();
+    assert_eq!(folder.tabs.len(), 3, "the popup joined the agent's folder, the chrome:// page did not");
+    let popup = *folder.tabs.last().unwrap();
+    assert_eq!(rt.state.b.tab(popup).unwrap().url, "https://popup.example/");
+    // Once the run is handed back, the page's tabs open as anyone's would.
+    let sp = rt.state.b.active_space;
+    rt.state.b.hand_back_folder(sp, f).unwrap();
+    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "https://after.example/".into(), foreground: true, private: false });
+    frames(&mut rt);
+    assert_eq!(rt.state.b.current().folder(f).unwrap().tabs.len(), 3);
+}
+
+/// Letting go of (or archiving) a folder whose agent is still working ends the run first: Undo
+/// and Restore bring the folder back waiting for the person, never as a run with no agent
+/// behind it (judge round 4, F4).
+#[test]
+fn undo_or_restore_of_a_running_agents_folder_brings_it_back_handed_back() {
+    let mut f = FolderId(0);
+    let (mut rt, _) = harness(|s| {
+        f = agent_folder(s, "Research", false).0;
+    });
+    rt.state.let_go_folder(f);
+    frames(&mut rt);
+    assert!(rt.state.b.current().folders.iter().all(|x| x.name != "Research"));
+    rt.state.undo_move();
+    frames(&mut rt);
+    let back = rt.state.b.current().folders.iter().find(|x| x.name == "Research").expect("back");
+    assert!(back.owner.as_ref().is_some_and(|o| o.done), "back handed back: {:?}", back.owner);
+    // A fresh run, archived while still going.
+    let sp = rt.state.b.active_space;
+    let g = rt.state.b.create_agent_folder(sp, "Second", "claude").unwrap();
+    rt.state.b.new_tab_in_folder(sp, g, "https://c.example").unwrap();
+    rt.state.archive_folder(g);
+    let archived = rt.state.b.archived_folders.last().expect("archived");
+    assert!(archived.folder.owner.as_ref().is_some_and(|o| o.done), "archived handed back");
 }

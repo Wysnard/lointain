@@ -93,7 +93,7 @@ A space is a context; inside it, folders are the one way to group tabs. A folder
   lointain folders keep "Flight research"    # yours: or let-go
   ```
 
-  An agent's run reaches only its own folder and the tabs in it, and only with its token: 256 random bits, kept in memory, never saved or logged, and dead once the run is handed back, stopped, kept or let go, or Lointain quits. A wrong token, another run's folder, your folders and tabs all get the same refusal. Your own folder commands need no token and reach any folder, as the bar does. The CLI's socket is yours alone (0600, and other users' connections are closed).
+  An agent's run reaches only its own folder and the tabs in it, and only with its token: 256 random bits, kept in memory, never saved or logged, and dead once the run is handed back, stopped, kept or let go, or Lointain quits. A wrong token, another run's folder, your folders and tabs all get the same refusal; a page step still waiting ends with its run; a tab the agent's page opens joins its folder, out of your way; and `--token` on any other command is refused rather than run as you. Your own folder commands need no token and reach any folder, as the bar does. The CLI's socket is yours alone (0600, and other users' connections are closed).
 
   `lointain folders` lists every folder; `close`, `archive`, `duplicate`, `split`, `release` and `color <folder> <space|name|#hex>` do the rest; `archived`, `restore <archive-id>` and `forget <archive-id>` manage the folder archive. A folder is named by its name in the current space, or by its id (`#12`). In ⌘T, *Archived folders* restores one.
 

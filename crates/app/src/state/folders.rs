@@ -415,8 +415,7 @@ impl State {
     }
 
     pub fn convert_folder(&mut self, fid: FolderId, target: Section) {
-        // The person took the folder over: an agent run's token over it stops working.
-        self.runs.end(fid);
+        self.end_run(fid);
         let Some(sp) = self.b.folder_space(fid) else { return };
         let name = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
         let note = if target == Section::Kept { format!("Kept “{name}”") } else { format!("Moved “{name}” to regular tabs") };
@@ -441,7 +440,20 @@ impl State {
         }
     }
 
+    /// The person took folder `fid` over: an agent's run over it ends. Its token stops working,
+    /// and a run still going is handed back first, so the Undo or an archive of the folder brings
+    /// it back waiting for the person, never as a run with no agent behind it.
+    pub fn end_run(&mut self, fid: FolderId) {
+        self.runs.end(fid);
+        if let Some(sp) = self.b.folder_space(fid)
+            && self.b.space(sp).and_then(|x| x.folder(fid)).is_some_and(|f| f.agent_running())
+        {
+            let _ = self.b.hand_back_folder(sp, fid);
+        }
+    }
+
     pub fn dissolve_folder(&mut self, fid: FolderId) {
+        self.end_run(fid);
         let sp = self.b.active_space;
         let snap = self.snapshot_undo("Folder removed · Contents kept", None);
         if self.b.dissolve_folder(sp, fid).is_ok() {
@@ -544,8 +556,7 @@ impl State {
     /// archive (Archived folders brings it back); a regular folder's tabs close, their pages go
     /// on the reopen list (⇧⌘T) and the folder is removed, with Undo.
     pub fn let_go_folder(&mut self, fid: FolderId) {
-        // The person took the folder over: an agent run's token over it stops working.
-        self.runs.end(fid);
+        self.end_run(fid);
         let Some(sp) = self.b.folder_space(fid) else { return };
         let Some((name, section)) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| (f.name.clone(), f.section)) else { return };
         let was_private = self.b.space(sp).is_some_and(|x| x.private);
@@ -583,8 +594,7 @@ impl State {
     /// Archives folder `fid` out of the sidebar (its pages close); the bar's Archived folders
     /// brings it back. Not in private browsing, whose pages are never kept.
     pub fn archive_folder(&mut self, fid: FolderId) {
-        // The person took the folder over: an agent run's token over it stops working.
-        self.runs.end(fid);
+        self.end_run(fid);
         let Some(sp) = self.b.folder_space(fid) else { return };
         let Some(name) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()) else { return };
         if self.b.space(sp).is_some_and(|x| x.private) {
