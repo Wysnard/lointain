@@ -487,4 +487,28 @@ impl Browser {
         self.split(a, b, Side::Right)?;
         Ok((a, b))
     }
+
+    // ---- Waiting folders and putting a folder back -------------------------------------------
+
+    /// The first folder an agent handed back that still waits for an answer: in the current
+    /// space first, then in the other normal spaces (none from inside private browsing).
+    pub fn waiting_folder(&self) -> Option<(SpaceId, FolderId)> {
+        let waits = |s: &Space| s.folders.iter().find(|f| f.owner.as_ref().is_some_and(|o| o.done)).map(|f| (s.id, f.id));
+        waits(self.current()).or_else(|| if self.in_private() { None } else { self.spaces.iter().filter(|s| !s.private).find_map(waits) })
+    }
+
+    /// Folder `fid` of `space` as it stands (names, addresses, kept origins, colour, owner), with
+    /// its place among the space's folders: what `put_back_folder` needs to bring it back.
+    pub fn folder_snapshot(&self, space: SpaceId, fid: FolderId) -> Option<(ArchivedFolder, usize)> {
+        let s = self.space(space)?;
+        let at = s.folders.iter().position(|f| f.id == fid)?;
+        Some((self.snapshot_archived_folder(&s.folders[at]), at))
+    }
+
+    /// Brings a folder back from a snapshot, at `position` (clamped) in `space`, with fresh ids.
+    /// Refused (`NoSuchSpace`) when the space is gone.
+    pub fn put_back_folder(&mut self, space: SpaceId, af: &ArchivedFolder, position: usize) -> Result<(FolderId, Vec<TabId>), Refused> {
+        self.space(space).ok_or(Refused::NoSuchSpace)?;
+        Ok(self.insert_folder_copy_at(space, af, Some(position)))
+    }
 }

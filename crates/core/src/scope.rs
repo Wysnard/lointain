@@ -1368,10 +1368,11 @@ pub fn delete_archived_folder_followups(browser: &Browser, id: ArchiveId, filter
         return vec![back_row("Archived folder is no longer available", "Return to Archived folders")];
     };
     let n = a.folder.tabs.len();
+    let what = if a.folder.section == Section::Kept { "kept link" } else { "tab" };
     let cancel = back_row("Cancel", format!("Keep “{}” in Archived folders", a.folder.name));
     let delete_row = FollowupItem::command(
         format!("Delete “{}” permanently", a.folder.name),
-        format!("Forgets its {n} link{} · Browsing history is unchanged", if n == 1 { "" } else { "s" }),
+        format!("Forgets its {n} {what}{} · Browsing history is unchanged", if n == 1 { "" } else { "s" }),
         "Delete",
         FollowupTarget::DeleteArchivedFolder(id),
     )

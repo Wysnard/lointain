@@ -551,7 +551,11 @@ impl State {
             return;
         }
         let note = format!("Removed “{name}” · ⇧⌘T reopens its tabs");
-        let snap = self.snapshot_undo(note.clone(), None);
+        let snap = self.b.folder_snapshot(sp, fid).map(|(folder, position)| crate::drag::Undo {
+            kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position },
+            note: note.clone(),
+            landed: None,
+        });
         let urls: Vec<String> = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.tabs.iter().filter_map(|&t| self.b.tab(t)).map(|t| t.url.clone()).collect()).unwrap_or_default();
         let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
         if !was_private {
@@ -566,7 +570,7 @@ impl State {
             self.end_private();
             return;
         }
-        self.undo = Some(snap);
+        self.undo = snap;
         self.notify_undo(note);
         self.sync_focus_after_close(false);
         self.dirty = true;
@@ -653,10 +657,10 @@ impl State {
         let in_private = self.b.in_private();
         let spaces = std::iter::once(self.b.current()).chain(self.b.spaces.iter().filter(|s| s.id != self.b.active_space && !s.private && !in_private));
         for f in spaces.flat_map(|s| s.folders.iter()).filter(|f| f.owner.as_ref().is_some_and(|o| o.done)) {
-            let agent = f.owner.as_ref().map(|o| o.agent.as_str()).unwrap_or_default();
-            let words = format!("folder agent handed back done run {agent} {}", f.name);
-            out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_KEEP}{}", f.id.0), title: format!("Keep “{}”", f.name), keywords: format!("keep preserve {words}") });
-            out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_LET_GO}{}", f.id.0), title: format!("Let go of “{}”", f.name), keywords: format!("let go close discard {words}") });
+            // Matched on their titles alone: no hidden words, so "close" or the agent's name never
+            // lands on them by accident.
+            out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_KEEP}{}", f.id.0), title: format!("Keep “{}”", f.name), keywords: String::new() });
+            out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_LET_GO}{}", f.id.0), title: format!("Let go of “{}”", f.name), keywords: String::new() });
         }
         out
     }

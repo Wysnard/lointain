@@ -248,7 +248,7 @@ fn the_bar_keeps_searches_archives_restores_duplicates_and_splits_a_folder() {
     rt.state.select(ids[0]);
     frames(&mut rt);
     // Search in this folder: only its tabs, and Enter switches.
-    bar(&mut rt, "Search in this folder");
+    bar(&mut rt, "Search in alps");
     assert_eq!(rt.state.bar.scope, Some(BarScope::Folder(f)));
     type_str(&mut rt, "trains");
     let rows = rt.state.scope_items();
@@ -258,13 +258,13 @@ fn the_bar_keeps_searches_archives_restores_duplicates_and_splits_a_folder() {
     assert_eq!(rt.state.b.current().active, Some(ids[1]));
 
     // Split two tabs in this folder.
-    bar(&mut rt, "Split two tabs in this folder");
+    bar(&mut rt, "Split two tabs in alps");
     assert!(rt.state.b.active_split().is_some_and(|sp| sp.has(ids[0]) && sp.has(ids[1])));
 
     // Duplicate, then keep the original and move it back to regular tabs.
-    bar(&mut rt, "Duplicate this folder");
+    bar(&mut rt, "Duplicate alps");
     assert!(rt.state.b.current().folders.iter().any(|x| x.name == "Alps (2)" && x.tabs.len() == 2));
-    bar(&mut rt, "Keep this folder");
+    bar(&mut rt, "Keep alps");
     assert_eq!(rt.state.b.current().folder(f).unwrap().section, Section::Kept);
     bar(&mut rt, "Move folder to regular tabs");
     assert_eq!(rt.state.b.current().folder(f).unwrap().section, Section::Regular);
@@ -272,7 +272,7 @@ fn the_bar_keeps_searches_archives_restores_duplicates_and_splits_a_folder() {
     // Archive it, then restore it from Archived folders.
     rt.state.select(ids[0]);
     frames(&mut rt);
-    bar(&mut rt, "Archive this folder");
+    bar(&mut rt, "Archive alps");
     assert!(rt.state.b.current().folder(f).is_none());
     assert_eq!(rt.state.b.archived_folders.len(), 1);
     bar(&mut rt, "Archived folders");
@@ -396,7 +396,11 @@ fn a_handed_back_folder_is_answered_from_an_empty_bar_keep_enter_or_its_row() {
     press(&mut rt, Key::Enter, false);
     assert_eq!(rt.state.b.current().folder(a).map(|f| f.section), Some(Section::Kept));
     assert_eq!(rt.state.b.current().tab_kind(mine), Some(TabKind::Regular), "the person's tab is not kept");
-    // The row's own Let go answers the other.
+    // The row's own Let go answers the other: it shows on hover.
+    let r = rect_of(&rt, &format!("folder-{}", b.0)).unwrap();
+    rt.pointer_move(r[0] + 20.0, r[1] + r[3] * 0.5);
+    frames(&mut rt);
+    rect_of(&rt, &format!("folder-let-go-{}", b.0)).expect("Let go shows on hover");
     click_key(&mut rt, &format!("folder-let-go-{}", b.0));
     assert!(rt.state.b.current().folder(b).is_none());
 }
@@ -430,4 +434,54 @@ fn click_key(rt: &mut Runtime<State>, key: &str) {
     let r = rect_of(rt, key).unwrap_or_else(|| panic!("expected element {key:?}"));
     click_point(rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
     frames(rt);
+}
+
+/// With a folder waiting, everyday words in the bar never act on it (review r3 F1); the folder
+/// commands are found by the name they show (F2); the waiting folder has commands of its own a
+/// key can be given to (F4); and letting a folder go can be undone after the browser moved on (F6).
+#[test]
+fn everyday_words_never_answer_a_waiting_folder_and_its_own_commands_do() {
+    let mut a = FolderId(0);
+    let mut transit = FolderId(0);
+    let mut mine = TabId(0);
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        mine = open_tab(s, sp, "https://mine.example", "Mine");
+        transit = s.b.create_folder(sp, "Transit", Section::Regular, &[mine]).unwrap();
+        a = agent_folder(s, "Hut availability", true).0;
+        s.b.select_tab(mine).unwrap();
+    });
+    for q in ["close", "go", "back", "claude", "hut", "cl", "folder"] {
+        press(&mut rt, Key::Command('t'), true);
+        type_str(&mut rt, q);
+        let first = rt.state.results().into_iter().next().map(|it| it.target);
+        assert!(!matches!(&first, Some(lointain_core::commands::Target::Mod(m)) if m.starts_with("folder:")), "{q:?} leads with a waiting folder: {first:?}");
+        press(&mut rt, Key::Escape, false);
+        press(&mut rt, Key::Escape, false);
+    }
+    assert!(rt.state.b.current().folder(a).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done)), "still waiting");
+
+    // "archive transit" finds the row titled Archive “Transit”.
+    press(&mut rt, Key::Command('t'), true);
+    type_str(&mut rt, "archive transit");
+    let titles: Vec<String> = rt.state.results().into_iter().map(|it| it.title).collect();
+    assert!(titles.iter().any(|t| t == "Archive “Transit”"), "{titles:?}");
+    press(&mut rt, Key::Escape, false);
+    press(&mut rt, Key::Escape, false);
+
+    // Its own command keeps the waiting folder, from a tab in another folder.
+    let mut tx = rune::Tx::default();
+    rt.state.run(lointain_core::commands::Action::KeepWaitingFolder, &mut tx);
+    frames(&mut rt);
+    assert_eq!(rt.state.b.current().folder(a).map(|f| (f.section, f.owner.is_none())), Some((Section::Kept, true)));
+    assert_eq!(rt.state.b.current().folder(transit).map(|f| f.section), Some(Section::Regular), "the active tab's folder is untouched");
+
+    // Let go of Transit, a page title changes elsewhere, and Undo still brings it back.
+    rt.state.let_go_folder(transit);
+    let other = rt.state.b.new_tab(rt.state.b.active_space, "https://later.example").unwrap();
+    rt.state.b.tab_mut(other).unwrap().title = "Later".into();
+    assert!(rt.state.can_undo_move(), "the let-go Undo survives later changes");
+    rt.state.undo_move();
+    let back = rt.state.b.current().folders.iter().find(|f| f.name == "Transit").expect("Transit back");
+    assert_eq!(rt.state.b.tab(back.tabs[0]).unwrap().url, "https://mine.example");
 }

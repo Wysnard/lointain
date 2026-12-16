@@ -351,9 +351,11 @@ proptest! {
             prop_assert!(bad.is_empty(), "invariants broken: {:?}", bad);
             // invariant: folders' colours, owners and the folder archive survive a save
             let (r, _) = crate::session::restore(&saved).expect("a save restores");
-            let norm = |b: &Browser| -> Vec<(String, Section, Option<SpaceColor>, Option<FolderOwner>, usize)> {
-                b.spaces.iter().filter(|s| !s.private).flat_map(|s| s.folders.iter().map(|f| (f.name.clone(), f.section, f.color.clone(), f.owner.clone(), f.tabs.len()))).collect()
+            // A run cannot outlive a restart: the owner comes back handed back, by the same agent.
+            let norm = |b: &Browser| -> Vec<(String, Section, Option<SpaceColor>, Option<String>, usize)> {
+                b.spaces.iter().filter(|s| !s.private).flat_map(|s| s.folders.iter().map(|f| (f.name.clone(), f.section, f.color.clone(), f.owner.as_ref().map(|o| o.agent.clone()), f.tabs.len()))).collect()
             };
+            prop_assert!(r.spaces.iter().flat_map(|s| s.folders.iter()).all(|f| f.owner.as_ref().is_none_or(|o| o.done)));
             let (mut want, mut got) = (norm(&b), norm(&r));
             want.sort_by(|a, b| a.0.cmp(&b.0));
             got.sort_by(|a, b| a.0.cmp(&b.0));

@@ -52,6 +52,10 @@ pub enum Action {
     SearchInFolder,
     /// Picks the active tab's folder's colour.
     FolderColour,
+    /// Keeps the folder an agent handed back (the first one waiting), whatever tab is active.
+    KeepWaitingFolder,
+    /// Lets go of the folder an agent handed back (the first one waiting).
+    LetGoWaitingFolder,
     MoveTabUp,
     MoveTabDown,
     Reload,
@@ -87,7 +91,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 60] = [
+    pub const ALL: [Action; 62] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -119,6 +123,8 @@ impl Action {
         Action::DuplicateFolder,
         Action::SearchInFolder,
         Action::FolderColour,
+        Action::KeepWaitingFolder,
+        Action::LetGoWaitingFolder,
         Action::MoveTabUp,
         Action::MoveTabDown,
         Action::Reload,
@@ -182,6 +188,8 @@ impl Action {
             Action::DuplicateFolder => "folder.duplicate",
             Action::SearchInFolder => "folder.search",
             Action::FolderColour => "folder.colour",
+            Action::KeepWaitingFolder => "folder.keep_waiting",
+            Action::LetGoWaitingFolder => "folder.let_go_waiting",
             Action::MoveTabUp => "tab.move_up",
             Action::MoveTabDown => "tab.move_down",
             Action::Reload => "page.reload",
@@ -249,6 +257,8 @@ impl Action {
             Action::DuplicateFolder => "Duplicate this folder",
             Action::SearchInFolder => "Search in this folder",
             Action::FolderColour => "Folder colour",
+            Action::KeepWaitingFolder => "Keep the waiting folder",
+            Action::LetGoWaitingFolder => "Let go of the waiting folder",
             Action::MoveTabUp => "Move tab up",
             Action::MoveTabDown => "Move tab down",
             Action::Reload => "Reload page",
@@ -312,6 +322,8 @@ impl Action {
             Action::DuplicateFolder => "folder duplicate copy clone group",
             Action::SearchInFolder => "folder search find filter tabs inside within group",
             Action::FolderColour => "folder color colour tint palette hex group",
+            Action::KeepWaitingFolder => "agent handed back waiting folder keep answer",
+            Action::LetGoWaitingFolder => "agent handed back waiting folder let go answer",
             Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
@@ -782,6 +794,8 @@ struct FolderFacts {
     kept: bool,
     open: usize,
     private: bool,
+    /// An agent handed a folder back and it waits for an answer (any normal space).
+    waiting: bool,
 }
 
 impl FolderFacts {
@@ -792,6 +806,7 @@ impl FolderFacts {
             kept: folder.is_some_and(|f| f.section == crate::model::Section::Kept),
             open: folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count()),
             private: b.in_private(),
+            waiting: b.waiting_folder().is_some(),
         }
     }
     fn applies(self, action: Action) -> bool {
@@ -802,6 +817,7 @@ impl FolderFacts {
             Action::ArchiveFolder => self.in_folder && !self.private,
             Action::CloseFolderTabs => self.open > 0,
             Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
+            Action::KeepWaitingFolder | Action::LetGoWaitingFolder => self.waiting,
             // Always reachable outside private browsing: an empty archive says so.
             Action::ArchivedFolders => !self.private,
             _ => true,
@@ -1036,6 +1052,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let in_private = b.in_private();
     let can_archive = !in_private && b.can_archive_normal();
     let folder_facts = FolderFacts::of(b);
+    let active_folder = b.active_folder();
     for entry in action_entries() {
         // A folder command acts on the active tab's folder: none offered outside one, so they
         // never take a row from what the query matches.
@@ -1075,6 +1092,18 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                     score: s,
                     hits,
                 });
+            }
+            continue;
+        }
+        // A folder command is shown with its folder's name ("Keep “Transit”"): rank it by that
+        // name too, so the words on screen find it; "this folder" still does.
+        if let Some(f) = active_folder.filter(|_| entry.title.contains("this folder")) {
+            let shown = entry.title.replace("this folder", &format!("“{}”", f.name));
+            let shown_lower = shown.to_lowercase();
+            let words = format!("{shown_lower} {} {}", f.name.to_lowercase(), entry.words_lower);
+            if let Some((s, hits)) = command_score_prepared(&pq, &shown, &shown_lower, &words) {
+                let s = if is_bulk_folder_action(entry.action) { s - FOLDER_ACTION_SHADE } else { s };
+                out.push(Item { kind: Kind::Command, title: shown, subtitle: "Command".into(), target: Target::Action(entry.action), score: s, hits });
             }
             continue;
         }

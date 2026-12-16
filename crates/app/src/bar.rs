@@ -691,7 +691,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let scoped_site_private = scoped.is_some_and(|sc| matches!(sc, BarScope::SearchQuery { target: SearchTarget::Site(_) }))
         && count > 0
         && !s.b.in_private();
-    let scoped_archived_delete = matches!(scoped, Some(BarScope::Command(CommandScope::ArchivedSpaces))) && count > 0;
+    let scoped_archived_delete = matches!(scoped, Some(BarScope::Command(CommandScope::ArchivedSpaces | CommandScope::ArchivedFolders)))
+        && count > 0
+        && !(matches!(scoped, Some(BarScope::Command(CommandScope::ArchivedFolders))) && s.b.archived_folders.is_empty());
     let show_unscoped_alt = scoped.is_none() && !splitting && !appearance_sel && !command_sel && !space_sel;
     let show_unscoped_private = show_unscoped_alt && !s.b.in_private();
     let foot_sep = if l.dark { l.line } else { l.ink.alpha(0.055) };
@@ -1312,6 +1314,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
         | FollowupTarget::ConfirmResetSettings
         | FollowupTarget::ResetAllShortcuts
         | FollowupTarget::ConfirmDeleteArchivedSpace(_)
+        | FollowupTarget::DeleteArchivedFolder(_)
         | FollowupTarget::EnterScope(CommandScope::DeleteArchivedSpace(_)) => {
             RowFav::Icon(&icons::TRASH, 17.0, if selected { active_tint } else { l.danger_tone().ink })
         }
@@ -1565,6 +1568,40 @@ fn archive_review_card(s: &State, l: &Look, scope: Option<&BarScope>) -> Option<
                             .center_y()
                             .child(el().size(11.0, 11.0).radius(5.5).shrink_by(0.0).fill(dot).border(1.0, l.line))
                             .child(text(arch.name.clone()).font(l.font(13.5, 600.0)).color(l.ink).truncate().grow(1.0))
+                            .child(text(counts).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
+                    ),
+            )
+        }
+        BarScope::Command(CommandScope::DeleteArchivedFolder(id)) => {
+            let a = s.b.archived_folders.iter().find(|a| a.id == *id)?;
+            let n = a.folder.tabs.len();
+            let what = if a.folder.section == lointain_core::Section::Kept { "kept link" } else { "tab" };
+            let counts = format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+            let dt = l.danger_tone();
+            let fill = dt.fill.alpha(if l.dark { 0.14 } else { 0.07 });
+            Some(
+                col()
+                    .key("archive-review-card")
+                    .w_full()
+                    .px(20.0)
+                    .py(14.0)
+                    .gap(10.0)
+                    .fill(fill)
+                    .border_sides([0.0, 0.0, 1.0, 0.0], sep)
+                    .child(
+                        text("This forgets the folder and its addresses. Browsing history is unchanged. This can’t be undone.")
+                            .font(l.font(13.0, 450.0))
+                            .color(l.muted)
+                            .wrap()
+                            .w_full(),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(10.0)
+                            .center_y()
+                            .child(icon(&icons::FOLDER, 14.0).color(l.muted).shrink_by(0.0))
+                            .child(text(a.folder.name.clone()).font(l.font(13.5, 600.0)).color(l.ink).truncate().grow(1.0))
                             .child(text(counts).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
                     ),
             )

@@ -187,6 +187,15 @@ impl State {
                     self.run_folder_action(f, a, tx);
                 }
             }
+            Action::KeepWaitingFolder | Action::LetGoWaitingFolder => {
+                if let Some((_, fid)) = self.b.waiting_folder() {
+                    if a == Action::KeepWaitingFolder {
+                        self.convert_folder(fid, Section::Kept);
+                    } else {
+                        self.let_go_folder(fid);
+                    }
+                }
+            }
             Action::ArchivedFolders => {
                 if !self.b.in_private() {
                     self.open_bar(BarMode::NewTab, tx);

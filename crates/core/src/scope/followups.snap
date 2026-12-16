@@ -3541,6 +3541,8 @@ Command | Split two tabs in this folder | folder.split · Unbound | Rebind | Ent
 Command | Duplicate this folder | folder.duplicate · Unbound | Rebind | EnterScope(ShortcutEdit("folder.duplicate")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Search in this folder | folder.search · Unbound | Rebind | EnterScope(ShortcutEdit("folder.search")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Folder colour | folder.colour · Unbound | Rebind | EnterScope(ShortcutEdit("folder.colour")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Keep the waiting folder | folder.keep_waiting · Unbound | Rebind | EnterScope(ShortcutEdit("folder.keep_waiting")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Let go of the waiting folder | folder.let_go_waiting · Unbound | Rebind | EnterScope(ShortcutEdit("folder.let_go_waiting")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Open config folder | config.open · Unbound | Rebind | EnterScope(ShortcutEdit("config.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Load unpacked extension | extensions.load · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.load")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Manage extensions | extensions.manage · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.manage")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3564,6 +3566,7 @@ Command | Reopen closed tab | tab.reopen · ⇧⌘T | Rebind | EnterScope(Shortc
 Command | Return to original URL | tab.return_original · Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Close all tabs in this folder | folder.close_tabs · Unbound | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Archived folders | folder.archived · Unbound | Rebind | EnterScope(ShortcutEdit("folder.archived")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Let go of the waiting folder | folder.let_go_waiting · Unbound | Rebind | EnterScope(ShortcutEdit("folder.let_go_waiting")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New regular folder | folder.new_regular · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Archive this folder | folder.archive · Unbound | Rebind | EnterScope(ShortcutEdit("folder.archive")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move folder to regular tabs | folder.release · Unbound | Rebind | EnterScope(ShortcutEdit("folder.release")) | None | Some("KEYBOARD SHORTCUTS") | false

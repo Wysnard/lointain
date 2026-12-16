@@ -1502,11 +1502,29 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         // with Keep and Let go.
         if let Some(o) = &f.owner {
             let edge = if hovered || chosen || (focused && is_open) || !is_open { 0.0 } else { 6.0 };
-            if o.done {
+            // Handed back: a quiet check and the agent's name; on hover or keyboard focus, the two
+            // answers. The name stays readable and two waiting folders stay apart.
+            let answering = (hovered || chosen || focused) && !dragging;
+            if o.done && !answering {
+                let mut mark = row()
+                    .key(format!("folder-agent-{}", fid.0))
+                    .label(format!("Handed back: {}", o.agent))
+                    .gap(3.0)
+                    .center_y()
+                    .shrink_by(0.0)
+                    .mr(if is_open { edge } else { 8.0 })
+                    .child(icon(&icons::CHECK, 11.0).color(l.command_tone().ink).shrink_by(0.0));
+                if is_open {
+                    mark = mark.child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate());
+                }
+                row_el = row_el.child(mark);
+            } else if o.done {
                 let pill = |key: String, label: String, word: &'static str, keep: bool| {
                     row()
                         .key(key)
                         .role("button")
+                        .focusable(true)
+                        .press_on_return()
                         .label(label)
                         .h(20.0)
                         .px(7.0)
@@ -1528,7 +1546,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 };
                 row_el = row_el.child(
                     row()
-                        .key(format!("folder-agent-{}", fid.0))
+                        .key(format!("folder-answer-{}", fid.0))
                         .label(format!("Handed back: {}", o.agent))
                         .gap(4.0)
                         .center_y()
@@ -1554,8 +1572,9 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             }
         }
 
-        // A handed-back folder's row already carries its two answers; its menu is a right-click away.
-        let asks = f.owner.as_ref().is_some_and(|o| o.done);
+        // While a handed-back folder shows its two answers on hover, its menu is a right-click
+        // away; from the keyboard, focus still brings the "…" button.
+        let asks = f.owner.as_ref().is_some_and(|o| o.done) && (hovered || chosen) && !focused;
         if (hovered || chosen || (focused && is_open)) && !dragging && !asks {
             let more = row()
                 .key(format!("folder-more-{}", fid.0))

@@ -485,7 +485,7 @@ impl Browser {
     }
 
     /// As `insert_folder_copy`, at index `at` among the space's folders (clamped), else last.
-    fn insert_folder_copy_at(&mut self, space: SpaceId, af: &ArchivedFolder, at: Option<usize>) -> (FolderId, Vec<TabId>) {
+    pub(super) fn insert_folder_copy_at(&mut self, space: SpaceId, af: &ArchivedFolder, at: Option<usize>) -> (FolderId, Vec<TabId>) {
         let preserved = af.section == Section::Kept;
         let mut ids = Vec::with_capacity(af.tabs.len());
         for at in &af.tabs {

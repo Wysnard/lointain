@@ -250,7 +250,8 @@ impl SavedFolder {
 
     fn folder_owner(&self) -> Option<FolderOwner> {
         let agent: String = self.agent.as_deref()?.trim().chars().take(crate::model::MAX_AGENT_NAME).collect();
-        (!agent.is_empty()).then_some(FolderOwner { agent, done: self.agent_done })
+        // A run cannot outlive the browser: after a restart its folder waits for an answer.
+        (!agent.is_empty()).then_some(FolderOwner { agent, done: true })
     }
 }
 
@@ -717,6 +718,15 @@ mod tests {
         let af = &r.archived_folders[0];
         assert_eq!((af.space, af.space_name.as_str(), af.archived_at), (sp.id, "Personal", 7));
         assert_eq!(af.folder.tabs[0].url, "https://gone.example");
+
+        // A run cannot outlive a restart: a running owner comes back handed back.
+        let mut running = r.clone();
+        let rs = running.active_space;
+        let rf = running.create_agent_folder(rs, "Live run", "codex").unwrap();
+        let (after, _) = restore(&serde_json::from_str(&serde_json::to_string(&save(&running, &[])).unwrap()).unwrap()).unwrap();
+        let live = after.current().folders.iter().find(|f| f.name == "Live run").unwrap();
+        assert_eq!(live.owner, Some(FolderOwner { agent: "codex".into(), done: true }));
+        let _ = rf;
 
         // A space renamed after archiving still finds its folder after a restart.
         let mut r2 = r.clone();

@@ -470,6 +470,9 @@ pub enum UndoKind {
     Snapshot { browser: lointain_core::Browser, expected: Option<Box<lointain_core::Browser>> },
     /// Removed history entries (single delete, bulk delete, or Clear history).
     HistoryRemoved { entries: Vec<lointain_core::commands::HistoryEntry> },
+    /// Letting go of a folder: Undo puts the folder back (same addresses, colour, owner, place)
+    /// however the rest of the browser changed since, while its space is still there.
+    LetGoFolder { space: SpaceId, folder: Box<lointain_core::ArchivedFolder>, position: usize },
     /// Archiving a normal Space: Undo restores that exact archive to its original sidebar index
     /// without touching newer edits in other spaces, and refuses if the archive was permanently deleted.
     ArchiveSpace {
@@ -749,6 +752,7 @@ impl State {
             Some(UndoKind::ArchiveSpace { archive_id, .. }) => {
                 !self.b.in_private() && self.b.archived_space(*archive_id).is_some()
             }
+            Some(UndoKind::LetGoFolder { space, .. }) => self.b.space(*space).is_some(),
             Some(UndoKind::RestoreArchivedSpace { space_id, expected_space, expected_tabs, .. }) => {
                 if self.b.in_private() || !self.b.can_archive_normal() {
                     return false;
@@ -986,6 +990,14 @@ impl State {
             UndoKind::HistoryRemoved { entries } => {
                 lointain_core::session::restore_entries(&mut self.history, entries);
                 self.dirty = true;
+            }
+            UndoKind::LetGoFolder { space, folder, position } => {
+                if self.b.put_back_folder(space, &folder, position).is_ok() {
+                    // Its pages come back with the folder: take them off the reopen list.
+                    let urls: Vec<&str> = folder.tabs.iter().map(|t| t.url.as_str()).collect();
+                    self.closed.retain(|(s, u)| *s != space || !urls.contains(&u.as_str()));
+                    self.dirty = true;
+                }
             }
             UndoKind::ArchiveSpace { archive_id, restore_index, was_active_space } => {
                 if self.b.restore_archived_space_at(archive_id, Some(restore_index), was_active_space).is_ok() {

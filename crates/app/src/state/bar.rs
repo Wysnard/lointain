@@ -252,49 +252,38 @@ impl State {
         true
     }
 
-    /// Folders an agent handed back wait for an answer: their Keep / Let go rows lead the bar,
-    /// on an empty bar too, each saying whose run it was, so ⌘T then Enter answers it.
+    /// Folders an agent handed back wait for an answer: on an empty bar their Keep / Let go rows
+    /// lead, each saying whose run it was, so ⌘T then Enter answers it. With text typed they rank
+    /// like any command, on their titles alone, so everyday words never act on them.
     fn lead_with_waiting_folders(&self, items: &mut Vec<Item>) {
         let is_waiting = |it: &Item| matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m));
-        let mut waiting: Vec<Item> = if self.bar.query.text.trim().is_empty() {
-            self.handed_back_commands()
+        if self.bar.query.text.trim().is_empty() {
+            let waiting: Vec<Item> = self
+                .handed_back_commands()
                 .into_iter()
-                .map(|m| Item { kind: commands::Kind::Command, title: m.title, subtitle: String::new(), target: Target::Mod(m.id), score: 0, hits: vec![] })
-                .collect()
+                .map(|m| {
+                    let subtitle = self.handed_back_subtitle(&m.id);
+                    Item { kind: commands::Kind::Command, title: m.title, subtitle, target: Target::Mod(m.id), score: 0, hits: vec![] }
+                })
+                .collect();
+            items.retain(|it| !is_waiting(it));
+            items.splice(0..0, waiting);
         } else {
-            let mut w = vec![];
-            items.retain(|it| {
-                if is_waiting(it) {
-                    w.push(it.clone());
-                    false
-                } else {
-                    true
+            for it in items.iter_mut().filter(|it| is_waiting(it)) {
+                if let Target::Mod(m) = &it.target {
+                    it.subtitle = self.handed_back_subtitle(m);
                 }
-            });
-            w
-        };
-        if waiting.is_empty() {
-            return;
-        }
-        for it in &mut waiting {
-            if let Target::Mod(m) = &it.target {
-                it.subtitle = self.handed_back_subtitle(m);
             }
-        }
-        items.retain(|it| !is_waiting(it));
-        items.splice(0..0, waiting);
-    }
-
-    /// A folder command names its folder ("Keep “Transit”"), so it never reads as the waiting one.
-    fn name_folder_commands(&self, items: &mut [Item]) {
-        let Some(f) = self.b.active_folder() else { return };
-        for it in items.iter_mut() {
-            if let Target::Action(a) = it.target
-                && a.id().starts_with("folder.")
-                && it.title.contains("this folder")
-            {
-                it.title = it.title.replace("this folder", &format!("“{}”", f.name));
-                it.hits.clear();
+            // Typing the start of a waiting row's own title ("keep", "let go") answers it first;
+            // any other word ranks it like any command.
+            let q = self.bar.query.text.trim().to_lowercase();
+            if q.chars().count() >= 3 {
+                let starts = |it: &Item| is_waiting(it) && it.title.to_lowercase().starts_with(&q);
+                let lead: Vec<Item> = items.iter().filter(|it| starts(it)).cloned().collect();
+                if !lead.is_empty() {
+                    items.retain(|it| !starts(it));
+                    items.splice(0..0, lead);
+                }
             }
         }
     }
@@ -861,7 +850,6 @@ impl State {
             }
         }
         self.lead_with_waiting_folders(&mut items);
-        self.name_folder_commands(&mut items);
         let mut completion = None;
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: the tabs you were just on, then a few things to do.
