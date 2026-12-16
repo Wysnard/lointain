@@ -172,14 +172,14 @@ fn search_by_space_folder_url_preserves_space_options_and_private_isolation() {
     );
     let f = ids.unwrap();
 
-    // 1. Typing Space name "Work" keeps Search at row 0, Space "Work" at row 1, and Tab enters Space options.
+    // 1. Typing Space name "Work" keeps Search at row 0, Space "Work" at row 1, and Right enters Space options.
     type_text(&mut rt, "Work");
     let rows = rt.state.results();
     assert_eq!(rows[0].kind, Kind::Search);
     assert_eq!(rows[1].target, Target::Space(f.work));
     assert!(rows.iter().any(|r| r.target == Target::Tab(f.itinerary_open)), "tabs in Work also match");
     press(&mut rt, Key::Down);
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     assert_eq!(rt.state.bar.scope, Some(BarScope::Space(f.work)), "Space options preserved");
 
     // 2. Folder search "Italy trip" finds the foldered tab, while archived folder "Italy archive" returns none.

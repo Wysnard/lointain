@@ -457,7 +457,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             text(n).font(l.font(12.0, 400.0)).color(bar_meta_color(&l, false)).shrink_by(0.0)
         }));
     }
-    // The selected command or space's Tab follow-up, offered on its row.
+    // The selected command or space's Right follow-up, offered on its row.
     let can_tab = scoped.is_none()
         && can_scope_mode
         && completion.is_none()
@@ -731,7 +731,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     }
                 }
                 if let Some(verb) = tab_verb.as_deref() {
-                    f = f.child(hint(&l, "⇥", verb));
+                    f = f.child(hint(&l, "→", verb));
                 }
                 f = f.child(el().grow(1.0)).child(hint(&l, "esc", "Close"));
             }
@@ -1190,7 +1190,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         if selected {
             r = ui_bar::select_row(r, l, danger_tone);
             if can_tab {
-                // Tab opens this command or space's follow-up; clicking the cap does the same.
+                // Right opens this command or space's follow-up; clicking the cap does the same.
                 let pill_label = if item.kind == Kind::Space { "Space options" } else { "Command options" };
                 r = r.child(memo("mode-pill", (pill_label, look_key), || {
                     row()
@@ -1205,7 +1205,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
                                 tx.instant();
                             }
                         })
-                        .child(key_cap(l, "⇥"))
+                        .child(key_cap(l, "→"))
                         .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted))
                 }));
             }
@@ -1520,39 +1520,42 @@ fn archive_review_card(s: &State, l: &Look, scope: Option<&BarScope>) -> Option<
 
 // ---- Keys & focus -------------------------------------------------------------------------------
 
-/// Keys while the field has focus: arrows move (and scroll the active row into view), Return opens,
-/// Right/Tab accept inline completion, Tab enters `SearchPicker` on an empty bar at row 0 or a
-/// follow-up scope for any selected follow-up Command, Backspace dismisses inline completion or pops
-/// an empty scope, and Escape pops one scope level or closes the bar.
+/// Tab and Shift-Tab cycle like Down and Up. At the end of the input, Right accepts
+/// a completion or opens the selected follow-up. Escape goes back or closes the bar.
 fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
+    let ctrl_only = ev.mods.ctrl && !ev.mods.cmd && !ev.mods.alt && !ev.mods.shift;
     let scoped = s.bar.scope.is_some();
     if ev.key != Key::Backspace {
         s.bar.pop_swallow_repeat = false;
     }
+    let direction = match &ev.key {
+        Key::Down => Some(true),
+        Key::Up => Some(false),
+        Key::Tab if !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl => Some(!ev.mods.shift),
+        Key::Text(c) if ctrl_only && c == "n" => Some(true),
+        Key::Text(c) if ctrl_only && c == "p" => Some(false),
+        _ => None,
+    };
+    if let Some(forward) = direction {
+        let n = if scoped { s.scope_items().len() } else { s.results().len() };
+        if n == 0 {
+            s.bar.sel = 0;
+        } else {
+            let step = if forward { 1 } else { n - 1 };
+            s.bar.sel = (s.bar.sel + step) % n;
+            let prefix = if scoped { "followup" } else { "result" };
+            tx.scroll_into_view(format!("{prefix}-{}", s.bar.sel));
+        }
+        tx.instant();
+        return true;
+    }
     match ev.key {
-        Key::Down => {
-            let n = if scoped { s.scope_items().len() } else { s.results().len() };
-            s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + 1) % n };
-            if n > 0 {
-                tx.scroll_into_view(if scoped { format!("followup-{}", s.bar.sel) } else { format!("result-{}", s.bar.sel) });
-            }
-        }
-        Key::Up => {
-            let n = if scoped { s.scope_items().len() } else { s.results().len() };
-            s.bar.sel = if n == 0 { 0 } else { (s.bar.sel + n - 1) % n };
-            if n > 0 {
-                tx.scroll_into_view(if scoped { format!("followup-{}", s.bar.sel) } else { format!("result-{}", s.bar.sel) });
-            }
-        }
         Key::Right if plain => {
-            if scoped || s.bar.sel != 0 {
+            let q = &s.bar.query;
+            if q.anchor != q.focus || q.focus != q.text.len() || q.preedit().is_some() {
                 return false;
             }
-            let Some(comp) = s.inline_completion() else { return false };
-            accept_completion(s, &comp.host);
-        }
-        Key::Tab if plain => {
             if scoped {
                 let items = s.scope_items();
                 let pick = items.get(s.bar.sel.min(items.len().saturating_sub(1))).cloned();
@@ -1654,9 +1657,8 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return false;
             }
             if scoped && s.pop_bar_scope() {
-                if s.bar.scope.is_some() {
-                    tx.scroll_into_view(format!("followup-{}", s.bar.sel));
-                }
+                let prefix = if s.bar.scope.is_some() { "followup" } else { "result" };
+                tx.scroll_into_view(format!("{prefix}-{}", s.bar.sel));
                 tx.instant();
                 return true;
             }
@@ -1794,6 +1796,48 @@ mod tests {
         rt.frame(1.0 / 60.0);
     }
 
+    #[test]
+    fn tab_cycles_both_ways_in_root_and_scoped_results() {
+        let mut rt = bar_with_github_history();
+        for scope in [None, Some(BarScope::SearchPicker)] {
+            if scope.is_some() {
+                press(&mut rt, Key::Right);
+            }
+            let n = if scope.is_some() { rt.state.scope_items().len() } else { rt.state.results().len() };
+            assert!(n > 1);
+            rt.key(KeyEvent { key: Key::Tab, mods: rune::Mods { shift: true, ..Default::default() } });
+            rt.frame(0.016);
+            assert_eq!(rt.state.bar.sel, n - 1);
+            press(&mut rt, Key::Tab);
+            assert_eq!(rt.state.bar.sel, 0);
+            assert_eq!(rt.state.bar.scope, scope);
+            assert!(rt.state.bar.query.text.is_empty());
+        }
+    }
+
+    #[test]
+    fn keyboard_navigation_returns_to_the_selected_search_engine() {
+        let mut rt = bar_with_github_history();
+        let ctrl = rune::Mods { ctrl: true, ..Default::default() };
+        press(&mut rt, Key::Right);
+        rt.key(KeyEvent { key: Key::Text("n".into()), mods: ctrl });
+        rt.frame(0.016);
+        assert_eq!(rt.state.bar.sel, 1);
+        press(&mut rt, Key::Right);
+        assert!(matches!(rt.state.bar.scope, Some(BarScope::SearchQuery { .. })));
+        type_text(&mut rt, "rust");
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.bar.scope, Some(BarScope::SearchPicker));
+        assert_eq!(rt.state.bar.sel, 1);
+        rt.key(KeyEvent { key: Key::Text("p".into()), mods: ctrl });
+        rt.frame(0.016);
+        assert_eq!(rt.state.bar.sel, 0);
+        press(&mut rt, Key::Escape);
+        assert!(rt.state.bar.open);
+        assert_eq!(rt.state.bar.scope, None);
+        assert_eq!(rt.state.bar.query.text, "rust");
+    }
+
     fn bar_with_github_history() -> Runtime<State> {
         let mut s = State::demo();
         for i in 0..6 {
@@ -1807,7 +1851,7 @@ mod tests {
     }
 
     #[test]
-    fn inline_completion_accepts_on_right_and_tab_and_dismisses_before_deleting_on_backspace() {
+    fn inline_completion_accepts_on_right_cycles_on_tab_and_dismisses_on_backspace() {
         let mut rt = bar_with_github_history();
         press(&mut rt, Key::Text("g".into()));
         press(&mut rt, Key::Text("i".into()));
@@ -1836,13 +1880,14 @@ mod tests {
         assert_eq!(rt.state.bar.query.text, "github.com");
         assert_eq!(rt.state.inline_completion(), None);
 
-        // Tab also accepts inline completion.
+        // Tab cycles without accepting the completion or editing the input.
         let mut rt2 = bar_with_github_history();
         press(&mut rt2, Key::Text("g".into()));
         press(&mut rt2, Key::Text("i".into()));
         assert_eq!(rt2.state.inline_completion().map(|c| c.host), Some("github.com".into()));
         press(&mut rt2, Key::Tab);
-        assert_eq!(rt2.state.bar.query.text, "github.com");
+        assert_eq!(rt2.state.bar.query.text, "gi");
+        assert_eq!(rt2.state.bar.sel, 1);
 
         // Pressing Enter directly while inline completion is shown opens the completed URL.
         let mut rt3 = bar_with_github_history();
@@ -1885,33 +1930,33 @@ mod tests {
     }
 
     #[test]
-    fn tab_on_empty_bar_opens_search_picker_and_typed_search_has_no_pill_or_tab_scope() {
+    fn right_on_empty_bar_opens_search_picker_and_typed_search_has_no_pill_or_scope() {
         let mut rt = bar_with_github_history();
 
         // 1. Typing a plain search query stays quiet: a bare glyph, no stripe, no pill; the rows sit
-        //    under their section heading with a count on the right; Tab opens no search follow-up.
+        //    under their section heading with a count on the right; Right opens no search follow-up.
         type_text(&mut rt, "rust async");
         assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-stripe")), "no mode stripe");
         assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-glyph")));
         assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("section-Top hit")), "no redundant Top hit heading above row 0");
         assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("bar-count")), "result count in the header");
         assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-pill")), "no pill when typing a plain search");
-        press(&mut rt, Key::Tab);
-        assert_eq!(rt.state.bar.scope, None, "Tab on typed search does not enter a search scope");
+        press(&mut rt, Key::Right);
+        assert_eq!(rt.state.bar.scope, None, "Right on typed search does not enter a search scope");
 
-        // 2. Empty bar + Tab opens SearchPicker; Backspace or Escape pops back to empty bar.
+        // 2. Empty bar + Right opens SearchPicker; Backspace or Escape pops back to empty bar.
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         assert_eq!(rt.state.bar.scope, Some(BarScope::SearchPicker));
         assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("scope-chip")));
         press(&mut rt, Key::Backspace);
         assert_eq!(rt.state.bar.scope, None);
         assert!(rt.state.bar.open);
 
-        // 3. Empty bar -> Tab -> "wiki" -> Enter locks Wikipedia chip; Backspace pops to SearchPicker;
+        // 3. Empty bar -> Right -> "wiki" -> Enter locks Wikipedia chip; Backspace pops to SearchPicker;
         //    Escape pops to unscoped; second Escape closes.
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         type_text(&mut rt, "wiki");
         assert_eq!(rt.state.scope_items()[0].title, "Wikipedia");
         press(&mut rt, Key::Enter);
@@ -1930,12 +1975,12 @@ mod tests {
         press(&mut rt, Key::Escape);
         assert!(!rt.state.bar.open);
 
-        // 4. Full flow: Empty bar -> Tab -> "wiki" -> Enter -> type "hello" -> Esc preserves "hello"
+        // 4. Full flow: Empty bar -> Right -> "wiki" -> Enter -> type "hello" -> Esc preserves "hello"
         //    AND keeps Wikipedia highlighted (never silently switches to Google) -> type "goog" ->
         //    Enter runs Google search immediately in ONE keystroke (matching the "Search" label)!
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         type_text(&mut rt, "wiki");
         press(&mut rt, Key::Enter);
         type_text(&mut rt, "hello");
@@ -1951,7 +1996,7 @@ mod tests {
         // 5. Typing "rust" in SearchPicker searches directly (never hijacked by "Search privately").
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         type_text(&mut rt, "rust");
         press(&mut rt, Key::Enter);
         assert!(!rt.state.bar.open);
@@ -1964,11 +2009,11 @@ mod tests {
         let mut rt = bar_with_github_history();
         let before_spaces = rt.state.b.spaces.len();
         type_text(&mut rt, "delete this space");
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         type_text(&mut rt, "del");
         assert!(rt.state.scope_items().iter().any(|r| r.target == FollowupTarget::Cancel), "del never removes Cancel");
         press(&mut rt, Key::Escape);
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         type_text(&mut rt, "no");
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.b.spaces.len(), before_spaces, "typing 'no' + Enter must NOT delete the space");
@@ -1976,7 +2021,7 @@ mod tests {
         // 2. Holding Backspace through a scoped input pops back to exact prior query without eating it.
         let mut rt2 = bar_with_github_history();
         type_text(&mut rt2, "new space");
-        press(&mut rt2, Key::Tab);
+        press(&mut rt2, Key::Right);
         type_text(&mut rt2, "ab");
         press(&mut rt2, Key::Backspace);
         for _ in 0..5 {
@@ -1989,7 +2034,7 @@ mod tests {
         // 3. Incomplete "#12" hex hint in Colour & transparency stays open on Enter.
         let mut rt3 = bar_with_github_history();
         type_text(&mut rt3, "colour");
-        press(&mut rt3, Key::Tab);
+        press(&mut rt3, Key::Right);
         type_text(&mut rt3, "#12");
         press(&mut rt3, Key::Enter);
         assert!(rt3.state.bar.open && rt3.state.bar.scope == Some(BarScope::Command(CommandScope::Appearance)));
@@ -1998,7 +2043,7 @@ mod tests {
         // 4. New tab in split is a real reversible scope chip (Esc restores prior query).
         let mut rt4 = bar_with_github_history();
         type_text(&mut rt4, "new tab in split");
-        press(&mut rt4, Key::Tab);
+        press(&mut rt4, Key::Right);
         assert_eq!(rt4.state.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit)));
         press(&mut rt4, Key::Escape);
         assert!(rt4.state.bar.open && rt4.state.bar.scope.is_none());
@@ -2012,7 +2057,7 @@ mod tests {
         rt5.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt5.frame(1.0);
         type_text(&mut rt5, "colour");
-        press(&mut rt5, Key::Tab);
+        press(&mut rt5, Key::Right);
         for _ in 0..9 {
             press(&mut rt5, Key::Down);
         }
@@ -2030,7 +2075,7 @@ mod tests {
 
         // 1. Scoped SearchQuery with long text: input stays between chip and Back; Back stays inside bar.
         let mut rt = bar_with_github_history();
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         press(&mut rt, Key::Enter);
         type_text(&mut rt, long);
         let elems = rt.elements();
@@ -2061,7 +2106,7 @@ mod tests {
         rt3.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt3.frame(1.0);
         type_text(&mut rt3, "colour");
-        press(&mut rt3, Key::Tab);
+        press(&mut rt3, Key::Right);
         type_text(&mut rt3, long);
         let elems3 = rt3.elements();
         let bar_r3 = elems3.iter().find(|e| e.key.as_deref() == Some("bar")).unwrap().rect;
@@ -2071,18 +2116,18 @@ mod tests {
     }
 
     #[test]
-    fn tab_on_commands_runs_tailored_followups_and_clickable_mode_pill() {
-        // 1. New space: Tab -> type "Design" -> Enter creates a space named "Design".
+    fn right_on_commands_runs_tailored_followups_and_clickable_mode_pill() {
+        // 1. New space: Right -> type "Design" -> Enter creates a space named "Design".
         let mut rt = bar_with_github_history();
         type_text(&mut rt, "new space");
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::NewSpace)));
         type_text(&mut rt, "Design");
         press(&mut rt, Key::Enter);
         assert!(!rt.state.bar.open);
         assert_eq!(rt.state.b.current().name, "Design");
 
-        // 2. Colour & transparency: Tab -> all 11 items (7 swatches + 4 glass) + live preview.
+        // 2. Colour & transparency: Right -> all 11 items (7 swatches + 4 glass) + live preview.
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
         type_text(&mut rt, "colour");
@@ -2102,12 +2147,12 @@ mod tests {
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.b.current().hue, 2);
 
-        // 3. Delete space: Tab -> Down to Cancel -> Enter pops without deleting.
+        // 3. Delete space: Right -> Down to Cancel -> Enter pops without deleting.
         let before_spaces = rt.state.b.spaces.len();
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
         type_text(&mut rt, "delete this space");
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::DeleteSpace)));
         press(&mut rt, Key::Down);
         press(&mut rt, Key::Enter);
@@ -2116,8 +2161,8 @@ mod tests {
     }
 
     #[test]
-    fn round2_regressions_tab_on_selected_row_zoom_chip_and_single_step_commands() {
-        // 1. F1: Arrowing down to a follow-up command below row 0 and pressing Tab enters that scope.
+    fn round2_regressions_right_on_selected_row_zoom_chip_and_single_step_commands() {
+        // 1. F1: Arrowing down to a follow-up command below row 0 and pressing Right enters that scope.
         let mut rt = bar_with_github_history();
         type_text(&mut rt, "new");
         let items = rt.state.results();
@@ -2130,22 +2175,22 @@ mod tests {
             press(&mut rt, Key::Down);
         }
         assert_eq!(rt.state.bar.sel, idx);
-        press(&mut rt, Key::Tab);
+        press(&mut rt, Key::Right);
         assert_eq!(
             rt.state.bar.scope,
             Some(BarScope::Command(CommandScope::NewSpace)),
             "Tab enters scope for the highlighted row, not only row 0"
         );
 
-        // 2. F4: One-step command ("reload") has no Tab follow-up.
+        // 2. F4: One-step command ("reload") has no Right follow-up.
         let mut rt2 = bar_with_github_history();
         type_text(&mut rt2, "reload");
-        press(&mut rt2, Key::Tab);
+        press(&mut rt2, Key::Right);
         assert_eq!(rt2.state.bar.scope, None, "one-step command does not enter a dead scope");
 
         // 3. Round 3 F1: Split search step hides ⇧⌘↵ private hint; Google engine step shows it.
         let mut rt3 = bar_with_github_history();
-        press(&mut rt3, Key::Tab);
+        press(&mut rt3, Key::Right);
         type_text(&mut rt3, "split");
         press(&mut rt3, Key::Enter);
         type_text(&mut rt3, "cats");
@@ -2153,7 +2198,7 @@ mod tests {
         assert!(!split_texts.iter().any(|t| t == "⇧⌘↵"), "Split search step hides ⇧⌘↵ private hint: {split_texts:?}");
 
         let mut rt3b = bar_with_github_history();
-        press(&mut rt3b, Key::Tab);
+        press(&mut rt3b, Key::Right);
         press(&mut rt3b, Key::Enter); // Google
         type_text(&mut rt3b, "cats");
         let google_texts: Vec<String> = rt3b.elements().into_iter().filter_map(|e| e.text).collect();
@@ -2162,7 +2207,7 @@ mod tests {
         // 4. Round 3 F2: Held Backspace repeats never wipe restored query; release + fresh tap deletes immediately.
         let mut rt4 = bar_with_github_history();
         type_text(&mut rt4, "new space");
-        press(&mut rt4, Key::Tab);
+        press(&mut rt4, Key::Right);
         type_text(&mut rt4, "ab");
         // First press deletes 'b', repeats delete 'a', pop scope, then 20 more repeats must all be swallowed.
         press(&mut rt4, Key::Backspace);
@@ -2197,22 +2242,22 @@ mod tests {
         rt6.frame(0.0);
         rt6.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt6.frame(1.0);
-        press(&mut rt6, Key::Tab);
+        press(&mut rt6, Key::Right);
         let elems6 = rt6.elements();
         let list6 = elems6.iter().find(|e| e.key.as_deref() == Some("bar-list")).unwrap().rect;
         let last6 = elems6.iter().find(|e| e.key.as_deref() == Some("followup-5")).unwrap().rect;
         assert!(last6[1] + last6[3] <= list6[1] + list6[3] + 1.0,
             "all 6 SearchPicker rows fit inside bar-list at 720x480: last={last6:?} list={list6:?}");
 
-        // 7. Round 3 F8: Resting motionless pointer on row 2 does not steal selection when Tab opens SearchPicker.
+        // 7. Round 3 F8: Resting motionless pointer on row 2 does not steal selection when Right opens SearchPicker.
         let mut rt7 = bar_with_github_history();
         let r2 = rt7.elements().into_iter().find(|e| e.key.as_deref() == Some("result-2")).unwrap().rect;
         rt7.pointer_move(r2[0] + 20.0, r2[1] + 10.0);
         rt7.frame(1.0 / 60.0);
-        // Return selection to row 0 via keyboard while leaving pointer resting on row 2, then press Tab.
+        // Return selection to row 0 via keyboard while leaving pointer resting on row 2, then press Right.
         rt7.state.bar.sel = 0;
         rt7.frame(1.0 / 60.0);
-        press(&mut rt7, Key::Tab);
+        press(&mut rt7, Key::Right);
         assert_eq!(rt7.state.bar.scope, Some(BarScope::SearchPicker));
         assert_eq!(rt7.state.bar.sel, 0, "resting pointer must not steal SearchPicker row 0 selection");
     }
@@ -2297,7 +2342,7 @@ mod tests {
         // Danger confirmation scope keeps Delete verb, marker, and Cancel row.
         let mut rt_del = bar_with_github_history();
         type_text(&mut rt_del, "delete this space");
-        press(&mut rt_del, Key::Tab);
+        press(&mut rt_del, Key::Right);
         let d_elems = rt_del.elements();
         assert!(d_elems.iter().any(|e| e.key.as_deref() == Some("scope-chip")), "DeleteSpace keeps scope chip");
         assert!(d_elems.iter().any(|e| e.key.as_deref() == Some("row-marker")), "DeleteSpace keeps row marker");

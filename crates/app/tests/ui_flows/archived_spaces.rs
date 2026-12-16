@@ -275,7 +275,7 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
     // 1. Archive background Space ("Work") via Space scoped pill (BarScope::Space(work_id)):
     type_text(&mut rt, "Work");
     press(&mut rt, Key::Down);
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     assert_eq!(rt.state.bar.scope, Some(BarScope::Space(work_id)));
     let arch_idx = rt
         .state
@@ -302,7 +302,7 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
     assert_eq!(rt.state.bar.sel, 1);
 
     // Confirm archiving background Space "Work": stays in Personal, archives Work, shows Undo toast.
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     for _ in 0..arch_idx {
         press(&mut rt, Key::Down);
     }
