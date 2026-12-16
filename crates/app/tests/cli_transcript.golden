@@ -20,11 +20,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
-  folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
-                       open <folder> <url> | done <folder> (an agent hands it back)
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
                        keep | release | close | let-go | archive | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
                        archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with --token TOKEN
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -80,11 +84,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
-  folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
-                       open <folder> <url> | done <folder> (an agent hands it back)
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
                        keep | release | close | let-go | archive | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
                        archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with --token TOKEN
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -140,11 +148,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
-  folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
-                       open <folder> <url> | done <folder> (an agent hands it back)
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
                        keep | release | close | let-go | archive | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
                        archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with --token TOKEN
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -2399,26 +2411,77 @@ $ lointain folders new Flights --agent claude
 exit: Some(0)
 sent: {"op":"folder","cmd":{"new":{"name":"Flights","agent":"claude","space":null,"kept":false}}}
 stdout:
-[7] Flights · Personal · regular [claude] (1 tab)
+[7] Flights · Personal · regular [claude] (0 tabs)
+token run-token-7
 stderr:
 
-$ lointain folders open 7 https://air.example/a
+$ lointain folders open https://air.example/a --token run-token-7
 exit: Some(0)
-sent: {"op":"folder","cmd":{"open":{"folder":"7","url":"https://air.example/a"}}}
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":{"open":{"url":"https://air.example/a"}}}}
 stdout:
 opened tab 8 in folder: https://example.com/8
 stderr:
 
-$ lointain folders done 7
+$ lointain folders tabs --token run-token-7
 exit: Some(0)
-sent: {"op":"folder","cmd":{"done":{"folder":"7"}}}
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":"tabs"}}
+stdout:
+[7] Flights · Personal · regular [claude] (1 tab)
+  [8] Opened  https://example.com/8
+stderr:
+
+$ lointain eval document.title --tab 8 --token run-token-7
+exit: Some(0)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"eval","tab":8,"expr":"document.title"}}
+stdout:
+Opened
+stderr:
+
+$ lointain folders let-go Refs --token run-token-7
+exit: Some(1)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":{"let_go":{"folder":"Refs"}}}}
+stdout:
+stderr:
+error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+
+$ lointain folders done
+exit: Some(1)
+sent: {"op":"folder","cmd":"done"}
+stdout:
+stderr:
+error: `folders open|tabs|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN
+
+$ lointain folders tabs --token wrong
+exit: Some(1)
+sent: {"op":"as_agent","token":"wrong","req":{"op":"folder","cmd":"tabs"}}
+stdout:
+stderr:
+error: this run token does not reach that (wrong or expired token, or a folder or tab outside its run)
+
+$ lointain eval document.title --tab 3 --token run-token-7
+exit: Some(1)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"eval","tab":3,"expr":"document.title"}}
+stdout:
+stderr:
+error: this run token does not reach that (wrong or expired token, or a folder or tab outside its run)
+
+$ lointain folders done --token run-token-7
+exit: Some(0)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":"done"}}
 stdout:
 [7] Flights · Personal · regular [claude, handed back] (1 tab)
 stderr:
 
-$ lointain folders done nope
+$ lointain folders stop --token run-token-7
 exit: Some(1)
-sent: {"op":"folder","cmd":{"done":{"folder":"nope"}}}
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":"stop"}}
+stdout:
+stderr:
+error: this run token does not reach that (wrong or expired token, or a folder or tab outside its run)
+
+$ lointain folders keep nope
+exit: Some(1)
+sent: {"op":"folder","cmd":{"keep":{"folder":"nope"}}}
 stdout:
 stderr:
 error: folder 'nope' not found
@@ -2434,7 +2497,7 @@ $ lointain folders fly
 exit: Some(2)
 stdout:
 stderr:
-error: unknown folders subcommand 'fly' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)
+error: unknown folders subcommand 'fly' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)
 
 $ lointain open example.com --space Work --private --background
 exit: Some(0)

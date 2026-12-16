@@ -18,11 +18,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
-  folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
-                       open <folder> <url> | done <folder> (an agent hands it back)
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
                        keep | release | close | let-go | archive | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
                        archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with --token TOKEN
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -72,27 +76,27 @@ APP & CONFIG:
 ["--json", "status"] => true
 == parse_args
 []
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Help(None) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Help(None) })
 ["-h"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Help(None) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Help(None) })
 ["--help"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Help(None) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Help(None) })
 ["help", "config"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Help(Some("config")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Help(Some("config")) })
 ["-V"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Version })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Version })
 ["--version"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Version })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Version })
 ["version"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Version })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Version })
 ["--json", "status"]
-  => Ok(ParsedCli { global: GlobalOpts { json: true, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Status })
+  => Ok(ParsedCli { global: GlobalOpts { json: true, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Status })
 ["status", "--json"]
-  => Ok(ParsedCli { global: GlobalOpts { json: true, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Status })
+  => Ok(ParsedCli { global: GlobalOpts { json: true, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Status })
 ["--headless", "text", "https://example.com"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: true, session: None, tab: None, timeout_secs: 15.0 }, cmd: Text { url: Some("https://example.com"), selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: true, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Text { url: Some("https://example.com"), selector: None } })
 ["--session", "work", "snapshot"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: true, session: Some("work"), tab: None, timeout_secs: 15.0 }, cmd: Snapshot { url: None, interactive_only: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: true, session: Some("work"), tab: None, timeout_secs: 15.0, token: None }, cmd: Snapshot { url: None, interactive_only: false } })
 ["--session"]
   => Err("--session requires a name")
 ["--session", "../evil", "tabs"]
@@ -100,15 +104,15 @@ APP & CONFIG:
 ["--session", "", "tabs"]
   => Err("invalid session name '': use 1-64 ASCII letters, digits, '-' or '_'")
 ["--session", "a-name_1", "tabs"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: true, session: Some("a-name_1"), tab: None, timeout_secs: 15.0 }, cmd: Tabs { space: None, all: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: true, session: Some("a-name_1"), tab: None, timeout_secs: 15.0, token: None }, cmd: Tabs { space: None, all: false } })
 ["--tab", "7", "click", "@e1"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: Some(7), timeout_secs: 15.0 }, cmd: Click { target: "@e1" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: Some(7), timeout_secs: 15.0, token: None }, cmd: Click { target: "@e1" } })
 ["--tab"]
   => Err("--tab requires a tab id")
 ["--tab", "x", "status"]
   => Err("invalid --tab id: x")
 ["--timeout", "2.5", "status"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 2.5 }, cmd: Status })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 2.5, token: None }, cmd: Status })
 ["--timeout"]
   => Err("--timeout requires seconds")
 ["--timeout", "abc", "status"]
@@ -122,11 +126,11 @@ APP & CONFIG:
 ["--", "--json", "status"]
   => Err("unknown command '--json'. Run 'lointain --help' for usage.")
 ["eval", "--", "--json"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Eval { url: None, expr: "--json" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Eval { url: None, expr: "--json" } })
 ["--headless-daemon"]
   => Err("--headless-daemon requires a session name")
 ["--headless-daemon", "dev"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: HeadlessDaemon { name: "dev" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: HeadlessDaemon { name: "dev" } })
 ["--headless-daemon", "bad/name"]
   => Err("invalid session name 'bad/name': use 1-64 ASCII letters, digits, '-' or '_'")
 ["unknown-cmd"]
@@ -134,11 +138,11 @@ APP & CONFIG:
 ["open"]
   => Err("usage: lointain open <url> [--space NAME] [--private] [--background]")
 ["open", "example.com"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Open { url: "example.com", space: None, private: false, background: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Open { url: "example.com", space: None, private: false, background: false } })
 ["open", "example.com", "--space", "Work", "--private", "--background"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Open { url: "example.com", space: Some("Work"), private: true, background: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Open { url: "example.com", space: Some("Work"), private: true, background: true } })
 ["open", "example.com", "-s", "Work", "-p", "-b"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Open { url: "example.com", space: Some("Work"), private: true, background: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Open { url: "example.com", space: Some("Work"), private: true, background: true } })
 ["open", "example.com", "--space"]
   => Err("--space requires a name")
 ["open", "a", "b"]
@@ -146,23 +150,23 @@ APP & CONFIG:
 ["open", "example.com", "--nope"]
   => Err("unknown flag for open: --nope")
 ["tabs"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Tabs { space: None, all: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Tabs { space: None, all: false } })
 ["tabs", "list", "--all"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Tabs { space: None, all: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Tabs { space: None, all: true } })
 ["tabs", "-a", "-s", "Work"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Tabs { space: Some("Work"), all: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Tabs { space: Some("Work"), all: true } })
 ["tabs", "--space"]
   => Err("--space requires a name")
 ["tabs", "focus", "4"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Focus { tab: 4 } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Focus { tab: 4 } })
 ["tabs", "focus"]
   => Err("usage: lointain tabs focus <tab-id>")
 ["tabs", "focus", "x"]
   => Err("invalid tab id: x")
 ["tabs", "close"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Close { tab: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Close { tab: None } })
 ["tabs", "close", "5"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Close { tab: Some(5) } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Close { tab: Some(5) } })
 ["tabs", "close", "x"]
   => Err("invalid tab id: x")
 ["tabs", "bogus"]
@@ -170,93 +174,99 @@ APP & CONFIG:
 ["focus"]
   => Err("usage: lointain focus <tab-id>")
 ["focus", "3"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Focus { tab: 3 } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Focus { tab: 3 } })
 ["focus", "x"]
   => Err("invalid tab id: x")
 ["close"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Close { tab: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Close { tab: None } })
 ["close", "9"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Close { tab: Some(9) } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Close { tab: Some(9) } })
 ["close", "x"]
   => Err("invalid tab id: x")
 ["--tab", "6", "close"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: Some(6), timeout_secs: 15.0 }, cmd: Close { tab: Some(6) } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: Some(6), timeout_secs: 15.0, token: None }, cmd: Close { tab: Some(6) } })
 ["spaces"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Spaces(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(List) })
 ["space", "list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Spaces(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(List) })
 ["spaces", "switch", "Work"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Spaces(Switch("Work")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(Switch("Work")) })
 ["spaces", "use", "2"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Spaces(Switch("2")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(Switch("2")) })
 ["spaces", "switch"]
   => Err("usage: lointain spaces switch <name|id>")
 ["spaces", "new", "Research"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Spaces(New("Research")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(New("Research")) })
 ["spaces", "create"]
   => Err("usage: lointain spaces new <name>")
 ["spaces", "delete", "Work"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Spaces(Delete("Work")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(Delete("Work")) })
 ["spaces", "rm"]
   => Err("usage: lointain spaces delete <name|id>")
 ["spaces", "bogus"]
   => Err("unknown spaces subcommand 'bogus' (expected list, switch, new, delete)")
 ["folders"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(List { space: None }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(List { space: None }) })
 ["folders", "list", "--space", "Work"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(List { space: Some("Work") }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(List { space: Some("Work") }) })
 ["folders", "new", "Flights", "--agent", "claude"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(New { name: "Flights", agent: Some("claude"), space: None, kept: false }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(New { name: "Flights", agent: Some("claude"), space: None, kept: false }) })
 ["folders", "new", "Refs", "--kept"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(New { name: "Refs", agent: None, space: None, kept: true }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(New { name: "Refs", agent: None, space: None, kept: true }) })
 ["folders", "new", "X", "--agent", "a", "--kept"]
   => Err("an agent's folder holds live tabs: leave out --kept")
 ["folders", "new"]
-  => Err("usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | open <folder> <url> | done|keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id>")
-["folders", "open", "7", "https://a.example"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Open { folder: "7", url: "https://a.example" }) })
-["folders", "open", "7"]
-  => Err("usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | open <folder> <url> | done|keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id>")
-["folders", "done", "7"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Done { folder: "7" }) })
+  => Err("usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id> | open <url>|tabs|done|stop --token TOKEN")
+["folders", "open", "https://a.example", "--token", "t"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Open { url: "https://a.example" }) })
+["folders", "open"]
+  => Err("usage: lointain folders open <url> --token <run-token>")
+["folders", "tabs", "--token", "t"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Tabs) })
+["folders", "done", "--token", "t"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Done) })
+["folders", "stop", "--token", "t"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Stop) })
+["eval", "1", "--tab", "8", "--token"]
+  => Err("--token requires the run token `folders new --agent` printed")
 ["folders", "let-go", "Flights"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(LetGo { folder: "Flights" }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(LetGo { folder: "Flights" }) })
 ["folders", "color", "7", "sand"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Color { folder: "7", color: "sand" }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(Color { folder: "7", color: "sand" }) })
 ["folders", "bogus"]
-  => Err("unknown folders subcommand 'bogus' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)")
+  => Err("unknown folders subcommand 'bogus' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)")
 ["folders", "archived"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Archived) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(Archived) })
 ["folders", "restore", "#12"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Restore { archive: 12 }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(Restore { archive: 12 }) })
 ["folders", "forget", "12"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Folders(Forget { archive: 12 }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(Forget { archive: 12 }) })
 ["folders", "restore", "x"]
   => Err("invalid archive id: x (see lointain folders archived)")
 ["action"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Action { id: None, list: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Action { id: None, list: true } })
 ["actions", "--list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Action { id: None, list: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Action { id: None, list: true } })
 ["action", "-l"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Action { id: None, list: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Action { id: None, list: true } })
 ["action", "list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Action { id: None, list: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Action { id: None, list: true } })
 ["action", "sidebar.toggle"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Action { id: Some("sidebar.toggle"), list: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Action { id: Some("sidebar.toggle"), list: false } })
 ["action", "sidebar.toggle", "extra"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Action { id: Some("sidebar.toggle"), list: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Action { id: Some("sidebar.toggle"), list: false } })
 ["goto"]
   => Err("usage: lointain goto <url>")
 ["goto", "example.com"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Goto { url: "example.com" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Goto { url: "example.com" } })
 ["navigate", "example.com", "ignored"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Goto { url: "example.com" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Goto { url: "example.com" } })
 ["snapshot"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Snapshot { url: None, interactive_only: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Snapshot { url: None, interactive_only: false } })
 ["snap", "https://example.com", "-i"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Snapshot { url: Some("https://example.com"), interactive_only: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Snapshot { url: Some("https://example.com"), interactive_only: true } })
 ["snapshot", "--interactive"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Snapshot { url: None, interactive_only: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Snapshot { url: None, interactive_only: true } })
 ["snapshot", "a", "b"]
   => Err("usage: lointain snapshot [url] [-i|--interactive]")
 ["snapshot", "--bogus"]
@@ -264,11 +274,11 @@ APP & CONFIG:
 ["click"]
   => Err("usage: lointain click <@ref|selector>")
 ["click", "@e1"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Click { target: "@e1" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Click { target: "@e1" } })
 ["type", "@e2", "hello", "world", "--clear", "--submit"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Type { target: "@e2", text: "hello world", clear: true, submit: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Type { target: "@e2", text: "hello world", clear: true, submit: true } })
 ["fill", "#q", "x"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Type { target: "#q", text: "x", clear: false, submit: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Type { target: "#q", text: "x", clear: false, submit: false } })
 ["type", "@e2"]
   => Err("usage: lointain type <@ref|selector> <text> [--clear] [--submit]")
 ["type", "@e2", "x", "--bogus"]
@@ -276,29 +286,29 @@ APP & CONFIG:
 ["press"]
   => Err("usage: lointain press <key>")
 ["press", "Enter"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Press { key: "Enter" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Press { key: "Enter" } })
 ["key", "cmd+a"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Press { key: "cmd+a" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Press { key: "cmd+a" } })
 ["scroll"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Down, amount: 500, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Down, amount: 500, selector: None } })
 ["scroll", "up"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Up, amount: 500, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Up, amount: 500, selector: None } })
 ["scroll", "top"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Top, amount: 500, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Top, amount: 500, selector: None } })
 ["scroll", "bottom"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Bottom, amount: 500, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Bottom, amount: 500, selector: None } })
 ["scroll", "left", "20"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Left, amount: 20, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Left, amount: 20, selector: None } })
 ["scroll", "right"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Right, amount: 500, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Right, amount: 500, selector: None } })
 ["scroll", "down", "300"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Down, amount: 300, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Down, amount: 300, selector: None } })
 ["scroll", "-200"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Up, amount: 200, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Up, amount: 200, selector: None } })
 ["scroll", "up", "50", "--selector", "#list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Up, amount: 50, selector: Some("#list") } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Up, amount: 50, selector: Some("#list") } })
 ["scroll", "-s", ".pane"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Scroll { dir: Down, amount: 500, selector: Some(".pane") } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Scroll { dir: Down, amount: 500, selector: Some(".pane") } })
 ["scroll", "--selector"]
   => Err("--selector requires a CSS selector")
 ["scroll", "sideways"]
@@ -306,27 +316,27 @@ APP & CONFIG:
 ["eval"]
   => Err("usage: lointain eval [--url URL] <js-expression>")
 ["eval", "document.title"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Eval { url: None, expr: "document.title" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Eval { url: None, expr: "document.title" } })
 ["js", "--url", "https://example.com", "1+1"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Eval { url: Some("https://example.com"), expr: "1+1" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Eval { url: Some("https://example.com"), expr: "1+1" } })
 ["eval", "--url"]
   => Err("--url requires a URL")
 ["eval", "a", "b"]
   => Err("usage: lointain eval [--url URL] <js-expression>")
 ["text"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Text { url: None, selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Text { url: None, selector: None } })
 ["text", "https://example.com"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Text { url: Some("https://example.com"), selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Text { url: Some("https://example.com"), selector: None } })
 ["text", "about:blank", "main"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Text { url: Some("about:blank"), selector: Some("main") } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Text { url: Some("about:blank"), selector: Some("main") } })
 ["text", "file:///tmp/a.html"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Text { url: Some("file:///tmp/a.html"), selector: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Text { url: Some("file:///tmp/a.html"), selector: None } })
 ["text", "--selector", "h1", "--url", "https://example.com"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Text { url: Some("https://example.com"), selector: Some("h1") } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Text { url: Some("https://example.com"), selector: Some("h1") } })
 ["text", "-s", "h1"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Text { url: None, selector: Some("h1") } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Text { url: None, selector: Some("h1") } })
 ["text", "h1"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Text { url: None, selector: Some("h1") } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Text { url: None, selector: Some("h1") } })
 ["text", "h1", "h2"]
   => Err("usage: lointain text [url] [--selector CSS]")
 ["text", "--selector"]
@@ -336,17 +346,17 @@ APP & CONFIG:
 ["text", "--bogus"]
   => Err("unknown flag for text: --bogus")
 ["screenshot"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Screenshot { url: None, out: None, full_page: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Screenshot { url: None, out: None, full_page: false } })
 ["shot", "https://example.com", "-o", "shot.png", "--full-page"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Screenshot { url: Some("https://example.com"), out: Some("shot.png"), full_page: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Screenshot { url: Some("https://example.com"), out: Some("shot.png"), full_page: true } })
 ["screenshot", "--out", "a.png", "--full"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Screenshot { url: None, out: Some("a.png"), full_page: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Screenshot { url: None, out: Some("a.png"), full_page: true } })
 ["screenshot", "--output", "a.png"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Screenshot { url: None, out: Some("a.png"), full_page: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Screenshot { url: None, out: Some("a.png"), full_page: false } })
 ["screenshot", "a.png"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Screenshot { url: None, out: Some("a.png"), full_page: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Screenshot { url: None, out: Some("a.png"), full_page: false } })
 ["screenshot", "https://example.com", "a.png"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Screenshot { url: Some("https://example.com"), out: Some("a.png"), full_page: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Screenshot { url: Some("https://example.com"), out: Some("a.png"), full_page: false } })
 ["screenshot", "a.png", "b.png"]
   => Err("usage: lointain screenshot [url] [-o path.png] [--full-page]")
 ["screenshot", "-o"]
@@ -356,197 +366,197 @@ APP & CONFIG:
 ["wait"]
   => Err("usage: lointain wait <--selector CSS | --text STR | --url SUBSTR | --ms N>")
 ["wait", "--selector", "#done"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Wait(Selector { selector: "#done" }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Wait(Selector { selector: "#done" }) })
 ["wait", "-s", "#done"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Wait(Selector { selector: "#done" }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Wait(Selector { selector: "#done" }) })
 ["wait", "--selector"]
   => Err("--selector requires a CSS selector")
 ["wait", "--text", "Loaded"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Wait(Text { text: "Loaded" }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Wait(Text { text: "Loaded" }) })
 ["wait", "-t"]
   => Err("--text requires text")
 ["wait", "--url", "next.html"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Wait(Url { contains: "next.html" }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Wait(Url { contains: "next.html" }) })
 ["wait", "-u"]
   => Err("--url requires a substring")
 ["wait", "--ms", "250"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Wait(Ms { ms: 250 }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Wait(Ms { ms: 250 }) })
 ["wait", "--ms"]
   => Err("--ms requires milliseconds")
 ["wait", "--ms", "x"]
   => Err("invalid --ms value: x")
 ["wait", "500"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Wait(Ms { ms: 500 }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Wait(Ms { ms: 500 }) })
 ["wait", "#ready"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Wait(Selector { selector: "#ready" }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Wait(Selector { selector: "#ready" }) })
 ["launch"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Launch { urls: [], background: false, fresh: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Launch { urls: [], background: false, fresh: false } })
 ["launch", "https://a", "https://b", "--background", "--fresh"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Launch { urls: ["https://a", "https://b"], background: true, fresh: true } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Launch { urls: ["https://a", "https://b"], background: true, fresh: true } })
 ["launch", "-b"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Launch { urls: [], background: true, fresh: false } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Launch { urls: [], background: true, fresh: false } })
 ["launch", "--bogus"]
   => Err("unknown flag for launch: --bogus")
 ["config"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(Show) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(Show) })
 ["config", "show"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(Show) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(Show) })
 ["config", "path"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(Path) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(Path) })
 ["config", "list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(List) })
 ["config", "keys"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(List) })
 ["config", "get", "transparency"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(Get("transparency")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(Get("transparency")) })
 ["config", "get"]
   => Err("usage: lointain config get <key>")
 ["config", "set", "transparency", "high"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(Set("transparency", "high")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(Set("transparency", "high")) })
 ["config", "set", "transparency"]
   => Err("usage: lointain config set <key> <value>")
 ["config", "set"]
   => Err("usage: lointain config set <key> <value>")
 ["config", "reset"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(Reset(None)) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(Reset(None)) })
 ["config", "reset", "pages.scheme"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Config(Reset(Some("pages.scheme"))) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Config(Reset(Some("pages.scheme"))) })
 ["config", "bogus"]
   => Err("unknown config subcommand 'bogus' (expected path, show, list, get, set, reset)")
 ["keys"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(List) })
 ["shortcuts", "list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(List) })
 ["keybindings", "path"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Path) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Path) })
 ["keys", "get", "sidebar.toggle"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Get("sidebar.toggle")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Get("sidebar.toggle")) })
 ["keys", "get"]
   => Err("usage: lointain keys get <command>")
 ["keys", "set", "sidebar.toggle", "cmd+b", "cmd+shift+b", "--replace"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Set { id: "sidebar.toggle", chords: ["cmd+b", "cmd+shift+b"], replace: true }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Set { id: "sidebar.toggle", chords: ["cmd+b", "cmd+shift+b"], replace: true }) })
 ["keys", "set", "sidebar.toggle", "cmd+b", "-f"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Set { id: "sidebar.toggle", chords: ["cmd+b"], replace: true }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Set { id: "sidebar.toggle", chords: ["cmd+b"], replace: true }) })
 ["keys", "set", "sidebar.toggle", "cmd+b", "--force"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Set { id: "sidebar.toggle", chords: ["cmd+b"], replace: true }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Set { id: "sidebar.toggle", chords: ["cmd+b"], replace: true }) })
 ["keys", "set", "sidebar.toggle"]
   => Err("usage: lointain keys set <command> <chord...> [--replace]")
 ["keys", "set", "sidebar.toggle", "cmd+b", "--bogus"]
   => Err("unknown flag for keys set: --bogus")
 ["keys", "unbind", "sidebar.toggle"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Unbind("sidebar.toggle")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Unbind("sidebar.toggle")) })
 ["keys", "clear", "sidebar.toggle"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Unbind("sidebar.toggle")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Unbind("sidebar.toggle")) })
 ["keys", "unbind"]
   => Err("usage: lointain keys unbind <command>")
 ["keys", "reset"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Reset(None)) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Reset(None)) })
 ["keys", "reset", "sidebar.toggle"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Keys(Reset(Some("sidebar.toggle"))) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Keys(Reset(Some("sidebar.toggle"))) })
 ["keys", "bogus"]
   => Err("unknown keys subcommand 'bogus' (expected path, list, get, set, unbind, reset)")
 ["theme"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Theme(Show) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(Show) })
 ["appearance", "show"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Theme(Show) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(Show) })
 ["theme", "transparency", "high"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Theme(Transparency("high")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(Transparency("high")) })
 ["theme", "glass"]
   => Err("usage: lointain theme transparency <none|low|medium|high>")
 ["theme", "scheme", "dark"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Theme(Scheme("dark")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(Scheme("dark")) })
 ["theme", "pages"]
   => Err("usage: lointain theme scheme <light|dark|system|theme>")
 ["theme", "private-look", "night"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Theme(PrivateLook("night")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(PrivateLook("night")) })
 ["theme", "private"]
   => Err("usage: lointain theme private-look <night|theme>")
 ["theme", "space-color", "blue"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Theme(SpaceColor("blue")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(SpaceColor("blue")) })
 ["theme", "color", "#112233"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Theme(SpaceColor("#112233")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Theme(SpaceColor("#112233")) })
 ["theme", "colour"]
   => Err("usage: lointain theme color <grey|blue|pink|green|sand|lilac|stone|#rrggbb|none>")
 ["theme", "bogus"]
   => Err("unknown theme subcommand 'bogus' (expected show, transparency, scheme, private-look, color)")
 ["extensions"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(List) })
 ["ext", "list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(List) })
 ["extensions", "add", "./ext"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Add("./ext")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Add("./ext")) })
 ["extensions", "add"]
   => Err("usage: lointain extensions add <folder>")
 ["extensions", "remove", "./ext"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Remove("./ext")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Remove("./ext")) })
 ["extensions", "rm"]
   => Err("usage: lointain extensions remove <folder>")
 ["extensions", "pin", "abc"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Pin("abc")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Pin("abc")) })
 ["extensions", "pin"]
   => Err("usage: lointain extensions pin <id>")
 ["extensions", "unpin", "abc"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Unpin("abc")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Unpin("abc")) })
 ["extensions", "unpin"]
   => Err("usage: lointain extensions unpin <id>")
 ["extensions", "bogus"]
   => Err("unknown extensions subcommand 'bogus' (expected list, add, remove, pin, unpin, info, settings, enable, disable, access, allow, revoke, private, file-access, errors, clear-errors, reload, inspect, developer-mode, update, load, shortcuts, shortcut, shortcut-scope, uninstall)")
 ["extensions", "load", "./ext"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: None, action: Load("./ext") }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Live { ext: None, action: Load("./ext") }) })
 ["extensions", "load"]
   => Err("usage: lointain extensions load <folder>")
 ["extensions", "shortcuts"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: None, action: Shortcuts }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Live { ext: None, action: Shortcuts }) })
 ["extensions", "shortcuts", "uBlock"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcuts }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcuts }) })
 ["extensions", "shortcut", "uBlock", "popup", "cmd+shift+u"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcut { command: "popup", keys: Some("cmd+shift+u") } }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcut { command: "popup", keys: Some("cmd+shift+u") } }) })
 ["extensions", "shortcut", "uBlock", "popup", "none"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcut { command: "popup", keys: None } }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Live { ext: Some("uBlock"), action: Shortcut { command: "popup", keys: None } }) })
 ["extensions", "shortcut", "uBlock", "popup", "shift+u"]
   => Err("'shift+u' is not a shortcut Chromium takes: ⌘ or ⌃ (or ⌥ without them) and one key, like cmd+shift+y")
 ["extensions", "shortcut", "uBlock", "popup"]
   => Err("usage: lointain extensions shortcut <id|name> <command|popup> <keys|none>")
 ["extensions", "shortcut-scope", "uBlock", "popup", "global"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: ShortcutScope { command: "popup", global: true } }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Live { ext: Some("uBlock"), action: ShortcutScope { command: "popup", global: true } }) })
 ["extensions", "shortcut-scope", "uBlock", "popup", "sideways"]
   => Err("usage: lointain extensions shortcut-scope <id|name> <command|popup> <global|lointain>")
 ["extensions", "uninstall", "uBlock"]
   => Err("removing uBlock needs your consent: run `lointain extensions uninstall uBlock --yes`")
 ["extensions", "uninstall", "uBlock", "--yes"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Extensions(Live { ext: Some("uBlock"), action: Uninstall }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Extensions(Live { ext: Some("uBlock"), action: Uninstall }) })
 ["mods"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Mods(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(List) })
 ["mod", "list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Mods(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(List) })
 ["mods", "path"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Mods(Path) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(Path) })
 ["mods", "enable"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Mods(Enable) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(Enable) })
 ["mods", "disable"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Mods(Disable) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Mods(Disable) })
 ["mods", "bogus"]
   => Err("unknown mods subcommand 'bogus' (expected list, path, enable, disable)")
 ["session"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Session(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Session(List) })
 ["sessions", "list"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Session(List) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Session(List) })
 ["session", "stop", "dev"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Session(Stop("dev")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Session(Stop("dev")) })
 ["session", "close", "dev"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Session(Stop("dev")) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Session(Stop("dev")) })
 ["session", "stop"]
   => Err("usage: lointain session stop <name>")
 ["session", "stop-all"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Session(StopAll) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Session(StopAll) })
 ["session", "clear"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Session(StopAll) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Session(StopAll) })
 ["session", "bogus"]
   => Err("unknown session subcommand 'bogus' (expected list, stop, stop-all)")
 ["install-cli"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: InstallCli { dir: None } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: InstallCli { dir: None } })
 ["install-cli", "/tmp/bin"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: InstallCli { dir: Some("/tmp/bin") } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: InstallCli { dir: Some("/tmp/bin") } })
 == page scripts
 snapshot_js(false)
 (() => {

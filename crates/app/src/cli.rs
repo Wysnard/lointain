@@ -346,9 +346,28 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                         }
                     }
                 }
+                FolderCmd::New { agent: Some(_), .. } => {
+                    if let Ok(f) = FolderInfo::deserialize(&data) {
+                        println!("{}", line(&f));
+                    }
+                    // The run's token, printed once for the agent that started it: pass it as --token.
+                    if let Some(token) = data.get("token").and_then(|v| v.as_str()) {
+                        println!("token {token}");
+                    }
+                }
                 FolderCmd::Open { .. } => {
                     if let Ok(t) = TabInfo::deserialize(&data) {
                         println!("opened tab {} in folder: {}", t.id, t.url);
+                    }
+                }
+                FolderCmd::Tabs => {
+                    if let Ok(f) = FolderInfo::deserialize(&data["folder"]) {
+                        println!("{}", line(&f));
+                    }
+                    for t in data["tabs"].as_array().cloned().unwrap_or_default() {
+                        if let Ok(t) = TabInfo::deserialize(&t) {
+                            println!("  [{}] {}  {}", t.id, t.title, t.url);
+                        }
                     }
                 }
                 FolderCmd::Archived => {
@@ -448,6 +467,15 @@ fn call_target(dir: &Path, parsed: &ParsedCli, req: &IpcRequest, timeout: Durati
             return Err("Lointain is not running. Start it with `lointain launch` or pass `--headless` / `--session <name>`.".into());
         }
         s
+    };
+    // With an agent run's token, the request reaches only that run's folder and its tabs.
+    let wrapped;
+    let req = match &parsed.global.token {
+        Some(token) => {
+            wrapped = IpcRequest::AsAgent { token: token.clone(), req: Box::new(req.clone()) };
+            &wrapped
+        }
+        None => req,
     };
     response_data(ipc::send_request(&sock, req, timeout)?, "unknown error")
 }

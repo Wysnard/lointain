@@ -1,0 +1,173 @@
+//! Agent runs and their tokens: which folder a run may touch, and nothing else.
+//!
+//! Starting an agent run (`lointain folders new <name> --agent <who>`) makes a Regular folder
+//! owned by that run and hands back a token, 256 random bits from the OS (the app draws them;
+//! this module only keeps and checks them, so it stays pure and tested). Every agent step presents
+//! the token: it reaches its own folder and the tabs in it, never another folder, the person's,
+//! another run's, or a tab outside its folder. A token lives in memory only (never in the saved
+//! session or a log) and dies when its run is over: handed back, stopped, kept or let go by the
+//! person, or the browser quitting.
+
+use std::collections::BTreeMap;
+
+use crate::model::{Browser, FolderId, TabId};
+
+/// What a refused agent step answers, whatever the reason: it never says whether a folder or a
+/// tab exists, or whether the token was ever good.
+pub const REFUSED: &str = "this run token does not reach that (wrong or expired token, or a folder or tab outside its run)";
+
+/// The live runs: token (hex) to the folder it owns. Not saved anywhere.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Runs {
+    tokens: BTreeMap<String, FolderId>,
+}
+
+impl Runs {
+    /// Registers a run over folder `fid` with `secret` (fresh OS randomness, at least 16 bytes)
+    /// and returns its token. A folder has one run: an older token for it stops working.
+    pub fn start(&mut self, fid: FolderId, secret: &[u8]) -> String {
+        assert!(secret.len() >= 16, "a run token needs at least 128 random bits");
+        let token: String = secret.iter().map(|b| format!("{b:02x}")).collect();
+        self.tokens.retain(|_, f| *f != fid);
+        self.tokens.insert(token.clone(), fid);
+        token
+    }
+
+    /// The folder `token` may act on, if the token is live and its run still owns a running
+    /// folder in a normal space. A run whose folder was handed back, kept, let go, archived or
+    /// moved into private browsing reaches nothing.
+    pub fn folder(&self, token: &str, b: &Browser) -> Option<FolderId> {
+        // Compare every stored token in full, so timing does not tell how much of one matched.
+        let mut found = None;
+        for (t, f) in &self.tokens {
+            if same(t.as_bytes(), token.trim().as_bytes()) {
+                found = Some(*f);
+            }
+        }
+        let fid = found?;
+        let sp = b.space(b.folder_space(fid)?)?;
+        let f = sp.folder(fid)?;
+        (!sp.private && f.agent_running()).then_some(fid)
+    }
+
+    /// Whether `token` may act on tab `tab`: a live run, and the tab is in its folder.
+    pub fn reaches_tab(&self, token: &str, tab: TabId, b: &Browser) -> bool {
+        let Some(fid) = self.folder(token, b) else { return false };
+        b.folder_space(fid).and_then(|s| b.space(s)).and_then(|s| s.folder(fid)).is_some_and(|f| f.tabs.contains(&tab))
+    }
+
+    /// Ends the run over folder `fid` (handed back, stopped, or taken over by the person).
+    pub fn end(&mut self, fid: FolderId) {
+        self.tokens.retain(|_, f| *f != fid);
+    }
+
+    /// Forgets every token whose run is over in `b` (the folder is gone, handed back or kept).
+    pub fn prune(&mut self, b: &Browser) {
+        self.tokens.retain(|_, fid| b.folder_space(*fid).and_then(|s| b.space(s)).and_then(|s| s.folder(*fid)).is_some_and(|f| f.agent_running()));
+    }
+
+    /// How many runs are live.
+    pub fn len(&self) -> usize {
+        self.tokens.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tokens.is_empty()
+    }
+}
+
+/// Equal in constant time for equal lengths.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Section;
+
+    fn secret(n: u8) -> [u8; 32] {
+        [n; 32]
+    }
+
+    /// A run: its folder, its token, its one tab.
+    type Run = (FolderId, String, TabId);
+
+    /// A person's folder, and two agent runs with one tab each.
+    fn two_runs() -> (Browser, Runs, Run, Run, (FolderId, TabId)) {
+        let mut b = Browser::default();
+        let s = b.active_space;
+        let mine = b.new_tab(s, "https://mine.example").unwrap();
+        let person = b.create_folder(s, "Mine", Section::Regular, &[mine]).unwrap();
+        let mut runs = Runs::default();
+        let fa = b.create_agent_folder(s, "A", "claude").unwrap();
+        let ta = b.new_tab_in_folder(s, fa, "https://a.example").unwrap();
+        let fb = b.create_agent_folder(s, "B", "codex").unwrap();
+        let tb = b.new_tab_in_folder(s, fb, "https://b.example").unwrap();
+        let ka = runs.start(fa, &secret(0xab));
+        let kb = runs.start(fb, &secret(0xcd));
+        (b, runs, (fa, ka, ta), (fb, kb, tb), (person, mine))
+    }
+
+    #[test]
+    fn a_token_is_long_random_hex_and_reaches_only_its_own_folder() {
+        let (b, runs, (fa, ka, ta), (fb, kb, tb), (person, mine)) = two_runs();
+        assert_eq!(ka.len(), 64, "256 bits as hex");
+        assert_ne!(ka, kb);
+        assert_eq!(runs.folder(&ka, &b), Some(fa));
+        assert_eq!(runs.folder(&kb, &b), Some(fb));
+        assert_ne!(runs.folder(&ka, &b), Some(person), "never the person's folder");
+        assert!(runs.reaches_tab(&ka, ta, &b));
+        assert!(!runs.reaches_tab(&ka, tb, &b), "not another run's tab");
+        assert!(!runs.reaches_tab(&ka, mine, &b), "not the person's tab");
+        assert!(!runs.reaches_tab(&ka, TabId(9_999), &b), "not a tab that does not exist");
+    }
+
+    #[test]
+    fn a_wrong_missing_or_altered_token_reaches_nothing() {
+        let (b, runs, (_, ka, ta), _, _) = two_runs();
+        for bad in ["", "nope", &ka[..63], &format!("{ka}0"), &ka.to_uppercase(), &"0".repeat(64)] {
+            assert_eq!(runs.folder(bad, &b), None, "{bad:?}");
+            assert!(!runs.reaches_tab(bad, ta, &b), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_run_handed_back_kept_let_go_or_restarted_loses_its_token() {
+        let (mut b, mut runs, (fa, ka, _), (fb, kb, _), _) = two_runs();
+        let s = b.active_space;
+        b.hand_back_folder(s, fa).unwrap();
+        assert_eq!(runs.folder(&ka, &b), None, "handed back: over");
+        b.convert_folder(s, fb, Section::Kept).unwrap();
+        assert_eq!(runs.folder(&kb, &b), None, "kept by the person: over");
+        runs.prune(&b);
+        assert!(runs.is_empty());
+        // A new run on a fresh folder works; a token for a folder let go reaches nothing.
+        let fc = b.create_agent_folder(s, "C", "claude").unwrap();
+        let kc = runs.start(fc, &secret(3));
+        b.remove_folder_and_tabs(s, fc).unwrap();
+        assert_eq!(runs.folder(&kc, &b), None);
+        // A restart: runs live in memory only, so a fresh registry knows no token.
+        assert_eq!(Runs::default().folder(&kc, &b), None);
+    }
+
+    #[test]
+    fn starting_a_run_again_on_a_folder_retires_its_older_token() {
+        let (b, mut runs, (fa, ka, _), _, _) = two_runs();
+        let again = runs.start(fa, &secret(9));
+        assert_eq!(runs.folder(&ka, &b), None);
+        assert_eq!(runs.folder(&again, &b), Some(fa));
+        let mut ended = runs.clone();
+        ended.end(fa);
+        assert_eq!(ended.folder(&again, &b), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "128 random bits")]
+    fn a_short_secret_is_refused() {
+        Runs::default().start(FolderId(1), &[1, 2, 3]);
+    }
+}

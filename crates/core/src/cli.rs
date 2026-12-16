@@ -11,11 +11,13 @@ pub struct GlobalOpts {
     pub session: Option<String>,
     pub tab: Option<u64>,
     pub timeout_secs: f64,
+    /// An agent run's token (`--token`): the request then reaches only its run's folder and tabs.
+    pub token: Option<String>,
 }
 
 impl GlobalOpts {
     pub fn with_defaults() -> Self {
-        Self { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }
+        Self { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }
     }
 }
 
@@ -68,12 +70,20 @@ pub enum Cmd {
 #[serde(rename_all = "snake_case")]
 pub enum FolderCmd {
     List { space: Option<String> },
-    /// A new folder (Regular unless `kept`); with `agent`, owned by that agent's run.
+    /// A new folder (Regular unless `kept`); with `agent`, owned by that agent's run, whose token
+    /// the answer carries.
     New { name: String, agent: Option<String>, space: Option<String>, kept: bool },
-    /// Opens `url` in a new tab at the end of the folder, without taking the person's tab.
-    Open { folder: String, url: String },
-    /// The agent's run is over: the folder waits for the person to keep it or let it go.
-    Done { folder: String },
+    /// Agent run (needs `--token`): opens `url` in a new tab at the end of the run's folder,
+    /// without taking the person's tab.
+    Open { url: String },
+    /// Agent run (needs `--token`): the run's folder and its tabs.
+    Tabs,
+    /// Agent run (needs `--token`): the run is over, the folder waits for the person to keep it
+    /// or let it go. The token stops working.
+    Done,
+    /// Agent run (needs `--token`): the run stops early; the folder waits for the person as
+    /// after `done`. The token stops working.
+    Stop,
     Keep { folder: String },
     Release { folder: String },
     Close { folder: String },
@@ -310,6 +320,10 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
                 global.tab = Some(id);
                 i += 2;
             }
+            "--token" => {
+                global.token = Some(arg_at(args, i + 1, "--token requires the run token `folders new --agent` printed")?);
+                i += 2;
+            }
             "--timeout" => {
                 let val = arg_at(args, i + 1, "--timeout requires seconds")?;
                 let secs: f64 = val.parse().map_err(|_| format!("invalid --timeout value: {val}"))?;
@@ -467,7 +481,7 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
 
 // ---- Folders: agent runs and whole-folder commands ---------------------------------------------
 
-const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | open <folder> <url> | done|keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id>";
+const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id> | open <url>|tabs|done|stop --token TOKEN";
 
 /// An archive id as `folders archived` prints it (`12` or `#12`).
 fn archive_id(v: &str) -> Result<u64, String> {
@@ -514,8 +528,10 @@ fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
             }
             Ok(FolderCmd::New { name, agent, space, kept })
         }
-        Some("open") => Ok(FolderCmd::Open { folder: folder()?, url: arg_at(args, 2, FOLDERS_USAGE)? }),
-        Some("done" | "hand-back") => Ok(FolderCmd::Done { folder: folder()? }),
+        Some("open") => Ok(FolderCmd::Open { url: arg_at(args, 1, "usage: lointain folders open <url> --token <run-token>")? }),
+        Some("tabs") => Ok(FolderCmd::Tabs),
+        Some("done" | "hand-back") => Ok(FolderCmd::Done),
+        Some("stop") => Ok(FolderCmd::Stop),
         Some("keep") => Ok(FolderCmd::Keep { folder: folder()? }),
         Some("release") => Ok(FolderCmd::Release { folder: folder()? }),
         Some("close") => Ok(FolderCmd::Close { folder: folder()? }),
@@ -528,7 +544,7 @@ fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
         Some("restore") => Ok(FolderCmd::Restore { archive: archive_id(&folder()?)? }),
         Some("forget") => Ok(FolderCmd::Forget { archive: archive_id(&folder()?)? }),
         Some(other) => Err(format!(
-            "unknown folders subcommand '{other}' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)"
+            "unknown folders subcommand '{other}' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)"
         )),
     }
 }
@@ -921,11 +937,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
-  folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
-                       open <folder> <url> | done <folder> (an agent hands it back)
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
                        keep | release | close | let-go | archive | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
                        archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with --token TOKEN
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -977,6 +997,9 @@ pub enum IpcRequest {
     Action { id: String },
     SpaceColor { color: String },
     Folder { cmd: FolderCmd },
+    /// An agent run's request: answered only when `token` is live and `req` stays inside the
+    /// run's folder (its own folder steps, page steps on its tabs).
+    AsAgent { token: String, req: Box<IpcRequest> },
     // Page automation
     Goto { tab: Option<u64>, url: String, timeout_ms: u64 },
     Snapshot { tab: Option<u64>, interactive_only: bool },
@@ -1653,14 +1676,18 @@ mod tests {
         );
         assert_eq!(p(&["folder", "new", "Refs", "--kept"]), Ok(Cmd::Folders(FolderCmd::New { name: "Refs".into(), agent: None, space: None, kept: true })));
         assert!(p(&["folders", "new", "X", "--agent", "a", "--kept"]).is_err(), "an agent's folder is never kept from the start");
-        assert_eq!(p(&["folders", "open", "12", "https://a.example"]), Ok(Cmd::Folders(FolderCmd::Open { folder: "12".into(), url: "https://a.example".into() })));
-        assert_eq!(p(&["folders", "done", "12"]), Ok(Cmd::Folders(FolderCmd::Done { folder: "12".into() })));
+        assert_eq!(p(&["folders", "open", "https://a.example", "--token", "t"]), Ok(Cmd::Folders(FolderCmd::Open { url: "https://a.example".into() })));
+        assert_eq!(p(&["folders", "done"]), Ok(Cmd::Folders(FolderCmd::Done)));
+        assert_eq!(p(&["folders", "stop"]), Ok(Cmd::Folders(FolderCmd::Stop)));
+        assert_eq!(p(&["folders", "tabs"]), Ok(Cmd::Folders(FolderCmd::Tabs)));
+        let with = parse_args(&["folders", "done", "--token", "abc"].iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
+        assert_eq!(with.global.token.as_deref(), Some("abc"));
         assert_eq!(p(&["folders", "let-go", "Flights"]), Ok(Cmd::Folders(FolderCmd::LetGo { folder: "Flights".into() })));
         assert_eq!(p(&["folders", "colour", "Flights", "#abc"]), Ok(Cmd::Folders(FolderCmd::Color { folder: "Flights".into(), color: "#abc".into() })));
-        assert!(p(&["folders", "open", "12"]).is_err());
+        assert!(p(&["folders", "open"]).is_err());
         assert!(p(&["folders", "fly"]).is_err());
         // The wire form an older or newer peer reads.
-        let wire = serde_json::to_string(&IpcRequest::Folder { cmd: FolderCmd::Done { folder: "7".into() } }).unwrap();
-        assert_eq!(wire, r#"{"op":"folder","cmd":{"done":{"folder":"7"}}}"#);
+        let wire = serde_json::to_string(&IpcRequest::AsAgent { token: "t".into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Done }) }).unwrap();
+        assert_eq!(wire, r#"{"op":"as_agent","token":"t","req":{"op":"folder","cmd":"done"}}"#);
     }
 }

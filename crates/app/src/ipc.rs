@@ -1,5 +1,15 @@
 //! Live Unix-socket IPC server and page-automation state machine for the `lointain` CLI.
 //!
+//! Trust model. The socket is the owner's alone: it sits in a 0700 folder, is itself 0600, and a
+//! connection from another user id is closed unanswered (`getpeereid`). Anything that reaches it
+//! as the same user is the person and may act on any tab or folder, as the bar can. An agent run
+//! is narrower: `folders new --agent` draws it a token (256 bits from the OS), and a request
+//! wrapped in `AsAgent` with that token reaches only the run's own folder and the tabs in it
+//! (`lointain_core::agent_run`). A wrong, expired or foreign token gets one answer
+//! (`agent_run::REFUSED`) that never says whether a folder or tab exists. Tokens live in
+//! `State::runs` only: never saved, never logged, and gone when the run is handed back, stopped,
+//! taken over by the person, or the browser quits.
+//!
 //! Idle frames pay only two atomic loads (zero locks, zero syscalls, zero redraws), keeping the
 //! perf gate completely untouched.
 
@@ -25,6 +35,8 @@ use rune::Tx;
 
 use crate::state::State;
 
+// ---- Socket paths, permissions and the peer's user -------------------------------------------
+
 /// Safe byte ceiling for `sockaddr_un.sun_path` across macOS (104 incl. NUL) and Linux (108).
 pub const MAX_UNIX_SOCKET_BYTES: usize = 100;
 
@@ -35,6 +47,33 @@ fn current_uid() -> u32 {
             fn getuid() -> u32;
         }
         unsafe { getuid() }
+    }
+}
+
+/// The user id on the other end of a Unix-socket connection, from the kernel.
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    #[allow(unsafe_code)]
+    {
+        unsafe extern "C" {
+            fn getpeereid(fd: i32, uid: *mut u32, gid: *mut u32) -> i32;
+        }
+        let (mut uid, mut gid) = (u32::MAX, u32::MAX);
+        let rc = unsafe { getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
+        (rc == 0).then_some(uid)
+    }
+}
+
+/// 32 bytes from the OS's random source, for an agent run's token.
+fn run_secret() -> Option<[u8; 32]> {
+    let mut buf = [0u8; 32];
+    #[allow(unsafe_code)]
+    {
+        unsafe extern "C" {
+            fn getentropy(buf: *mut u8, len: usize) -> i32;
+        }
+        let rc = unsafe { getentropy(buf.as_mut_ptr(), buf.len()) };
+        (rc == 0).then_some(buf)
     }
 }
 
@@ -243,6 +282,8 @@ pub fn next_cdp_id() -> u64 {
     NEXT_CDP_ID.fetch_add(1, Ordering::Relaxed)
 }
 
+// ---- The socket server: connections, requests and answers ------------------------------------
+
 /// Starts the background Unix-socket listener for live CLI control.
 pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'static) {
     if let Err(e) = ensure_socket_parent(&socket_path) {
@@ -264,7 +305,14 @@ pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'stati
             return;
         }
     };
-    let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
+    // The owner's alone: refuse to serve a socket anyone else could open.
+    let private = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600)).is_ok()
+        && std::fs::metadata(&socket_path).is_ok_and(|m| m.permissions().mode() & 0o777 == 0o600 && m.uid() == current_uid());
+    if !private {
+        eprintln!("lointain: IPC socket {} could not be made private (0600); the CLI is off", socket_path.display());
+        let _ = std::fs::remove_file(&socket_path);
+        return;
+    }
     *SERVER_SOCKET.lock().unwrap() = Some(socket_path);
 
     let wake = std::sync::Arc::new(wake);
@@ -284,6 +332,10 @@ pub fn stop_server() {
 }
 
 fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
+    // Same user only; another user's connection is closed without an answer.
+    if peer_uid(&stream) != Some(current_uid()) {
+        return;
+    }
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let resp = match read_request(&stream) {
@@ -335,8 +387,7 @@ pub fn send_request(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> 
     serde_json::from_str::<IpcResponse>(line.trim()).map_err(|e| format!("invalid IPC response: {e}"))
 }
 
-// ---------------------------------------------------------------------------------------------
-// In-flight async page operations (CDP / Goto / Wait)
+// ---- In-flight async page operations (CDP / Goto / Wait) -------------------------------------
 
 enum ActiveOp {
     /// Waiting for a single CDP eval result (eval, snapshot, text, scroll).
@@ -591,11 +642,47 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Request dispatch (shared between live socket & replay unit tests)
+// ---- Request dispatch (shared between live socket & replay unit tests) -----------------------
 
 fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> bool {
     match req {
+        // An agent run: only its own folder and the tabs in it.
+        IpcRequest::AsAgent { token, req } => {
+            let fid = match agent_gate(s, &token, &req) {
+                Ok(fid) => fid,
+                Err(e) => {
+                    let _ = reply.send(IpcResponse::err(e));
+                    return false;
+                }
+            };
+            match *req {
+                IpcRequest::Folder { cmd } => {
+                    let (resp, changed) = agent_folder(s, fid, cmd);
+                    let _ = reply.send(resp);
+                    changed
+                }
+                IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
+                    // The agent's page loads where it is: the person keeps their tab.
+                    let resolved = resolve_url(&url, &s.config.search.url);
+                    if !agent_may_visit(&resolved) {
+                        let _ = reply.send(IpcResponse::err(AGENT_ADDRESSES));
+                        return false;
+                    }
+                    navigate_out_of_view(s, TabId(id), &resolved);
+                    let now = Instant::now();
+                    push_op(ActiveOp::GotoWait {
+                        tab: id,
+                        saw_loading: false,
+                        started: now,
+                        deadline: now + Duration::from_millis(timeout_ms.max(1000)),
+                        reply,
+                    });
+                    tx.wake_after(Duration::from_millis(50));
+                    true
+                }
+                page => dispatch_request(s, tx, page, reply),
+            }
+        }
         // Extensions: answered when Chromium answers (see `ext_bridge`).
         IpcRequest::Extension { ext, action } => {
             crate::ext_manager::cli_request(s, ext.as_deref(), action, reply);
@@ -717,6 +804,13 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             changed
         }
     }
+}
+
+/// Answers `req` as the socket would, for tests: `None` while the answer waits on Chromium.
+pub fn answer_now(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (Option<IpcResponse>, bool) {
+    let (reply, rx) = mpsc::channel();
+    let changed = dispatch_request(s, tx, req, reply);
+    (rx.try_recv().ok(), changed)
 }
 
 /// Evaluates `expr` in the page of `tab` (or the active tab) and answers `reply` when Chromium
@@ -910,7 +1004,16 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                 ),
             }
         }
-        IpcRequest::Folder { cmd } => folder_request(s, cmd),
+        IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => (
+            IpcResponse::err("`folders open|tabs|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN"),
+            false,
+        ),
+        IpcRequest::Folder { cmd } => {
+            let out = folder_request(s, cmd);
+            s.runs.prune(&s.b);
+            out
+        }
+        IpcRequest::AsAgent { .. } => (IpcResponse::err(lointain_core::agent_run::REFUSED), false),
         IpcRequest::Shutdown => {
             s.quitting = true;
             tx.quit();
@@ -920,8 +1023,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Helpers shared with headless runner
+// ---- Helpers shared with headless runner -----------------------------------------------------
 
 pub fn resolve_url(raw: &str, search_template: &str) -> String {
     match url::interpret(raw) {
@@ -930,6 +1032,8 @@ pub fn resolve_url(raw: &str, search_template: &str) -> String {
         None => raw.to_string(),
     }
 }
+
+// ---- Folders: the person's commands and agent runs -------------------------------------------
 
 /// A folder by name in the current space, else by id (`12` or `#12`) in any space. A private
 /// folder is reached only from inside private browsing.
@@ -966,17 +1070,105 @@ fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
 fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
     // An agent's call must not take the person's Undo or put its own toasts in their window.
     let (undo, toast) = (s.undo.take(), s.toast.clone());
-    let done = matches!(cmd, FolderCmd::Done { .. });
     let out = folder_step(s, cmd);
     s.undo = undo;
     s.toast = toast;
-    if done && out.0.ok
-        && let Some(name) = out.0.data.as_ref().and_then(|d| d.get("name")).and_then(|v| v.as_str())
-    {
-        let agent = out.0.data.as_ref().and_then(|d| d.get("agent")).and_then(|v| v.as_str()).unwrap_or("The agent").to_string();
-        s.notify(format!("{agent} handed back “{name}”: Keep or Let go on its row, or in ⌘T"));
-    }
     out
+}
+
+/// Answers an agent step refused for the request's shape, before the token is looked at.
+const AGENT_REACH: &str =
+    "an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>";
+/// What an agent may open: web pages, never Lointain's or Chromium's own.
+const AGENT_ADDRESSES: &str = "an agent run opens web pages only (http, https or about:blank)";
+
+fn agent_may_visit(url: &str) -> bool {
+    let u = url.trim().to_ascii_lowercase();
+    u.starts_with("http://") || u.starts_with("https://") || u == "about:blank"
+}
+
+/// The folder an agent's request may act on: the request's shape first (the same answer for any
+/// token), then the token, then the tab it names, which must be in the run's folder.
+fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<lointain_core::FolderId, &'static str> {
+    use lointain_core::agent_run::REFUSED;
+    let tab = match req {
+        IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => None,
+        IpcRequest::Wait { spec: WaitSpec::Ms { .. }, .. } => None,
+        IpcRequest::Goto { tab: Some(t), .. }
+        | IpcRequest::Snapshot { tab: Some(t), .. }
+        | IpcRequest::Eval { tab: Some(t), .. }
+        | IpcRequest::Text { tab: Some(t), .. }
+        | IpcRequest::Scroll { tab: Some(t), .. }
+        | IpcRequest::Screenshot { tab: Some(t), .. }
+        | IpcRequest::Click { tab: Some(t), .. }
+        | IpcRequest::Type { tab: Some(t), .. }
+        | IpcRequest::Press { tab: Some(t), .. }
+        | IpcRequest::Wait { tab: Some(t), .. } => Some(TabId(*t)),
+        _ => return Err(AGENT_REACH),
+    };
+    let fid = s.runs.folder(token, &s.b).ok_or(REFUSED)?;
+    match tab {
+        Some(t) if !s.runs.reaches_tab(token, t, &s.b) => Err(REFUSED),
+        _ => Ok(fid),
+    }
+}
+
+/// Loads `url` in tab `id` without selecting it: an agent's page changes out of the person's way.
+fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
+    let clean = url::strip_pdf_navpanes(url);
+    s.failed.remove(&id);
+    s.recovery.remove(&id);
+    s.ensure_engine_tab(id);
+    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });
+    s.pending.insert(id, clean);
+    if let Some(t) = s.b.tab_mut(id) {
+        t.loading = true;
+    }
+    s.dirty = true;
+}
+
+/// An agent run's own folder steps, on folder `fid` its token reaches (checked by `agent_gate`).
+fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> (IpcResponse, bool) {
+    let Some(sid) = s.b.folder_space(fid) else { return (IpcResponse::err(lointain_core::agent_run::REFUSED), false) };
+    match cmd {
+        FolderCmd::Open { url } => {
+            if url.trim().is_empty() {
+                return (IpcResponse::err("usage: lointain folders open <url> --token TOKEN: the address is empty"), false);
+            }
+            let resolved = resolve_url(url.trim(), &s.config.search.url);
+            if !agent_may_visit(&resolved) {
+                return (IpcResponse::err(AGENT_ADDRESSES), false);
+            }
+            match s.b.new_tab_in_folder(sid, fid, &resolved) {
+                Ok(id) => {
+                    // The page loads out of view: the agent can drive it, the person keeps their tab.
+                    s.ensure_engine_tab(id);
+                    s.dirty = true;
+                    (IpcResponse::ok(tab_info(s, id)), true)
+                }
+                Err(_) => (IpcResponse::err("cannot open a tab in the run's folder"), false),
+            }
+        }
+        FolderCmd::Tabs => {
+            let info = folder_info(s, fid);
+            let tabs: Vec<TabInfo> = info.iter().flat_map(|f| f.tabs.iter()).filter_map(|&t| tab_info(s, TabId(t))).collect();
+            (IpcResponse::ok(serde_json::json!({ "folder": info, "tabs": tabs })), false)
+        }
+        FolderCmd::Done | FolderCmd::Stop => {
+            let stopped = matches!(cmd, FolderCmd::Stop);
+            let _ = s.b.hand_back_folder(sid, fid);
+            s.runs.end(fid);
+            s.dirty = true;
+            let info = folder_info(s, fid);
+            if let Some(f) = &info {
+                let agent = f.agent.clone().unwrap_or_else(|| "The agent".into());
+                let verb = if stopped { "stopped" } else { "handed back" };
+                s.notify(format!("{agent} {verb} “{}”: Keep or Let go on its row, or in ⌘T", f.name));
+            }
+            (IpcResponse::ok(info), true)
+        }
+        _ => (IpcResponse::err(AGENT_REACH), false),
+    }
 }
 
 fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
@@ -1011,38 +1203,30 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                 },
                 None => s.b.active_space,
             };
-            let made = match agent {
-                Some(a) => s.b.create_agent_folder(sid, &name, &a),
+            // An agent run's token comes from the OS's random source, drawn before anything changes.
+            let secret = match agent {
+                Some(_) => match run_secret() {
+                    Some(k) => Some(k),
+                    None => return (IpcResponse::err("could not draw a run token from the system"), false),
+                },
+                None => None,
+            };
+            let made = match &agent {
+                Some(a) => s.b.create_agent_folder(sid, &name, a),
                 None => s.b.create_folder(sid, &name, if kept { Section::Kept } else { Section::Regular }, &[]),
             };
             match made {
                 Ok(fid) => {
                     s.dirty = true;
-                    changed(s, fid)
+                    let Some(secret) = secret else { return changed(s, fid) };
+                    let token = s.runs.start(fid, &secret);
+                    let mut data = serde_json::to_value(folder_info(s, fid)).unwrap_or_default();
+                    data["token"] = serde_json::Value::String(token);
+                    (IpcResponse::ok(data), true)
                 }
                 Err(lointain_core::Refused::DuplicateFolderName) => (IpcResponse::err(format!("a folder named '{name}' already exists there")), false),
                 Err(lointain_core::Refused::EmptyFolderName) => (IpcResponse::err("a folder needs a name"), false),
                 Err(_) => (IpcResponse::err("cannot create a folder there"), false),
-            }
-        }
-        FolderCmd::Open { folder, url } => {
-            let fid = match target(s, &folder) {
-                Ok(f) => f,
-                Err(e) => return (IpcResponse::err(e), false),
-            };
-            let sid = s.b.folder_space(fid).expect("found");
-            if url.trim().is_empty() {
-                return (IpcResponse::err("usage: lointain folders open <folder> <url>: the address is empty"), false);
-            }
-            let resolved = resolve_url(url.trim(), &s.config.search.url);
-            match s.b.new_tab_in_folder(sid, fid, &resolved) {
-                Ok(id) => {
-                    // The page loads out of view: the agent can drive it, the person keeps their tab.
-                    s.ensure_engine_tab(id);
-                    s.dirty = true;
-                    (IpcResponse::ok(tab_info(s, id)), true)
-                }
-                Err(_) => (IpcResponse::err(format!("cannot open a tab in folder '{folder}'")), false),
             }
         }
         FolderCmd::Color { folder, color } => {
@@ -1093,8 +1277,7 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
         },
         cmd => {
             let q = match &cmd {
-                FolderCmd::Done { folder }
-                | FolderCmd::Keep { folder }
+                FolderCmd::Keep { folder }
                 | FolderCmd::Release { folder }
                 | FolderCmd::Close { folder }
                 | FolderCmd::LetGo { folder }
@@ -1110,11 +1293,8 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
             let sid = s.b.folder_space(fid).expect("found");
             let f = s.b.space(sid).and_then(|x| x.folder(fid)).expect("found");
             let (kept, has_open) = (f.section == Section::Kept, f.tabs.iter().any(|&t| s.b.tab(t).is_some_and(|x| x.open)));
-            let owner_done = f.owner.as_ref().map(|o| o.done);
             // A step that would change nothing says so, rather than answering as if it had.
             let nothing = match &cmd {
-                FolderCmd::Done { .. } if owner_done.is_none() => Some(format!("folder '{q}' has no agent run to hand back")),
-                FolderCmd::Done { .. } if owner_done == Some(true) => Some(format!("folder '{q}' is already handed back")),
                 FolderCmd::Keep { .. } if kept => Some(format!("folder '{q}' is already kept")),
                 FolderCmd::Release { .. } if !kept => Some(format!("folder '{q}' already holds regular tabs")),
                 FolderCmd::Close { .. } if !has_open => Some(format!("folder '{q}' has no open tab")),
@@ -1125,10 +1305,6 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                 return (IpcResponse::err(why), false);
             }
             match cmd {
-                FolderCmd::Done { .. } => {
-                    let _ = s.b.hand_back_folder(sid, fid);
-                    s.dirty = true;
-                }
                 FolderCmd::Keep { .. } => s.convert_folder(fid, Section::Kept),
                 FolderCmd::Release { .. } => s.convert_folder(fid, Section::Regular),
                 FolderCmd::Close { .. } => s.close_folder_tabs(fid),
@@ -1217,6 +1393,8 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
     s.ensure_engine_tab(id);
     Some(id.0)
 }
+
+// ---- CDP commands and decoding page answers --------------------------------------------------
 
 pub fn send_eval_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, expression: &str) -> u64 {
     let id = next_cdp_id();

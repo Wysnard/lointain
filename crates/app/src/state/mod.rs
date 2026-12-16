@@ -186,6 +186,8 @@ pub struct State {
     /// The folder the bar's Folder colour picker colours, when its menu opened it (else the
     /// active tab's folder).
     pub colour_folder: Option<FolderId>,
+    /// Live agent runs and their tokens (`ipc.rs`): memory only, never saved or logged.
+    pub runs: lointain_core::agent_run::Runs,
     /// Open sidebar tab/folder/section right-click or keyboard context menu.
     pub tab_menu: Option<crate::tab_menu::TabMenu>,
     /// Open web page or link context menu (`page_menu.rs`).
@@ -483,6 +485,7 @@ impl State {
             folder_editor: None,
             drag_folder_hover: None,
             colour_folder: None,
+            runs: Default::default(),
             tab_menu: None,
             page_menu: None,
             switcher: Default::default(),

@@ -86,11 +86,14 @@ A space is a context; inside it, folders are the one way to group tabs. A folder
 - **Folders for agents.** An agent can make a regular folder for its run and open its tabs there, out of your way: your tab stays selected. While the run is on the folder shows a small spark and the agent's name; once the agent hands it back, a check. Point at the folder (or reach it with the keyboard) for **Keep** and **Let go** on its row; an empty ⌘T leads with *Keep “<name>”* and *Let go of “<name>”*; *Keep the waiting folder* and *Let go of the waiting folder* are commands you can give a key in `keys.toml`. A folder still running when Lointain quits comes back handed back:
 
   ```sh
-  lointain folders new "Flight research" --agent claude   # prints the folder's id
-  lointain folders open <id> https://example.com          # a tab inside it, loading out of view
-  lointain folders done <id>                              # hand it back
-  lointain folders keep <id>    # or: lointain folders let-go <id>
+  lointain folders new "Flight research" --agent claude   # prints the folder and the run's token
+  lointain folders open https://example.com --token $T    # a tab inside it, loading out of view
+  lointain eval document.title --tab <id> --token $T      # page commands on the run's own tabs
+  lointain folders done --token $T                        # hand it back (or `stop`)
+  lointain folders keep "Flight research"    # yours: or let-go
   ```
+
+  An agent's run reaches only its own folder and the tabs in it, and only with its token: 256 random bits, kept in memory, never saved or logged, and dead once the run is handed back, stopped, kept or let go, or Lointain quits. A wrong token, another run's folder, your folders and tabs all get the same refusal. Your own folder commands need no token and reach any folder, as the bar does. The CLI's socket is yours alone (0600, and other users' connections are closed).
 
   `lointain folders` lists every folder; `close`, `archive`, `duplicate`, `split`, `release` and `color <folder> <space|name|#hex>` do the rest; `archived`, `restore <archive-id>` and `forget <archive-id>` manage the folder archive. A folder is named by its name in the current space, or by its id (`#12`). In ⌘T, *Archived folders* restores one.
 

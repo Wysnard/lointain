@@ -3467,3 +3467,35 @@ ts	id	event	commit	hash	note	result
 2026-12-16T18:02:06Z	private-jars	run	9e5de9a	a88f62b02a5b1945	exit 0, 10.8 s	holds
 2026-12-16T18:02:30Z	look-cache	run	9e5de9a	4ba526f03422dbac	exit 0, 111.7 s	holds
 2026-12-16T18:04:34Z	look-cache	run	9e5de9a	4ba526f03422dbac	exit 0, 1.3 s	holds
+2026-12-16T22:07:04Z	agent-run-tokens	add	edd1fac	71884b1b004fd3ec	An agent run reaches only its own folder and the tabs in it, and only with its token: a wrong, altered, handed-back, stopped or let-go token, another run's folder or tab, the person's folders and tabs, and any person's command all get refused (the token refusal never says whether a folder or tab exists); tokens are 256 OS-random bits, never saved, and the person's own folder commands need none	unchecked
+2026-12-16T22:07:06Z	agent-run-tokens	run	edd1fac	71884b1b004fd3ec	exit 0, 8.8 s	holds
+2026-12-16T22:07:31Z	agent-run-tokens	run	edd1fac	71884b1b004fd3ec	exit 0, 7 s	holds
+2026-12-16T22:07:41Z	folder-app-flows	run	edd1fac	266c97e1f7bf55b4	exit 0, 2.8 s	holds
+2026-12-16T22:07:44Z	folder-app-flows	sync	edd1fac	266c97e1f7bf55b4	ipc.rs: agent steps (open/tabs/done/stop) moved behind run tokens; the person's folder steps unchanged; state/folders.rs ends a run when the person keeps, lets go or archives its folder; whole_app an_agent_run test drives the agent through its token	holds
+2026-12-16T22:07:54Z	seam-open-page	run	edd1fac	9fb1c168678a9b0b	exit 0, 5.6 s	holds
+2026-12-16T22:07:59Z	seam-open-page	sync	edd1fac	9fb1c168678a9b0b	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:00Z	seam-flows	run	edd1fac	ada624bc3271f1c7	exit 0, 0.7 s	holds
+2026-12-16T22:08:01Z	seam-flows	sync	edd1fac	ada624bc3271f1c7	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:01Z	seam-app-side	run	edd1fac	a4cb64b65c34be66	exit 0, 0.8 s	holds
+2026-12-16T22:08:02Z	seam-app-side	sync	edd1fac	a4cb64b65c34be66	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:02Z	seam-host	run	edd1fac	e42b746c842bbbf4	exit 0, 0.6 s	holds
+2026-12-16T22:08:03Z	seam-host	sync	edd1fac	e42b746c842bbbf4	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:03Z	seam-events	run	edd1fac	4f426a96c5836849	exit 0, 0.7 s	holds
+2026-12-16T22:08:04Z	seam-events	sync	edd1fac	4f426a96c5836849	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:04Z	seam-sweep	run	edd1fac	334c59c83f8ece25	exit 0, 3.1 s	holds
+2026-12-16T22:08:07Z	seam-sweep	sync	edd1fac	334c59c83f8ece25	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:07Z	seam-events-sweep	run	edd1fac	dbf2e125c7d66c65	exit 0, 3.7 s	holds
+2026-12-16T22:08:11Z	seam-events-sweep	sync	edd1fac	dbf2e125c7d66c65	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:12Z	ui-idle-no-work	run	edd1fac	bc87710356ac7d28	exit 101, 5.1 s	broken
+2026-12-16T22:08:17Z	split-flows	run	edd1fac	6d312df34c61b916	exit 0, 0.7 s	holds
+2026-12-16T22:08:18Z	split-flows	sync	edd1fac	6d312df34c61b916	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:18Z	private-no-leak	run	edd1fac	5414268b69c69e2e	exit 0, 5.8 s	holds
+2026-12-16T22:08:24Z	private-no-leak	sync	edd1fac	5414268b69c69e2e	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:24Z	private-flow	run	edd1fac	b01838638a8abc85	exit 0, 1 s	holds
+2026-12-16T22:08:25Z	private-flow	sync	edd1fac	b01838638a8abc85	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:26Z	bar-scope	run	edd1fac	88141630821fd29a	exit 0, 11.5 s	holds
+2026-12-16T22:08:37Z	bar-scope	sync	edd1fac	88141630821fd29a	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:08:37Z	settings-parity	run	edd1fac	d47a21e1e0e4379d	exit 0, 2.1 s	holds
+2026-12-16T22:08:40Z	settings-parity	sync	edd1fac	d47a21e1e0e4379d	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
+2026-12-16T22:12:51Z	ui-idle-no-work	run	edd1fac	bc87710356ac7d28	exit 0, 0.5 s	holds
+2026-12-16T22:12:52Z	ui-idle-no-work	sync	edd1fac	bc87710356ac7d28	Run tokens: poll prunes runs only while one is live, so idle frames with no run do no more work; first run failed at load 24 (timing noise), passed at load 7	holds

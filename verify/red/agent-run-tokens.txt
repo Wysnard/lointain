@@ -1,0 +1,15 @@
+# planted defect (by hand, reverted): crates/app/src/ipc.rs: agent_gate skips the check that a page command's tab is in the run's folder
+# command: cargo test -q -p lointain-core --lib agent_run && cargo test -q -p lointain --test whole_app -- cli_ipc::
+# exit: 101
+FAIL  agent-run-tokens. a planted defect made the check fail at crates/app/src/ipc.rs: agent_gate skips the tab-in-folder check (exit 101)
+cli_ipc::an_agent_token_reaches_only_its_own_folder_and_tabs --- FAILED
+...
+failures:
+--
+thread 'cli_ipc::an_agent_token_reaches_only_its_own_folder_and_tabs' (26712895) panicked at crates/app/tests/whole_app/cli_ipc.rs:139:73:
+answered at once
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 3.18s
+
+error: test failed, to rerun pass `-p lointain --test whole_app`

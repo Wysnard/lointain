@@ -347,6 +347,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     if let Some((key, ring)) = s.restore_focus.take() {
         tx.focus(key, ring);
     }
+    if !s.runs.is_empty() {
+        // A run whose folder went away (its space deleted, the folder kept or let go) ends.
+        s.runs.prune(&s.b);
+    }
     changed |= ipc::poll(s, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
