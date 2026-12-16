@@ -697,11 +697,6 @@ impl State {
         let active_preserved = active_tab_id.is_some_and(|id| self.b.current().is_preserved(id));
         let active_away = active_tab.is_some_and(|t| t.is_away());
         let active_kept_loose = active_tab_id.is_some_and(|id| self.b.current().kept.contains(&id));
-        // Folder commands act on the active tab's folder, so they show only when it is in one.
-        let folder = self.b.active_folder();
-        let folder_kept = folder.is_some_and(|f| f.section == Section::Kept);
-        let folder_open = folder.map_or(0, |f| f.tabs.iter().filter(|&&t| self.b.tab(t).is_some_and(|x| x.open)).count());
-        let has_folder_archive = !self.b.archived_folders.is_empty() && !self.b.in_private();
         items.retain(|it| match &it.target {
             Target::Action(Action::DismissToast) => active_toast.is_some(),
             Target::Action(Action::ToastAction) => active_toast.as_ref().and_then(|t| t.action.as_ref()).is_some(),
@@ -711,13 +706,6 @@ impl State {
             Target::Action(Action::UpdateSavedUrl) => active_away,
             // Private tabs never sleep, so the private space does not offer it.
             Target::Action(Action::SleepOthers) => !self.b.in_private(),
-            Target::Action(Action::KeepFolder) => folder.is_some() && !folder_kept,
-            Target::Action(Action::ReleaseFolder) => folder_kept,
-            Target::Action(Action::SplitInFolder) => folder_open >= 2,
-            Target::Action(Action::ArchiveFolder) => folder.is_some() && !self.b.in_private(),
-            Target::Action(Action::CloseFolderTabs) => folder_open > 0,
-            Target::Action(Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour) => folder.is_some(),
-            Target::Action(Action::ArchivedFolders) => has_folder_archive,
             _ => true,
         });
         if let Some(t) = &active_toast

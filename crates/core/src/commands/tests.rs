@@ -724,3 +724,33 @@ fn rank_history_rows_match_the_plain_full_sort() {
         }
     }
 }
+
+/// Folder commands act on the active tab's folder: outside one they are not ranked at all, so a
+/// query like "tab" keeps every row for what it matches; inside one they are offered.
+#[test]
+fn folder_commands_rank_only_inside_a_folder() {
+    let mut b = browser();
+    let folder_actions = |b: &Browser, q: &str| -> Vec<Action> {
+        rank(q, &src(b, &[]))
+            .into_iter()
+            .filter_map(|it| match it.target {
+                Target::Action(a) if a.id().starts_with("folder.") && !matches!(a, Action::NewKeptFolder | Action::NewRegularFolder) => Some(a),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(folder_actions(&b, "this folder").is_empty());
+    assert!(folder_actions(&b, "tab").is_empty());
+    let s = b.active_space;
+    let tabs: Vec<TabId> = b.current().tabs.clone();
+    let f = b.create_folder(s, "Read", crate::model::Section::Regular, &tabs[..2]).unwrap();
+    b.select_tab(tabs[0]).unwrap();
+    let got = folder_actions(&b, "this folder");
+    for a in [Action::KeepFolder, Action::SearchInFolder, Action::SplitInFolder, Action::DuplicateFolder] {
+        assert!(got.contains(&a), "{a:?} offered inside a folder: {got:?}");
+    }
+    assert!(!got.contains(&Action::ReleaseFolder), "a regular folder is not released");
+    assert!(folder_actions(&b, "archived folders").is_empty(), "no archive yet");
+    b.archive_folder(s, f, 1).unwrap();
+    assert_eq!(folder_actions(&b, "archived folders"), vec![Action::ArchivedFolders]);
+}

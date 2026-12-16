@@ -768,6 +768,25 @@ fn action_entries() -> &'static [ActionEntry] {
     })
 }
 
+/// Whether a whole-folder command can run now: the active tab must be in a folder (Keep only for
+/// a regular one, Move to regular tabs only for a kept one, Split with two open tabs, Archive
+/// outside private browsing); Archived folders needs an archived folder. Other actions: true.
+pub fn folder_action_applies(action: Action, b: &Browser) -> bool {
+    let folder = b.active_folder();
+    let kept = folder.is_some_and(|f| f.section == crate::model::Section::Kept);
+    let open = folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count());
+    match action {
+        Action::KeepFolder => folder.is_some() && !kept,
+        Action::ReleaseFolder => kept,
+        Action::SplitInFolder => open >= 2,
+        Action::ArchiveFolder => folder.is_some() && !b.in_private(),
+        Action::CloseFolderTabs => open > 0,
+        Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => folder.is_some(),
+        Action::ArchivedFolders => !b.archived_folders.is_empty() && !b.in_private(),
+        _ => true,
+    }
+}
+
 /// Fuzzy-only matches never reach this, so any prefix match outranks any fuzzy one.
 pub const WORD: i64 = 10_000;
 pub const PREFIX: i64 = 20_000;
@@ -984,6 +1003,11 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let in_private = b.in_private();
     let can_archive = !in_private && b.can_archive_normal();
     for entry in action_entries() {
+        // A folder command acts on the active tab's folder: none offered outside one, so they
+        // never take a row from what the query matches.
+        if !folder_action_applies(entry.action, b) {
+            continue;
+        }
         // Destructive: only for the whole word, never a guess from a few letters.
         if entry.action == Action::DeleteSpace && !has_delete {
             continue;
