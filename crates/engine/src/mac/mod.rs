@@ -190,6 +190,9 @@ define_class!(
                 if switcher_page_key(event) {
                     return;
                 }
+                if page_shortcut_key(event) {
+                    return;
+                }
                 if event.r#type() == T::FlagsChanged {
                     if crate::switcher_active()
                         && !event.modifierFlags().contains(objc2_app_kit::NSEventModifierFlags::Control)
@@ -744,6 +747,36 @@ fn quit_key(event: &NSEvent) -> bool {
     let f = event.modifierFlags();
     let mods = [(M::Shift, 2), (M::Control, 4), (M::Option, 8), (M::Command, 128)].iter().filter(|(m, _)| f.contains(*m)).map(|(_, b)| b).sum();
     crate::quit_key('Q' as i32, mods)
+}
+
+/// Lointain reads a tab's keys before Chromium does: a key press aimed at a page whose chord
+/// keys.toml binds runs that binding here and never reaches Chromium. CEF runs Chrome's runtime,
+/// whose own shortcut table claims some chords before the page's key handler (`on_pre_key_event`)
+/// sees them (⌥⌘←/→, Chrome's "select the previous/next tab", did nothing in a page), so the
+/// browser and Chromium no longer compete for a key. Everything else goes on to Chromium as
+/// before, and `on_pre_key_event` still matches what this cannot read (a character keys.toml
+/// cannot name, such as ⌘& on AZERTY, by Chromium's key code). Popups, link previews and the
+/// extension popup are not tab pages and keep their own handling there; the Ctrl+Tab switcher has
+/// already had its turn (`switcher_page_key`). True when it ran a binding.
+fn page_shortcut_key(event: &NSEvent) -> bool {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    if event.r#type() != T::KeyDown || crate::switcher_active() {
+        return false;
+    }
+    let f = event.modifierFlags();
+    let flags = [(M::Shift, 2), (M::Control, 4), (M::Option, 8), (M::Command, 128)].iter().filter(|(m, _)| f.contains(*m)).map(|(_, b)| b).sum();
+    let chars = event.charactersIgnoringModifiers().map(|s| s.to_string()).unwrap_or_default();
+    let Some(chord) = lointain_core::keys::Chord::from_mac(event.keyCode(), &chars, flags) else { return false };
+    if !crate::is_page_window(event.windowNumber()) || !crate::page_shortcut(chord.key.vk(), chord.flags()) {
+        return false;
+    }
+    // Its release would reach the page alone, a keyup with no keydown: drop it too.
+    SWITCHER_KEYUP_GUARD.with(|g| {
+        let mut guard = g.get();
+        guard.record_down(event.keyCode());
+        g.set(guard);
+    });
+    true
 }
 
 pub fn install_application() {
