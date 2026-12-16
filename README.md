@@ -20,7 +20,7 @@ Lointain makes choices for you: one clear way to do each thing, a few settings t
 None of this is in the app yet:
 
 - **An agent in the bar.** ⌘T reaches an AI agent as directly as a tab or a command: ask it from the bar, and it opens tabs, reads pages and acts on them in a browser you can see and take back.
-- **Groups instead of spaces.** Folders of tabs in one sidebar list replace spaces.
+- **Spaces as contexts.** Each space keeps its own logins, in a cookie jar of its own. Today only the private space has one; normal spaces share Chromium's.
 
 ## What it does today
 
@@ -75,6 +75,27 @@ Press **⌘T**, type the Space name, select its row and press **Tab**. Choose **
 Archived Spaces disappear from the sidebar and ordinary command-bar results, even if you type the exact name. A page you visited can still appear independently in History.
 
 To restore a project, type `Archived Spaces` in the command bar and select the command. Filter by name, select a Space and press **Enter**. Archives stay until you restore them or use the trash button and confirm permanent deletion. Deleting an archive leaves History intact.
+
+## Folders
+
+A space is a context; inside it, folders are the one way to group tabs. A folder's section says how long it lasts: a **kept** folder holds links that stay, like bookmarks, and a **regular** folder holds live tabs for a task you are doing now.
+
+- **Keep or let go of a whole folder.** Drag a regular folder among the kept folders, or choose **Keep this folder** in its menu or in ⌘T: every tab in it becomes a kept link. **Move folder to regular tabs** turns it back. **Let go of this folder** closes its tabs and removes it (with Undo).
+- **Act on the whole folder.** From its menu (right-click or `…`) or from ⌘T while a tab in it is selected: **Close all tabs in this folder**, **Split two tabs in this folder**, **Duplicate this folder**, **Archive this folder**. *Archived folders* in ⌘T lists them; Enter brings one back into its space (or the current one if that space is gone).
+- **Search in this folder.** The command opens ⌘T on that folder alone: type to find one of its tabs, Enter to switch, and its whole-folder commands below.
+- **A colour of its own.** A folder takes its space's colour until you give it one from its menu (*Folder colour*, the palette), from ⌘T (*Folder colour*, also `#hex`) or the CLI. Only its folder glyph takes the tint.
+- **Folders for agents.** An agent can make a regular folder for its run and open its tabs there, out of your way: your tab stays selected. The folder shows a small spark and the agent's name. When the run is done the agent hands it back, and you keep it (it becomes a kept folder) or let it go:
+
+  ```sh
+  lointain folders new "Flight research" --agent claude   # prints the folder's id
+  lointain folders open <id> https://example.com          # a tab inside it, loading out of view
+  lointain folders done <id>                              # hand it back
+  lointain folders keep <id>    # or: lointain folders let-go <id>
+  ```
+
+  `lointain folders` lists every folder; `close`, `archive`, `duplicate`, `split`, `release` and `color <id> <space|name|#hex>` do the rest. A folder is named by its id, or by its name in the current space.
+
+Folders, their colours and agents, and archived folders are saved with the session (never the private space's).
 
 ## Peek at the sidebar
 
