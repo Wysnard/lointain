@@ -1,0 +1,10 @@
+[
+ {"file":"crates/app/src/jars.rs","find":"        if pages.is_empty() {\n            return false;\n        }\n        self.next_move_req += 1;","replace":"        if true {\n            return false;\n        }\n        self.next_move_req += 1;","why":"a move never asks the page whether it is busy"},
+ {"file":"crates/app/src/jars.rs","find":"        if p.busy.is_empty() {\n            self.run_move(p.op, tx);","replace":"        if true {\n            self.run_move(p.op, tx);","why":"a busy page moves without asking"},
+ {"file":"crates/app/src/jars.rs","find":"        if p.busy.is_empty() {\n            self.run_move(p.op, tx);\n            return;\n        }\n        let (first, why) = p.busy[0].clone();","replace":"        if p.busy.is_empty() {\n            return;\n        }\n        let (first, why) = p.busy[0].clone();","why":"a page that is not busy is never moved"},
+ {"file":"crates/app/src/jars.rs","find":"        if clock - since < MOVE_ANSWER_SECS {","replace":"        if clock - since < 1e9 {","why":"a page that never answers holds the move forever"},
+ {"file":"crates/app/src/jars.rs","find":"        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {","replace":"        if !lointain_core::url::is_sign_in_page(&t.url) {","why":"private sign-in pages ask the other Spaces"},
+ {"file":"crates/app/src/jars.rs","find":"        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {","replace":"        if self.b.is_private(id) {","why":"every page asks the other Spaces, not only sign-in pages"},
+ {"file":"crates/app/src/jars.rs","find":"        let Some(sp) = self.b.spaces.iter().find(|s| !s.private && jars.contains(&s.jar.0)) else { return false };","replace":"        let Some(sp) = self.b.spaces.iter().find(|s| !s.private) else { return false };","why":"the hint names a Space that holds no cookies for the site"},
+ {"file":"crates/app/src/jars.rs","find":"        if self.hint_question != Some((req, TabId(tab))) {","replace":"        if false {","why":"a stale or foreign answer shows the hint"}
+]

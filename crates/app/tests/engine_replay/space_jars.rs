@@ -310,3 +310,30 @@ fn only_a_normal_sign_in_page_asks_about_other_spaces() {
     assert!(rt.state.hint_question.is_none(), "private browsing never asks");
     played_to_the_end(&replay, "no-hint");
 }
+
+/// No other Space holds the site's cookies: no note. An answer to another question (a stale
+/// request number) shows nothing either.
+#[test]
+fn no_note_without_cookies_elsewhere_or_for_a_stale_answer() {
+    let login = "https://github.com/login".to_string();
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(None)),
+        Step::Sent(Command::CreateTab { tab: 3, url: login.clone(), jar: 1 }),
+        Step::Sent(Command::CookiesElsewhere { tab: 3, url: login.clone(), jars: vec![0], req }),
+    ];
+    let in_work_login = |s: &mut State| {
+        let work = s.b.spaces[1].id;
+        s.b.new_tab(work, "https://github.com/login").unwrap();
+        s.b.switch_space(work).unwrap();
+    };
+    let (mut rt, replay) = app_with(steps, World::default(), in_work_login);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loaded(3));
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: 3, req: req + 7, jars: vec![0] });
+    assert!(texts_in(&rt, "notice").is_empty(), "a stale answer shows nothing: {:?}", texts_in(&rt, "notice"));
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: 3, req, jars: vec![] });
+    assert!(texts_in(&rt, "notice").is_empty(), "no cookies elsewhere, no note: {:?}", texts_in(&rt, "notice"));
+    played_to_the_end(&replay, "no-hint-elsewhere");
+}

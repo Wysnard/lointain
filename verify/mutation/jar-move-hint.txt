@@ -1,0 +1,10 @@
+jar-move-hint: 7 of 8 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
+caught: a move never asks the page whether it is busy
+caught: a busy page moves without asking
+caught: a page that is not busy is never moved
+caught: a page that never answers holds the move forever
+caught: every page asks the other Spaces, not only sign-in pages
+caught: the hint names a Space that holds no cookies for the site
+caught: a stale or foreign answer shows the hint
+MISSED: private sign-in pages ask the other Spaces
+equivalent: the private guard is doubled by tab_jar, which has no jar for a private tab (returns before asking)
