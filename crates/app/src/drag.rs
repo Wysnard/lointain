@@ -604,8 +604,10 @@ impl State {
                 if self.b.move_tab_to_space(tab, id).is_err() {
                     return;
                 }
+                // Its page lived in the old space's cookie jar: it opens again in this one's.
+                self.rehome_pages();
                 let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
-                let note = format!("Moved to {name}");
+                let note = self.moved_note(format!("Moved to {name}"), id);
                 self.undo = Some(match origin {
                     Some((placement, index)) => Undo {
                         kind: UndoKind::MoveTab {
@@ -786,6 +788,12 @@ impl State {
     /// Reverses the last Undo entry (either putting a moved tab back in its prior space/slot or
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
+        self.undo_move_inner();
+        // A tab put back in a space with another jar gets its page made again there.
+        self.rehome_pages();
+    }
+
+    fn undo_move_inner(&mut self) {
         if !self.can_undo_move() {
             self.undo = None;
             self.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
@@ -960,7 +968,8 @@ impl State {
                     self.keys_to_page(had_page);
                 }
             }
-            UndoKind::Snapshot { browser, .. } => {
+            UndoKind::Snapshot { mut browser, .. } => {
+                browser.carry_jars_from(&self.b);
                 // Close CEF tabs for any tab that is absent or closed in the restored snapshot.
                 let to_close: Vec<TabId> = self
                     .created

@@ -224,6 +224,13 @@ pub fn ago(secs: f64) -> String {
     }
 }
 
+/// Lets `id`'s page go now and keeps its row, as sleeping does (a tab whose page must be made
+/// again in another cookie jar, `jars.rs`). False when the tab has no page.
+pub(crate) fn let_page_go(s: &mut State, id: TabId) -> bool {
+    let now = s.sleep.now();
+    put_to_sleep(s, id, now)
+}
+
 /// Lets `id`'s page go and keeps its row: closes the page, and forgets what belonged to the
 /// page (back and forward, a failed load, a typed address). The title, the icon and a cached
 /// Snapshot stay. False when the tab has no page.

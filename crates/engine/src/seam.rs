@@ -31,13 +31,25 @@ use crate::{Event, PermissionSetting, SitePermission, TabKey};
 /// app makes them. A trace holds these.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
-    CreateTab { tab: TabKey, url: String },
+    /// A page in a normal space's cookie jar (`jar`: `lointain_core::JarId`, 0 the original
+    /// profile). Added without raising [`TRACE_FORMAT`]: jar 0 is left out of a trace line, so
+    /// older traces read the same and a first space's flow writes the same line as before.
+    CreateTab {
+        tab: TabKey,
+        url: String,
+        #[serde(default, skip_serializing_if = "is_original_jar")]
+        jar: u64,
+    },
     /// A tab in the private session: its own in-memory cookie jar and cache, shared only with
     /// the other private tabs of the same session, never with normal tabs or a later session.
     CreatePrivateTab { tab: TabKey, url: String },
     /// Ends the private session: its pages are closed already; its cookie jar is let go, so
     /// the next private tab starts a fresh one.
     EndPrivate,
+    /// Lets a space's cookie jar go (its space was deleted or started afresh, and its pages
+    /// are closed already): its cookies are deleted at once, and its folder at the next start.
+    /// Jar 0, the original profile, only loses its cookies.
+    DropJar(u64),
     Navigate { tab: TabKey, url: String },
     CloseTab(TabKey),
     Back(TabKey),
@@ -249,9 +261,10 @@ pub struct Cef;
 impl Engine for Cef {
     fn send(&mut self, command: Command) {
         match command {
-            Command::CreateTab { tab, url } => crate::create_tab(tab, &url),
+            Command::CreateTab { tab, url, jar } => crate::create_tab_in_jar(tab, &url, jar),
             Command::CreatePrivateTab { tab, url } => crate::create_private_tab(tab, &url),
             Command::EndPrivate => crate::end_private(),
+            Command::DropJar(jar) => crate::drop_jar(jar),
             Command::Navigate { tab, url } => crate::navigate(tab, &url),
             Command::CloseTab(tab) => crate::close_tab(tab),
             Command::Back(tab) => crate::back(tab),
@@ -388,6 +401,10 @@ pub enum Step {
 /// older build misread a trace (a field it would drop or read wrongly), not for an added field
 /// with a default, which older traces read as before.
 pub const TRACE_FORMAT: u32 = 1;
+
+fn is_original_jar(jar: &u64) -> bool {
+    *jar == 0
+}
 
 /// The line a trace starts with.
 pub fn format_line() -> String {
@@ -973,7 +990,7 @@ mod tests {
 "#;
 
     fn create() -> Command {
-        Command::CreateTab { tab: 1, url: "https://example.com/".into() }
+        Command::CreateTab { tab: 1, url: "https://example.com/".into(), jar: 0 }
     }
 
     #[test]
@@ -1237,7 +1254,7 @@ mod tests {
     #[test]
     fn an_expected_failed_load_is_recorded() {
         let failing = "{\"got\":\"Ready\"}\n{\"sent\":{\"CreateTab\":{\"tab\":1,\"url\":\"http://127.0.0.1:1/\"}}}\n{\"got\":{\"LoadFailed\":[1,\"http://127.0.0.1:1/\"]}}\n{\"got\":{\"Loading\":{\"tab\":1,\"loading\":false,\"back\":false,\"forward\":false}}}\n";
-        let commands = vec![Command::CreateTab { tab: 1, url: "http://127.0.0.1:1/".into() }];
+        let commands = vec![Command::CreateTab { tab: 1, url: "http://127.0.0.1:1/".into(), jar: 0 }];
         let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), Some("http://127.0.0.1:1/"));
         assert!(rec.problems.is_empty(), "{:?}", rec.problems);
         assert!(rec.steps.contains(&Step::Got(Event::LoadFailed(1, "http://127.0.0.1:1/".into()))));

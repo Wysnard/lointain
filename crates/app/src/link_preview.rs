@@ -54,6 +54,9 @@ pub struct LinkPreview {
     pub source_space: SpaceId,
     /// True when opened from a private tab: uses the private RequestContext and Private Night UI.
     pub private: bool,
+    /// The cookie jar of the space it opened from (unused when private). It becomes a tab only
+    /// in a space with the same jar; anywhere else its address opens afresh.
+    pub jar: u64,
     /// Current destination URL (updated live as the user navigates inside the preview).
     pub url: String,
     /// Current destination page title (updated live for seamless promotion).
@@ -68,8 +71,11 @@ pub struct LinkPreview {
 /// Active standalone lightweight window for external macOS HTTP(S) Open URL events.
 #[derive(Clone, Debug)]
 pub struct QuickPreview {
-    /// Ephemeral engine key (`>= LINK_PREVIEW_BASE`), always created in the normal profile.
+    /// Ephemeral engine key (`>= LINK_PREVIEW_BASE`), always created in a normal space's jar:
+    /// the one of the space it would become a tab in.
     pub key: TabKey,
+    /// That cookie jar (see [`LinkPreview::jar`]).
+    pub jar: u64,
     /// Current destination URL (updated live as the user navigates inside the window).
     pub url: String,
     /// Current destination page title.

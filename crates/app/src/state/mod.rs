@@ -114,6 +114,9 @@ pub struct State {
     pub b: Browser,
     pub history: Vec<HistoryEntry>,
     pub created: HashSet<TabId>,
+    /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
+    /// whose tab moved to a space with another jar (`jars.rs`).
+    pub page_jars: HashMap<TabId, Option<lointain_core::JarId>>,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
     /// Each site's last icon, kept on disk, so restored tabs show it before they load.
@@ -432,6 +435,7 @@ impl State {
             b,
             history,
             created: HashSet::new(),
+            page_jars: HashMap::new(),
             nav: HashMap::new(),
             favicons: HashMap::new(),
             host_icons: HashMap::new(),

@@ -22,6 +22,7 @@ pub mod history;
 pub mod hover_preview;
 pub mod icons;
 pub mod ipc;
+pub mod jars;
 pub mod link_preview;
 pub mod link_status;
 pub mod look;

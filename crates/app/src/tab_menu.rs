@@ -1325,11 +1325,13 @@ impl State {
         let dest_name = dest_sp.name.clone();
         let was_active_here = self.b.current().active == Some(tab);
         let had_page = self.b.current().active.is_some();
-        let note = format!("Moved to {dest_name}");
+        let note = self.moved_note(format!("Moved to {dest_name}"), dst);
         let snap = self.snapshot_undo(note.clone(), Some(tab));
         if self.b.move_tab_to_space(tab, dst).is_err() {
             return;
         }
+        // Its page lived in the old space's cookie jar: it opens again in this one's.
+        self.rehome_pages();
         self.dirty = true;
         self.landed = Some(tab);
         self.undo = Some(snap);

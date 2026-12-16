@@ -189,7 +189,7 @@ fn session(urls: &[&str]) -> impl FnOnce(&mut State) {
 }
 
 fn started(first_page: u64, url: &str) -> Vec<Step> {
-    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: first_page, url: format!("http://{url}") })]
+    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: first_page, url: format!("http://{url}"), jar: 0 })]
 }
 
 fn with(mut steps: Vec<Step>, more: &[Command]) -> Vec<Step> {

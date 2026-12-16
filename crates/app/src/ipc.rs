@@ -851,12 +851,16 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                     s.end_private();
                     return (IpcResponse::ok(serde_json::json!({ "deleted": sid.0 })), true);
                 }
+                let jar = s.b.space(sid).map(|sp| sp.jar);
                 match s.b.close_space(sid) {
                     Ok(closed) => {
                         for t in &closed {
                             s.engine.send(Command::CloseTab(t.0));
                         }
                         s.created.retain(|t| !closed.contains(t));
+                        if let Some(jar) = jar {
+                            s.let_jar_go(jar);
+                        }
                         s.dirty = true;
                         (IpcResponse::ok(serde_json::json!({ "deleted": sid.0, "closed_tabs": closed.len() })), true)
                     }

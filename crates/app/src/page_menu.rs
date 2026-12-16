@@ -1209,12 +1209,8 @@ impl State {
         if !self.b.is_private(id) {
             self.record_visit(&clean, "");
         }
-        let cmd = if self.b.is_private(id) {
-            Command::CreatePrivateTab { tab: id.0, url: clean }
-        } else {
-            Command::CreateTab { tab: id.0, url: clean }
-        };
-        self.engine.send(cmd);
+        // In the private session's jar, or the space's own.
+        self.create_page(id, clean);
         self.engine.send(Command::FocusPage(id.0));
         self.dirty = true;
     }

@@ -12,14 +12,14 @@ fn click_text(rt: &mut Runtime<State>, t: &str) {
 /// the page of the tab that takes its place.
 #[test]
 fn clicking_a_tab_row_and_its_close_button() {
-    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(3)]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
     click_key(&mut rt, "tab-3");
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     played_to_the_end(&replay, "click-row");
 
-    let steps = with(started(4, NEXT), &[Command::CloseTab(4), Command::CreateTab { tab: 3, url: format!("http://{HOME}") }]);
+    let steps = with(started(4, NEXT), &[Command::CloseTab(4), Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
     click_label(&mut rt, "Close tab");
@@ -34,11 +34,11 @@ fn clicking_a_tab_row_and_its_close_button() {
 fn next_previous_close_and_reopen() {
     let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
     let steps = with(started(4, NEXT), &[
-        Command::CreateTab { tab: 3, url: home.clone() },
+        Command::CreateTab { tab: 3, url: home.clone(), jar: 0 },
         Command::FocusPage(3),
         Command::FocusPage(4),
         Command::CloseTab(4),
-        Command::CreateTab { tab: 5, url: next.clone() },
+        Command::CreateTab { tab: 5, url: next.clone(), jar: 0 },
         Command::FocusPage(5),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
@@ -63,14 +63,16 @@ fn going_to_another_space_makes_its_page() {
         s.b.new_tab(work, &format!("http://{NEXT}")).unwrap(); // tab 3, in Work
         s.b.new_tab(personal, &format!("http://{HOME}")).unwrap(); // tab 4, in Personal: active
     };
-    let make_work = Command::CreateTab { tab: 3, url: format!("http://{NEXT}") };
+    // In Work's own cookie jar.
+    let make_work = Command::CreateTab { tab: 3, url: format!("http://{NEXT}"), jar: 1 };
     for how in ["dot", "bar", "key", "delete"] {
         let more: Vec<Command> = match how {
             // Going there gives its page the keys (FocusPage 3).
             "dot" | "key" => vec![make_work.clone(), Command::FocusPage(3)],
             "bar" => vec![Command::ClosePopover, Command::FocusPage(4), make_work.clone(), Command::FocusPage(3)],
             // Deleting a space moves to the next without a switch: no focus handed over.
-            _ => vec![Command::ClosePopover, Command::FocusPage(4), Command::CloseTab(4), make_work.clone()],
+            // Personal's logins go with it (the original profile's cookies: jar 0).
+            _ => vec![Command::ClosePopover, Command::FocusPage(4), Command::CloseTab(4), Command::DropJar(0), make_work.clone()],
         };
         let (mut rt, replay) = app_with(with(started(4, HOME), &more), World::default(), work_tab);
         settle(&mut rt);
@@ -205,7 +207,7 @@ fn the_bar_opens_and_closes_every_way() {
 /// The empty page offers recent pages; a click opens one.
 #[test]
 fn a_recent_page_on_the_empty_page_opens() {
-    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }), Step::Sent(Command::FocusPage(3))];
+    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }), Step::Sent(Command::FocusPage(3))];
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         s.history = vec![lointain_core::commands::HistoryEntry { url: format!("http://{HOME}"), title: "Lointain test home".into(), visits: 3, last: 1 }];
     });
@@ -218,7 +220,7 @@ fn a_recent_page_on_the_empty_page_opens() {
 /// A pinned tab's tile picks it.
 #[test]
 fn a_pinned_tile_picks_its_tab() {
-    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(3)]);
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         session(&[HOME, NEXT])(s);
         s.b.pin(TabId(3)).unwrap();
@@ -488,7 +490,7 @@ fn extension_buttons_options_and_a_refused_popup() {
     let o = opts.clone();
     let (mut rt, replay) = after_open_page(
         &[
-            Command::CreateTab { tab: 4, url: opts_url.clone() },
+            Command::CreateTab { tab: 4, url: opts_url.clone(), jar: 0 },
             Command::FocusPage(4),
             Command::ClosePopover,
             Command::FocusPage(4),
@@ -505,7 +507,7 @@ fn extension_buttons_options_and_a_refused_popup() {
     // A popup Chromium refuses opens as a tab; the keys.toml command tries the popup.
     let p = pop.clone();
     let (mut rt, replay) = app_with(
-        then_sent("open-page.jsonl", &[Command::OpenPopover { tab: TAB, url: pop_url.clone() }, Command::CreateTab { tab: 4, url: pop_url.clone() }, Command::FocusPage(4)]),
+        then_sent("open-page.jsonl", &[Command::OpenPopover { tab: TAB, url: pop_url.clone() }, Command::CreateTab { tab: 4, url: pop_url.clone(), jar: 0 }, Command::FocusPage(4)]),
         World { popover_opens: false, ..World::default() },
         move |s| s.extensions = vec![p],
     );
@@ -522,7 +524,7 @@ fn extension_buttons_options_and_a_refused_popup() {
 /// Downloads opens in-place in the sidebar.
 #[test]
 fn chromium_pages_from_the_bar() {
-    let manager = Command::CreateTab { tab: lointain_engine::MANAGER, url: lointain_core::ext_manage::MANAGER_URL.into() };
+    let manager = Command::CreateTab { tab: lointain_engine::MANAGER, url: lointain_core::ext_manage::MANAGER_URL.into(), jar: 0 };
     let more = vec![
         // Manage extensions: Settings, and Chromium's manager page asked for, hidden.
         Command::ClosePopover,
@@ -537,7 +539,7 @@ fn chromium_pages_from_the_bar() {
         // Passwords and privacy: Chromium's page, in a tab.
         Command::ClosePopover,
         Command::FocusUi,
-        Command::CreateTab { tab: 5, url: "chrome://settings".into() },
+        Command::CreateTab { tab: 5, url: "chrome://settings".into(), jar: 0 },
         Command::FocusPage(5),
         Command::ClosePopover,
         Command::FocusPage(5),
@@ -575,7 +577,7 @@ fn edit_with_no_tab_opens_one() {
 /// A tab picked from the bar's results.
 #[test]
 fn a_tab_picked_from_the_bar() {
-    let steps = with(started(4, NEXT), &[Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let steps = with(started(4, NEXT), &[Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(3)]);
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         session(&[HOME, NEXT])(s);
         s.b.tab_mut(TabId(3)).unwrap().title = "Lointain test home".into();
@@ -637,7 +639,7 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
         Command::OpenPopover { tab: TAB, url: bw_url.clone() },
         Command::ClosePopover,
         // 1. In "tab" mode: click Bitwarden tile -> opens tab 4 and focuses it.
-        Command::CreateTab { tab: 4, url: bw_url.clone() },
+        Command::CreateTab { tab: 4, url: bw_url.clone(), jar: 0 },
         Command::FocusPage(4),
         // 2. Switch back to page tab 3.
         Command::FocusPage(TAB),
@@ -726,7 +728,7 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
 
     let more = [
         // 1. Collapsed strip click on ext 0 -> opens tab 4.
-        Command::CreateTab { tab: 4, url: url0.clone() },
+        Command::CreateTab { tab: 4, url: url0.clone(), jar: 0 },
         Command::FocusPage(4),
         // 2. Collapsed strip "+3" -> opens bar (ClosePopover) in Extensions scope.
         Command::ClosePopover,
@@ -735,7 +737,7 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
         // 4. Open Settings -> ClosePopover + FocusUi; click Ext 1 row in Settings -> opens tab 6 (tab 5 is Settings).
         Command::ClosePopover,
         Command::FocusUi,
-        Command::CreateTab { tab: 6, url: url1.clone() },
+        Command::CreateTab { tab: 6, url: url1.clone(), jar: 0 },
         Command::FocusPage(6),
         // 5. Popover mode on options-only Ext 1 -> reuses tab 6 (FocusPage(6)).
         Command::FocusPage(6),
@@ -743,7 +745,7 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
         Command::ClosePopover,
         Command::FocusPage(4),
         // 7. Uninstalled `ext:` command id fallback -> opens tab 7 directly.
-        Command::CreateTab { tab: 7, url: stale_url.clone() },
+        Command::CreateTab { tab: 7, url: stale_url.clone(), jar: 0 },
         Command::FocusPage(7),
     ];
     let (mut rt, replay) = after_open_page(&more, move |s| {
@@ -811,7 +813,7 @@ fn a_mod_opens_and_searches() {
     std::fs::write(dir.join("t.luau"), "lointain.command({ id = \"go\", title = \"Zebra go\", keywords = \"zebra\" }, function()\n  lointain.open(\"127.0.0.1:47183/next.html\")\n  lointain.search(\"lointain\")\nend)\n").unwrap();
     let mods = lointain::mods::Mods::load(&dir);
     let search = lointain_core::url::search_url(&Config::default().search.url, "lointain");
-    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4), Command::CreateTab { tab: 5, url: search }, Command::FocusPage(5)];
+    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(4), Command::CreateTab { tab: 5, url: search, jar: 0 }, Command::FocusPage(5)];
     let (mut rt, replay) = after_open_page(&more, move |s| {
         s.mod_commands = mods.commands();
         s.mods = mods;

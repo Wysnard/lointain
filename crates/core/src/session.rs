@@ -112,6 +112,9 @@ pub struct Saved {
     /// Archived spaces persisted out of active navigation. Older saves have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub archived: Vec<SavedArchivedSpace>,
+    /// The jar the next new space gets ([`crate::model::JarId`]). Older saves have none: 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub next_jar: u64,
 }
 
 fn default_true() -> bool {
@@ -146,6 +149,9 @@ pub struct SavedArchivedSpace {
     pub splits: Vec<SavedSplit>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub archived_at: u64,
+    /// The space's cookie jar. Older saves have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jar: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -168,6 +174,9 @@ pub struct SavedSpace {
     /// Tabs shown together, as places in `Space::ordered()` order. Older saves have none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub splits: Vec<SavedSplit>,
+    /// The space's cookie jar ([`crate::model::JarId`]). Older saves have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jar: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -281,6 +290,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
                             Some(SavedSplit { a: at(sp.a)?, b: at(sp.b)?, stacked: sp.axis == Axis::Column, share: sp.share })
                         })
                         .collect(),
+                    jar: Some(s.jar.0),
                 }
             })
             .collect(),
@@ -327,9 +337,11 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
                         .map(|sp| SavedSplit { a: sp.a, b: sp.b, stacked: sp.axis == Axis::Column, share: sp.share })
                         .collect(),
                     archived_at: a.archived_at,
+                    jar: Some(a.jar.0),
                 }
             })
             .collect(),
+        next_jar: b.next_jar(),
     }
 }
 
@@ -457,6 +469,7 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
     let active = ids.get(saved.active_space).copied().unwrap_or(ids[0]);
     b.switch_space(active).ok()?;
     load_archives(&mut b, saved);
+    restore_jars(&mut b, saved, saved.spaces.len());
     let history = saved.history.iter().map(|h| HistoryEntry { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect();
     Some((b, history))
 }
@@ -465,7 +478,19 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
 pub fn fresh_with_archives(names: &[String], saved: &Saved) -> Browser {
     let mut b = Browser::first_run(names);
     load_archives(&mut b, saved);
+    // The configured spaces take the saved spaces' jars in order: the first keeps its logins.
+    let n = b.spaces.len();
+    restore_jars(&mut b, saved, n);
     b
+}
+
+/// The saved jars of the first `spaces` saved spaces and of every archive (see
+/// [`Browser::restore_jars`]). An archive the restore skipped has no jar to give.
+fn restore_jars(b: &mut Browser, saved: &Saved, spaces: usize) {
+    let mut s: Vec<Option<u64>> = saved.spaces.iter().take(spaces).map(|s| s.jar).collect();
+    s.resize(b.spaces.iter().filter(|s| !s.private).count(), None);
+    let a: Vec<Option<u64>> = saved.archived.iter().map(|a| a.jar).collect();
+    b.restore_jars(&s, &a, saved.next_jar);
 }
 
 fn load_archives(b: &mut Browser, saved: &Saved) {
@@ -564,6 +589,7 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
             active: active_idx,
             splits,
             archived_at: sa.archived_at,
+            jar: Default::default(),
         });
     }
 }
@@ -969,5 +995,53 @@ mod split_tests {
         assert!(r_bad.archived[0].color.is_none());
         assert!(r_bad.archived[0].active.is_none(), "closed tab cannot be active");
         assert!(r_bad.archived[0].splits.is_empty(), "split involving closed tab dropped");
+    }
+
+    /// Jars survive a save: each space and archive keeps its own, and the counter goes on.
+    #[test]
+    fn jars_round_trip_and_an_archive_keeps_its_jar() {
+        use crate::model::JarId;
+        let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
+        let side = b.new_space("Side");
+        b.archive_space(side, 5).unwrap();
+        let work = b.spaces[1].id;
+        b.renew_jar(work).unwrap();
+        let json = serde_json::to_string(&save(&b, &[])).unwrap();
+        let (r, _) = restore(&serde_json::from_str(&json).unwrap()).unwrap();
+        assert_eq!(r.spaces.iter().map(|s| s.jar).collect::<Vec<_>>(), vec![JarId(0), JarId(3)]);
+        assert_eq!(r.archived[0].jar, JarId(2));
+        assert_eq!(r.next_jar(), 4);
+        assert!(r.jar_seeds.is_empty(), "a save with jars copies nothing");
+        assert!(r.check().is_empty(), "{:?}", r.check());
+    }
+
+    /// The upgrade: a save from before jars keeps the original profile in the first space and
+    /// starts every other space and archive as a copy of it, so nobody is signed out.
+    #[test]
+    fn a_save_from_before_jars_seeds_every_other_space_from_the_original_profile() {
+        use crate::model::{JarId, JarPlan};
+        let legacy = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[],"tabs":[],"active":null},{"name":"Work","hue":1,"pinned":[],"tabs":[],"active":null}],"active_space":0,"history":[],"archived":[{"id":9,"name":"Old","hue":2,"pinned":[],"tabs":[],"active":null}]}"#;
+        let (r, _) = restore(&serde_json::from_str(legacy).unwrap()).unwrap();
+        assert_eq!(r.jar_plan(), JarPlan { keep: vec![JarId(0), JarId(1), JarId(2)], seed: vec![JarId(1), JarId(2)] });
+        let again = serde_json::to_string(&save(&r, &[])).unwrap();
+        assert!(again.contains("\"next_jar\":3"), "{again}");
+        let (r2, _) = restore(&serde_json::from_str(&again).unwrap()).unwrap();
+        assert!(r2.jar_seeds.is_empty(), "seeded once: the next start copies nothing");
+    }
+
+    /// Startup without the previous tabs: the configured spaces take the saved jars in order.
+    #[test]
+    fn a_fresh_start_keeps_the_saved_jars_by_place_and_the_archives_their_own() {
+        use crate::model::JarId;
+        let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
+        let w = b.spaces[1].id;
+        b.renew_jar(w).unwrap(); // Work: jar 2
+        let side = b.new_space("Side"); // jar 3
+        b.archive_space(side, 1).unwrap();
+        let saved = save(&b, &[]);
+        let f = fresh_with_archives(&["A".into(), "B".into(), "C".into()], &saved);
+        assert_eq!(f.spaces.iter().map(|s| s.jar).collect::<Vec<_>>(), vec![JarId(0), JarId(2), JarId(4)]);
+        assert_eq!(f.archived[0].jar, JarId(3));
+        assert!(f.check().is_empty(), "{:?}", f.check());
     }
 }

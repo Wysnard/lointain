@@ -129,16 +129,12 @@ fn main() {
     let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
     let extension_list = lointain::extensions::read_all(&extensions, &dir.join("Profile"));
     let unpacked_extensions = extensions.clone();
-    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background }) {
-        eprintln!("lointain: {e}");
-        std::process::exit(1);
-    }
-    engine::heartbeat();
-    engine::listen_for_urls();
-
-    let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
+    // The session is read before Chromium starts: each space's cookie jar is a profile folder,
+    // and deleted spaces' folders go (and an upgraded session's spaces are given a copy of the
+    // original logins) only while Chromium holds none of them open.
     let mut session_problem = None;
-    let restored = if std::env::var("LOINTAIN_FRESH").is_err() {
+    let fresh = std::env::var("LOINTAIN_FRESH").is_ok();
+    let restored = if !fresh {
         match files::read_session(&dir) {
             Ok(Some(saved)) if !loaded.config.restore_session => {
                 Some((session::fresh_with_archives(&loaded.config.spaces, &saved), vec![]))
@@ -153,6 +149,20 @@ fn main() {
         None
     };
     let (browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
+    // A session that could not be read (or a fresh run beside one) may name jars this browser
+    // does not: then no jar folder is touched.
+    let jars = (!fresh && session_problem.is_none()).then(|| {
+        let plan = browser.jar_plan();
+        engine::Jars { keep: plan.keep.iter().map(|j| j.0).collect(), seed: plan.seed.iter().map(|j| j.0).collect() }
+    });
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background, jars }) {
+        eprintln!("lointain: {e}");
+        std::process::exit(1);
+    }
+    engine::heartbeat();
+    engine::listen_for_urls();
+
+    let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);

@@ -1,0 +1,166 @@
+//! Space cookie jars on disk, before Chromium starts: where each lives, removing the folders of
+//! deleted spaces, and the upgrade's copy of the original profile's logins.
+//!
+//! Jar 0 is the original profile (`<profile>/Default`, Chromium's global context). Jar `n` is
+//! `<profile>/Jar-n`, beside it: CEF wants a profile's cache path inside the root cache path.
+//! Chromium holds a jar's files open while it runs, so its folder is only ever removed or
+//! made here, before `initialize`.
+
+use std::path::{Path, PathBuf};
+
+/// What a jar folder's name starts with.
+const PREFIX: &str = "Jar-";
+
+/// What of the original profile an upgraded space starts with: what keeps a person signed in
+/// (cookies, site storage, saved logins, site settings, extension storage). Caches, service
+/// workers and Chromium's signed preferences stay behind.
+const SEED: &[&str] = &[
+    "Cookies",
+    "Cookies-journal",
+    "Network",
+    "Local Storage",
+    "IndexedDB",
+    "Login Data",
+    "Login Data-journal",
+    "Login Data For Account",
+    "Login Data For Account-journal",
+    "Web Data",
+    "Web Data-journal",
+    "Preferences",
+    "Local Extension Settings",
+    "Extension State",
+];
+
+/// The folder of jar `jar` under the profile root `root`.
+pub(crate) fn folder(root: &Path, jar: u64) -> PathBuf {
+    if jar == 0 { root.join("Default") } else { root.join(format!("{PREFIX}{jar}")) }
+}
+
+/// The jar a folder name belongs to (`Jar-3` is 3), or `None` for any other folder.
+fn jar_of(name: &str) -> Option<u64> {
+    name.strip_prefix(PREFIX).and_then(|n| n.parse().ok()).filter(|n| *n != 0)
+}
+
+/// Removes every jar folder `keep` does not name (and a copy cut short), then starts each jar
+/// in `seed` that has no folder yet as a copy of the original profile. Returns the jars removed
+/// and the jars seeded, for the log and the tests.
+pub(crate) fn tidy(root: &Path, keep: &[u64], seed: &[u64]) -> (Vec<u64>, Vec<u64>) {
+    let mut removed = vec![];
+    if let Ok(dir) = std::fs::read_dir(root) {
+        for e in dir.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with(PREFIX) && name.ends_with(".seeding") {
+                let _ = std::fs::remove_dir_all(e.path());
+            } else if let Some(j) = jar_of(&name)
+                && !keep.contains(&j)
+                && std::fs::remove_dir_all(e.path()).is_ok()
+            {
+                removed.push(j);
+            }
+        }
+    }
+    let mut seeded = vec![];
+    let original = folder(root, 0);
+    for &j in seed.iter().filter(|j| **j != 0 && keep.contains(j)) {
+        let to = folder(root, j);
+        if to.exists() || !original.exists() {
+            continue;
+        }
+        // Copied beside, then renamed: a start cut short leaves a `.seeding` folder, never a
+        // half-copied jar.
+        let tmp = root.join(format!("{PREFIX}{j}.seeding"));
+        let ok = std::fs::create_dir_all(&tmp).is_ok()
+            && SEED.iter().all(|item| {
+                let from = original.join(item);
+                !from.exists() || copy(&from, &tmp.join(item)).is_ok()
+            })
+            && std::fs::rename(&tmp, &to).is_ok();
+        if ok {
+            seeded.push(j);
+        } else {
+            let _ = std::fs::remove_dir_all(&tmp);
+            eprintln!("lointain: could not copy your logins into space jar {j}; that space starts signed out");
+        }
+    }
+    removed.sort();
+    if !removed.is_empty() || !seeded.is_empty() {
+        eprintln!("lointain: space jars: removed {removed:?}, started {seeded:?} from your logins");
+    }
+    (removed, seeded)
+}
+
+/// Copies a file or a folder, recursively.
+fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for e in std::fs::read_dir(from)? {
+            let e = e?;
+            copy(&e.path(), &to.join(e.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(from, to).map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn root() -> PathBuf {
+        let d = std::env::temp_dir().join(format!("lointain-jars-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(d.join("Default/Network")).unwrap();
+        std::fs::write(d.join("Default/Network/Cookies"), "signed in").unwrap();
+        std::fs::write(d.join("Default/Cookies"), "old cookies").unwrap();
+        std::fs::create_dir_all(d.join("Default/Cache")).unwrap();
+        std::fs::write(d.join("Default/Cache/blob"), "big").unwrap();
+        d
+    }
+
+    #[test]
+    fn jar_folders_sit_beside_the_original_profile() {
+        let r = Path::new("/p");
+        assert_eq!(folder(r, 0), Path::new("/p/Default"));
+        assert_eq!(folder(r, 7), Path::new("/p/Jar-7"));
+        assert_eq!((jar_of("Jar-7"), jar_of("Jar-0"), jar_of("Default"), jar_of("Jar-x")), (Some(7), None, None, None));
+    }
+
+    #[test]
+    fn a_deleted_space_jar_folder_goes_and_the_others_stay() {
+        let r = root();
+        for j in [1, 2, 3] {
+            std::fs::create_dir_all(folder(&r, j)).unwrap();
+        }
+        std::fs::create_dir_all(r.join("Jar-4.seeding")).unwrap();
+        let (removed, seeded) = tidy(&r, &[0, 1, 3], &[]);
+        assert_eq!((removed, seeded), (vec![2], vec![]));
+        assert!(folder(&r, 1).exists() && folder(&r, 3).exists() && !folder(&r, 2).exists());
+        assert!(!r.join("Jar-4.seeding").exists(), "a copy cut short is cleared");
+        assert!(r.join("Default/Network/Cookies").exists(), "the original profile is never touched");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn an_upgraded_space_starts_with_the_original_logins_once_and_without_caches() {
+        let r = root();
+        let (_, seeded) = tidy(&r, &[0, 1], &[1]);
+        assert_eq!(seeded, vec![1]);
+        assert_eq!(std::fs::read_to_string(r.join("Jar-1/Network/Cookies")).unwrap(), "signed in");
+        assert_eq!(std::fs::read_to_string(r.join("Jar-1/Cookies")).unwrap(), "old cookies");
+        assert!(!r.join("Jar-1/Cache").exists(), "caches are not copied");
+        // The jar has its own cookies now: a second start copies nothing over them.
+        std::fs::write(r.join("Jar-1/Network/Cookies"), "other account").unwrap();
+        let (_, again) = tidy(&r, &[0, 1], &[1]);
+        assert!(again.is_empty());
+        assert_eq!(std::fs::read_to_string(r.join("Jar-1/Network/Cookies")).unwrap(), "other account");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn a_seed_for_a_jar_the_session_does_not_keep_is_ignored() {
+        let r = root();
+        assert_eq!(tidy(&r, &[0], &[5]).1, Vec::<u64>::new());
+        assert!(!folder(&r, 5).exists());
+        let _ = std::fs::remove_dir_all(r);
+    }
+}

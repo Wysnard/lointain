@@ -211,9 +211,9 @@ fn a_tab_out_of_view_sleeps_after_the_interval_and_wakes_on_a_click() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 4, url: NEXT.into() }),
+        Step::Sent(Command::CreateTab { tab: 4, url: NEXT.into(), jar: 0 }),
         // Tab 3 shown once (its page is made), then back to tab 4.
-        Step::Sent(Command::CreateTab { tab: 3, url: HOME.into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: HOME.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         // Its page loads (the test delivers that news), and its icon is fetched.
         Step::Sent(Command::FetchFavicon { tab: 3, url: "http://127.0.0.1:47183/favicon.ico".into() }),
@@ -224,7 +224,7 @@ fn a_tab_out_of_view_sleeps_after_the_interval_and_wakes_on_a_click() {
         Step::Sent(Command::CloseTab(3)),
         Step::Got(Event::Closed(3)),
         // Its row clicked: the page is made again at its address and takes the keys.
-        Step::Sent(Command::CreateTab { tab: 3, url: HOME.into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: HOME.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
     ];
     let (mut rt, replay) = app_with(steps, |s| {
@@ -507,7 +507,7 @@ fn put_to_sleep_and_wake_from_the_tab_menu() {
     assert_eq!(menu_row(&rt, "Put to sleep"), None);
     let before = mark(&replay);
     menu_click(&mut rt, "Wake tab");
-    assert_eq!(sent_since(&replay, before), vec![Command::CreateTab { tab: 3, url: HOME.into() }, Command::FocusPage(3)]);
+    assert_eq!(sent_since(&replay, before), vec![Command::CreateTab { tab: 3, url: HOME.into(), jar: 0 }, Command::FocusPage(3)]);
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     assert!(!asleep(&rt, 3));
 }
@@ -593,7 +593,7 @@ fn selecting_a_sleeping_tab_any_way_wakes_it() {
     let before = mark(&replay);
     deliver(&mut rt, &replay, Event::Shortcut("tab.next".into()));
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
-    assert_eq!(sent_since(&replay, before), vec![Command::CreateTab { tab: 3, url: HOME.into() }, Command::FocusPage(3)]);
+    assert_eq!(sent_since(&replay, before), vec![Command::CreateTab { tab: 3, url: HOME.into(), jar: 0 }, Command::FocusPage(3)]);
     assert!(!asleep(&rt, 3));
 
     // The command bar: the sleeping tab's own row.
@@ -608,7 +608,7 @@ fn selecting_a_sleeping_tab_any_way_wakes_it() {
     });
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
-    assert!(sent_since(&replay, before).contains(&Command::CreateTab { tab: 4, url: NEXT.into() }));
+    assert!(sent_since(&replay, before).contains(&Command::CreateTab { tab: 4, url: NEXT.into(), jar: 0 }));
     assert!(!asleep(&rt, 4));
 
     // A split with a sleeping tab: its page is made to stand beside the one in view.
@@ -616,7 +616,7 @@ fn selecting_a_sleeping_tab_any_way_wakes_it() {
     let before = mark(&replay);
     rt.update(|s, _| s.split_with(TabId(5), Side::Right));
     settle(&mut rt);
-    assert!(sent_since(&replay, before).contains(&Command::CreateTab { tab: 5, url: THIRD.into() }));
+    assert!(sent_since(&replay, before).contains(&Command::CreateTab { tab: 5, url: THIRD.into(), jar: 0 }));
     assert!(!asleep(&rt, 5));
     assert_eq!(label_of(&rt, "tab-5"), rt.state.b.tab(TabId(5)).unwrap().label());
 }

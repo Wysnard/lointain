@@ -37,7 +37,7 @@ fn dragging_a_tab_reorders_it() {
 /// A press that wobbles a few points is a click: it selects the tab and moves nothing.
 #[test]
 fn a_wobble_is_still_a_click() {
-    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}") }, Command::FocusPage(3)]);
+    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(3)]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     let (x, y) = at(&rt, "tab-3", 0.5, 0.5);
@@ -114,10 +114,12 @@ fn dragging_pins_reorders_them() {
 }
 
 /// The page on screen dropped on Work's dot goes there: this space shows its neighbour (its page
-/// is made and takes the keys), the tab is Work's selected one, and you stay where you were.
+/// is made and takes the keys), the tab is Work's selected one, and you stay where you were. Its
+/// page lived in Personal's cookie jar, so it is let go (it opens in Work's when next shown), and
+/// the note says so.
 #[test]
 fn dropping_on_a_space_moves_the_tab() {
-    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4)]);
+    let steps = with(started(5, THIRD), &[Command::CloseTab(5), Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(4)]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     let home = rt.state.b.active_space;
@@ -140,7 +142,7 @@ fn dropping_on_a_space_moves_the_tab() {
     assert_eq!(rt.state.b.active_space, home, "a drop does not switch space");
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     assert_eq!(drawn_order(&rt), vec![3, 4]);
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work, with Work\u{2019}s logins"), "{:?}", texts_in(&rt, "notice"));
     played_to_the_end(&replay, "drag-space");
 }
 
@@ -189,7 +191,8 @@ fn moving_a_tab_to_a_space_from_the_bar() {
     let steps = with(started(5, THIRD), &[
         Command::ClosePopover,
         Command::FocusPage(5),
-        Command::CreateTab { tab: 4, url: format!("http://{NEXT}") },
+        Command::CloseTab(5),
+        Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
         Command::FocusPage(4),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
@@ -237,10 +240,17 @@ fn no_dead_zone_between_the_pins_and_the_rows() {
 
 /// Only the tab a drop just landed animates in: a space switch forgets it, so the rows the
 /// switch brings in do not slide. (Rune's own removal fade of the old space's rows, about a
-/// quarter second, predates drag and drop and is not this.)
+/// quarter second, predates drag and drop and is not this.) In Work the tab's page is made in
+/// Work's own cookie jar.
 #[test]
 fn switching_space_forgets_the_landed_tab() {
-    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4), Command::FocusPage(5)]);
+    let steps = with(started(5, THIRD), &[
+        Command::CloseTab(5),
+        Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
+        Command::FocusPage(4),
+        Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 1 },
+        Command::FocusPage(5),
+    ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     lift(&mut rt, "tab-5");
@@ -402,7 +412,14 @@ fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
 /// page on screen again.
 #[test]
 fn a_move_to_a_space_can_be_undone_from_its_note() {
-    let steps = with(started(5, THIRD), &[Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }, Command::FocusPage(4), Command::FocusPage(5)]);
+    // Back in Personal, its page is made again in Personal's jar.
+    let steps = with(started(5, THIRD), &[
+        Command::CloseTab(5),
+        Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
+        Command::FocusPage(4),
+        Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 0 },
+        Command::FocusPage(5),
+    ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     let before = rt.state.b.current().tabs.clone();
@@ -493,7 +510,7 @@ fn the_lifted_card_leaves_the_sidebar_and_hands_off_to_drop_preview() {
 /// The only tab of a space moved to another: no page is left here, so the browser takes the keys.
 #[test]
 fn moving_the_last_tab_away_gives_the_browser_the_keys() {
-    let steps = with(started(3, HOME), &[Command::FocusUi]);
+    let steps = with(started(3, HOME), &[Command::CloseTab(3), Command::FocusUi]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
     lift(&mut rt, "tab-3");
@@ -530,11 +547,15 @@ fn the_lifted_card_keeps_up_with_the_hand() {
 /// it leaves, now empty, gives the browser the keys.
 #[test]
 fn follow_the_tab_then_undo_from_its_new_space() {
+    // Its page opens in Work's jar there, and is let go again when the undo takes it home.
     let steps = with(started(5, THIRD), &[
-        Command::CreateTab { tab: 4, url: format!("http://{NEXT}") },
+        Command::CloseTab(5),
+        Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
         Command::FocusPage(4),
+        Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 1 },
         Command::FocusPage(5),
         Command::FocusUi,
+        Command::CloseTab(5),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
@@ -906,8 +927,8 @@ fn escape_while_dragging_divider_restores_original_share() {
         vec![
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(None)),
-            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
-            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         ],
         world,
         |s| {
@@ -944,8 +965,8 @@ fn divider_held_during_space_switch_or_end_split_restores_mouse_ignore() {
         vec![
             Step::Got(Event::Ready),
             Step::Sent(Command::SetColorScheme(None)),
-            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
-            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+            Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+            Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         ],
         world,
         |s| {

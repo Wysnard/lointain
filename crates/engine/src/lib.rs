@@ -15,6 +15,7 @@ pub mod seam;
 mod audio;
 mod bench;
 mod handlers;
+mod jars;
 mod page_menu;
 mod recovery;
 mod site_cdp;
@@ -581,6 +582,20 @@ pub struct Options {
     /// its window stays behind every other window, ignores the mouse, and never activates, so
     /// it takes no focus from the people and agents using the Mac. Pages keep drawing.
     pub background: bool,
+    /// Space cookie jars to tidy before Chromium starts (`None`: leave every jar folder alone,
+    /// as the hidden checks and a run whose session could not be read do).
+    pub jars: Option<Jars>,
+}
+
+/// The jars a session names, told to Chromium before it starts (see `lointain_core::JarPlan`).
+#[derive(Clone, Debug, Default)]
+pub struct Jars {
+    /// Every jar a space or an archived space still names: any other `Jar-N` folder belonged to
+    /// a deleted space, and is removed.
+    pub keep: Vec<u64>,
+    /// Jars to start as a copy of the original profile's logins and site storage (an upgraded
+    /// session), when their folder does not exist yet.
+    pub seed: Vec<u64>,
 }
 
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
@@ -630,6 +645,9 @@ pub fn start(options: Options) -> Result<(), String> {
     let _ = std::fs::create_dir_all(&options.data_dir);
     // Chrome restores its own windows after an unclean exit; Lointain restores tabs itself.
     let _ = std::fs::remove_dir_all(options.data_dir.join("Default").join("Sessions"));
+    if let Some(j) = &options.jars {
+        jars::tidy(&options.data_dir, &j.keep, &j.seed);
+    }
     let settings = Settings {
         no_sandbox: 0,
         external_message_pump: 1,
@@ -908,13 +926,25 @@ static READY: AtomicBool = AtomicBool::new(false);
 
 /// Chromium's light or dark mode for every page and popup (`None` follows the Mac).
 pub fn set_color_scheme(dark: Option<bool>) {
-    let Some(ctx) = request_context_get_global_context() else { return };
     let v = match dark {
         Some(true) => ColorVariant::DARK,
         Some(false) => ColorVariant::LIGHT,
         None => ColorVariant::SYSTEM,
     };
-    ctx.set_chrome_color_scheme(v, 0);
+    SCHEME.with(|c| c.set(Some(v)));
+    if let Some(ctx) = request_context_get_global_context() {
+        ctx.set_chrome_color_scheme(v, 0);
+    }
+    // Each space's jar is a profile of its own, with its own scheme.
+    JARS.with(|j| j.borrow().values().for_each(|ctx| ctx.set_chrome_color_scheme(v, 0)));
+}
+
+thread_local! {
+    /// The last colour scheme asked for, given to each jar as it is made.
+    static SCHEME: std::cell::Cell<Option<ColorVariant>> = const { std::cell::Cell::new(None) };
+    /// Each space's cookie jar that has a page made, by jar number (never 0: the original
+    /// profile is Chromium's global context). Made on first use, kept until the jar is dropped.
+    static JARS: RefCell<HashMap<u64, RequestContext>> = RefCell::new(HashMap::new());
 }
 
 
@@ -938,7 +968,7 @@ struct TabWin {
 
 thread_local! {
     static TABS: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
-    static PENDING: RefCell<Vec<(TabKey, String, bool)>> = const { RefCell::new(Vec::new()) };
+    static PENDING: RefCell<Vec<(TabKey, String, Jar)>> = const { RefCell::new(Vec::new()) };
     /// Currently pinned tab keys (`Placement::Pinned`) reported by the app via `Host::PinnedTabs`.
     static PINNED_TABS: RefCell<std::collections::HashSet<TabKey>> = RefCell::new(std::collections::HashSet::new());
     /// Active preview tab key attached per host Rune window number (for cleanup/hiding).
@@ -1076,14 +1106,66 @@ pub(crate) fn parent_window() -> Option<objc2::rc::Retained<objc2_app_kit::NSWin
 
 // ---- Creating, private & pinned tabs ------------------------------------------------------------
 
+/// Which cookie jar a page is made in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Jar {
+    /// A normal space's jar: 0 is the original profile (Chromium's global context), any other
+    /// number a profile of its own under the profile folder.
+    Space(u64),
+    /// The private session's in-memory jar.
+    Private,
+}
+
 /// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
 pub fn create_tab(key: TabKey, url: &str) {
-    create_tab_in(key, url, false)
+    create_tab_in(key, url, Jar::Space(0))
+}
+
+/// [`create_tab`] in a space's own cookie jar (`jar`; 0 is the original profile).
+pub fn create_tab_in_jar(key: TabKey, url: &str, jar: u64) {
+    create_tab_in(key, url, Jar::Space(jar))
 }
 
 /// [`create_tab`] in the private session's own in-memory profile (made on first use).
 pub fn create_private_tab(key: TabKey, url: &str) {
-    create_tab_in(key, url, true)
+    create_tab_in(key, url, Jar::Private)
+}
+
+/// The persistent request context of space jar `jar` (not 0), made on first use with its own
+/// folder under the profile root (`Jar-N`, a sibling of `Default`: CEF wants a profile's cache
+/// path inside the root cache path).
+fn jar_context(jar: u64) -> Option<RequestContext> {
+    if let Some(c) = JARS.with(|j| j.borrow().get(&jar).cloned()) {
+        return Some(c);
+    }
+    let root = OPTIONS.lock().unwrap().as_ref().map(|o| o.data_dir.clone())?;
+    let path = jars::folder(&root, jar);
+    let settings = RequestContextSettings { cache_path: CefString::from(path.to_string_lossy().as_ref()), persist_session_cookies: 1, ..Default::default() };
+    let ctx = request_context_create_context(Some(&settings), None)?;
+    if let Some(v) = SCHEME.with(|c| c.get()) {
+        ctx.set_chrome_color_scheme(v, 0);
+    }
+    if debug() {
+        eprintln!("[jar] new context jar={jar} path={}", path.display());
+    }
+    JARS.with(|j| j.borrow_mut().insert(jar, ctx.clone()));
+    Some(ctx)
+}
+
+/// Lets jar `jar` go: its cookies are deleted now (Chromium keeps its folder open, so the
+/// folder goes at the next start, when the session no longer names it). Jar 0, the original
+/// profile, loses its cookies and stays.
+pub fn drop_jar(jar: u64) {
+    PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
+    let ctx = if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow_mut().remove(&jar)) };
+    if let Some(ctx) = ctx
+        && let Some(cookies) = ctx.cookie_manager(None)
+    {
+        cookies.delete_cookies(None, None, None);
+    }
+    if debug() {
+        eprintln!("[jar] dropped jar={jar}");
+    }
 }
 
 /// The private session's request context, made on first use. An empty cache path asks CEF for
@@ -1127,26 +1209,27 @@ pub fn end_private() {
         }
     }
     let had = PRIVATE.with(|p| p.borrow_mut().take()).is_some();
-    PENDING.with(|p| p.borrow_mut().retain(|(_, _, private)| !private));
+    PENDING.with(|p| p.borrow_mut().retain(|(_, _, jar)| *jar != Jar::Private));
     if debug() {
         eprintln!("[private] ended (had a context: {had})");
     }
 }
 
-fn create_tab_in(key: TabKey, url: &str, private: bool) {
+fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
-        eprintln!("[create_tab] key={key:?} ready={} private={private} url={url}", ready());
+        eprintln!("[create_tab] key={key:?} ready={} jar={jar:?} url={url}", ready());
     }
     if !ready() {
-        PENDING.with(|p| p.borrow_mut().push((key, url.into(), private)));
+        PENDING.with(|p| p.borrow_mut().push((key, url.into(), jar)));
         return;
     }
     let sk = shared_key(key);
     let mut client = LointainClient::new(sk.clone());
     let mut delegate = LointainBrowserViewDelegate::new(key);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
-    let mut ctx = if private {
-        match private_context() {
+    let mut ctx = match jar {
+        Jar::Space(0) => None,
+        Jar::Private => match private_context() {
             Some(c) => Some(c),
             // Never fall back to the normal profile: a private page there would keep its cookies.
             None => {
@@ -1155,9 +1238,16 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
                 emit(Event::LoadFailed(key, url.to_string()));
                 return;
             }
-        }
-    } else {
-        None
+        },
+        Jar::Space(n) => match jar_context(n) {
+            Some(c) => Some(c),
+            // Never fall back to another jar: the page would read another space's logins.
+            None => {
+                eprintln!("lointain: could not open the cookie jar {n}; the tab was not opened");
+                emit(Event::LoadFailed(key, url.to_string()));
+                return;
+            }
+        },
     };
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), None, ctx.as_mut(), Some(&mut delegate)) else {
         return;
@@ -1184,7 +1274,8 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
         }
         ns
     };
-    if !private
+    // An extension's shadow tab lives in the original profile: only a page there takes it over.
+    if jar == Jar::Space(0)
         && let Some((shadow, initial_url)) = take_pending_shadow(url)
     {
         let sid = shadow.identifier();
@@ -1271,8 +1362,8 @@ pub fn flush_pending() -> bool {
     }
     let pending = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
     let made = !pending.is_empty();
-    for (k, u, private) in pending {
-        create_tab_in(k, &u, private);
+    for (k, u, jar) in pending {
+        create_tab_in(k, &u, jar);
     }
     made
 }

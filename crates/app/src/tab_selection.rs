@@ -513,13 +513,14 @@ impl State {
         if self.b.move_tabs_to_space(&ordered, dst).is_err() {
             return;
         }
+        // Their pages lived in the old space's cookie jar: they open again in this one's.
+        self.rehome_pages();
         let n = ordered.len();
         self.clear_tab_selection();
-        let note = if n == 1 {
-            format!("Moved to {}", dst_info.1)
-        } else {
-            format!("Moved {n} tabs to {}", dst_info.1)
-        };
+        let note = self.moved_note(
+            if n == 1 { format!("Moved to {}", dst_info.1) } else { format!("Moved {n} tabs to {}", dst_info.1) },
+            dst,
+        );
         self.undo = Some(Undo {
             kind: UndoKind::BulkMoveTabs {
                 from_space: from,

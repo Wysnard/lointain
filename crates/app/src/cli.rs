@@ -1261,7 +1261,7 @@ impl HeadlessWorld {
                 self.next_tab += 1;
                 self.tabs.insert(id, HeadlessTab { url: url.clone(), title: String::new(), loading: true });
                 self.active = Some(id);
-                engine.send(Command::CreateTab { tab: id, url });
+                engine.send(Command::CreateTab { tab: id, url, jar: 0 });
                 id
             }
         };
@@ -1313,7 +1313,7 @@ impl HeadlessWorld {
                 self.next_tab += 1;
                 self.tabs.insert(id, HeadlessTab { url: resolved.clone(), title: String::new(), loading: true });
                 self.active = Some(id);
-                engine.send(Command::CreateTab { tab: id, url: resolved });
+                engine.send(Command::CreateTab { tab: id, url: resolved, jar: 0 });
                 let _ = self.wait_load(engine, turn, id, default_to);
                 Ok(IpcResponse::ok(self.tab_info(id)))
             }

@@ -1909,6 +1909,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let sp = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
+            jar: 0,
             key: lointain_engine::LINK_PREVIEW_BASE,
             source_tab: src,
             source_space: sp,
@@ -1936,6 +1937,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let sp = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
+            jar: 0,
             key: lointain_engine::LINK_PREVIEW_BASE,
             source_tab: src,
             source_space: sp,
@@ -1961,6 +1963,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let pid = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
+            jar: 0,
             key: lointain_engine::LINK_PREVIEW_BASE,
             source_tab: src,
             source_space: pid,
@@ -1983,6 +1986,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("quick-preview-window", |s| {
         s.bar_inline = true;
         s.quick_preview = Some(crate::link_preview::QuickPreview {
+            jar: 0,
             key: lointain_engine::LINK_PREVIEW_BASE + 1,
             url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
             title: "Seceda ridge trail".into(),
