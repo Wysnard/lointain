@@ -14,7 +14,7 @@
 #   bar.open ⌘T   bar.edit ⌘L   find.open ⌘F   tab.close ⌘W   tab.reopen ⇧⌘T
 #   page.reload ⌘R   page.back ⌘[   page.forward ⌘]   page.copy_url ⇧⌘C   page.zoom_in ⌘= ⌘+   page.zoom_out ⌘-   page.zoom_reset ⌘0   sidebar.toggle ⌘S
 #   tab.next ⌥⌘↓ ⌃⇥   tab.prev ⌥⌘↑ ⌃⇧⇥   tab.move_down ⌥⇧⌘↓   tab.move_up ⌥⇧⌘↑
-#   space.next ⌥⌘→   space.prev ⌥⌘←   space.new ⌘N   private.open ⇧⌘N   settings.open ⌘,   history.open ⌘Y   toast.dismiss ⌃⌘.   tab.1 … tab.9 ⌘1 … ⌘9
+#   space.next ⌥⌘→   space.prev ⌥⌘←   space.new ⌘N   private.open ⇧⌘N   split.new_tab ⌥⌘T   split.flip ⌥⌘\   settings.open ⌘,   history.open ⌘Y   toast.dismiss ⌃⌘.   tab.1 … tab.9 ⌘1 … ⌘9 (a split is one number; press it again for its other side)
 # With no key until you give one: extension.popup, keys.open, and every command bar
 # action: page.print, page.dev_tools, tab.pin,
 # space.delete, private.end, appearance.open, config.open,

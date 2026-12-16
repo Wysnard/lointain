@@ -262,6 +262,17 @@ fn command_numbers_count_a_split_pair_once() {
     s.select(tabs[1]);
     s.cycle_tab(1);
     assert_eq!(s.b.current().active, Some(tabs[2]), "from the right side too");
+
+    // The pair's own number, pressed from inside the pair, walks to its other side and back.
+    s.select(tabs[0]);
+    s.nth_tab(pair_slot as u8 + 1);
+    assert_eq!(s.b.current().active, Some(tabs[1]), "again: the other side");
+    s.nth_tab(pair_slot as u8 + 1);
+    assert_eq!(s.b.current().active, Some(tabs[0]), "and back");
+    // A plain tab's own number leaves it where it is.
+    s.select(tabs[2]);
+    s.nth_tab(pair_slot as u8 + 2);
+    assert_eq!(s.b.current().active, Some(tabs[2]), "a single tab stays");
 }
 
 /// "Focus other side of split" hands the keys across the pair and back; with no split in view

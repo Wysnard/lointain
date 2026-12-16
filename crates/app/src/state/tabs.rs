@@ -711,11 +711,15 @@ impl State {
         slots
     }
 
+    /// ⌘1–9. The number of the split pair you are already in goes to its other side, so the
+    /// same key walks between the two pages.
     pub fn nth_tab(&mut self, n: u8) {
         let order = self.numbered_slots();
         let pick = if n == 9 { order.last() } else { order.get(n as usize - 1) };
         if let Some(&id) = pick {
-            self.select(id);
+            let sp = self.b.current();
+            let other = sp.active.filter(|a| *a == id).and_then(|a| sp.split_of(a).and_then(|x| x.partner(a)));
+            self.select(other.unwrap_or(id));
         }
     }
 
