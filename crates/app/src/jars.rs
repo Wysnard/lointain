@@ -73,14 +73,15 @@ impl State {
         if std::mem::take(&mut self.move_approved) {
             return false;
         }
-        if self.pending_move.is_some() {
-            // One question at a time: a second move waits for the first to settle.
-            return true;
-        }
         let dst_jar = self.b.space_jar(dst);
         let pages: Vec<TabId> = tabs.iter().copied().filter(|t| self.created.contains(t) && self.page_jars.get(t).is_some_and(|j| *j != dst_jar)).collect();
         if pages.is_empty() {
             return false;
+        }
+        if self.pending_move.is_some() {
+            // One question at a time: say so rather than drop the second move.
+            self.notify("Still asking about the last move. Try again in a moment.");
+            return true;
         }
         self.next_move_req += 1;
         let req = MOVE_REQ_BASE + self.next_move_req;
@@ -116,7 +117,13 @@ impl State {
 
     /// Every page answered, or the wait ran out: move, or ask first.
     fn settle_move(&mut self, tx: &mut Tx) {
-        let Some(p) = self.pending_move.take() else { return };
+        let Some(mut p) = self.pending_move.take() else { return };
+        // The destination went (deleted, archived) while the pages answered: nothing to move.
+        if self.b.space(p.dst).is_none_or(|s| s.private) {
+            return;
+        }
+        // A tab closed while it was asked is no reason to ask.
+        p.busy.retain(|(t, _)| self.b.tab(*t).is_some());
         if p.busy.is_empty() {
             self.run_move(p.op, tx);
             return;
@@ -131,7 +138,16 @@ impl State {
     /// busy ("not answering"). One check when no move waits.
     pub(crate) fn poll_pending_move(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let Some(p) = self.pending_move.as_mut() else { return false };
-        let since = *p.since.get_or_insert(clock);
+        let since = match p.since {
+            Some(since) => since,
+            None => {
+                // The first frame after the question: wake when the wait runs out, even if
+                // nothing else wakes the loop.
+                p.since = Some(clock);
+                tx.wake_at(clock + MOVE_ANSWER_SECS);
+                clock
+            }
+        };
         if clock - since < MOVE_ANSWER_SECS {
             return false;
         }
@@ -155,7 +171,7 @@ impl State {
         }
         let Some(host) = lointain_core::url::host(&t.url) else { return };
         let Some(own) = self.b.tab_jar(id) else { return };
-        if !self.hinted.insert((id, host)) {
+        if self.hinted.contains(&(id, host)) || self.hint_questions.values().any(|t| *t == id) {
             return;
         }
         let jars: Vec<u64> = self.b.spaces.iter().filter(|s| !s.private && s.jar != own).map(|s| s.jar.0).collect();
@@ -164,7 +180,7 @@ impl State {
         }
         self.next_move_req += 1;
         let req = MOVE_REQ_BASE + self.next_move_req;
-        self.hint_question = Some((req, id));
+        self.hint_questions.insert(req, id);
         let url = t.url.clone();
         self.engine.send(Command::CookiesElsewhere { tab: id.0, url, jars, req });
     }
@@ -172,18 +188,21 @@ impl State {
     /// The other jars answered: when one holds the site's cookies, say so, quietly, with a way
     /// to open the page in that Space ("You're signed in to github.com in Personal").
     pub(crate) fn on_cookies_elsewhere(&mut self, tab: TabKey, req: u64, jars: Vec<u64>) -> bool {
-        if self.hint_question != Some((req, TabId(tab))) {
+        if self.hint_questions.get(&req) != Some(&TabId(tab)) {
             return false;
         }
-        self.hint_question = None;
+        self.hint_questions.remove(&req);
         let id = TabId(tab);
         let Some(t) = self.b.tab(id) else { return false };
-        // Only while the page is still the one on screen, still a sign-in page.
+        // Only while the page is still the one on screen, still a sign-in page; a page out of
+        // view is asked again at its next load.
         if self.b.current().active != Some(id) || !lointain_core::url::is_sign_in_page(&t.url) {
             return false;
         }
-        let Some(sp) = self.b.spaces.iter().find(|s| !s.private && jars.contains(&s.jar.0)) else { return false };
         let host = lointain_core::url::host(&t.url).unwrap_or_default();
+        // Answered on screen: once per page and site, whatever the answer.
+        self.hinted.insert((id, host.clone()));
+        let Some(sp) = self.b.spaces.iter().find(|s| !s.private && jars.contains(&s.jar.0)) else { return false };
         let toast = lointain_core::toast::Toast::info(format!("You\u{2019}re signed in to {host} in {}", sp.name))
             .with_action(lointain_core::toast::ToastAction::OpenInSpace { space: sp.id.0, url: t.url.clone() });
         self.push_toast(toast);

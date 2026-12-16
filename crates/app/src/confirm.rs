@@ -238,7 +238,7 @@ pub fn sign_out_copy(sp: &Space) -> (String, String) {
     let title = format!("Reset {}\u{2019}s logins and site data?", sp.name);
     let body = if sp.jar == lointain_core::JarId::ORIGINAL {
         "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
-        Removed: cookies now; site data, saved passwords and autofill when Lointain next starts. Extensions and site permissions stay.\n\
+        Removed: cookies now; site data, saved passwords and autofill when Lointain next starts, with any saved until then. Extensions and site permissions stay.\n\
         Other Spaces keep theirs. This can\u{2019}t be undone."
     } else {
         "You\u{2019}ll be signed out of every site here, and open pages reload.\n\

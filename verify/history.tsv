@@ -3339,3 +3339,29 @@ ts	id	event	commit	hash	note	result
 2026-12-16T22:15:54Z	toast-notifications	sync	2e2fd92	11a4a07b66f6b800	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
 2026-12-16T22:18:02Z	jar-move-hint	add	2e2fd92	bb052ce60fafbb4d	A move between Spaces (drag, bar, tab menu, selection, folder) asks each page in another jar whether it is busy and moves at once when none is; a busy or silent page (2 s) gets the Move and reload confirm with Cancel first. On a normal sign-in page, the other Spaces' jars are asked for cookie presence only, and the note names a Space that has cookies, only for the current answer, never in private browsing	unchecked
 2026-12-16T22:18:02Z	jar-move-hint	run	2e2fd92	bb052ce60fafbb4d	exit 0, 4.3 s	holds
+2026-12-16T22:39:23Z	jar-move-hint	amend	094a567	36516de808ccb1d3	was {"property":"A move between Spaces (drag, bar, tab menu, selection, folder) asks each page in another jar whether it is busy and moves at once when none is; a busy or silent page (2 s) gets the Move and reload confirm with Cancel first. On a normal sign-in page, the other Spaces' jars are asked for cookie presence only, and the note names a Space that has cookies, only for the current answer, never in private browsing","covers":"crates/app/src/jars.rs,crates/app/src/confirm.rs,crates/engine/src/site_cdp.rs","command":"cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep::","level":"sampled"} evidence: judge round 4: covers the first Space's deferred wipe (engine jars.rs) and the new fixes (wake, gone tab/space, second move, several hint questions); 14 of 15 planted defects caught, 1 equivalent	unchecked
+2026-12-16T22:39:51Z	jar-move-hint	run	094a567	36516de808ccb1d3	exit 0, 3 s	holds
+2026-12-16T22:39:55Z	seam-open-page	run	094a567	d26ca6fa31100773	exit 0, 0.9 s	holds
+2026-12-16T22:39:56Z	seam-open-page	sync	094a567	d26ca6fa31100773	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:39:57Z	seam-flows	run	094a567	c007cd7a599e35f4	exit 0, 0.3 s	holds
+2026-12-16T22:39:57Z	seam-flows	sync	094a567	c007cd7a599e35f4	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:39:57Z	seam-app-side	run	094a567	7bd7bde5b3614842	exit 0, 0.3 s	holds
+2026-12-16T22:39:58Z	seam-app-side	sync	094a567	7bd7bde5b3614842	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:39:58Z	seam-events	run	094a567	b2049ca057538bd9	exit 0, 0.3 s	holds
+2026-12-16T22:39:58Z	seam-events	sync	094a567	b2049ca057538bd9	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:00Z	seam-sweep	run	094a567	0129f65a5b2debd7	exit 0, 1.4 s	holds
+2026-12-16T22:40:01Z	seam-sweep	sync	094a567	0129f65a5b2debd7	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:03Z	seam-events-sweep	run	094a567	df371c0bd051e4f5	exit 0, 1.4 s	holds
+2026-12-16T22:40:04Z	seam-events-sweep	sync	094a567	df371c0bd051e4f5	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:05Z	ui-idle-no-work	run	094a567	d2c2c05642a90429	exit 0, 0.5 s	holds
+2026-12-16T22:40:05Z	ui-idle-no-work	sync	094a567	d2c2c05642a90429	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:06Z	split-flows	run	094a567	24fe606f5801786b	exit 0, 0.3 s	holds
+2026-12-16T22:40:06Z	split-flows	sync	094a567	24fe606f5801786b	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:08Z	private-no-leak	run	094a567	20ac727936b0fd50	exit 0, 1.9 s	holds
+2026-12-16T22:40:10Z	private-no-leak	sync	094a567	20ac727936b0fd50	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:11Z	private-flow	run	094a567	e3b93d3ef86d961b	exit 0, 0.4 s	holds
+2026-12-16T22:40:11Z	private-flow	sync	094a567	e3b93d3ef86d961b	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:12Z	bar-scope	run	094a567	404adb463643518f	exit 0, 0.9 s	holds
+2026-12-16T22:40:13Z	bar-scope	sync	094a567	404adb463643518f	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:13Z	space-jar-folders	run	094a567	e448a3c4b7c745a8	exit 0, 0.2 s	holds
+2026-12-16T22:40:14Z	space-jar-folders	sync	094a567	e448a3c4b7c745a8	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds

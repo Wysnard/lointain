@@ -1,10 +1,92 @@
 [
- {"file":"crates/app/src/jars.rs","find":"        if pages.is_empty() {\n            return false;\n        }\n        self.next_move_req += 1;","replace":"        if true {\n            return false;\n        }\n        self.next_move_req += 1;","why":"a move never asks the page whether it is busy"},
- {"file":"crates/app/src/jars.rs","find":"        if p.busy.is_empty() {\n            self.run_move(p.op, tx);","replace":"        if true {\n            self.run_move(p.op, tx);","why":"a busy page moves without asking"},
- {"file":"crates/app/src/jars.rs","find":"        if p.busy.is_empty() {\n            self.run_move(p.op, tx);\n            return;\n        }\n        let (first, why) = p.busy[0].clone();","replace":"        if p.busy.is_empty() {\n            return;\n        }\n        let (first, why) = p.busy[0].clone();","why":"a page that is not busy is never moved"},
- {"file":"crates/app/src/jars.rs","find":"        if clock - since < MOVE_ANSWER_SECS {","replace":"        if clock - since < 1e9 {","why":"a page that never answers holds the move forever"},
- {"file":"crates/app/src/jars.rs","find":"        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {","replace":"        if !lointain_core::url::is_sign_in_page(&t.url) {","why":"private sign-in pages ask the other Spaces"},
- {"file":"crates/app/src/jars.rs","find":"        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {","replace":"        if self.b.is_private(id) {","why":"every page asks the other Spaces, not only sign-in pages"},
- {"file":"crates/app/src/jars.rs","find":"        let Some(sp) = self.b.spaces.iter().find(|s| !s.private && jars.contains(&s.jar.0)) else { return false };","replace":"        let Some(sp) = self.b.spaces.iter().find(|s| !s.private) else { return false };","why":"the hint names a Space that holds no cookies for the site"},
- {"file":"crates/app/src/jars.rs","find":"        if self.hint_question != Some((req, TabId(tab))) {","replace":"        if false {","why":"a stale or foreign answer shows the hint"}
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if pages.is_empty() {\n            return false;\n        }\n        if self.pending_move",
+  "replace": "        if true {\n            return false;\n        }\n        if self.pending_move",
+  "why": "a move never asks the page whether it is busy"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if p.busy.is_empty() {\n            self.run_move(p.op, tx);",
+  "replace": "        if true {\n            self.run_move(p.op, tx);",
+  "why": "a busy page moves without asking"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if p.busy.is_empty() {\n            self.run_move(p.op, tx);\n            return;\n        }\n        let (first, why) = p.busy[0].clone();",
+  "replace": "        if p.busy.is_empty() {\n            return;\n        }\n        let (first, why) = p.busy[0].clone();",
+  "why": "a page that is not busy is never moved"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if clock - since < MOVE_ANSWER_SECS {",
+  "replace": "        if clock - since < 1e9 {",
+  "why": "a page that never answers holds the move forever"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {",
+  "replace": "        if !lointain_core::url::is_sign_in_page(&t.url) {",
+  "why": "private sign-in pages ask the other Spaces"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {",
+  "replace": "        if self.b.is_private(id) {",
+  "why": "every page asks the other Spaces, not only sign-in pages"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        let Some(sp) = self.b.spaces.iter().find(|s| !s.private && jars.contains(&s.jar.0)) else { return false };",
+  "replace": "        let Some(sp) = self.b.spaces.iter().find(|s| !s.private) else { return false };",
+  "why": "the hint names a Space that holds no cookies for the site"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if self.hint_questions.get(&req) != Some(&TabId(tab)) {",
+  "replace": "        if false {",
+  "why": "a stale or foreign answer shows the hint"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "                tx.wake_at(clock + MOVE_ANSWER_SECS);\n",
+  "replace": "",
+  "why": "the wait for a silent page arms no wake"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if self.b.space(p.dst).is_none_or(|s| s.private) {\n            return;\n        }",
+  "replace": "",
+  "why": "a move whose destination went still asks"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        p.busy.retain(|(t, _)| self.b.tab(*t).is_some());\n",
+  "replace": "",
+  "why": "a closed tab's move still asks"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if self.pending_move.is_some() {\n            // One question at a time",
+  "replace": "        if true {\n            // One question at a time",
+  "why": "a move made while another waits is refused even with nothing to ask"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        self.hint_questions.insert(req, id);",
+  "replace": "        self.hint_questions.clear();\n        self.hint_questions.insert(req, id);",
+  "why": "a second sign-in question overwrites the first"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if self.hinted.contains(&(id, host)) || self.hint_questions.values().any(|t| *t == id) {",
+  "replace": "        if self.hinted.contains(&(id, host.clone())) || self.hint_questions.values().any(|t| *t == id) {\n            return;\n        }\n        self.hinted.insert((id, host.clone()));\n        if false {",
+  "why": "a page out of view is never asked again"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "filter(|i| unowned || !COOKIE_STORE.contains(i))",
+  "replace": "filter(|i| unowned || i.is_empty())",
+  "why": "the first Space's reset wipes the cookies of sign-ins made after it at the next start"
+ }
 ]

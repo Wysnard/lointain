@@ -1,4 +1,4 @@
-jar-move-hint: 7 of 8 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
+jar-move-hint: 14 of 15 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
 caught: a move never asks the page whether it is busy
 caught: a busy page moves without asking
 caught: a page that is not busy is never moved
@@ -6,5 +6,12 @@ caught: a page that never answers holds the move forever
 caught: every page asks the other Spaces, not only sign-in pages
 caught: the hint names a Space that holds no cookies for the site
 caught: a stale or foreign answer shows the hint
+caught: the wait for a silent page arms no wake
+caught: a move whose destination went still asks
+caught: a closed tab's move still asks
+caught: a move made while another waits is refused even with nothing to ask
+caught: a page out of view is never asked again
+caught: the first Space's reset wipes the cookies of sign-ins made after it at the next start
 MISSED: private sign-in pages ask the other Spaces
+caught: a second sign-in question overwrites the first (after the test loaded the page on screen first; rerun alone)
 equivalent: the private guard is doubled by tab_jar, which has no jar for a private tab (returns before asking)

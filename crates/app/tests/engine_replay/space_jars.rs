@@ -307,7 +307,7 @@ fn only_a_normal_sign_in_page_asks_about_other_spaces() {
         let t = s.b.new_tab(p, "https://github.com/login").unwrap();
         s.ask_signed_in_elsewhere(t);
     });
-    assert!(rt.state.hint_question.is_none(), "private browsing never asks");
+    assert!(rt.state.hint_questions.is_empty(), "private browsing never asks");
     played_to_the_end(&replay, "no-hint");
 }
 
@@ -336,4 +336,143 @@ fn no_note_without_cookies_elsewhere_or_for_a_stale_answer() {
     deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: 3, req, jars: vec![] });
     assert!(texts_in(&rt, "notice").is_empty(), "no cookies elsewhere, no note: {:?}", texts_in(&rt, "notice"));
     played_to_the_end(&replay, "no-hint-elsewhere");
+}
+
+/// Every way to move a tab between Spaces asks its page first and moves only on the answer:
+/// the tab menu's Move to Space, a selection's Move to, and a folder's Move to Space.
+#[test]
+fn every_move_entry_point_asks_the_page_first() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    for way in ["tab menu", "selection", "folder menu"] {
+        let steps = with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]);
+        let tweak = move |s: &mut State| {
+            three_tabs()(s);
+            if way == "folder menu" {
+                let sp = s.b.active_space;
+                s.b.create_folder(sp, "Trip", lointain_core::Section::Regular, &[TabId(5)]).unwrap();
+                s.b.select_tab(TabId(5)).unwrap();
+            }
+        };
+        let (mut rt, replay) = app_with(steps, World::default(), tweak);
+        settle(&mut rt);
+        let work = rt.state.b.spaces[1].id;
+        rt.update(move |s, _| match way {
+            "tab menu" => s.move_tab_to_space_by_id(TabId(5), work),
+            "selection" => {
+                s.tab_selection.tabs = [TabId(4), TabId(5)].into_iter().collect();
+                s.tab_selection.space = Some(s.b.active_space);
+                s.move_selected_tabs_to_space(work);
+            }
+            _ => {
+                let fid = s.b.current().folders[0].id;
+                s.move_folder_to_space(fid, work);
+            }
+        });
+        settle(&mut rt);
+        assert!(replay.borrow().sent.contains(&Command::AskBusy { tab: 5, req }), "{way}: asks the page");
+        assert_ne!(rt.state.b.tab(TabId(5)).unwrap().space, work, "{way}: waits for the answer");
+        deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+        assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "{way}: not busy, so it moves");
+    }
+}
+
+/// The wait for a silent page wakes the loop by itself: nothing else has to happen for the
+/// question to come up after MOVE_ANSWER_SECS.
+#[test]
+fn the_wait_for_a_silent_page_arms_a_wake() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let steps = with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]);
+    let (mut rt, _replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    for _ in 0..600 {
+        rt.frame(1.0 / 60.0);
+    }
+    let work = rt.state.b.spaces[1].id;
+    rt.update(move |s, _| s.drop_tab(TabId(5), lointain::drag::Spot::Space(work)));
+    for _ in 0..3 {
+        rt.frame(1.0 / 60.0);
+    }
+    let at = rt.clock;
+    let wake = rt.wake_deadline().expect("a wake is armed for the end of the wait");
+    assert!(wake > at && wake <= at + lointain::jars::MOVE_ANSWER_SECS + 0.1, "wake {wake} at {at}");
+}
+
+/// A move whose tab closes, or whose destination goes, while its page is asked, asks nothing
+/// afterwards; a second move that needs no question still moves at once.
+#[test]
+fn a_waiting_move_lets_go_of_what_is_gone_and_does_not_block_others() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    for what in ["tab closed", "space archived", "second move"] {
+        let steps = with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]);
+        let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+        settle(&mut rt);
+        let work = rt.state.b.spaces[1].id;
+        rt.update(move |s, _| s.drop_tab(TabId(5), lointain::drag::Spot::Space(work)));
+        settle(&mut rt);
+        match what {
+            "tab closed" => rt.update(|s, _| s.close(TabId(5))),
+            "space archived" => rt.update(move |s, _| s.archive_space(work)),
+            _ => {
+                // Tab 4 has no page: nothing to ask, it moves now.
+                rt.update(move |s, _| s.drop_tab(TabId(4), lointain::drag::Spot::Space(work)));
+                settle(&mut rt);
+                assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "the second move is not lost");
+                continue;
+            }
+        }
+        for _ in 0..(60.0 * (lointain::jars::MOVE_ANSWER_SECS + 0.5)) as usize {
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(rt.state.confirm.is_none(), "{what}: nothing left to ask about");
+        assert!(rt.state.pending_move.is_none(), "{what}");
+        let _ = replay;
+    }
+}
+
+/// Enter right after the question shows presses Cancel (focused first): the tab stays.
+#[test]
+fn enter_on_the_busy_question_cancels() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let mut steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(5), Command::AskBusy { tab: 5, req }]);
+    steps.push(Step::Got(Event::BusyReason { tab: 5, req, why: "typing".into() }));
+    steps.push(Step::Got(Event::Busy { tab: 5, req, busy: true }));
+    let (mut rt, _replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    run_from_bar(&mut rt, "move tab to work");
+    assert!(texts(&rt).iter().any(|t| t.starts_with("It\u{2019}s holding text you typed")), "{:?}", texts(&rt));
+    key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    assert!(rt.state.confirm.is_none());
+    assert_ne!(rt.state.b.tab(TabId(5)).unwrap().space, lointain_core::SpaceId(2), "Enter is Cancel");
+}
+
+/// A sign-in page that loaded out of view is asked about again at its next load, when on
+/// screen; two sign-in pages loading together each keep their own question.
+#[test]
+fn a_sign_in_page_out_of_view_is_asked_again() {
+    let tweak = |s: &mut State| {
+        let work = s.b.spaces[1].id;
+        s.b.new_tab(work, "https://gitlab.com/users/sign_in").unwrap();
+        s.b.new_tab(work, "https://github.com/login").unwrap();
+        s.b.switch_space(work).unwrap();
+    };
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), tweak);
+    settle(&mut rt);
+    let active = rt.state.b.current().active.unwrap().0;
+    let other = if active == 3 { 4 } else { 3 };
+    // The page on screen first: the later question must not replace its own.
+    replay.borrow_mut().deliver(Event::Loaded(active));
+    replay.borrow_mut().deliver(Event::Loaded(other));
+    settle(&mut rt);
+    let asked = |replay: &RefCell<Replay>, tab: u64| replay.borrow().sent.iter().filter_map(|c| if let Command::CookiesElsewhere { tab: t, req, .. } = c { (*t == tab).then_some(*req) } else { None }).collect::<Vec<_>>();
+    let (q_other, q_active) = (asked(&replay, other), asked(&replay, active));
+    assert_eq!((q_other.len(), q_active.len()), (1, 1), "both asked");
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: other, req: q_other[0], jars: vec![0] });
+    assert!(texts_in(&rt, "notice").is_empty(), "out of view: no note");
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: active, req: q_active[0], jars: vec![0] });
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.starts_with("You\u{2019}re signed in to")), "the page on screen keeps its own question: {:?}", texts_in(&rt, "notice"));
+    rt.update(move |s, _| s.select(TabId(other)));
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loaded(other));
+    assert_eq!(asked(&replay, other).len(), 2, "asked again at its next load, on screen");
 }

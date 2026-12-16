@@ -215,8 +215,8 @@ pub struct State {
     /// The next move runs without asking (it was answered, or confirmed).
     pub move_approved: bool,
     pub(crate) next_move_req: u64,
-    /// The sign-in hint's open question (`jars.rs`): its req and the tab it is about.
-    pub hint_question: Option<(u64, TabId)>,
+    /// The sign-in hint's open questions (`jars.rs`): each req and the tab it is about.
+    pub hint_questions: HashMap<u64, TabId>,
     /// Pages already hinted about, by tab and host: a hint shows once per page.
     pub(crate) hinted: HashSet<(TabId, String)>,
     /// Laid-out rects of Space dots during an active drag (window points), used for generous
@@ -507,7 +507,7 @@ impl State {
             pending_move: None,
             move_approved: false,
             next_move_req: 0,
-            hint_question: None,
+            hint_questions: HashMap::new(),
             hinted: HashSet::new(),
             space_dot_rects: HashMap::new(),
             pin_slot_rect: None,

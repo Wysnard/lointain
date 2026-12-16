@@ -47,6 +47,10 @@ pub(crate) fn folder(root: &Path, jar: u64) -> PathBuf {
 /// What of the original profile goes once no space uses it (its space was signed out or
 /// deleted): the stores that hold only web sites' logins and traces. Local Storage and IndexedDB
 /// stay: extensions keep their own state there too, and no space reads them any more.
+/// The cookie store: a reset of the first Space empties it at once (`DropJar(0)`), so the
+/// next start leaves it alone.
+const COOKIE_STORE: &[&str] = &["Cookies", "Cookies-journal", "Network"];
+
 const ORIGINAL_SITE_DATA: &[&str] = &[
     "Cookies",
     "Cookies-journal",
@@ -97,12 +101,15 @@ pub(crate) fn tidy(root: &Path, keep: &[u64], seed: &[u64], wipe_original: bool)
         }
     }
     let original = folder(root, 0);
-    // No space uses the original profile any more, or its space was reset: its sites' logins
-    // and caches go. A reset also takes the sites' own storage (Local Storage, IndexedDB, where
-    // some keep their sign-in): extensions keep their settings in their own folders.
+    // No space uses the original profile any more: its sites' logins and caches go. Its space
+    // was reset: the reset already deleted its cookies through Chromium, so the cookie store
+    // stays (sign-ins made after the reset survive this start); the rest goes, with the sites'
+    // own storage (Local Storage, IndexedDB, where some keep their sign-in). Extensions keep
+    // their settings in their own folders.
     if !keep.contains(&0) || wipe_original {
+        let unowned = !keep.contains(&0);
         let storage: &[&str] = if wipe_original { &["Local Storage", "IndexedDB"] } else { &[] };
-        for item in ORIGINAL_SITE_DATA.iter().chain(storage) {
+        for item in ORIGINAL_SITE_DATA.iter().filter(|i| unowned || !COOKIE_STORE.contains(i)).chain(storage) {
             let p = original.join(item);
             let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
         }
@@ -229,10 +236,14 @@ mod tests {
         }
         std::fs::write(r.join("Default/Login Data"), "passwords").unwrap();
         std::fs::write(r.join("Default/Preferences"), "{}").unwrap();
+        // Signed in again after the reset: those cookies are in the cookie store.
+        std::fs::create_dir_all(r.join("Default/Network")).unwrap();
+        std::fs::write(r.join("Default/Network/Cookies"), "signed in after the reset").unwrap();
         tidy(&r, &[0, 1], &[], true);
-        for gone in ["Network", "Cookies", "Login Data", "Local Storage", "IndexedDB", "Cache"] {
+        for gone in ["Login Data", "Local Storage", "IndexedDB", "Cache"] {
             assert!(!r.join("Default").join(gone).exists(), "{gone} goes");
         }
+        assert!(r.join("Default/Network/Cookies").exists(), "the reset emptied cookies already: new sign-ins stay");
         assert!(r.join("Default/Preferences").exists() && r.join("Default/Local Extension Settings").exists(), "extensions stay");
         let _ = std::fs::remove_dir_all(r);
     }

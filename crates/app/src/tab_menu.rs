@@ -1316,7 +1316,7 @@ impl State {
 
     /// Moves `tab` into `dst` (retaining pinned/kept/regular type, never auto-keeping, with Undo),
     /// leaving the active page intact when moving an inactive tab and respecting Settings tabs.
-    pub(crate) fn move_tab_to_space_by_id(&mut self, tab: TabId, dst: SpaceId) {
+    pub fn move_tab_to_space_by_id(&mut self, tab: TabId, dst: SpaceId) {
         let Some(from) = self.b.tab(tab).map(|t| t.space) else { return };
         if from == dst {
             return;
