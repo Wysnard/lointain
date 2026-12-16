@@ -23,7 +23,8 @@ LIVE BROWSER CONTROL:
   folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
                        open <folder> <url> | done <folder> (an agent hands it back)
                        keep | release | close | let-go | archive | duplicate | split <folder>
-                       color <folder> <space|name|#hex>   (<folder>: id, or name in this space)
+                       color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
+                       archived | restore <archive-id> | forget <archive-id>
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -82,7 +83,8 @@ LIVE BROWSER CONTROL:
   folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
                        open <folder> <url> | done <folder> (an agent hands it back)
                        keep | release | close | let-go | archive | duplicate | split <folder>
-                       color <folder> <space|name|#hex>   (<folder>: id, or name in this space)
+                       color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
+                       archived | restore <archive-id> | forget <archive-id>
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -141,7 +143,8 @@ LIVE BROWSER CONTROL:
   folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
                        open <folder> <url> | done <folder> (an agent hands it back)
                        keep | release | close | let-go | archive | duplicate | split <folder>
-                       color <folder> <space|name|#hex>   (<folder>: id, or name in this space)
+                       color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
+                       archived | restore <archive-id> | forget <archive-id>
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -2407,7 +2410,7 @@ $ lointain folders fly
 exit: Some(2)
 stdout:
 stderr:
-error: unknown folders subcommand 'fly' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color)
+error: unknown folders subcommand 'fly' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)
 
 $ lointain open example.com --space Work --private --background
 exit: Some(0)

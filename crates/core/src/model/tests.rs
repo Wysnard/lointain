@@ -951,3 +951,13 @@ fn a_folder_colour_is_its_own_or_its_spaces() {
     assert_eq!(b.current().folder(task).unwrap().color, None);
     assert_eq!(b.set_folder_color(s, FolderId(999), None), Err(Refused::NoSuchFolder));
 }
+
+#[test]
+fn folder_and_agent_names_drop_control_and_bidi_characters() {
+    let (mut b, s, _, _, _) = foldered();
+    let f = b.create_agent_folder(s, "Evil\nName\u{202e}", "ag\nent\u{202e}\u{7}").unwrap();
+    let folder = b.current().folder(f).unwrap();
+    assert_eq!(folder.name, "EvilName");
+    assert_eq!(folder.owner.as_ref().unwrap().agent, "agent");
+    assert_eq!(b.create_folder(s, "\n\u{7}", Section::Regular, &[]), Err(Refused::EmptyFolderName));
+}

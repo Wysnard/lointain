@@ -1020,29 +1020,37 @@ Space | Old | 1 tab · 0 kept links | Restore | RestoreArchivedSpace(ArchiveId(1
 ## archived_folders demo "old"
 ## archived_spaces demo "zzz"
 ## archived_folders demo "zzz"
+## archived_spaces demo "delete"
+## archived_folders demo "delete"
+Command | Delete “Trip” for good | Its links are forgotten · History is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+## archived_spaces demo "delete tr"
+## archived_folders demo "delete tr"
+Command | Delete “Trip” for good | Its links are forgotten · History is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
 ## folder_scope demo FolderId(9) ""
 Tab | kept.example | kept.example/c | Switch to tab | SelectTab(TabId(8)) | None | Some("IN THIS FOLDER") | false
-Command | Move folder to regular tabs | Its link becomes a regular tab | Move | Action(ReleaseFolder) | None | Some("FOLDER") | false
-Command | Duplicate this folder | A copy of “Reading” | Duplicate | Action(DuplicateFolder) | None | Some("FOLDER") | false
-Command | Folder colour | Its space’s colour, a palette colour, or #hex | Pick | EnterScope(FolderColour) | None | Some("FOLDER") | false
-Command | Archive this folder | Out of the sidebar, restore it later | Archive | Action(ArchiveFolder) | None | Some("FOLDER") | false
-Command | Close all tabs in this folder | Pages close, links stay | Close | Action(CloseFolderTabs) | None | Some("FOLDER") | false
-Command | Let go of this folder | Close 1 tab and remove the folder | Let go | Action(LetGoFolder) | None | Some("FOLDER") | true
+Command | Move folder to regular tabs | Its link becomes a regular tab | Move | FolderAction { folder: FolderId(9), action: ReleaseFolder } | None | Some("FOLDER") | false
+Command | Duplicate this folder | A copy of “Reading” | Duplicate | FolderAction { folder: FolderId(9), action: DuplicateFolder } | None | Some("FOLDER") | false
+Command | Folder colour | Its space’s colour, a palette colour, or #hex | Pick | FolderAction { folder: FolderId(9), action: FolderColour } | None | Some("FOLDER") | false
+Command | Archive this folder | Out of the sidebar, restore it later | Archive | FolderAction { folder: FolderId(9), action: ArchiveFolder } | None | Some("FOLDER") | false
+Command | Close all tabs in this folder | Pages close, links stay | Close | FolderAction { folder: FolderId(9), action: CloseFolderTabs } | None | Some("FOLDER") | false
+Command | Let go of this folder | Its kept link goes to Archived folders | Let go | FolderAction { folder: FolderId(9), action: LetGoFolder } | None | Some("FOLDER") | true
 ## folder_scope demo FolderId(9) "kept"
 Tab | kept.example | kept.example/c | Switch to tab | SelectTab(TabId(8)) | None | Some("IN THIS FOLDER") | false
+Command | Let go of this folder | Its kept link goes to Archived folders | Let go | FolderAction { folder: FolderId(9), action: LetGoFolder } | None | Some("FOLDER") | true
 ## folder_scope demo FolderId(9) "split"
-Command | Close all tabs in this folder | Pages close, links stay | Close | Action(CloseFolderTabs) | None | Some("FOLDER") | false
+Command | Let go of this folder | Its kept link goes to Archived folders | Let go | FolderAction { folder: FolderId(9), action: LetGoFolder } | None | Some("FOLDER") | true
+Command | Close all tabs in this folder | Pages close, links stay | Close | FolderAction { folder: FolderId(9), action: CloseFolderTabs } | None | Some("FOLDER") | false
 ## folder_scope demo FolderId(9) "zzz"
 ## folder_scope demo FolderId(11) ""
 Tab | Reg D | reg.example/d | Switch to tab | SelectTab(TabId(10)) | None | Some("IN THIS FOLDER") | false
-Command | Keep this folder | Its tab becomes a kept link | Keep | Action(KeepFolder) | None | Some("FOLDER") | false
-Command | Duplicate this folder | A copy of “Inbox” | Duplicate | Action(DuplicateFolder) | None | Some("FOLDER") | false
-Command | Folder colour | Its space’s colour, a palette colour, or #hex | Pick | EnterScope(FolderColour) | None | Some("FOLDER") | false
-Command | Archive this folder | Out of the sidebar, restore it later | Archive | Action(ArchiveFolder) | None | Some("FOLDER") | false
-Command | Close all tabs in this folder | Pages close, the folder stays | Close | Action(CloseFolderTabs) | None | Some("FOLDER") | false
-Command | Let go of this folder | Close 1 tab and remove the folder | Let go | Action(LetGoFolder) | None | Some("FOLDER") | true
+Command | Keep this folder | Its tab becomes a kept link | Keep | FolderAction { folder: FolderId(11), action: KeepFolder } | None | Some("FOLDER") | false
+Command | Duplicate this folder | A copy of “Inbox” | Duplicate | FolderAction { folder: FolderId(11), action: DuplicateFolder } | None | Some("FOLDER") | false
+Command | Folder colour | Its space’s colour, a palette colour, or #hex | Pick | FolderAction { folder: FolderId(11), action: FolderColour } | None | Some("FOLDER") | false
+Command | Archive this folder | Out of the sidebar, restore it later | Archive | FolderAction { folder: FolderId(11), action: ArchiveFolder } | None | Some("FOLDER") | false
+Command | Close all tabs in this folder | Pages close, the folder stays | Close | FolderAction { folder: FolderId(11), action: CloseFolderTabs } | None | Some("FOLDER") | false
+Command | Let go of this folder | Close 1 tab and remove the folder (⇧⌘T reopens it) | Let go | FolderAction { folder: FolderId(11), action: LetGoFolder } | None | Some("FOLDER") | true
 ## folder_scope demo FolderId(11) "kept"
-Command | Keep this folder | Its tab becomes a kept link | Keep | Action(KeepFolder) | None | Some("FOLDER") | false
+Command | Keep this folder | Its tab becomes a kept link | Keep | FolderAction { folder: FolderId(11), action: KeepFolder } | None | Some("FOLDER") | false
 ## folder_scope demo FolderId(11) "split"
 ## folder_scope demo FolderId(11) "zzz"
 ## folder_scope demo FolderId(999) ""
@@ -1269,6 +1277,12 @@ Command | No archived folders | Archive one from its menu or the bar | Back | Ca
 Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
 ## archived_spaces solo "zzz"
 ## archived_folders solo "zzz"
+Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+## archived_spaces solo "delete"
+## archived_folders solo "delete"
+Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+## archived_spaces solo "delete tr"
+## archived_folders solo "delete tr"
 Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
 ## folder_scope solo FolderId(999) ""
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
@@ -1564,6 +1578,10 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## archived_folders private "old"
 ## archived_spaces private "zzz"
 ## archived_folders private "zzz"
+## archived_spaces private "delete"
+## archived_folders private "delete"
+## archived_spaces private "delete tr"
+## archived_folders private "delete tr"
 ## folder_scope private FolderId(999) ""
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## folder_scope private FolderId(999) "kept"
@@ -1786,6 +1804,12 @@ Command | No archived folders | Archive one from its menu or the bar | Back | Ca
 Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
 ## archived_spaces lone "zzz"
 ## archived_folders lone "zzz"
+Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+## archived_spaces lone "delete"
+## archived_folders lone "delete"
+Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+## archived_spaces lone "delete tr"
+## archived_folders lone "delete tr"
 Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
 ## folder_scope lone FolderId(999) ""
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false

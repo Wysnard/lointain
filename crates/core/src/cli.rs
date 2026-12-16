@@ -83,6 +83,12 @@ pub enum FolderCmd {
     Split { folder: String },
     /// `space` (its space's colour), a palette name, or `#hex`.
     Color { folder: String, color: String },
+    /// The folders archived on their own, with their archive ids.
+    Archived,
+    /// Puts an archived folder back (archive id from `folders archived`).
+    Restore { archive: u64 },
+    /// Forgets an archived folder for good.
+    Forget { archive: u64 },
 }
 
 /// One folder, as `folders list` and the folder commands answer.
@@ -461,7 +467,12 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
 
 // ---- Folders: agent runs and whole-folder commands ---------------------------------------------
 
-const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | open <folder> <url> | done|keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex>";
+const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | open <folder> <url> | done|keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id>";
+
+/// An archive id as `folders archived` prints it (`12` or `#12`).
+fn archive_id(v: &str) -> Result<u64, String> {
+    v.trim_start_matches('#').parse().map_err(|_| format!("invalid archive id: {v} (see lointain folders archived)"))
+}
 
 fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
     let folder = || arg_at(args, 1, FOLDERS_USAGE);
@@ -513,7 +524,12 @@ fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
         Some("duplicate" | "dup") => Ok(FolderCmd::Duplicate { folder: folder()? }),
         Some("split") => Ok(FolderCmd::Split { folder: folder()? }),
         Some("color" | "colour") => Ok(FolderCmd::Color { folder: folder()?, color: arg_at(args, 2, FOLDERS_USAGE)? }),
-        Some(other) => Err(format!("unknown folders subcommand '{other}' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color)")),
+        Some("archived") => Ok(FolderCmd::Archived),
+        Some("restore") => Ok(FolderCmd::Restore { archive: archive_id(&folder()?)? }),
+        Some("forget") => Ok(FolderCmd::Forget { archive: archive_id(&folder()?)? }),
+        Some(other) => Err(format!(
+            "unknown folders subcommand '{other}' (expected list, new, open, done, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)"
+        )),
     }
 }
 
@@ -908,7 +924,8 @@ LIVE BROWSER CONTROL:
   folders [cmd]        list [--space NAME] | new <name> [--agent NAME] [--space NAME] [--kept]
                        open <folder> <url> | done <folder> (an agent hands it back)
                        keep | release | close | let-go | archive | duplicate | split <folder>
-                       color <folder> <space|name|#hex>   (<folder>: id, or name in this space)
+                       color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
+                       archived | restore <archive-id> | forget <archive-id>
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):

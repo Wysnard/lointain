@@ -931,15 +931,16 @@ pub fn resolve_url(raw: &str, search_template: &str) -> String {
     }
 }
 
-/// A folder by id (in any space) or by name (in the current space first, then any space).
+/// A folder by name in the current space, else by id (`12` or `#12`) in any space. A private
+/// folder is reached only from inside private browsing.
 fn find_folder(s: &State, query: &str) -> Option<lointain_core::FolderId> {
-    if let Ok(n) = query.parse::<u64>()
-        && s.b.folder_space(lointain_core::FolderId(n)).is_some()
-    {
-        return Some(lointain_core::FolderId(n));
+    let q = query.trim();
+    if let Some(f) = s.b.current().folders.iter().find(|f| f.name.eq_ignore_ascii_case(q)) {
+        return Some(f.id);
     }
-    let by_name = |sp: &lointain_core::Space| sp.folders.iter().find(|f| f.name.eq_ignore_ascii_case(query.trim())).map(|f| f.id);
-    by_name(s.b.current()).or_else(|| s.b.spaces.iter().find_map(by_name))
+    let fid = lointain_core::FolderId(q.trim_start_matches('#').parse::<u64>().ok()?);
+    let sp = s.b.space(s.b.folder_space(fid)?)?;
+    (!sp.private || s.b.in_private()).then_some(fid)
 }
 
 fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
@@ -963,6 +964,21 @@ fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
 /// `lointain folders …`: an agent makes a Regular folder for its run, opens tabs into it and
 /// hands it back; the person (or a script) keeps it, lets it go, or acts on it whole.
 fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
+    // An agent's call must not take the person's Undo or put its own toasts in their window.
+    let (undo, toast) = (s.undo.take(), s.toast.clone());
+    let done = matches!(cmd, FolderCmd::Done { .. });
+    let out = folder_step(s, cmd);
+    s.undo = undo;
+    s.toast = toast;
+    if done && out.0.ok
+        && let Some(name) = out.0.data.as_ref().and_then(|d| d.get("name")).and_then(|v| v.as_str())
+    {
+        s.notify(format!("“{name}” is ready: ⌘T, then Keep or Let go of “{name}”"));
+    }
+    out
+}
+
+fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
     use lointain_core::Section;
     let changed = |s: &State, fid| match folder_info(s, fid) {
         Some(info) => (IpcResponse::ok(info), true),
@@ -1004,7 +1020,8 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                     changed(s, fid)
                 }
                 Err(lointain_core::Refused::DuplicateFolderName) => (IpcResponse::err(format!("a folder named '{name}' already exists there")), false),
-                Err(e) => (IpcResponse::err(format!("cannot create folder: {e:?}")), false),
+                Err(lointain_core::Refused::EmptyFolderName) => (IpcResponse::err("a folder needs a name"), false),
+                Err(_) => (IpcResponse::err("cannot create a folder there"), false),
             }
         }
         FolderCmd::Open { folder, url } => {
@@ -1013,7 +1030,10 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                 Err(e) => return (IpcResponse::err(e), false),
             };
             let sid = s.b.folder_space(fid).expect("found");
-            let resolved = resolve_url(&url, &s.config.search.url);
+            if url.trim().is_empty() {
+                return (IpcResponse::err("usage: lointain folders open <folder> <url>: the address is empty"), false);
+            }
+            let resolved = resolve_url(url.trim(), &s.config.search.url);
             match s.b.new_tab_in_folder(sid, fid, &resolved) {
                 Ok(id) => {
                     // The page loads out of view: the agent can drive it, the person keeps their tab.
@@ -1021,7 +1041,7 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                     s.dirty = true;
                     (IpcResponse::ok(tab_info(s, id)), true)
                 }
-                Err(e) => (IpcResponse::err(format!("cannot open in folder: {e:?}")), false),
+                Err(_) => (IpcResponse::err(format!("cannot open a tab in folder '{folder}'")), false),
             }
         }
         FolderCmd::Color { folder, color } => {
@@ -1038,12 +1058,38 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                 Some(SpaceColor::Own(c.to_string()))
             };
             let sid = s.b.folder_space(fid).expect("found");
-            if s.b.clone().set_folder_color(sid, fid, sc.clone()).is_err() {
+            if s.b.set_folder_color(sid, fid, sc).is_err() {
                 return (IpcResponse::err(format!("invalid folder color '{color}' (use space, grey, blue, pink, green, sand, lilac, stone, or #rrggbb)")), false);
             }
-            s.set_folder_colour(fid, sc);
+            s.dirty = true;
             changed(s, fid)
         }
+        FolderCmd::Archived => {
+            let list: Vec<serde_json::Value> = s
+                .b
+                .archived_folders
+                .iter()
+                .map(|a| serde_json::json!({ "archive": a.id.0, "name": a.folder.name, "space": a.space_name, "tabs": a.folder.tabs.len(), "section": if a.folder.section == Section::Kept { "kept" } else { "regular" } }))
+                .collect();
+            (IpcResponse::ok(list), false)
+        }
+        FolderCmd::Restore { archive } => {
+            let cur = s.b.active_space;
+            match s.b.restore_archived_folder(lointain_core::ArchiveId(archive), cur) {
+                Ok((_, fid, _)) => {
+                    s.dirty = true;
+                    changed(s, fid)
+                }
+                Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
+            }
+        }
+        FolderCmd::Forget { archive } => match s.b.delete_archived_folder(lointain_core::ArchiveId(archive)) {
+            Ok(a) => {
+                s.dirty = true;
+                (IpcResponse::ok(serde_json::json!({ "forgot": archive, "name": a.folder.name })), true)
+            }
+            Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
+        },
         cmd => {
             let q = match &cmd {
                 FolderCmd::Done { folder }
@@ -1061,24 +1107,46 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                 Err(e) => return (IpcResponse::err(e), false),
             };
             let sid = s.b.folder_space(fid).expect("found");
+            let f = s.b.space(sid).and_then(|x| x.folder(fid)).expect("found");
+            let (kept, has_open) = (f.section == Section::Kept, f.tabs.iter().any(|&t| s.b.tab(t).is_some_and(|x| x.open)));
+            let owner_done = f.owner.as_ref().map(|o| o.done);
+            // A step that would change nothing says so, rather than answering as if it had.
+            let nothing = match &cmd {
+                FolderCmd::Done { .. } if owner_done.is_none() => Some(format!("folder '{q}' has no agent run to hand back")),
+                FolderCmd::Done { .. } if owner_done == Some(true) => Some(format!("folder '{q}' is already handed back")),
+                FolderCmd::Keep { .. } if kept => Some(format!("folder '{q}' is already kept")),
+                FolderCmd::Release { .. } if !kept => Some(format!("folder '{q}' already holds regular tabs")),
+                FolderCmd::Close { .. } if !has_open => Some(format!("folder '{q}' has no open tab")),
+                FolderCmd::Split { .. } if sid != s.b.active_space => Some(format!("folder '{q}' is in another space: switch to it first")),
+                _ => None,
+            };
+            if let Some(why) = nothing {
+                return (IpcResponse::err(why), false);
+            }
             match cmd {
                 FolderCmd::Done { .. } => {
-                    if s.b.hand_back_folder(sid, fid).is_err() {
-                        return (IpcResponse::err(format!("folder '{q}' has no agent run to hand back")), false);
-                    }
-                    let name = s.b.space(sid).and_then(|x| x.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
-                    s.notify(format!("“{name}” is ready: keep it or let it go from its menu"));
+                    let _ = s.b.hand_back_folder(sid, fid);
                     s.dirty = true;
                 }
                 FolderCmd::Keep { .. } => s.convert_folder(fid, Section::Kept),
                 FolderCmd::Release { .. } => s.convert_folder(fid, Section::Regular),
                 FolderCmd::Close { .. } => s.close_folder_tabs(fid),
-                FolderCmd::LetGo { .. } => s.let_go_folder(fid),
+                FolderCmd::LetGo { .. } => {
+                    let archive = kept && !s.b.space(sid).is_some_and(|x| x.private);
+                    let before = s.b.archived_folders.last().map(|a| a.id);
+                    s.let_go_folder(fid);
+                    let after = s.b.archived_folders.last().map(|a| a.id);
+                    if archive && after != before {
+                        return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "archived": after.map(|a| a.0) })), true);
+                    }
+                }
                 FolderCmd::Archive { .. } => {
                     if s.b.space(sid).is_some_and(|x| x.private) {
                         return (IpcResponse::err("private folders are never archived"), false);
                     }
                     s.archive_folder(fid);
+                    let id = s.b.archived_folders.last().map(|a| a.id.0);
+                    return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "archived": id })), true);
                 }
                 FolderCmd::Duplicate { .. } => {
                     let before: Vec<_> = s.b.space(sid).map(|x| x.folders.iter().map(|f| f.id).collect()).unwrap_or_default();
@@ -1093,9 +1161,6 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                     let open = s.b.space(sid).and_then(|x| x.folder(fid)).map_or(0, |f| f.tabs.iter().filter(|&&t| s.b.tab(t).is_some_and(|x| x.open)).count());
                     if open < 2 {
                         return (IpcResponse::err(format!("folder '{q}' needs two open tabs to split")), false);
-                    }
-                    if sid != s.b.active_space {
-                        s.switch_space(sid);
                     }
                     s.split_in_folder(fid);
                 }

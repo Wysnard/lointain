@@ -279,3 +279,87 @@ fn the_bar_keeps_searches_archives_restores_duplicates_and_splits_a_folder() {
     assert_eq!(urls, ["https://alps.example/huts", "https://alps.example/trains"]);
     assert!(rt.state.b.archived_folders.is_empty());
 }
+
+/// Search in this folder opened from another folder's menu acts on that folder, not on the
+/// active tab's (review F1); its close-all row closes that folder's pages.
+#[test]
+fn a_folder_scope_opened_from_its_menu_acts_on_that_folder() {
+    let (mut mine, mut other) = (FolderId(0), FolderId(0));
+    let mut other_tab = TabId(0);
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        let a = open_tab(s, sp, "https://mine.example/a", "Mine A");
+        let b = open_tab(s, sp, "https://mine.example/b", "Mine B");
+        mine = s.b.create_folder(sp, "Mine", Section::Regular, &[a, b]).unwrap();
+        other_tab = open_tab(s, sp, "https://other.example", "Other A");
+        other = s.b.create_folder(sp, "Other", Section::Regular, &[other_tab]).unwrap();
+        s.b.select_tab(a).unwrap();
+    });
+    right_click(&mut rt, &format!("folder-{}", other.0));
+    click_text(&mut rt, "Search in this folder");
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Folder(other)));
+    type_str(&mut rt, "duplicate");
+    press(&mut rt, Key::Enter, false);
+    let names: Vec<String> = rt.state.b.current().folders.iter().map(|f| f.name.clone()).collect();
+    assert!(names.contains(&"Other (2)".to_string()) && !names.contains(&"Mine (2)".to_string()), "{names:?}");
+    // Close all from the bar's folder rows, on the folder the scope shows.
+    rt.state.open_folder_scope(other, &mut rune::Tx::default());
+    frames(&mut rt);
+    type_str(&mut rt, "close all");
+    press(&mut rt, Key::Enter, false);
+    assert!(rt.state.b.tab(other_tab).is_none(), "Other's tab closed");
+    assert_eq!(rt.state.b.current().folder(mine).unwrap().tabs.len(), 2, "Mine untouched");
+}
+
+/// Letting go of a kept folder sends its links to the folder archive rather than deleting them;
+/// a regular folder's pages go on the reopen list (review F2).
+#[test]
+fn letting_go_keeps_kept_links_recoverable() {
+    let (mut refs, mut task) = (FolderId(0), FolderId(0));
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        let k = open_tab(s, sp, "https://ref.example/a", "Ref A");
+        s.b.keep_tab(k).unwrap();
+        refs = s.b.create_folder(sp, "Refs", Section::Kept, &[k]).unwrap();
+        let t = open_tab(s, sp, "https://task.example", "Task");
+        task = s.b.create_folder(sp, "Task", Section::Regular, &[t]).unwrap();
+        let loose = open_tab(s, sp, "https://loose.example", "Loose");
+        s.b.select_tab(loose).unwrap();
+    });
+    right_click(&mut rt, &format!("folder-{}", refs.0));
+    click_text(&mut rt, "Let go of folder");
+    assert!(rt.state.b.current().folder(refs).is_none());
+    assert_eq!(rt.state.b.archived_folders.iter().map(|a| a.folder.name.as_str()).collect::<Vec<_>>(), ["Refs"]);
+    right_click(&mut rt, &format!("folder-{}", task.0));
+    click_text(&mut rt, "Let go of folder");
+    assert!(rt.state.b.current().folder(task).is_none());
+    assert_eq!(rt.state.b.archived_folders.len(), 1, "a regular folder is not archived");
+    assert_eq!(rt.state.closed.last().map(|(_, u)| u.as_str()), Some("https://task.example"), "⇧⌘T reopens its page");
+}
+
+/// A handed-back folder is answered from the bar while the person is on another tab, and its
+/// mark says the run is over (review F3).
+#[test]
+fn the_bar_keeps_or_lets_go_of_a_handed_back_folder_from_any_tab() {
+    let (mut a, mut b) = (FolderId(0), FolderId(0));
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        let mine = open_tab(s, sp, "https://mine.example", "Mine");
+        a = agent_folder(s, "Flights", true).0;
+        b = agent_folder(s, "Hotels", true).0;
+        agent_folder(s, "Trains", false);
+        s.b.select_tab(mine).unwrap();
+    });
+    let titles: Vec<String> = {
+        press(&mut rt, Key::Command('l'), true);
+        type_str(&mut rt, "keep");
+        rt.state.results().into_iter().map(|it| it.title).collect()
+    };
+    assert!(titles.iter().any(|t| t == "Keep “Flights”") && !titles.iter().any(|t| t == "Keep “Trains”"), "only handed-back folders: {titles:?}");
+    press(&mut rt, Key::Escape, false);
+    press(&mut rt, Key::Escape, false);
+    bar(&mut rt, "Keep “Flights”");
+    assert_eq!(rt.state.b.current().folder(a).map(|f| (f.section, f.owner.is_none())), Some((Section::Kept, true)));
+    bar(&mut rt, "Let go of “Hotels”");
+    assert!(rt.state.b.current().folder(b).is_none());
+}

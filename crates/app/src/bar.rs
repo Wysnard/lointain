@@ -174,8 +174,12 @@ impl Hash for FollowupTargetHash<'_> {
             }
             FollowupTarget::SplitWithTab(id) => id.0.hash(state),
             FollowupTarget::Action(a) => a.hash(state),
+            FollowupTarget::FolderAction { folder, action } => {
+                folder.0.hash(state);
+                action.hash(state);
+            }
             FollowupTarget::Space(id) | FollowupTarget::KeepCurrentInSpace(id) | FollowupTarget::MoveActiveTabToSpace(id) | FollowupTarget::ConfirmArchiveSpace(id) => id.0.hash(state),
-            FollowupTarget::RestoreArchivedSpace(id) | FollowupTarget::ConfirmDeleteArchivedSpace(id) | FollowupTarget::RestoreArchivedFolder(id) => id.0.hash(state),
+            FollowupTarget::RestoreArchivedSpace(id) | FollowupTarget::ConfirmDeleteArchivedSpace(id) | FollowupTarget::RestoreArchivedFolder(id) | FollowupTarget::DeleteArchivedFolder(id) => id.0.hash(state),
             FollowupTarget::SetFolderColour { folder, color } => {
                 folder.0.hash(state);
                 format!("{color:?}").hash(state);
@@ -1262,7 +1266,6 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             RowFav::Swatch(crate::look::color(hex), 16.0)
         }
         FollowupTarget::RestoreArchivedFolder(_) => RowFav::Icon(&icons::FOLDER, 17.0, muted_or_active),
-        FollowupTarget::EnterScope(CommandScope::FolderColour) => RowFav::Icon(&icons::PALETTE, 17.0, muted_or_active),
         FollowupTarget::Mod(m) => {
             if let Some(px) = crate::extensions::icon_for_command(s, m) {
                 RowFav::Pixels(px, 18.0)
@@ -1298,7 +1301,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
         }
         FollowupTarget::PickSearch(SearchTarget::Split) | FollowupTarget::SearchSplit(_) => RowFav::Icon(&icons::SPLIT, 17.0, muted_or_active),
         FollowupTarget::PickSearch(SearchTarget::Private) | FollowupTarget::SearchPrivate(_) => RowFav::Icon(&icons::MASK, 17.0, muted_or_active),
-        FollowupTarget::Action(action) => RowFav::Icon(icons::for_action(*action), 17.0, muted_or_active),
+        FollowupTarget::Action(action) | FollowupTarget::FolderAction { action, .. } => RowFav::Icon(icons::for_action(*action), 17.0, muted_or_active),
         FollowupTarget::CreateFolder { kept: true, .. } => RowFav::Icon(&icons::BOOKMARK, 17.0, muted_or_active),
         FollowupTarget::CreateFolder { kept: false, .. } => RowFav::Icon(&icons::FOLDER_PLUS, 17.0, muted_or_active),
         FollowupTarget::ConfirmDeleteSpace

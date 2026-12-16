@@ -1,5 +1,9 @@
 use super::*;
 
+/// Bar row ids for a handed-back folder: keep it, or let it go.
+const HANDED_KEEP: &str = "folder:keep:";
+const HANDED_LET_GO: &str = "folder:let-go:";
+
 impl State {
     // ---- markers: kept links & folders ------------------------------------------------------
 
@@ -470,16 +474,7 @@ impl State {
         if let Ok(closed) = self.b.close_all_keeping_links(sp, fid)
             && !closed.is_empty()
         {
-            for id in closed {
-                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-                if !self.is_native_tab(id) && (self.created.remove(&id) || !self.engine_live) {
-                    self.engine.send(Command::CloseTab(id.0));
-                }
-                self.favicons.remove(&id);
-                self.favicon_origin.remove(&id);
-                self.nav.remove(&id);
-                self.forget_tab(id);
-            }
+            self.drop_tab_pages(&closed);
             self.undo = Some(snap);
             self.notify_undo("Tabs closed · Links kept");
             self.sync_focus_after_close(false);
@@ -494,16 +489,7 @@ impl State {
         if let Ok(removed) = self.b.close_all_regular_in_folder(sp, fid)
             && !removed.is_empty()
         {
-            for id in removed {
-                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-                if !self.is_native_tab(id) && (self.created.remove(&id) || !self.engine_live) {
-                    self.engine.send(Command::CloseTab(id.0));
-                }
-                self.favicons.remove(&id);
-                self.favicon_origin.remove(&id);
-                self.nav.remove(&id);
-                self.forget_tab(id);
-            }
+            self.drop_tab_pages(&removed);
             if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
                 self.end_private();
                 return;
@@ -523,7 +509,7 @@ impl State {
     }
 
     /// Closes the pages of tabs the model just let go of, and forgets them.
-    fn drop_tab_pages(&mut self, ids: &[TabId]) {
+    pub(crate) fn drop_tab_pages(&mut self, ids: &[TabId]) {
         for &id in ids {
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             if !self.is_native_tab(id) && (self.created.remove(&id) || !self.engine_live) {
@@ -546,14 +532,33 @@ impl State {
         }
     }
 
-    /// Lets folder `fid` go: its tabs close (kept links too) and the folder is removed, with Undo.
+    /// Lets folder `fid` go. A kept folder holds the person's links, so it goes to the folder
+    /// archive (Archived folders brings it back); a regular folder's tabs close, their pages go
+    /// on the reopen list (⇧⌘T) and the folder is removed, with Undo.
     pub fn let_go_folder(&mut self, fid: FolderId) {
         let Some(sp) = self.b.folder_space(fid) else { return };
-        let Some(name) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()) else { return };
+        let Some((name, section)) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| (f.name.clone(), f.section)) else { return };
         let was_private = self.b.space(sp).is_some_and(|x| x.private);
+        if section == Section::Kept && !was_private {
+            let at = lointain_core::session::unix_now_secs();
+            let Ok((_, removed)) = self.b.archive_folder(sp, fid, at) else { return };
+            self.drop_tab_pages(&removed);
+            if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
+                self.dismiss_tab_menu_quiet();
+            }
+            self.notify_success(format!("Let go of “{name}” · its kept links wait in Archived folders"));
+            self.sync_focus_after_close(false);
+            self.dirty = true;
+            return;
+        }
         let note = format!("Let go of “{name}”");
         let snap = self.snapshot_undo(note.clone(), None);
+        let urls: Vec<String> = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.tabs.iter().filter_map(|&t| self.b.tab(t)).map(|t| t.url.clone()).collect()).unwrap_or_default();
         let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
+        if !was_private {
+            // ⇧⌘T reopens them one by one, as after deleting a space.
+            self.closed.extend(urls.into_iter().rev().map(|u| (sp, u)));
+        }
         self.drop_tab_pages(&removed);
         if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
             self.dismiss_tab_menu_quiet();
@@ -635,6 +640,52 @@ impl State {
             self.undo = Some(snap);
             self.notify_undo("Folder colour changed");
             self.dirty = true;
+        }
+    }
+
+    /// Bar rows for every folder of this space an agent handed back: "Keep “Flights”" and
+    /// "Let go of “Flights”", reachable from any tab, so one bar command answers the run.
+    pub fn handed_back_commands(&self) -> Vec<lointain_core::commands::ModCommand> {
+        let mut out = vec![];
+        for f in self.b.current().folders.iter().filter(|f| f.owner.as_ref().is_some_and(|o| o.done)) {
+            let agent = f.owner.as_ref().map(|o| o.agent.as_str()).unwrap_or_default();
+            let words = format!("folder agent handed back done run {agent} {}", f.name);
+            out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_KEEP}{}", f.id.0), title: format!("Keep “{}”", f.name), keywords: format!("keep preserve {words}") });
+            out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_LET_GO}{}", f.id.0), title: format!("Let go of “{}”", f.name), keywords: format!("let go close discard {words}") });
+        }
+        out
+    }
+
+    /// Runs a "Keep “…”" / "Let go of “…”" bar row for a handed-back folder; false for other ids.
+    pub fn run_handed_back(&mut self, id: &str) -> bool {
+        let (keep, rest) = match (id.strip_prefix(HANDED_KEEP), id.strip_prefix(HANDED_LET_GO)) {
+            (Some(r), _) => (true, r),
+            (_, Some(r)) => (false, r),
+            _ => return false,
+        };
+        let Ok(n) = rest.parse::<u64>() else { return true };
+        let fid = FolderId(n);
+        if keep {
+            self.convert_folder(fid, Section::Kept);
+        } else {
+            self.let_go_folder(fid);
+        }
+        true
+    }
+
+    /// Runs a whole-folder command on folder `fid` (from the bar, its scope or its menu).
+    pub fn run_folder_action(&mut self, fid: FolderId, a: Action, tx: &mut Tx) {
+        match a {
+            Action::KeepFolder => self.convert_folder(fid, Section::Kept),
+            Action::ReleaseFolder => self.convert_folder(fid, Section::Regular),
+            Action::CloseFolderTabs => self.close_folder_tabs(fid),
+            Action::LetGoFolder => self.let_go_folder(fid),
+            Action::ArchiveFolder => self.archive_folder(fid),
+            Action::SplitInFolder => self.split_in_folder(fid),
+            Action::DuplicateFolder => self.duplicate_folder(fid),
+            Action::SearchInFolder => self.open_folder_scope(fid, tx),
+            Action::FolderColour => self.open_folder_colour(fid, tx),
+            _ => {}
         }
     }
 

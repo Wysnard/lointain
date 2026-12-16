@@ -416,6 +416,21 @@ impl State {
                 tx.instant();
                 return;
             }
+            FollowupTarget::DeleteArchivedFolder(id) => {
+                // Forgotten for good; the list stays open on what is left.
+                if let Ok(a) = self.b.delete_archived_folder(id) {
+                    self.dirty = true;
+                    self.notify(format!("Deleted “{}” for good", a.folder.name));
+                }
+                self.enter_command_scope(CommandScope::ArchivedFolders);
+                tx.instant();
+                return;
+            }
+            FollowupTarget::FolderAction { folder, action: Action::FolderColour } => {
+                // The colour picker is a scope of its own: the bar stays open on it.
+                self.open_folder_colour(folder, tx);
+                return;
+            }
             FollowupTarget::ConfirmDeleteArchivedSpace(id) => {
                 self.delete_archived_space(id);
                 self.bar.archived_filter.clear();
@@ -494,15 +509,17 @@ impl State {
             FollowupTarget::ConfirmArchiveSpace(id) => self.archive_space(id),
             FollowupTarget::RestoreArchivedSpace(id) => self.restore_archived_space(id),
             FollowupTarget::RestoreArchivedFolder(id) => self.restore_archived_folder(id),
+            FollowupTarget::FolderAction { folder, action } => self.run_folder_action(folder, action, tx),
             FollowupTarget::SetFolderColour { folder, color } => {
                 self.colour_folder = None;
                 self.set_folder_colour(folder, color);
             }
-            FollowupTarget::ConfirmDeleteArchivedSpace(_) => {}
+            FollowupTarget::ConfirmDeleteArchivedSpace(_) | FollowupTarget::DeleteArchivedFolder(_) => {}
             FollowupTarget::SplitWithTab(id) => self.split_with(id, lointain_core::Side::Right),
             FollowupTarget::Action(a) => self.run(a, tx),
             FollowupTarget::Mod(id) => {
                 if !crate::appearance::run(self, &id)
+                    && !self.run_handed_back(&id)
                     && !crate::moves::run(self, &id)
                     && !crate::extensions::run(self, &id)
                     && !crate::ext_manager::run_bar(self, &id)
@@ -560,6 +577,7 @@ impl State {
             }
             mods.extend(crate::appearance::commands(self));
             mods.extend(crate::moves::commands(self));
+            mods.extend(self.handed_back_commands());
             if !self.extensions.is_empty() {
                 mods.extend(crate::extensions::commands(self));
             }
@@ -927,6 +945,7 @@ impl State {
         }
         self.bar.open = false;
         self.bar.scope = None;
+        self.colour_folder = None;
         self.bar.saved_query.clear();
         self.bar.saved_sel = 0;
         self.bar.archived_filter.clear();
@@ -1053,6 +1072,7 @@ impl State {
             }
             Target::Mod(id) => {
                 if !crate::appearance::run(self, &id)
+                    && !self.run_handed_back(&id)
                     && !crate::moves::run(self, &id)
                     && !crate::extensions::run(self, &id)
                     && !crate::settings::run_bar_command(self, &id)

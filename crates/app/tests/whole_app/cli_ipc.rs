@@ -81,6 +81,10 @@ fn an_agent_run_fills_a_folder_hands_it_back_and_the_person_keeps_or_lets_it_go(
     assert_eq!(serde_json::from_value::<FolderInfo>(resp.data.unwrap()).unwrap().color.as_deref(), Some("Sand"));
     let (resp, _) = folder(&mut rt, FolderCmd::Color { folder: "Flights".into(), color: "chartreuse-ish".into() });
     assert!(!resp.ok);
+    // The colour survives a save.
+    let saved = lointain_core::session::save(&rt.state.b, &[]);
+    let sand = lointain_core::theme::space_palette_index("sand").unwrap();
+    assert!(serde_json::to_string(&saved).unwrap().contains(&format!("\"hue\":{sand}")));
 
     let (resp, _) = folder(&mut rt, FolderCmd::Keep { folder: "Flights".into() });
     let kept: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
@@ -98,10 +102,43 @@ fn an_agent_run_fills_a_folder_hands_it_back_and_the_person_keeps_or_lets_it_go(
     let (resp, _) = folder(&mut rt, FolderCmd::List { space: None });
     let list: Vec<FolderInfo> = serde_json::from_value(resp.data.unwrap()).unwrap();
     assert_eq!(list.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Flights"]);
-    // The colour survives a save.
-    let saved = lointain_core::session::save(&rt.state.b, &[]);
-    let sand = lointain_core::theme::space_palette_index("sand").unwrap();
-    assert!(serde_json::to_string(&saved).unwrap().contains(&format!("\"hue\":{sand}")));
+    // Review round 1: no-ops refuse, blank addresses refuse, names stay in this space, ids
+    // need not be guessed, the folder archive is listed, restored and forgotten.
+    let (resp, _) = folder(&mut rt, FolderCmd::Keep { folder: "Flights".into() });
+    assert!(!resp.ok, "already kept: {resp:?}");
+    let (resp, _) = folder(&mut rt, FolderCmd::Open { folder: "Flights".into(), url: "   ".into() });
+    assert!(!resp.ok);
+    let n = rt.state.b.current().folders.len();
+    let (resp, _) = folder(&mut rt, FolderCmd::Archive { folder: "Flights".into() });
+    let archived = resp.data.unwrap()["archived"].as_u64().expect("archive id");
+    assert_eq!(rt.state.b.current().folders.len(), n - 1);
+    let (resp, _) = folder(&mut rt, FolderCmd::Archived);
+    assert_eq!(resp.data.unwrap()[0]["name"], "Flights");
+    let (resp, _) = folder(&mut rt, FolderCmd::Restore { archive: archived });
+    let back: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!((back.name.as_str(), back.tabs.len()), ("Flights", 2));
+    let (resp, _) = folder(&mut rt, FolderCmd::Archive { folder: "Flights".into() });
+    let archived = resp.data.unwrap()["archived"].as_u64().unwrap();
+    let (resp, _) = folder(&mut rt, FolderCmd::Forget { archive: archived });
+    assert!(resp.ok && rt.state.b.archived_folders.is_empty());
+    // A name in another space is not reached by name; a digit name beats an id.
+    let work = rt.state.b.spaces[1].id;
+    rt.state.b.create_folder(work, "Elsewhere", lointain_core::Section::Regular, &[]).unwrap();
+    let (resp, _) = folder(&mut rt, FolderCmd::Close { folder: "Elsewhere".into() });
+    assert!(!resp.ok, "names resolve in the current space only");
+    let (resp, _) = folder(&mut rt, FolderCmd::New { name: "Hotels".into(), agent: Some("codex".into()), space: None, kept: false });
+    let digits_id: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    let cur = rt.state.b.active_space;
+    let named = rt.state.b.create_folder(cur, &digits_id.id.to_string(), lointain_core::Section::Regular, &[]).unwrap();
+    let (resp, _) = folder(&mut rt, FolderCmd::Open { folder: digits_id.id.to_string(), url: "https://d.example".into() });
+    let t: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert!(rt.state.b.current().folder(named).unwrap().tabs.contains(&lointain_core::TabId(t.id)), "the folder named so wins");
+    // An agent's call leaves the person's Undo alone.
+    let (resp, _) = folder(&mut rt, FolderCmd::Done { folder: format!("#{}", digits_id.id) });
+    assert!(resp.ok);
+    let (resp, _) = folder(&mut rt, FolderCmd::Done { folder: format!("#{}", digits_id.id) });
+    assert!(!resp.ok, "already handed back");
+    assert!(rt.state.undo.is_none(), "no Undo taken by the agent's steps");
 }
 
 #[test]

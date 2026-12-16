@@ -754,3 +754,22 @@ fn folder_commands_rank_only_inside_a_folder() {
     b.archive_folder(s, f, 1).unwrap();
     assert_eq!(folder_actions(&b, "archived folders"), vec![Action::ArchivedFolders]);
 }
+
+/// Inside a folder, "folder" leads with Search in this folder (it changes nothing) and "close"
+/// keeps Close tab ahead of closing the whole folder.
+#[test]
+fn folder_commands_never_outrank_the_safe_choice() {
+    let mut b = browser();
+    let s = b.active_space;
+    let tabs: Vec<TabId> = b.current().tabs.clone();
+    b.create_folder(s, "Read", crate::model::Section::Kept, &tabs[..2]).unwrap();
+    b.select_tab(tabs[0]).unwrap();
+    let first_command = |q: &str| rank(q, &src(&b, &[])).into_iter().find(|it| it.kind == Kind::Command).map(|it| it.target);
+    let first = first_command("folder");
+    assert!(!matches!(first, Some(Target::Action(a)) if is_bulk_folder_action(a)), "{first:?}");
+    let order: Vec<Target> = rank("folder", &src(&b, &[])).into_iter().map(|it| it.target).collect();
+    let at = |a: Action| order.iter().position(|t| *t == Target::Action(a)).unwrap_or(usize::MAX);
+    assert!(at(Action::SearchInFolder) != usize::MAX, "{order:?}");
+    assert!(at(Action::SearchInFolder) < at(Action::ArchiveFolder) && at(Action::SearchInFolder) < at(Action::LetGoFolder));
+    assert_eq!(first_command("close"), Some(Target::Action(Action::CloseTab)));
+}

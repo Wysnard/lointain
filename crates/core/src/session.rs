@@ -240,7 +240,7 @@ impl SavedFolder {
     fn folder_color(&self) -> Option<SpaceColor> {
         self.color
             .clone()
-            .filter(|c| c.starts_with('#') && crate::theme::parse_hex(c).is_some())
+            .filter(|c| c.starts_with('#') && matches!(c.len(), 4 | 7) && crate::theme::parse_hex(c).is_some())
             .map(SpaceColor::Own)
             .or(self.hue.map(SpaceColor::Palette))
     }
@@ -385,7 +385,11 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
         archived_folders: b
             .archived_folders
             .iter()
-            .map(|a| SavedArchivedFolder { id: a.id.0, space: a.space_name.clone(), folder: saved_archived_folder(&a.folder), archived_at: a.archived_at })
+            .map(|a| {
+                // The space's name now, when it is still here: a rename since must not lose it.
+                let space = b.space(a.space).map_or_else(|| a.space_name.clone(), |s| s.name.clone());
+                SavedArchivedFolder { id: a.id.0, space, folder: saved_archived_folder(&a.folder), archived_at: a.archived_at }
+            })
             .collect(),
     }
 }
@@ -709,6 +713,14 @@ mod tests {
         let af = &r.archived_folders[0];
         assert_eq!((af.space, af.space_name.as_str(), af.archived_at), (sp.id, "Personal", 7));
         assert_eq!(af.folder.tabs[0].url, "https://gone.example");
+
+        // A space renamed after archiving still finds its folder after a restart.
+        let mut r2 = r.clone();
+        let sid = r2.active_space;
+        r2.rename_space(sid, "Office").unwrap();
+        let (r3, _) = restore(&serde_json::from_str(&serde_json::to_string(&save(&r2, &[])).unwrap()).unwrap()).unwrap();
+        assert_eq!(r3.archived_folders[0].space, r3.active_space);
+        assert_eq!(r3.archived_folders[0].space_name, "Office");
 
         // A save from before folders had colours, owners or archives loads as before.
         let old = r#"{"spaces":[{"name":"P","hue":0,"pinned":[],"folders":[{"name":"F","regular":true,"tabs":[{"url":"https://o.example","title":"O"}]}],"tabs":[],"active":null}],"active_space":0,"history":[]}"#;

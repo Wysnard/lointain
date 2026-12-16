@@ -138,8 +138,12 @@ pub enum FollowupTarget {
     RestoreArchivedSpace(ArchiveId),
     /// Restore a folder archived on its own.
     RestoreArchivedFolder(ArchiveId),
+    /// Forget an archived folder for good (typed "delete" in Archived folders).
+    DeleteArchivedFolder(ArchiveId),
     /// Give a folder a colour of its own, or its space's (`None`).
     SetFolderColour { folder: FolderId, color: Option<SpaceColor> },
+    /// Run a whole-folder command on this folder (not the active tab's).
+    FolderAction { folder: FolderId, action: Action },
     /// Confirmed permanent deletion of an archived space.
     ConfirmDeleteArchivedSpace(ArchiveId),
     /// Pair the active tab with this tab in a split.
@@ -630,7 +634,7 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
             CommandScope::ShortcutEdit(_) => "Type a chord (e.g. cmd+b), or choose unbind / reset…",
             CommandScope::ResetSettings => "Press Enter to reset, or Esc to cancel",
             CommandScope::FolderColour => "Colour or #hex…",
-            CommandScope::ArchivedFolders => "Filter by folder name",
+            CommandScope::ArchivedFolders => "Filter by folder name, or type delete…",
         },
         BarScope::Space(_) => "Find a page or action",
         BarScope::Folder(_) => "Find a tab in this folder…",
@@ -1296,26 +1300,36 @@ pub fn folder_scope_followups(browser: &Browser, fid: FolderId, filter: &str) ->
     let open = f.tabs.iter().filter(|&&t| browser.tab(t).is_some_and(|x| x.open)).count();
     let n = f.tabs.len();
     let tabs_word = |n: usize| format!("{n} tab{}", if n == 1 { "" } else { "s" });
+    // Every row acts on this folder, whichever tab is active.
+    let act = |action: Action, sub: String, label: &'static str| FollowupItem::command(action.title(), sub, label, FollowupTarget::FolderAction { folder: fid, action }).group("FOLDER");
     if kept {
         let sub = if n == 1 { "Its link becomes a regular tab".to_string() } else { format!("{n} links become regular tabs") };
-        rows.push(action_row(Action::ReleaseFolder, sub, "Move").group("FOLDER"));
+        rows.push(act(Action::ReleaseFolder, sub, "Move"));
     } else {
         let sub = if n == 1 { "Its tab becomes a kept link".to_string() } else { format!("{n} tabs become kept links") };
-        rows.push(action_row(Action::KeepFolder, sub, "Keep").group("FOLDER"));
+        rows.push(act(Action::KeepFolder, sub, "Keep"));
     }
     if open >= 2 {
-        rows.push(action_row(Action::SplitInFolder, "Two of its pages side by side", "Split").group("FOLDER"));
+        rows.push(act(Action::SplitInFolder, "Two of its pages side by side".into(), "Split"));
     }
-    rows.push(action_row(Action::DuplicateFolder, format!("A copy of “{}”", f.name), "Duplicate").group("FOLDER"));
-    rows.push(FollowupItem::command(Action::FolderColour.title(), "Its space’s colour, a palette colour, or #hex", "Pick", FollowupTarget::EnterScope(CommandScope::FolderColour)).group("FOLDER"));
+    rows.push(act(Action::DuplicateFolder, format!("A copy of “{}”", f.name), "Duplicate"));
+    rows.push(act(Action::FolderColour, "Its space’s colour, a palette colour, or #hex".into(), "Pick"));
     if !sp.private {
-        rows.push(action_row(Action::ArchiveFolder, "Out of the sidebar, restore it later", "Archive").group("FOLDER"));
+        rows.push(act(Action::ArchiveFolder, "Out of the sidebar, restore it later".into(), "Archive"));
     }
     if open > 0 {
         let sub = if kept { "Pages close, links stay" } else { "Pages close, the folder stays" };
-        rows.push(action_row(Action::CloseFolderTabs, sub, "Close").group("FOLDER"));
+        rows.push(act(Action::CloseFolderTabs, sub.into(), "Close"));
     }
-    rows.push(action_row(Action::LetGoFolder, format!("Close {} and remove the folder", tabs_word(n)), "Let go").group("FOLDER").danger());
+    // A kept folder's links go to the folder archive; a regular folder's pages to ⇧⌘T.
+    let go = if sp.private {
+        format!("Close {} and remove the folder", tabs_word(n))
+    } else if kept {
+        if n == 1 { "Its kept link goes to Archived folders".to_string() } else { format!("Its {n} kept links go to Archived folders") }
+    } else {
+        format!("Close {} and remove the folder (⇧⌘T reopens {})", tabs_word(n), if n == 1 { "it" } else { "them" })
+    };
+    rows.push(act(Action::LetGoFolder, go, "Let go").danger());
     filter_followups_limit(rows, filter, 40)
 }
 
@@ -1329,6 +1343,14 @@ pub fn archived_folders_followups(browser: &Browser, filter: &str) -> Vec<Follow
         return vec![back_row("No archived folders", "Archive one from its menu or the bar")];
     }
     let rows: Vec<_> = browser.archived_folders.iter().rev().collect();
+    // "delete <name>" lists the same folders to forget for good, as danger rows.
+    let words: Vec<&str> = filter.split_whitespace().collect();
+    if words.first().is_some_and(|w| w.eq_ignore_ascii_case("delete")) {
+        let rest = words[1..].join(" ");
+        return rank_followups(rows, &rest, usize::MAX, |q, a| commands::score(q, &a.folder.name).map(|(s, _)| s), |a| {
+            FollowupItem::command(format!("Delete “{}” for good", a.folder.name), "Its links are forgotten · History is unchanged", "Delete", FollowupTarget::DeleteArchivedFolder(a.id)).danger()
+        });
+    }
     rank_followups(rows, filter, usize::MAX, |q, a| commands::score(q, &a.folder.name).map(|(s, _)| s), |a| {
         let n = a.folder.tabs.len();
         let kind = if a.folder.section == Section::Kept { "kept link" } else { "tab" };
@@ -2117,7 +2139,7 @@ mod tests {
                     render_rows(o, &format!("space_scope {bn} {sid:?} {q:?}"), &space_scope_followups(br, sid, q));
                 }
             }
-            for q in ["", "old", "zzz"] {
+            for q in ["", "old", "zzz", "delete", "delete tr"] {
                 render_rows(o, &format!("archived_spaces {bn} {q:?}"), &archived_spaces_followups(br, q));
                 render_rows(o, &format!("archived_folders {bn} {q:?}"), &archived_folders_followups(br, q));
             }

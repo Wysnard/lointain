@@ -1500,6 +1500,8 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         // An agent's folder carries a quiet spark: tinted while its run is on, muted once handed back.
         if let Some(o) = &f.owner {
             let (c, tip) = if o.done { (l.muted, "Handed back") } else { (crate::look::mix_oklab(l.accent, l.muted, 0.35), "Agent working") };
+            // A run that is over shows a check: the folder waits for the person's answer.
+            let glyph = if o.done { &icons::CHECK } else { &icons::SPARK };
             row_el = row_el.child(
                 row()
                     .key(format!("folder-agent-{}", fid.0))
@@ -1508,7 +1510,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     .center_y()
                     .shrink_by(0.0)
                     .mr(if hovered || chosen || (focused && is_open) || !is_open { 0.0 } else { 6.0 })
-                    .child(icon(&icons::SPARK, 11.0).color(c).shrink_by(0.0))
+                    .child(icon(glyph, 11.0).color(c).shrink_by(0.0))
                     .child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate()),
             );
         }

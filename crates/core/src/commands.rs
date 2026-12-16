@@ -772,19 +772,53 @@ fn action_entries() -> &'static [ActionEntry] {
 /// a regular one, Move to regular tabs only for a kept one, Split with two open tabs, Archive
 /// outside private browsing); Archived folders needs an archived folder. Other actions: true.
 pub fn folder_action_applies(action: Action, b: &Browser) -> bool {
-    let folder = b.active_folder();
-    let kept = folder.is_some_and(|f| f.section == crate::model::Section::Kept);
-    let open = folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count());
-    match action {
-        Action::KeepFolder => folder.is_some() && !kept,
-        Action::ReleaseFolder => kept,
-        Action::SplitInFolder => open >= 2,
-        Action::ArchiveFolder => folder.is_some() && !b.in_private(),
-        Action::CloseFolderTabs => open > 0,
-        Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => folder.is_some(),
-        Action::ArchivedFolders => !b.archived_folders.is_empty() && !b.in_private(),
-        _ => true,
+    FolderFacts::of(b).applies(action)
+}
+
+/// What the folder commands need to know about the active tab's folder, found once per ranking.
+#[derive(Clone, Copy)]
+struct FolderFacts {
+    in_folder: bool,
+    kept: bool,
+    open: usize,
+    private: bool,
+    has_archive: bool,
+}
+
+impl FolderFacts {
+    fn of(b: &Browser) -> Self {
+        let folder = b.active_folder();
+        FolderFacts {
+            in_folder: folder.is_some(),
+            kept: folder.is_some_and(|f| f.section == crate::model::Section::Kept),
+            open: folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count()),
+            private: b.in_private(),
+            has_archive: !b.archived_folders.is_empty(),
+        }
     }
+    fn applies(self, action: Action) -> bool {
+        match action {
+            Action::KeepFolder => self.in_folder && !self.kept,
+            Action::ReleaseFolder => self.kept,
+            Action::SplitInFolder => self.open >= 2,
+            Action::ArchiveFolder => self.in_folder && !self.private,
+            Action::CloseFolderTabs => self.open > 0,
+            Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
+            Action::ArchivedFolders => self.has_archive && !self.private,
+            _ => true,
+        }
+    }
+}
+
+/// Whole-folder commands that act on many tabs at once rank just under a built-in command that
+/// matches as well ("close" keeps Close tab first), and "folder" alone leads with Search in this
+/// folder, the one that changes nothing.
+const FOLDER_ACTION_SHADE: i64 = 40;
+fn is_bulk_folder_action(a: Action) -> bool {
+    matches!(
+        a,
+        Action::KeepFolder | Action::ReleaseFolder | Action::CloseFolderTabs | Action::LetGoFolder | Action::ArchiveFolder | Action::SplitInFolder | Action::DuplicateFolder | Action::FolderColour
+    )
 }
 
 /// Fuzzy-only matches never reach this, so any prefix match outranks any fuzzy one.
@@ -1002,10 +1036,11 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let q_chars = ql.chars().count();
     let in_private = b.in_private();
     let can_archive = !in_private && b.can_archive_normal();
+    let folder_facts = FolderFacts::of(b);
     for entry in action_entries() {
         // A folder command acts on the active tab's folder: none offered outside one, so they
         // never take a row from what the query matches.
-        if !folder_action_applies(entry.action, b) {
+        if !folder_facts.applies(entry.action) {
             continue;
         }
         // Destructive: only for the whole word, never a guess from a few letters.
@@ -1054,6 +1089,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             // Keep an exact Space match ahead so web search still leads in that case.
             let s = if matches!(entry.action, Action::Settings | Action::History) && ql == entry.title_lower {
                 PREFIX + 9_999
+            } else if is_bulk_folder_action(entry.action) {
+                s - FOLDER_ACTION_SHADE
             } else {
                 s
             };

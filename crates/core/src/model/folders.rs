@@ -1,8 +1,15 @@
 use super::*;
 
+/// A name as drawn in the sidebar: control characters (newlines, bells) and bidi overrides,
+/// which could make a name read as something else, are dropped.
+fn without_controls(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect()
+}
+
 impl Browser {
     fn normalize_folder_name(name: &str) -> Result<String, Refused> {
-        let trimmed = name.trim();
+        let clean = without_controls(name);
+        let trimmed = clean.trim();
         if trimmed.is_empty() {
             return Err(Refused::EmptyFolderName);
         }
@@ -365,7 +372,7 @@ impl Browser {
     /// made free (`Research (2)`) rather than refused, since an agent cannot pick another.
     pub fn create_agent_folder(&mut self, space: SpaceId, name: &str, agent: &str) -> Result<FolderId, Refused> {
         let clean = Self::normalize_folder_name(name)?;
-        let agent: String = agent.trim().chars().take(MAX_AGENT_NAME).collect();
+        let agent: String = without_controls(agent).trim().chars().take(MAX_AGENT_NAME).collect();
         let agent = if agent.is_empty() { "agent".to_string() } else { agent };
         let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
         let free = Self::unique_folder_name(s, &clean);

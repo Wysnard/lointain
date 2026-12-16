@@ -351,9 +351,23 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                         println!("opened tab {} in folder: {}", t.id, t.url);
                     }
                 }
+                FolderCmd::Archived => {
+                    let list = data.as_array().cloned().unwrap_or_default();
+                    if list.is_empty() {
+                        println!("no archived folders");
+                    }
+                    for a in list {
+                        let n = a["tabs"].as_u64().unwrap_or(0);
+                        println!("#{} {} · from {} · {} ({n} tab{})", a["archive"], a["name"].as_str().unwrap_or(""), a["space"].as_str().unwrap_or(""), a["section"].as_str().unwrap_or(""), if n == 1 { "" } else { "s" });
+                    }
+                }
+                FolderCmd::Forget { archive } => println!("forgot archived folder #{archive}"),
                 _ => match FolderInfo::deserialize(&data) {
                     Ok(f) => println!("{}", line(&f)),
-                    Err(_) => println!("folder removed"),
+                    Err(_) => match data.get("archived").and_then(|v| v.as_u64()) {
+                        Some(id) => println!("archived as #{id} (lointain folders restore {id} brings it back)"),
+                        None => println!("folder removed"),
+                    },
                 },
             });
             Ok(0)
