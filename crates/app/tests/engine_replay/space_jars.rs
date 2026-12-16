@@ -128,3 +128,41 @@ fn a_preview_promoted_into_another_jar_opens_afresh() {
     assert!(rt.state.b.tab(TabId(4)).is_some(), "promoted into tab 4");
     played_to_the_end(&replay, "preview-other-jar");
 }
+
+/// A whole folder moved to Work (a drop on Work's dot) takes its tabs there. Its page is not in
+/// Work's jar yet: when Work shows it, that page is let go and made again in Work's jar, so a
+/// page on screen is always in its space's jar, whatever moved it.
+#[test]
+fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(None)),
+        // Personal's page on screen: tab 4, in the folder.
+        Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+        // The folder leaves: Personal shows tab 3.
+        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(Command::FocusPage(3)),
+        // Work shows tab 4: its page from Personal's jar goes, a new one opens in Work's.
+        Step::Sent(Command::CloseTab(4)),
+        Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 1 }),
+        Step::Sent(Command::FocusPage(4)),
+    ];
+    let foldered = |s: &mut State| {
+        session(&[HOME, NEXT])(s);
+        let sp = s.b.active_space;
+        s.b.create_folder(sp, "Trip", lointain_core::Section::Regular, &[TabId(4)]).unwrap();
+        s.b.select_tab(TabId(4)).unwrap();
+    };
+    let (mut rt, replay) = app_with(steps, World::default(), foldered);
+    settle(&mut rt);
+    let fid = rt.state.b.current().folders[0].id;
+    let work = rt.state.b.spaces[1].id;
+    rt.update(move |s, _| s.drop_folder(fid, lointain::drag::Spot::Space(work)));
+    settle(&mut rt);
+    assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work);
+    click_label(&mut rt, "Space Work");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().active, Some(TabId(4)));
+    assert_eq!(rt.state.page_jars.get(&TabId(4)), Some(&Some(lointain_core::JarId(1))));
+    played_to_the_end(&replay, "folder-jar");
+}

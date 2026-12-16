@@ -657,6 +657,13 @@ impl State {
     /// load lazily, like a browser that saves memory. Native internal tabs (`lointain://settings`,
     /// `lointain://history`) never create a Chromium window.
     pub fn ensure_engine_tab(&mut self, id: TabId) {
+        // A page whose tab now belongs to a space with another cookie jar (a move that did not
+        // reopen it, such as a whole folder's) is let go here and made again in its own jar:
+        // a page shown is always in its space's jar.
+        if self.created.contains(&id) && self.page_jars.get(&id).is_some_and(|jar| *jar != self.b.tab_jar(id)) {
+            self.page_jars.remove(&id);
+            crate::sleep::let_page_go(self, id);
+        }
         if !self.engine_live || self.created.contains(&id) || self.is_native_tab(id) {
             return;
         }

@@ -392,10 +392,16 @@ fn letting_go_on_the_toolbar_changes_nothing() {
 }
 
 /// A space switched by key while a tab is held, then a drop in that space's list: the tab lands
-/// there and its page gets the keys.
+/// there and its page gets the keys. The page was in Personal's cookie jar, so it opens again in
+/// Work's before it is shown.
 #[test]
 fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
-    let steps = with(started(5, THIRD), &[Command::FocusUi, Command::FocusPage(5)]);
+    let steps = with(started(5, THIRD), &[
+        Command::FocusUi,
+        Command::CloseTab(5),
+        Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 1 },
+        Command::FocusPage(5),
+    ]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     lift(&mut rt, "tab-5");
