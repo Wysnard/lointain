@@ -77,6 +77,19 @@ impl Browser {
                 s.jar = n.jar;
             }
         }
+        // Never two spaces on one jar: a repeat (which only a snapshot from before a restart
+        // could make) gets a fresh, empty jar rather than another space's logins.
+        let mut seen = std::collections::BTreeSet::new();
+        for a in &self.archived {
+            seen.insert(a.jar);
+        }
+        for i in 0..self.spaces.len() {
+            if !self.spaces[i].private && !seen.insert(self.spaces[i].jar) {
+                let j = self.fresh_jar();
+                self.spaces[i].jar = j;
+                seen.insert(j);
+            }
+        }
     }
 
     /// Every jar a space or an archived space still names.
@@ -242,5 +255,82 @@ mod tests {
         assert_eq!(b.space_jar(w), Some(JarId(7)), "the repeat gets a fresh, empty jar");
         assert!(b.jar_seeds.is_empty(), "a newer save never copies the original profile");
         assert!(b.check().is_empty(), "{:?}", b.check());
+        // A damaged save whose counter is behind one of its jars: the counter moves past it.
+        let (mut c, p, w) = two();
+        c.restore_jars(&[Some(9), None], &[], 3);
+        assert_eq!((c.space_jar(p), c.space_jar(w)), (Some(JarId(9)), Some(JarId(10))));
+        assert!(c.check().is_empty(), "{:?}", c.check());
+    }
+
+    /// Over random sequences of everything that touches jars (new space, delete, archive,
+    /// restore, delete an archive, sign out, a save and restore, an undone snapshot): no two
+    /// spaces share a jar, the counter is past every jar, and a jar once let go (its space
+    /// deleted, its archive deleted, signed out) is never handed to a space again. Sampled:
+    /// 400 sequences of 40 steps.
+    #[test]
+    fn jars_stay_apart_and_a_let_go_jar_never_comes_back() {
+        let mut seed: u64 = 0x5eed_1a25;
+        let mut rnd = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) as usize) % n.max(1)
+        };
+        for _ in 0..400 {
+            let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
+            let mut gone: std::collections::BTreeSet<JarId> = Default::default();
+            let mut snapshot: Option<Browser> = None;
+            for _ in 0..40 {
+                let before: std::collections::BTreeSet<JarId> = b.jars_in_use().into_iter().collect();
+                let normal: Vec<SpaceId> = b.spaces.iter().filter(|s| !s.private).map(|s| s.id).collect();
+                let pick = normal[rnd(normal.len())];
+                match rnd(9) {
+                    0 => {
+                        b.new_space("S");
+                    }
+                    1 => {
+                        let _ = b.close_space(pick);
+                    }
+                    2 => {
+                        let _ = b.archive_space(pick, 1);
+                    }
+                    3 if !b.archived.is_empty() => {
+                        let id = b.archived[rnd(b.archived.len())].id;
+                        let _ = b.restore_archived_space(id);
+                    }
+                    4 if !b.archived.is_empty() => {
+                        let id = b.archived[rnd(b.archived.len())].id;
+                        let _ = b.delete_archived_space(id);
+                    }
+                    5 => {
+                        let _ = b.renew_jar(pick);
+                    }
+                    6 => {
+                        let saved = crate::session::save(&b, &[]);
+                        let json = serde_json::to_string(&saved).unwrap();
+                        b = crate::session::restore(&serde_json::from_str(&json).unwrap()).unwrap().0;
+                        assert!(b.jar_seeds.is_empty(), "a save with jars seeds nothing");
+                        // A restart: no undo reaches back past it (space ids are new).
+                        snapshot = None;
+                    }
+                    7 => snapshot = Some(b.clone()),
+                    _ => {
+                        if let Some(mut older) = snapshot.take() {
+                            older.carry_jars_from(&b);
+                            // An undo brings back the spaces of the snapshot: their jars were
+                            // never handed to another space meanwhile, so they may live again.
+                            for j in older.jars_in_use() {
+                                gone.remove(&j);
+                            }
+                            b = older;
+                        }
+                    }
+                }
+                assert!(b.check().is_empty(), "{:?}", b.check());
+                let after: std::collections::BTreeSet<JarId> = b.jars_in_use().into_iter().collect();
+                for j in after.difference(&before) {
+                    assert!(!gone.contains(j), "jar {} came back after it was let go", j.0);
+                }
+                gone.extend(before.difference(&after).copied());
+            }
+        }
     }
 }

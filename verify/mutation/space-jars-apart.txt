@@ -1,0 +1,7 @@
+space-jars-apart: 6 of 6 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
+caught: the counter never advances: every new space gets the same jar
+caught: an undo takes the jar counter back, so a let-go jar number is handed out again
+caught: an undo brings a signed-out space's old jar back
+caught: a jar named twice in a save is kept twice
+caught: a restore trusts the saved counter even when a saved jar is past it
+caught: signing out takes the next number up, which another space may hold

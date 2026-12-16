@@ -1,0 +1,38 @@
+[
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "                && !keep.contains(&j)\n",
+  "replace": "",
+  "why": "every jar folder is removed, kept or not"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "    if jar == 0 { root.join(\"Default\") } else { root.join(format!(\"{PREFIX}{jar}\")) }",
+  "replace": "    root.join(format!(\"{PREFIX}{jar}\"))",
+  "why": "jar 0 is not the original profile"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "        if to.exists() || !original.exists() {",
+  "replace": "        if !original.exists() {",
+  "why": "a jar is copied over again on every start, losing its own logins"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "    \"Network\",\n",
+  "replace": "",
+  "why": "the upgrade leaves the cookies (Network/Cookies) behind"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "            if name.starts_with(PREFIX) && name.ends_with(\".seeding\") {",
+  "replace": "            if false {",
+  "why": "a copy cut short is left behind"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "    for &j in seed.iter().filter(|j| **j != 0 && keep.contains(j)) {",
+  "replace": "    for &j in seed.iter().filter(|j| **j != 0) {",
+  "why": "a seed for a jar the session does not keep is copied anyway"
+ }
+]

@@ -1,0 +1,38 @@
+[
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        let j = JarId(self.next_jar);\n        self.next_jar += 1;",
+  "replace": "        let j = JarId(self.next_jar);",
+  "why": "the counter never advances: every new space gets the same jar"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        self.next_jar = self.next_jar.max(newer.next_jar);",
+  "replace": "",
+  "why": "an undo takes the jar counter back, so a let-go jar number is handed out again"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "            if let Some(n) = newer.space(s.id) {\n                s.jar = n.jar;\n            }",
+  "replace": "",
+  "why": "an undo brings a signed-out space's old jar back"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        let mut want: Vec<Option<JarId>> = spaces.iter().chain(archived).map(|j| j.map(JarId).filter(|j| taken.insert(*j))).collect();",
+  "replace": "        let mut want: Vec<Option<JarId>> = spaces.iter().chain(archived).map(|j| j.map(JarId)).collect();\n        for w in want.iter().flatten() { taken.insert(*w); }",
+  "why": "a jar named twice in a save is kept twice"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        self.next_jar = taken.iter().map(|j| j.0 + 1).max().unwrap_or(0).max(next).max(1);",
+  "replace": "        self.next_jar = next.max(1);",
+  "why": "a restore trusts the saved counter even when a saved jar is past it"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        let new = self.fresh_jar();\n        self.spaces.iter_mut().find(|s| s.id == space).expect(\"checked\").jar = new;",
+  "replace": "        let new = JarId(old.0 + 1);\n        self.spaces.iter_mut().find(|s| s.id == space).expect(\"checked\").jar = new;",
+  "why": "signing out takes the next number up, which another space may hold"
+ }
+]
