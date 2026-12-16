@@ -364,9 +364,9 @@ fn scoped_bar_idles_with_zero_redraws_and_steps_cheaply() {
     let (mut rt, replay) = ready_app();
     open(&mut rt, "127.0.0.1:47183/home.html");
 
-    // Open bar -> Tab (SearchPicker) -> Enter (Google) -> type "rust" -> Esc (back to picker).
+    // Open bar -> Right (SearchPicker) -> Enter (Google) -> type "rust" -> Esc (back to picker).
     key(&mut rt, Key::Command('t'), true);
-    key(&mut rt, Key::Tab, false);
+    key(&mut rt, Key::Right, false);
     key(&mut rt, Key::Enter, false);
     for c in "rust".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);

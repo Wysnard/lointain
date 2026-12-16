@@ -256,7 +256,7 @@ fn command_bar_rename_space_and_space_options_and_search_consistency() {
     rt.frame(1.0);
     type_text(&mut rt, "Work");
     press_key(&mut rt, Key::Down);
-    press_key(&mut rt, Key::Tab);
+    press_key(&mut rt, Key::Right);
     assert_eq!(rt.state.bar.scope, Some(BarScope::Space(work)));
     let items = rt.state.scope_items();
     let ren_idx = items
