@@ -918,8 +918,13 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     // Preprocessed once per key and against pre-lowercased static actions.
     let ql = pq.ql.as_str();
     let has_delete = ql.split_whitespace().any(|w| w == "delete");
-    // Resetting a space's logins is as final as deleting it: only for a whole word of its own.
-    let has_reset = ql.split_whitespace().any(|w| matches!(w, "reset" | "signout" | "logout" | "out"));
+    // Resetting a space's logins is as final as deleting it: only for its own words, and a bare
+    // "reset" (which in a browser means zoom or settings) is not enough on its own.
+    let words: Vec<&str> = ql.split_whitespace().collect();
+    let has_reset = words.iter().any(|w| matches!(*w, "signout" | "logout"))
+        || (words.contains(&"sign") && words.contains(&"out"))
+        || (words.contains(&"reset")
+            && words.iter().any(|w| ["login", "logins", "cookie", "cookies", "site", "data", "space", "this", "sign"].contains(w) || b.current().name.to_lowercase() == *w));
     let has_archive_word = ql
         .split_whitespace()
         .any(|w| w.len() >= 4 && ("archive".starts_with(w) || "stow".starts_with(w)));

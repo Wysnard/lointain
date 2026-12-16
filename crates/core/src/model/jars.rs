@@ -24,10 +24,20 @@ impl JarId {
 /// What Chromium is told before it starts: the jars the session still names (every other jar
 /// folder is a deleted space's and goes), and the jars to start as a copy of the original
 /// profile (an upgraded session's spaces, so they stay signed in).
+/// Which jar each space (by name) and archive (by id) had, as `Profile/jars.json` keeps it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct JarMap {
+    pub spaces: Vec<(String, u64)>,
+    pub archived: Vec<(u64, u64)>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JarPlan {
     pub keep: Vec<JarId>,
     pub seed: Vec<JarId>,
+    /// Empty the original profile's site data, passwords and autofill (its space was reset).
+    pub wipe_original: bool,
 }
 
 impl Browser {
@@ -56,12 +66,20 @@ impl Browser {
     /// Gives `space` a new, empty jar: every login, cookie and bit of site storage it had is
     /// left behind (the app closes its pages first and tells Chromium to drop the old jar).
     /// Returns the old jar and the new one. Refused for the private space.
+    ///
+    /// The space on the original profile keeps it (Settings → Extensions and the Web Store's
+    /// extensions live there): the old and new jar are the same, and the profile's site data,
+    /// saved passwords and autofill are emptied at the next start ([`Browser::wipe_original`]).
     pub fn renew_jar(&mut self, space: SpaceId) -> Result<(JarId, JarId), Refused> {
         let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
         if s.private {
             return Err(Refused::AcrossPrivate);
         }
         let old = s.jar;
+        if old == JarId::ORIGINAL {
+            self.wipe_original = true;
+            return Ok((old, old));
+        }
         let new = self.fresh_jar();
         self.spaces.iter_mut().find(|s| s.id == space).expect("checked").jar = new;
         Ok((old, new))
@@ -100,28 +118,54 @@ impl Browser {
         }
     }
 
-    /// A save with no jars over a profile that already has jar folders is not an upgrade: an
-    /// older build saved it and dropped the jars it did not know. Which folder was whose is lost,
-    /// so the spaces it would have seeded start in fresh, empty jars (above every folder on disk)
-    /// instead of a copy of the first space's logins, and the caller leaves every folder alone.
-    /// True when that is what happened.
-    pub fn not_an_upgrade(&mut self, on_disk: &[u64]) -> bool {
-        if self.jar_seeds.is_empty() || on_disk.is_empty() {
-            return false;
+    /// Which jar each space and archive has, for `Profile/jars.json`: written before every start,
+    /// so a start whose session cannot say which jar folder is whose can find out.
+    pub fn jar_map(&self) -> JarMap {
+        JarMap {
+            spaces: self.spaces.iter().filter(|s| !s.private).map(|s| (s.name.clone(), s.jar.0)).collect(),
+            archived: self.archived.iter().map(|a| (a.id.0, a.jar.0)).collect(),
         }
+    }
+
+    /// The session cannot say which jar folder is whose, though folders are on disk: it has no
+    /// jars (this build's first start after the upgrade quit or crashed before it saved, or an
+    /// older build saved over it), or it was lost and a first run stands in for it. Each space
+    /// takes the jar `map` names for it (by name; an archive by id) when that folder is on disk
+    /// and no other space took it; any other space but the one on the original profile gets a
+    /// fresh, empty jar. Nothing is copied. Returns the spaces and archives that start empty.
+    pub fn adopt_jar_map(&mut self, map: &JarMap, on_disk: &[u64]) -> Vec<String> {
         self.reserve_jars(on_disk);
-        let seeds = std::mem::take(&mut self.jar_seeds);
+        self.jar_seeds.clear();
+        let mut used: std::collections::BTreeSet<JarId> = self.spaces.iter().filter(|s| !s.private && s.jar == JarId::ORIGINAL).map(|s| s.jar).collect();
+        let mut empty = vec![];
         for i in 0..self.spaces.len() {
-            if !self.spaces[i].private && seeds.contains(&self.spaces[i].jar) {
-                self.spaces[i].jar = self.fresh_jar();
+            if self.spaces[i].private || self.spaces[i].jar == JarId::ORIGINAL {
+                continue;
             }
+            let name = self.spaces[i].name.trim().to_lowercase();
+            let found = map.spaces.iter().find(|(n, j)| n.trim().to_lowercase() == name && *j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));
+            self.spaces[i].jar = match found {
+                Some((_, j)) => JarId(*j),
+                None => {
+                    empty.push(self.spaces[i].name.clone());
+                    self.fresh_jar()
+                }
+            };
+            used.insert(self.spaces[i].jar);
         }
         for i in 0..self.archived.len() {
-            if seeds.contains(&self.archived[i].jar) {
-                self.archived[i].jar = self.fresh_jar();
-            }
+            let id = self.archived[i].id.0;
+            let found = map.archived.iter().find(|(a, j)| *a == id && *j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));
+            self.archived[i].jar = match found {
+                Some((_, j)) => JarId(*j),
+                None => {
+                    empty.push(self.archived[i].name.clone());
+                    self.fresh_jar()
+                }
+            };
+            used.insert(self.archived[i].jar);
         }
-        true
+        empty
     }
 
     /// Every jar a space or an archived space still names.
@@ -134,7 +178,7 @@ impl Browser {
 
     /// What Chromium needs to know about jars before it starts (see [`JarPlan`]).
     pub fn jar_plan(&self) -> JarPlan {
-        JarPlan { keep: self.jars_in_use(), seed: self.jar_seeds.clone() }
+        JarPlan { keep: self.jars_in_use(), seed: self.jar_seeds.clone(), wipe_original: self.wipe_original }
     }
 
     /// Puts a save's jars back: `spaces` for the normal spaces in order, `archived` for the
@@ -142,9 +186,10 @@ impl Browser {
     ///
     /// A save from before jars (every one `None`, `next` 0) is an upgrade: the first space keeps
     /// the original profile and the others get jars numbered in order, each listed in
-    /// [`Browser::jar_seeds`] to start as a copy of the original profile. The numbers are the
-    /// same on every start, so a crash before the next save copies nothing twice. A jar missing
-    /// or named twice in a newer save gets a fresh, empty jar.
+    /// [`Browser::jar_seeds`] to start as a copy of the original profile. When jar folders are
+    /// already on disk (a start before this one quit before it saved), the app does not seed:
+    /// it calls [`Browser::adopt_jar_map`] instead. A jar missing or named twice in a newer save
+    /// gets a fresh, empty jar.
     pub(crate) fn restore_jars(&mut self, spaces: &[Option<u64>], archived: &[Option<u64>], next: u64) {
         let upgrade = next == 0 && spaces.iter().chain(archived).all(Option::is_none);
         let mut taken = std::collections::BTreeSet::new();
@@ -250,20 +295,24 @@ mod tests {
     #[test]
     fn renewing_a_jar_gives_a_fresh_one_and_leaves_the_others() {
         let (mut b, p, w) = two();
-        assert_eq!(b.renew_jar(p), Ok((JarId::ORIGINAL, JarId(2))));
-        assert_eq!(b.space_jar(w), Some(JarId(1)));
+        assert_eq!(b.renew_jar(w), Ok((JarId(1), JarId(2))));
+        assert_eq!(b.space_jar(p), Some(JarId::ORIGINAL));
+        assert!(!b.wipe_original);
+        // The original profile stays its space's (extensions live there): emptied at next start.
+        assert_eq!(b.renew_jar(p), Ok((JarId::ORIGINAL, JarId::ORIGINAL)));
+        assert!(b.wipe_original && b.jar_plan().wipe_original);
         assert!(b.check().is_empty(), "{:?}", b.check());
     }
 
     #[test]
     fn an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back() {
-        let (b, p, _) = two();
+        let (b, _, w) = two();
         let mut older = b.clone();
         let mut b = b;
-        b.renew_jar(p).unwrap(); // Personal: jar 2
+        b.renew_jar(w).unwrap(); // Work: jar 2
         b.new_space("Later"); // jar 3
         older.carry_jars_from(&b);
-        assert_eq!(older.space_jar(p), Some(JarId(2)));
+        assert_eq!(older.space_jar(w), Some(JarId(2)));
         assert_eq!(older.new_space("Next").0, older.spaces.last().unwrap().id.0);
         assert_eq!(older.spaces.last().unwrap().jar, JarId(4), "jar 3 was given out already");
         assert!(older.check().is_empty(), "{:?}", older.check());
@@ -278,17 +327,29 @@ mod tests {
     }
 
     #[test]
-    fn an_older_builds_save_over_jar_folders_starts_its_spaces_empty_not_copied() {
-        let (mut b, p, w) = two();
-        b.restore_jars(&[None, None], &[], 0);
-        assert_eq!(b.jar_seeds, vec![JarId(1)], "looks like an upgrade");
-        assert!(b.not_an_upgrade(&[1, 3]));
-        assert!(b.jar_seeds.is_empty(), "nothing is copied");
-        assert_eq!((b.space_jar(p), b.space_jar(w)), (Some(JarId::ORIGINAL), Some(JarId(4))), "Work never opens Jar-1 or Jar-3");
-        assert!(b.check().is_empty(), "{:?}", b.check());
-        let (mut fresh, _, _) = two();
-        fresh.restore_jars(&[None, None], &[], 0);
-        assert!(!fresh.not_an_upgrade(&[]), "no folders: a true upgrade");
+    fn a_session_without_jars_over_jar_folders_takes_them_back_from_the_map() {
+        // Start 1 of the upgrade: Personal 0, Work 1, Bank 2 seeded; the map is written.
+        let mut b = Browser::first_run(&["Personal".into(), "Work".into(), "Bank".into()]);
+        b.restore_jars(&[None, None, None], &[], 0);
+        assert_eq!(b.jar_seeds, vec![JarId(1), JarId(2)]);
+        let map = b.jar_map();
+        // It quit before saving: start 2 reads the same session, and the folders are there.
+        let mut again = Browser::first_run(&["Personal".into(), "Work".into(), "Bank".into()]);
+        again.restore_jars(&[None, None, None], &[], 0);
+        let empty = again.adopt_jar_map(&map, &[1, 2]);
+        assert!(empty.is_empty(), "every space found its folder: {empty:?}");
+        assert!(again.jar_seeds.is_empty(), "nothing is copied twice");
+        assert_eq!(again.spaces.iter().map(|s| s.jar.0).collect::<Vec<_>>(), vec![0, 1, 2]);
+        // A lost session: a first run whose Work was renamed Bank finds Bank's folder, never Work's.
+        let mut lost = Browser::first_run(&["Personal".into(), "Work".into()]);
+        let empty = lost.adopt_jar_map(&JarMap { spaces: vec![("Personal".into(), 0), ("Bank".into(), 1)], archived: vec![] }, &[1]);
+        assert_eq!(empty, vec!["Work".to_string()]);
+        assert_eq!(lost.spaces[1].jar, JarId(2), "Work starts empty, never in Bank's jar 1");
+        assert!(lost.check().is_empty(), "{:?}", lost.check());
+        // A mapped jar whose folder is gone is not taken back: a fresh number above the folders.
+        let mut gone = Browser::first_run(&["Personal".into(), "Work".into()]);
+        let empty = gone.adopt_jar_map(&JarMap { spaces: vec![("Work".into(), 5)], archived: vec![] }, &[7]);
+        assert_eq!((empty, gone.spaces[1].jar), (vec!["Work".to_string()], JarId(8)));
     }
 
     #[test]
@@ -297,7 +358,7 @@ mod tests {
             let (mut b, p, w) = two();
             b.restore_jars(&[None, None], &[], 0);
             assert_eq!((b.space_jar(p), b.space_jar(w)), (Some(JarId::ORIGINAL), Some(JarId(1))));
-            assert_eq!(b.jar_plan(), JarPlan { keep: vec![JarId(0), JarId(1)], seed: vec![JarId(1)] });
+            assert_eq!(b.jar_plan(), JarPlan { keep: vec![JarId(0), JarId(1)], seed: vec![JarId(1)], wipe_original: false });
         }
     }
 

@@ -152,17 +152,31 @@ fn main() {
     let (mut browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
     // Jar folders already on disk: whatever the session says, no new space is given one of them
     // (a lost, unreadable or empty session would otherwise start numbering on top of them).
-    let on_disk = engine::jars_on_disk(&dir.join("Profile"));
+    let profile = dir.join("Profile");
+    let on_disk = engine::jars_on_disk(&profile);
     browser.reserve_jars(&on_disk);
-    // A save with no jars over jar folders is an older build's, not an upgrade: its spaces start
-    // empty rather than as a copy of the first space's logins, and no folder is touched.
-    let older_build = browser.not_an_upgrade(&on_disk);
-    // Folders are removed (and an upgrade's copies made) only from a session that restored: a
-    // first run, a fresh run, or a session that could not be read may not name every jar.
-    let jars = (from_session && !fresh && session_problem.is_none() && !older_build).then(|| {
+    // The session cannot say which jar folder is whose, though folders exist: it has no jars
+    // (the first start after the upgrade quit before it saved, or an older build saved over it),
+    // or it was lost. Each space takes its jar back from the map the last start wrote; nothing
+    // is copied again, and no folder is removed on a guess.
+    let guessed = !on_disk.is_empty() && (!from_session || !browser.jar_seeds.is_empty());
+    let mut start_empty = vec![];
+    if guessed {
+        start_empty = browser.adopt_jar_map(&lointain::jars::read_jar_map(&profile), &on_disk);
+    }
+    // Folders are removed (and an upgrade's copies made) only from a session that restored and
+    // names every jar: a first run, a fresh run or an unreadable session may not.
+    let jars = (from_session && !fresh && session_problem.is_none() && !guessed).then(|| {
         let plan = browser.jar_plan();
-        engine::Jars { keep: plan.keep.iter().map(|j| j.0).collect(), seed: plan.seed.iter().map(|j| j.0).collect() }
+        engine::Jars { keep: plan.keep.iter().map(|j| j.0).collect(), seed: plan.seed.iter().map(|j| j.0).collect(), wipe_original: plan.wipe_original }
     });
+    if jars.as_ref().is_some_and(|j| j.wipe_original) {
+        // Emptied at this start: the next save says it is done.
+        browser.wipe_original = false;
+    }
+    // Before Chromium starts (and before any copy): which jar each space has, so a start that
+    // follows a crash or an older build's save can find them (`adopt_jar_map`).
+    lointain::jars::write_jar_map(&profile, &browser.jar_map());
     if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background, jars }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
@@ -174,6 +188,9 @@ fn main() {
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);
+    if from_session && !start_empty.is_empty() {
+        problems.push(format!("{} could not be matched to their logins and start signed out.", start_empty.join(", ")));
+    }
     // An upgraded space whose copy of your logins failed starts signed out: say which.
     for j in engine::jar_seed_failures() {
         if let Some(sp) = browser.spaces.iter().find(|s| s.jar.0 == j) {
@@ -189,6 +206,7 @@ fn main() {
     state.sleep.starting = true;
     state.extension_icons = lointain::extensions::load_icons(&extension_list);
     state.extensions = extension_list;
+    state.everywhere_extensions = Some(lointain::extensions::config_ids(&unpacked_extensions, &dir.join("Profile")));
     state.unpacked_extensions = unpacked_extensions;
     state.refresh_extension_access();
     match files::load_keys(&dir) {

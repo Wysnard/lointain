@@ -43,14 +43,26 @@
  },
  {
   "file": "crates/core/src/model/jars.rs",
-  "find": "        if self.jar_seeds.is_empty() || on_disk.is_empty() {\n            return false;\n        }",
-  "replace": "        if self.jar_seeds.is_empty() {\n            return false;\n        }",
-  "why": "a true upgrade (no jar folders) is taken for an older build's save"
+  "find": "n.trim().to_lowercase() == name && *j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));",
+  "replace": "n.trim().to_lowercase() == name && *j != 0 && !used.contains(&JarId(*j)));",
+  "why": "a space takes a mapped jar whose folder is gone (it would start in an empty folder under an old number)"
  },
  {
   "file": "crates/core/src/model/jars.rs",
-  "find": "            if !self.spaces[i].private && seeds.contains(&self.spaces[i].jar) {\n                self.spaces[i].jar = self.fresh_jar();",
-  "replace": "            if false {\n                self.spaces[i].jar = self.fresh_jar();",
-  "why": "an older build's save keeps the renumbered jars, opening other spaces' folders"
+  "find": "n.trim().to_lowercase() == name && *j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));",
+  "replace": "*j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));",
+  "why": "the map is read by place, not by name: a renamed space takes another's folder"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        self.reserve_jars(on_disk);\n        self.jar_seeds.clear();",
+  "replace": "        self.reserve_jars(on_disk);",
+  "why": "a start after a crash copies the original profile over the jars again"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        if old == JarId::ORIGINAL {\n            self.wipe_original = true;\n            return Ok((old, old));\n        }",
+  "replace": "",
+  "why": "resetting the original profile's space moves it off the profile that holds the extensions"
  }
 ]

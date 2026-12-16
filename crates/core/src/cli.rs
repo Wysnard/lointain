@@ -413,7 +413,15 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
         None | Some("list") => Ok(SpaceCmd::List),
         Some("switch") | Some("use") => Ok(SpaceCmd::Switch(arg_at(args, 1, "usage: lointain spaces switch <name|id>")?)),
         Some("new") | Some("create") => Ok(SpaceCmd::New(arg_at(args, 1, "usage: lointain spaces new <name>")?)),
-        Some("delete") | Some("rm") => Ok(SpaceCmd::Delete(arg_at(args, 1, "usage: lointain spaces delete <name|id>")?)),
+        Some("delete") | Some("rm") => {
+            let target = arg_at(args, 1, "usage: lointain spaces delete <name|id> --yes")?;
+            if !args.iter().any(|a| a == "--yes" || a == "-y") {
+                return Err(format!(
+                    "deleting {target} closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it; run again with --yes"
+                ));
+            }
+            Ok(SpaceCmd::Delete(target))
+        }
         Some("reset") | Some("sign-out") | Some("logout") => {
             let target = arg_at(args, 1, "usage: lointain spaces reset <name|id> --yes")?;
             if !args.iter().any(|a| a == "--yes" || a == "-y") {
@@ -814,7 +822,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | reset <name|id> --yes
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):

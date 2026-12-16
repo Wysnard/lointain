@@ -39,7 +39,7 @@ fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn F
     // upgraded session does (scripts/check-jar-upgrade.sh). Unset, no jar folder is touched.
     let jars = std::env::var("LOINTAIN_HIDDEN_SEED").ok().map(|v| {
         let seed: Vec<u64> = v.split(',').filter_map(|n| n.trim().parse().ok()).collect();
-        Jars { keep: std::iter::once(0).chain(seed.iter().copied()).collect(), seed }
+        Jars { keep: std::iter::once(0).chain(seed.iter().copied()).collect(), seed, wipe_original: false }
     });
     start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions, bench: false, background: false, jars })?;
     let mut intruded = false;

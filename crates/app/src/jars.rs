@@ -5,7 +5,7 @@
 //!
 //! A page cannot change jars while it lives, so a tab moved to another space has its page let
 //! go (as a sleeping tab's is) and made again in the new jar when it is next in view. The move's
-//! toast says so: "Moved to Work, with Work's logins".
+//! toast says so: "Moved to Work · reloaded with Work's logins".
 
 use lointain_core::{JarId, Space, SpaceId, TabId};
 use lointain_engine::Command;
@@ -79,13 +79,44 @@ impl State {
     /// ones in view open again at once in the new jar), and the old jar is dropped. Other
     /// spaces keep their logins. False for the private space.
     pub fn clear_space_logins(&mut self, space: SpaceId) -> bool {
-        let Ok((old, _)) = self.b.renew_jar(space) else { return false };
+        let Ok((old, new)) = self.b.renew_jar(space) else { return false };
         self.rehome_pages();
+        // Its cookies go now (DropJar deletes a jar's cookies; the original profile stays).
         self.let_jar_go(old);
+        if old == new {
+            // The original profile stays this space's (its extensions live there): its pages
+            // reload signed out now, and the rest of its site data goes at the next start.
+            let pages: Vec<TabId> = self.created.iter().copied().filter(|t| self.b.tab(*t).is_some_and(|t| t.space == space)).collect();
+            for t in pages {
+                self.engine.send(Command::Reload(t.0));
+            }
+        }
         let name = self.b.space(space).map(|s| s.name.clone()).unwrap_or_default();
         self.notify_success(format!("Reset {name}: signed out of every site"));
         self.dirty = true;
         true
+    }
+}
+
+/// Where `Profile/jars.json` is: which jar each space and archive has, written before every
+/// start (see `Browser::adopt_jar_map`).
+fn jar_map_file(profile: &std::path::Path) -> std::path::PathBuf {
+    profile.join("jars.json")
+}
+
+/// The jar map the last start wrote (empty when there is none or it cannot be read).
+pub fn read_jar_map(profile: &std::path::Path) -> lointain_core::JarMap {
+    std::fs::read(jar_map_file(profile)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Writes the jar map, through a file beside it, so a start cut short never leaves half of it.
+pub fn write_jar_map(profile: &std::path::Path, map: &lointain_core::JarMap) {
+    let _ = std::fs::create_dir_all(profile);
+    let tmp = profile.join("jars.json.tmp");
+    if let Ok(text) = serde_json::to_vec_pretty(map)
+        && std::fs::write(&tmp, text).is_ok()
+    {
+        let _ = std::fs::rename(&tmp, jar_map_file(profile));
     }
 }
 
@@ -151,5 +182,37 @@ mod tests {
         assert_eq!(s.moved_note("Moved to Work".into(), work, false), "Moved to Work", "no page was open: nothing reloaded");
         let (p, _) = s.b.open_private("Private");
         assert_eq!(s.moved_note("Moved".into(), p, true), "Moved", "the private space has no jar of its own to name");
+    }
+
+    /// The map written before a start is what the next start reads back; a broken file reads
+    /// as no map (every space then starts empty rather than in a guessed jar).
+    #[test]
+    fn the_jar_map_round_trips_through_its_file() {
+        let dir = std::env::temp_dir().join(format!("lointain-jar-map-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut b = lointain_core::Browser::first_run(&["Personal".into(), "Work".into()]);
+        b.new_space("Bank");
+        write_jar_map(&dir, &b.jar_map());
+        assert_eq!(read_jar_map(&dir), b.jar_map());
+        std::fs::write(dir.join("jars.json"), "{ not json").unwrap();
+        assert_eq!(read_jar_map(&dir), lointain_core::JarMap::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Outside the Space on the original profile only extensions from config folders are
+    /// offered: one from the Web Store is installed in the original profile alone.
+    #[test]
+    fn a_web_store_extension_is_offered_only_in_the_original_profiles_space() {
+        let mut s = State::demo();
+        let ext = |id: &str| crate::extensions::Extension { id: id.into(), name: id.into(), page: Some("popup.html".into()), popup: true, icon: None };
+        s.extensions = vec![ext("fromconfig"), ext("fromstore")];
+        s.everywhere_extensions = Some(["fromconfig".to_string()].into_iter().collect());
+        let first = s.b.spaces.iter().find(|sp| sp.jar == JarId::ORIGINAL).map(|sp| sp.id).unwrap();
+        let _ = s.b.switch_space(first);
+        assert!(s.extensions.iter().all(|e| crate::extensions::runs_here(&s, e)));
+        let other = s.b.new_space("Work 2");
+        let _ = s.b.switch_space(other);
+        let here: Vec<&str> = s.extensions.iter().filter(|e| crate::extensions::runs_here(&s, e)).map(|e| e.id.as_str()).collect();
+        assert_eq!(here, vec!["fromconfig"]);
     }
 }

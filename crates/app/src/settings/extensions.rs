@@ -154,13 +154,16 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
 /// in short lines.
 pub fn spaces_lines(s: &State) -> Vec<String> {
     let first = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.clone());
-    vec![
-        match first {
-            Some(n) => format!("This list and its switches are {n}\u{2019}s. Get extensions opens the store there."),
-            None => "This list and its switches are Lointain\u{2019}s original profile\u{2019}s.".into(),
-        },
-        "Each Space keeps its own extension data and sign-ins. Extensions from your config folder run in every Space.".into(),
-    ]
+    match first {
+        Some(n) => vec![
+            format!("Extensions from the Web Store run in {n} only, and this list and its switches are {n}\u{2019}s. Get extensions opens the store there."),
+            "Extensions from your config folder run in every Space. Each Space keeps its own extension data and sign-ins.".into(),
+        ],
+        None => vec![
+            "Extensions from the Web Store run in no Space now: the Space that held them was deleted.".into(),
+            "Extensions from your config folder run in every Space. Each Space keeps its own extension data and sign-ins.".into(),
+        ],
+    }
 }
 
 /// Where "Get extensions" goes: installing happens on the store's page, with Chromium's consent.

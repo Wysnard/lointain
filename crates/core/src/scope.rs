@@ -958,9 +958,9 @@ pub fn delete_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupIt
     let subtitle = if sp.private {
         format!("Closes {n} private tab{} and clears cookies", if n == 1 { "" } else { "s" })
     } else if n == 0 {
-        "Empty space. Removes it immediately.".into()
+        "Empty space. Removes it and its logins and saved passwords. This can't be undone.".into()
     } else {
-        format!("Closes {n} tab{} (⇧⌘T reopens them)", if n == 1 { "" } else { "s" })
+        format!("Closes {n} tab{} (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords", if n == 1 { "" } else { "s" })
     };
     let title = if sp.private { "End private browsing".into() } else { format!("Delete “{}”", sp.name) };
     let action = if sp.private { "End" } else { "Delete" };

@@ -62,11 +62,24 @@ Press **⌘T** to open the bar, **⌘L** to edit the current address.
 - **Search first, addresses and tabs when they match.** Queries with no strong match—and multi-word queries that do not match the start of a command or tab—put the search row first; a word or phrase that starts the name of an open tab, visited page, or command keeps that match on top with search second. Typing the start of a visited host (like `gi` → `github.com`) completes inline: **→** or **Tab** accepts it, **Backspace** drops the completion before deleting a letter, and **Enter** opens it directly. Search suggestions from `[search] suggest` appear under the search row without replacing row 0 (never fetched in private browsing).
 - **Query vs command at a glance.** Search queries take a calm Air Blue hairline, round search badge, and blue selection (with no extra pill when just typing). Commands take Air Lilac (amber-gold in Private Night, rose for *Delete this space*) with a squared command badge and a right-hand **Command** badge (plus a separate **⇥** cue when that command has a follow-up). URLs, tabs, and the empty bar stay neutral Air.
 - **Tab follow-ups.**
-  - **Space names** keep web search first. For example, type `Work` and press **Enter** to search with your configured engine. Press **↓** to select the matching Space, then **Enter** to switch or **Tab** to see its actions, open tabs and kept links. **Esc** restores the query and selection. Keeping a page leaves the original tab in place. Moving a regular tab keeps it regular.
+  - **Space names** keep web search first. For example, type `Work` and press **Enter** to search with your configured engine. Press **↓** to select the matching Space, then **Enter** to switch or **Tab** to see its actions, open tabs and kept links. **Esc** restores the query and selection. Keeping a page leaves the original tab in place. Moving a regular tab keeps it regular, and its page reloads with the other Space's logins (see below).
   - **Empty bar + Tab** opens the search target picker: pick another engine or site (Google, Kagi, Wikipedia, GitHub, or DuckDuckGo when another engine is default) or **Search in a split** / **Search privately**, then type your query and press **Enter** (or **⇧⌘↵** for private search on any engine target). Pressing **Esc** while typing returns to the picker with your query carried in the chip and the prior engine highlighted; pressing **Esc** again keeps your words in the plain bar.
   - **Selected command + Tab** (at any row) locks a command chip for commands that take a second step: name a **New space**, pick a **Colour and transparency** swatch/`#hex`/glass level with live preview, pick a **Split with** partner tab, open a **New tab in split**, **Move tab** to another space or reorder it, review **Delete this space** (with Cancel), step **Zoom**, switch **Spaces**, or manage **Extensions**. One-step commands (such as *Reload page*) run directly on **Enter**.
   - **Backspace** on an empty follow-up input (or **Esc**) pops one level cleanly; another **Esc** closes the bar.
   - Limit: the built-in search target picker offers Google, Kagi, Wikipedia, GitHub, DuckDuckGo (when not the default), Split, and Private; custom extra picker engines are not yet configurable in `config.toml`.
+
+## Each Space has its own logins
+
+Every Space is its own Chromium profile: its own cookies, logins, site storage, saved passwords, autofill and site permissions. Sign in to GitHub in Work and Personal stays signed out, or signed in as someone else. The site panel says whose data a page uses ("Site data in Work"), and an empty Space says so under its name.
+
+- **Moving a tab** to another Space reloads its page there, with that Space's logins ("Moved to Work · reloaded with Work's logins").
+- **Reset…** (the Space panel behind the palette button, Settings → General → Logins per Space, ⌘T "reset this space", or `lointain spaces reset <name> --yes`) signs a Space out of every site. It lists what goes: cookies and site data, saved passwords and autofill, site permissions, and extensions added in that Space. Other Spaces keep theirs. The first Space (the one on Chromium's original profile, where Web Store extensions live) is emptied in place instead: its cookies at once, its site data, passwords and autofill at the next start, and its extensions stay.
+- **Archiving** keeps a Space's logins for when you restore it; **deleting** a Space (or an archive) removes them.
+- **Extensions** from your config folder run in every Space. One added from the Web Store runs in the first Space only, and Settings → Extensions lists and switches that Space's.
+- **Upgrading** from a version without this keeps you signed in: every Space starts as a copy of your logins and then goes its own way.
+- **Private browsing** keeps its own throwaway jar, as before.
+
+On disk: `Profile/Default` is the original profile (the first Space), each other Space is `Profile/Jar-N`, and `Profile/jars.json` records which Space has which, so a crash or an older build's save never mixes them up.
 
 ## Archive a Space
 
@@ -145,7 +158,7 @@ Click a result to open it in a new regular tab in the current Space. Select the 
 
 Press **⌘,** (or click the gear icon at the bottom of the sidebar, or open `lointain://settings`) to open the native Settings tab. It lives as a regular tab in your sidebar (and works in split view beside a page) without launching a Chromium page.
 
-Settings edits your `config.toml` and `keys.toml` in place—keeping comments, line endings, permissions, and dotfiles symlinks intact—and applies changes live across Appearance, General (search, startup, sidebar, downloads, privacy, reset), Shortcuts, and Extensions. Passwords, cookies, and site permissions stay in Chromium settings (`chrome://settings`), linked directly from General and the sidebar rail.
+Settings edits your `config.toml` and `keys.toml` in place—keeping comments, line endings, permissions, and dotfiles symlinks intact—and applies changes live across Appearance, General (search, startup, sidebar, downloads, privacy, reset), Shortcuts, and Extensions. Passwords, cookies, and site permissions stay in Chromium settings (`chrome://settings`), linked directly from General and the sidebar rail; they open for the current Space, since each Space keeps its own.
 
 ## Private browsing
 
@@ -173,7 +186,7 @@ config.toml          settings (every key optional, commented)
 keys.toml            keyboard shortcuts: rebind or free any of them
 mods/*.luau          commands for the command bar
 README.md            a short guide to these files (the full reference is this README)
-Profile/             Chromium's profile: cookies, extensions, cache
+Profile/             Chromium's profiles: Default (the first Space), Jar-N (each other Space), jars.json
 ```
 
 ### config.toml
@@ -250,7 +263,7 @@ end)
 
 Unpacked extensions load from `extensions` in config.toml, or for one run from `LOINTAIN_EXTENSIONS=/path/a:/path/b`. `chrome://extensions` also works in a tab. `defaults/extensions/lointain-hello` is a tiny test extension: it puts a "✓ extension running" pill on every page, and its popup names the site and turns the pill off there.
 
-Each enabled extension (from Chromium's profile or `config.toml`) with a popup, side panel, or options page gets a round button in the dock above the Spaces bar (one row; when they don't all fit, the chevrons, the wheel, a trackpad swipe or the arrow keys scroll it one icon at a time, and opening an extension scrolls to its button) and appears in ⌘T when you type its name or `ext`. Clicking a button or pressing Return on it opens its popup by default (`[sidebar] extension_open = "popover"`); set `"tab"` (in Settings, ⌘T, or CLI) to open its extension page as a full tab instead, reusing an already-open tab in the current space. An open extension page is a tab row like any other (its ⌘ number never changes when the dock scrolls); close it from its row, ⌘W, or a middle click on its button. The dock shows no tooltips: resting on a button or a Space dot for a quarter of a second (or reaching it with the keyboard, at once) puts its name in the dock's heading, and the heading itself opens the Extensions page. There every extension in the dock reads as pinned; unpinning one there (or with `[sidebar] pinned_extensions`) takes only that one out of the dock. Popups open in a panel pinned to the page's corner where `chrome.tabs.query({active: true, currentWindow: true})` answers with the page under it. Extensions are hidden in private browsing.
+Each enabled extension (from Chromium's profile or `config.toml`; one from the Web Store only in the first Space) with a popup, side panel, or options page gets a round button in the dock above the Spaces bar (one row; when they don't all fit, the chevrons, the wheel, a trackpad swipe or the arrow keys scroll it one icon at a time, and opening an extension scrolls to its button) and appears in ⌘T when you type its name or `ext`. Clicking a button or pressing Return on it opens its popup by default (`[sidebar] extension_open = "popover"`); set `"tab"` (in Settings, ⌘T, or CLI) to open its extension page as a full tab instead, reusing an already-open tab in the current space. An open extension page is a tab row like any other (its ⌘ number never changes when the dock scrolls); close it from its row, ⌘W, or a middle click on its button. The dock shows no tooltips: resting on a button or a Space dot for a quarter of a second (or reaching it with the keyboard, at once) puts its name in the dock's heading, and the heading itself opens the Extensions page. There every extension in the dock reads as pinned; unpinning one there (or with `[sidebar] pinned_extensions`) takes only that one out of the dock. Popups open in a panel pinned to the page's corner where `chrome.tabs.query({active: true, currentWindow: true})` answers with the page under it. Extensions are hidden in private browsing.
 
 ## Checks
 

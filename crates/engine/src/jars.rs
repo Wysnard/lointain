@@ -81,7 +81,7 @@ fn jar_of(name: &str) -> Option<u64> {
 /// Removes every jar folder `keep` does not name (and a copy cut short), then starts each jar
 /// in `seed` that has no folder yet as a copy of the original profile. Returns the jars removed
 /// and the jars seeded, for the log and the tests.
-pub(crate) fn tidy(root: &Path, keep: &[u64], seed: &[u64]) -> (Vec<u64>, Vec<u64>) {
+pub(crate) fn tidy(root: &Path, keep: &[u64], seed: &[u64], wipe_original: bool) -> (Vec<u64>, Vec<u64>) {
     let mut removed = vec![];
     if let Ok(dir) = std::fs::read_dir(root) {
         for e in dir.flatten() {
@@ -97,9 +97,12 @@ pub(crate) fn tidy(root: &Path, keep: &[u64], seed: &[u64]) -> (Vec<u64>, Vec<u6
         }
     }
     let original = folder(root, 0);
-    // No space uses the original profile any more: its sites' logins and caches go.
-    if !keep.contains(&0) {
-        for item in ORIGINAL_SITE_DATA {
+    // No space uses the original profile any more, or its space was reset: its sites' logins
+    // and caches go. A reset also takes the sites' own storage (Local Storage, IndexedDB, where
+    // some keep their sign-in): extensions keep their settings in their own folders.
+    if !keep.contains(&0) || wipe_original {
+        let storage: &[&str] = if wipe_original { &["Local Storage", "IndexedDB"] } else { &[] };
+        for item in ORIGINAL_SITE_DATA.iter().chain(storage) {
             let p = original.join(item);
             let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
         }
@@ -181,7 +184,7 @@ mod tests {
             std::fs::create_dir_all(folder(&r, j)).unwrap();
         }
         std::fs::create_dir_all(r.join("Jar-4.seeding")).unwrap();
-        let (removed, seeded) = tidy(&r, &[0, 1, 3], &[]);
+        let (removed, seeded) = tidy(&r, &[0, 1, 3], &[], false);
         assert_eq!((removed, seeded), (vec![2], vec![]));
         assert!(folder(&r, 1).exists() && folder(&r, 3).exists() && !folder(&r, 2).exists());
         assert!(!r.join("Jar-4.seeding").exists(), "a copy cut short is cleared");
@@ -192,14 +195,14 @@ mod tests {
     #[test]
     fn an_upgraded_space_starts_with_the_original_logins_once_and_without_caches() {
         let r = root();
-        let (_, seeded) = tidy(&r, &[0, 1], &[1]);
+        let (_, seeded) = tidy(&r, &[0, 1], &[1], false);
         assert_eq!(seeded, vec![1]);
         assert_eq!(std::fs::read_to_string(r.join("Jar-1/Network/Cookies")).unwrap(), "signed in");
         assert_eq!(std::fs::read_to_string(r.join("Jar-1/Cookies")).unwrap(), "old cookies");
         assert!(!r.join("Jar-1/Cache").exists(), "caches are not copied");
         // The jar has its own cookies now: a second start copies nothing over them.
         std::fs::write(r.join("Jar-1/Network/Cookies"), "other account").unwrap();
-        let (_, again) = tidy(&r, &[0, 1], &[1]);
+        let (_, again) = tidy(&r, &[0, 1], &[1], false);
         assert!(again.is_empty());
         assert_eq!(std::fs::read_to_string(r.join("Jar-1/Network/Cookies")).unwrap(), "other account");
         let _ = std::fs::remove_dir_all(r);
@@ -210,11 +213,27 @@ mod tests {
         let r = root();
         std::fs::create_dir_all(r.join("Default/Local Storage")).unwrap();
         std::fs::write(r.join("Default/Preferences"), "{}").unwrap();
-        tidy(&r, &[0, 1], &[]);
+        tidy(&r, &[0, 1], &[], false);
         assert!(r.join("Default/Network/Cookies").exists(), "still Personal's: kept");
-        tidy(&r, &[1], &[]);
+        tidy(&r, &[1], &[], false);
         assert!(!r.join("Default/Network").exists() && !r.join("Default/Cookies").exists() && !r.join("Default/Cache").exists(), "logins and caches go");
         assert!(r.join("Default/Preferences").exists() && r.join("Default/Local Storage").exists(), "extensions' state stays");
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions() {
+        let r = root();
+        for d in ["Default/Local Storage", "Default/IndexedDB", "Default/Local Extension Settings"] {
+            std::fs::create_dir_all(r.join(d)).unwrap();
+        }
+        std::fs::write(r.join("Default/Login Data"), "passwords").unwrap();
+        std::fs::write(r.join("Default/Preferences"), "{}").unwrap();
+        tidy(&r, &[0, 1], &[], true);
+        for gone in ["Network", "Cookies", "Login Data", "Local Storage", "IndexedDB", "Cache"] {
+            assert!(!r.join("Default").join(gone).exists(), "{gone} goes");
+        }
+        assert!(r.join("Default/Preferences").exists() && r.join("Default/Local Extension Settings").exists(), "extensions stay");
         let _ = std::fs::remove_dir_all(r);
     }
 
@@ -232,7 +251,7 @@ mod tests {
     #[test]
     fn a_seed_for_a_jar_the_session_does_not_keep_is_ignored() {
         let r = root();
-        assert_eq!(tidy(&r, &[0], &[5]).1, Vec::<u64>::new());
+        assert_eq!(tidy(&r, &[0], &[5], false).1, Vec::<u64>::new());
         assert!(!folder(&r, 5).exists());
         let _ = std::fs::remove_dir_all(r);
     }

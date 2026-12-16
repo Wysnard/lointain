@@ -115,6 +115,9 @@ pub struct Saved {
     /// The jar the next new space gets ([`crate::model::JarId`]). Older saves have none: 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub next_jar: u64,
+    /// The space on the original profile was reset: empty that profile at the next start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wipe_original: bool,
 }
 
 fn default_true() -> bool {
@@ -342,6 +345,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
             })
             .collect(),
         next_jar: b.next_jar(),
+        wipe_original: b.wipe_original,
     }
 }
 
@@ -503,6 +507,7 @@ fn restore_jars(b: &mut Browser, saved: &Saved, spaces: Vec<Option<u64>>) {
     s.resize(b.spaces.iter().filter(|s| !s.private).count(), None);
     let a: Vec<Option<u64>> = saved.archived.iter().map(|a| a.jar).collect();
     b.restore_jars(&s, &a, saved.next_jar);
+    b.wipe_original = saved.wipe_original;
 }
 
 fn load_archives(b: &mut Browser, saved: &Saved) {
@@ -1034,7 +1039,7 @@ mod split_tests {
         use crate::model::{JarId, JarPlan};
         let legacy = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[],"tabs":[],"active":null},{"name":"Work","hue":1,"pinned":[],"tabs":[],"active":null}],"active_space":0,"history":[],"archived":[{"id":9,"name":"Old","hue":2,"pinned":[],"tabs":[],"active":null}]}"#;
         let (r, _) = restore(&serde_json::from_str(legacy).unwrap()).unwrap();
-        assert_eq!(r.jar_plan(), JarPlan { keep: vec![JarId(0), JarId(1), JarId(2)], seed: vec![JarId(1), JarId(2)] });
+        assert_eq!(r.jar_plan(), JarPlan { keep: vec![JarId(0), JarId(1), JarId(2)], seed: vec![JarId(1), JarId(2)], wipe_original: false });
         let again = serde_json::to_string(&save(&r, &[])).unwrap();
         assert!(again.contains("\"next_jar\":3"), "{again}");
         let (r2, _) = restore(&serde_json::from_str(&again).unwrap()).unwrap();
@@ -1043,7 +1048,7 @@ mod split_tests {
 
     /// Startup without the previous tabs: the configured spaces take the saved jars by name.
     #[test]
-    fn a_fresh_start_keeps_the_saved_jars_by_place_and_the_archives_their_own() {
+    fn a_fresh_start_keeps_the_saved_jars_by_name_and_the_archives_their_own() {
         use crate::model::JarId;
         let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
         let w = b.spaces[1].id;

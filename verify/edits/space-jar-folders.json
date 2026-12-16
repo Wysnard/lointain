@@ -37,9 +37,9 @@
  },
  {
   "file": "crates/engine/src/jars.rs",
-  "find": "    if !keep.contains(&0) {\n        for item in ORIGINAL_SITE_DATA {",
-  "replace": "    if false {\n        for item in ORIGINAL_SITE_DATA {",
-  "why": "a signed-out first space's logins stay in the original profile"
+  "find": "    if !keep.contains(&0) || wipe_original {",
+  "replace": "    if !keep.contains(&0) {",
+  "why": "resetting the original profile's space leaves its passwords and site data"
  },
  {
   "file": "crates/engine/src/jars.rs",
@@ -52,5 +52,11 @@
   "find": "        .map(|d| d.flatten().filter_map(|e| jar_of(&e.file_name().to_string_lossy())).collect())",
   "replace": "        .map(|d| d.flatten().filter_map(|e| jar_of(e.file_name().to_string_lossy().trim_end_matches(\".seeding\"))).collect())",
   "why": "a copy cut short is counted as a jar on disk"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "        let storage: &[&str] = if wipe_original { &[\"Local Storage\", \"IndexedDB\"] } else { &[] };",
+  "replace": "        let storage: &[&str] = &[];",
+  "why": "a reset leaves sites' own storage, where some keep their sign-in"
  }
 ]

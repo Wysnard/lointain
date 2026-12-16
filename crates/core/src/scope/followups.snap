@@ -772,7 +772,7 @@ Command | Create kept folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to
 ## new_folder demo kept=false "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Command | Create regular folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New regular folder in Personal | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: false } | None | None | false
 ## delete_space demo ""
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords | Delete | ConfirmDeleteSpace | None | None | true
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
 ## archive_space demo None ""
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -789,7 +789,7 @@ Command | Cancel | Keep Empty active and return | Back | Cancel | None | None | 
 ## archive_space demo Some(SpaceId(999)) ""
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "delete"
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords | Delete | ConfirmDeleteSpace | None | None | true
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
 ## archive_space demo None "delete"
 Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
@@ -807,7 +807,7 @@ Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost |
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "end"
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords | Delete | ConfirmDeleteSpace | None | None | true
 ## archive_space demo None "end"
 Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -824,7 +824,7 @@ Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost |
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "no"
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords | Delete | ConfirmDeleteSpace | None | None | true
 ## archive_space demo None "no"
 Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -840,7 +840,7 @@ Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost |
 ## archive_space demo Some(SpaceId(999)) "no"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "Personal"
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords | Delete | ConfirmDeleteSpace | None | None | true
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
 ## archive_space demo None "Personal"
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -858,7 +858,7 @@ Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost |
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "solo"
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords | Delete | ConfirmDeleteSpace | None | None | true
 ## archive_space demo None "solo"
 Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false

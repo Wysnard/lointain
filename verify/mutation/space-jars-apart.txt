@@ -1,4 +1,4 @@
-space-jars-apart: 9 of 9 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
+space-jars-apart: 11 of 11 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
 caught: the counter never advances: every new space gets the same jar
 caught: an undo takes the jar counter back, so a let-go jar number is handed out again
 caught: an undo brings a signed-out space's old jar back
@@ -6,5 +6,7 @@ caught: a jar named twice in a save is kept twice
 caught: a restore trusts the saved counter even when a saved jar is past it
 caught: signing out takes the next number up, which another space may hold
 caught: a lost session hands out the highest jar folder still on disk
-caught: a true upgrade (no jar folders) is taken for an older build's save
-caught: an older build's save keeps the renumbered jars, opening other spaces' folders
+caught: a space takes a mapped jar whose folder is gone (it would start in an empty folder under an old number)
+caught: the map is read by place, not by name: a renamed space takes another's folder
+caught: a start after a crash copies the original profile over the jars again
+caught: resetting the original profile's space moves it off the profile that holds the extensions

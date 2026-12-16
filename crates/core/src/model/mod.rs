@@ -11,7 +11,7 @@ mod jars;
 use std::collections::BTreeMap;
 
 pub use archive::{ArchivedFolder, ArchivedSpace, ArchivedSplit, ArchivedTab};
-pub use jars::{JarId, JarPlan};
+pub use jars::{JarId, JarMap, JarPlan};
 
 // ---- Ids & name limits --------------------------------------------------------------------------
 
@@ -452,6 +452,9 @@ pub struct Browser {
     /// Jars a restored old session starts as a copy of the original profile (the upgrade: no
     /// space is signed out). Not saved; the app hands it to Chromium before it starts.
     pub jar_seeds: Vec<JarId>,
+    /// The space on the original profile was reset: its site data, saved passwords and
+    /// autofill go at the next start (Chromium holds them open now). Saved until then.
+    pub wipe_original: bool,
     next_id: u64,
     /// The next jar a new space gets. Never reused, so a deleted space's folder is never
     /// read again by a later space.
@@ -488,6 +491,7 @@ impl Browser {
             private_return: None,
             archived: vec![],
             jar_seeds: vec![],
+            wipe_original: false,
             next_id: 2,
             next_jar: 1,
             clock: 0,

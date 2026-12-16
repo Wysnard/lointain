@@ -606,6 +606,8 @@ pub struct Jars {
     /// Jars to start as a copy of the original profile's logins and site storage (an upgraded
     /// session), when their folder does not exist yet.
     pub seed: Vec<u64>,
+    /// Empty the original profile's site data, passwords and autofill (its space was reset).
+    pub wipe_original: bool,
 }
 
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
@@ -656,7 +658,7 @@ pub fn start(options: Options) -> Result<(), String> {
     // Chrome restores its own windows after an unclean exit; Lointain restores tabs itself.
     let _ = std::fs::remove_dir_all(options.data_dir.join("Default").join("Sessions"));
     if let Some(j) = &options.jars {
-        jars::tidy(&options.data_dir, &j.keep, &j.seed);
+        jars::tidy(&options.data_dir, &j.keep, &j.seed, j.wipe_original);
     }
     let settings = Settings {
         no_sandbox: 0,

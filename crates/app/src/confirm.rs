@@ -204,18 +204,27 @@ pub fn delete_space_copy(sp: &Space) -> (String, String) {
         Some(items) => format!("{items} will be removed, with this Space’s logins and cookies. Browsing history is unchanged. This can’t be undone."),
         None => "This Space will be deleted, with its logins and cookies. Browsing history is unchanged. This can’t be undone.".into(),
     };
+    // The Space on the original profile holds the Web Store's extensions: say they stop.
+    let body = if sp.jar == lointain_core::JarId::ORIGINAL { format!("{body} Extensions added from the Web Store stop running.") } else { body };
     (title, body)
 }
 
 /// Truthful heading and consequence copy for resetting a Space's logins and site data: it
-/// gets a new, empty profile, so everything that lived in its old one goes, listed.
+/// gets a new, empty profile, so everything that lived in its old one goes, listed. The Space on
+/// the original profile keeps that profile (its extensions live there): it is emptied in place,
+/// cookies at once and the rest at the next start.
 pub fn sign_out_copy(sp: &Space) -> (String, String) {
     let title = format!("Reset {}\u{2019}s logins and site data?", sp.name);
-    let body = "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
+    let body = if sp.jar == lointain_core::JarId::ORIGINAL {
+        "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
+        Removed: cookies now; site data, saved passwords and autofill when Lointain next starts. Extensions and site permissions stay.\n\
+        Other Spaces keep theirs. This can\u{2019}t be undone."
+    } else {
+        "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
         Removed: cookies and site data, saved passwords and autofill, site permissions, extensions added in this Space.\n\
         Other Spaces keep theirs. This can\u{2019}t be undone."
-        .to_string();
-    (title, body)
+    };
+    (title, body.to_string())
 }
 
 impl State {
@@ -359,8 +368,13 @@ impl State {
             SpaceConfirm::DeleteArchived { archive, .. } => {
                 self.delete_archived_space(archive);
             }
-            SpaceConfirm::SignOut { space, .. } => {
+            SpaceConfirm::SignOut { space, return_focus } => {
                 self.clear_space_logins(space);
+                // The keys go back where Cancel would put them, never to the next button down.
+                if let Some(key) = return_focus {
+                    self.restore_focus = Some((key.clone(), false));
+                    tx.focus(key, false);
+                }
             }
             SpaceConfirm::DeleteSpace { space, .. } => {
                 if !self.b.in_private() && self.b.space(space).is_some_and(|s| !s.private) {

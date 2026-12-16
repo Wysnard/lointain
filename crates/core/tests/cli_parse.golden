@@ -17,7 +17,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | reset <name|id> --yes
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -191,9 +191,9 @@ APP & CONFIG:
 ["spaces", "create"]
   => Err("usage: lointain spaces new <name>")
 ["spaces", "delete", "Work"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Spaces(Delete("Work")) })
+  => Err("deleting Work closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it; run again with --yes")
 ["spaces", "rm"]
-  => Err("usage: lointain spaces delete <name|id>")
+  => Err("usage: lointain spaces delete <name|id> --yes")
 ["spaces", "bogus"]
   => Err("unknown spaces subcommand 'bogus' (expected list, switch, new, delete, reset)")
 ["action"]

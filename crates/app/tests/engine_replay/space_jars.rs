@@ -5,13 +5,25 @@ use super::*;
 // The first run's spaces: Personal has jar 0 (the original profile), Work jar 1. Chromium's side
 // (two jars keep separate cookies, a dropped jar comes back empty) is space-jars.jsonl.
 
-/// "Reset this space's logins and site data" from the bar asks first. Reset gives Personal a new,
+/// The tab of tests below that work in Work: one page (tab 3) in Work, on screen.
+fn in_work(s: &mut State) {
+    let work = s.b.spaces[1].id;
+    s.b.new_tab(work, &format!("http://{HOME}")).unwrap();
+    s.b.switch_space(work).unwrap();
+}
+
+/// Work's page on screen, made at Ready in Work's jar (1).
+fn started_in_work() -> Vec<Step> {
+    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 1 })]
+}
+
+/// "Reset this space's logins and site data" from the bar asks first. Reset gives Work a new,
 /// empty jar (2: jar numbers are never reused), makes its page on screen again in it, and drops
-/// the old jar's cookies. Work keeps its jar.
+/// the old jar. Personal keeps the original profile.
 #[test]
-fn signing_a_space_out_reopens_its_page_in_a_fresh_jar() {
+fn resetting_a_space_reopens_its_page_in_a_fresh_jar() {
     let home = format!("http://{HOME}");
-    let steps = with(started(3, HOME), &[
+    let steps = with(started_in_work(), &[
         Command::ClosePopover,
         Command::FocusPage(3),
         // The confirmation takes the keys from the page.
@@ -19,13 +31,13 @@ fn signing_a_space_out_reopens_its_page_in_a_fresh_jar() {
         Command::CloseTab(3),
         Command::CreateTab { tab: 3, url: home.clone(), jar: 2 },
         Command::FocusPage(3),
-        Command::DropJar(0),
+        Command::DropJar(1),
     ]);
-    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
+    let (mut rt, replay) = app_with(steps, World::default(), in_work);
     settle(&mut rt);
     run_from_bar(&mut rt, "reset this space");
     assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::SignOut { .. })), "it asks first");
-    assert!(texts(&rt).iter().any(|t| t == "Reset Personal\u{2019}s logins and site data?"), "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| t == "Reset Work\u{2019}s logins and site data?"), "{:?}", texts(&rt));
     let hosts = replay.borrow().host.len();
     click_label(&mut rt, "Reset");
     settle(&mut rt);
@@ -33,9 +45,26 @@ fn signing_a_space_out_reopens_its_page_in_a_fresh_jar() {
     let shown: Vec<Host> = replay.borrow().host[hosts..].iter().filter(|h| matches!(h, Host::Show(Some(3), ..))).cloned().collect();
     assert_eq!(shown.len(), 1, "the new page is shown: {:?}", &replay.borrow().host[hosts..]);
     assert_eq!(rt.state.b.current().jar, lointain_core::JarId(2));
-    assert_eq!(rt.state.b.spaces[1].jar, lointain_core::JarId(1), "Work keeps its logins");
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Reset Personal: signed out of every site"), "{:?}", texts_in(&rt, "notice"));
-    played_to_the_end(&replay, "sign-out");
+    assert_eq!(rt.state.b.spaces[0].jar, lointain_core::JarId::ORIGINAL, "Personal keeps its logins");
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Reset Work: signed out of every site"), "{:?}", texts_in(&rt, "notice"));
+    played_to_the_end(&replay, "reset");
+}
+
+/// Personal holds the original profile, where the Web Store's extensions live: a reset keeps it
+/// there. Its cookies go at once and its page reloads, signed out; the rest of its site data,
+/// passwords and autofill go at the next start (`wipe_original`), and the dialog says so.
+#[test]
+fn resetting_the_original_profiles_space_empties_it_in_place() {
+    let steps = with(started(3, HOME), &[Command::ClosePopover, Command::FocusPage(3), Command::FocusUi, Command::DropJar(0), Command::Reload(3)]);
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
+    settle(&mut rt);
+    run_from_bar(&mut rt, "reset this space");
+    assert!(texts(&rt).iter().any(|t| t.contains("Extensions and site permissions stay")), "{:?}", texts(&rt));
+    click_label(&mut rt, "Reset");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().jar, lointain_core::JarId::ORIGINAL, "still the original profile");
+    assert!(rt.state.b.wipe_original, "emptied at the next start");
+    played_to_the_end(&replay, "reset-original");
 }
 
 /// Cancel signs nothing out: no jar changes and Chromium hears only the keys going back.
@@ -102,29 +131,29 @@ fn a_link_preview_opens_in_its_spaces_jar() {
     played_to_the_end(&replay, "preview-jar");
 }
 
-/// A preview that lands in a space with another jar (its space was signed out meanwhile) is not
+/// A preview that lands in a space with another jar (its space was reset meanwhile) is not
 /// promoted live: its page closes and the tab opens its address in the space's own jar.
 #[test]
 fn a_preview_promoted_into_another_jar_opens_afresh() {
     let key = lointain_engine::LINK_PREVIEW_BASE;
     let next = format!("http://{NEXT}");
-    let steps = with(started(3, HOME), &[
-        Command::CreateTab { tab: key, url: next.clone(), jar: 0 },
+    let steps = with(started_in_work(), &[
+        Command::CreateTab { tab: key, url: next.clone(), jar: 1 },
         Command::FocusPage(key),
         Command::CloseTab(3),
         Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 2 },
         Command::FocusPage(3),
-        Command::DropJar(0),
+        Command::DropJar(1),
         Command::CloseTab(key),
         Command::CreateTab { tab: 4, url: next.clone(), jar: 2 },
         Command::FocusPage(4),
     ]);
-    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
+    let (mut rt, replay) = app_with(steps, World::default(), in_work);
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: next, private: false });
-    let personal = rt.state.b.active_space;
+    let work = rt.state.b.active_space;
     rt.update(move |s, _| {
-        s.clear_space_logins(personal);
+        s.clear_space_logins(work);
     });
     rt.update(|s, tx| {
         s.promote_link_preview(tx);
