@@ -27,7 +27,7 @@ LIVE BROWSER CONTROL:
                        archived | restore <archive-id> | forget <archive-id>
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with --token TOKEN
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -91,7 +91,7 @@ LIVE BROWSER CONTROL:
                        archived | restore <archive-id> | forget <archive-id>
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with --token TOKEN
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -155,7 +155,7 @@ LIVE BROWSER CONTROL:
                        archived | restore <archive-id> | forget <archive-id>
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with --token TOKEN
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 

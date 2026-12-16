@@ -452,6 +452,14 @@ impl State {
         }
     }
 
+    /// Hands back every folder that shows a run going with no live token (brought back by an
+    /// Undo or a restore), so it waits for the person.
+    pub fn settle_runs(&mut self) {
+        if self.runs.settle(&mut self.b) {
+            self.dirty = true;
+        }
+    }
+
     pub fn dissolve_folder(&mut self, fid: FolderId) {
         self.end_run(fid);
         let sp = self.b.active_space;
@@ -619,6 +627,7 @@ impl State {
     pub fn restore_archived_folder(&mut self, id: lointain_core::ArchiveId) {
         let cur = self.b.active_space;
         let Ok((into, fid, _)) = self.b.restore_archived_folder(id, cur) else { return };
+        self.settle_runs();
         let name = self.b.space(into).and_then(|s| s.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
         if into != cur {
             self.switch_space(into);

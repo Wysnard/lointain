@@ -151,7 +151,7 @@ impl Browser {
             open: f.open,
             tabs: f.tabs.iter().map(|&tid| self.snapshot_archived_tab(tid, f.section == Section::Kept)).collect(),
             color: f.color.clone(),
-            owner: f.owner.clone(),
+            owner: handed_back(&f.owner),
         }
     }
 
@@ -359,7 +359,7 @@ impl Browser {
                         open: af.open,
                         tabs: f_tabs,
                         color: af.color.clone(),
-                        owner: af.owner.clone(),
+                        owner: handed_back(&af.owner),
                     });
                 } else if preserved {
                     kept_ids.extend(f_tabs);
@@ -517,9 +517,16 @@ impl Browser {
         let base: String = af.name.trim().chars().take(MAX_FOLDER_NAME).collect();
         let base = if base.is_empty() { "Folder".to_string() } else { base };
         let name = Self::unique_folder_name(s, &base);
-        let folder = Folder { id: fid, name, section: af.section, open: af.open, tabs: ids.clone(), color: af.color.clone(), owner: af.owner.clone() };
+        let folder = Folder { id: fid, name, section: af.section, open: af.open, tabs: ids.clone(), color: af.color.clone(), owner: handed_back(&af.owner) };
         let at = at.map_or(s.folders.len(), |i| i.min(s.folders.len()));
         s.folders.insert(at, folder);
         (fid, ids)
     }
+}
+
+/// An agent's folder that comes back from an archive or an Undo comes back handed back: its run
+/// (and the run's token, which reaches only the folder's old id) ended when it went away, so it
+/// waits for the person rather than showing a run with no agent behind it.
+fn handed_back(owner: &Option<FolderOwner>) -> Option<FolderOwner> {
+    owner.as_ref().map(|o| FolderOwner { agent: o.agent.clone(), done: true })
 }

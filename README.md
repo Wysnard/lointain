@@ -87,13 +87,19 @@ A space is a context; inside it, folders are the one way to group tabs. A folder
 
   ```sh
   lointain folders new "Flight research" --agent claude   # prints the folder and the run's token
-  lointain folders open https://example.com --token $T    # a tab inside it, loading out of view
-  lointain eval document.title --tab <id> --token $T      # page commands on the run's own tabs
-  lointain folders done --token $T                        # hand it back (or `stop`)
-  lointain folders keep "Flight research"    # yours: or let-go
+  export LOINTAIN_RUN_TOKEN=<token>                        # in the agent's environment (or --token)
+  lointain folders open https://example.com               # a tab inside it, loading out of view
+  lointain eval document.title --tab <id>                 # page commands on the run's own tabs
+  lointain folders done                                   # hand it back (or `stop`)
+  lointain folders keep "Flight research"                 # yours, with no token: or let-go
   ```
 
-  An agent's run reaches only its own folder and the tabs in it, and only with its token: 256 random bits, kept in memory, never saved or logged, and dead once the run is handed back, stopped, kept or let go, or Lointain quits. A wrong token, another run's folder, your folders and tabs all get the same refusal; a page step still waiting ends with its run; a tab the agent's page opens joins its folder, out of your way; and `--token` on any other command is refused rather than run as you. Your own folder commands need no token and reach any folder, as the bar does. The CLI's socket is yours alone (0600, and other users' connections are closed).
+  **What the token is, and what it is not.** It is a label that keeps a cooperating agent inside its run, not a sandbox:
+  - With the token, a command reaches only the run's folder and the tabs in it. A wrong token, another run's folder, and your folders and tabs all get the same refusal. Any other command given a token is refused rather than run as you.
+  - The token is 256 random bits, kept in memory only and never saved or logged. It stops working once the run is handed back or stopped, once you keep, let go of or archive the folder, or once Lointain quits.
+  - Prefer `LOINTAIN_RUN_TOKEN` to `--token`: other programs can read a command's arguments, but not its environment.
+  - **Any program running as your macOS user can act as you without a token.** The CLI's socket only keeps out other users: it is 0600, and connections from them are closed. Run an agent you don't trust as another user, or not at all.
+  - **An agent's tabs share the space's cookies.** In its folder, an agent can read any site you are signed into in that space.
 
   `lointain folders` lists every folder; `close`, `archive`, `duplicate`, `split`, `release` and `color <folder> <space|name|#hex>` do the rest; `archived`, `restore <archive-id>` and `forget <archive-id>` manage the folder archive. A folder is named by its name in the current space, or by its id (`#12`). In ⌘T, *Archived folders* restores one.
 

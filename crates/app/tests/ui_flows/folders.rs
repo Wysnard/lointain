@@ -193,6 +193,42 @@ fn dragging_an_agents_folder_into_kept_keeps_it_whole() {
     assert!(tabs.iter().all(|&t| sp.tab_kind(t) == Some(TabKind::Kept)));
     assert_eq!(sp.folders_in(Section::Kept).map(|f| f.id).collect::<Vec<_>>(), vec![agent, refs]);
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Kept “Research”"));
+    // Its Undo brings the folder back waiting for the person, not as a run with no agent.
+    rt.state.undo_move();
+    frames(&mut rt);
+    let f = rt.state.b.current().folder(agent).unwrap();
+    assert_eq!(f.section, Section::Regular);
+    assert!(f.owner.as_ref().is_some_and(|o| o.done), "back handed back: {:?}", f.owner);
+}
+
+/// A space archived while an agent works in one of its folders: Restore, and the Undo of the
+/// archive, bring the folder back waiting for the person (fresh review, M3).
+#[test]
+fn archiving_a_space_ends_its_agent_runs() {
+    let work = std::cell::Cell::new(SpaceId(0));
+    let (mut rt, _) = harness(|s| {
+        let w = s.b.spaces[1].id;
+        work.set(w);
+        let f = s.b.create_agent_folder(w, "Research", "claude").unwrap();
+        s.b.new_tab_in_folder(w, f, "https://r.example").unwrap();
+    });
+    let waiting = |rt: &Runtime<State>| {
+        rt.state.b.spaces.iter().flat_map(|sp| sp.folders.iter()).find(|f| f.name == "Research").map(|f| f.owner.as_ref().is_some_and(|o| o.done))
+    };
+    rt.state.archive_space(work.get());
+    frames(&mut rt);
+    assert_eq!(waiting(&rt), None, "archived with its space");
+    assert!(rt.state.can_undo_move());
+    rt.state.undo_move();
+    frames(&mut rt);
+    assert_eq!(waiting(&rt), Some(true), "the Undo brings it back waiting");
+    let back = rt.state.b.spaces.iter().find(|sp| sp.folders.iter().any(|f| f.name == "Research")).unwrap().id;
+    rt.state.archive_space(back);
+    frames(&mut rt);
+    let id = rt.state.b.archived.last().expect("archived space").id;
+    rt.state.restore_archived_space(id);
+    frames(&mut rt);
+    assert_eq!(waiting(&rt), Some(true), "Restore brings it back waiting");
 }
 
 #[test]
@@ -392,10 +428,16 @@ fn a_handed_back_folder_is_answered_from_an_empty_bar_keep_enter_or_its_row() {
     press(&mut rt, Key::Command('t'), true);
     let first = rt.state.results().into_iter().next().map(|it| (it.title, it.subtitle));
     assert_eq!(first, Some(("Keep “Flights”".to_string(), "From claude · 2 tabs".to_string())));
+    // "keep" + Enter keeps its old meaning; on into the folder's name it keeps the folder.
     type_str(&mut rt, "keep");
     press(&mut rt, Key::Enter, false);
+    frames(&mut rt);
+    assert_eq!(rt.state.b.current().folder(a).map(|f| f.section), Some(Section::Regular), "keep alone does not answer the folder");
+    assert_ne!(rt.state.b.current().tab_kind(mine), Some(TabKind::Regular), "keep alone kept the tab you are on");
+    press(&mut rt, Key::Command('t'), true);
+    type_str(&mut rt, "keep “fl");
+    press(&mut rt, Key::Enter, false);
     assert_eq!(rt.state.b.current().folder(a).map(|f| f.section), Some(Section::Kept));
-    assert_eq!(rt.state.b.current().tab_kind(mine), Some(TabKind::Regular), "the person's tab is not kept");
     // The row's own Let go answers the other: it shows on hover.
     let r = rect_of(&rt, &format!("folder-{}", b.0)).unwrap();
     rt.pointer_move(r[0] + 20.0, r[1] + r[3] * 0.5);
@@ -451,15 +493,33 @@ fn everyday_words_never_answer_a_waiting_folder_and_its_own_commands_do() {
         a = agent_folder(s, "Hut availability", true).0;
         s.b.select_tab(mine).unwrap();
     });
-    for q in ["close", "go", "back", "claude", "hut", "cl", "folder", "let", "kee", "let g"] {
+    use lointain_core::commands::{Action, Target};
+    // Anything that answers a waiting folder, by any target: its rows and the two commands.
+    let answers = |t: &Target| {
+        matches!(t, Target::Mod(m) if m.starts_with("folder:"))
+            || matches!(t, Target::Action(Action::KeepWaitingFolder | Action::LetGoWaitingFolder))
+    };
+    let words = ["close", "go", "back", "claude", "hut", "cl", "folder", "agent", "waiting", "answer", "handed", "let", "le", "let g", "kee", "k", "keep the", "let go of the"];
+    for q in words {
         press(&mut rt, Key::Command('t'), true);
         type_str(&mut rt, q);
         let first = rt.state.results().into_iter().next().map(|it| it.target);
-        assert!(!matches!(&first, Some(lointain_core::commands::Target::Mod(m)) if m.starts_with("folder:")), "{q:?} leads with a waiting folder: {first:?}");
+        assert!(!first.as_ref().is_some_and(answers), "{q:?} leads with an answer to a waiting folder: {first:?}");
         press(&mut rt, Key::Escape, false);
         press(&mut rt, Key::Escape, false);
     }
     assert!(rt.state.b.current().folder(a).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done)), "still waiting");
+    // "keep" keeps its old meaning first (Keep for the tab you are on), the folder's Keep right
+    // after; on into the folder's name, the folder's row leads.
+    press(&mut rt, Key::Command('t'), true);
+    type_str(&mut rt, "keep");
+    let rows: Vec<Target> = rt.state.results().into_iter().map(|it| it.target).collect();
+    assert!(!answers(&rows[0]) && rows.get(1).is_some_and(|t| matches!(t, Target::Mod(m) if m.starts_with("folder:keep:"))), "{rows:?}");
+    type_str(&mut rt, " “hut");
+    let first = rt.state.results().into_iter().next().map(|it| it.target);
+    assert!(matches!(&first, Some(Target::Mod(m)) if m.starts_with("folder:keep:")), "{first:?}");
+    press(&mut rt, Key::Escape, false);
+    press(&mut rt, Key::Escape, false);
 
     // "archive transit" finds the row titled Archive “Transit”.
     press(&mut rt, Key::Command('t'), true);
@@ -510,6 +570,16 @@ fn a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view() {
     assert_eq!(folder.tabs.len(), 3, "the popup joined the agent's folder, the chrome:// page did not");
     let popup = *folder.tabs.last().unwrap();
     assert_eq!(rt.state.b.tab(popup).unwrap().url, "https://popup.example/");
+    // On the agent's tab the person is looking at, what they open is theirs: it goes where
+    // anything they open goes, not hidden in the agent's folder (fresh review, m5).
+    rt.state.select(from);
+    frames(&mut rt);
+    replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "https://mine-too.example/".into(), foreground: true, private: false });
+    frames(&mut rt);
+    assert_eq!(rt.state.b.current().folder(f).unwrap().tabs.len(), 3, "not into the agent's folder");
+    let opened = rt.state.b.current().active.unwrap();
+    assert_eq!(rt.state.b.tab(opened).unwrap().url, "https://mine-too.example/");
+    assert!(rt.state.b.current().folder_of(opened).is_none());
     // Once the run is handed back, the page's tabs open as anyone's would.
     let sp = rt.state.b.active_space;
     rt.state.b.hand_back_folder(sp, f).unwrap();
@@ -541,4 +611,25 @@ fn undo_or_restore_of_a_running_agents_folder_brings_it_back_handed_back() {
     rt.state.archive_folder(g);
     let archived = rt.state.b.archived_folders.last().expect("archived");
     assert!(archived.folder.owner.as_ref().is_some_and(|o| o.done), "archived handed back");
+}
+
+/// Enter on an everyday word, or on part of a verb, never keeps or lets go of a waiting folder,
+/// through its rows or the two waiting-folder commands (fresh review, blocker).
+#[test]
+fn enter_on_everyday_words_never_answers_a_waiting_folder() {
+    for q in ["folder", "agent", "waiting", "answer", "let", "le", "let g", "kee"] {
+        let mut a = FolderId(0);
+        let (mut rt, _) = harness(|s| {
+            let sp = s.b.active_space;
+            let mine = open_tab(s, sp, "https://mine.example", "Mine");
+            a = agent_folder(s, "Hut availability", true).0;
+            s.b.select_tab(mine).unwrap();
+        });
+        press(&mut rt, Key::Command('t'), true);
+        type_str(&mut rt, q);
+        press(&mut rt, Key::Enter, false);
+        frames(&mut rt);
+        let f = rt.state.b.space(rt.state.b.spaces[0].id).and_then(|sp| sp.folder(a));
+        assert!(f.is_some_and(|f| f.section == Section::Regular && f.owner.as_ref().is_some_and(|o| o.done)), "{q:?} + Enter answered the waiting folder");
+    }
 }

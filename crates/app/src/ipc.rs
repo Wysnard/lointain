@@ -479,6 +479,29 @@ thread_local! {
     static SERVING: std::cell::RefCell<RunTag> = const { std::cell::RefCell::new(None) };
 }
 
+/// The run a request is being dispatched for, set for the length of one scope: dropped on every
+/// path out (an early refusal included), so no later op of the person's carries a run's tag or
+/// keeps a copy of its token.
+struct Serving;
+
+impl Serving {
+    fn start(token: String, tab: Option<TabId>) -> Serving {
+        SERVING.with(|r| *r.borrow_mut() = Some((token, tab)));
+        Serving
+    }
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        SERVING.with(|r| *r.borrow_mut() = None);
+    }
+}
+
+/// Whether an op being started now would be tagged with an agent run (for tests).
+pub fn serving_a_run() -> bool {
+    SERVING.with(|r| r.borrow().is_some())
+}
+
 fn push_op(op: ActiveOp) {
     let tag = SERVING.with(|r| r.borrow().clone());
     OPS.with(|o| o.borrow_mut().push((tag, op)));
@@ -713,7 +736,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     changed
                 }
                 IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
-                    SERVING.with(|r| *r.borrow_mut() = Some((token, tab)));
+                    let _serving = Serving::start(token.0, tab);
                     // The agent's page loads where it is: the person keeps their tab.
                     let resolved = resolve_url(&url, &s.config.search.url);
                     if !lointain_core::agent_run::may_visit(&resolved) {
@@ -729,16 +752,13 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         deadline: now + Duration::from_millis(timeout_ms.max(1000)).min(MAX_OP),
                         reply,
                     });
-                    SERVING.with(|r| *r.borrow_mut() = None);
                     tx.wake_after(Duration::from_millis(50));
                     true
                 }
                 page => {
                     // The ops this starts carry the run, and end with it.
-                    SERVING.with(|r| *r.borrow_mut() = Some((token, tab)));
-                    let changed = dispatch_request(s, tx, page, reply);
-                    SERVING.with(|r| *r.borrow_mut() = None);
-                    changed
+                    let _serving = Serving::start(token.0, tab);
+                    dispatch_request(s, tx, page, reply)
                 }
             }
         }
@@ -1334,9 +1354,16 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
             let cur = s.b.active_space;
             match s.b.restore_archived_folder(lointain_core::ArchiveId(archive), cur) {
                 Ok((_, fid, _)) => {
+                    s.settle_runs();
                     s.dirty = true;
                     changed(s, fid)
                 }
+                Err(lointain_core::Refused::AcrossPrivate) => (
+                    IpcResponse::err(format!(
+                        "archived folder #{archive} comes from a space that is gone, and folders never restore into private browsing: leave private browsing first, then restore it"
+                    )),
+                    false,
+                ),
                 Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
             }
         }

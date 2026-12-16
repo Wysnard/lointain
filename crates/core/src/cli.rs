@@ -11,8 +11,40 @@ pub struct GlobalOpts {
     pub session: Option<String>,
     pub tab: Option<u64>,
     pub timeout_secs: f64,
-    /// An agent run's token (`--token`): the request then reaches only its run's folder and tabs.
-    pub token: Option<String>,
+    /// An agent run's token (`--token` or `LOINTAIN_RUN_TOKEN`): the request then reaches only
+    /// its run's folder and tabs.
+    pub token: Option<RunToken>,
+}
+
+/// An agent run's token on the wire and in the CLI. Its `Debug` prints `<token>`, so no `{:?}`
+/// of a request or of the parsed arguments can leak it into a log.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RunToken(pub String);
+
+impl std::fmt::Debug for RunToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<token>")
+    }
+}
+
+impl std::ops::Deref for RunToken {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for RunToken {
+    fn from(s: &str) -> Self {
+        RunToken(s.to_string())
+    }
+}
+
+impl From<String> for RunToken {
+    fn from(s: String) -> Self {
+        RunToken(s)
+    }
 }
 
 impl GlobalOpts {
@@ -321,7 +353,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
                 i += 2;
             }
             "--token" => {
-                global.token = Some(arg_at(args, i + 1, "--token requires the run token `folders new --agent` printed")?);
+                global.token = Some(arg_at(args, i + 1, "--token requires the run token `folders new --agent` printed")?.into());
                 i += 2;
             }
             "--timeout" => {
@@ -387,6 +419,19 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
     Ok(ParsedCli { global, cmd })
 }
 
+/// Takes the run token from `LOINTAIN_RUN_TOKEN` (`env`) when `--token` gave none: the preferred
+/// way, since the environment, unlike the arguments, is not listed by `ps`. The same rules then
+/// apply as to `--token`.
+pub fn with_env_token(mut parsed: ParsedCli, env: Option<String>) -> Result<ParsedCli, String> {
+    if parsed.global.token.is_none()
+        && let Some(t) = env.map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+    {
+        parsed.global.token = Some(t.into());
+        token_use(&parsed.global, &parsed.cmd)?;
+    }
+    Ok(parsed)
+}
+
 /// A command given `--token` runs as an agent run: only the run's own folder steps, and page
 /// commands on one of its tabs in the live browser. Anything else is refused here rather than
 /// run as the person with the token ignored.
@@ -397,6 +442,9 @@ fn token_use(global: &GlobalOpts, cmd: &Cmd) -> Result<(), String> {
         Cmd::Goto { .. } | Cmd::Snapshot { .. } | Cmd::Click { .. } | Cmd::Type { .. } | Cmd::Press { .. } | Cmd::Scroll { .. } | Cmd::Eval { .. } | Cmd::Text { .. } | Cmd::Screenshot { .. } | Cmd::Wait(_)
     );
     let own = matches!(cmd, Cmd::Folders(FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop));
+    if matches!(cmd, Cmd::Help(_) | Cmd::Version) {
+        return Ok(());
+    }
     if global.headless || global.session.is_some() {
         return Err("--token is for an agent run in the live browser, not --headless or --session".into());
     }
@@ -965,7 +1013,7 @@ LIVE BROWSER CONTROL:
                        archived | restore <archive-id> | forget <archive-id>
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with --token TOKEN
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -1020,7 +1068,7 @@ pub enum IpcRequest {
     Folder { cmd: FolderCmd },
     /// An agent run's request: answered only when `token` is live and `req` stays inside the
     /// run's folder (its own folder steps, page steps on its tabs).
-    AsAgent { token: String, req: Box<IpcRequest> },
+    AsAgent { token: RunToken, req: Box<IpcRequest> },
     // Page automation
     Goto { tab: Option<u64>, url: String, timeout_ms: u64 },
     Snapshot { tab: Option<u64>, interactive_only: bool },
@@ -1703,6 +1751,16 @@ mod tests {
         assert_eq!(p(&["folders", "tabs"]), Ok(Cmd::Folders(FolderCmd::Tabs)));
         let with = parse_args(&["folders", "done", "--token", "abc"].iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
         assert_eq!(with.global.token.as_deref(), Some("abc"));
+        assert_eq!(format!("{:?}", with.global), format!("{:?}", GlobalOpts { token: Some("x".into()), ..GlobalOpts::with_defaults() }), "Debug never shows a token");
+        assert!(!format!("{with:?}").contains("abc"));
+        // LOINTAIN_RUN_TOKEN, the preferred way: the same rules as --token.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let env = |a: &[&str], t: &str| with_env_token(parse_args(&args(a)).unwrap(), Some(t.into()));
+        assert_eq!(env(&["folders", "tabs"], "envtok").unwrap().global.token.as_deref(), Some("envtok"));
+        assert!(env(&["status"], "envtok").is_err(), "a person's command under an agent's token");
+        assert!(env(&["--help"], "envtok").is_ok());
+        assert_eq!(env(&["folders", "tabs", "--token", "flag"], "envtok").unwrap().global.token.as_deref(), Some("flag"), "--token wins");
+        assert_eq!(with_env_token(parse_args(&args(&["status"])).unwrap(), Some("  ".into())).unwrap().global.token, None);
         assert_eq!(p(&["folders", "let-go", "Flights"]), Ok(Cmd::Folders(FolderCmd::LetGo { folder: "Flights".into() })));
         assert_eq!(p(&["folders", "colour", "Flights", "#abc"]), Ok(Cmd::Folders(FolderCmd::Color { folder: "Flights".into(), color: "#abc".into() })));
         assert!(p(&["folders", "open"]).is_err());

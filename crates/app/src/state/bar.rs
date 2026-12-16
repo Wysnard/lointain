@@ -256,6 +256,11 @@ impl State {
     /// lead, each saying whose run it was, so ⌘T then Enter answers it. With text typed they rank
     /// like any command, on their titles alone, so everyday words never act on them.
     fn lead_with_waiting_folders(&self, items: &mut Vec<Item>) {
+        // Rows that answer a waiting folder, by any target: its own rows and the two commands.
+        let acts_on_waiting = |it: &Item| {
+            matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m))
+                || matches!(it.target, Target::Action(Action::KeepWaitingFolder | Action::LetGoWaitingFolder))
+        };
         let is_waiting = |it: &Item| matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m));
         if self.bar.query.text.trim().is_empty() {
             let waiting: Vec<Item> = self
@@ -274,18 +279,27 @@ impl State {
                     it.subtitle = self.handed_back_subtitle(m);
                 }
             }
-            // Typing a waiting row's whole verb ("keep", "let go") and on into its title answers
-            // it first; part of a verb ("kee", "let") or any other word ranks it like any command,
-            // so Enter on an everyday word never keeps or lets go of a folder.
+            // Nothing that acts on a waiting folder (its rows, or Keep / Let go of the waiting
+            // folder) is ever first on an everyday word: Enter on "folder", "agent", "let" or
+            // "kee" does what it did before any folder waited. The whole verb ("keep", "let go")
+            // puts the folder's own row right after the usual first answer (Keep keeps the tab,
+            // as ever); typing on into the folder's name ("keep fl") puts it first.
             let q = self.bar.query.text.trim().to_lowercase();
-            if q.starts_with("keep") || q.starts_with("let go") {
-                let starts = |it: &Item| is_waiting(it) && it.title.to_lowercase().starts_with(&q);
-                let lead: Vec<Item> = items.iter().filter(|it| starts(it)).cloned().collect();
-                if !lead.is_empty() {
-                    items.retain(|it| !starts(it));
-                    items.splice(0..0, lead);
-                }
+            let verb = ["keep", "let go"].into_iter().find(|v| q.starts_with(v));
+            let starts = |it: &Item| is_waiting(it) && it.title.to_lowercase().starts_with(&q);
+            let lead: Vec<Item> = if verb.is_some() { items.iter().filter(|it| starts(it)).cloned().collect() } else { vec![] };
+            items.retain(|it| !lead.iter().any(|l| l.target == it.target));
+            if let Some(i) = items.iter().position(|it| !acts_on_waiting(it)) {
+                let first = items.remove(i);
+                items.insert(0, first);
+            } else if verb.is_none() {
+                // Only waiting-folder rows match a word with no verb: none is offered, so Enter
+                // answers nothing by accident.
+                items.clear();
             }
+            let past_verb = verb.is_some_and(|v| q.len() > v.len() + 1);
+            let at = if past_verb { 0 } else { items.len().min(1) };
+            items.splice(at..at, lead);
         }
     }
 

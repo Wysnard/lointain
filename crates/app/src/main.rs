@@ -18,7 +18,7 @@ fn main() {
     // finish in <10ms without booting Chromium; `--headless` / `--headless-daemon` boot hidden Chromium.
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
     if lointain_core::cli::is_cli_invocation(&cli_args) {
-        let parsed = match lointain_core::cli::parse_args(&cli_args) {
+        let parsed = match lointain_core::cli::parse_args(&cli_args).and_then(|p| lointain_core::cli::with_env_token(p, std::env::var("LOINTAIN_RUN_TOKEN").ok())) {
             Ok(p) => p,
             Err(e) => {
                 lointain::cli::print_error(cli_args.iter().any(|a| a == "--json"), &e);

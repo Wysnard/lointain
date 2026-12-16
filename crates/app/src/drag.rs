@@ -652,6 +652,11 @@ impl State {
     pub fn drop_folder(&mut self, fid: FolderId, at: Spot) {
         let cur_id = self.b.active_space;
         let Some(old_section) = self.b.current().folder(fid).map(|f| f.section) else { return };
+        if matches!(at, Spot::FolderOrder { section, .. } if section != old_section) {
+            // Kept by the person: an agent's run over it ends, handed back before the Undo's
+            // snapshot so the Undo brings it back waiting.
+            self.end_run(fid);
+        }
         let snapshot = self.b.clone();
         let was_active = self.b.current().active;
         match at {
@@ -791,6 +796,12 @@ impl State {
     /// Reverses the last Undo entry (either putting a moved tab back in its prior space/slot or
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
+        self.undo_move_inner();
+        // What the Undo brought back never shows a run going with no agent behind it.
+        self.settle_runs();
+    }
+
+    fn undo_move_inner(&mut self) {
         if !self.can_undo_move() {
             self.undo = None;
             self.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);

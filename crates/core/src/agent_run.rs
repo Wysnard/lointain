@@ -90,6 +90,26 @@ impl Runs {
         self.tokens.retain(|_, fid| b.folder_space(*fid).and_then(|s| b.space(s)).and_then(|s| s.folder(*fid)).is_some_and(|f| f.agent_running()));
     }
 
+    /// Whether a live token runs folder `fid`.
+    pub fn owns(&self, fid: FolderId) -> bool {
+        self.tokens.values().any(|f| *f == fid)
+    }
+
+    /// Hands back every folder in `b` that shows a run going with no live token behind it (one
+    /// brought back by an Undo, a restore or an archive), so it waits for the person, as a
+    /// session restored after a quit does. Returns whether anything changed.
+    pub fn settle(&self, b: &mut Browser) -> bool {
+        let orphans: Vec<(crate::model::SpaceId, FolderId)> = b
+            .spaces
+            .iter()
+            .flat_map(|sp| sp.folders.iter().filter(|f| f.agent_running() && !self.owns(f.id)).map(move |f| (sp.id, f.id)))
+            .collect();
+        for &(sp, fid) in &orphans {
+            let _ = b.hand_back_folder(sp, fid);
+        }
+        !orphans.is_empty()
+    }
+
     /// How many runs are live.
     pub fn len(&self) -> usize {
         self.tokens.len()
@@ -187,6 +207,31 @@ mod tests {
         let mut ended = runs.clone();
         ended.end(fa);
         assert_eq!(ended.folder(&again, &b), None);
+    }
+
+    #[test]
+    fn a_run_never_comes_back_from_an_archive_or_a_snapshot_still_going() {
+        let (mut b, mut runs, (fa, ka, _), (fb, _, _), _) = two_runs();
+        let s = b.active_space;
+        // A folder archived while its agent works comes back waiting, and its token is dead.
+        b.archive_folder(s, fa, 1).unwrap();
+        let id = b.archived_folders.last().unwrap().id;
+        let (_, back, _) = b.restore_archived_folder(id, s).unwrap();
+        assert!(b.space(s).unwrap().folder(back).unwrap().owner.as_ref().is_some_and(|o| o.done));
+        assert_eq!(runs.folder(&ka, &b), None);
+        // A whole space archived and restored: its running folder comes back waiting.
+        let other = b.new_space_background("Other");
+        let fc = b.create_agent_folder(other, "C", "claude").unwrap();
+        b.new_tab_in_folder(other, fc, "https://c.example").unwrap();
+        let (archive, _, _) = b.archive_space(other, 1).unwrap();
+        let restored = b.restore_archived_space_at(archive, None, true).unwrap();
+        let c = b.space(restored).unwrap().folders.iter().find(|f| f.name == "C").unwrap();
+        assert!(c.owner.as_ref().is_some_and(|o| o.done), "{:?}", c.owner);
+        // A snapshot taken while a run went on (an Undo of something else) is settled.
+        runs.end(fb);
+        assert!(runs.settle(&mut b));
+        assert!(b.space(s).unwrap().folder(fb).unwrap().owner.as_ref().is_some_and(|o| o.done));
+        assert!(!runs.settle(&mut b), "nothing left to settle");
     }
 
     #[test]

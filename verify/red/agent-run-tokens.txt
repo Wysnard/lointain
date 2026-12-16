@@ -1,15 +1,15 @@
-# planted defect (by hand, reverted): crates/app/src/state/events.rs: OpenTab from an agent's running folder skips the folder (opens as a normal foreground tab)
-# command: cargo test -q -p lointain-core --lib agent_run && cargo test -q -p lointain-core --test cli_parse && cargo test -q -p lointain --test whole_app -- cli_ipc:: && cargo test -q -p lointain --test ui_flows -- folders::a_tab_opened_by folders::undo_or_restore
+# planted defect (by hand, reverted): crates/core/src/model/archive.rs: handed_back keeps the owner as it was, so a folder archived mid-run comes back still running
+# command: cargo test -q -p lointain-core --lib agent_run && cargo test -q -p lointain-core --lib cli:: && cargo test -q -p lointain-core --test cli_parse && cargo test -q -p lointain --test whole_app -- cli_ipc:: && cargo test -q -p lointain --test ui_flows -- folders::
 # exit: 101
-FAIL  agent-run-tokens. a planted defect made the check fail at crates/app/src/state/events.rs: a popup from an agent's tab lands outside its folder (exit 101)
-folders::a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view --- FAILED
+FAIL  agent-run-tokens. a planted defect made the check fail at crates/core/src/model/archive.rs: a run comes back from an archive still going (exit 101)
+agent_run::tests::a_run_never_comes_back_from_an_archive_or_a_snapshot_still_going --- FAILED
 
 failures:
 --
-thread 'folders::a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view' (26893002) panicked at crates/app/tests/ui_flows/folders.rs:508:5:
-assertion `left == right` failed: the person's tab and space stay
-  left: (SpaceId(1), Some(TabId(8)))
+thread 'agent_run::tests::a_run_never_comes_back_from_an_archive_or_a_snapshot_still_going' (27405001) panicked at crates/core/src/agent_run.rs:220:9:
+assertion failed: b.space(s).unwrap().folder(back).unwrap().owner.as_ref().is_some_and(|o|
+        o.done)
 --
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 261 filtered out; finished in 0.02s
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 195 filtered out; finished in 0.00s
 
-error: test failed, to rerun pass `-p lointain --test ui_flows`
+error: test failed, to rerun pass `-p lointain-core --lib`

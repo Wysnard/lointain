@@ -25,7 +25,7 @@ LIVE BROWSER CONTROL:
                        archived | restore <archive-id> | forget <archive-id>
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with --token TOKEN
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -218,23 +218,23 @@ APP & CONFIG:
 ["folders", "new"]
   => Err("usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id> | open <url>|tabs|done|stop --token TOKEN")
 ["folders", "open", "https://a.example", "--token", "t"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Open { url: "https://a.example" }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some(<token>) }, cmd: Folders(Open { url: "https://a.example" }) })
 ["folders", "open"]
   => Err("usage: lointain folders open <url> --token <run-token>")
 ["folders", "tabs", "--token", "t"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Tabs) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some(<token>) }, cmd: Folders(Tabs) })
 ["folders", "done", "--token", "t"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Done) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some(<token>) }, cmd: Folders(Done) })
 ["folders", "stop", "--token", "t"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Folders(Stop) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some(<token>) }, cmd: Folders(Stop) })
 ["eval", "1", "--tab", "8", "--token"]
   => Err("--token requires the run token `folders new --agent` printed")
 ["eval", "1", "--tab", "8", "--token", "t"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: Some(8), timeout_secs: 15.0, token: Some("t") }, cmd: Eval { url: None, expr: "1" } })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: Some(8), timeout_secs: 15.0, token: Some(<token>) }, cmd: Eval { url: None, expr: "1" } })
 ["eval", "1", "--token", "t"]
   => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
 ["wait", "200", "--token", "t"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some("t") }, cmd: Wait(Ms { ms: 200 }) })
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some(<token>) }, cmd: Wait(Ms { ms: 200 }) })
 ["status", "--token", "t"]
   => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
 ["config", "get", "search.url", "--token", "t"]

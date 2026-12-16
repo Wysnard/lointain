@@ -88,6 +88,7 @@ impl State {
         let Ok(new_space_id) = self.b.restore_archived_space_at(id, None, true) else {
             return;
         };
+        self.settle_runs();
         let expected_space = self.b.space(new_space_id).expect("restored space exists").clone();
         let expected_tabs: Vec<lointain_core::Tab> = expected_space
             .ordered()

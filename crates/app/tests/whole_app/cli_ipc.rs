@@ -175,7 +175,7 @@ fn an_agent_token_reaches_only_its_own_folder_and_tabs() {
     assert_eq!(agent(&mut rt, &a, goto).error.as_deref(), refused);
     assert_eq!(rt.state.b.tab(lointain_core::TabId(mine.id)).unwrap().url, "https://mine.example", "the person's page is untouched");
     // Its own tab is reached (the answer waits on Chromium).
-    let (answer, _) = ipc::answer_now(&mut rt.state, &mut tx, IpcRequest::AsAgent { token: a.clone(), req: Box::new(eval(ta.id)) });
+    let (answer, _) = ipc::answer_now(&mut rt.state, &mut tx, IpcRequest::AsAgent { token: a.clone().into(), req: Box::new(eval(ta.id)) });
     assert!(answer.as_ref().is_none_or(|r| r.error.as_deref() != refused), "its own tab: {answer:?}");
     // No person's command, no active-tab page command, no nesting, no Lointain page.
     for req in [
@@ -184,7 +184,7 @@ fn an_agent_token_reaches_only_its_own_folder_and_tabs() {
         IpcRequest::Close { tab: Some(tb.id) },
         IpcRequest::Tabs { space: None, all: true },
         IpcRequest::Eval { tab: None, expr: "1".into() },
-        IpcRequest::AsAgent { token: b.clone(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Done }) },
+        IpcRequest::AsAgent { token: b.clone().into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Done }) },
     ] {
         let resp = agent(&mut rt, &a, req.clone());
         assert!(!resp.ok && resp.error.as_deref() != refused, "{req:?} is out of an agent's reach whatever the token: {resp:?}");
@@ -194,14 +194,23 @@ fn an_agent_token_reaches_only_its_own_folder_and_tabs() {
     // The person's own steps never take a run's commands, with or without a token.
     let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd: FolderCmd::Done });
     assert!(!resp.ok && resp.error.unwrap().contains("--token"));
+    // A refused agent goto leaves nothing behind: the person's next wait is the person's, and
+    // the run ending later does not answer it (fresh review, M2).
+    let bad_goto = IpcRequest::Goto { tab: Some(ta.id), url: "lointain://settings".into(), timeout_ms: 1000 };
+    assert!(!agent(&mut rt, &a, bad_goto).ok);
+    assert!(!ipc::serving_a_run(), "no run's tag outlives its request");
+    let person_wait = IpcRequest::Wait { tab: Some(mine.id), spec: lointain_core::cli::WaitSpec::Text { text: "never".into() }, timeout_ms: 30_000 };
+    let (persons, _) = ipc::answer_later(&mut rt.state, &mut tx, person_wait);
     // Handed back: the token stops working, for that run only.
     assert!(agent(&mut rt, &a, IpcRequest::Folder { cmd: FolderCmd::Done }).ok);
+    ipc::poll(&mut rt.state, &mut tx);
+    assert!(persons.try_recv().is_err(), "the person's wait is still theirs, not ended with the agent's run");
     assert_eq!(agent(&mut rt, &a, IpcRequest::Folder { cmd: FolderCmd::Tabs }).error.as_deref(), refused, "a handed-back token");
     assert_eq!(agent(&mut rt, &a, eval(ta.id)).error.as_deref(), refused);
     assert!(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Tabs }).ok, "the other run goes on");
     // A page step still waiting when its run ends is answered with the refusal, not the page.
     let wait = IpcRequest::Wait { tab: Some(tb.id), spec: lointain_core::cli::WaitSpec::Text { text: "x".into() }, timeout_ms: u64::MAX };
-    let (pending, _) = ipc::answer_later(&mut rt.state, &mut tx, IpcRequest::AsAgent { token: b.clone(), req: Box::new(wait) });
+    let (pending, _) = ipc::answer_later(&mut rt.state, &mut tx, IpcRequest::AsAgent { token: b.clone().into(), req: Box::new(wait) });
     assert!(pending.try_recv().is_err(), "the wait is in flight");
     assert!(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Stop }).ok);
     ipc::poll(&mut rt.state, &mut tx);
@@ -224,6 +233,27 @@ fn an_agent_token_reaches_only_its_own_folder_and_tabs() {
     let private_name = rt.state.b.space(private).unwrap().name.clone();
     let cmd = FolderCmd::New { name: "Q".into(), agent: Some("claude".into()), space: Some(private_name), kept: false };
     assert!(!ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd }).0.ok);
+}
+
+/// `LOINTAIN_RUN_TOKEN`, the preferred way to hand an agent its token: the real binary sends its
+/// requests as the run's, and refuses a person's command under it (fresh review, m7).
+#[test]
+fn the_run_token_comes_from_the_environment_too() {
+    let home = temp_home("envtoken");
+    let seen = fake_live_app(&home);
+    let run = |args: &[&str], token: &str| {
+        Command::new(lointain_bin()).env("LOINTAIN_HOME", &home).env("LOINTAIN_RUN_TOKEN", token).args(args).output().expect("run lointain cli")
+    };
+    let out = run(&["folders", "tabs"], "run-token-7");
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    let sent = seen.lock().unwrap().drain(..).collect::<Vec<_>>();
+    assert_eq!(sent, [r#"{"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":"tabs"}}"#]);
+    let out = run(&["status"], "run-token-7");
+    assert_eq!(out.status.code(), Some(2), "a person's command under an agent's token is refused");
+    assert!(seen.lock().unwrap().is_empty(), "and nothing is sent");
+    let out = run(&["folders", "tabs"], "wrong");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains(lointain_core::agent_run::REFUSED));
 }
 
 /// The socket is the owner's alone: made 0600 and checked, and a connection from this user is
@@ -654,7 +684,7 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                     FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8, 9], color: None, agent: Some("claude".into()), done: false },
                     FolderInfo { id: 10, name: "Refs".into(), space: "Personal".into(), section: "kept".into(), tabs: vec![11], color: Some("Sand".into()), agent: None, done: false },
                 ]),
-                IpcRequest::AsAgent { token, .. } if token != "run-token-7" || handed_back => IpcResponse::err(lointain_core::agent_run::REFUSED),
+                IpcRequest::AsAgent { token, .. } if token.0 != "run-token-7" || handed_back => IpcResponse::err(lointain_core::agent_run::REFUSED),
                 IpcRequest::AsAgent { req, .. } => match *req {
                     IpcRequest::Folder { cmd: FolderCmd::Open { .. } } => IpcResponse::ok(tab(8, "Opened", false, false)),
                     IpcRequest::Folder { cmd: FolderCmd::Tabs } => IpcResponse::ok(serde_json::json!({
