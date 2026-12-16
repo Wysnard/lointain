@@ -1061,6 +1061,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         };
         s.seed_site_info(site_info::Step::SiteData, true, Some(perms), Some(Some(4)), Some(Some(2_516_582)), false, None);
     }),
+    // The moment of per-space cookie jars: a page in Work names Work's own cookies.
+    ("site-info-work", |s| {
+        let work = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id).expect("demo has Work");
+        let id = s.b.new_tab(work, "https://github.com/").expect("a tab in Work");
+        s.b.switch_space(work).expect("Work");
+        s.b.select_tab(id).expect("select");
+        demo_site_tab(s, "https://github.com/", "GitHub", true);
+        s.seed_site_info(site_info::Step::Overview, true, Some(Default::default()), Some(Some(6)), Some(Some(0)), false, None);
+    }),
     ("site-info-data-cleared", |s| {
         demo_site_tab(s, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", true);
         s.seed_site_info(site_info::Step::SiteData, true, Some(Default::default()), Some(Some(0)), Some(Some(0)), true, None);
