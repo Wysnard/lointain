@@ -3210,3 +3210,94 @@ ts	id	event	commit	hash	note	result
 2026-12-16T17:53:26Z	space-jars-apart	run	8d6f725	e34fbbf7f3286a92	exit 0, 5 s	holds
 2026-12-16T17:53:31Z	space-jar-folders	amend	8d6f725	74cb4a869a9e2347	was {"property":"Before Chromium starts, every Jar-N folder the session does not name is removed, the original profile is never touched, and an upgraded space's jar starts as a copy of the original logins exactly once, without caches","covers":"crates/engine/src/jars.rs","command":"cargo test -p lointain-engine --lib jars::","level":"bounded"} evidence: round-3 judge F1/F3/F9/F10: start-up recovers jars from Profile/jars.json instead of guessing; the original profile's space is emptied in place on reset; planted defects re-run (verify/mutation/space-jar-folders.txt)	unchecked
 2026-12-16T17:53:31Z	space-jar-folders	run	8d6f725	74cb4a869a9e2347	exit 0, 3.5 s	holds
+2026-12-16T17:56:53Z	space-jars-apart	run	5e7c0df	e34fbbf7f3286a92	exit 0, 0.3 s	holds
+2026-12-16T17:56:53Z	space-jar-folders	run	5e7c0df	74cb4a869a9e2347	exit 0, 0.3 s	holds
+2026-12-16T17:57:55Z	model-invariants	run	5e7c0df	9f88ce6ad4162578	exit 0, 3.4 s	holds
+2026-12-16T17:57:59Z	model-invariants	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:57:59Z	model-invariants	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:57:59Z	model-close-neighbour	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:57:59Z	model-close-neighbour	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:00Z	model-close-neighbour	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:58:00Z	model-liveness	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:58:00Z	model-liveness	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:00Z	model-liveness	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:58:00Z	rank-prefix	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.3 s	holds
+2026-12-16T17:58:01Z	rank-prefix	sync	5e7c0df	2e1afe555c57ac3d	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:01Z	rank-prefix	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.3 s	holds
+2026-12-16T17:58:01Z	seam-open-page	run	5e7c0df	fb02b7076739119a	exit 0, 0.9 s	holds
+2026-12-16T17:58:02Z	seam-open-page	sync	5e7c0df	fb02b7076739119a	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:02Z	seam-open-page	run	5e7c0df	fb02b7076739119a	exit 0, 0.9 s	holds
+2026-12-16T17:58:03Z	seam-flows	run	5e7c0df	20cd38d4e9763be8	exit 0, 0.3 s	holds
+2026-12-16T17:58:04Z	seam-flows	sync	5e7c0df	20cd38d4e9763be8	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:04Z	seam-flows	run	5e7c0df	20cd38d4e9763be8	exit 0, 0.3 s	holds
+2026-12-16T17:58:04Z	seam-app-side	run	5e7c0df	01b24c93f095ec79	exit 0, 0.3 s	holds
+2026-12-16T17:58:05Z	seam-app-side	sync	5e7c0df	01b24c93f095ec79	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:05Z	seam-app-side	run	5e7c0df	01b24c93f095ec79	exit 0, 0.3 s	holds
+2026-12-16T17:58:05Z	seam-events	run	5e7c0df	053272376c665b67	exit 0, 16.3 s	holds
+2026-12-16T17:58:22Z	seam-events	sync	5e7c0df	053272376c665b67	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:05Z	look-cache	run	5e7c0df	791288a38d391d62	exit 101, 141 s	broken
+2026-12-16T17:58:22Z	seam-events	run	5e7c0df	053272376c665b67	exit 0, 129.1 s	holds
+2026-12-16T18:00:36Z	look-cache	run	5e7c0df	4ba526f03422dbac	exit 0, 3 s	holds
+2026-12-16T18:00:31Z	seam-sweep	run	5e7c0df	3b30de3f40344345	exit 0, 9.9 s	holds
+2026-12-16T18:00:41Z	seam-sweep	sync	5e7c0df	3b30de3f40344345	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:41Z	seam-sweep	run	5e7c0df	3b30de3f40344345	exit 0, 1.3 s	holds
+2026-12-16T18:00:42Z	seam-events-sweep	run	5e7c0df	0f2b93205df847cc	exit 0, 1.3 s	holds
+2026-12-16T18:00:44Z	seam-events-sweep	sync	5e7c0df	0f2b93205df847cc	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:44Z	seam-events-sweep	run	5e7c0df	0f2b93205df847cc	exit 0, 1.3 s	holds
+2026-12-16T18:00:45Z	ui-idle-no-work	run	5e7c0df	6bc0c51a5c589403	exit 0, 2.6 s	holds
+2026-12-16T18:00:48Z	ui-idle-no-work	sync	5e7c0df	6bc0c51a5c589403	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:48Z	ui-idle-no-work	run	5e7c0df	6bc0c51a5c589403	exit 0, 0.5 s	holds
+2026-12-16T18:00:48Z	session-titled	run	5e7c0df	e8be6a90d85c1aa6	exit 0, 0.2 s	holds
+2026-12-16T18:00:49Z	session-titled	sync	5e7c0df	e8be6a90d85c1aa6	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:49Z	session-titled	run	5e7c0df	e8be6a90d85c1aa6	exit 0, 0.1 s	holds
+2026-12-16T18:00:49Z	split-invariants	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:49Z	split-invariants	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:49Z	split-invariants	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:50Z	split-session	run	5e7c0df	e8be6a90d85c1aa6	exit 0, 0.1 s	holds
+2026-12-16T18:00:50Z	split-session	sync	5e7c0df	e8be6a90d85c1aa6	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:50Z	split-session	run	5e7c0df	e8be6a90d85c1aa6	exit 0, 0.1 s	holds
+2026-12-16T18:00:50Z	split-flows	run	5e7c0df	319cf40712068181	exit 0, 0.3 s	holds
+2026-12-16T18:00:50Z	split-flows	sync	5e7c0df	319cf40712068181	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:50Z	split-flows	run	5e7c0df	319cf40712068181	exit 0, 0.3 s	holds
+2026-12-16T18:00:51Z	model-place-tab	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:51Z	model-place-tab	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:51Z	model-place-tab	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:51Z	model-drop-undo	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:52Z	model-drop-undo	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:52Z	model-drop-undo	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:52Z	private-model	run	5e7c0df	e6b9928440e84fe9	exit 0, 0.2 s	holds
+2026-12-16T18:00:52Z	private-model	sync	5e7c0df	e6b9928440e84fe9	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:52Z	private-model	run	5e7c0df	e6b9928440e84fe9	exit 0, 0.2 s	holds
+2026-12-16T18:00:52Z	private-no-leak	run	5e7c0df	1b5e8dd4fe5c7945	exit 0, 3.6 s	holds
+2026-12-16T18:00:56Z	private-no-leak	sync	5e7c0df	1b5e8dd4fe5c7945	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:56Z	private-no-leak	run	5e7c0df	1b5e8dd4fe5c7945	exit 0, 1.6 s	holds
+2026-12-16T18:00:58Z	private-flow	run	5e7c0df	6672123c589a4d13	exit 0, 0.3 s	holds
+2026-12-16T18:00:58Z	private-flow	sync	5e7c0df	6672123c589a4d13	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:58Z	private-flow	run	5e7c0df	6672123c589a4d13	exit 0, 0.3 s	holds
+2026-12-16T18:00:59Z	private-jars	run	5e7c0df	ab29e3c399c5177d	exit 0, 11.4 s	holds
+2026-12-16T18:01:10Z	private-jars	sync	5e7c0df	ab29e3c399c5177d	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:10Z	private-jars	run	5e7c0df	ab29e3c399c5177d	exit 0, 10.9 s	holds
+2026-12-16T18:01:21Z	appearance-controls	run	5e7c0df	b2bb80caa1b98447	exit 0, 4.5 s	holds
+2026-12-16T18:01:26Z	appearance-controls	sync	5e7c0df	b2bb80caa1b98447	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:26Z	appearance-controls	run	5e7c0df	b2bb80caa1b98447	exit 0, 1.3 s	holds
+2026-12-16T18:01:27Z	bar-scope	run	5e7c0df	cc81ab0df3bc440c	exit 0, 0.8 s	holds
+2026-12-16T18:01:28Z	bar-scope	sync	5e7c0df	cc81ab0df3bc440c	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:28Z	bar-scope	run	5e7c0df	cc81ab0df3bc440c	exit 0, 0.8 s	holds
+2026-12-16T18:01:29Z	settings-parity	run	5e7c0df	260832cfc325b132	exit 0, 0.8 s	holds
+2026-12-16T18:01:30Z	settings-parity	sync	5e7c0df	260832cfc325b132	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:30Z	settings-parity	run	5e7c0df	260832cfc325b132	exit 0, 0.8 s	holds
+2026-12-16T18:01:31Z	extensions-tiles	run	5e7c0df	7155c9c3862d91d5	exit 0, 0.9 s	holds
+2026-12-16T18:01:32Z	extensions-tiles	sync	5e7c0df	7155c9c3862d91d5	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:32Z	extensions-tiles	run	5e7c0df	7155c9c3862d91d5	exit 0, 0.9 s	holds
+2026-12-16T18:01:33Z	score-early-reject	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.2 s	holds
+2026-12-16T18:01:33Z	score-early-reject	sync	5e7c0df	2e1afe555c57ac3d	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:33Z	score-early-reject	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.1 s	holds
+2026-12-16T18:01:33Z	extensions-dock	run	5e7c0df	91e94fbef42a36fb	exit 0, 0.9 s	holds
+2026-12-16T18:01:34Z	extensions-dock	sync	5e7c0df	91e94fbef42a36fb	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:34Z	extensions-dock	run	5e7c0df	91e94fbef42a36fb	exit 0, 0.9 s	holds
+2026-12-16T18:01:35Z	rank-equivalence	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.3 s	holds
+2026-12-16T18:01:36Z	rank-equivalence	sync	5e7c0df	2e1afe555c57ac3d	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:36Z	rank-equivalence	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.3 s	holds
+2026-12-16T18:01:36Z	ext-settings-sole-manager	run	5e7c0df	c9c39c9a9ceae1f2	exit 0, 0.3 s	holds
+2026-12-16T18:01:36Z	ext-settings-sole-manager	sync	5e7c0df	c9c39c9a9ceae1f2	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:37Z	ext-settings-sole-manager	run	5e7c0df	c9c39c9a9ceae1f2	exit 0, 0.3 s	holds
