@@ -492,6 +492,9 @@ impl State {
         if ordered.is_empty() {
             return;
         }
+        if self.hold_move(crate::jars::MoveOp::Selected(dst), &ordered, dst) {
+            return;
+        }
         let selected_set: HashSet<TabId> = ordered.iter().copied().collect();
         let src = self.b.space(from).expect("checked");
         let was_active = src.active.filter(|a| selected_set.contains(a));

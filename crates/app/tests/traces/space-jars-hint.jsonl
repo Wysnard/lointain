@@ -1,0 +1,32 @@
+# The cross-Space sign-in hint (engine only, no app flow): which other jars hold a cookie for a site.
+# RECORDED from real Chromium, hidden (no window, no focus taken), against the fixed pages in
+# crates/app/tests/pages, with: scripts/check-traces.sh --record <script> <this file>
+# Tab 3 (jar 0, Personal) sets a cookie on cookie.html; tab 4 (jar 1, Work) loads the page with none.
+# Asked from Work about jars 0 and 2: jar 0 has the cookie, jar 2 (no page opened, so not looked at)
+# counts as none. Asked from Personal about jar 1: none. Only presence comes back.
+{"format":1}
+{"got":"Ready"}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/cookie.html?set=personal"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/cookie.html?set=personal"]}}
+{"got":{"Title":[3,"cookie"]}}
+{"got":{"Title":[3,"cookie: none"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/cookie.html?set=personal"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"cookie: none"]}}
+{"sent":{"CreateTab":{"tab":4,"url":"http://127.0.0.1:47183/cookie.html","jar":1}}}
+{"got":{"Loading":{"tab":4,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Title":[4,"cookie"]}}
+{"got":{"Title":[4,"cookie: none"]}}
+{"got":{"Loaded":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Loading":{"tab":4,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[4,"cookie: none"]}}
+{"sent":{"CookiesElsewhere":{"tab":4,"url":"http://127.0.0.1:47183/cookie.html","jars":[0,2],"req":9}}}
+{"got":{"CookiesElsewhere":{"tab":4,"req":9,"jars":[0]}}}
+{"sent":{"CookiesElsewhere":{"tab":3,"url":"http://127.0.0.1:47183/cookie.html","jars":[1],"req":10}}}
+{"got":{"CookiesElsewhere":{"tab":3,"req":10,"jars":[]}}}

@@ -7,15 +7,214 @@
 //! go (as a sleeping tab's is) and made again in the new jar when it is next in view. The move's
 //! toast says so: "Moved to Work · reloaded with Work's logins".
 
-use lointain_core::{JarId, Space, SpaceId, TabId};
-use lointain_engine::Command;
-use rune::{Cursor, El, col, icon, row, text};
+use lointain_core::{FolderId, JarId, Space, SpaceId, TabId};
+use lointain_engine::{Command, TabKey};
+use rune::{Cursor, El, Tx, col, icon, row, text};
 
+use crate::drag::Spot;
 use crate::icons;
 use crate::look::Look;
 use crate::state::State;
 
+/// A move between Spaces, kept while its pages are asked whether they are busy, and run again
+/// once they answered (or the person confirmed). Each names the entry point it came from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MoveOp {
+    /// A tab dropped in the sidebar (on a Space dot, or in another Space's list), or the bar's
+    /// "Move tab to <Space>".
+    Drop(TabId, Spot),
+    /// The tab menu's Move to Space.
+    Menu(TabId, SpaceId),
+    /// The selected tabs, from the selection's action bar.
+    Selected(SpaceId),
+    /// A folder dropped on a Space dot.
+    DropFolder(FolderId, Spot),
+    /// The folder menu's Move to Space.
+    MenuFolder(FolderId, SpaceId),
+}
+
+/// A move waiting for its open pages' answers to the busy question.
+#[derive(Clone, Debug)]
+pub struct PendingMove {
+    pub op: MoveOp,
+    pub req: u64,
+    pub dst: SpaceId,
+    /// Pages not answered yet.
+    pub waiting: Vec<TabId>,
+    /// Pages that said they are busy, with why (`BusyReason`) when they said.
+    pub busy: Vec<(TabId, Option<String>)>,
+    /// When the question went out (set at the first poll after it, which has a clock).
+    pub since: Option<f64>,
+}
+
+/// The busy question's req for a move: far above the sleeping tabs' own, so the two never meet.
+pub const MOVE_REQ_BASE: u64 = 1 << 40;
+
+/// How long a move waits for a page that does not answer (a dialog holds it) before it asks.
+pub const MOVE_ANSWER_SECS: f64 = 2.0;
+
+/// The words for a busy reason, as "It's …".
+fn busy_words(why: Option<&str>) -> &'static str {
+    match why {
+        Some("in a call") => "in a call",
+        Some("downloading") => "downloading a file",
+        Some("playing") => "playing media",
+        Some("typing") => "holding text you typed",
+        Some("not answering") => "not answering",
+        _ => "busy",
+    }
+}
+
 impl State {
+    /// Before a move to `dst` that would reload open pages in another jar: asks each page
+    /// whether it is busy and holds the move (true) until they answer; false to go ahead now
+    /// (nothing open would reload, or the move was already answered or confirmed).
+    pub(crate) fn hold_move(&mut self, op: MoveOp, tabs: &[TabId], dst: SpaceId) -> bool {
+        if std::mem::take(&mut self.move_approved) {
+            return false;
+        }
+        if self.pending_move.is_some() {
+            // One question at a time: a second move waits for the first to settle.
+            return true;
+        }
+        let dst_jar = self.b.space_jar(dst);
+        let pages: Vec<TabId> = tabs.iter().copied().filter(|t| self.created.contains(t) && self.page_jars.get(t).is_some_and(|j| *j != dst_jar)).collect();
+        if pages.is_empty() {
+            return false;
+        }
+        self.next_move_req += 1;
+        let req = MOVE_REQ_BASE + self.next_move_req;
+        for t in &pages {
+            self.engine.send(Command::AskBusy { tab: t.0, req });
+        }
+        self.pending_move = Some(PendingMove { op, req, dst, waiting: pages, busy: vec![], since: None });
+        true
+    }
+
+    /// A page said why it is busy (just before it says it is).
+    pub(crate) fn on_move_busy_reason(&mut self, tab: TabKey, req: u64, why: String) {
+        if let Some(p) = self.pending_move.as_mut().filter(|p| p.req == req) {
+            p.busy.push((TabId(tab), Some(why)));
+        }
+    }
+
+    /// A page answered the move's busy question. When every page has: move at once if none is
+    /// busy, else ask the person.
+    pub(crate) fn on_move_busy(&mut self, tab: TabKey, req: u64, busy: bool, tx: &mut Tx) -> bool {
+        let Some(p) = self.pending_move.as_mut().filter(|p| p.req == req) else { return false };
+        let id = TabId(tab);
+        p.waiting.retain(|t| *t != id);
+        if busy && !p.busy.iter().any(|(t, _)| *t == id) {
+            p.busy.push((id, None));
+        }
+        if !p.waiting.is_empty() {
+            return false;
+        }
+        self.settle_move(tx);
+        true
+    }
+
+    /// Every page answered, or the wait ran out: move, or ask first.
+    fn settle_move(&mut self, tx: &mut Tx) {
+        let Some(p) = self.pending_move.take() else { return };
+        if p.busy.is_empty() {
+            self.run_move(p.op, tx);
+            return;
+        }
+        let (first, why) = p.busy[0].clone();
+        let title = self.b.tab(first).map(|t| t.label()).unwrap_or_default();
+        let dst_name = self.b.space(p.dst).map(|s| s.name.clone()).unwrap_or_default();
+        self.open_move_busy_popup(p.op, title, busy_words(why.as_deref()).to_string(), dst_name, p.busy.len() - 1, tx);
+    }
+
+    /// The frame loop's part: a page that has not answered in [`MOVE_ANSWER_SECS`] counts as
+    /// busy ("not answering"). One check when no move waits.
+    pub(crate) fn poll_pending_move(&mut self, clock: f64, tx: &mut Tx) -> bool {
+        let Some(p) = self.pending_move.as_mut() else { return false };
+        let since = *p.since.get_or_insert(clock);
+        if clock - since < MOVE_ANSWER_SECS {
+            return false;
+        }
+        let late: Vec<TabId> = std::mem::take(&mut p.waiting);
+        for t in late {
+            if !p.busy.iter().any(|(b, _)| *b == t) {
+                p.busy.push((t, Some("not answering".into())));
+            }
+        }
+        self.settle_move(tx);
+        true
+    }
+
+    /// After a page loads: when it asks you to sign in (by its address), ask the other Spaces'
+    /// jars whether this site has cookies there. Never in private browsing; once per page and
+    /// host; nothing at all for any other page (no idle cost).
+    pub fn ask_signed_in_elsewhere(&mut self, id: TabId) {
+        let Some(t) = self.b.tab(id) else { return };
+        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {
+            return;
+        }
+        let Some(host) = lointain_core::url::host(&t.url) else { return };
+        let Some(own) = self.b.tab_jar(id) else { return };
+        if !self.hinted.insert((id, host)) {
+            return;
+        }
+        let jars: Vec<u64> = self.b.spaces.iter().filter(|s| !s.private && s.jar != own).map(|s| s.jar.0).collect();
+        if jars.is_empty() {
+            return;
+        }
+        self.next_move_req += 1;
+        let req = MOVE_REQ_BASE + self.next_move_req;
+        self.hint_question = Some((req, id));
+        let url = t.url.clone();
+        self.engine.send(Command::CookiesElsewhere { tab: id.0, url, jars, req });
+    }
+
+    /// The other jars answered: when one holds the site's cookies, say so, quietly, with a way
+    /// to open the page in that Space ("You're signed in to github.com in Personal").
+    pub(crate) fn on_cookies_elsewhere(&mut self, tab: TabKey, req: u64, jars: Vec<u64>) -> bool {
+        if self.hint_question != Some((req, TabId(tab))) {
+            return false;
+        }
+        self.hint_question = None;
+        let id = TabId(tab);
+        let Some(t) = self.b.tab(id) else { return false };
+        // Only while the page is still the one on screen, still a sign-in page.
+        if self.b.current().active != Some(id) || !lointain_core::url::is_sign_in_page(&t.url) {
+            return false;
+        }
+        let Some(sp) = self.b.spaces.iter().find(|s| !s.private && jars.contains(&s.jar.0)) else { return false };
+        let host = lointain_core::url::host(&t.url).unwrap_or_default();
+        let toast = lointain_core::toast::Toast::info(format!("You\u{2019}re signed in to {host} in {}", sp.name))
+            .with_action(lointain_core::toast::ToastAction::OpenInSpace { space: sp.id.0, url: t.url.clone() });
+        self.push_toast(toast);
+        true
+    }
+
+    /// Opens `url` as a new tab in Space `space` and goes there (the sign-in hint's action).
+    pub(crate) fn open_in_space(&mut self, space: SpaceId, url: &str, tx: &mut Tx) {
+        if self.b.space(space).is_none_or(|s| s.private) {
+            return;
+        }
+        let url = url.to_string();
+        self.switch_space(space);
+        self.open_tab(&url);
+        tx.animated();
+    }
+
+    /// Runs a held move now, without asking again.
+    pub fn run_move(&mut self, op: MoveOp, tx: &mut Tx) {
+        self.move_approved = true;
+        match op {
+            MoveOp::Drop(tab, at) => self.drop_tab(tab, at),
+            MoveOp::Menu(tab, dst) => self.move_tab_to_space_by_id(tab, dst),
+            MoveOp::Selected(dst) => self.move_selected_tabs_to_space(dst),
+            MoveOp::DropFolder(fid, at) => self.drop_folder(fid, at),
+            MoveOp::MenuFolder(fid, dst) => self.move_folder_to_space(fid, dst),
+        }
+        self.move_approved = false;
+        tx.animated();
+    }
+
     /// The command that makes `id`'s page: in the private session's jar, or its space's.
     pub(crate) fn create_page_command(&self, id: TabId, url: String) -> Command {
         match self.b.tab_jar(id) {

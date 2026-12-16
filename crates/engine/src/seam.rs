@@ -109,6 +109,11 @@ pub enum Command {
     /// Added without raising [`TRACE_FORMAT`]: an older build refuses a trace line with a
     /// command or an event it does not know, with the line's number; it does not misread it.
     AskBusy { tab: TabKey, req: u64 },
+    /// Which of `jars` (other Spaces' cookie jars) hold a cookie for `url`'s origin: answered by
+    /// [`Event::CookiesElsewhere`] with the same `req`. Only presence is read; jars whose
+    /// profile no page has opened this session are not looked at. Added without raising
+    /// [`TRACE_FORMAT`].
+    CookiesElsewhere { tab: TabKey, url: String, jars: Vec<u64>, req: u64 },
     /// Mutes (`true`) or unmutes (`false`) `tab`'s audio output in Chromium
     /// (`CefBrowserHost::SetAudioMuted`). Answered with no event.
     SetAudioMuted { tab: TabKey, muted: bool },
@@ -299,6 +304,7 @@ impl Engine for Cef {
             Command::ResetSitePermissions { tab, origin, req } => crate::reset_site_permissions(tab, &origin, req),
             Command::ClearSiteData { tab, origin, url, req } => crate::clear_site_data(tab, &origin, &url, req),
             Command::AskBusy { tab, req } => crate::ask_busy(tab, req),
+            Command::CookiesElsewhere { tab, url, jars, req } => crate::site_cdp::cookies_elsewhere(tab, &url, &jars, req),
             Command::SetAudioMuted { tab, muted } => crate::set_audio_muted(tab, muted),
             Command::PromoteTab { from, to } => crate::promote_tab(from, to),
             Command::NavHistory { tab, req } => crate::nav_history(tab, req),
@@ -823,6 +829,7 @@ impl Command {
                 | Command::ResetSitePermissions { .. }
                 | Command::ClearSiteData { .. }
                 | Command::AskBusy { .. }
+                | Command::CookiesElsewhere { .. }
                 | Command::NavHistory { .. }
                 | Command::NavHistoryJump { .. }
         )

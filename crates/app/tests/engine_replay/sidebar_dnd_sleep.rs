@@ -18,7 +18,8 @@ fn assert_rect_eq(actual: [f32; 4], expected: [f32; 4], msg: &str) {
 #[test]
 fn horizontal_space_dots_stay_invariant_and_target_adjacent_spaces_with_undo_and_cancel() {
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
-    let (mut rt, _replay) = app_with(started(5, THIRD), world, |s| {
+    // The drop's move asks the page first; it is not busy.
+    let (mut rt, _replay) = app_with(moved(started(5, THIRD), &[], 5, &[]), world, |s| {
         three_tabs()(s);
         s.b.new_space("Reading");
         s.b.switch_space(lointain_core::SpaceId(1)).unwrap();

@@ -522,6 +522,11 @@ impl State {
     pub fn drop_tab(&mut self, tab: TabId, at: Spot) {
         let Some(from) = self.b.tab(tab).map(|t| t.space) else { return };
         let cur_id = self.b.active_space;
+        // To another Space: a busy page is asked about first (`jars.rs`); the move waits.
+        let dst = if let Spot::Space(id) = at { id } else { cur_id };
+        if dst != from && self.hold_move(crate::jars::MoveOp::Drop(tab, at), &[tab], dst) {
+            return;
+        }
         let in_split = self.b.space(from).is_some_and(|s| s.split_of(tab).is_some());
         let was_kind = self.b.space(from).and_then(|s| s.tab_kind(tab));
         let was_pinned = was_kind == Some(lointain_core::TabKind::Pinned);
@@ -676,6 +681,10 @@ impl State {
             }
             Spot::Space(dst) => {
                 if dst == cur_id || self.b.space(dst).is_none() {
+                    return;
+                }
+                let tabs: Vec<TabId> = self.b.current().folder(fid).map(|f| f.tabs.clone()).unwrap_or_default();
+                if self.hold_move(crate::jars::MoveOp::DropFolder(fid, at), &tabs, dst) {
                     return;
                 }
                 if self.b.move_folder_to_space(fid, dst).is_err() {

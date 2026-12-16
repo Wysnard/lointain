@@ -239,6 +239,13 @@ pub enum Event {
     /// uses the camera or the microphone, or is the source of a running download (see
     /// [`ask_busy`] for what it cannot see).
     Busy { tab: TabKey, req: u64, busy: bool },
+    /// Why `tab` is busy, sent just before a busy [`Event::Busy`] for the same `req` when it is
+    /// known: `"in a call"`, `"downloading"`, `"playing"` or `"typing"` (a form holds typed
+    /// text). Added without raising the trace format.
+    BusyReason { tab: TabKey, req: u64, why: String },
+    /// The answer to [`seam::Command::CookiesElsewhere`]: the jars among those asked that hold
+    /// a cookie for the page's origin (only presence; nothing is read out or copied).
+    CookiesElsewhere { tab: TabKey, req: u64, jars: Vec<u64> },
     /// Chromium reports that `tab` started (`playing: true`) or stopped (`playing: false`)
     /// producing audio. Emitted only on state transitions.
     Audio { tab: TabKey, playing: bool },
@@ -1247,6 +1254,12 @@ pub fn drop_jar(jar: u64) {
     if debug() {
         eprintln!("[jar] dropped jar={jar}");
     }
+}
+
+/// Jar `jar`'s request context when its profile is open this session (jar 0, the original
+/// profile, always is); `None` for a jar no page has opened yet.
+pub(crate) fn live_jar_context(jar: u64) -> Option<RequestContext> {
+    if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow().get(&jar).cloned()) }
 }
 
 /// The space jar `tab`'s page lives in, when it is one of its own (not the original profile,
@@ -2648,13 +2661,16 @@ mod tests {
     /// or an answer of another shape is no answer.
     #[test]
     fn the_playing_answer_is_read_from_a_runtime_evaluate_result() {
-        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":true}}"#), Some(true));
-        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":false}}"#), Some(false));
-        assert_eq!(page_says_playing(r#"{"result":{"type":"object","subtype":"error"},"exceptionDetails":{"text":"Uncaught"}}"#), None);
-        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":false},"exceptionDetails":{}}"#), None);
-        assert_eq!(page_says_playing(r#"{"result":{"type":"string","value":"false"}}"#), None);
-        assert_eq!(page_says_playing("{}"), None);
-        assert_eq!(page_says_playing("not json"), None);
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"boolean","value":true}}"#), Some(Some("playing")));
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"boolean","value":false}}"#), Some(None));
+        // The page's own words: playing media, or a form holding typed text.
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"playing"}}"#), Some(Some("playing")));
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"typing"}}"#), Some(Some("typing")));
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"object","subtype":"error"},"exceptionDetails":{"text":"Uncaught"}}"#), None);
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"boolean","value":false},"exceptionDetails":{}}"#), None);
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"false"}}"#), None);
+        assert_eq!(page_busy_reason("{}"), None);
+        assert_eq!(page_busy_reason("not json"), None);
         // The question reaches the page's own frames and reports media that is not paused.
         assert!(PLAYING_JS.contains("video, audio") && PLAYING_JS.contains("!m.paused && !m.ended") && PLAYING_JS.contains("contentDocument"));
     }
@@ -2668,6 +2684,11 @@ mod tests {
         let answer = |id: i32, ok: bool, text: &str| {
             assert!(handle_site_cdp_result(id, ok, text), "the answer belongs to the busy question");
             let mut got = take_events();
+            // A page that says why it is busy sends the reason just before (playing here).
+            if let Some(Event::BusyReason { why, .. }) = got.first() {
+                assert_eq!(why, "playing", "{got:?}");
+                got.remove(0);
+            }
             assert_eq!(got.len(), 1, "{got:?}");
             got.remove(0)
         };

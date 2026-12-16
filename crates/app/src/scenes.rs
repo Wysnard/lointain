@@ -99,6 +99,35 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings_section(settings::Section::General);
         s.settings.search = rune::TextEdit::new("logins");
     }),
+    // A move between Spaces that would reload a busy page asks first (jars.rs).
+    ("move-busy-confirm", |s| {
+        s.bar_inline = true;
+        let tab = s.b.current().active.expect("demo has an active tab");
+        let work = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id).expect("demo has Work");
+        let title = s.b.tab(tab).map(|t| t.label()).unwrap_or_default();
+        s.confirm = Some(crate::confirm::SpaceConfirm::MoveBusy {
+            op: crate::jars::MoveOp::Menu(tab, work),
+            title,
+            why: "playing media".into(),
+            dst: "Work".into(),
+            others: 0,
+        });
+    }),
+    // A sign-in page in one Space for a site another Space is signed in to: the quiet note.
+    ("sign-in-hint", |s| {
+        let work = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id).expect("demo has Work");
+        let personal = s.b.spaces[0].id;
+        let id = s.b.new_tab(work, "https://github.com/login").expect("a tab in Work");
+        s.b.switch_space(work).expect("Work");
+        s.b.select_tab(id).expect("select");
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = "Sign in to GitHub".into();
+        }
+        s.push_toast(
+            lointain_core::toast::Toast::info("You\u{2019}re signed in to github.com in Personal")
+                .with_action(lointain_core::toast::ToastAction::OpenInSpace { space: personal.0, url: "https://github.com/login".into() }),
+        );
+    }),
     // Signing a Space out of every site asks first (Space panel, bar, Settings).
     ("sign-out-confirm", |s| {
         s.bar_inline = true;

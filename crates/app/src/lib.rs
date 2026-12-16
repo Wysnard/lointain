@@ -237,6 +237,8 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
         E::SiteDataCleared { .. } => "SiteDataCleared",
         E::Peek(..) => "Peek",
         E::Busy { .. } => "Busy",
+        E::BusyReason { .. } => "BusyReason",
+        E::CookiesElsewhere { .. } => "CookiesElsewhere",
         E::Audio { .. } => "Audio",
         E::Zoom { .. } => "Zoom",
         E::ZoomMenu { .. } => "ZoomMenu",
@@ -338,6 +340,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= tab_menu::settle_focus(s, clock, tx);
     changed |= page_menu::settle_focus(s, clock, tx);
     changed |= sidebar_peek::poll(s, clock, tx);
+    changed |= s.poll_pending_move(clock, tx);
     changed |= hover_preview::poll(s, clock, tx);
     changed |= copy_hint::poll(s, clock, tx);
     changed |= zoom::poll(s, clock, tx);

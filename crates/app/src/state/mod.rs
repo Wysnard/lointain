@@ -210,6 +210,15 @@ pub struct State {
     pub undo: Option<crate::drag::Undo>,
     /// Compact confirmation popup for Space archive or permanent Space deletion.
     pub confirm: Option<crate::confirm::SpaceConfirm>,
+    /// A move between Spaces waiting for its pages to say whether they are busy (`jars.rs`).
+    pub pending_move: Option<crate::jars::PendingMove>,
+    /// The next move runs without asking (it was answered, or confirmed).
+    pub move_approved: bool,
+    pub(crate) next_move_req: u64,
+    /// The sign-in hint's open question (`jars.rs`): its req and the tab it is about.
+    pub hint_question: Option<(u64, TabId)>,
+    /// Pages already hinted about, by tab and host: a hint shows once per page.
+    pub(crate) hinted: HashSet<(TabId, String)>,
     /// Laid-out rects of Space dots during an active drag (window points), used for generous
     /// cross-gap hit-testing and centering the floating favicon above the hovered target dot.
     pub space_dot_rects: HashMap<SpaceId, [f32; 4]>,
@@ -495,6 +504,11 @@ impl State {
             landed: None,
             undo: None,
             confirm: None,
+            pending_move: None,
+            move_approved: false,
+            next_move_req: 0,
+            hint_question: None,
+            hinted: HashSet::new(),
             space_dot_rects: HashMap::new(),
             pin_slot_rect: None,
             failed: Default::default(),
@@ -855,6 +869,10 @@ impl State {
             lointain_core::toast::ToastAction::OpenConfig => {
                 self.dismiss_toast();
                 self.run(Action::OpenConfig, tx);
+            }
+            lointain_core::toast::ToastAction::OpenInSpace { space, url } => {
+                self.dismiss_toast();
+                self.open_in_space(lointain_core::SpaceId(*space), url, tx);
             }
         }
     }

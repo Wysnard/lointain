@@ -119,7 +119,7 @@ fn dragging_pins_reorders_them() {
 /// the note says so.
 #[test]
 fn dropping_on_a_space_moves_the_tab() {
-    let steps = with(started(5, THIRD), &[Command::CloseTab(5), Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(4)]);
+    let steps = moved(started(5, THIRD), &[], 5, &[Command::CloseTab(5), Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(4)]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     let home = rt.state.b.active_space;
@@ -188,9 +188,7 @@ fn escape_cancels_a_drag() {
 /// From the bar, "Move tab to Work" does what dropping the tab on Work's dot does.
 #[test]
 fn moving_a_tab_to_a_space_from_the_bar() {
-    let steps = with(started(5, THIRD), &[
-        Command::ClosePopover,
-        Command::FocusPage(5),
+    let steps = moved(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(5)], 5, &[
         Command::CloseTab(5),
         Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
         Command::FocusPage(4),
@@ -244,7 +242,7 @@ fn no_dead_zone_between_the_pins_and_the_rows() {
 /// Work's own cookie jar.
 #[test]
 fn switching_space_forgets_the_landed_tab() {
-    let steps = with(started(5, THIRD), &[
+    let steps = moved(started(5, THIRD), &[], 5, &[
         Command::CloseTab(5),
         Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
         Command::FocusPage(4),
@@ -396,8 +394,7 @@ fn letting_go_on_the_toolbar_changes_nothing() {
 /// Work's before it is shown.
 #[test]
 fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
-    let steps = with(started(5, THIRD), &[
-        Command::FocusUi,
+    let steps = moved(started(5, THIRD), &[Command::FocusUi], 5, &[
         Command::CloseTab(5),
         Command::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 1 },
         Command::FocusPage(5),
@@ -419,7 +416,7 @@ fn a_drop_after_switching_space_by_key_gives_the_page_the_keys() {
 #[test]
 fn a_move_to_a_space_can_be_undone_from_its_note() {
     // Back in Personal, its page is made again in Personal's jar.
-    let steps = with(started(5, THIRD), &[
+    let steps = moved(started(5, THIRD), &[], 5, &[
         Command::CloseTab(5),
         Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
         Command::FocusPage(4),
@@ -516,7 +513,7 @@ fn the_lifted_card_leaves_the_sidebar_and_hands_off_to_drop_preview() {
 /// The only tab of a space moved to another: no page is left here, so the browser takes the keys.
 #[test]
 fn moving_the_last_tab_away_gives_the_browser_the_keys() {
-    let steps = with(started(3, HOME), &[Command::CloseTab(3), Command::FocusUi]);
+    let steps = moved(started(3, HOME), &[], 3, &[Command::CloseTab(3), Command::FocusUi]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
     lift(&mut rt, "tab-3");
@@ -554,7 +551,7 @@ fn the_lifted_card_keeps_up_with_the_hand() {
 #[test]
 fn follow_the_tab_then_undo_from_its_new_space() {
     // Its page opens in Work's jar there, and is let go again when the undo takes it home.
-    let steps = with(started(5, THIRD), &[
+    let steps = moved(started(5, THIRD), &[], 5, &[
         Command::CloseTab(5),
         Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 },
         Command::FocusPage(4),

@@ -173,6 +173,9 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
         // Personal's page on screen: tab 4, in the folder.
         Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
         // The folder leaves: its page from Personal's jar goes at once, and Personal shows tab 3.
+        // It asks the page first: not busy, so it moves at once.
+        Step::Sent(Command::AskBusy { tab: 4, req: lointain::jars::MOVE_REQ_BASE + 1 }),
+        Step::Got(Event::Busy { tab: 4, req: lointain::jars::MOVE_REQ_BASE + 1, busy: false }),
         Step::Sent(Command::CloseTab(4)),
         Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
@@ -199,4 +202,111 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     assert_eq!(rt.state.page_jars.get(&TabId(4)), Some(&Some(lointain_core::JarId(1))));
     played_to_the_end(&replay, "folder-jar");
+}
+
+/// A move between Spaces asks the page first. Busy (here, playing), it asks the person: "Move
+/// and reload …? It's playing media; it will reload with Work's logins." with Cancel first.
+/// Cancel moves nothing; Move and reload moves it and reloads it in Work's jar.
+#[test]
+fn a_busy_page_asks_before_a_move_reloads_it() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    for confirm in [false, true] {
+        let mut steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(5), Command::AskBusy { tab: 5, req }]);
+        steps.push(Step::Got(Event::BusyReason { tab: 5, req, why: "playing".into() }));
+        steps.push(Step::Got(Event::Busy { tab: 5, req, busy: true }));
+        // The question takes the keys; Cancel gives them back to the page.
+        steps.push(Step::Sent(Command::FocusUi));
+        let steps = if confirm {
+            with(steps, &[Command::CloseTab(5), Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(4)])
+        } else {
+            with(steps, &[Command::FocusPage(5)])
+        };
+        let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+        settle(&mut rt);
+        rt.update(|s, _| s.b.tab_mut(TabId(5)).unwrap().title = "Night drive".into());
+        run_from_bar(&mut rt, "move tab to work");
+        assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::MoveBusy { .. })), "it asks first");
+        let all = texts(&rt);
+        assert!(all.iter().any(|t| t == "Move and reload Night drive?"), "{all:?}");
+        assert!(all.iter().any(|t| t == "It\u{2019}s playing media; it will reload with Work\u{2019}s logins."), "{all:?}");
+        let work = lointain_core::SpaceId(2);
+        if confirm {
+            click_label(&mut rt, "Move and reload");
+            settle(&mut rt);
+            assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "moved");
+        } else {
+            click_label(&mut rt, "Cancel");
+            settle(&mut rt);
+            assert_ne!(rt.state.b.tab(TabId(5)).unwrap().space, work, "Cancel moves nothing");
+        }
+        played_to_the_end(&replay, if confirm { "busy-move-confirm" } else { "busy-move-cancel" });
+    }
+}
+
+/// A page that does not answer (a dialog holds it) is not moved behind its back: after a moment
+/// the person is asked, as for a busy one.
+#[test]
+fn a_page_that_does_not_answer_is_asked_about() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(5), Command::AskBusy { tab: 5, req }, Command::FocusUi]);
+    let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    run_from_bar(&mut rt, "move tab to work");
+    assert!(rt.state.confirm.is_none(), "it waits for the answer");
+    for _ in 0..(60.0 * (lointain::jars::MOVE_ANSWER_SECS + 0.5)) as usize {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(texts(&rt).iter().any(|t| t.starts_with("It\u{2019}s not answering")), "{:?}", texts(&rt));
+    played_to_the_end(&replay, "busy-move-silent");
+}
+
+/// A sign-in page in Work, for a site Personal holds cookies for: a quiet note says so, and
+/// "Open there" opens the page in Personal. Only the presence of cookies is asked; nothing
+/// crosses jars.
+#[test]
+fn a_sign_in_page_says_where_you_are_signed_in() {
+    let login = "https://github.com/login".to_string();
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(None)),
+        Step::Sent(Command::CreateTab { tab: 3, url: login.clone(), jar: 1 }),
+        Step::Sent(Command::CookiesElsewhere { tab: 3, url: login.clone(), jars: vec![0], req }),
+        Step::Got(Event::CookiesElsewhere { tab: 3, req, jars: vec![0] }),
+        // "Open there": Personal, a new tab in its jar.
+        Step::Sent(Command::FocusUi),
+        Step::Sent(Command::CreateTab { tab: 4, url: login.clone(), jar: 0 }),
+        Step::Sent(Command::FocusPage(4)),
+    ];
+    let in_work_login = |s: &mut State| {
+        let work = s.b.spaces[1].id;
+        s.b.new_tab(work, "https://github.com/login").unwrap();
+        s.b.switch_space(work).unwrap();
+    };
+    let (mut rt, replay) = app_with(steps, World::default(), in_work_login);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loaded(3));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "You\u{2019}re signed in to github.com in Personal"), "{:?}", texts_in(&rt, "notice"));
+    click_key(&mut rt, "toast-action");
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().name, "Personal");
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.url.as_str()), Some("https://github.com/login"));
+    // A page that loads again does not ask twice.
+    deliver(&mut rt, &replay, Event::Loaded(3));
+    played_to_the_end(&replay, "sign-in-hint");
+}
+
+/// An ordinary page asks nothing; neither does a sign-in page in private browsing.
+#[test]
+fn only_a_normal_sign_in_page_asks_about_other_spaces() {
+    let (mut rt, replay) = app_with(started(3, HOME), World::default(), session(&[HOME]));
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loaded(3));
+    rt.update(|s, _| {
+        let (p, _) = s.b.open_private("Private");
+        let t = s.b.new_tab(p, "https://github.com/login").unwrap();
+        s.ask_signed_in_elsewhere(t);
+    });
+    assert!(rt.state.hint_question.is_none(), "private browsing never asks");
+    played_to_the_end(&replay, "no-hint");
 }

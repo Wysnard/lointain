@@ -47,6 +47,16 @@ pub enum SpaceConfirm {
         space: SpaceId,
         return_focus: Option<String>,
     },
+    /// Confirm a move between Spaces that reloads a busy page (a call, media, typed text, a
+    /// download): `title` is the busy tab's, `why` says what it is doing, `others` how many more
+    /// busy tabs go with it.
+    MoveBusy {
+        op: crate::jars::MoveOp,
+        title: String,
+        why: String,
+        dst: String,
+        others: usize,
+    },
 }
 
 /// Pre-close snapshot of a single tab so targeted Undo can restore exact placement, folder
@@ -209,6 +219,17 @@ pub fn delete_space_copy(sp: &Space) -> (String, String) {
     (title, body)
 }
 
+/// Heading and copy for a move that reloads a busy page: "Move and reload Inbox? It's in a
+/// call; it will reload with Work's logins."
+pub fn move_busy_copy(title: &str, why: &str, dst: &str, others: usize) -> (String, String) {
+    let title = match others {
+        0 => format!("Move and reload {title}?"),
+        1 => format!("Move and reload {title} and 1 other tab?"),
+        n => format!("Move and reload {title} and {n} other tabs?"),
+    };
+    (title, format!("It\u{2019}s {why}; it will reload with {dst}\u{2019}s logins."))
+}
+
 /// Truthful heading and consequence copy for resetting a Space's logins and site data: it
 /// gets a new, empty profile, so everything that lived in its old one goes, listed. The Space on
 /// the original profile keeps that profile (its extensions live there): it is emptied in place,
@@ -290,6 +311,13 @@ impl State {
         true
     }
 
+    /// Asks before a move between Spaces reloads a busy page (see `jars.rs`).
+    pub(crate) fn open_move_busy_popup(&mut self, op: crate::jars::MoveOp, title: String, why: String, dst: String, others: usize, tx: &mut Tx) {
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::MoveBusy { op, title, why, dst, others });
+        self.show_confirm_overlay(tx);
+    }
+
     fn prepare_for_confirm(&mut self, tx: &mut Tx) {
         if self.bar.open {
             self.close_bar(tx);
@@ -339,6 +367,8 @@ impl State {
                     self.keys_to_page(self.b.current().active.is_some());
                 }
             }
+            // Nothing moved: the keys go back to the page on screen.
+            SpaceConfirm::MoveBusy { .. } => self.keys_to_page(self.b.current().active.is_some()),
         }
         tx.animated();
         true
@@ -367,6 +397,9 @@ impl State {
             }
             SpaceConfirm::DeleteArchived { archive, .. } => {
                 self.delete_archived_space(archive);
+            }
+            SpaceConfirm::MoveBusy { op, .. } => {
+                self.run_move(op, tx);
             }
             SpaceConfirm::SignOut { space, return_focus } => {
                 self.clear_space_logins(space);
@@ -534,10 +567,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             let (t, b) = sign_out_copy(sp);
             (t, b, "Reset", true, sp.name.clone(), color(sp.color(&s.theme)))
         }
+        SpaceConfirm::MoveBusy { title, why, dst, others, .. } => {
+            let (t, b) = move_busy_copy(title, why, dst, *others);
+            let (name, dot) = s.b.spaces.iter().find(|sp| &sp.name == dst).map(|sp| (sp.name.clone(), color(sp.color(&s.theme)))).unwrap_or((dst.clone(), pal.muted));
+            (t, b, "Move and reload", false, name, dot)
+        }
     };
 
     let tile_icon = match confirm {
         SpaceConfirm::SignOut { .. } => &icons::COOKIE,
+        SpaceConfirm::MoveBusy { .. } => &icons::MOVE_SPACE,
         _ if danger => &icons::TRASH,
         _ => &icons::ARCHIVE,
     };
