@@ -411,7 +411,9 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
         }
         Section::FolderColour => {
             let mut out = vec![entry("Folder colour", Lead::Icon(&icons::BACK), Action::Back)];
-            let mut same = entry(format!("Same as {}", sp.name), Lead::SpaceDot(l.space_of(sp)), Action::FolderColour(None));
+            // The space's own colour, named, so it never reads as a second Grey.
+            let space_colour = if sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", lointain_core::theme::space_name(sp.hue)) };
+            let mut same = entry(space_colour, Lead::SpaceDot(l.space_of(sp)), Action::FolderColour(None));
             same.checked = f.color.is_none();
             same.sep_before = true;
             out.push(same);
@@ -430,51 +432,47 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
         _ => {
             let reg = f.section == FolderSection::Regular;
             let has_members = !f.tabs.is_empty();
+            let n = f.tabs.len();
             let open = f.tabs.iter().filter(|&&tid| s.b.tab(tid).is_some_and(|t| t.open)).count();
             let can_move = !space_move_targets(s, sp.id).is_empty();
+            let count = |n: usize| format!("{n} tab{}", if n == 1 { "" } else { "s" });
+            // One order for every folder: its lifetime (keep or move), then organise, then its
+            // pages, then leaving it. An agent's folder offers letting go next to keeping.
             let mut out = vec![];
-            // An agent's folder leads with the person's two answers to it.
+            if reg {
+                out.push(entry("Keep this folder", Lead::Icon(&icons::BOOKMARK), Action::ConvertFolder(FolderSection::Kept)));
+            } else {
+                out.push(entry("Move to regular tabs", Lead::Icon(&icons::STACK), Action::ConvertFolder(FolderSection::Regular)));
+            }
             if let Some(owner) = &f.owner {
-                let mut keep = entry(if owner.done { "Keep this folder" } else { "Keep this folder now" }, Lead::Icon(&icons::BOOKMARK), Action::ConvertFolder(FolderSection::Kept));
-                keep.shortcut = owner.agent.clone();
-                out.push(keep);
-                let mut go = entry("Let go of this folder", Lead::Icon(&icons::CLOSE), Action::LetGoFolder);
+                let label = if owner.done { "Let go" } else { "Stop and let go" };
+                let mut go = entry(label, Lead::Icon(&icons::TRASH), Action::LetGoFolder);
+                go.shortcut = count(n);
                 go.danger = true;
                 out.push(go);
             }
             let mut rename = entry("Rename folder", Lead::Icon(&icons::PENCIL), Action::RenameFolder);
-            rename.sep_before = !out.is_empty();
+            rename.sep_before = true;
             out.push(rename);
             out.push(entry("Search in this folder", Lead::Icon(&icons::SEARCH), Action::SearchInFolder));
             let mut colour = entry("Folder colour", Lead::SpaceDot(crate::look::color(f.color(sp, &s.theme))), Action::OpenFolderColour);
             colour.submenu = true;
             out.push(colour);
-            out.push(entry("New folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(f.section)));
-
-            // An agent's folder offers keeping it above.
-            if f.owner.is_none() {
-                let mut conv = if reg {
-                    entry("Keep this folder", Lead::Icon(&icons::BOOKMARK), Action::ConvertFolder(FolderSection::Kept))
-                } else {
-                    entry("Move to regular tabs", Lead::Icon(&icons::STACK), Action::ConvertFolder(FolderSection::Regular))
-                };
-                conv.sep_before = true;
-                out.push(conv);
-            }
             let mut mv = entry("Move to Space", Lead::Icon(&icons::FOLDER_MOVE), Action::OpenMoveToSpace);
             mv.submenu = true;
             mv.enabled = can_move;
-            mv.sep_before = f.owner.is_some();
             out.push(mv);
             out.push(entry("Duplicate folder", Lead::Icon(&icons::COPY), Action::DuplicateFolder));
+            out.push(entry("New folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(f.section)));
 
-            let mut split = entry("Open two in split", Lead::Icon(&icons::SPLIT), Action::SplitInFolder);
+            let mut split = entry("Split two tabs", Lead::Icon(&icons::SPLIT), Action::SplitInFolder);
             split.enabled = open >= 2;
             split.sep_before = true;
             out.push(split);
             if reg {
                 let mut close_all = entry("Close all tabs", Lead::Icon(&icons::CLOSE), Action::CloseAllRegularInFolder);
                 close_all.enabled = has_members;
+                close_all.shortcut = count(n);
                 out.push(close_all);
             } else {
                 let mut open_all = entry("Open all tabs", Lead::Icon(&icons::STACK), Action::OpenAllInFolder);
@@ -484,18 +482,19 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
                 close_keep.enabled = open > 0;
                 out.push(close_keep);
             }
+
             let mut archive = entry("Archive folder", Lead::Icon(&icons::ARCHIVE), Action::ArchiveFolder);
             archive.enabled = !sp.private;
+            archive.sep_before = true;
             out.push(archive);
-
-            let mut rm = entry("Remove folder only", Lead::Icon(&icons::TRASH), Action::DissolveFolder);
-            rm.danger = true;
-            rm.sep_before = true;
-            out.push(rm);
-            if f.owner.is_none() {
-                let mut go = entry("Let go of folder", Lead::Icon(&icons::CLOSE), Action::LetGoFolder);
+            // Removing only the folder loses nothing: its tabs stay, loose.
+            out.push(entry("Remove folder only", Lead::Icon(&icons::FOLDER), Action::DissolveFolder));
+            // A kept folder is let go by archiving it, so it has no second row for it.
+            if reg && f.owner.is_none() {
+                let mut go = entry("Let go", Lead::Icon(&icons::TRASH), Action::LetGoFolder);
                 go.danger = true;
                 go.enabled = has_members;
+                go.shortcut = count(n);
                 out.push(go);
             }
             out

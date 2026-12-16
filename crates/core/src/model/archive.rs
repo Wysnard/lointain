@@ -31,6 +31,8 @@ pub struct ArchivedFolderEntry {
     pub space_name: String,
     pub folder: ArchivedFolder,
     pub archived_at: u64,
+    /// Where it sat among its space's folders, so a restore puts it back there.
+    pub position: usize,
 }
 
 /// A split pair preserved inside an archived space, indexed in `Space::ordered()` order.
@@ -441,9 +443,10 @@ impl Browser {
         let f = sp.folder(fid).ok_or(Refused::NoSuchFolder)?;
         let folder = self.snapshot_archived_folder(f);
         let space_name = sp.name.clone();
+        let position = sp.folders.iter().position(|x| x.id == fid).unwrap_or(0);
         let removed = self.remove_folder_and_tabs(space, fid)?;
         let id = ArchiveId(self.fresh());
-        self.archived_folders.push(ArchivedFolderEntry { id, space, space_name, folder, archived_at });
+        self.archived_folders.push(ArchivedFolderEntry { id, space, space_name, folder, archived_at, position });
         Ok((id, removed))
     }
 
@@ -462,7 +465,9 @@ impl Browser {
             return Err(Refused::AcrossPrivate);
         };
         let entry = self.archived_folders.remove(pos);
-        let (fid, tabs) = self.insert_folder_copy(into, &entry.folder, None);
+        // Back where it was in its own space; at the end of another.
+        let at = (into == origin).then_some(entry.position);
+        let (fid, tabs) = self.insert_folder_copy_at(into, &entry.folder, at);
         Ok((into, fid, tabs))
     }
 
@@ -475,6 +480,12 @@ impl Browser {
     /// Builds a folder in `space` from `af` (fresh tab and folder ids, a free name), placed after
     /// folder `after` in its section, else last. Returns the folder and its tabs in order.
     pub(crate) fn insert_folder_copy(&mut self, space: SpaceId, af: &ArchivedFolder, after: Option<FolderId>) -> (FolderId, Vec<TabId>) {
+        let at = after.and_then(|a| self.space(space).and_then(|s| s.folders.iter().position(|f| f.id == a))).map(|i| i + 1);
+        self.insert_folder_copy_at(space, af, at)
+    }
+
+    /// As `insert_folder_copy`, at index `at` among the space's folders (clamped), else last.
+    fn insert_folder_copy_at(&mut self, space: SpaceId, af: &ArchivedFolder, at: Option<usize>) -> (FolderId, Vec<TabId>) {
         let preserved = af.section == Section::Kept;
         let mut ids = Vec::with_capacity(af.tabs.len());
         for at in &af.tabs {
@@ -507,10 +518,7 @@ impl Browser {
         let base = if base.is_empty() { "Folder".to_string() } else { base };
         let name = Self::unique_folder_name(s, &base);
         let folder = Folder { id: fid, name, section: af.section, open: af.open, tabs: ids.clone(), color: af.color.clone(), owner: af.owner.clone() };
-        let at = after
-            .and_then(|a| s.folders.iter().position(|f| f.id == a))
-            .map(|i| i + 1)
-            .unwrap_or(s.folders.len());
+        let at = at.map_or(s.folders.len(), |i| i.min(s.folders.len()));
         s.folders.insert(at, folder);
         (fid, ids)
     }

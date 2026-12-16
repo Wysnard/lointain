@@ -107,8 +107,11 @@ pub enum CommandScope {
     ResetSettings,
     /// Pick the active tab's folder's colour: its space's, a palette colour, or `#hex`.
     FolderColour,
-    /// Searchable list of folders archived on their own (Restore via Enter).
+    /// Searchable list of folders archived on their own (Restore via Enter, ⌘⌫ or the trash
+    /// button to delete one).
     ArchivedFolders,
+    /// Confirmation before forgetting one archived folder for good.
+    DeleteArchivedFolder(ArchiveId),
 }
 
 /// What picking a follow-up row does.
@@ -272,7 +275,7 @@ pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &st
     if let Some(sc) = scope {
         return match sc {
             BarScope::SearchPicker | BarScope::SearchQuery { .. } => VisualMode::Query,
-            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_)) => VisualMode::Danger,
+            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_) | CommandScope::DeleteArchivedFolder(_)) => VisualMode::Danger,
             BarScope::Command(_) => VisualMode::Command,
             BarScope::Space(_) | BarScope::Folder(_) => VisualMode::Neutral,
         };
@@ -434,6 +437,9 @@ pub fn pop_scope(
         BarScope::Command(CommandScope::DeleteArchivedSpace(_)) => {
             Some((Some(BarScope::Command(CommandScope::ArchivedSpaces)), String::new(), saved_query.to_string()))
         }
+        BarScope::Command(CommandScope::DeleteArchivedFolder(_)) => {
+            Some((Some(BarScope::Command(CommandScope::ArchivedFolders)), String::new(), saved_query.to_string()))
+        }
         BarScope::Command(_) | BarScope::Space(_) | BarScope::Folder(_) => Some((None, saved_query.to_string(), String::new())),
     }
 }
@@ -544,6 +550,7 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> Stri
             CommandScope::ResetSettings => "Reset settings".into(),
             CommandScope::FolderColour => "Folder colour".into(),
             CommandScope::ArchivedFolders => "Archived folders".into(),
+            CommandScope::DeleteArchivedFolder(_) => "Delete permanently".into(),
         },
         BarScope::Space(_) => "Space".into(),
         BarScope::Folder(_) => "Folder".into(),
@@ -587,6 +594,7 @@ pub fn field_label(scope: Option<&BarScope>, in_private: bool) -> String {
             CommandScope::ResetSettings => "Confirm resetting all settings to defaults".into(),
             CommandScope::FolderColour => "Filter folder colours".into(),
             CommandScope::ArchivedFolders => "Filter archived folders".into(),
+            CommandScope::DeleteArchivedFolder(_) => "Confirm permanently deleting archived folder".into(),
         },
         BarScope::Space(_) => "Find a page or action".into(),
         BarScope::Folder(_) => "Find a tab in this folder".into(),
@@ -634,7 +642,8 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
             CommandScope::ShortcutEdit(_) => "Type a chord (e.g. cmd+b), or choose unbind / reset…",
             CommandScope::ResetSettings => "Press Enter to reset, or Esc to cancel",
             CommandScope::FolderColour => "Colour or #hex…",
-            CommandScope::ArchivedFolders => "Filter by folder name, or type delete…",
+            CommandScope::ArchivedFolders => "Filter by folder name",
+            CommandScope::DeleteArchivedFolder(_) => "Type delete to confirm, or Esc to cancel",
         },
         BarScope::Space(_) => "Find a page or action",
         BarScope::Folder(_) => "Find a tab in this folder…",
@@ -669,7 +678,7 @@ pub fn tab_hint(selected: Option<&Item>, query: &str, sel: usize) -> Option<&'st
         return Some(match cmd {
             CommandScope::NewSpace | CommandScope::RenameSpace { .. } | CommandScope::NewKeptFolder | CommandScope::NewRegularFolder => "name",
             CommandScope::Appearance | CommandScope::FolderColour => "pick",
-            CommandScope::DeleteSpace | CommandScope::ArchiveSpace { .. } | CommandScope::DeleteArchivedSpace(_) => "review",
+            CommandScope::DeleteSpace | CommandScope::ArchiveSpace { .. } | CommandScope::DeleteArchivedSpace(_) | CommandScope::DeleteArchivedFolder(_) => "review",
             CommandScope::ArchivedSpaces | CommandScope::ArchivedFolders => "open",
             CommandScope::NewTabInSplit => "open beside",
             CommandScope::Settings | CommandScope::SettingEdit(_) => "edit",
@@ -1340,17 +1349,9 @@ pub fn archived_folders_followups(browser: &Browser, filter: &str) -> Vec<Follow
         return vec![];
     }
     if browser.archived_folders.is_empty() {
-        return vec![back_row("No archived folders", "Archive one from its menu or the bar")];
+        return vec![back_row("Nothing archived", "Archive a folder from its menu, or Archive this folder in the bar")];
     }
     let rows: Vec<_> = browser.archived_folders.iter().rev().collect();
-    // "delete <name>" lists the same folders to forget for good, as danger rows.
-    let words: Vec<&str> = filter.split_whitespace().collect();
-    if words.first().is_some_and(|w| w.eq_ignore_ascii_case("delete")) {
-        let rest = words[1..].join(" ");
-        return rank_followups(rows, &rest, usize::MAX, |q, a| commands::score(q, &a.folder.name).map(|(s, _)| s), |a| {
-            FollowupItem::command(format!("Delete “{}” for good", a.folder.name), "Its links are forgotten · History is unchanged", "Delete", FollowupTarget::DeleteArchivedFolder(a.id)).danger()
-        });
-    }
     rank_followups(rows, filter, usize::MAX, |q, a| commands::score(q, &a.folder.name).map(|(s, _)| s), |a| {
         let n = a.folder.tabs.len();
         let kind = if a.folder.section == Section::Kept { "kept link" } else { "tab" };
@@ -1358,6 +1359,25 @@ pub fn archived_folders_followups(browser: &Browser, filter: &str) -> Vec<Follow
         let sub = format!("{n} {kind}{} · back into {into}", if n == 1 { "" } else { "s" });
         FollowupItem::new(Kind::Command, a.folder.name.clone(), sub, "Restore", FollowupTarget::RestoreArchivedFolder(a.id))
     })
+}
+
+/// Confirmation rows for `CommandScope::DeleteArchivedFolder(id)`: Cancel leads unless the person
+/// types "delete" or the folder's name (as for an archived space).
+pub fn delete_archived_folder_followups(browser: &Browser, id: ArchiveId, filter: &str) -> Vec<FollowupItem> {
+    let Some(a) = browser.archived_folders.iter().find(|a| a.id == id) else {
+        return vec![back_row("Archived folder is no longer available", "Return to Archived folders")];
+    };
+    let n = a.folder.tabs.len();
+    let cancel = back_row("Cancel", format!("Keep “{}” in Archived folders", a.folder.name));
+    let delete_row = FollowupItem::command(
+        format!("Delete “{}” permanently", a.folder.name),
+        format!("Forgets its {n} link{} · Browsing history is unchanged", if n == 1 { "" } else { "s" }),
+        "Delete",
+        FollowupTarget::DeleteArchivedFolder(id),
+    )
+    .danger();
+    let q = filter.trim();
+    confirm_rows(q.eq_ignore_ascii_case("delete") || q.eq_ignore_ascii_case(&a.folder.name), delete_row, cancel)
 }
 
 // ---- Settings & shortcuts follow-ups ------------------------------------------------------------
@@ -2139,9 +2159,14 @@ mod tests {
                     render_rows(o, &format!("space_scope {bn} {sid:?} {q:?}"), &space_scope_followups(br, sid, q));
                 }
             }
-            for q in ["", "old", "zzz", "delete", "delete tr"] {
+            for q in ["", "old", "zzz"] {
                 render_rows(o, &format!("archived_spaces {bn} {q:?}"), &archived_spaces_followups(br, q));
                 render_rows(o, &format!("archived_folders {bn} {q:?}"), &archived_folders_followups(br, q));
+            }
+            for a in br.archived_folders.iter().map(|a| a.id).chain([ArchiveId(999)]) {
+                for q in ["", "delete", "Trip", "no"] {
+                    render_rows(o, &format!("delete_archived_folder {bn} {a:?} {q:?}"), &delete_archived_folder_followups(br, a, q));
+                }
             }
             let folders: Vec<FolderId> = br.current().folders.iter().map(|f| f.id).chain([FolderId(999)]).collect();
             for fid in folders {

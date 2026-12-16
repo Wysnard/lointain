@@ -479,7 +479,12 @@ pub fn folder_colour_items(s: &State, fid: Option<lointain_core::FolderId>) -> V
     }
     let cur = f.color.clone();
     let mut rows = vec![
-        FollowupItem::command(format!("Same as {}", sp.name), "The space’s colour, as every folder starts", if cur.is_none() { "Current" } else { "Apply" }, set(None))
+        FollowupItem::command(
+            if sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", SWATCHES[sp.hue.min(SWATCHES.len() - 1)]) },
+            format!("{}’s colour, as every folder starts", sp.name),
+            if cur.is_none() { "Current" } else { "Apply" },
+            set(None),
+        )
             .badge(cur.is_none().then_some("Current"))
             .group("FOLDER COLOUR"),
     ];

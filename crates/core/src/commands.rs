@@ -782,7 +782,6 @@ struct FolderFacts {
     kept: bool,
     open: usize,
     private: bool,
-    has_archive: bool,
 }
 
 impl FolderFacts {
@@ -793,7 +792,6 @@ impl FolderFacts {
             kept: folder.is_some_and(|f| f.section == crate::model::Section::Kept),
             open: folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count()),
             private: b.in_private(),
-            has_archive: !b.archived_folders.is_empty(),
         }
     }
     fn applies(self, action: Action) -> bool {
@@ -804,7 +802,8 @@ impl FolderFacts {
             Action::ArchiveFolder => self.in_folder && !self.private,
             Action::CloseFolderTabs => self.open > 0,
             Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
-            Action::ArchivedFolders => self.has_archive && !self.private,
+            // Always reachable outside private browsing: an empty archive says so.
+            Action::ArchivedFolders => !self.private,
             _ => true,
         }
     }

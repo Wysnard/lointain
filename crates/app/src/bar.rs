@@ -220,7 +220,7 @@ fn command_scope_hash<H: Hasher>(cs: CommandScope, state: &mut H) {
             space.map(|s| s.0).hash(state);
             from_space_scope.hash(state);
         }
-        CommandScope::DeleteArchivedSpace(id) => id.0.hash(state),
+        CommandScope::DeleteArchivedSpace(id) | CommandScope::DeleteArchivedFolder(id) => id.0.hash(state),
         _ => {}
     }
 }
@@ -1003,7 +1003,7 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTo
             BarScope::Command(CommandScope::ArchivedFolders) => (&icons::ARCHIVE, 8.0),
             BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
             BarScope::Command(CommandScope::SplitWith | CommandScope::NewTabInSplit) => (&icons::SPLIT, 8.0),
-            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_)) => {
+            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_) | CommandScope::DeleteArchivedFolder(_)) => {
                 (&icons::TRASH, 8.0)
             }
             BarScope::Command(CommandScope::ArchiveSpace { .. } | CommandScope::ArchivedSpaces) => (&icons::ARCHIVE, 8.0),
@@ -1092,6 +1092,10 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
                 RowFav::Icon(&icons::PALETTE, 16.0, tint)
             } else if m.starts_with("setting:") {
                 RowFav::Icon(&icons::SETTINGS, 16.0, tint)
+            } else if m.starts_with("folder:keep:") {
+                RowFav::Icon(&icons::BOOKMARK, 16.0, tint)
+            } else if m.starts_with("folder:let-go:") {
+                RowFav::Icon(&icons::TRASH, 16.0, tint)
             } else {
                 RowFav::Icon(icons::for_kind(item.kind), 16.0, tint)
             }
@@ -1436,6 +1440,29 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
                 }));
             }
         }
+        if let FollowupTarget::RestoreArchivedFolder(arch_id) = item.target {
+            let dt = l.danger_tone();
+            r = r.child(
+                row()
+                    .key(format!("archived-folder-erase-{}", arch_id.0))
+                    .role("button")
+                    .label(format!("Delete {} permanently", item.title))
+                    .shrink_by(0.0)
+                    .size(28.0, 28.0)
+                    .center()
+                    .radius(6.0)
+                    .hover_group()
+                    .hover_fill(dt.fill)
+                    .cursor(Cursor::Pointer)
+                    .help("Delete permanently…")
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                        if s.enter_delete_archived_folder_scope(arch_id) {
+                            tx.instant();
+                        }
+                    })
+                    .child(icon(&icons::TRASH, 15.0).color(l.muted).group_color(dt.ink)),
+            );
+        }
         if let FollowupTarget::RestoreArchivedSpace(arch_id) = item.target {
             let dt = l.danger_tone();
             let erase_label = format!("Delete {} permanently", item.title);
@@ -1609,6 +1636,10 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         Key::Delete if plain => {
+            if archived_folder_delete(s) {
+                tx.instant();
+                return true;
+            }
             if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces))) {
                 let items = s.scope_items();
                 if let Some(FollowupTarget::RestoreArchivedSpace(arch_id)) =
@@ -1622,6 +1653,10 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return false;
         }
         Key::Backspace if ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift => {
+            if archived_folder_delete(s) {
+                tx.instant();
+                return true;
+            }
             if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces))) {
                 let items = s.scope_items();
                 if let Some(FollowupTarget::RestoreArchivedSpace(arch_id)) =
@@ -2449,5 +2484,17 @@ mod tests {
             assert!(wcag(blend(meta_idle, l.surface), l.surface) >= 4.5, "{name}: metadata on surface < 4.5");
             assert!(wcag(blend(meta_sel, sel_bg), sel_bg) >= 4.5, "{name}: metadata on selected row < 4.5");
         }
+    }
+}
+
+/// ⌘⌫ or Delete on a row of Archived folders: asks before forgetting that folder for good.
+fn archived_folder_delete(s: &mut State) -> bool {
+    if !matches!(s.bar.scope, Some(BarScope::Command(CommandScope::ArchivedFolders))) {
+        return false;
+    }
+    let items = s.scope_items();
+    match items.get(s.bar.sel.min(items.len().saturating_sub(1))).map(|it| it.target.clone()) {
+        Some(FollowupTarget::RestoreArchivedFolder(id)) => s.enter_delete_archived_folder_scope(id),
+        _ => false,
     }
 }

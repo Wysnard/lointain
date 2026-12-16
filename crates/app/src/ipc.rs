@@ -973,7 +973,8 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
     if done && out.0.ok
         && let Some(name) = out.0.data.as_ref().and_then(|d| d.get("name")).and_then(|v| v.as_str())
     {
-        s.notify(format!("“{name}” is ready: ⌘T, then Keep or Let go of “{name}”"));
+        let agent = out.0.data.as_ref().and_then(|d| d.get("agent")).and_then(|v| v.as_str()).unwrap_or("The agent").to_string();
+        s.notify(format!("{agent} handed back “{name}”: Keep or Let go on its row, or in ⌘T"));
     }
     out
 }

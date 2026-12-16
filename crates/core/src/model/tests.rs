@@ -961,3 +961,14 @@ fn folder_and_agent_names_drop_control_and_bidi_characters() {
     assert_eq!(folder.owner.as_ref().unwrap().agent, "agent");
     assert_eq!(b.create_folder(s, "\n\u{7}", Section::Regular, &[]), Err(Refused::EmptyFolderName));
 }
+
+#[test]
+fn a_restored_folder_comes_back_where_it_was() {
+    let (mut b, s, task, refs, _) = foldered();
+    let order = |b: &Browser| b.current().folders.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
+    assert_eq!(order(&b), ["Task", "Refs"]);
+    let (aid, _) = b.archive_folder(s, task, 1).unwrap();
+    b.restore_archived_folder(aid, s).unwrap();
+    assert_eq!(order(&b), ["Task", "Refs"], "back in first place, not last");
+    let _ = refs;
+}

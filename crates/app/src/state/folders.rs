@@ -4,6 +4,11 @@ use super::*;
 const HANDED_KEEP: &str = "folder:keep:";
 const HANDED_LET_GO: &str = "folder:let-go:";
 
+/// A handed-back folder's bar row id.
+pub(crate) fn is_handed_back_row(id: &str) -> bool {
+    id.starts_with(HANDED_KEEP) || id.starts_with(HANDED_LET_GO)
+}
+
 impl State {
     // ---- markers: kept links & folders ------------------------------------------------------
 
@@ -411,8 +416,9 @@ impl State {
 
     pub fn convert_folder(&mut self, fid: FolderId, target: Section) {
         let Some(sp) = self.b.folder_space(fid) else { return };
-        let note = if target == Section::Kept { "Folder kept" } else { "Moved to regular tabs" };
-        let snap = self.snapshot_undo(note, None);
+        let name = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
+        let note = if target == Section::Kept { format!("Kept “{name}”") } else { format!("Moved “{name}” to regular tabs") };
+        let snap = self.snapshot_undo(note.clone(), None);
         if self.b.convert_folder(sp, fid, target).is_ok() {
             self.undo = Some(snap);
             self.notify_undo(note);
@@ -540,18 +546,11 @@ impl State {
         let Some((name, section)) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| (f.name.clone(), f.section)) else { return };
         let was_private = self.b.space(sp).is_some_and(|x| x.private);
         if section == Section::Kept && !was_private {
-            let at = lointain_core::session::unix_now_secs();
-            let Ok((_, removed)) = self.b.archive_folder(sp, fid, at) else { return };
-            self.drop_tab_pages(&removed);
-            if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
-                self.dismiss_tab_menu_quiet();
-            }
-            self.notify_success(format!("Let go of “{name}” · its kept links wait in Archived folders"));
-            self.sync_focus_after_close(false);
-            self.dirty = true;
+            // A kept folder's links are the person's: letting it go archives it.
+            self.archive_folder(fid);
             return;
         }
-        let note = format!("Let go of “{name}”");
+        let note = format!("Removed “{name}” · ⇧⌘T reopens its tabs");
         let snap = self.snapshot_undo(note.clone(), None);
         let urls: Vec<String> = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.tabs.iter().filter_map(|&t| self.b.tab(t)).map(|t| t.url.clone()).collect()).unwrap_or_default();
         let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
@@ -582,13 +581,16 @@ impl State {
             self.notify("Private folders are never archived");
             return;
         }
+        let note = format!("Archived “{name}”");
+        let snap = self.snapshot_undo(note.clone(), None);
         let at = lointain_core::session::unix_now_secs();
         let Ok((_, removed)) = self.b.archive_folder(sp, fid, at) else { return };
         self.drop_tab_pages(&removed);
         if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
             self.dismiss_tab_menu_quiet();
         }
-        self.notify_success(format!("Archived “{name}” · Archived folders in ⌘T brings it back"));
+        self.undo = Some(snap);
+        self.notify_undo(note);
         self.sync_focus_after_close(false);
         self.dirty = true;
     }
@@ -624,10 +626,12 @@ impl State {
     /// Duplicates folder `fid` right below itself, with Undo.
     pub fn duplicate_folder(&mut self, fid: FolderId) {
         let Some(sp) = self.b.folder_space(fid) else { return };
-        let snap = self.snapshot_undo("Folder duplicated", None);
+        let name = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
+        let note = format!("Duplicated “{name}”");
+        let snap = self.snapshot_undo(note.clone(), None);
         if self.b.duplicate_folder(sp, fid).is_ok() {
             self.undo = Some(snap);
-            self.notify_undo("Folder duplicated");
+            self.notify_undo(note);
             self.dirty = true;
         }
     }
@@ -635,10 +639,8 @@ impl State {
     /// Gives folder `fid` a colour (`None`: its space's), with Undo.
     pub fn set_folder_colour(&mut self, fid: FolderId, color: Option<lointain_core::SpaceColor>) {
         let Some(sp) = self.b.folder_space(fid) else { return };
-        let snap = self.snapshot_undo("Folder colour changed", None);
+        // The change shows at once and the same picker takes it back: no notice, as for a space.
         if self.b.set_folder_color(sp, fid, color).is_ok() {
-            self.undo = Some(snap);
-            self.notify_undo("Folder colour changed");
             self.dirty = true;
         }
     }
@@ -647,13 +649,31 @@ impl State {
     /// "Let go of “Flights”", reachable from any tab, so one bar command answers the run.
     pub fn handed_back_commands(&self) -> Vec<lointain_core::commands::ModCommand> {
         let mut out = vec![];
-        for f in self.b.current().folders.iter().filter(|f| f.owner.as_ref().is_some_and(|o| o.done)) {
+        // Every normal space's (the current one first): the notice can come from anywhere.
+        let in_private = self.b.in_private();
+        let spaces = std::iter::once(self.b.current()).chain(self.b.spaces.iter().filter(|s| s.id != self.b.active_space && !s.private && !in_private));
+        for f in spaces.flat_map(|s| s.folders.iter()).filter(|f| f.owner.as_ref().is_some_and(|o| o.done)) {
             let agent = f.owner.as_ref().map(|o| o.agent.as_str()).unwrap_or_default();
             let words = format!("folder agent handed back done run {agent} {}", f.name);
             out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_KEEP}{}", f.id.0), title: format!("Keep “{}”", f.name), keywords: format!("keep preserve {words}") });
             out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_LET_GO}{}", f.id.0), title: format!("Let go of “{}”", f.name), keywords: format!("let go close discard {words}") });
         }
         out
+    }
+
+    /// The muted line under a waiting folder's bar row: whose run, how many tabs, and where.
+    pub fn handed_back_subtitle(&self, id: &str) -> String {
+        let n = id.rsplit(':').next().and_then(|n| n.parse::<u64>().ok()).map(FolderId);
+        let Some((sp, f)) = n.and_then(|fid| self.b.folder_space(fid).and_then(|sp| self.b.space(sp)).and_then(|s| s.folder(fid).map(|f| (s, f)))) else {
+            return String::new();
+        };
+        let n = f.tabs.len();
+        let agent = f.owner.as_ref().map(|o| o.agent.as_str()).unwrap_or("an agent");
+        let mut sub = format!("From {agent} · {n} tab{}", if n == 1 { "" } else { "s" });
+        if sp.id != self.b.active_space {
+            sub.push_str(&format!(" · {}", sp.name));
+        }
+        sub
     }
 
     /// Runs a "Keep “…”" / "Let go of “…”" bar row for a handed-back folder; false for other ids.

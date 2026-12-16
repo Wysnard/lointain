@@ -1020,12 +1020,26 @@ Space | Old | 1 tab · 0 kept links | Restore | RestoreArchivedSpace(ArchiveId(1
 ## archived_folders demo "old"
 ## archived_spaces demo "zzz"
 ## archived_folders demo "zzz"
-## archived_spaces demo "delete"
-## archived_folders demo "delete"
-Command | Delete “Trip” for good | Its links are forgotten · History is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
-## archived_spaces demo "delete tr"
-## archived_folders demo "delete tr"
-Command | Delete “Trip” for good | Its links are forgotten · History is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+## delete_archived_folder demo ArchiveId(19) ""
+Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
+Command | Delete “Trip” permanently | Forgets its 1 link · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+## delete_archived_folder demo ArchiveId(19) "delete"
+Command | Delete “Trip” permanently | Forgets its 1 link · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(19) "Trip"
+Command | Delete “Trip” permanently | Forgets its 1 link · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(19) "no"
+Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
+Command | Delete “Trip” permanently | Forgets its 1 link · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+## delete_archived_folder demo ArchiveId(999) ""
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(999) "delete"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(999) "Trip"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(999) "no"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
 ## folder_scope demo FolderId(9) ""
 Tab | kept.example | kept.example/c | Switch to tab | SelectTab(TabId(8)) | None | Some("IN THIS FOLDER") | false
 Command | Move folder to regular tabs | Its link becomes a regular tab | Move | FolderAction { folder: FolderId(9), action: ReleaseFolder } | None | Some("FOLDER") | false
@@ -1271,19 +1285,21 @@ Command | New tab in split | No other tabs in this space. Open a new page beside
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## archived_spaces solo ""
 ## archived_folders solo ""
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
 ## archived_spaces solo "old"
 ## archived_folders solo "old"
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
 ## archived_spaces solo "zzz"
 ## archived_folders solo "zzz"
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
-## archived_spaces solo "delete"
-## archived_folders solo "delete"
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
-## archived_spaces solo "delete tr"
-## archived_folders solo "delete tr"
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
+## delete_archived_folder solo ArchiveId(999) ""
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder solo ArchiveId(999) "delete"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder solo ArchiveId(999) "Trip"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder solo ArchiveId(999) "no"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
 ## folder_scope solo FolderId(999) ""
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## folder_scope solo FolderId(999) "kept"
@@ -1578,10 +1594,14 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## archived_folders private "old"
 ## archived_spaces private "zzz"
 ## archived_folders private "zzz"
-## archived_spaces private "delete"
-## archived_folders private "delete"
-## archived_spaces private "delete tr"
-## archived_folders private "delete tr"
+## delete_archived_folder private ArchiveId(999) ""
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder private ArchiveId(999) "delete"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder private ArchiveId(999) "Trip"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder private ArchiveId(999) "no"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
 ## folder_scope private FolderId(999) ""
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## folder_scope private FolderId(999) "kept"
@@ -1798,19 +1818,21 @@ Command | New tab in split | No other tabs in this space. Open a new page beside
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## archived_spaces lone ""
 ## archived_folders lone ""
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
 ## archived_spaces lone "old"
 ## archived_folders lone "old"
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
 ## archived_spaces lone "zzz"
 ## archived_folders lone "zzz"
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
-## archived_spaces lone "delete"
-## archived_folders lone "delete"
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
-## archived_spaces lone "delete tr"
-## archived_folders lone "delete tr"
-Command | No archived folders | Archive one from its menu or the bar | Back | Cancel | None | None | false
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
+## delete_archived_folder lone ArchiveId(999) ""
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder lone ArchiveId(999) "delete"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder lone ArchiveId(999) "Trip"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder lone ArchiveId(999) "no"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
 ## folder_scope lone FolderId(999) ""
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## folder_scope lone FolderId(999) "kept"

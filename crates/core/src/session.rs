@@ -128,6 +128,9 @@ pub struct SavedArchivedFolder {
     pub folder: SavedFolder,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub archived_at: u64,
+    /// Where it sat among its space's folders. Older saves have none: last.
+    #[serde(default)]
+    pub position: Option<usize>,
 }
 
 fn default_true() -> bool {
@@ -388,7 +391,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
             .map(|a| {
                 // The space's name now, when it is still here: a rename since must not lose it.
                 let space = b.space(a.space).map_or_else(|| a.space_name.clone(), |s| s.name.clone());
-                SavedArchivedFolder { id: a.id.0, space, folder: saved_archived_folder(&a.folder), archived_at: a.archived_at }
+                SavedArchivedFolder { id: a.id.0, space, folder: saved_archived_folder(&a.folder), archived_at: a.archived_at, position: Some(a.position) }
             })
             .collect(),
     }
@@ -580,6 +583,7 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
             space_name: sf.space.clone(),
             folder,
             archived_at: sf.archived_at,
+            position: sf.position.unwrap_or(usize::MAX),
         });
     }
     for sa in &saved.archived {

@@ -134,7 +134,8 @@ fn an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu() {
     right_click(&mut rt, &format!("folder-{}", fa.0));
     let texts = menu_texts(&rt);
     let keep = texts.iter().position(|t| t == "Keep this folder").expect("Keep leads an agent's menu");
-    let go = texts.iter().position(|t| t == "Let go of this folder").expect("Let go is offered");
+    // The row's own pills read "Let go" too: the menu's is the one after its Keep row.
+    let go = keep + 1 + texts[keep + 1..].iter().position(|t| t == "Let go").expect("Let go is offered");
     assert!(keep < go && texts.iter().position(|t| t == "Rename folder").unwrap() > go, "{texts:?}");
     click_text(&mut rt, "Keep this folder");
     let f = rt.state.b.current().folder(fa).unwrap();
@@ -143,7 +144,10 @@ fn an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu() {
     assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some(&format!("folder-agent-{}", fa.0))), "the mark goes once kept");
 
     right_click(&mut rt, &format!("folder-{}", fb.0));
-    click_text(&mut rt, "Let go of this folder");
+    // The menu's row, drawn above the folder's own "Let go" pill.
+    let r = rt.elements().into_iter().filter(|e| !e.exiting && e.text.as_deref() == Some("Let go")).last().expect("menu row").rect;
+    click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    frames(&mut rt);
     assert!(rt.state.b.current().folder(fb).is_none());
     assert!(b_tabs.iter().all(|t| rt.state.b.tab(*t).is_none()));
     let sent = replay.borrow().sent.clone();
@@ -188,7 +192,7 @@ fn dragging_an_agents_folder_into_kept_keeps_it_whole() {
     assert_eq!(f.owner, None, "keeping it ends the agent's run");
     assert!(tabs.iter().all(|&t| sp.tab_kind(t) == Some(TabKind::Kept)));
     assert_eq!(sp.folders_in(Section::Kept).map(|f| f.id).collect::<Vec<_>>(), vec![agent, refs]);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Folder kept"));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Kept “Research”"));
 }
 
 #[test]
@@ -203,14 +207,14 @@ fn a_folder_takes_a_colour_from_its_menu_and_back_its_spaces() {
     right_click(&mut rt, &format!("folder-{}", f.0));
     click_text(&mut rt, "Folder colour");
     let texts = menu_texts(&rt);
-    assert!(texts.iter().any(|t| t == "Same as Personal") && texts.iter().any(|t| t == "Custom #hex…"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "Space colour (Grey)") && texts.iter().any(|t| t == "Custom #hex…"), "{texts:?}");
     click_text(&mut rt, "Green");
     let green = lointain_core::theme::space_palette_index("green").unwrap();
     assert_eq!(rt.state.b.current().folder(f).unwrap().color, Some(SpaceColor::Palette(green)));
     // From the bar: back to the space's colour, then a hex of its own.
     bar(&mut rt, "Folder colour");
     assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::FolderColour)));
-    type_str(&mut rt, "same");
+    type_str(&mut rt, "space colour");
     press(&mut rt, Key::Enter, false);
     assert_eq!(rt.state.b.current().folder(f).unwrap().color, None);
     bar(&mut rt, "Folder colour");
@@ -326,12 +330,19 @@ fn letting_go_keeps_kept_links_recoverable() {
         let loose = open_tab(s, sp, "https://loose.example", "Loose");
         s.b.select_tab(loose).unwrap();
     });
+    // A kept folder has no separate Let go row in its menu: Archive is it. The bar's folder scope
+    // still offers Let go, which archives.
     right_click(&mut rt, &format!("folder-{}", refs.0));
-    click_text(&mut rt, "Let go of folder");
+    assert!(!menu_texts(&rt).iter().any(|t| t == "Let go"), "{:?}", menu_texts(&rt));
+    press(&mut rt, Key::Escape, false);
+    rt.state.open_folder_scope(refs, &mut rune::Tx::default());
+    frames(&mut rt);
+    type_str(&mut rt, "let go");
+    press(&mut rt, Key::Enter, false);
     assert!(rt.state.b.current().folder(refs).is_none());
     assert_eq!(rt.state.b.archived_folders.iter().map(|a| a.folder.name.as_str()).collect::<Vec<_>>(), ["Refs"]);
     right_click(&mut rt, &format!("folder-{}", task.0));
-    click_text(&mut rt, "Let go of folder");
+    click_text(&mut rt, "Let go");
     assert!(rt.state.b.current().folder(task).is_none());
     assert_eq!(rt.state.b.archived_folders.len(), 1, "a regular folder is not archived");
     assert_eq!(rt.state.closed.last().map(|(_, u)| u.as_str()), Some("https://task.example"), "⇧⌘T reopens its page");
@@ -362,4 +373,61 @@ fn the_bar_keeps_or_lets_go_of_a_handed_back_folder_from_any_tab() {
     assert_eq!(rt.state.b.current().folder(a).map(|f| (f.section, f.owner.is_none())), Some((Section::Kept, true)));
     bar(&mut rt, "Let go of “Hotels”");
     assert!(rt.state.b.current().folder(b).is_none());
+}
+
+/// After a hand-back, the careful answer is the easy one (review r2 F1, F2): an empty ⌘T leads
+/// with the waiting folder, "keep" and Enter keeps it (not the tab you are on), and the row
+/// itself carries Keep and Let go.
+#[test]
+fn a_handed_back_folder_is_answered_from_an_empty_bar_keep_enter_or_its_row() {
+    let (mut a, mut b) = (FolderId(0), FolderId(0));
+    let mut mine = TabId(0);
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        mine = open_tab(s, sp, "https://mine.example", "Mine");
+        a = agent_folder(s, "Flights", true).0;
+        b = agent_folder(s, "Hotels", true).0;
+        s.b.select_tab(mine).unwrap();
+    });
+    press(&mut rt, Key::Command('t'), true);
+    let first = rt.state.results().into_iter().next().map(|it| (it.title, it.subtitle));
+    assert_eq!(first, Some(("Keep “Flights”".to_string(), "From claude · 2 tabs".to_string())));
+    type_str(&mut rt, "keep");
+    press(&mut rt, Key::Enter, false);
+    assert_eq!(rt.state.b.current().folder(a).map(|f| f.section), Some(Section::Kept));
+    assert_eq!(rt.state.b.current().tab_kind(mine), Some(TabKind::Regular), "the person's tab is not kept");
+    // The row's own Let go answers the other.
+    click_key(&mut rt, &format!("folder-let-go-{}", b.0));
+    assert!(rt.state.b.current().folder(b).is_none());
+}
+
+/// Forgetting an archived folder asks first, as for an archived space (review r2 F5).
+#[test]
+fn deleting_an_archived_folder_asks_first() {
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        let t = open_tab(s, sp, "https://old.example", "Old");
+        let f = s.b.create_folder(sp, "Old plans", Section::Regular, &[t]).unwrap();
+        s.b.archive_folder(sp, f, 1).unwrap();
+    });
+    bar(&mut rt, "Archived folders");
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedFolders)));
+    let mut mods = Mods::default();
+    mods.cmd = true;
+    rt.key(KeyEvent { key: Key::Backspace, mods });
+    frames(&mut rt);
+    assert!(matches!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::DeleteArchivedFolder(_)))));
+    press(&mut rt, Key::Enter, false);
+    assert_eq!(rt.state.b.archived_folders.len(), 1, "Enter on the untouched confirm cancels");
+    rt.key(KeyEvent { key: Key::Backspace, mods });
+    frames(&mut rt);
+    type_str(&mut rt, "delete");
+    press(&mut rt, Key::Enter, false);
+    assert!(rt.state.b.archived_folders.is_empty());
+}
+
+fn click_key(rt: &mut Runtime<State>, key: &str) {
+    let r = rect_of(rt, key).unwrap_or_else(|| panic!("expected element {key:?}"));
+    click_point(rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    frames(rt);
 }

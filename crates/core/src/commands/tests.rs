@@ -739,8 +739,8 @@ fn folder_commands_rank_only_inside_a_folder() {
             })
             .collect()
     };
-    assert!(folder_actions(&b, "this folder").is_empty());
-    assert!(folder_actions(&b, "tab").is_empty());
+    assert!(folder_actions(&b, "this folder").iter().all(|a| *a == Action::ArchivedFolders));
+    assert!(folder_actions(&b, "tab").iter().all(|a| *a == Action::ArchivedFolders));
     let s = b.active_space;
     let tabs: Vec<TabId> = b.current().tabs.clone();
     let f = b.create_folder(s, "Read", crate::model::Section::Regular, &tabs[..2]).unwrap();
@@ -750,9 +750,10 @@ fn folder_commands_rank_only_inside_a_folder() {
         assert!(got.contains(&a), "{a:?} offered inside a folder: {got:?}");
     }
     assert!(!got.contains(&Action::ReleaseFolder), "a regular folder is not released");
-    assert!(folder_actions(&b, "archived folders").is_empty(), "no archive yet");
+    // Archived folders is always there outside private browsing; an empty archive says so.
+    assert!(folder_actions(&b, "archived folders").contains(&Action::ArchivedFolders));
     b.archive_folder(s, f, 1).unwrap();
-    assert_eq!(folder_actions(&b, "archived folders"), vec![Action::ArchivedFolders]);
+    assert!(folder_actions(&b, "archived folders").contains(&Action::ArchivedFolders));
 }
 
 /// Inside a folder, "folder" leads with Search in this folder (it changes nothing) and "close"

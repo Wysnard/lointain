@@ -164,6 +164,7 @@ impl State {
             BarScope::Space(id) => scope::space_scope_followups(&self.b, *id, filter),
             BarScope::Folder(id) => scope::folder_scope_followups(&self.b, *id, filter),
             BarScope::Command(CommandScope::ArchivedFolders) => scope::archived_folders_followups(&self.b, filter),
+            BarScope::Command(CommandScope::DeleteArchivedFolder(id)) => scope::delete_archived_folder_followups(&self.b, *id, filter),
             BarScope::Command(CommandScope::FolderColour) => crate::appearance::folder_colour_items(self, self.colour_folder.or(self.bar_folder())),
         }
     }
@@ -210,6 +211,7 @@ impl State {
                     CommandScope::RenameSpace { .. }
                         | CommandScope::ArchivedSpaces
                         | CommandScope::ArchivedFolders
+                        | CommandScope::DeleteArchivedFolder(_)
                         | CommandScope::ArchiveSpace { .. }
                         | CommandScope::DeleteArchivedSpace(_)
                 )
@@ -248,6 +250,53 @@ impl State {
         self.reset_bar_input("", 0);
         crate::suggest::clear(self);
         true
+    }
+
+    /// Folders an agent handed back wait for an answer: their Keep / Let go rows lead the bar,
+    /// on an empty bar too, each saying whose run it was, so ⌘T then Enter answers it.
+    fn lead_with_waiting_folders(&self, items: &mut Vec<Item>) {
+        let is_waiting = |it: &Item| matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m));
+        let mut waiting: Vec<Item> = if self.bar.query.text.trim().is_empty() {
+            self.handed_back_commands()
+                .into_iter()
+                .map(|m| Item { kind: commands::Kind::Command, title: m.title, subtitle: String::new(), target: Target::Mod(m.id), score: 0, hits: vec![] })
+                .collect()
+        } else {
+            let mut w = vec![];
+            items.retain(|it| {
+                if is_waiting(it) {
+                    w.push(it.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+            w
+        };
+        if waiting.is_empty() {
+            return;
+        }
+        for it in &mut waiting {
+            if let Target::Mod(m) = &it.target {
+                it.subtitle = self.handed_back_subtitle(m);
+            }
+        }
+        items.retain(|it| !is_waiting(it));
+        items.splice(0..0, waiting);
+    }
+
+    /// A folder command names its folder ("Keep “Transit”"), so it never reads as the waiting one.
+    fn name_folder_commands(&self, items: &mut [Item]) {
+        let Some(f) = self.b.active_folder() else { return };
+        for it in items.iter_mut() {
+            if let Target::Action(a) = it.target
+                && a.id().starts_with("folder.")
+                && it.title.contains("this folder")
+            {
+                it.title = it.title.replace("this folder", &format!("“{}”", f.name));
+                it.hits.clear();
+            }
+        }
     }
 
     /// Enters `BarScope::Folder(fid)`, "search in this folder", saving the query as a space scope does.
@@ -320,6 +369,7 @@ impl State {
                 CommandScope::RenameSpace { .. }
                     | CommandScope::ArchivedSpaces
                     | CommandScope::ArchivedFolders
+                    | CommandScope::DeleteArchivedFolder(_)
                     | CommandScope::ArchiveSpace { .. }
                     | CommandScope::DeleteArchivedSpace(_)
             )
@@ -337,6 +387,17 @@ impl State {
             self.reset_bar_input("", 0);
         }
         crate::suggest::clear(self);
+    }
+
+    /// Enters the confirmation for forgetting an archived folder, keeping the list's filter so
+    /// Cancel returns to it.
+    pub fn enter_delete_archived_folder_scope(&mut self, id: ArchiveId) -> bool {
+        if self.b.in_private() || !self.b.archived_folders.iter().any(|a| a.id == id) {
+            return false;
+        }
+        self.bar.archived_filter = self.bar.query.text.clone();
+        self.enter_command_scope(CommandScope::DeleteArchivedFolder(id));
+        true
     }
 
     /// Enters the separate permanent-delete confirmation scope for an archived Space, preserving
@@ -422,6 +483,7 @@ impl State {
                     self.dirty = true;
                     self.notify(format!("Deleted “{}” for good", a.folder.name));
                 }
+                self.bar.archived_filter.clear();
                 self.enter_command_scope(CommandScope::ArchivedFolders);
                 tx.instant();
                 return;
@@ -798,6 +860,8 @@ impl State {
                 it.subtitle = it.subtitle.replacen("Command", &format!("{n} private tab{}", if n == 1 { "" } else { "s" }), 1);
             }
         }
+        self.lead_with_waiting_folders(&mut items);
+        self.name_folder_commands(&mut items);
         let mut completion = None;
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: the tabs you were just on, then a few things to do.

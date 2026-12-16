@@ -663,12 +663,13 @@ impl State {
                     return;
                 }
                 self.dirty = true;
+                let name = self.b.current().folder(fid).map(|f| f.name.clone()).unwrap_or_default();
                 let note = if old_section != section {
-                    if section == Section::Kept { "Folder kept" } else { "Moved to regular tabs" }
+                    if section == Section::Kept { format!("Kept “{name}”") } else { format!("Moved “{name}” to regular tabs") }
                 } else {
-                    "Folder moved"
+                    "Folder moved".to_string()
                 };
-                self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.into(), landed: None });
+                self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });
                 self.notify_undo(note);
                 self.keys_to_page(was_active.is_some());
             }
