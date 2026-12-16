@@ -3459,3 +3459,5 @@ ts	id	event	commit	hash	note	result
 2026-12-16T17:59:28Z	folder-app-flows	sync	eb4c986	481ecdac3d2ccab8	Read the round 3 diff: waiting-folder rows lead only an empty bar and match on titles, folder commands rank by their shown names, waiting-folder commands, a let-go Undo kind, restored owners handed back, the handed-back row shows a check with pills on hover or focus. None of it changes what this row promises; its command passes on this head.	holds
 2026-12-16T17:59:28Z	folder-app-flows	run	eb4c986	481ecdac3d2ccab8	exit 0, 0.6 s	holds
 2026-12-16T17:59:55Z	bar-scope	run	eb4c986	ad73ee84a39a80c1	exit 0, 1.2 s	holds
+2026-12-16T18:00:04Z	bar-scope	sync	c6043f1	ad73ee84a39a80c1	Read the round 3 diff and the re-recorded snapshot: the archived-folder delete row says tabs or kept links as the list does; the scope state machine and follow-up rows still match what this row promises; its command passes on this head.	holds
+2026-12-16T18:00:04Z	bar-scope	run	c6043f1	ad73ee84a39a80c1	exit 0, 0.9 s	holds
