@@ -79,8 +79,8 @@ impl State {
             return false;
         }
         if self.pending_move.is_some() {
-            // One question at a time: say so rather than drop the second move.
-            self.notify("Still asking about the last move. Try again in a moment.");
+            // One question at a time: this move waits its turn and runs once the first settles.
+            self.queued_moves.push_back(op);
             return true;
         }
         self.next_move_req += 1;
@@ -120,6 +120,7 @@ impl State {
         let Some(mut p) = self.pending_move.take() else { return };
         // The destination went (deleted, archived) while the pages answered: nothing to move.
         if self.b.space(p.dst).is_none_or(|s| s.private) {
+            self.next_queued_move(tx);
             return;
         }
         // A tab closed while it was asked is no reason to ask.
@@ -186,7 +187,7 @@ impl State {
     }
 
     /// The other jars answered: when one holds the site's cookies, say so, quietly, with a way
-    /// to open the page in that Space ("You're signed in to github.com in Personal").
+    /// to open the page in that Space ("You may be signed in to github.com in Personal").
     pub(crate) fn on_cookies_elsewhere(&mut self, tab: TabKey, req: u64, jars: Vec<u64>) -> bool {
         if self.hint_questions.get(&req) != Some(&TabId(tab)) {
             return false;
@@ -203,7 +204,7 @@ impl State {
         // Answered on screen: once per page and site, whatever the answer.
         self.hinted.insert((id, host.clone()));
         let Some(sp) = self.b.spaces.iter().find(|s| !s.private && jars.contains(&s.jar.0)) else { return false };
-        let toast = lointain_core::toast::Toast::info(format!("You\u{2019}re signed in to {host} in {}", sp.name))
+        let toast = lointain_core::toast::Toast::info(format!("You may be signed in to {host} in {}", sp.name))
             .with_action(lointain_core::toast::ToastAction::OpenInSpace { space: sp.id.0, url: t.url.clone() });
         self.push_toast(toast);
         true
@@ -220,9 +221,17 @@ impl State {
         tx.animated();
     }
 
-    /// Runs a held move now, without asking again.
+    /// Runs a held move now, without asking again, then the next move that waited its turn.
     pub fn run_move(&mut self, op: MoveOp, tx: &mut Tx) {
         self.move_approved = true;
+        self.dispatch_move(op);
+        self.move_approved = false;
+        tx.animated();
+        self.next_queued_move(tx);
+    }
+
+    /// Makes `op` as its entry point does (a move that needs it asks its pages first).
+    fn dispatch_move(&mut self, op: MoveOp) {
         match op {
             MoveOp::Drop(tab, at) => self.drop_tab(tab, at),
             MoveOp::Menu(tab, dst) => self.move_tab_to_space_by_id(tab, dst),
@@ -230,8 +239,18 @@ impl State {
             MoveOp::DropFolder(fid, at) => self.drop_folder(fid, at),
             MoveOp::MenuFolder(fid, dst) => self.move_folder_to_space(fid, dst),
         }
-        self.move_approved = false;
-        tx.animated();
+    }
+
+    /// The move before settled (moved, or its question answered either way): runs the moves
+    /// that waited, in order, each asking its own pages, until one waits again.
+    pub(crate) fn next_queued_move(&mut self, tx: &mut Tx) {
+        while self.pending_move.is_none()
+            && self.confirm.is_none()
+            && let Some(op) = self.queued_moves.pop_front()
+        {
+            self.dispatch_move(op);
+            tx.animated();
+        }
     }
 
     /// The command that makes `id`'s page: in the private session's jar, or its space's.
@@ -290,6 +309,12 @@ impl State {
 
     /// Tells Chromium to let `jar` go: its cookies now, its folder at the next start.
     pub(crate) fn let_jar_go(&mut self, jar: JarId) {
+        // Recorded first, in jars.json: only a jar recorded as let go is ever deleted, and a
+        // crash before the session is saved still deletes it at the next start.
+        let profile = self.dir.join("Profile");
+        let mut map = read_jar_map(&profile);
+        map.drop_jar(jar.0);
+        write_jar_map(&profile, &map);
         self.engine.send(Command::DropJar(jar.0));
     }
 
@@ -299,8 +324,14 @@ impl State {
     pub fn clear_space_logins(&mut self, space: SpaceId) -> bool {
         let Ok((old, new)) = self.b.renew_jar(space) else { return false };
         self.rehome_pages();
-        // Its cookies go now (DropJar deletes a jar's cookies; the original profile stays).
-        self.let_jar_go(old);
+        if old == new {
+            // The original profile stays this space's: only its cookies go now (not recorded as
+            // let go, which would delete its logins again at the next start).
+            self.engine.send(Command::DropJar(old.0));
+        } else {
+            // Its cookies go now, its folder at the next start.
+            self.let_jar_go(old);
+        }
         if old == new {
             // The original profile stays this space's (its extensions live there): its pages
             // reload signed out now, and the rest of its site data goes at the next start.

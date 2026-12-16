@@ -212,6 +212,8 @@ pub struct State {
     pub confirm: Option<crate::confirm::SpaceConfirm>,
     /// A move between Spaces waiting for its pages to say whether they are busy (`jars.rs`).
     pub pending_move: Option<crate::jars::PendingMove>,
+    /// Moves made while another waited on its busy question: run in order once it settles.
+    pub queued_moves: std::collections::VecDeque<crate::jars::MoveOp>,
     /// The next move runs without asking (it was answered, or confirmed).
     pub move_approved: bool,
     pub(crate) next_move_req: u64,
@@ -505,6 +507,7 @@ impl State {
             undo: None,
             confirm: None,
             pending_move: None,
+            queued_moves: std::collections::VecDeque::new(),
             move_approved: false,
             next_move_req: 0,
             hint_questions: HashMap::new(),

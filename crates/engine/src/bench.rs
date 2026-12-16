@@ -36,10 +36,12 @@ fn hidden<R>(data_dir: PathBuf, f: impl FnOnce(&mut dyn seam::Engine, &mut dyn F
         .map(|v| v.split(':').filter(|p| !p.is_empty()).map(PathBuf::from).collect())
         .unwrap_or_default();
     // `LOINTAIN_HIDDEN_SEED=1,2`: start those jars as a copy of the original profile, as an
-    // upgraded session does (scripts/check-jar-upgrade.sh). Unset, no jar folder is touched.
-    let jars = std::env::var("LOINTAIN_HIDDEN_SEED").ok().map(|v| {
+    // upgraded session does; `LOINTAIN_HIDDEN_WIPE=1`: empty the original profile as after a
+    // reset of its space (scripts/check-jar-upgrade.sh). Unset, no jar folder is touched.
+    let wipe = std::env::var("LOINTAIN_HIDDEN_WIPE").is_ok_and(|v| v == "1");
+    let jars = std::env::var("LOINTAIN_HIDDEN_SEED").ok().filter(|v| !v.is_empty() || wipe).or(wipe.then(String::new)).map(|v| {
         let seed: Vec<u64> = v.split(',').filter_map(|n| n.trim().parse().ok()).collect();
-        Jars { keep: std::iter::once(0).chain(seed.iter().copied()).collect(), seed, wipe_original: false }
+        Jars { dropped: vec![], seed, wipe_original: wipe }
     });
     start(Options { data_dir, mute_audio: true, mock_keychain: true, hidden: true, extensions, bench: false, background: false, jars })?;
     let mut intruded = false;

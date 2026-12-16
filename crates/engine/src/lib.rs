@@ -607,9 +607,11 @@ pub struct Options {
 /// The jars a session names, told to Chromium before it starts (see `lointain_core::JarPlan`).
 #[derive(Clone, Debug, Default)]
 pub struct Jars {
-    /// Every jar a space or an archived space still names: any other `Jar-N` folder belonged to
-    /// a deleted space, and is removed.
-    pub keep: Vec<u64>,
+    /// The jars let go on purpose (a deleted space or archive, a space reset onto a new jar), as
+    /// `Profile/jars.json` records them: only their folders are removed (0: the original
+    /// profile's site logins go, its folder stays). A folder no space names is never removed for
+    /// that alone.
+    pub dropped: Vec<u64>,
     /// Jars to start as a copy of the original profile's logins and site storage (an upgraded
     /// session), when their folder does not exist yet.
     pub seed: Vec<u64>,
@@ -665,7 +667,7 @@ pub fn start(options: Options) -> Result<(), String> {
     // Chrome restores its own windows after an unclean exit; Lointain restores tabs itself.
     let _ = std::fs::remove_dir_all(options.data_dir.join("Default").join("Sessions"));
     if let Some(j) = &options.jars {
-        jars::tidy(&options.data_dir, &j.keep, &j.seed, j.wipe_original);
+        jars::tidy(&options.data_dir, &j.dropped, &j.seed, j.wipe_original);
     }
     let settings = Settings {
         no_sandbox: 0,

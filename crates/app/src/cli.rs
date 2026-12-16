@@ -296,6 +296,10 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             });
             Ok(0)
         }
+        Cmd::Spaces(SpaceCmd::Jars) => {
+            print_jars(&files::config_dir().join("Profile"), json);
+            Ok(0)
+        }
         Cmd::Spaces(sc) => {
             let req = match sc {
                 SpaceCmd::List => IpcRequest::SpacesList,
@@ -303,6 +307,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 SpaceCmd::New(name) => IpcRequest::SpaceNew { name: name.clone() },
                 SpaceCmd::Delete(target) => IpcRequest::SpaceDelete { target: target.clone() },
                 SpaceCmd::SignOut(target) => IpcRequest::SpaceSignOut { target: target.clone() },
+                SpaceCmd::Jars => unreachable!("answered above, with no app"),
             };
             let data = call_target(dir, parsed, &req, timeout)?;
             emit(json, &data, || match sc {
@@ -322,6 +327,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 SpaceCmd::New(name) => println!("created space {name}"),
                 SpaceCmd::Delete(target) => println!("deleted space {target}"),
                 SpaceCmd::SignOut(target) => println!("reset space {target}: signed out of every site, its saved passwords, autofill, site permissions and its own extensions removed (other spaces keep theirs)"),
+                SpaceCmd::Jars => {}
             });
             Ok(0)
         }
@@ -1723,5 +1729,35 @@ mod tests {
         assert_eq!(load_keymap(&dir, &actions).unwrap().hint("sidebar.toggle"), "⌘S");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// `lointain spaces jars`: each Space's cookie jar as the last start wrote it (`jars.json`), the
+/// jars kept on disk that no Space uses (a renamed Space, a start that did not restore the whole
+/// session: a Space of that name takes its jar back), and the ones let go, removed at the next
+/// start. Read from disk: no running app needed.
+fn print_jars(profile: &std::path::Path, json: bool) {
+    let map = crate::jars::read_jar_map(profile);
+    let on_disk = lointain_engine::jars_on_disk(profile);
+    if json {
+        println!("{}", serde_json::json!({ "spaces": map.spaces, "archived": map.archived, "kept": map.kept, "dropped": map.dropped, "on_disk": on_disk }));
+        return;
+    }
+    let folder = |j: u64| if j == 0 { "Default (the original profile)".to_string() } else { format!("Jar-{j}") };
+    for (name, j) in &map.spaces {
+        println!("{name}: jar {j}, {}", folder(*j));
+    }
+    for (id, j) in &map.archived {
+        println!("archived space {id}: jar {j}, {}", folder(*j));
+    }
+    for (name, j) in &map.kept {
+        let last = if name.is_empty() { String::new() } else { format!(", last used by {name} (a Space named {name} takes it back)") };
+        println!("kept: jar {j}, {}{last}: no Space uses it now", folder(*j));
+    }
+    for j in &map.dropped {
+        println!("let go: jar {j}, {}: removed at the next start", folder(*j));
+    }
+    if map.spaces.is_empty() && on_disk.is_empty() {
+        println!("no cookie jars yet: they are listed after Lointain has started once");
     }
 }

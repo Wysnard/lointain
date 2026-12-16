@@ -55,7 +55,7 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        if self.b.space(p.dst).is_none_or(|s| s.private) {\n            return;\n        }",
+  "find": "        if self.b.space(p.dst).is_none_or(|s| s.private) {\n            self.next_queued_move(tx);\n            return;\n        }",
   "replace": "",
   "why": "a move whose destination went still asks"
  },
@@ -85,8 +85,26 @@
  },
  {
   "file": "crates/engine/src/jars.rs",
-  "find": "filter(|i| unowned || !COOKIE_STORE.contains(i))",
-  "replace": "filter(|i| unowned || i.is_empty())",
+  "find": "} else if wipe_original { ORIGINAL_RESET_DATA } else { &[] };",
+  "replace": "} else if wipe_original { ORIGINAL_SITE_DATA } else { &[] };",
   "why": "the first Space's reset wipes the cookies of sign-ins made after it at the next start"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "            self.queued_moves.push_back(op);\n",
+  "replace": "",
+  "why": "a move made while another waits is dropped (finding 9)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        let mut map = read_jar_map(&profile);\n        map.drop_jar(jar.0);\n        write_jar_map(&profile, &map);\n",
+  "replace": "",
+  "why": "a jar is let go without being recorded in jars.json (findings 2 and 4)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "            self.engine.send(Command::DropJar(old.0));\n        } else {",
+  "replace": "            self.let_jar_go(old);\n        } else {",
+  "why": "the first Space's reset records the original profile as let go"
  }
 ]

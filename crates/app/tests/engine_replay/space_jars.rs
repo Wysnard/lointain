@@ -59,11 +59,13 @@ fn resetting_the_original_profiles_space_empties_it_in_place() {
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
     run_from_bar(&mut rt, "reset this space");
-    assert!(texts(&rt).iter().any(|t| t.contains("Extensions and site permissions stay")), "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| t.contains("Stays: extensions, site permissions and sites\u{2019} own storage")), "{:?}", texts(&rt));
     click_label(&mut rt, "Reset");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().jar, lointain_core::JarId::ORIGINAL, "still the original profile");
     assert!(rt.state.b.wipe_original, "emptied at the next start");
+    // The original profile is not let go: its folder and the cookies of later sign-ins stay.
+    assert!(lointain::jars::read_jar_map(&rt.state.dir.join("Profile")).dropped.is_empty());
     played_to_the_end(&replay, "reset-original");
 }
 
@@ -95,6 +97,10 @@ fn deleting_an_archived_space_drops_its_jar() {
         s.delete_archived_space(aid);
     });
     settle(&mut rt);
+    // Recorded as let go in jars.json (findings 2 and 4 of the review of e42fc20): only a jar
+    // recorded so is ever deleted, and the record comes before Chromium drops it.
+    let map = lointain::jars::read_jar_map(&rt.state.dir.join("Profile"));
+    assert_eq!(map.dropped, vec![1], "{map:?}");
     played_to_the_end(&replay, "delete-archived-jar");
 }
 
@@ -286,7 +292,7 @@ fn a_sign_in_page_says_where_you_are_signed_in() {
     let (mut rt, replay) = app_with(steps, World::default(), in_work_login);
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::Loaded(3));
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "You\u{2019}re signed in to github.com in Personal"), "{:?}", texts_in(&rt, "notice"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "You may be signed in to github.com in Personal"), "{:?}", texts_in(&rt, "notice"));
     click_key(&mut rt, "toast-action");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().name, "Personal");
@@ -470,7 +476,7 @@ fn a_sign_in_page_out_of_view_is_asked_again() {
     deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: other, req: q_other[0], jars: vec![0] });
     assert!(texts_in(&rt, "notice").is_empty(), "out of view: no note");
     deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: active, req: q_active[0], jars: vec![0] });
-    assert!(texts_in(&rt, "notice").iter().any(|t| t.starts_with("You\u{2019}re signed in to")), "the page on screen keeps its own question: {:?}", texts_in(&rt, "notice"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t.starts_with("You may be signed in to")), "the page on screen keeps its own question: {:?}", texts_in(&rt, "notice"));
     rt.update(move |s, _| s.select(TabId(other)));
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::Loaded(other));
@@ -488,4 +494,33 @@ fn quitting_writes_every_jars_cookies() {
     rt.update(|s, tx| lointain::on_quit(s, tx));
     assert_eq!(replay.borrow().cookies_flushed, 1, "once, at quit");
     played_to_the_end(&replay, "quit-flush");
+}
+
+/// Finding 9 (review of e42fc20): a second move made while the first waits on its busy question
+/// is not dropped: it waits its turn, asks its own page once the first settles, and moves.
+#[test]
+fn a_move_made_while_another_waits_runs_after_it() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let both_open = |s: &mut State| {
+        three_tabs()(s);
+        // Tab 4's page is open too (in Personal's jar), so its move asks first as well.
+        s.created.insert(TabId(4));
+        s.page_jars.insert(TabId(4), Some(lointain_core::JarId::ORIGINAL));
+    };
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]), World::default(), both_open);
+    settle(&mut rt);
+    let work = rt.state.b.spaces[1].id;
+    rt.update(move |s, _| s.drop_tab(TabId(5), lointain::drag::Spot::Space(work)));
+    settle(&mut rt);
+    rt.update(move |s, _| s.drop_tab(TabId(4), lointain::drag::Spot::Space(work)));
+    settle(&mut rt);
+    assert_eq!(rt.state.queued_moves.len(), 1, "the second move waits its turn");
+    assert_ne!(rt.state.b.tab(TabId(4)).unwrap().space, work);
+    deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "the first moves");
+    let asked = replay.borrow().sent.iter().any(|c| matches!(c, Command::AskBusy { tab: 4, req: r } if *r == req + 1));
+    assert!(asked, "then the second asks its page: {:?}", replay.borrow().sent);
+    deliver(&mut rt, &replay, Event::Busy { tab: 4, req: req + 1, busy: false });
+    assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "and moves");
+    assert!(rt.state.queued_moves.is_empty() && rt.state.pending_move.is_none());
 }

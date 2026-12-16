@@ -76,6 +76,7 @@ const TABLE: &[&[&str]] = &[
     &["spaces", "create"],
     &["spaces", "delete", "Work"],
     &["spaces", "rm"],
+    &["spaces", "jars"],
     &["spaces", "bogus"],
     &["action"],
     &["actions", "--list"],

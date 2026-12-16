@@ -1,12 +1,6 @@
 [
  {
   "file": "crates/engine/src/jars.rs",
-  "find": "                && !keep.contains(&j)\n",
-  "replace": "",
-  "why": "every jar folder is removed, kept or not"
- },
- {
-  "file": "crates/engine/src/jars.rs",
   "find": "    if jar == 0 { root.join(\"Default\") } else { root.join(format!(\"{PREFIX}{jar}\")) }",
   "replace": "    root.join(format!(\"{PREFIX}{jar}\"))",
   "why": "jar 0 is not the original profile"
@@ -31,32 +25,44 @@
  },
  {
   "file": "crates/engine/src/jars.rs",
-  "find": "    for &j in seed.iter().filter(|j| **j != 0 && keep.contains(j)) {",
-  "replace": "    for &j in seed.iter().filter(|j| **j != 0) {",
-  "why": "a seed for a jar the session does not keep is copied anyway"
- },
- {
-  "file": "crates/engine/src/jars.rs",
-  "find": "    if !keep.contains(&0) || wipe_original {",
-  "replace": "    if !keep.contains(&0) {",
-  "why": "resetting the original profile's space leaves its passwords and site data"
- },
- {
-  "file": "crates/engine/src/jars.rs",
-  "find": "    \"Session Storage\",\n    \"Service Worker\",",
-  "replace": "    \"Session Storage\",\n    \"Local Storage\",\n    \"Service Worker\",",
-  "why": "the cleanup also takes Local Storage, where extensions keep their state"
- },
- {
-  "file": "crates/engine/src/jars.rs",
   "find": "        .map(|d| d.flatten().filter_map(|e| jar_of(&e.file_name().to_string_lossy())).collect())",
   "replace": "        .map(|d| d.flatten().filter_map(|e| jar_of(e.file_name().to_string_lossy().trim_end_matches(\".seeding\"))).collect())",
   "why": "a copy cut short is counted as a jar on disk"
  },
  {
   "file": "crates/engine/src/jars.rs",
-  "find": "        let storage: &[&str] = if wipe_original { &[\"Local Storage\", \"IndexedDB\"] } else { &[] };",
-  "replace": "        let storage: &[&str] = &[];",
-  "why": "a reset leaves sites' own storage, where some keep their sign-in"
+  "find": "                && dropped.contains(&j)\n",
+  "replace": "",
+  "why": "every jar folder is removed, dropped or not (the review's finding 1 and 2)"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "                && dropped.contains(&j)\n",
+  "replace": "                && !dropped.contains(&j)\n",
+  "why": "the jars no space names are removed instead of the dropped ones"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "    for &j in seed.iter().filter(|j| **j != 0 && !dropped.contains(j)) {",
+  "replace": "    for &j in seed.iter().filter(|j| **j != 0) {",
+  "why": "a dropped jar is seeded anyway"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "} else if wipe_original { ORIGINAL_RESET_DATA } else { &[] };",
+  "replace": "} else { &[] };",
+  "why": "resetting the original profile's space leaves its passwords and autofill"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "} else if wipe_original { ORIGINAL_RESET_DATA } else { &[] };",
+  "replace": "} else if wipe_original { ORIGINAL_SITE_DATA } else { &[] };",
+  "why": "a reset of the first Space empties its cookie store again at the next start"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "const ORIGINAL_RESET_DATA: &[&str] = &[\n",
+  "replace": "const ORIGINAL_RESET_DATA: &[&str] = &[\n    \"Local Storage\",\n    \"IndexedDB\",\n",
+  "why": "a reset takes the storage extensions share with sites (finding 3)"
  }
 ]

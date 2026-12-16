@@ -233,13 +233,14 @@ pub fn move_busy_copy(title: &str, why: &str, dst: &str, others: usize) -> (Stri
 /// Truthful heading and consequence copy for resetting a Space's logins and site data: it
 /// gets a new, empty profile, so everything that lived in its old one goes, listed. The Space on
 /// the original profile keeps that profile (its extensions live there): it is emptied in place,
-/// cookies at once and the rest at the next start.
+/// cookies at once, saved passwords and autofill at the next start; sites' own storage stays
+/// (extensions keep their data there too), and the dialog says so.
 pub fn sign_out_copy(sp: &Space) -> (String, String) {
     let title = format!("Reset {}\u{2019}s logins and site data?", sp.name);
     let body = if sp.jar == lointain_core::JarId::ORIGINAL {
-        "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
-        Removed: cookies now; site data, saved passwords and autofill when Lointain next starts, with any saved until then. Extensions and site permissions stay.\n\
-        Other Spaces keep theirs. This can\u{2019}t be undone."
+        "You\u{2019}ll be signed out of the sites that sign in with cookies, and open pages reload.\n\
+        Removed: cookies now; saved passwords and autofill when Lointain next starts, with any saved until then.\n\
+        Stays: extensions, site permissions and sites\u{2019} own storage (extensions keep their data there too), so a site that keeps its sign-in there may stay signed in. Other Spaces keep theirs. This can\u{2019}t be undone."
     } else {
         "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
         Removed: cookies and site data, saved passwords and autofill, site permissions, extensions added in this Space.\n\
@@ -368,7 +369,11 @@ impl State {
                 }
             }
             // Nothing moved: the keys go back to the page on screen.
-            SpaceConfirm::MoveBusy { .. } => self.keys_to_page(self.b.current().active.is_some()),
+            SpaceConfirm::MoveBusy { .. } => {
+                self.keys_to_page(self.b.current().active.is_some());
+                // Cancelled: the moves that waited their turn still run.
+                self.next_queued_move(tx);
+            }
         }
         tx.animated();
         true

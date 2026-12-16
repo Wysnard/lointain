@@ -2392,7 +2392,7 @@ $ lointain spaces delete Work
 exit: Some(2)
 stdout:
 stderr:
-error: deleting Work closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it; run again with --yes
+error: deleting Work closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it. To confirm, add --yes: lointain spaces delete Work --yes
 
 $ lointain spaces delete Work --yes
 exit: Some(0)
@@ -2415,7 +2415,7 @@ $ lointain spaces reset Work
 exit: Some(2)
 stdout:
 stderr:
-error: resetting Work signs it out of every site and removes its saved passwords, autofill, site permissions and the extensions added in it; run again with --yes
+error: resetting Work signs it out of every site and removes its saved passwords, autofill, site permissions and the extensions added in it. To confirm, add --yes: lointain spaces reset Work --yes
 
 $ lointain spaces reset Work --yes
 exit: Some(0)

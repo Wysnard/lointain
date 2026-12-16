@@ -160,27 +160,43 @@ fn main() {
     // or it was lost. Each space takes its jar back from the map the last start wrote; nothing
     // is copied again, and no folder is removed on a guess.
     let guessed = !on_disk.is_empty() && (!from_session || !browser.jar_seeds.is_empty());
+    let prev_map = lointain::jars::read_jar_map(&profile);
     let mut start_empty = vec![];
     if guessed {
-        start_empty = browser.adopt_jar_map(&lointain::jars::read_jar_map(&profile), &on_disk);
+        start_empty = browser.adopt_jar_map(&prev_map, &on_disk);
     }
-    // Folders are removed (and an upgrade's copies made) only from a session that restored and
-    // names every jar: a first run, a fresh run or an unreadable session may not.
-    let jars = (from_session && !fresh && session_problem.is_none() && !guessed).then(|| {
-        let plan = browser.jar_plan();
-        engine::Jars { keep: plan.keep.iter().map(|j| j.0).collect(), seed: plan.seed.iter().map(|j| j.0).collect(), wipe_original: plan.wipe_original }
+    // Jars no space names go back where they belong (the first space takes the original profile
+    // back, a space takes back a jar last seen with its name), and the rest are kept: a folder is
+    // only ever removed when jars.json records it as let go (`JarMap::dropped`).
+    let mut jar_map = browser.settle_jars(&prev_map, &on_disk);
+    start_empty.retain(|n| browser.spaces.iter().any(|s| &s.name == n && !s.private && s.jar.0 != 0 && !on_disk.contains(&s.jar.0)));
+    // An upgrade's copies are made only from a session that restored and names every jar.
+    let seeding = from_session && !fresh && session_problem.is_none() && !guessed;
+    let plan = browser.jar_plan();
+    let jars = Some(engine::Jars {
+        dropped: jar_map.dropped.clone(),
+        seed: if seeding { plan.seed.iter().map(|j| j.0).collect() } else { vec![] },
+        wipe_original: plan.wipe_original,
     });
-    if jars.as_ref().is_some_and(|j| j.wipe_original) {
+    if plan.wipe_original {
         // Emptied at this start: the next save says it is done.
         browser.wipe_original = false;
     }
+    if !jar_map.kept.is_empty() {
+        let names: Vec<String> = jar_map.kept.iter().map(|(n, j)| if n.is_empty() { format!("jar {j}") } else { format!("{n} (jar {j})") }).collect();
+        eprintln!("lointain: kept the logins of {} that no space uses now; `lointain spaces jars` lists them", names.join(", "));
+    }
     // Before Chromium starts (and before any copy): which jar each space has, so a start that
     // follows a crash or an older build's save can find them (`adopt_jar_map`).
-    lointain::jars::write_jar_map(&profile, &browser.jar_map());
+    lointain::jars::write_jar_map(&profile, &jar_map);
     if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background, jars }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }
+    // The dropped jars are gone now (the original profile's site logins too): the map stops
+    // listing them, so a later start never deletes a folder of the same number again.
+    jar_map.dropped.retain(|j| *j != 0 && engine::jars_on_disk(&profile).contains(j));
+    lointain::jars::write_jar_map(&profile, &jar_map);
     engine::heartbeat();
     engine::listen_for_urls();
 

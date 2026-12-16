@@ -69,6 +69,9 @@ pub enum SpaceCmd {
     Delete(String),
     /// Resets a Space's logins and site data: it starts a new, empty cookie jar. Asks for `--yes`.
     SignOut(String),
+    /// Lists every Space's cookie jar, and the jars kept on disk that no Space uses (read from
+    /// `Profile/jars.json`, as the last start wrote it; no running app needed).
+    Jars,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -411,13 +414,14 @@ fn parse_tabs(args: &[String]) -> Result<Cmd, String> {
 fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("list") => Ok(SpaceCmd::List),
+        Some("jars") => Ok(SpaceCmd::Jars),
         Some("switch") | Some("use") => Ok(SpaceCmd::Switch(arg_at(args, 1, "usage: lointain spaces switch <name|id>")?)),
         Some("new") | Some("create") => Ok(SpaceCmd::New(arg_at(args, 1, "usage: lointain spaces new <name>")?)),
         Some("delete") | Some("rm") => {
             let target = arg_at(args, 1, "usage: lointain spaces delete <name|id> --yes")?;
             if !args.iter().any(|a| a == "--yes" || a == "-y") {
                 return Err(format!(
-                    "deleting {target} closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it; run again with --yes"
+                    "deleting {target} closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it. To confirm, add --yes: lointain spaces delete {target} --yes"
                 ));
             }
             Ok(SpaceCmd::Delete(target))
@@ -426,12 +430,12 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
             let target = arg_at(args, 1, "usage: lointain spaces reset <name|id> --yes")?;
             if !args.iter().any(|a| a == "--yes" || a == "-y") {
                 return Err(format!(
-                    "resetting {target} signs it out of every site and removes its saved passwords, autofill, site permissions and the extensions added in it; run again with --yes"
+                    "resetting {target} signs it out of every site and removes its saved passwords, autofill, site permissions and the extensions added in it. To confirm, add --yes: lointain spaces reset {target} --yes"
                 ));
             }
             Ok(SpaceCmd::SignOut(target))
         }
-        Some(other) => Err(format!("unknown spaces subcommand '{other}' (expected list, switch, new, delete, reset)")),
+        Some(other) => Err(format!("unknown spaces subcommand '{other}' (expected list, switch, new, delete, reset, jars)")),
     }
 }
 

@@ -25,11 +25,34 @@ impl JarId {
 /// folder is a deleted space's and goes), and the jars to start as a copy of the original
 /// profile (an upgraded session's spaces, so they stay signed in).
 /// Which jar each space (by name) and archive (by id) had, as `Profile/jars.json` keeps it.
+///
+/// It is also the only thing that ever lets a jar folder be deleted: `dropped` lists the jars
+/// let go on purpose (a deleted space or archive, a space reset onto a new jar), written before
+/// Chromium is told to drop them, and only those folders are removed at the next start. A jar no
+/// space names for any other reason (a renamed space under `restore_session = false`, a start
+/// that did not restore the whole session) is `kept`, under the name of the space it was last
+/// seen with, so a space of that name can take it back ([`Browser::settle_jars`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct JarMap {
     pub spaces: Vec<(String, u64)>,
     pub archived: Vec<(u64, u64)>,
+    /// Jars let go on purpose: their folders go at the next start (0: the original profile's
+    /// site logins go, its folder stays).
+    pub dropped: Vec<u64>,
+    /// Jars on disk that no space names now, by the name of the space they were last seen with
+    /// (empty for an archive's). Never deleted: `lointain spaces jars` lists them.
+    pub kept: Vec<(String, u64)>,
+}
+
+impl JarMap {
+    /// Records that `jar` was let go on purpose (see [`JarMap::dropped`]).
+    pub fn drop_jar(&mut self, jar: u64) {
+        if !self.dropped.contains(&jar) {
+            self.dropped.push(jar);
+        }
+        self.kept.retain(|(_, j)| *j != jar);
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -124,7 +147,69 @@ impl Browser {
         JarMap {
             spaces: self.spaces.iter().filter(|s| !s.private).map(|s| (s.name.clone(), s.jar.0)).collect(),
             archived: self.archived.iter().map(|a| (a.id.0, a.jar.0)).collect(),
+            ..JarMap::default()
         }
+    }
+
+    /// At start, before Chromium: puts jars that no space names back where they belong, and
+    /// returns the map to write. `prev` is the map the last start wrote (with the drops recorded
+    /// since), `on_disk` the jar folders there are (the original profile always is).
+    ///
+    /// - The original profile is never left to nobody: when no space or archive has it and it was
+    ///   not let go, the first space takes it back, if that space's own jar holds nothing yet (a
+    ///   renamed first space under `restore_session = false`, a start that did not restore).
+    /// - A space whose jar holds nothing yet takes back a kept jar last seen with its name.
+    /// - Every other jar folder no space names is kept, under its last name: nothing is deleted
+    ///   for not being named. Only `dropped` jars go.
+    pub fn settle_jars(&mut self, prev: &JarMap, on_disk: &[u64]) -> JarMap {
+        let present = |j: u64| j == 0 || on_disk.contains(&j);
+        let dropped: Vec<u64> = prev.dropped.clone();
+        // Where each jar was last seen, newest first: the last start's spaces, then what it kept.
+        let mut seen: Vec<(String, u64)> = prev.spaces.clone();
+        seen.extend(prev.kept.iter().cloned());
+        seen.extend(prev.archived.iter().map(|(_, j)| (String::new(), *j)));
+        let in_use = |b: &Browser| -> std::collections::BTreeSet<u64> { b.jars_in_use().into_iter().map(|j| j.0).collect() };
+        let normal: Vec<usize> = (0..self.spaces.len()).filter(|&i| !self.spaces[i].private).collect();
+        if let Some(&first) = normal.first()
+            && !in_use(self).contains(&0)
+            && !dropped.contains(&0)
+            && !present(self.spaces[first].jar.0)
+        {
+            let replaced = self.spaces[first].jar;
+            self.spaces[first].jar = JarId::ORIGINAL;
+            self.jar_seeds.retain(|j| *j != replaced);
+        }
+        for &i in &normal {
+            let jar = self.spaces[i].jar.0;
+            if present(jar) {
+                continue;
+            }
+            let name = self.spaces[i].name.trim().to_lowercase();
+            let used = in_use(self);
+            let back = seen.iter().find(|(n, j)| !n.is_empty() && n.trim().to_lowercase() == name && *j != 0 && present(*j) && !used.contains(j) && !dropped.contains(j));
+            if let Some((_, j)) = back {
+                let replaced = self.spaces[i].jar;
+                self.spaces[i].jar = JarId(*j);
+                self.jar_seeds.retain(|s| *s != replaced);
+            }
+        }
+        let used = in_use(self);
+        let mut map = self.jar_map();
+        map.dropped = dropped.clone();
+        for (n, j) in seen {
+            if present(j) && !used.contains(&j) && !dropped.contains(&j) && !map.kept.iter().any(|(_, k)| *k == j) {
+                map.kept.push((n, j));
+            }
+        }
+        // A kept jar the last map did not know (a folder from a session that is gone): kept,
+        // nameless.
+        for &j in on_disk {
+            if !used.contains(&j) && !dropped.contains(&j) && !map.kept.iter().any(|(_, k)| *k == j) {
+                map.kept.push((String::new(), j));
+            }
+        }
+        map.kept.sort_by_key(|(_, j)| *j);
+        map
     }
 
     /// The session cannot say which jar folder is whose, though folders are on disk: it has no
@@ -342,13 +427,13 @@ mod tests {
         assert_eq!(again.spaces.iter().map(|s| s.jar.0).collect::<Vec<_>>(), vec![0, 1, 2]);
         // A lost session: a first run whose Work was renamed Bank finds Bank's folder, never Work's.
         let mut lost = Browser::first_run(&["Personal".into(), "Work".into()]);
-        let empty = lost.adopt_jar_map(&JarMap { spaces: vec![("Personal".into(), 0), ("Bank".into(), 1)], archived: vec![] }, &[1]);
+        let empty = lost.adopt_jar_map(&JarMap { spaces: vec![("Personal".into(), 0), ("Bank".into(), 1)], ..JarMap::default() }, &[1]);
         assert_eq!(empty, vec!["Work".to_string()]);
         assert_eq!(lost.spaces[1].jar, JarId(2), "Work starts empty, never in Bank's jar 1");
         assert!(lost.check().is_empty(), "{:?}", lost.check());
         // A mapped jar whose folder is gone is not taken back: a fresh number above the folders.
         let mut gone = Browser::first_run(&["Personal".into(), "Work".into()]);
-        let empty = gone.adopt_jar_map(&JarMap { spaces: vec![("Work".into(), 5)], archived: vec![] }, &[7]);
+        let empty = gone.adopt_jar_map(&JarMap { spaces: vec![("Work".into(), 5)], ..JarMap::default() }, &[7]);
         assert_eq!((empty, gone.spaces[1].jar), (vec!["Work".to_string()], JarId(8)));
     }
 
@@ -375,6 +460,109 @@ mod tests {
         c.restore_jars(&[Some(9), None], &[], 3);
         assert_eq!((c.space_jar(p), c.space_jar(w)), (Some(JarId(9)), Some(JarId(10))));
         assert!(c.check().is_empty(), "{:?}", c.check());
+    }
+
+    /// Finding 1 (review of e42fc20): with `restore_session = false`, renaming the first space
+    /// in config.toml made the next start give it a new jar; jar 0 was then named by nobody and
+    /// its logins were deleted, and so was the jar of a space the person had made. Now nothing is
+    /// deleted for not being named: the first space takes the original profile back, the made
+    /// space's jar is kept under its name, and nothing is dropped.
+    #[test]
+    fn a_renamed_first_space_keeps_the_original_profile_and_nothing_is_deleted() {
+        let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
+        b.new_space("Side");
+        let saved = crate::session::save(&b, &[]);
+        let prev = b.jar_map();
+        // restore_session = false, and config.toml now says Home, Work.
+        let mut fresh = crate::session::fresh_with_archives(&["Home".into(), "Work".into()], &saved);
+        let map = fresh.settle_jars(&prev, &[1, 2]);
+        assert_eq!(fresh.spaces[0].jar, JarId::ORIGINAL, "Home takes the original profile back");
+        assert_eq!(fresh.spaces[1].jar, JarId(1), "Work keeps its jar by name");
+        assert!(map.dropped.is_empty(), "nothing is deleted at this start");
+        assert_eq!(map.kept, vec![("Side".to_string(), 2)], "Side's jar is kept, under its name");
+        assert!(fresh.check().is_empty(), "{:?}", fresh.check());
+        // Side made again later (or listed in config.toml): it takes its logins back.
+        let mut again = crate::session::fresh_with_archives(&["Home".into(), "Work".into(), "Side".into()], &saved);
+        let map2 = again.settle_jars(&map, &[1, 2]);
+        assert_eq!(again.spaces[2].jar, JarId(2), "Side finds its jar again");
+        assert!(map2.kept.is_empty() && map2.dropped.is_empty());
+    }
+
+    /// What `settle_jars` never does: take a jar from a space with logins of its own, take the
+    /// original profile while a space has it or after it was let go, or take back a jar that was
+    /// let go.
+    #[test]
+    fn settling_jars_never_takes_logins_from_anyone() {
+        let names = |v: &[&str]| v.iter().map(|n| n.to_string()).collect::<Vec<String>>();
+        // The first space has logins of its own (Jar-3 on disk): it keeps them; jar 0 is kept.
+        let mut b = Browser::first_run(&names(&["Home", "Work"]));
+        b.spaces[0].jar = JarId(3);
+        b.next_jar = 4;
+        let map = b.settle_jars(&JarMap { spaces: vec![("Personal".into(), 0)], ..JarMap::default() }, &[1, 3]);
+        assert_eq!(b.spaces[0].jar, JarId(3), "its own logins stay");
+        assert!(map.kept.contains(&("Personal".to_string(), 0)), "the original profile is kept: {map:?}");
+        // Another space has the original profile: the first (empty) space does not take it.
+        let mut c = Browser::first_run(&names(&["Home", "Work"]));
+        c.spaces[0].jar = JarId(5);
+        c.spaces[1].jar = JarId::ORIGINAL;
+        c.next_jar = 6;
+        c.settle_jars(&JarMap::default(), &[]);
+        assert_eq!((c.spaces[0].jar, c.spaces[1].jar), (JarId(5), JarId::ORIGINAL));
+        // The original profile was let go (its space deleted): nobody takes it back.
+        let mut d = Browser::first_run(&names(&["Home", "Work"]));
+        d.spaces[0].jar = JarId(5);
+        d.next_jar = 6;
+        d.settle_jars(&JarMap { dropped: vec![0], ..JarMap::default() }, &[1]);
+        assert_eq!(d.spaces[0].jar, JarId(5), "a let-go profile stays let go");
+        // A space with logins of its own keeps them over a kept jar of its name.
+        let mut e = Browser::first_run(&names(&["Personal", "Work"]));
+        let map = e.settle_jars(&JarMap { kept: vec![("Work".into(), 7)], ..JarMap::default() }, &[1, 7]);
+        assert_eq!(e.spaces[1].jar, JarId(1), "Work's own Jar-1 stays");
+        assert!(map.kept.contains(&("Work".to_string(), 7)));
+        // A jar that was let go is never taken back by name.
+        let mut f = Browser::first_run(&names(&["Personal", "Work"]));
+        let map = f.settle_jars(&JarMap { spaces: vec![("Work".into(), 7)], dropped: vec![7], ..JarMap::default() }, &[7]);
+        assert_eq!(f.spaces[1].jar, JarId(1), "Work starts empty rather than in a let-go jar");
+        assert_eq!((map.dropped, map.kept), (vec![7], vec![]));
+    }
+
+    /// Finding 2: a start that does not restore the whole session (an unreadable session, a
+    /// fresh start) saves a session that names only the configured spaces. The next start must
+    /// not delete the jars of the spaces it no longer names.
+    #[test]
+    fn a_start_that_did_not_restore_deletes_no_jar() {
+        let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
+        b.new_space("Bank");
+        let prev = b.jar_map();
+        // A fresh start: a first run stands in for the session, and is saved as it is.
+        let mut first = Browser::first_run(&["Personal".into(), "Work".into()]);
+        first.reserve_jars(&[1, 2]);
+        let map = first.settle_jars(&prev, &[1, 2]);
+        assert_eq!(first.spaces.iter().map(|s| s.jar.0).collect::<Vec<_>>(), vec![0, 1], "both take their jars back by name");
+        assert!(map.dropped.is_empty());
+        assert_eq!(map.kept, vec![("Bank".to_string(), 2)], "Bank's jar is kept");
+        // The next start, from that session: Bank's jar is still not deleted.
+        let saved = crate::session::save(&first, &[]);
+        let (mut next, _) = crate::session::restore(&saved).unwrap();
+        let map2 = next.settle_jars(&map, &[1, 2]);
+        assert!(map2.dropped.is_empty() && map2.kept == vec![("Bank".to_string(), 2)]);
+    }
+
+    /// Finding 4: a drop is recorded in the map before Chromium is told, so a start that follows
+    /// a crash (the session not saved since) still deletes the jar, even when the session it
+    /// restores names it (a reset onto a new jar), rather than bringing back a half-wiped jar.
+    #[test]
+    fn a_recorded_drop_wins_over_a_session_that_still_names_the_jar() {
+        let (mut b, _, w) = two();
+        let saved = crate::session::save(&b, &[]);
+        let mut map = b.jar_map();
+        b.renew_jar(w).unwrap();
+        map.drop_jar(1);
+        // Crash: the session on disk still gives Work jar 1.
+        let (mut back, _) = crate::session::restore(&saved).unwrap();
+        let next = back.settle_jars(&map, &[1]);
+        assert_eq!(next.dropped, vec![1], "jar 1 goes at this start, whoever names it");
+        assert!(next.kept.is_empty());
     }
 
     /// Over random sequences of everything that touches jars (new space, delete, archive,

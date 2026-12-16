@@ -124,7 +124,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             t.title = "Sign in to GitHub".into();
         }
         s.push_toast(
-            lointain_core::toast::Toast::info("You\u{2019}re signed in to github.com in Personal")
+            lointain_core::toast::Toast::info("You may be signed in to github.com in Personal")
                 .with_action(lointain_core::toast::ToastAction::OpenInSpace { space: personal.0, url: "https://github.com/login".into() }),
         );
     }),

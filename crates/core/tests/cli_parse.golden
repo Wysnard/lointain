@@ -191,11 +191,13 @@ APP & CONFIG:
 ["spaces", "create"]
   => Err("usage: lointain spaces new <name>")
 ["spaces", "delete", "Work"]
-  => Err("deleting Work closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it; run again with --yes")
+  => Err("deleting Work closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it. To confirm, add --yes: lointain spaces delete Work --yes")
 ["spaces", "rm"]
   => Err("usage: lointain spaces delete <name|id> --yes")
+["spaces", "jars"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Spaces(Jars) })
 ["spaces", "bogus"]
-  => Err("unknown spaces subcommand 'bogus' (expected list, switch, new, delete, reset)")
+  => Err("unknown spaces subcommand 'bogus' (expected list, switch, new, delete, reset, jars)")
 ["action"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }, cmd: Action { id: None, list: true } })
 ["actions", "--list"]
