@@ -514,12 +514,13 @@ impl State {
             return;
         }
         // Their pages lived in the old space's cookie jar: they open again in this one's.
-        self.rehome_pages();
+        let reloaded = self.rehome_pages() > 0;
         let n = ordered.len();
         self.clear_tab_selection();
         let note = self.moved_note(
             if n == 1 { format!("Moved to {}", dst_info.1) } else { format!("Moved {n} tabs to {}", dst_info.1) },
             dst,
+            reloaded,
         );
         self.undo = Some(Undo {
             kind: UndoKind::BulkMoveTabs {

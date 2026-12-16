@@ -605,9 +605,9 @@ impl State {
                     return;
                 }
                 // Its page lived in the old space's cookie jar: it opens again in this one's.
-                self.rehome_pages();
+                let reloaded = self.rehome_pages() > 0;
                 let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
-                let note = self.moved_note(format!("Moved to {name}"), id);
+                let note = self.moved_note(format!("Moved to {name}"), id, reloaded);
                 self.undo = Some(match origin {
                     Some((placement, index)) => Undo {
                         kind: UndoKind::MoveTab {
@@ -682,10 +682,10 @@ impl State {
                     return;
                 }
                 // Its pages lived in the old space's cookie jar: they open again in this one's.
-                self.rehome_pages();
+                let reloaded = self.rehome_pages() > 0;
                 self.dirty = true;
                 let name = self.b.space(dst).map(|s| s.name.clone()).unwrap_or_default();
-                let note = self.moved_note(format!("Moved to {name}"), dst);
+                let note = self.moved_note(format!("Moved to {name}"), dst, reloaded);
                 self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });
                 self.notify_undo(note);
                 self.keys_to_page(was_active.is_some());

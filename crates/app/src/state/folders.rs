@@ -418,7 +418,8 @@ impl State {
 
     pub fn move_folder_to_space(&mut self, fid: FolderId, dst: SpaceId) {
         let Some(dst_name) = self.b.space(dst).map(|s| s.name.clone()) else { return };
-        let note = self.moved_note(format!("Moved to {dst_name}"), dst);
+        let open_page = self.b.spaces.iter().filter_map(|sp| sp.folder(fid)).any(|f| f.tabs.iter().any(|t| self.created.contains(t)));
+        let note = self.moved_note(format!("Moved to {dst_name}"), dst, open_page);
         let snap = self.snapshot_undo(note.clone(), None);
         let had_page = self.b.current().active.is_some();
         if self.b.move_folder_to_space(fid, dst).is_ok() {

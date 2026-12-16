@@ -63,7 +63,7 @@ pub struct SiteInfo {
     /// Real error message from CEF (permission refusal, navigation mismatch, or clearing failure).
     pub error: Option<String>,
     /// The Space whose cookie jar the page lives in (`None` for a private page): its cookies
-    /// and site data are that Space's own, so the panel names it ("Cookies in Work").
+    /// and site data are that Space's own, so the panel names it ("Site data in Work").
     pub space: Option<String>,
 }
 
@@ -162,11 +162,11 @@ fn jar_space(s: &State, tab: TabId) -> Option<String> {
     s.b.tab(tab).and_then(|t| s.b.space(t.space)).filter(|sp| !sp.private).map(|sp| sp.name.clone())
 }
 
-/// The panel's name for a page's cookies: "Cookies in Work" (each Space keeps its own), or
+/// The panel's name for a page's cookies and storage: "Site data in Work" (each Space keeps its own), or
 /// "Cookies and site data" for a private page.
 pub fn data_heading(info: &SiteInfo) -> String {
     match &info.space {
-        Some(name) if !info.private => format!("Cookies in {name}"),
+        Some(name) if !info.private => format!("Site data in {name}"),
         _ => "Cookies and site data".into(),
     }
 }
@@ -915,7 +915,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
             let data_row = row()
                 .key("site-data-row")
                 .role("button")
-                .label(format!("Site data, {summary}"))
+                .label(format!("{}, {summary}", data_heading(info)))
                 .focusable(true)
                 .press_on_return()
                 .w_full()
@@ -1127,7 +1127,7 @@ mod tests {
 
         // A page in a Space's own jar names it: its cookies are that Space's alone.
         let work = SiteInfo { space: Some("Work".into()), cookies: Some(Some(3)), storage_bytes: Some(Some(0)), ..base.clone() };
-        assert_eq!(data_heading(&work), "Cookies in Work");
+        assert_eq!(data_heading(&work), "Site data in Work");
         assert!(data_detail_copy(&work).contains("3 cookies in Work"));
         assert_eq!(data_heading(&SiteInfo { private: true, ..work.clone() }), "Cookies and site data");
 

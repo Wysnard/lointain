@@ -142,7 +142,7 @@ fn dropping_on_a_space_moves_the_tab() {
     assert_eq!(rt.state.b.active_space, home, "a drop does not switch space");
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
     assert_eq!(drawn_order(&rt), vec![3, 4]);
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work, with Work\u{2019}s logins"), "{:?}", texts_in(&rt, "notice"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work \u{b7} reloaded with Work\u{2019}s logins"), "{:?}", texts_in(&rt, "notice"));
     played_to_the_end(&replay, "drag-space");
 }
 

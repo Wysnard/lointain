@@ -272,7 +272,19 @@ fn view_with_horizon<'a>(
             .justify_center()
             .gap(22.0)
             .child(el().size(10.0, 10.0).radius(5.0).fill(l.space).border(1.0, dot_border))
-            .child(text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink).max_w(480.0).truncate())
+            .child({
+                let name = text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink).max_w(480.0).truncate();
+                // Each Space is its own cookie jar: say so where a Space is met, quietly.
+                if s.b.in_private() {
+                    name
+                } else {
+                    col()
+                        .items_center()
+                        .gap(8.0)
+                        .child(name)
+                        .child(text(format!("{} keeps its own logins", s.b.current().name)).key("start-logins").font(l.font(12.5, 450.0)).color(l.muted).max_w(480.0).truncate())
+                }
+            })
             .child(hint)
             .child(recent),
     )

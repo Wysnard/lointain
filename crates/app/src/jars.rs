@@ -61,11 +61,11 @@ impl State {
         moved.len()
     }
 
-    /// A move's toast: "Moved to Work, with Work's logins" for a normal space (each has its own
-    /// jar), the plain note for anything else.
-    pub(crate) fn moved_note(&self, note: String, dst: SpaceId) -> String {
-        match self.b.space(dst).filter(|s| !s.private) {
-            Some(s) => format!("{note}, with {}", jar_owner(&s.name)),
+    /// A move's toast: "Moved to Work · reloaded with Work's logins" when a page was open (it
+    /// reloads in the new space's jar), the plain note when none was (nothing reloaded).
+    pub(crate) fn moved_note(&self, note: String, dst: SpaceId, reloaded: bool) -> String {
+        match self.b.space(dst).filter(|s| !s.private && reloaded) {
+            Some(s) => format!("{note} \u{b7} reloaded with {}", jar_owner(&s.name)),
             None => note,
         }
     }
@@ -83,7 +83,7 @@ impl State {
         self.rehome_pages();
         self.let_jar_go(old);
         let name = self.b.space(space).map(|s| s.name.clone()).unwrap_or_default();
-        self.notify_success(format!("Signed out of every site in {name}"));
+        self.notify_success(format!("Reset {name}: signed out of every site"));
         self.dirty = true;
         true
     }
@@ -94,30 +94,34 @@ pub fn jar_owner(space: &str) -> String {
     format!("{space}\u{2019}s logins")
 }
 
-/// The quiet line that says a Space keeps its own logins (the Space panel, Settings).
-pub const JAR_LINE: &str = "Cookies and site data stay in this Space. Other Spaces sign in on their own.";
+/// The quiet line that says a Space keeps its own logins (the Space panel).
+pub fn jar_line(space: &str) -> String {
+    format!("{space} keeps its own cookies and site data. Other Spaces sign in on their own.")
+}
 
-/// The Space panel's logins group: "Work logins", the quiet line, and "Sign out…", which asks
-/// before it signs the Space out of every site.
+/// The Space panel's logins group: "Logins", the quiet line naming the Space, and a "Reset…"
+/// button, which lists what goes and asks before it resets the Space's logins and site data.
 pub fn logins_group(l: &Look, sp: &Space) -> El {
     let space = sp.id;
     let sign_out = row()
         .key("appearance-sign-out")
         .role("button")
-        .label(format!("Sign out of every site in {}", sp.name))
+        .label(format!("Reset {}\u{2019}s logins and site data", sp.name))
         .focusable(true)
         .press_on_return()
         .h(22.0)
         .px(7.0)
         .center_y()
         .radius(6.0)
-        .hover_fill(l.ink.alpha(0.06))
+        .fill(l.ink.alpha(0.045))
+        .hover_fill(l.ink.alpha(0.09))
         .cursor(Cursor::Pointer)
         .shrink_by(0.0)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            s.open_sign_out_space_popup(space, Some("appearance-sign-out".into()), tx);
+            // The panel closes under the dialog: the keys go back to the button that opens it.
+            s.open_sign_out_space_popup(space, Some("appearance-button".into()), tx);
         })
-        .child(text("Sign out\u{2026}").font(l.font(11.5, 520.0)).color(l.muted));
+        .child(text("Reset\u{2026}").font(l.font(11.5, 540.0)).color(l.ink));
     let head = row()
         .key("appearance-logins-head")
         .w_full()
@@ -125,14 +129,14 @@ pub fn logins_group(l: &Look, sp: &Space) -> El {
         .gap(6.0)
         .center_y()
         .child(icon(&icons::COOKIE, 13.0).color(l.muted).shrink_by(0.0))
-        .child(text(format!("{} logins", sp.name)).key("appearance-logins").font(l.font(12.5, 580.0).tracking(-0.015 * 12.5)).color(l.ink).truncate().grow(1.0).min_w(0.0))
+        .child(text("Logins").key("appearance-logins").font(l.font(12.5, 580.0).tracking(-0.015 * 12.5)).color(l.ink).truncate().grow(1.0).min_w(0.0))
         .child(sign_out);
     col()
         .key("appearance-logins-group")
         .w_full()
         .gap(5.0)
         .child(head)
-        .child(text(JAR_LINE).key("appearance-logins-line").font(l.font(10.5, 450.0).lh(14.0)).color(l.muted).wrap().w_full().px(2.0))
+        .child(text(jar_line(&sp.name)).key("appearance-logins-line").font(l.font(10.5, 450.0).lh(14.0)).color(l.muted).wrap().w_full().px(2.0))
 }
 
 #[cfg(test)]
@@ -143,8 +147,9 @@ mod tests {
     fn a_move_toast_names_the_logins_of_the_space_it_went_to() {
         let mut s = State::demo();
         let work = s.b.new_space("Work");
-        assert_eq!(s.moved_note("Moved to Work".into(), work), "Moved to Work, with Work\u{2019}s logins");
+        assert_eq!(s.moved_note("Moved to Work".into(), work, true), "Moved to Work \u{b7} reloaded with Work\u{2019}s logins");
+        assert_eq!(s.moved_note("Moved to Work".into(), work, false), "Moved to Work", "no page was open: nothing reloaded");
         let (p, _) = s.b.open_private("Private");
-        assert_eq!(s.moved_note("Moved".into(), p), "Moved", "the private space has no jar of its own to name");
+        assert_eq!(s.moved_note("Moved".into(), p, true), "Moved", "the private space has no jar of its own to name");
     }
 }

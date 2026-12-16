@@ -321,7 +321,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 }
                 SpaceCmd::New(name) => println!("created space {name}"),
                 SpaceCmd::Delete(target) => println!("deleted space {target}"),
-                SpaceCmd::SignOut(target) => println!("signed space {target} out of every site (other spaces keep their logins)"),
+                SpaceCmd::SignOut(target) => println!("reset space {target}: signed out of every site, its saved passwords, autofill, site permissions and its own extensions removed (other spaces keep theirs)"),
             });
             Ok(0)
         }

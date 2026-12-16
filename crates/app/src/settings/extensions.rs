@@ -45,6 +45,13 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
     let dev_locked = snap.is_some_and(|x| x.developer_mode_locked);
 
     let store_btn = chip(l, "settings-ext-store", "Get extensions", &icons::ARROW_UP_RIGHT, |s, tx| {
+        // An extension installs into the profile of the page it is added from: open the store
+        // in the Space this list manages, so what you add shows up here.
+        let home = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| (sp.id, sp.name.clone()));
+        if let Some((id, name)) = home.filter(|(id, _)| *id != s.b.active_space) {
+            s.switch_space(id);
+            s.notify(format!("The Web Store opens in {name}: extensions added there show in Settings"));
+        }
         s.open_tab(CHROME_WEB_STORE);
         tx.animated();
     });
@@ -140,16 +147,20 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .color(muted_fg(l))
             .wrap(),
     )
-    .child(text(spaces_line(s)).key("settings-ext-spaces").font(l.small()).color(muted_fg(l)).wrap())
+    .children(spaces_lines(s).into_iter().map(|line| text(line).font(l.small()).color(muted_fg(l)).wrap()))
 }
 
-/// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how.
-pub fn spaces_line(s: &State) -> String {
+/// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how,
+/// in short lines.
+pub fn spaces_lines(s: &State) -> Vec<String> {
     let first = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.clone());
-    let here = first.map(|n| format!("the switches here act on {n}")).unwrap_or_else(|| "the switches here act on Lointain\u{2019}s original profile".into());
-    format!(
-        "Each Space keeps its own extension data and sign-ins. Extensions loaded from your config folder run in every Space; one added from the Web Store stays in the Space you added it in, and {here}."
-    )
+    vec![
+        match first {
+            Some(n) => format!("This list and its switches are {n}\u{2019}s. Get extensions opens the store there."),
+            None => "This list and its switches are Lointain\u{2019}s original profile\u{2019}s.".into(),
+        },
+        "Each Space keeps its own extension data and sign-ins. Extensions from your config folder run in every Space.".into(),
+    ]
 }
 
 /// Where "Get extensions" goes: installing happens on the store's page, with Chromium's consent.

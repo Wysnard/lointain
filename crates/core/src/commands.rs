@@ -15,7 +15,8 @@ pub enum Action {
     DeleteSpace,
     ArchiveSpace,
     ArchivedSpaces,
-    /// Signs this space out of every site: it starts a new, empty cookie jar (after a confirm).
+    /// Resets this space's logins and site data: it starts a new, empty cookie jar (after a
+    /// confirm that lists what goes).
     SignOutSpace,
     NextSpace,
     PrevSpace,
@@ -128,7 +129,7 @@ impl Action {
             Action::DeleteSpace => "space.delete",
             Action::ArchiveSpace => "space.archive",
             Action::ArchivedSpaces => "space.archived",
-            Action::SignOutSpace => "space.sign-out",
+            Action::SignOutSpace => "space.reset",
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
@@ -185,7 +186,7 @@ impl Action {
             Action::DeleteSpace => "Delete this space",
             Action::ArchiveSpace => "Archive this space",
             Action::ArchivedSpaces => "Archived Spaces",
-            Action::SignOutSpace => "Sign out of every site in this space",
+            Action::SignOutSpace => "Reset this space's logins and site data",
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
@@ -917,6 +918,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     // Preprocessed once per key and against pre-lowercased static actions.
     let ql = pq.ql.as_str();
     let has_delete = ql.split_whitespace().any(|w| w == "delete");
+    // Resetting a space's logins is as final as deleting it: only for a whole word of its own.
+    let has_reset = ql.split_whitespace().any(|w| matches!(w, "reset" | "signout" | "logout" | "out"));
     let has_archive_word = ql
         .split_whitespace()
         .any(|w| w.len() >= 4 && ("archive".starts_with(w) || "stow".starts_with(w)));
@@ -926,6 +929,10 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     for entry in action_entries() {
         // Destructive: only for the whole word, never a guess from a few letters.
         if entry.action == Action::DeleteSpace && !has_delete {
+            continue;
+        }
+        // Never in private browsing (its jar ends with the session), and only for its words.
+        if entry.action == Action::SignOutSpace && (in_private || !has_reset) {
             continue;
         }
         // Private browsing has no renameable normal Space.

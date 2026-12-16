@@ -1325,7 +1325,7 @@ impl State {
         let dest_name = dest_sp.name.clone();
         let was_active_here = self.b.current().active == Some(tab);
         let had_page = self.b.current().active.is_some();
-        let note = self.moved_note(format!("Moved to {dest_name}"), dst);
+        let note = self.moved_note(format!("Moved to {dest_name}"), dst, self.created.contains(&tab));
         let snap = self.snapshot_undo(note.clone(), Some(tab));
         if self.b.move_tab_to_space(tab, dst).is_err() {
             return;
@@ -2086,7 +2086,7 @@ mod tests {
         click_key(&mut rt, "tab-menu-item-1"); // Work
         assert_eq!(rt.state.b.tab(bg).unwrap().space, work);
         assert_eq!(rt.state.b.current().active, Some(active), "moving inactive tab keeps current page active");
-        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Moved to Work, with Work\u{2019}s logins"));
+        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Moved to Work"));
         assert!(has_key(&rt, "toast-action"), "Undo button must appear");
         click_key(&mut rt, "toast-action");
         assert_eq!(rt.state.b.tab(bg).unwrap().space, personal, "Undo restores tab to original space");

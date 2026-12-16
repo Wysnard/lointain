@@ -5,7 +5,7 @@ use super::*;
 // The first run's spaces: Personal has jar 0 (the original profile), Work jar 1. Chromium's side
 // (two jars keep separate cookies, a dropped jar comes back empty) is space-jars.jsonl.
 
-/// "Sign out of every site in this space" from the bar asks first. Sign out gives Personal a new,
+/// "Reset this space's logins and site data" from the bar asks first. Reset gives Personal a new,
 /// empty jar (2: jar numbers are never reused), makes its page on screen again in it, and drops
 /// the old jar's cookies. Work keeps its jar.
 #[test]
@@ -23,18 +23,18 @@ fn signing_a_space_out_reopens_its_page_in_a_fresh_jar() {
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
-    run_from_bar(&mut rt, "sign out of every site");
+    run_from_bar(&mut rt, "reset this space");
     assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::SignOut { .. })), "it asks first");
-    assert!(texts(&rt).iter().any(|t| t == "Sign out of every site in Personal?"), "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| t == "Reset Personal\u{2019}s logins and site data?"), "{:?}", texts(&rt));
     let hosts = replay.borrow().host.len();
-    click_label(&mut rt, "Sign out");
+    click_label(&mut rt, "Reset");
     settle(&mut rt);
     // The page made again is a new, hidden window: it is put on screen, though its place is the same.
     let shown: Vec<Host> = replay.borrow().host[hosts..].iter().filter(|h| matches!(h, Host::Show(Some(3), ..))).cloned().collect();
     assert_eq!(shown.len(), 1, "the new page is shown: {:?}", &replay.borrow().host[hosts..]);
     assert_eq!(rt.state.b.current().jar, lointain_core::JarId(2));
     assert_eq!(rt.state.b.spaces[1].jar, lointain_core::JarId(1), "Work keeps its logins");
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Signed out of every site in Personal"), "{:?}", texts_in(&rt, "notice"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Reset Personal: signed out of every site"), "{:?}", texts_in(&rt, "notice"));
     played_to_the_end(&replay, "sign-out");
 }
 
@@ -44,7 +44,7 @@ fn cancelling_the_sign_out_changes_nothing() {
     let steps = with(started(3, HOME), &[Command::ClosePopover, Command::FocusPage(3), Command::FocusUi, Command::FocusPage(3)]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
-    run_from_bar(&mut rt, "sign out of every site");
+    run_from_bar(&mut rt, "reset this space");
     click_label(&mut rt, "Cancel");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().jar, lointain_core::JarId::ORIGINAL);
@@ -164,7 +164,7 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
     rt.update(move |s, _| s.drop_folder(fid, lointain::drag::Spot::Space(work)));
     settle(&mut rt);
     assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work);
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work, with Work\u{2019}s logins"), "{:?}", texts_in(&rt, "notice"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Work \u{b7} reloaded with Work\u{2019}s logins"), "{:?}", texts_in(&rt, "notice"));
     click_label(&mut rt, "Space Work");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));

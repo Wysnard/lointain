@@ -19,7 +19,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | sign-out <name|id>
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -74,7 +74,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | sign-out <name|id>
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -129,7 +129,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | sign-out <name|id>
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -245,7 +245,7 @@ private.end          End private browsing
 space.delete         Delete this space
 space.archive        Archive this space
 space.archived       Archived Spaces
-space.sign-out       Sign out of every site in this space
+space.reset          Reset this space's logins and site data
 space.next           Next space
 space.prev           Previous space
 sidebar.toggle       Toggle sidebar
@@ -323,8 +323,8 @@ stdout:
     "title": "Archived Spaces"
   },
   {
-    "id": "space.sign-out",
-    "title": "Sign out of every site in this space"
+    "id": "space.reset",
+    "title": "Reset this space's logins and site data"
   },
   {
     "id": "space.next",
@@ -1209,7 +1209,7 @@ private.end            (unbound)      End private browsing
 space.delete           (unbound)      Delete this space
 space.archive          (unbound)      Archive this space
 space.archived         (unbound)      Archived Spaces
-space.sign-out         (unbound)      Sign out of every site in this space
+space.reset            (unbound)      Reset this space's logins and site data
 appearance.open        (unbound)      Colour and transparency
 welcome.open           (unbound)      Welcome and setup
 tab.pin                (unbound)      Pin or unpin tab
@@ -1568,8 +1568,8 @@ stdout:
   {
     "chords": [],
     "glyphs": "",
-    "id": "space.sign-out",
-    "title": "Sign out of every site in this space"
+    "id": "space.reset",
+    "title": "Reset this space's logins and site data"
   },
   {
     "chords": [],

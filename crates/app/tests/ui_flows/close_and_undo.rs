@@ -290,7 +290,7 @@ fn permanent_space_delete_popup_shows_truthful_counts_cancels_safely_and_cannot_
         .and_then(|e| e.text)
         .expect("confirm-body");
     assert_eq!(title, "Delete Italy trip permanently?");
-    assert_eq!(body, "12 kept links and 3 tabs will be deleted. Browsing history is unchanged. This can’t be undone.");
+    assert_eq!(body, "12 kept links and 3 tabs will be deleted, with this Space’s logins and cookies. Browsing history is unchanged. This can’t be undone.");
 
     // 2. Accidental Enter immediately hits focused Cancel and returns to filtered Archived Spaces!
     press_key(&mut rt, Key::Enter);

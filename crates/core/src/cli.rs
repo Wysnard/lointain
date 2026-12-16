@@ -67,7 +67,7 @@ pub enum SpaceCmd {
     Switch(String),
     New(String),
     Delete(String),
-    /// Signs a Space out of every site: it starts a new, empty cookie jar.
+    /// Resets a Space's logins and site data: it starts a new, empty cookie jar. Asks for `--yes`.
     SignOut(String),
 }
 
@@ -414,8 +414,16 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
         Some("switch") | Some("use") => Ok(SpaceCmd::Switch(arg_at(args, 1, "usage: lointain spaces switch <name|id>")?)),
         Some("new") | Some("create") => Ok(SpaceCmd::New(arg_at(args, 1, "usage: lointain spaces new <name>")?)),
         Some("delete") | Some("rm") => Ok(SpaceCmd::Delete(arg_at(args, 1, "usage: lointain spaces delete <name|id>")?)),
-        Some("sign-out") | Some("signout") | Some("logout") => Ok(SpaceCmd::SignOut(arg_at(args, 1, "usage: lointain spaces sign-out <name|id>")?)),
-        Some(other) => Err(format!("unknown spaces subcommand '{other}' (expected list, switch, new, delete, sign-out)")),
+        Some("reset") | Some("sign-out") | Some("logout") => {
+            let target = arg_at(args, 1, "usage: lointain spaces reset <name|id> --yes")?;
+            if !args.iter().any(|a| a == "--yes" || a == "-y") {
+                return Err(format!(
+                    "resetting {target} signs it out of every site and removes its saved passwords, autofill, site permissions and the extensions added in it; run again with --yes"
+                ));
+            }
+            Ok(SpaceCmd::SignOut(target))
+        }
+        Some(other) => Err(format!("unknown spaces subcommand '{other}' (expected list, switch, new, delete, reset)")),
     }
 }
 
@@ -806,7 +814,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | sign-out <name|id>
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -855,7 +863,7 @@ pub enum IpcRequest {
     SpaceSwitch { target: String },
     SpaceNew { name: String },
     SpaceDelete { target: String },
-    /// Signs a Space out of every site (a new, empty cookie jar; other Spaces keep theirs).
+    /// Resets a Space's logins and site data (a new, empty cookie jar; other Spaces keep theirs).
     SpaceSignOut { target: String },
     Action { id: String },
     SpaceColor { color: String },

@@ -200,7 +200,7 @@ fn space_pill_tab_options_keep_move_undo_closed_kept_search_and_esc_restore() {
         Some(TabKind::Regular),
         "moved regular tab preserves Regular tier"
     );
-    assert_eq!(rt.state.toast.active().map(|t| t.message.as_str()), Some("Moved to Work, with Work\u{2019}s logins"));
+    assert_eq!(rt.state.toast.active().map(|t| t.message.as_str()), Some("Moved to Work"));
 
     // Undo restores the regular tab back to Personal as active!
     rt.state.undo_move();

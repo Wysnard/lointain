@@ -153,7 +153,11 @@ mod tests {
     use super::*;
 
     fn root() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lointain-jars-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        // One folder per call: tests run side by side, and a clock can give two the same time.
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let d = std::env::temp_dir().join(format!("lointain-jars-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("Default/Network")).unwrap();
         std::fs::write(d.join("Default/Network/Cookies"), "signed in").unwrap();
         std::fs::write(d.join("Default/Cookies"), "old cookies").unwrap();

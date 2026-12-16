@@ -1950,11 +1950,23 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .key("settings-card-privacy-&-site-data")
                 .w_full()
                 .min_w(0.0)
+                .gap(10.0)
                 .padding(if compact { 14.0 } else { 20.0 })
                 .radius(r + 4.0)
                 .fill(if l.dark { l.surface } else { l.page })
                 .border(1.0, card_border(l))
-                .child(body),
+                .child(body)
+                // Chromium's settings open as a tab in this Space, so they are this Space's.
+                .child(
+                    text(format!(
+                        "Chromium settings open in {}: each Space has its own saved passwords, autofill and site permissions.",
+                        s.b.current().name
+                    ))
+                    .key("settings-privacy-space")
+                    .font(l.small())
+                    .color(muted_fg(l))
+                    .wrap(),
+                ),
         );
     }
 }
@@ -1962,7 +1974,7 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
 /// 4b. Logins per Space: each normal Space is its own cookie jar (`jars.rs`), with a way to sign
 /// one out of every site without touching the others.
 fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    if !matches_query(query, "logins per space cookies cookie jar site data sign out log out accounts privacy spaces general") {
+    if !matches_query(query, "logins per space cookies cookie jar site data reset sign out log out accounts privacy spaces general") {
         return;
     }
     let r = s.theme.radius.control;
@@ -1973,11 +1985,14 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
         .filter(|sp| !sp.private)
         .map(|sp| {
             let space = sp.id;
-            let button = action_button(l, r, "Sign out\u{2026}", false, move |s, tx| {
-                s.open_sign_out_space_popup(space, None, tx);
+            let key = format!("settings-sign-out-{}", sp.id.0);
+            let back = key.clone();
+            let button = action_button(l, r, "Reset\u{2026}", false, move |s, tx| {
+                // Cancel gives the keys back to this row's own button, never another Space's.
+                s.open_sign_out_space_popup(space, Some(back.clone()), tx);
             })
-            .key(format!("settings-sign-out-{}", sp.id.0))
-            .label(format!("Sign out of every site in {}", sp.name));
+            .key(key)
+            .label(format!("Reset {}\u{2019}s logins and site data", sp.name));
             let title = row()
                 .gap(8.0)
                 .center_y()

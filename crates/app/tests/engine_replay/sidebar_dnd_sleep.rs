@@ -101,7 +101,7 @@ fn horizontal_space_dots_stay_invariant_and_target_adjacent_spaces_with_undo_and
     drop_at(&mut rt, (x3, y3));
     check_invariant(&rt, "after-drop-reading");
     assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, id3);
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Reading, with Reading\u{2019}s logins"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Reading \u{b7} reloaded with Reading\u{2019}s logins"));
     click_label(&mut rt, "Undo the move");
     settle(&mut rt);
     check_invariant(&rt, "after-undo");

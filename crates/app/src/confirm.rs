@@ -178,9 +178,9 @@ pub fn archive_copy(sp: &Space) -> (String, String) {
     let (kept, tabs, folders) = space_item_counts(sp);
     let body = match truthful_counts(kept, tabs, folders) {
         Some(items) => format!(
-            "{items} will leave the sidebar, and unsaved page edits may be lost. Restore them from Archived Spaces in the command bar."
+            "{items} will leave the sidebar, and unsaved page edits may be lost. Restore them from Archived Spaces in the command bar; the Space stays signed in for then."
         ),
-        None => "This Space will leave the sidebar. Restore it from Archived Spaces in the command bar.".into(),
+        None => "This Space will leave the sidebar. Restore it from Archived Spaces in the command bar; it stays signed in for then.".into(),
     };
     (title, body)
 }
@@ -190,8 +190,8 @@ pub fn delete_archived_copy(arch: &ArchivedSpace) -> (String, String) {
     let title = format!("Delete {} permanently?", arch.name);
     let (kept, tabs, folders) = archived_item_counts(arch);
     let body = match truthful_counts(kept, tabs, folders) {
-        Some(items) => format!("{items} will be deleted. Browsing history is unchanged. This can’t be undone."),
-        None => "This archived Space will be deleted. Browsing history is unchanged. This can’t be undone.".into(),
+        Some(items) => format!("{items} will be deleted, with this Space’s logins and cookies. Browsing history is unchanged. This can’t be undone."),
+        None => "This archived Space will be deleted, with its logins and cookies. Browsing history is unchanged. This can’t be undone.".into(),
     };
     (title, body)
 }
@@ -207,13 +207,14 @@ pub fn delete_space_copy(sp: &Space) -> (String, String) {
     (title, body)
 }
 
-/// Truthful heading and consequence copy for signing a Space out of every site.
+/// Truthful heading and consequence copy for resetting a Space's logins and site data: it
+/// gets a new, empty profile, so everything that lived in its old one goes, listed.
 pub fn sign_out_copy(sp: &Space) -> (String, String) {
-    let title = format!("Sign out of every site in {}?", sp.name);
-    let body = format!(
-        "{} starts with a new, empty cookie jar: you’re signed out of every site at once, its open pages load again, and its old site data is removed when Lointain next starts. Your other Spaces stay signed in. This can’t be undone.",
-        sp.name
-    );
+    let title = format!("Reset {}\u{2019}s logins and site data?", sp.name);
+    let body = "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
+        Removed: cookies and site data, saved passwords and autofill, site permissions, extensions added in this Space.\n\
+        Other Spaces keep theirs. This can\u{2019}t be undone."
+        .to_string();
     (title, body)
 }
 
@@ -268,10 +269,10 @@ impl State {
         true
     }
 
-    /// Opens the compact confirmation popup for signing normal Space `space` out of every site.
-    /// Refuses in Private browsing (its jar ends with the session anyway).
+    /// Opens the compact confirmation popup for resetting normal Space `space`'s logins and site
+    /// data. Works during private browsing too (it names the Space); refuses the private one.
     pub fn open_sign_out_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
-        if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
+        if !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
         self.prepare_for_confirm(tx);
@@ -517,7 +518,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 return el().w_full().h_full();
             };
             let (t, b) = sign_out_copy(sp);
-            (t, b, "Sign out", true, sp.name.clone(), color(sp.color(&s.theme)))
+            (t, b, "Reset", true, sp.name.clone(), color(sp.color(&s.theme)))
         }
     };
 

@@ -866,7 +866,7 @@ pub fn new_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem>
     } else if duplicate {
         format!("A space named “{name}” already exists")
     } else {
-        "New space, switched to immediately".into()
+        "New space, with its own logins".into()
     };
     vec![FollowupItem::new(Kind::Space, format!("Create space “{name}”"), subtitle, "Create", FollowupTarget::CreateSpace(name))]
 }
