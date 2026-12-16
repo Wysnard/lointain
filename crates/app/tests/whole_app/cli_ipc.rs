@@ -160,6 +160,14 @@ fn an_agent_token_reaches_only_its_own_folder_and_tabs() {
     let ta: TabInfo = serde_json::from_value(agent(&mut rt, &a, IpcRequest::Folder { cmd: FolderCmd::Open { url: "https://a.example".into() } }).data.unwrap()).unwrap();
     let tb: TabInfo = serde_json::from_value(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Open { url: "https://b.example".into() } }).data.unwrap()).unwrap();
     let eval = |tab: u64| IpcRequest::Eval { tab: Some(tab), expr: "document.title".into() };
+    // The person drags a tab of theirs into run A's folder: it stays theirs (final review, m2).
+    let theirs = IpcRequest::Open { url: "https://theirs.example".into(), space: None, private: false, background: true };
+    let dragged: TabInfo = serde_json::from_value(ipc::handle_sync_request(&mut rt.state, &mut tx, theirs).0.data.unwrap()).unwrap();
+    let fa = rt.state.b.current().folder_of(lointain_core::TabId(ta.id)).unwrap().id;
+    let sp = rt.state.b.active_space;
+    rt.state.b.place_tab_at(lointain_core::TabId(dragged.id), sp, lointain_core::Placement::Folder(fa), 1).unwrap();
+    assert!(rt.state.b.current().folder(fa).unwrap().tabs.contains(&lointain_core::TabId(dragged.id)));
+    assert_eq!(agent(&mut rt, &a, eval(dragged.id)).error.as_deref(), refused, "a tab the person put in the folder");
 
     // A wrong token, and one that differs by a single character.
     let wrong = "0".repeat(64);
@@ -231,6 +239,18 @@ fn an_agent_token_reaches_only_its_own_folder_and_tabs() {
     let token = data["token"].as_str().unwrap().to_string();
     assert!(agent(&mut rt, &token, IpcRequest::Folder { cmd: FolderCmd::Tabs }).ok, "a live token");
     let private_name = rt.state.b.space(private).unwrap().name.clone();
+    // From outside private browsing, folder commands do not reach the private space by name or
+    // id (final review, m4).
+    let normal = rt.state.b.private_return.unwrap();
+    rt.state.switch_space(normal);
+    for q in [private_name.clone(), private.0.to_string()] {
+        let list = FolderCmd::List { space: Some(q.clone()) };
+        let resp = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd: list }).0;
+        assert!(!resp.ok && resp.error.as_deref() == Some(&format!("space '{q}' not found")[..]), "{resp:?}");
+        let new = FolderCmd::New { name: "Peek".into(), agent: None, space: Some(q.clone()), kept: false };
+        assert!(!ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd: new }).0.ok);
+    }
+    assert!(rt.state.b.space(private).unwrap().folders.is_empty(), "nothing made in the private space");
     let cmd = FolderCmd::New { name: "Q".into(), agent: Some("claude".into()), space: Some(private_name), kept: false };
     assert!(!ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd }).0.ok);
 }

@@ -564,6 +564,12 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             IPC_PENDING.store(false, Ordering::Release);
             q.drain(..).collect()
         };
+        // Runs whose folder went away since (its space deleted or archived, the folder kept, let
+        // go or removed) are forgotten when requests come, not every frame: a token is checked
+        // against the live folders on every request anyway (`Runs::folder`).
+        if !s.runs.is_empty() {
+            s.runs.prune(&s.b);
+        }
         for item in batch {
             changed |= dispatch_request(s, tx, item.req, item.reply);
         }
@@ -1221,6 +1227,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> 
             }
             match s.b.new_tab_in_folder(sid, fid, &resolved) {
                 Ok(id) => {
+                    s.runs.opened(fid, id);
                     // The page loads out of view: the agent can drive it, the person keeps their tab.
                     s.ensure_engine_tab(id);
                     s.dirty = true;
@@ -1261,7 +1268,7 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
     match cmd {
         FolderCmd::List { space } => {
             let spaces: Vec<lointain_core::SpaceId> = match space {
-                Some(name) => match find_space(s, &name) {
+                Some(name) => match find_folder_space(s, &name) {
                     Some(sid) => vec![sid],
                     None => return (IpcResponse::err(format!("space '{name}' not found")), false),
                 },
@@ -1278,7 +1285,7 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
         FolderCmd::New { name, agent, space, kept } => {
             let named = space.is_some();
             let mut sid = match space {
-                Some(q) => match find_space(s, &q) {
+                Some(q) => match find_folder_space(s, &q) {
                     Some(sid) => sid,
                     None => return (IpcResponse::err(format!("space '{q}' not found")), false),
                 },
@@ -1445,6 +1452,12 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
             changed(s, fid)
         }
     }
+}
+
+/// A space for a folder command, as `find_folder` reaches folders: the private space only from
+/// inside private browsing, so `folders list|new --space Private` from outside finds nothing.
+fn find_folder_space(s: &State, query: &str) -> Option<lointain_core::SpaceId> {
+    find_space(s, query).filter(|&sid| s.b.space(sid).is_some_and(|sp| !sp.private) || s.b.in_private())
 }
 
 fn find_space(s: &State, query: &str) -> Option<lointain_core::SpaceId> {

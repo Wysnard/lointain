@@ -8,7 +8,7 @@
 //! session or a log) and dies when its run is over: handed back, stopped, kept or let go by the
 //! person, or the browser quitting.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{Browser, FolderId, TabId};
 
@@ -37,6 +37,9 @@ pub fn may_visit(url: &str) -> bool {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Runs {
     tokens: BTreeMap<String, FolderId>,
+    /// The tabs each run opened itself (its `folders open`, the tabs its pages opened): the only
+    /// tabs it reaches. A tab the person drags into the folder stays the person's.
+    opened: BTreeMap<FolderId, BTreeSet<TabId>>,
 }
 
 /// Prints the folders only: a token must never reach a log through `{:?}`.
@@ -54,7 +57,15 @@ impl Runs {
         let token: String = secret.iter().map(|b| format!("{b:02x}")).collect();
         self.tokens.retain(|_, f| *f != fid);
         self.tokens.insert(token.clone(), fid);
+        self.opened.insert(fid, BTreeSet::new());
         token
+    }
+
+    /// Records that the run over folder `fid` opened tab `tab` (nothing when no run is live).
+    pub fn opened(&mut self, fid: FolderId, tab: TabId) {
+        if let Some(tabs) = self.opened.get_mut(&fid) {
+            tabs.insert(tab);
+        }
     }
 
     /// The folder `token` may act on, if the token is live and its run still owns a running
@@ -74,20 +85,25 @@ impl Runs {
         (!sp.private && f.agent_running()).then_some(fid)
     }
 
-    /// Whether `token` may act on tab `tab`: a live run, and the tab is in its folder.
+    /// Whether `token` may act on tab `tab`: a live run, the tab is in its folder, and the run
+    /// opened it (a tab the person put there is not the agent's).
     pub fn reaches_tab(&self, token: &str, tab: TabId, b: &Browser) -> bool {
         let Some(fid) = self.folder(token, b) else { return false };
-        b.folder_space(fid).and_then(|s| b.space(s)).and_then(|s| s.folder(fid)).is_some_and(|f| f.tabs.contains(&tab))
+        self.opened.get(&fid).is_some_and(|t| t.contains(&tab))
+            && b.folder_space(fid).and_then(|s| b.space(s)).and_then(|s| s.folder(fid)).is_some_and(|f| f.tabs.contains(&tab))
     }
 
     /// Ends the run over folder `fid` (handed back, stopped, or taken over by the person).
     pub fn end(&mut self, fid: FolderId) {
         self.tokens.retain(|_, f| *f != fid);
+        self.opened.remove(&fid);
     }
 
     /// Forgets every token whose run is over in `b` (the folder is gone, handed back or kept).
     pub fn prune(&mut self, b: &Browser) {
         self.tokens.retain(|_, fid| b.folder_space(*fid).and_then(|s| b.space(s)).and_then(|s| s.folder(*fid)).is_some_and(|f| f.agent_running()));
+        let live: BTreeSet<FolderId> = self.tokens.values().copied().collect();
+        self.opened.retain(|fid, _| live.contains(fid));
     }
 
     /// Whether a live token runs folder `fid`.
@@ -153,6 +169,8 @@ mod tests {
         let tb = b.new_tab_in_folder(s, fb, "https://b.example").unwrap();
         let ka = runs.start(fa, &secret(0xab));
         let kb = runs.start(fb, &secret(0xcd));
+        runs.opened(fa, ta);
+        runs.opened(fb, tb);
         (b, runs, (fa, ka, ta), (fb, kb, tb), (person, mine))
     }
 
@@ -232,6 +250,21 @@ mod tests {
         assert!(runs.settle(&mut b));
         assert!(b.space(s).unwrap().folder(fb).unwrap().owner.as_ref().is_some_and(|o| o.done));
         assert!(!runs.settle(&mut b), "nothing left to settle");
+    }
+
+    #[test]
+    fn a_tab_the_person_puts_in_the_folder_stays_theirs() {
+        let (mut b, mut runs, (fa, ka, ta), _, (_, mine)) = two_runs();
+        let s = b.active_space;
+        // The person drags their own tab into the agent's folder.
+        b.place_tab_at(mine, s, crate::model::Placement::Folder(fa), 1).unwrap();
+        assert!(b.space(s).unwrap().folder(fa).unwrap().tabs.contains(&mine));
+        assert!(!runs.reaches_tab(&ka, mine, &b), "the person's tab, though in the folder");
+        assert!(runs.reaches_tab(&ka, ta, &b), "the run's own tab");
+        // Recording is for live runs only.
+        runs.end(fa);
+        runs.opened(fa, mine);
+        assert!(!runs.reaches_tab(&ka, mine, &b));
     }
 
     #[test]

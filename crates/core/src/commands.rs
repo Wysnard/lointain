@@ -829,7 +829,7 @@ impl FolderFacts {
 /// matches as well ("close" keeps Close tab first), and "folder" alone leads with Search in this
 /// folder, the one that changes nothing.
 const FOLDER_ACTION_SHADE: i64 = 40;
-fn is_bulk_folder_action(a: Action) -> bool {
+pub fn is_bulk_folder_action(a: Action) -> bool {
     matches!(
         a,
         Action::KeepFolder | Action::ReleaseFolder | Action::CloseFolderTabs | Action::LetGoFolder | Action::ArchiveFolder | Action::SplitInFolder | Action::DuplicateFolder | Action::FolderColour

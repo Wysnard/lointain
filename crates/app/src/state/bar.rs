@@ -256,11 +256,20 @@ impl State {
     /// lead, each saying whose run it was, so ⌘T then Enter answers it. With text typed they rank
     /// like any command, on their titles alone, so everyday words never act on them.
     fn lead_with_waiting_folders(&self, items: &mut Vec<Item>) {
-        // Rows that answer a waiting folder, by any target: its own rows and the two commands.
+        // Rows that answer a waiting folder, by any target: its own rows, the two commands, and,
+        // while the active tab is inside a waiting folder, every command that acts on the active
+        // tab's folder (Keep, Let go, Archive, Close all, Move to regular tabs…).
+        let in_waiting = self.b.active_folder().is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done));
         let acts_on_waiting = |it: &Item| {
             matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m))
                 || matches!(it.target, Target::Action(Action::KeepWaitingFolder | Action::LetGoWaitingFolder))
+                || (in_waiting && matches!(it.target, Target::Action(a) if commands::is_bulk_folder_action(a)))
         };
+        // The active folder's own Keep / Let go read the same as its waiting row: show one.
+        if in_waiting {
+            let waiting_titles: Vec<String> = items.iter().filter(|it| matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m))).map(|it| it.title.clone()).collect();
+            items.retain(|it| !(matches!(it.target, Target::Action(a) if commands::is_bulk_folder_action(a)) && waiting_titles.contains(&it.title)));
+        }
         let is_waiting = |it: &Item| matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m));
         if self.bar.query.text.trim().is_empty() {
             let waiting: Vec<Item> = self

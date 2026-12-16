@@ -287,6 +287,8 @@ impl State {
                         && lointain_core::agent_run::may_visit(&clean)
                         && let Ok(id) = self.b.new_tab_in_folder(space, fid, &clean)
                     {
+                        // Its page opened it: the run's own.
+                        self.runs.opened(fid, id);
                         self.ensure_engine_tab(id);
                         self.dirty = true;
                         return true;

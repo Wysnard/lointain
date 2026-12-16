@@ -82,20 +82,22 @@ A space is a context; inside it, folders are the one way to group tabs. A folder
 - **Keep or let go of a whole folder.** Drag a regular folder among the kept folders, or choose **Keep this folder** in its menu or in ⌘T: every tab in it becomes a kept link. **Move folder to regular tabs** turns it back. **Let go** closes a regular folder's tabs and removes it (Undo puts it back; ⇧⌘T reopens its pages one by one). A kept folder is let go by **Archive folder**: its links wait in *Archived folders*.
 - **Act on the whole folder.** From its menu (right-click or `…`) or from ⌘T while a tab in it is selected, where each command names the folder (*Archive “Transit”*): close all its tabs, split two of them, duplicate it, archive it. *Archived folders* in ⌘T lists them; Enter brings one back to its old place (or into the current space if its own is gone); its trash button or ⌘⌫ deletes one, after asking.
 - **Search in this folder.** The command opens ⌘T on that folder alone: type to find one of its tabs, Enter to switch, and its whole-folder commands below.
-- **A colour of its own.** A folder takes its space's colour until you give it one from its menu (*Folder colour*, the palette), from ⌘T (*Folder colour*, also `#hex`) or the CLI. Only its folder glyph takes the tint.
+- **A colour of its own.** A folder takes its space's colour until you give it one from its menu (*Folder colour*, the palette), from ⌘T (*Folder colour*, also `#hex`) or the CLI. Its folder glyph and the guide line beside its rows take the tint; the rows themselves stay as they are.
 - **Folders for agents.** An agent can make a regular folder for its run and open its tabs there, out of your way: your tab stays selected. While the run is on the folder shows a small spark and the agent's name; once the agent hands it back, a check. Point at the folder (or reach it with the keyboard) for **Keep** and **Let go** on its row; an empty ⌘T leads with *Keep “<name>”* and *Let go of “<name>”*; *Keep the waiting folder* and *Let go of the waiting folder* are commands you can give a key in `keys.toml`. A folder still running when Lointain quits comes back handed back:
 
   ```sh
   lointain folders new "Flight research" --agent claude   # prints the folder and the run's token
-  export LOINTAIN_RUN_TOKEN=<token>                        # in the agent's environment (or --token)
-  lointain folders open https://example.com               # a tab inside it, loading out of view
-  lointain eval document.title --tab <id>                 # page commands on the run's own tabs
-  lointain folders done                                   # hand it back (or `stop`)
-  lointain folders keep "Flight research"                 # yours, with no token: or let-go
+  (                                                       # the agent, with the token in its environment (or --token)
+    export LOINTAIN_RUN_TOKEN=<token>
+    lointain folders open https://example.com             # a tab inside it, loading out of view
+    lointain eval document.title --tab <id>               # page commands on the tabs the run opened
+    lointain folders done                                 # hand it back (or `stop`)
+  )
+  lointain folders keep "Flight research"                 # you, with no token: or let-go
   ```
 
   **What the token is, and what it is not.** It is a label that keeps a cooperating agent inside its run, not a sandbox:
-  - With the token, a command reaches only the run's folder and the tabs in it. A wrong token, another run's folder, and your folders and tabs all get the same refusal. Any other command given a token is refused rather than run as you.
+  - With the token, a command reaches only the run's folder and the tabs the run opened in it (a tab you drag into the folder stays yours). A wrong token, another run's folder, and your folders and tabs all get the same refusal. Any other command given a token is refused rather than run as you.
   - The token is 256 random bits, kept in memory only and never saved or logged. It stops working once the run is handed back or stopped, once you keep, let go of or archive the folder, or once Lointain quits.
   - Prefer `LOINTAIN_RUN_TOKEN` to `--token`: other programs can read a command's arguments, but not its environment.
   - **Any program running as your macOS user can act as you without a token.** The CLI's socket only keeps out other users: it is 0600, and connections from them are closed. Run an agent you don't trust as another user, or not at all.
@@ -123,7 +125,7 @@ Right-click a tab at any time to open its menu without switching pages. This can
 
 A tab you have not looked at for two hours goes to sleep: its page is let go and its row stays, dimmed like a closed kept link. Click it, or reach it any other way, to wake it. The page loads again at its address; scroll position, back history and anything typed into a form are gone, as after a restart. Tabs restored at launch start asleep until you first show them.
 
-The tab on screen and its split partner never sleep. Neither does a page that is playing sound or video, using the camera or the microphone, downloading a file or still loading, nor any private tab. Lointain asks the page before letting it go and looks again ten minutes later.
+The tab on screen and its split partner never sleep. Neither does a page that is playing sound or video, using the camera or the microphone, downloading a file or still loading, nor any private tab, nor the tabs of a folder whose agent run is still going. Lointain asks the page before letting it go and looks again ten minutes later.
 
 Right-click a tab for **Put to sleep**, **Wake tab** or **Sleep other tabs**. *Sleep other tabs* is also in the command bar. These act without asking the page. Just before a tab sleeps, Lointain takes one last snapshot of its page (never of a private tab), so pausing over a sleeping tab shows the page as you left it and when you last saw it.
 

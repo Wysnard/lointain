@@ -633,3 +633,70 @@ fn enter_on_everyday_words_never_answers_a_waiting_folder() {
         assert!(f.is_some_and(|f| f.section == Section::Regular && f.owner.as_ref().is_some_and(|o| o.done)), "{q:?} + Enter answered the waiting folder");
     }
 }
+
+/// With the active tab inside the waiting folder, no everyday word answers the folder through
+/// the active folder's own commands either (Keep this folder's hidden "adopt", Let go, Archive,
+/// Close all, Move to regular tabs…): Enter leaves it waiting (final review, M1).
+#[test]
+fn enter_inside_a_waiting_folder_never_answers_it() {
+    let words = [
+        "adopt", "folder", "agent", "group", "close", "close all", "all", "archive", "stow", "hide", "release", "unkeep", "regular", "tabs", "split", "pair",
+        "duplicate", "copy", "clone", "remove", "discard", "preserve", "bookmark", "save", "links", "waiting", "answer", "let", "kee", "move",
+    ];
+    for q in words {
+        let mut a = FolderId(0);
+        let (mut rt, _) = harness(|s| {
+            let (fid, tabs) = agent_folder(s, "Hut availability", true);
+            a = fid;
+            s.b.select_tab(tabs[0]).unwrap();
+        });
+        press(&mut rt, Key::Command('t'), true);
+        type_str(&mut rt, q);
+        let first = rt.state.results().into_iter().next().map(|it| (it.title, it.target));
+        press(&mut rt, Key::Enter, false);
+        frames(&mut rt);
+        let f = rt.state.b.spaces.iter().find_map(|sp| sp.folder(a));
+        assert!(
+            f.is_some_and(|f| f.section == Section::Regular && f.owner.as_ref().is_some_and(|o| o.done)) && rt.state.b.archived_folders.is_empty(),
+            "{q:?} + Enter answered the waiting folder (first row {first:?})"
+        );
+    }
+}
+
+/// "keep" with the active tab inside the waiting folder offers its Keep once (final review, n6).
+#[test]
+fn keep_inside_a_waiting_folder_offers_its_keep_once() {
+    let (mut rt, _) = harness(|s| {
+        let (_, tabs) = agent_folder(s, "Hut availability", true);
+        s.b.select_tab(tabs[0]).unwrap();
+    });
+    press(&mut rt, Key::Command('t'), true);
+    type_str(&mut rt, "keep");
+    let titles: Vec<String> = rt.state.results().into_iter().map(|it| it.title).collect();
+    assert_eq!(titles.iter().filter(|t| *t == "Keep “Hut availability”").count(), 1, "{titles:?}");
+}
+
+/// A running agent's tabs never sleep, by "Put to sleep", "Sleep other tabs" or the timer: the
+/// agent is driving them. Handed back, the usual rules apply (final review, m5).
+#[test]
+fn a_running_agents_tabs_never_sleep() {
+    let mut agent_tabs = vec![];
+    let mut other = TabId(0);
+    let mut f = FolderId(0);
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        other = open_tab(s, sp, "https://other.example", "Other");
+        let mine = open_tab(s, sp, "https://mine.example", "Mine");
+        (f, agent_tabs) = agent_folder(s, "Research", false);
+        s.b.select_tab(mine).unwrap();
+    });
+    for &t in &agent_tabs {
+        assert!(!lointain::sleep::can_sleep(&rt.state, t), "a running agent's tab");
+    }
+    assert!(lointain::sleep::can_sleep(&rt.state, other), "the person's other tab can");
+    assert_eq!(lointain::sleep::others(&rt.state), vec![other], "Sleep other tabs leaves the agent's tabs");
+    assert!(!rt.state.sleep_tab(agent_tabs[0], 1.0));
+    let sp = rt.state.b.active_space;
+    rt.state.b.hand_back_folder(sp, f).unwrap();
+    assert!(agent_tabs.iter().all(|&t| lointain::sleep::can_sleep(&rt.state, t)), "handed back: the usual rules");
+}
