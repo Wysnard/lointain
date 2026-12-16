@@ -282,6 +282,7 @@ split.with           Split with…
 split.new_tab        New tab in split
 split.flip           Flip split: side by side or stacked
 split.swap           Swap split sides
+split.focus_other    Focus other side of split
 split.end            Separate split tabs
 tabs.sleep_others    Sleep other tabs
 toast.dismiss        Dismiss notification
@@ -468,6 +469,10 @@ stdout:
   {
     "id": "split.swap",
     "title": "Swap split sides"
+  },
+  {
+    "id": "split.focus_other",
+    "title": "Focus other side of split"
   },
   {
     "id": "split.end",
@@ -1224,6 +1229,7 @@ page.print             (unbound)      Print
 page.dev_tools         (unbound)      Developer tools
 split.with             (unbound)      Split with…
 split.swap             (unbound)      Swap split sides
+split.focus_other      (unbound)      Focus other side of split
 split.end              (unbound)      Separate split tabs
 tabs.sleep_others      (unbound)      Sleep other tabs
 toast.action           (unbound)      Run notification action
@@ -1678,6 +1684,12 @@ stdout:
     "glyphs": "",
     "id": "split.swap",
     "title": "Swap split sides"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "split.focus_other",
+    "title": "Focus other side of split"
   },
   {
     "chords": [],

@@ -3420,6 +3420,7 @@ Command | Print | page.print · Unbound | Rebind | EnterScope(ShortcutEdit("page
 Command | Developer tools | page.dev_tools · Unbound | Rebind | EnterScope(ShortcutEdit("page.dev_tools")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Split with… | split.with · Unbound | Rebind | EnterScope(ShortcutEdit("split.with")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Swap split sides | split.swap · Unbound | Rebind | EnterScope(ShortcutEdit("split.swap")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Focus other side of split | split.focus_other · Unbound | Rebind | EnterScope(ShortcutEdit("split.focus_other")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Separate split tabs | split.end · Unbound | Rebind | EnterScope(ShortcutEdit("split.end")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Sleep other tabs | tabs.sleep_others · Unbound | Rebind | EnterScope(ShortcutEdit("tabs.sleep_others")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Run notification action | toast.action · Unbound | Rebind | EnterScope(ShortcutEdit("toast.action")) | None | Some("KEYBOARD SHORTCUTS") | false

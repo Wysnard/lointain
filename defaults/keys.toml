@@ -18,7 +18,7 @@
 # With no key until you give one: extension.popup, keys.open, and every command bar
 # action: page.print, page.dev_tools, tab.pin,
 # space.delete, private.end, appearance.open, config.open,
-# downloads.open, extensions.manage, extensions.load, chromium.settings, app.quit.
+# downloads.open, extensions.manage, extensions.load, chromium.settings, split.focus_other, app.quit.
 #
 # Examples (remove the # to use one):
 # "sidebar.toggle" = ""
