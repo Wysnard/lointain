@@ -43,18 +43,40 @@ fi
 
 # 2. Clone a warm target/debug from the most recently built checkout.
 if [ "${LOINTAIN_SKIP_TARGET:-0}" != 1 ] && [ ! -d target/debug ]; then
-  best= best_time=0
+  # Prefer a checkout whose cargo is idle: a build in progress creates and
+  # deletes files (codegen units, rmeta temps, rlibs being rewritten) while
+  # cp walks the tree. Cargo holds .cargo-lock open for the whole build.
+  best= best_time=0 busy= busy_time=0
   for o in "${others[@]}"; do
     lock="$o/target/debug/.cargo-lock"
     [ -e "$lock" ] || continue
     t=$(stat -f %m "$lock")
-    if [ "$t" -gt "$best_time" ]; then best=$o best_time=$t; fi
+    if lsof -t -- "$lock" >/dev/null 2>&1; then
+      if [ "$t" -gt "$busy_time" ]; then busy=$o busy_time=$t; fi
+    elif [ "$t" -gt "$best_time" ]; then
+      best=$o best_time=$t
+    fi
   done
+  if [ -z "$best" ] && [ -n "$busy" ]; then
+    best=$busy
+    echo "Every built checkout is building; cloning $best anyway (cargo rebuilds what is missing)."
+  fi
   if [ -n "$best" ]; then
     echo "Cloning target/debug from $best (copy-on-write)"
     mkdir -p target
-    cp -cR "$best/target/debug" target/debug
-    rm -f target/debug/.cargo-lock
+    err=$(mktemp)
+    if ! cp -cR "$best/target/debug" target/debug 2>"$err"; then
+      # Files that vanished mid-copy are a build's temporaries or outputs it is
+      # rewriting; cargo sees a missing output as stale and rebuilds that unit.
+      # Anything else (disk full, permissions) is a real failure.
+      if grep -v 'No such file or directory' "$err" >&2; then
+        rm -f "$err"
+        echo "Cloning target/debug failed; remove target/debug and run again." >&2
+        exit 1
+      fi
+      echo "Skipped $(wc -l <"$err" | tr -d ' ') files that vanished mid-copy (the source was building)."
+    fi
+    rm -f "$err" target/debug/.cargo-lock
   else
     echo "No built checkout to clone target/debug from; first build will be cold."
   fi
