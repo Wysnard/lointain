@@ -9,7 +9,7 @@ mod folders;
 
 use std::collections::BTreeMap;
 
-pub use archive::{ArchivedFolder, ArchivedSpace, ArchivedSplit, ArchivedTab};
+pub use archive::{ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab};
 
 // ---- Ids & name limits --------------------------------------------------------------------------
 
@@ -40,7 +40,9 @@ pub enum Section {
     Regular,
 }
 
-/// A collapsible single-level folder inside a space's Kept or Regular section.
+/// A collapsible single-level folder inside a space's Kept or Regular section: Lointain's one
+/// way to group tabs. Its section is its lifetime: a Kept folder holds links that stay, a Regular
+/// folder holds live tabs for a task right now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
     pub id: FolderId,
@@ -48,7 +50,23 @@ pub struct Folder {
     pub section: Section,
     pub open: bool,
     pub tabs: Vec<TabId>,
+    /// A colour of its own; `None` takes the space's colour.
+    pub color: Option<SpaceColor>,
+    /// The agent run that made this folder, until the person keeps it or lets it go.
+    pub owner: Option<FolderOwner>,
 }
+
+/// An agent run that owns a folder: it opens tabs into it, then hands it back (`done`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderOwner {
+    /// What the agent calls itself (`claude`, `codex`), as the CLI gave it.
+    pub agent: String,
+    /// The run is over and the folder waits for the person to keep it or let it go.
+    pub done: bool,
+}
+
+/// Maximum character length of an agent's name on a folder.
+pub const MAX_AGENT_NAME: usize = 24;
 
 /// The three sidebar tab tiers inside a space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -426,6 +444,10 @@ pub enum Refused {
     AcrossPrivate,
     /// A space colour that is not `#rgb` or `#rrggbb`.
     BadColor,
+    /// A folder step that needs an agent owner, on a folder with none.
+    NotOwned,
+    /// A folder with fewer than two open tabs cannot show two of them in split.
+    TooFewTabs,
 }
 
 /// A space's colour: one of the palette's, or one of its own.
@@ -444,6 +466,8 @@ pub struct Browser {
     pub private_return: Option<SpaceId>,
     /// Normal spaces stowed out of active navigation and normal search (oldest first).
     pub archived: Vec<ArchivedSpace>,
+    /// Folders stowed out of their space (oldest first), restored from the bar.
+    pub archived_folders: Vec<ArchivedFolderEntry>,
     next_id: u64,
     clock: u64,
 }
@@ -475,6 +499,7 @@ impl Browser {
             active_space: id,
             private_return: None,
             archived: vec![],
+            archived_folders: vec![],
             next_id: 2,
             clock: 0,
         }

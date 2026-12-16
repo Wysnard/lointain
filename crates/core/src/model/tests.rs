@@ -68,6 +68,17 @@ enum Op {
     Replace(usize, usize),
     OpenPrivate,
     EndPrivate,
+    /// A folder of tab `i` in its space (kept or regular), or an agent's empty one.
+    NewFolder(usize, bool),
+    AgentFolder(usize),
+    TabInFolder(usize),
+    ConvertFolder(usize, bool),
+    ArchiveFolder(usize),
+    RestoreFolder(usize, usize),
+    DuplicateFolder(usize),
+    SplitInFolder(usize),
+    RemoveFolder(usize),
+    HandBack(usize),
 }
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
@@ -92,7 +103,23 @@ fn op() -> impl Strategy<Value = Op> {
         2 => (0..12usize, 0..12usize).prop_map(|(i, j)| Op::Replace(i, j)),
         1 => Just(Op::OpenPrivate),
         1 => Just(Op::EndPrivate),
+        2 => (0..12usize, any::<bool>()).prop_map(|(t, k)| Op::NewFolder(t, k)),
+        1 => (0..4usize).prop_map(Op::AgentFolder),
+        1 => (0..6usize).prop_map(Op::TabInFolder),
+        1 => (0..6usize, any::<bool>()).prop_map(|(f, k)| Op::ConvertFolder(f, k)),
+        1 => (0..6usize).prop_map(Op::ArchiveFolder),
+        1 => (0..4usize, 0..4usize).prop_map(|(a, s)| Op::RestoreFolder(a, s)),
+        1 => (0..6usize).prop_map(Op::DuplicateFolder),
+        1 => (0..6usize).prop_map(Op::SplitInFolder),
+        1 => (0..6usize).prop_map(Op::RemoveFolder),
+        1 => (0..6usize).prop_map(Op::HandBack),
     ]
+}
+
+/// A folder anywhere, by index, with one that never exists (in a real space) for refusals.
+fn pick_folder(b: &Browser, i: usize) -> (SpaceId, FolderId) {
+    let all: Vec<(SpaceId, FolderId)> = b.spaces.iter().flat_map(|s| s.folders.iter().map(move |f| (s.id, f.id))).chain([(b.active_space, FolderId(10_000))]).collect();
+    all[i % all.len()]
 }
 
 fn pick_tab(b: &Browser, i: usize) -> TabId {
@@ -272,6 +299,42 @@ proptest! {
                         assert!(b.private_return.is_none());
                     })
                 }
+                Op::NewFolder(i, kept) => { let t = pick_tab(&b, i); match b.tab(t).map(|x| x.space) {
+                    Some(s) => b.create_folder(s, &format!("F{}", b.tabs.len()), if kept { Section::Kept } else { Section::Regular }, &[t]).map(|_| ()),
+                    None => Err(Refused::NoSuchTab),
+                } }
+                Op::AgentFolder(s) => { let s = pick_space(&b, s); b.create_agent_folder(s, "Run", "agent").map(|f| {
+                    let sp = b.space(s).unwrap();
+                    assert!(sp.folder(f).unwrap().owner.is_some() && sp.folder(f).unwrap().section == Section::Regular);
+                }) }
+                Op::TabInFolder(f) => { let (s, f) = pick_folder(&b, f); let active = b.space(s).and_then(|x| x.active); b.new_tab_in_folder(s, f, "https://y.example").map(|t| {
+                    // postcondition: last in the folder, and the person's tab stays selected
+                    assert_eq!(b.space(s).unwrap().folder(f).unwrap().tabs.last(), Some(&t));
+                    assert_eq!(b.space(s).unwrap().active, active);
+                }) }
+                Op::ConvertFolder(f, kept) => { let (s, f) = pick_folder(&b, f); b.convert_folder(s, f, if kept { Section::Kept } else { Section::Regular }) }
+                Op::ArchiveFolder(f) => { let (s, f) = pick_folder(&b, f); let n = b.archived_folders.len(); b.archive_folder(s, f, 1).map(|(_, gone)| {
+                    assert!(gone.iter().all(|t| b.tab(*t).is_none()));
+                    assert_eq!(b.archived_folders.len(), n + 1);
+                }) }
+                Op::RestoreFolder(a, s) => { let s = pick_space(&b, s);
+                    let ids: Vec<ArchiveId> = b.archived_folders.iter().map(|a| a.id).chain([ArchiveId(10_000)]).collect();
+                    let aid = ids[a % ids.len()];
+                    let want = b.archived_folders.iter().find(|x| x.id == aid).map(|x| x.folder.tabs.iter().map(|t| t.url.clone()).collect::<Vec<_>>());
+                    b.restore_archived_folder(aid, s).map(|(into, f, tabs)| {
+                        // postcondition: the same addresses, in order, in a normal space
+                        let urls: Vec<String> = tabs.iter().map(|t| b.tab(*t).unwrap().url.clone()).collect();
+                        assert_eq!(Some(urls), want);
+                        assert!(!b.space(into).unwrap().private && b.space(into).unwrap().folder(f).is_some());
+                    }) }
+                Op::DuplicateFolder(f) => { let (s, f) = pick_folder(&b, f); b.duplicate_folder(s, f).map(|_| ()) }
+                Op::SplitInFolder(f) => { let (s, f) = pick_folder(&b, f); b.split_in_folder(s, f).map(|(x, y)| {
+                    let fold = b.space(s).unwrap().folder(f).unwrap();
+                    assert!(fold.tabs.contains(&x) && fold.tabs.contains(&y));
+                    assert!(b.space(s).unwrap().split_of(x).is_some_and(|sp| sp.has(y)));
+                }) }
+                Op::RemoveFolder(f) => { let (s, f) = pick_folder(&b, f); b.remove_folder_and_tabs(s, f).map(|gone| assert!(gone.iter().all(|t| b.tab(*t).is_none()))) }
+                Op::HandBack(f) => { let (s, f) = pick_folder(&b, f); b.hand_back_folder(s, f) }
             };
             // invariant: what a session save holds never includes the private space
             let saved = crate::session::save(&b, &[]);
@@ -282,6 +345,16 @@ proptest! {
             }
             let bad = b.check();
             prop_assert!(bad.is_empty(), "invariants broken: {:?}", bad);
+            // invariant: folders' colours, owners and the folder archive survive a save
+            let (r, _) = crate::session::restore(&saved).expect("a save restores");
+            let norm = |b: &Browser| -> Vec<(String, Section, Option<SpaceColor>, Option<FolderOwner>, usize)> {
+                b.spaces.iter().filter(|s| !s.private).flat_map(|s| s.folders.iter().map(|f| (f.name.clone(), f.section, f.color.clone(), f.owner.clone(), f.tabs.len()))).collect()
+            };
+            let (mut want, mut got) = (norm(&b), norm(&r));
+            want.sort_by(|a, b| a.0.cmp(&b.0));
+            got.sort_by(|a, b| a.0.cmp(&b.0));
+            prop_assert_eq!(got, want);
+            prop_assert_eq!(r.archived_folders.len(), b.archived_folders.len());
         }
     }
 }
@@ -395,6 +468,8 @@ proptest! {
                 Op::Unsplit(i) => { let t = pick_tab(&b, i); b.unsplit(t) }
                 Op::Resize(i, share) => { let t = pick_tab(&b, i); b.resize_split(t, share) }
                 Op::Replace(i, j) => { let (k, n) = (pick_tab(&b, i), pick_tab(&b, j)); b.replace_in_split(k, n) }
+                // Folders hold tabs this drop check does not place (pinned and loose tabs only).
+                _ => Ok(()),
             };
         }
         let tab = pick_tab(&b, t);
@@ -703,4 +778,172 @@ fn reorder_space_preserves_identities_active_space_private_tail_archives_and_tar
     assert!(restored.private_space().is_none(), "private space never persisted");
     assert_eq!(restored.archived.len(), 1);
     assert!(restored.check().is_empty());
+}
+
+// ---- Folders as the one grouping unit -----------------------------------------------------------
+
+/// A space with a Regular folder "Task" of three live tabs and a Kept folder "Refs" of two links
+/// (the second navigated away), plus a loose tab.
+fn foldered() -> (Browser, SpaceId, FolderId, FolderId, Vec<TabId>) {
+    let (mut b, ids) = three();
+    let s = b.active_space;
+    let task = b.create_folder(s, "Task", Section::Regular, &ids).unwrap();
+    let r1 = b.new_tab(s, "https://r1.example").unwrap();
+    let r2 = b.new_tab(s, "https://r2.example").unwrap();
+    let refs = b.create_folder(s, "Refs", Section::Kept, &[r1, r2]).unwrap();
+    b.tab_mut(r2).unwrap().url = "https://r2.example/away".into();
+    let loose = b.new_tab(s, "https://loose.example").unwrap();
+    let mut all = ids;
+    all.extend([r1, r2, loose]);
+    assert!(b.check().is_empty(), "{:?}", b.check());
+    (b, s, task, refs, all)
+}
+
+#[test]
+fn keeping_a_folder_converts_its_tabs_and_ends_an_agents_run() {
+    let (mut b, s, task, _, ids) = foldered();
+    b.space_mut(s).unwrap().folder_mut(task).unwrap().owner = Some(FolderOwner { agent: "claude".into(), done: true });
+    b.convert_folder(s, task, Section::Kept).unwrap();
+    let f = b.current().folder(task).unwrap();
+    assert_eq!(f.section, Section::Kept);
+    assert_eq!(f.owner, None, "kept means the person's");
+    assert!(ids[..3].iter().all(|&t| b.current().is_preserved(t)));
+    b.convert_folder(s, task, Section::Regular).unwrap();
+    assert!(ids[..3].iter().all(|&t| !b.current().is_preserved(t) && b.tab(t).unwrap().open));
+    assert!(b.check().is_empty());
+}
+
+#[test]
+fn archiving_a_folder_and_restoring_it_gives_back_the_same_tabs() {
+    let (mut b, s, task, refs, ids) = foldered();
+    b.select_tab(ids[1]).unwrap();
+    b.split(ids[1], ids[5], Side::Right).unwrap();
+    b.select_tab(ids[1]).unwrap();
+    let before_task: Vec<(String, bool)> = b.current().folder(task).unwrap().tabs.iter().map(|&t| (b.tab(t).unwrap().url.clone(), b.tab(t).unwrap().open)).collect();
+    b.set_folder_color(s, task, Some(SpaceColor::Own("#a1b2c3".into()))).unwrap();
+
+    let (aid, gone) = b.archive_folder(s, task, 42).unwrap();
+    assert_eq!(gone, ids[..3].to_vec());
+    assert!(b.current().folder(task).is_none());
+    assert!(gone.iter().all(|t| b.tab(*t).is_none()));
+    assert!(b.current().splits.is_empty(), "the split with a tab that left ends");
+    assert!(b.current().active.is_some_and(|a| !gone.contains(&a)), "the active tab moved on");
+    assert_eq!(b.archived_folders.len(), 1);
+    assert!(b.check().is_empty(), "{:?}", b.check());
+
+    let (into, fid, back) = b.restore_archived_folder(aid, s).unwrap();
+    assert_eq!(into, s);
+    let f = b.current().folder(fid).unwrap();
+    assert_eq!((f.name.as_str(), f.section), ("Task", Section::Regular));
+    assert_eq!(f.color, Some(SpaceColor::Own("#a1b2c3".into())));
+    let after: Vec<(String, bool)> = back.iter().map(|&t| (b.tab(t).unwrap().url.clone(), b.tab(t).unwrap().open)).collect();
+    assert_eq!(after, before_task);
+    assert!(b.archived_folders.is_empty());
+    assert!(b.check().is_empty(), "{:?}", b.check());
+
+    // A kept folder keeps its links' origins through the archive.
+    let (aid, _) = b.archive_folder(s, refs, 43).unwrap();
+    let (_, fid, back) = b.restore_archived_folder(aid, s).unwrap();
+    assert_eq!(b.current().folder(fid).unwrap().section, Section::Kept);
+    let r2 = b.tab(back[1]).unwrap();
+    assert_eq!((r2.url.as_str(), r2.original_url()), ("https://r2.example/away", "https://r2.example"));
+    assert!(b.check().is_empty());
+}
+
+#[test]
+fn a_folder_restores_into_the_current_space_when_its_own_is_gone_and_never_into_private() {
+    let (mut b, s, task, _, _) = foldered();
+    let (aid, _) = b.archive_folder(s, task, 1).unwrap();
+    let other = b.new_space("Other");
+    b.close_space(s).unwrap();
+    let (into, _, _) = b.restore_archived_folder(aid, other).unwrap();
+    assert_eq!(into, other);
+    assert!(b.check().is_empty());
+
+    let (p, _) = b.open_private("Private");
+    let t = b.new_tab(p, "https://secret.example").unwrap();
+    let pf = b.create_folder(p, "Secret", Section::Regular, &[t]).unwrap();
+    assert_eq!(b.archive_folder(p, pf, 2), Err(Refused::AcrossPrivate));
+    assert_eq!(b.restore_archived_folder(ArchiveId(999), p), Err(Refused::NoSuchArchive));
+}
+
+#[test]
+fn duplicating_a_folder_copies_its_links_under_a_free_name() {
+    let (mut b, s, task, refs, ids) = foldered();
+    b.space_mut(s).unwrap().folder_mut(task).unwrap().owner = Some(FolderOwner { agent: "codex".into(), done: false });
+    let (copy, tabs) = b.duplicate_folder(s, task).unwrap();
+    let sp = b.current();
+    let f = sp.folder(copy).unwrap();
+    assert_eq!(f.name, "Task (2)");
+    assert_eq!(f.owner, None, "a copy is the person's");
+    assert_eq!(sp.folders.iter().position(|x| x.id == copy), sp.folders.iter().position(|x| x.id == task).map(|i| i + 1));
+    let urls: Vec<&str> = tabs.iter().map(|&t| b.tab(t).unwrap().url.as_str()).collect();
+    assert_eq!(urls, ["https://a.example", "https://b.example", "https://c.example"]);
+    assert!(tabs.iter().all(|t| !ids.contains(t)));
+
+    let (kcopy, ktabs) = b.duplicate_folder(s, refs).unwrap();
+    assert_eq!(b.current().folder(kcopy).unwrap().name, "Refs (2)");
+    let k2 = b.tab(ktabs[1]).unwrap();
+    assert_eq!(k2.url, "https://r2.example", "the copy starts at the kept link");
+    assert!(!k2.open);
+    assert!(b.check().is_empty(), "{:?}", b.check());
+}
+
+#[test]
+fn splitting_in_a_folder_pairs_the_active_tab_with_the_next_open_one() {
+    let (mut b, s, task, refs, ids) = foldered();
+    b.select_tab(ids[2]).unwrap();
+    assert_eq!(b.split_in_folder(s, task), Ok((ids[2], ids[0])), "wraps to the first");
+    assert!(b.current().split_of(ids[2]).is_some_and(|sp| sp.has(ids[0])));
+    assert_eq!(b.split_in_folder(s, task), Ok((ids[0], ids[1])), "again from the new active tab");
+    // A kept folder with one open link has too few.
+    b.close_all_keeping_links(s, refs).unwrap();
+    b.select_tab(ids[3]).unwrap();
+    assert_eq!(b.split_in_folder(s, refs), Err(Refused::TooFewTabs));
+    assert!(b.check().is_empty(), "{:?}", b.check());
+}
+
+#[test]
+fn an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go() {
+    let (mut b, s, _, _, ids) = foldered();
+    let before = b.current().active;
+    let f = b.create_agent_folder(s, "Task", "  claude ").unwrap();
+    let folder = b.current().folder(f).unwrap();
+    assert_eq!(folder.name, "Task (2)", "an agent never gets refused a name");
+    assert_eq!(folder.section, Section::Regular);
+    assert_eq!(folder.owner, Some(FolderOwner { agent: "claude".into(), done: false }));
+    let t1 = b.new_tab_in_folder(s, f, "https://x.example").unwrap();
+    let t2 = b.new_tab_in_folder(s, f, "https://y.example").unwrap();
+    assert_eq!(b.current().folder(f).unwrap().tabs, vec![t1, t2]);
+    assert_eq!(b.current().active, before, "an agent's tabs never take the person's place");
+    assert!(b.check().is_empty(), "{:?}", b.check());
+
+    assert_eq!(b.hand_back_folder(s, b.current().folders[0].id), Err(Refused::NotOwned));
+    b.hand_back_folder(s, f).unwrap();
+    assert!(b.current().folder(f).unwrap().owner.as_ref().unwrap().done);
+
+    let snapshot = b.clone();
+    b.convert_folder(s, f, Section::Kept).unwrap();
+    assert_eq!(b.current().folder(f).unwrap().owner, None);
+
+    let mut b = snapshot;
+    b.select_tab(t1).unwrap();
+    assert_eq!(b.remove_folder_and_tabs(s, f), Ok(vec![t1, t2]));
+    assert!(b.current().folder(f).is_none() && b.tab(t1).is_none());
+    assert!(b.current().active.is_some_and(|a| ids.contains(&a)));
+    assert!(b.check().is_empty(), "{:?}", b.check());
+}
+
+#[test]
+fn a_folder_colour_is_its_own_or_its_spaces() {
+    let (mut b, s, task, _, _) = foldered();
+    assert_eq!(b.current().folder(task).unwrap().color, None);
+    for bad in ["red", "#12", "#gggggg", "123456"] {
+        assert_eq!(b.set_folder_color(s, task, Some(SpaceColor::Own(bad.into()))), Err(Refused::BadColor));
+    }
+    b.set_folder_color(s, task, Some(SpaceColor::Palette(3))).unwrap();
+    assert_eq!(b.current().folder(task).unwrap().color, Some(SpaceColor::Palette(3)));
+    b.set_folder_color(s, task, None).unwrap();
+    assert_eq!(b.current().folder(task).unwrap().color, None);
+    assert_eq!(b.set_folder_color(s, FolderId(999), None), Err(Refused::NoSuchFolder));
 }

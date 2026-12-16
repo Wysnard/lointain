@@ -15,7 +15,7 @@ impl Browser {
             .any(|f| Some(f.id) != ignore && f.name.eq_ignore_ascii_case(name))
     }
 
-    fn unique_folder_name(s: &Space, base: &str) -> String {
+    pub(super) fn unique_folder_name(s: &Space, base: &str) -> String {
         if !Self::folder_name_taken(s, base, None) {
             return base.to_string();
         }
@@ -60,6 +60,8 @@ impl Browser {
             section,
             open: true,
             tabs: vec![],
+            color: None,
+            owner: None,
         });
         for (idx, &tid) in initial_tabs.iter().enumerate() {
             self.place_tab_at(tid, space, Placement::Folder(fid), idx)?;
@@ -111,7 +113,12 @@ impl Browser {
             }
         }
         let s = self.space_mut(space).expect("checked");
-        s.folder_mut(fid).expect("checked").section = section;
+        let f = s.folder_mut(fid).expect("checked");
+        f.section = section;
+        // Keeping a folder makes it the person's: an agent's run over it ends there.
+        if preserved {
+            f.owner = None;
+        }
         Ok(())
     }
 
@@ -326,5 +333,151 @@ impl Browser {
             }
         }
         Ok(members)
+    }
+
+    // ---- Whole-folder steps: find, colour, owner, remove, duplicate, split --------------------
+
+    /// The space holding folder `fid`, if any.
+    pub fn folder_space(&self, fid: FolderId) -> Option<SpaceId> {
+        self.spaces.iter().find(|s| s.folder(fid).is_some()).map(|s| s.id)
+    }
+
+    /// The folder holding the current space's active tab, if any.
+    pub fn active_folder(&self) -> Option<&Folder> {
+        let sp = self.current();
+        sp.active.and_then(|a| sp.folder_of(a))
+    }
+
+    /// Gives folder `fid` a colour of its own (a palette index, or `#rgb` / `#rrggbb`), or takes
+    /// it back to its space's colour with `None`. Refused (`BadColor`) for anything else.
+    pub fn set_folder_color(&mut self, space: SpaceId, fid: FolderId, color: Option<SpaceColor>) -> Result<(), Refused> {
+        if let Some(SpaceColor::Own(hex)) = &color
+            && !(hex.starts_with('#') && matches!(hex.len(), 4 | 7) && crate::theme::parse_hex(hex).is_some())
+        {
+            return Err(Refused::BadColor);
+        }
+        let s = self.space_mut(space).ok_or(Refused::NoSuchSpace)?;
+        s.folder_mut(fid).ok_or(Refused::NoSuchFolder)?.color = color;
+        Ok(())
+    }
+
+    /// Creates a Regular folder in `space` owned by agent `agent`, for one agent run. The name is
+    /// made free (`Research (2)`) rather than refused, since an agent cannot pick another.
+    pub fn create_agent_folder(&mut self, space: SpaceId, name: &str, agent: &str) -> Result<FolderId, Refused> {
+        let clean = Self::normalize_folder_name(name)?;
+        let agent: String = agent.trim().chars().take(MAX_AGENT_NAME).collect();
+        let agent = if agent.is_empty() { "agent".to_string() } else { agent };
+        let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
+        let free = Self::unique_folder_name(s, &clean);
+        let fid = self.create_folder(space, &free, Section::Regular, &[])?;
+        self.space_mut(space).expect("checked").folder_mut(fid).expect("made").owner = Some(FolderOwner { agent, done: false });
+        Ok(fid)
+    }
+
+    /// The agent hands its folder back: the run is over, and the folder waits for the person to
+    /// keep it or let it go. Refused (`NotOwned`) on a folder no agent owns.
+    pub fn hand_back_folder(&mut self, space: SpaceId, fid: FolderId) -> Result<(), Refused> {
+        let s = self.space_mut(space).ok_or(Refused::NoSuchSpace)?;
+        let f = s.folder_mut(fid).ok_or(Refused::NoSuchFolder)?;
+        let owner = f.owner.as_mut().ok_or(Refused::NotOwned)?;
+        owner.done = true;
+        Ok(())
+    }
+
+    /// Opens a new tab at `url` at the end of folder `fid` (a Regular folder's tab is live; a Kept
+    /// folder's is a kept link, open). Does not select it.
+    pub fn new_tab_in_folder(&mut self, space: SpaceId, fid: FolderId, url: &str) -> Result<TabId, Refused> {
+        let end = {
+            let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
+            s.folder(fid).ok_or(Refused::NoSuchFolder)?.tabs.len()
+        };
+        let tid = TabId(self.fresh());
+        self.tabs.insert(
+            tid,
+            Tab { id: tid, space, url: url.into(), title: String::new(), loading: true, last_active: 0, open: true, saved_url: None, saved_title: None },
+        );
+        self.space_mut(space).expect("checked").tabs.push(tid);
+        if let Err(e) = self.place_tab_at(tid, space, Placement::Folder(fid), end) {
+            let s = self.space_mut(space).expect("checked");
+            s.tabs.retain(|&t| t != tid);
+            self.tabs.remove(&tid);
+            return Err(e);
+        }
+        Ok(tid)
+    }
+
+    /// Removes folder `fid` and every tab in it, kept links included: letting a whole folder go.
+    /// Splits with its tabs end; the active tab moves on. Returns the removed tabs.
+    pub fn remove_folder_and_tabs(&mut self, space: SpaceId, fid: FolderId) -> Result<Vec<TabId>, Refused> {
+        let members = {
+            let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
+            s.folder(fid).ok_or(Refused::NoSuchFolder)?.tabs.clone()
+        };
+        let active_gone = {
+            let s = self.space_mut(space).expect("checked");
+            s.folders.retain(|f| f.id != fid);
+            s.splits.retain(|sp| !members.contains(&sp.a) && !members.contains(&sp.b));
+            s.active.is_some_and(|a| members.contains(&a))
+        };
+        for tid in &members {
+            self.tabs.remove(tid);
+        }
+        if active_gone {
+            let next = self.fallback_active(space, None, None);
+            self.space_mut(space).expect("checked").active = next;
+            if let Some(next) = next {
+                let now = self.tick();
+                if let Some(t) = self.tabs.get_mut(&next) {
+                    t.last_active = now;
+                }
+            }
+        }
+        Ok(members)
+    }
+
+    /// Duplicates folder `fid` right after itself: same section, colour and tabs (fresh ids, kept
+    /// copies closed, regular copies live), named `Name (2)`. No owner: the copy is the person's.
+    /// Returns the copy and its tabs.
+    pub fn duplicate_folder(&mut self, space: SpaceId, fid: FolderId) -> Result<(FolderId, Vec<TabId>), Refused> {
+        let mut af = {
+            let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
+            let f = s.folder(fid).ok_or(Refused::NoSuchFolder)?;
+            self.snapshot_archived_folder(f)
+        };
+        af.owner = None;
+        if af.section == Section::Kept {
+            for t in &mut af.tabs {
+                // A copy starts at the kept link, not where its page wandered.
+                if let Some(orig) = t.saved_url.take() {
+                    t.url = orig;
+                }
+                if let Some(st) = t.saved_title.take() {
+                    t.title = st;
+                }
+                t.open = false;
+            }
+        }
+        Ok(self.insert_folder_copy(space, &af, Some(fid)))
+    }
+
+    /// Shows two of folder `fid`'s open tabs side by side: the active tab when it is in the folder
+    /// (else the folder's first open tab), beside the next open tab after it (wrapping). Selects
+    /// the pair. Refused (`TooFewTabs`) with fewer than two open tabs.
+    pub fn split_in_folder(&mut self, space: SpaceId, fid: FolderId) -> Result<(TabId, TabId), Refused> {
+        let (a, b) = {
+            let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
+            let f = s.folder(fid).ok_or(Refused::NoSuchFolder)?;
+            let open: Vec<TabId> = f.tabs.iter().copied().filter(|&t| self.is_tab_open(t)).collect();
+            if open.len() < 2 {
+                return Err(Refused::TooFewTabs);
+            }
+            let i = s.active.and_then(|a| open.iter().position(|&t| t == a)).unwrap_or(0);
+            (open[i], open[(i + 1) % open.len()])
+        };
+        if self.space(space).and_then(|s| s.split_of(a)).is_some_and(|sp| sp.has(b)) {
+            return Ok((a, b));
+        }
+        self.split(a, b, Side::Right)?;
+        Ok((a, b))
     }
 }
