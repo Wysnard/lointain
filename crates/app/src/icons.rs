@@ -189,6 +189,7 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::NewPrivate | Action::EndPrivate => &MASK,
         Action::DeleteSpace => &TRASH,
         Action::ArchiveSpace | Action::ArchivedSpaces => &ARCHIVE,
+        Action::SignOutSpace => &COOKIE,
         Action::NextSpace | Action::PrevSpace => &SPACE,
         Action::ToggleSidebar => &SIDEBAR,
         Action::Appearance => &PALETTE,

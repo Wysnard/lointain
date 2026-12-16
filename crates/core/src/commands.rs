@@ -15,6 +15,8 @@ pub enum Action {
     DeleteSpace,
     ArchiveSpace,
     ArchivedSpaces,
+    /// Signs this space out of every site: it starts a new, empty cookie jar (after a confirm).
+    SignOutSpace,
     NextSpace,
     PrevSpace,
     ToggleSidebar,
@@ -65,7 +67,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 49] = [
+    pub const ALL: [Action; 50] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -73,6 +75,7 @@ impl Action {
         Action::DeleteSpace,
         Action::ArchiveSpace,
         Action::ArchivedSpaces,
+        Action::SignOutSpace,
         Action::NextSpace,
         Action::PrevSpace,
         Action::ToggleSidebar,
@@ -125,6 +128,7 @@ impl Action {
             Action::DeleteSpace => "space.delete",
             Action::ArchiveSpace => "space.archive",
             Action::ArchivedSpaces => "space.archived",
+            Action::SignOutSpace => "space.sign-out",
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
@@ -181,6 +185,7 @@ impl Action {
             Action::DeleteSpace => "Delete this space",
             Action::ArchiveSpace => "Archive this space",
             Action::ArchivedSpaces => "Archived Spaces",
+            Action::SignOutSpace => "Sign out of every site in this space",
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
@@ -234,6 +239,7 @@ impl Action {
             Action::DeleteSpace => "remove close workspace",
             Action::ArchiveSpace => "archive stow hide workspace",
             Action::ArchivedSpaces => "archived restore unarchive stowed hidden spaces",
+            Action::SignOutSpace => "logins cookies cookie jar site data clear sign out log out logout account profile container workspace",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",

@@ -1284,6 +1284,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     tabs_card(s, l, query, compact, narrow, &mut out);
     downloads_card(s, l, query, compact, narrow, &mut out);
     privacy_card(s, l, query, compact, narrow, &mut out);
+    logins_card(s, l, query, compact, narrow, &mut out);
     ai_card(s, l, query, compact, narrow, &mut out);
     reset_card(s, l, query, compact, narrow, &mut out);
     out
@@ -1956,6 +1957,45 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .child(body),
         );
     }
+}
+
+/// 4b. Logins per Space: each normal Space is its own cookie jar (`jars.rs`), with a way to sign
+/// one out of every site without touching the others.
+fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    if !matches_query(query, "logins per space cookies cookie jar site data sign out log out accounts privacy spaces general") {
+        return;
+    }
+    let r = s.theme.radius.control;
+    let rows: Vec<El> = s
+        .b
+        .spaces
+        .iter()
+        .filter(|sp| !sp.private)
+        .map(|sp| {
+            let space = sp.id;
+            let button = action_button(l, r, "Sign out\u{2026}", false, move |s, tx| {
+                s.open_sign_out_space_popup(space, None, tx);
+            })
+            .key(format!("settings-sign-out-{}", sp.id.0))
+            .label(format!("Sign out of every site in {}", sp.name));
+            let title = row()
+                .gap(8.0)
+                .center_y()
+                .min_w(0.0)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(color(sp.color(&s.theme))).shrink_by(0.0))
+                .child(text(sp.name.clone()).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0));
+            let info = col().min_w(0.0).child(title);
+            if compact || narrow {
+                col().w_full().min_w(0.0).gap(8.0).child(info.w_full()).child(button)
+            } else {
+                row().w_full().min_w(0.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(button)
+            }
+        })
+        .collect();
+    let line = "Each Space keeps its own cookies, logins and site data: signing in to a site in one never signs you in to another.";
+    let mut children = vec![text(line).key("settings-logins-line").font(l.small()).color(muted_fg(l)).wrap()];
+    children.extend(interleave_dividers(l, rows));
+    out.push(general_card(s, l, "Logins per Space", compact, children));
 }
 
 /// 5. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml)

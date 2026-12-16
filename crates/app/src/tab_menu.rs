@@ -2086,7 +2086,7 @@ mod tests {
         click_key(&mut rt, "tab-menu-item-1"); // Work
         assert_eq!(rt.state.b.tab(bg).unwrap().space, work);
         assert_eq!(rt.state.b.current().active, Some(active), "moving inactive tab keeps current page active");
-        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Moved to Work"));
+        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Moved to Work, with Work\u{2019}s logins"));
         assert!(has_key(&rt, "toast-action"), "Undo button must appear");
         click_key(&mut rt, "toast-action");
         assert_eq!(rt.state.b.tab(bg).unwrap().space, personal, "Undo restores tab to original space");

@@ -7,9 +7,12 @@
 //! go (as a sleeping tab's is) and made again in the new jar when it is next in view. The move's
 //! toast says so: "Moved to Work, with Work's logins".
 
-use lointain_core::{JarId, SpaceId, TabId};
+use lointain_core::{JarId, Space, SpaceId, TabId};
 use lointain_engine::Command;
+use rune::{Cursor, El, col, icon, row, text};
 
+use crate::icons;
+use crate::look::Look;
 use crate::state::State;
 
 impl State {
@@ -86,9 +89,45 @@ pub fn jar_owner(space: &str) -> String {
     format!("{space}\u{2019}s logins")
 }
 
-/// The quiet line that says a space keeps its own logins (the space panel, Settings).
-pub fn jar_line(space: &str) -> String {
-    format!("Own logins and cookies: signing in here never signs you in to another space. ({})", jar_owner(space))
+/// The quiet line that says a Space keeps its own logins (the Space panel, Settings).
+pub const JAR_LINE: &str = "Cookies and site data stay in this Space. Other Spaces sign in on their own.";
+
+/// The Space panel's logins group: "Work logins", the quiet line, and "Sign out…", which asks
+/// before it signs the Space out of every site.
+pub fn logins_group(l: &Look, sp: &Space) -> El {
+    let space = sp.id;
+    let sign_out = row()
+        .key("appearance-sign-out")
+        .role("button")
+        .label(format!("Sign out of every site in {}", sp.name))
+        .focusable(true)
+        .press_on_return()
+        .h(22.0)
+        .px(7.0)
+        .center_y()
+        .radius(6.0)
+        .hover_fill(l.ink.alpha(0.06))
+        .cursor(Cursor::Pointer)
+        .shrink_by(0.0)
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.open_sign_out_space_popup(space, Some("appearance-sign-out".into()), tx);
+        })
+        .child(text("Sign out\u{2026}").font(l.font(11.5, 520.0)).color(l.muted));
+    let head = row()
+        .key("appearance-logins-head")
+        .w_full()
+        .px(2.0)
+        .gap(6.0)
+        .center_y()
+        .child(icon(&icons::COOKIE, 13.0).color(l.muted).shrink_by(0.0))
+        .child(text(format!("{} logins", sp.name)).key("appearance-logins").font(l.font(12.5, 580.0).tracking(-0.015 * 12.5)).color(l.ink).truncate().grow(1.0).min_w(0.0))
+        .child(sign_out);
+    col()
+        .key("appearance-logins-group")
+        .w_full()
+        .gap(5.0)
+        .child(head)
+        .child(text(JAR_LINE).key("appearance-logins-line").font(l.font(10.5, 450.0).lh(14.0)).color(l.muted).wrap().w_full().px(2.0))
 }
 
 #[cfg(test)]

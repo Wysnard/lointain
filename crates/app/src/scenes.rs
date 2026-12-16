@@ -94,6 +94,16 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings-general-import", |s| {
         s.open_settings_section(settings::Section::General);
     }),
+    // Settings → General, filtered to the per-Space logins card (each Space is its own cookie jar).
+    ("settings-logins", |s| {
+        s.open_settings_section(settings::Section::General);
+        s.settings.search = rune::TextEdit::new("logins");
+    }),
+    // Signing a Space out of every site asks first (Space panel, bar, Settings).
+    ("sign-out-confirm", |s| {
+        s.bar_inline = true;
+        s.confirm = Some(crate::confirm::SpaceConfirm::SignOut { space: s.b.active_space, return_focus: None });
+    }),
     // Native 12: Settings → General → Import inline folder preview & Space destination picker.
     ("settings-general-import-preview", |s| {
         s.open_settings_section(settings::Section::General);

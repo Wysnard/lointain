@@ -302,6 +302,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 SpaceCmd::Switch(target) => IpcRequest::SpaceSwitch { target: target.clone() },
                 SpaceCmd::New(name) => IpcRequest::SpaceNew { name: name.clone() },
                 SpaceCmd::Delete(target) => IpcRequest::SpaceDelete { target: target.clone() },
+                SpaceCmd::SignOut(target) => IpcRequest::SpaceSignOut { target: target.clone() },
             };
             let data = call_target(dir, parsed, &req, timeout)?;
             emit(json, &data, || match sc {
@@ -320,6 +321,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 }
                 SpaceCmd::New(name) => println!("created space {name}"),
                 SpaceCmd::Delete(target) => println!("deleted space {target}"),
+                SpaceCmd::SignOut(target) => println!("signed space {target} out of every site (other spaces keep their logins)"),
             });
             Ok(0)
         }

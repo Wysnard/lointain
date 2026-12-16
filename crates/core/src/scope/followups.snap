@@ -3400,6 +3400,7 @@ Command | End private browsing | private.end · Unbound | Rebind | EnterScope(Sh
 Command | Delete this space | space.delete · Unbound | Rebind | EnterScope(ShortcutEdit("space.delete")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Archive this space | space.archive · Unbound | Rebind | EnterScope(ShortcutEdit("space.archive")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Archived Spaces | space.archived · Unbound | Rebind | EnterScope(ShortcutEdit("space.archived")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Sign out of every site in this space | space.sign-out · Unbound | Rebind | EnterScope(ShortcutEdit("space.sign-out")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Colour and transparency | appearance.open · Unbound | Rebind | EnterScope(ShortcutEdit("appearance.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Welcome and setup | welcome.open · Unbound | Rebind | EnterScope(ShortcutEdit("welcome.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Pin or unpin tab | tab.pin · Unbound | Rebind | EnterScope(ShortcutEdit("tab.pin")) | None | Some("KEYBOARD SHORTCUTS") | false

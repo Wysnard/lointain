@@ -14,6 +14,8 @@ mod prefs_notices_pdfs;
 mod sidebar_dnd_sleep;
 #[path = "engine_replay/sidebar_moves.rs"]
 mod sidebar_moves;
+#[path = "engine_replay/space_jars.rs"]
+mod space_jars;
 #[path = "engine_replay/two_pages.rs"]
 mod two_pages;
 #[path = "engine_replay/ui_entry.rs"]

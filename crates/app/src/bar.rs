@@ -1041,7 +1041,7 @@ pub fn suggestions_heading(provider: &str) -> String {
 
 #[allow(clippy::too_many_arguments)]
 fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32) -> El {
-    let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate));
+    let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate | Action::SignOutSpace));
     let danger_tone = danger.then(|| l.danger_tone());
     let tint = if let Some(dt) = danger_tone {
         dt.ink

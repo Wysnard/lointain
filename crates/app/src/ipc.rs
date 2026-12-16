@@ -845,6 +845,11 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             s.dirty = true;
             (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": trimmed })), true)
         }
+        IpcRequest::SpaceSignOut { target } => match find_space(s, &target) {
+            Some(sid) if s.clear_space_logins(sid) => (IpcResponse::ok(serde_json::json!({ "signed_out": sid.0 })), true),
+            Some(_) => (IpcResponse::err("a private space has no logins of its own to clear: end private browsing instead"), false),
+            None => (IpcResponse::err(format!("space '{target}' not found")), false),
+        },
         IpcRequest::SpaceDelete { target } => match find_space(s, &target) {
             Some(sid) => {
                 if s.b.space(sid).is_some_and(|sp| sp.private) {

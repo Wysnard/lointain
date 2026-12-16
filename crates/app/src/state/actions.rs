@@ -73,6 +73,12 @@ impl State {
                     self.open_archive_space_confirm(cur, tx);
                 }
             }
+            Action::SignOutSpace => {
+                if !self.b.in_private() {
+                    let cur = self.b.active_space;
+                    self.open_sign_out_space_popup(cur, None, tx);
+                }
+            }
             Action::ArchivedSpaces => {
                 if !self.b.in_private() {
                     self.open_archived_spaces_picker(tx);

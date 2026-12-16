@@ -1202,6 +1202,14 @@ pub fn drop_jar(jar: u64) {
     }
 }
 
+/// The space jar `tab`'s page lives in, when it is one of its own (not the original profile,
+/// not the private session's).
+fn space_jar_context_of(tab: TabKey) -> Option<RequestContext> {
+    let ctx = TABS.with(|t| t.borrow().get(&tab).and_then(|w| w.view.browser()).and_then(|b| b.host()).and_then(|h| h.request_context()))?;
+    let mine = |c: &mut RequestContext| ctx.is_same(Some(c)) != 0 || ctx.is_sharing_with(Some(c)) != 0;
+    JARS.with(|j| j.borrow_mut().values_mut().find_map(|c| mine(c).then(|| c.clone())))
+}
+
 /// The private session's request context, made on first use. An empty cache path asks CEF for
 /// an in-memory profile: cookies, storage and cache live only as long as the context does.
 fn private_context() -> Option<RequestContext> {
@@ -1976,7 +1984,10 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     let mut client = LointainClient::new(shared_key(POPOVER));
     let mut delegate = LointainBrowserViewDelegate::new(POPOVER);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
-    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), None, Some(&mut delegate)) else {
+    // Over a page in a space's own jar, the popup runs in that jar's profile, where the
+    // extension's instance sees that space's logins and storage.
+    let mut ctx = space_jar_context_of(tab);
+    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), ctx.as_mut(), Some(&mut delegate)) else {
         return false;
     };
     let mut wdel = LointainWindowDelegate::new(POPOVER, RefCell::new(Some(view.clone())));

@@ -42,6 +42,11 @@ pub enum SpaceConfirm {
         space: SpaceId,
         return_focus: Option<String>,
     },
+    /// Confirm signing a normal Space out of every site (a new, empty cookie jar; irreversible).
+    SignOut {
+        space: SpaceId,
+        return_focus: Option<String>,
+    },
 }
 
 /// Pre-close snapshot of a single tab so targeted Undo can restore exact placement, folder
@@ -196,9 +201,19 @@ pub fn delete_space_copy(sp: &Space) -> (String, String) {
     let title = format!("Delete {} permanently?", sp.name);
     let (kept, tabs, folders) = space_item_counts(sp);
     let body = match truthful_counts(kept, tabs, folders) {
-        Some(items) => format!("{items} will be removed. Browsing history is unchanged. This can’t be undone."),
-        None => "This Space will be deleted. Browsing history is unchanged. This can’t be undone.".into(),
+        Some(items) => format!("{items} will be removed, with this Space’s logins and cookies. Browsing history is unchanged. This can’t be undone."),
+        None => "This Space will be deleted, with its logins and cookies. Browsing history is unchanged. This can’t be undone.".into(),
     };
+    (title, body)
+}
+
+/// Truthful heading and consequence copy for signing a Space out of every site.
+pub fn sign_out_copy(sp: &Space) -> (String, String) {
+    let title = format!("Sign out of every site in {}?", sp.name);
+    let body = format!(
+        "{}’s cookies, logins and site data are cleared, and its open pages load again. Your other Spaces stay signed in. This can’t be undone.",
+        sp.name
+    );
     (title, body)
 }
 
@@ -253,6 +268,18 @@ impl State {
         true
     }
 
+    /// Opens the compact confirmation popup for signing normal Space `space` out of every site.
+    /// Refuses in Private browsing (its jar ends with the session anyway).
+    pub fn open_sign_out_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
+            return false;
+        }
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::SignOut { space, return_focus });
+        self.show_confirm_overlay(tx);
+        true
+    }
+
     fn prepare_for_confirm(&mut self, tx: &mut Tx) {
         if self.bar.open {
             self.close_bar(tx);
@@ -293,7 +320,8 @@ impl State {
             }
             SpaceConfirm::Archive { return_focus, .. }
             | SpaceConfirm::DeleteArchived { return_focus, .. }
-            | SpaceConfirm::DeleteSpace { return_focus, .. } => {
+            | SpaceConfirm::DeleteSpace { return_focus, .. }
+            | SpaceConfirm::SignOut { return_focus, .. } => {
                 if let Some(key) = return_focus {
                     self.restore_focus = Some((key.clone(), false));
                     tx.focus(key, false);
@@ -329,6 +357,9 @@ impl State {
             }
             SpaceConfirm::DeleteArchived { archive, .. } => {
                 self.delete_archived_space(archive);
+            }
+            SpaceConfirm::SignOut { space, .. } => {
+                self.clear_space_logins(space);
             }
             SpaceConfirm::DeleteSpace { space, .. } => {
                 if !self.b.in_private() && self.b.space(space).is_some_and(|s| !s.private) {
@@ -481,9 +512,20 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             let (t, b) = delete_space_copy(sp);
             (t, b, "Delete permanently", true, sp.name.clone(), color(sp.color(&s.theme)))
         }
+        SpaceConfirm::SignOut { space, .. } => {
+            let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
+                return el().w_full().h_full();
+            };
+            let (t, b) = sign_out_copy(sp);
+            (t, b, "Sign out", true, sp.name.clone(), color(sp.color(&s.theme)))
+        }
     };
 
-    let tile_icon = if danger { &icons::TRASH } else { &icons::ARCHIVE };
+    let tile_icon = match confirm {
+        SpaceConfirm::SignOut { .. } => &icons::COOKIE,
+        _ if danger => &icons::TRASH,
+        _ => &icons::ARCHIVE,
+    };
     let tile_color = if danger { pal.danger_ink } else { pal.ink };
     let tile_bg = if danger { pal.tile_danger_bg } else { pal.tile_bg };
 

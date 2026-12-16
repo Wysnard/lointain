@@ -268,7 +268,7 @@ pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &st
     }
     match selected.map(|i| (&i.kind, &i.target)) {
         Some((Kind::Search, _)) if !query.trim().is_empty() => VisualMode::Query,
-        Some((Kind::Command, Target::Action(Action::DeleteSpace | Action::EndPrivate))) => VisualMode::Danger,
+        Some((Kind::Command, Target::Action(Action::DeleteSpace | Action::EndPrivate | Action::SignOutSpace))) => VisualMode::Danger,
         Some((Kind::Command, _)) => VisualMode::Command,
         _ => VisualMode::Neutral,
     }
