@@ -3086,3 +3086,123 @@ ts	id	event	commit	hash	note	result
 2026-12-16T04:37:11Z	space-jars-apart	run	1871590	399186ec691c51a6	exit 0, 0.2 s	holds
 2026-12-16T04:37:11Z	space-jar-folders	amend	1871590	594854b3491ab248	was {"property":"Before Chromium starts, every Jar-N folder the session does not name is removed, the original profile is never touched, and an upgraded space's jar starts as a copy of the original logins exactly once, without caches","covers":"crates/engine/src/jars.rs","command":"cargo test -p lointain-engine --lib jars::","level":"bounded"} evidence: round-1 judge findings F5/F6/F7: the rule grew (jar folders on disk reserved, older-build saves not seeded, original profile cleaned once unowned); planted defects re-run: 9 of 9 caught (verify/mutation/space-jar-folders.txt)	unchecked
 2026-12-16T04:37:12Z	space-jar-folders	run	1871590	594854b3491ab248	exit 0, 0.2 s	holds
+2026-12-16T05:02:34Z	model-invariants	run	535b081	3bcb404fbc64a308	exit 0, 3.8 s	holds
+2026-12-16T05:02:38Z	model-invariants	sync	535b081	3bcb404fbc64a308	jars: Space.jar and Browser.next_jar added; check_jars joined Browser::check; the rule's tab and space invariants are unchanged	holds
+2026-12-16T05:02:38Z	model-invariants	run	535b081	3bcb404fbc64a308	exit 0, 0.4 s	holds
+2026-12-16T05:02:44Z	model-close-neighbour	run	535b081	3bcb404fbc64a308	exit 0, 0.3 s	holds
+2026-12-16T05:02:45Z	model-close-neighbour	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:45Z	model-close-neighbour	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:02:45Z	model-liveness	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:02:45Z	model-liveness	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:45Z	model-liveness	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:02:46Z	rank-prefix	run	535b081	9c7d9047af3a5bb9	exit 0, 0.3 s	holds
+2026-12-16T05:02:46Z	rank-prefix	sync	535b081	9c7d9047af3a5bb9	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:46Z	rank-prefix	run	535b081	9c7d9047af3a5bb9	exit 0, 0.3 s	holds
+2026-12-16T05:02:47Z	seam-replay	run	535b081	7f2fcd7fb6a34f14	exit 0, 3.5 s	holds
+2026-12-16T05:02:50Z	seam-replay	sync	535b081	7f2fcd7fb6a34f14	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:50Z	seam-replay	run	535b081	7f2fcd7fb6a34f14	exit 0, 0.7 s	holds
+2026-12-16T05:02:51Z	seam-open-page	run	535b081	c47d326a75f84fd7	exit 0, 2.4 s	holds
+2026-12-16T05:02:53Z	seam-open-page	sync	535b081	c47d326a75f84fd7	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:54Z	seam-open-page	run	535b081	c47d326a75f84fd7	exit 0, 1.2 s	holds
+2026-12-16T05:02:55Z	seam-check	run	535b081	7f2fcd7fb6a34f14	exit 0, 0.4 s	holds
+2026-12-16T05:02:55Z	seam-check	sync	535b081	7f2fcd7fb6a34f14	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:55Z	seam-check	run	535b081	7f2fcd7fb6a34f14	exit 0, 0.5 s	holds
+2026-12-16T05:02:56Z	seam-flows	run	535b081	248bcfe4cd01f981	exit 0, 0.5 s	holds
+2026-12-16T05:02:57Z	seam-flows	sync	535b081	248bcfe4cd01f981	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:57Z	seam-flows	run	535b081	248bcfe4cd01f981	exit 0, 0.5 s	holds
+2026-12-16T05:02:57Z	seam-app-side	run	535b081	ed107a7f53962831	exit 0, 0.4 s	holds
+2026-12-16T05:02:58Z	seam-app-side	sync	535b081	ed107a7f53962831	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:58Z	seam-app-side	run	535b081	ed107a7f53962831	exit 0, 0.4 s	holds
+2026-12-16T05:02:58Z	seam-host	run	535b081	28b741e9b8f353ad	exit 0, 0.3 s	holds
+2026-12-16T05:02:59Z	seam-host	sync	535b081	28b741e9b8f353ad	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:59Z	seam-host	run	535b081	28b741e9b8f353ad	exit 0, 0.3 s	holds
+2026-12-16T05:02:59Z	seam-events	run	535b081	166f8dd178c735ca	exit 0, 0.4 s	holds
+2026-12-16T05:03:00Z	seam-events	sync	535b081	166f8dd178c735ca	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:00Z	seam-events	run	535b081	166f8dd178c735ca	exit 0, 0.4 s	holds
+2026-12-16T05:03:00Z	seam-sweep	run	535b081	0e45036b59d0e1f4	exit 0, 8.8 s	holds
+2026-12-16T05:03:09Z	seam-sweep	sync	535b081	0e45036b59d0e1f4	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:09Z	seam-sweep	run	535b081	0e45036b59d0e1f4	exit 0, 1.7 s	holds
+2026-12-16T05:03:11Z	seam-events-sweep	run	535b081	13a9867eaff8aa0d	exit 0, 1.4 s	holds
+2026-12-16T05:03:13Z	seam-events-sweep	sync	535b081	13a9867eaff8aa0d	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:13Z	seam-events-sweep	run	535b081	13a9867eaff8aa0d	exit 0, 1.4 s	holds
+2026-12-16T05:03:14Z	ui-idle-no-work	run	535b081	cc29457b75d57e3d	exit 0, 3.1 s	holds
+2026-12-16T05:03:17Z	ui-idle-no-work	sync	535b081	cc29457b75d57e3d	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:17Z	ui-idle-no-work	run	535b081	cc29457b75d57e3d	exit 0, 0.6 s	holds
+2026-12-16T05:03:18Z	session-titled	run	535b081	a9c317b90a3547a0	exit 0, 0.2 s	holds
+2026-12-16T05:03:18Z	session-titled	sync	535b081	a9c317b90a3547a0	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:19Z	session-titled	run	535b081	a9c317b90a3547a0	exit 0, 0.2 s	holds
+2026-12-16T05:03:19Z	split-invariants	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:19Z	split-invariants	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:19Z	split-invariants	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:19Z	split-session	run	535b081	a9c317b90a3547a0	exit 0, 0.2 s	holds
+2026-12-16T05:03:20Z	split-session	sync	535b081	a9c317b90a3547a0	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:20Z	split-session	run	535b081	a9c317b90a3547a0	exit 0, 0.2 s	holds
+2026-12-16T05:03:20Z	split-layout	run	535b081	0e489ad277206577	exit 0, 1.1 s	holds
+2026-12-16T05:03:21Z	split-layout	sync	535b081	0e489ad277206577	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:21Z	split-layout	run	535b081	0e489ad277206577	exit 0, 0.3 s	holds
+2026-12-16T05:03:22Z	split-flows	run	535b081	1b77a059c5cf36f6	exit 0, 0.3 s	holds
+2026-12-16T05:03:22Z	split-flows	sync	535b081	1b77a059c5cf36f6	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:22Z	split-flows	run	535b081	1b77a059c5cf36f6	exit 0, 0.4 s	holds
+2026-12-16T05:03:23Z	model-place-tab	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:23Z	model-place-tab	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:23Z	model-place-tab	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:23Z	model-drop-undo	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:24Z	model-drop-undo	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:24Z	model-drop-undo	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:24Z	drag-flows	run	535b081	73cb8798838862b4	exit 0, 0.8 s	holds
+2026-12-16T05:03:25Z	drag-flows	sync	535b081	73cb8798838862b4	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:25Z	drag-flows	run	535b081	73cb8798838862b4	exit 0, 0.9 s	holds
+2026-12-16T05:03:26Z	private-model	run	535b081	ef7bcc02c8a196af	exit 0, 0.2 s	holds
+2026-12-16T05:03:26Z	private-model	sync	535b081	ef7bcc02c8a196af	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:26Z	private-model	run	535b081	ef7bcc02c8a196af	exit 0, 0.2 s	holds
+2026-12-16T05:03:27Z	private-no-leak	run	535b081	69135d951fa6f590	exit 0, 3.1 s	holds
+2026-12-16T05:03:30Z	private-no-leak	sync	535b081	69135d951fa6f590	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:30Z	private-no-leak	run	535b081	69135d951fa6f590	exit 0, 2.1 s	holds
+2026-12-16T05:03:32Z	private-flow	run	535b081	c5b84b0b7b2e1bc6	exit 0, 0.4 s	holds
+2026-12-16T05:03:33Z	private-flow	sync	535b081	c5b84b0b7b2e1bc6	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:33Z	private-flow	run	535b081	c5b84b0b7b2e1bc6	exit 0, 0.4 s	holds
+2026-12-16T05:03:33Z	private-jars	run	535b081	71761e65223209d4	exit 0, 11.3 s	holds
+2026-12-16T05:03:45Z	private-jars	sync	535b081	71761e65223209d4	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:45Z	private-jars	run	535b081	71761e65223209d4	exit 0, 10.7 s	holds
+2026-12-16T05:03:55Z	appearance-controls	run	535b081	96eeb8226a90b4be	exit 0, 1.6 s	holds
+2026-12-16T05:03:57Z	appearance-controls	sync	535b081	96eeb8226a90b4be	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:57Z	appearance-controls	run	535b081	96eeb8226a90b4be	exit 0, 1.3 s	holds
+2026-12-16T05:03:59Z	bar-scope	run	535b081	5e9144e102b63bc2	exit 0, 0.8 s	holds
+2026-12-16T05:03:59Z	bar-scope	sync	535b081	5e9144e102b63bc2	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:59Z	bar-scope	run	535b081	5e9144e102b63bc2	exit 0, 0.9 s	holds
+2026-12-16T05:04:00Z	settings-config-edit	run	535b081	3faf4e1fef34e203	exit 0, 0.9 s	holds
+2026-12-16T05:04:01Z	settings-config-edit	sync	535b081	3faf4e1fef34e203	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:01Z	settings-config-edit	run	535b081	3faf4e1fef34e203	exit 0, 0.9 s	holds
+2026-12-16T05:04:02Z	minimal-icons	run	535b081	f24d9749f2554b34	exit 0, 0.3 s	holds
+2026-12-16T05:04:03Z	minimal-icons	sync	535b081	f24d9749f2554b34	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:03Z	minimal-icons	run	535b081	f24d9749f2554b34	exit 0, 0.3 s	holds
+2026-12-16T05:04:03Z	toast-notifications	run	535b081	d3bcdf7e35ca6c87	exit 0, 1.3 s	holds
+2026-12-16T05:04:05Z	toast-notifications	sync	535b081	d3bcdf7e35ca6c87	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:05Z	toast-notifications	run	535b081	d3bcdf7e35ca6c87	exit 0, 1.3 s	holds
+2026-12-16T05:04:06Z	settings-parity	run	535b081	55e77f96d78f869d	exit 0, 0.9 s	holds
+2026-12-16T05:04:07Z	settings-parity	sync	535b081	55e77f96d78f869d	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:07Z	settings-parity	run	535b081	55e77f96d78f869d	exit 0, 0.9 s	holds
+2026-12-16T05:04:08Z	extensions-tiles	run	535b081	39fba9eb947d9c52	exit 0, 1 s	holds
+2026-12-16T05:04:09Z	extensions-tiles	sync	535b081	39fba9eb947d9c52	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:09Z	extensions-tiles	run	535b081	39fba9eb947d9c52	exit 0, 1.1 s	holds
+2026-12-16T05:04:10Z	score-early-reject	run	535b081	9c7d9047af3a5bb9	exit 0, 0.2 s	holds
+2026-12-16T05:04:11Z	score-early-reject	sync	535b081	9c7d9047af3a5bb9	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:11Z	score-early-reject	run	535b081	9c7d9047af3a5bb9	exit 0, 0.2 s	holds
+2026-12-16T05:04:11Z	tab-row-memo	run	535b081	a0609525f670834f	exit 0, 0.3 s	holds
+2026-12-16T05:04:11Z	tab-row-memo	sync	535b081	a0609525f670834f	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:11Z	tab-row-memo	run	535b081	a0609525f670834f	exit 0, 0.3 s	holds
+2026-12-16T05:04:12Z	extensions-dock	run	535b081	66272e5bdb66150f	exit 0, 1 s	holds
+2026-12-16T05:04:13Z	extensions-dock	sync	535b081	66272e5bdb66150f	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:13Z	extensions-dock	run	535b081	66272e5bdb66150f	exit 0, 1 s	holds
+2026-12-16T05:04:14Z	rank-equivalence	run	535b081	9c7d9047af3a5bb9	exit 0, 0.3 s	holds
+2026-12-16T05:04:14Z	rank-equivalence	sync	535b081	9c7d9047af3a5bb9	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:14Z	rank-equivalence	run	535b081	9c7d9047af3a5bb9	exit 0, 0.3 s	holds
+2026-12-16T05:04:15Z	ext-manage-core	run	535b081	e03d96657de1f252	exit 0, 0.2 s	holds
+2026-12-16T05:04:15Z	ext-manage-core	sync	535b081	e03d96657de1f252	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:15Z	ext-manage-core	run	535b081	e03d96657de1f252	exit 0, 0.2 s	holds
+2026-12-16T05:04:15Z	ext-settings-sole-manager	run	535b081	41cce314cd86120a	exit 0, 0.3 s	holds
+2026-12-16T05:04:16Z	ext-settings-sole-manager	sync	535b081	41cce314cd86120a	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:16Z	ext-settings-sole-manager	run	535b081	41cce314cd86120a	exit 0, 0.3 s	holds
+2026-12-16T05:04:16Z	space-jar-folders	run	535b081	146e923de3a7b27c	exit 0, 0.2 s	holds
+2026-12-16T05:04:16Z	space-jar-folders	sync	535b081	146e923de3a7b27c	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:16Z	space-jar-folders	run	535b081	146e923de3a7b27c	exit 0, 0.2 s	holds
