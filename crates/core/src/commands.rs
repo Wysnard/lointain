@@ -60,6 +60,8 @@ pub enum Action {
     NewTabInSplit,
     FlipSplit,
     SwapSplit,
+    /// Gives the keys to the other page of the split in view.
+    FocusOtherSplit,
     Unsplit,
     /// Puts every tab of this space but the ones in view to sleep (their pages are let go).
     SleepOthers,
@@ -69,7 +71,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 51] = [
+    pub const ALL: [Action; 52] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -116,6 +118,7 @@ impl Action {
         Action::NewTabInSplit,
         Action::FlipSplit,
         Action::SwapSplit,
+        Action::FocusOtherSplit,
         Action::Unsplit,
         Action::SleepOthers,
         Action::DismissToast,
@@ -170,6 +173,7 @@ impl Action {
             Action::NewTabInSplit => "split.new_tab",
             Action::FlipSplit => "split.flip",
             Action::SwapSplit => "split.swap",
+            Action::FocusOtherSplit => "split.focus_other",
             Action::Unsplit => "split.end",
             Action::SleepOthers => "tabs.sleep_others",
             Action::DismissToast => "toast.dismiss",
@@ -228,6 +232,7 @@ impl Action {
             Action::NewTabInSplit => "New tab in split",
             Action::FlipSplit => "Flip split: side by side or stacked",
             Action::SwapSplit => "Swap split sides",
+            Action::FocusOtherSplit => "Focus other side of split",
             Action::Unsplit => "Separate split tabs",
             Action::SleepOthers => "Sleep other tabs",
             Action::DismissToast => "Dismiss notification",
@@ -280,6 +285,7 @@ impl Action {
             Action::NewTabInSplit => "split view open beside pair",
             Action::FlipSplit => "split rotate horizontal vertical stacked side by side layout",
             Action::SwapSplit => "split switch left right top bottom",
+            Action::FocusOtherSplit => "split pane half switch jump go to move keys left right top bottom",
             Action::Unsplit => "split unsplit close single one page",
             Action::SleepOthers => "asleep put to sleep unload discard suspend memory background tabs",
             Action::DismissToast => "toast notice close clear hide",

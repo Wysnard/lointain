@@ -325,6 +325,9 @@ pub struct State {
     /// When End was first clicked with several private tabs open: a second click within a few
     /// seconds ends private browsing.
     pub end_armed: Option<std::time::Instant>,
+    /// When the config folder was last opened: a second press within a moment (a double click,
+    /// or one click the window delivers twice) opens no second Finder window.
+    pub config_opened_at: Option<std::time::Instant>,
     /// Whether the Private start screen's "Who can see my activity?" disclosure is expanded.
     /// Transient UI state only; never persisted and resets on navigation, bar open, space switch,
     /// Escape, or ending private browsing.
@@ -586,6 +589,7 @@ impl State {
             window_seen: None,
             private_pages: 0,
             end_armed: None,
+            config_opened_at: None,
             private_info_open: false,
             appearance_open: false,
             appearance_space: None,

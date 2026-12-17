@@ -225,6 +225,11 @@ impl State {
             }
             Action::CopyUrl => self.copy_active_url(false, tx),
             Action::OpenConfig => {
+                let now = std::time::Instant::now();
+                if self.config_opened_at.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_millis(800)) {
+                    return;
+                }
+                self.config_opened_at = Some(now);
                 let _ = std::process::Command::new("open").arg(&self.dir).spawn();
                 self.notify_success("Opened the config folder. Edits apply as you save.");
             }
@@ -286,6 +291,7 @@ impl State {
             Action::NewTabInSplit => self.open_bar(BarMode::NewSplit, tx),
             Action::FlipSplit => self.flip_split(),
             Action::SwapSplit => self.swap_split(),
+            Action::FocusOtherSplit => self.focus_other_split(),
             Action::Unsplit => self.end_split(),
             Action::SleepOthers => {
                 // Private tabs never sleep: the private space is short-lived as it is.

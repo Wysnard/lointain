@@ -1,12 +1,12 @@
 //! Regression tests for Spaces in the native command bar (`BarScope::Space`):
 //! - Default Web Search using REAL configured search engine even for exact Space names.
 //! - Suggestion arrival never displaces row 0 (Search) or row 1 (exact matching Space).
-//! - ↓ Enter switches to Space; ↓ Tab or clicking `⇥ Options` opens scoped Space pill.
+//! - ↓ Enter switches to Space; ↓ Right or clicking `→ Options` opens scoped Space pill.
 //! - Inside scoped Space pill: switch, keep current page (preserves original tab, no duplicates,
 //!   excludes unsupported internal pages), move current regular tab (preserves Regular tier, Undo),
 //!   scoped open tabs & kept links selectable and searchable (including closed kept links).
 //! - Escape / Backspace / chip click returns to the exact same query AND selection.
-//! - Current Space opens useful actions directly on Enter or Tab.
+//! - Current Space opens useful actions directly on Enter or Right.
 //! - Private isolation, stale target safety, real URL navigation, search scopes, and compact geometry.
 
 use std::time::Duration;
@@ -114,14 +114,14 @@ fn space_pill_tab_options_keep_move_undo_closed_kept_search_and_esc_restore() {
     let active_url = rt.state.b.tab(active_tab_id).unwrap().url.clone();
     assert_eq!(rt.state.b.current().tab_kind(active_tab_id), Some(TabKind::Regular));
 
-    // 1. Type "Work", press Down -> Space Work highlighted with ⇥ Options pill.
+    // 1. Type "Work", press Down -> Space Work highlighted with → Options pill.
     type_text(&mut rt, "Work");
     press(&mut rt, Key::Down);
     assert_eq!(rt.state.bar.sel, 1);
     assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-pill")), "Options button visible on Space row");
 
-    // 2. Press Tab -> enters BarScope::Space(work_id).
-    press(&mut rt, Key::Tab);
+    // 2. Press Right -> enters BarScope::Space(work_id).
+    press(&mut rt, Key::Right);
     assert_eq!(rt.state.bar.scope, Some(BarScope::Space(work_id)));
     assert_eq!(rt.state.bar.query.text, "");
     let fups = rt.state.scope_items();
@@ -152,7 +152,7 @@ fn space_pill_tab_options_keep_move_undo_closed_kept_search_and_esc_restore() {
     assert_eq!(rt.state.bar.sel, 1);
 
     // 5. Keep current page in Work: preserves original tab in Personal, adds resting kept link in Work, no duplicate offered afterwards!
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     let keep_idx = rt
         .state
         .scope_items()
@@ -175,7 +175,7 @@ fn space_pill_tab_options_keep_move_undo_closed_kept_search_and_esc_restore() {
     rt.frame(1.0);
     type_text(&mut rt, "Work");
     press(&mut rt, Key::Down);
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     assert!(
         rt.state.scope_items().iter().all(|r| r.target != FollowupTarget::KeepCurrentInSpace(work_id)),
         "duplicate Keep link must not be offered when URL is already kept in Work"
@@ -213,7 +213,7 @@ fn space_pill_tab_options_keep_move_undo_closed_kept_search_and_esc_restore() {
     rt.frame(1.0);
     type_text(&mut rt, "Work");
     press(&mut rt, Key::Down);
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     type_text(&mut rt, "component");
     let filtered = rt.state.scope_items();
     assert_eq!(filtered.len(), 1);
@@ -308,14 +308,14 @@ fn private_isolation_and_stale_targets_are_enforced() {
     let normal_work_tab = rt.state.b.space(work_id).unwrap().tabs[0];
 
     // 1. Inside Private browsing: typing "Work" still defaults to Search, shows Work to switch,
-    //    NEVER shows ⇥ Options, and Tab refuses to enter normal Space scope.
+    //    NEVER shows → Options, and Right refuses to enter normal Space scope.
     type_text(&mut rt, "Work");
     press(&mut rt, Key::Down);
     let rows = rt.state.results();
     assert_eq!(rows[0].kind, Kind::Search);
     assert_eq!(rows[1].target, Target::Space(work_id));
     assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("mode-pill")), "no Space Options pill in Private");
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     assert_eq!(rt.state.bar.scope, None, "Tab refuses to open normal Space scope inside Private");
 
     // 2. Defensive check: even if space_scope_followups is queried from Private, zero normal tabs/kept links
@@ -398,10 +398,10 @@ fn real_urls_search_scopes_and_compact_space_pill_layout_stay_intact() {
     assert_eq!(rt.state.results()[0].kind, Kind::Open);
     assert_eq!(rt.state.results()[0].target, Target::Open("https://example.com".into()));
 
-    // 2. Empty bar + Tab still enters SearchPicker.
+    // 2. Empty bar + Right still enters SearchPicker.
     rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
     rt.frame(1.0);
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     assert_eq!(rt.state.bar.scope, Some(BarScope::SearchPicker));
     press(&mut rt, Key::Escape);
     assert_eq!(rt.state.bar.scope, None);
@@ -409,7 +409,7 @@ fn real_urls_search_scopes_and_compact_space_pill_layout_stay_intact() {
     // 3. Compact 720x480 geometry for scoped Work Space pill: chip, input, Back button, list all fit inside window.
     type_text(&mut rt, "Work");
     press(&mut rt, Key::Down);
-    press(&mut rt, Key::Tab);
+    press(&mut rt, Key::Right);
     let elems = rt.elements();
     let bar_r = elems.iter().find(|e| e.key.as_deref() == Some("bar")).unwrap().rect;
     let chip_r = elems.iter().find(|e| e.key.as_deref() == Some("scope-chip")).unwrap().rect;

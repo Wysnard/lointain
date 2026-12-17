@@ -204,7 +204,7 @@ fn works_from_private_right_sidebar_compact_peek_preserves_command_bar_and_idle_
     for _ in 0..idx {
         press_key(&mut rt_bar, Key::Down);
     }
-    press_key(&mut rt_bar, Key::Tab);
+    press_key(&mut rt_bar, Key::Right);
     assert_eq!(rt_bar.state.bar.scope, Some(BarScope::Command(CommandScope::NewSpace)));
     type_text(&mut rt_bar, "From Bar");
     press_key(&mut rt_bar, Key::Enter);

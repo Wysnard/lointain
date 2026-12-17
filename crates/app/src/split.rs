@@ -266,6 +266,14 @@ impl State {
         }
     }
 
+    /// The keys go to the other page of the split in view, as a click on it would.
+    pub fn focus_other_split(&mut self) {
+        match self.b.current().active.and_then(|t| self.b.current().split_of(t).and_then(|x| x.partner(t))) {
+            Some(other) => self.select(other),
+            None => self.notify("No split here"),
+        }
+    }
+
     pub fn end_split(&mut self) {
         match self.b.current().active.map(|t| self.b.unsplit(t)) {
             Some(Ok(())) => {

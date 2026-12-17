@@ -688,21 +688,45 @@ impl State {
         self.b.current().ordered().collect()
     }
 
+    /// Next and previous tab walk the same slots as ⌘1–9: a split pair is one stop.
     pub fn cycle_tab(&mut self, dir: isize) {
-        let order = self.visible_ordered();
+        let order = self.numbered_slots();
         if order.is_empty() {
             return;
         }
-        let i = self.b.current().active.and_then(|a| order.iter().position(|t| *t == a)).unwrap_or(0) as isize;
+        let sp = self.b.current();
+        let here = |a: TabId| order.iter().position(|t| *t == a || sp.split_of(a).is_some_and(|x| x.has(*t)));
+        let i = sp.active.and_then(here).unwrap_or(0) as isize;
         let next = order[(i + dir).rem_euclid(order.len() as isize) as usize];
         self.select(next);
     }
 
-    pub fn nth_tab(&mut self, n: u8) {
+    /// What ⌘1–9 count: the sidebar's rows, so a split pair (one row, or one pin tile) is one
+    /// number. It goes to the side of the pair used last, the one it would show focused.
+    pub fn numbered_slots(&self) -> Vec<TabId> {
+        let sp = self.b.current();
         let order = self.visible_ordered();
+        let used = |id: TabId| self.b.tab(id).map_or(0, |t| t.last_active);
+        let mut slots = Vec::with_capacity(order.len());
+        for (i, &id) in order.iter().enumerate() {
+            match sp.split_of(id).and_then(|x| x.partner(id)) {
+                Some(o) if order[..i].contains(&o) => {}
+                Some(o) if order.contains(&o) => slots.push(if used(o) > used(id) { o } else { id }),
+                _ => slots.push(id),
+            }
+        }
+        slots
+    }
+
+    /// ⌘1–9. The number of the split pair you are already in goes to its other side, so the
+    /// same key walks between the two pages.
+    pub fn nth_tab(&mut self, n: u8) {
+        let order = self.numbered_slots();
         let pick = if n == 9 { order.last() } else { order.get(n as usize - 1) };
         if let Some(&id) = pick {
-            self.select(id);
+            let sp = self.b.current();
+            let other = sp.active.filter(|a| *a == id).and_then(|a| sp.split_of(a).and_then(|x| x.partner(a)));
+            self.select(other.unwrap_or(id));
         }
     }
 

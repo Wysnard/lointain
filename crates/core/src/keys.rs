@@ -47,6 +47,46 @@ pub struct Chord {
 
 const PUNCT: &str = "[]=-,./;'`\\";
 
+/// The keys keys.toml names by key rather than by character, by macOS hardware key code (the
+/// same on every layout). Keypad Enter is Enter.
+pub const MAC_NAMED: [(u16, Key); 35] = [
+    (0x7E, Key::Up),
+    (0x7D, Key::Down),
+    (0x7B, Key::Left),
+    (0x7C, Key::Right),
+    (0x30, Key::Tab),
+    (0x24, Key::Enter),
+    (0x4C, Key::Enter),
+    (0x35, Key::Escape),
+    (0x31, Key::Space),
+    (0x33, Key::Backspace),
+    (0x75, Key::Delete),
+    (0x73, Key::Home),
+    (0x77, Key::End),
+    (0x74, Key::PageUp),
+    (0x79, Key::PageDown),
+    (0x7A, Key::F(1)),
+    (0x78, Key::F(2)),
+    (0x63, Key::F(3)),
+    (0x76, Key::F(4)),
+    (0x60, Key::F(5)),
+    (0x61, Key::F(6)),
+    (0x62, Key::F(7)),
+    (0x64, Key::F(8)),
+    (0x65, Key::F(9)),
+    (0x6D, Key::F(10)),
+    (0x67, Key::F(11)),
+    (0x6F, Key::F(12)),
+    (0x69, Key::F(13)),
+    (0x6B, Key::F(14)),
+    (0x71, Key::F(15)),
+    (0x6A, Key::F(16)),
+    (0x40, Key::F(17)),
+    (0x4F, Key::F(18)),
+    (0x50, Key::F(19)),
+    (0x5A, Key::F(20)),
+];
+
 /// The unshifted key a shifted character comes from on a US layout (`{` is ⇧[).
 pub fn unshift(c: char) -> char {
     const PAIRS: [(char, char); 21] = [
@@ -323,6 +363,30 @@ impl Chord {
     /// Chromium's modifier bits (EVENTFLAG_*): shift 2, ctrl 4, alt 8, cmd 128.
     pub fn flags(&self) -> u32 {
         (self.shift as u32) * 2 + (self.ctrl as u32) * 4 + (self.alt as u32) * 8 + (self.cmd as u32) * 128
+    }
+
+    /// The chord for a key press as macOS reports it, before Chromium sees it: its hardware key
+    /// code, its `charactersIgnoringModifiers` and Chromium's modifier bits. Named keys (arrows,
+    /// Tab, F-keys…) are read from the key code; letters, digits and punctuation from the
+    /// character, as the sidebar reads them (`chord_of` in the app), so ⌘& on AZERTY is not ⌘7.
+    /// `None` for a character keys.toml cannot name, and for anything that could be typing: like
+    /// a binding, it needs cmd, ctrl or alt, or is an F-key.
+    pub fn from_mac(key_code: u16, chars: &str, flags: u32) -> Option<Chord> {
+        let shift = flags & 2 != 0;
+        let key = match MAC_NAMED.iter().find(|(c, _)| *c == key_code) {
+            Some((_, k)) => *k,
+            None => {
+                let mut it = chars.chars();
+                let (Some(c), None) = (it.next(), it.next()) else { return None };
+                let c = if shift { unshift(c) } else { c.to_ascii_lowercase() };
+                if !(c.is_ascii_alphanumeric() || PUNCT.contains(c)) {
+                    return None;
+                }
+                Key::Char(c)
+            }
+        };
+        let c = Chord { cmd: flags & 128 != 0, ctrl: flags & 4 != 0, alt: flags & 8 != 0, shift, key };
+        (c.cmd || c.ctrl || c.alt || matches!(key, Key::F(_))).then_some(c)
     }
 
     /// The chord for a page key event: a Windows key code and Chromium's modifier bits.
