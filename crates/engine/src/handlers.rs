@@ -654,6 +654,9 @@ wrap_life_span_handler! {
                         #[cfg(target_os = "macos")]
                         {
                             if let Some(n) = ns.as_ref() {
+                                // Before Chrome first shows it: in a full-screen app it would
+                                // open a black full-screen Space of its own.
+                                mac::keep_out_of_full_screen(n);
                                 mac::set_visible(n, false);
                             }
                             for ms in [0, 16, 50, 150, 400] {

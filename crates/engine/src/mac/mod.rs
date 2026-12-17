@@ -463,6 +463,44 @@ fn replace(cls: &objc2::runtime::AnyClass, sel: objc2::runtime::Sel, ours: unsaf
     Some(original)
 }
 
+/// Chrome's own tabbed windows (`BrowserNativeWidgetWindow`: the hidden anchor an extension's
+/// `chrome.tabs.create` needs, the window Chrome opens after an install) are never shown in
+/// Lointain. Chromium makes them full-screen capable, and macOS gives such a window, shown while
+/// the app is full screen, a full-screen Space of its own: opening an extension popup in a
+/// full-screen Lointain switched to that Space (black, the window hidden at once) or out and
+/// back. Every behaviour Chromium sets on them is made auxiliary instead, from the first one
+/// Chromium sets while it makes the window, before any show, so they stay inside whatever Space is already there. Lointain's
+/// pages and panels are `CefNSWindow`s and keep their own behaviour.
+pub fn keep_chrome_windows_out_of_full_screen() {
+    use objc2::runtime::{AnyClass, Imp, Sel};
+    use objc2::sel;
+    static ORIGINAL: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    if ORIGINAL.get().is_some() {
+        return;
+    }
+    let Some(cls) = AnyClass::get(c"BrowserNativeWidgetWindow") else {
+        eprintln!("lointain: no BrowserNativeWidgetWindow class; a popup in full screen may switch Spaces");
+        return;
+    };
+    let sel = sel!(setCollectionBehavior:);
+    let Some(m) = cls.instance_method(sel) else { return };
+    let _ = ORIGINAL.set(m.implementation());
+    unsafe extern "C-unwind" fn set_behavior(this: *mut AnyObject, cmd: Sel, b: usize) {
+        use objc2_app_kit::NSWindowCollectionBehavior as B;
+        let b = (b & !B::FullScreenPrimary.0) | B::FullScreenAuxiliary.0;
+        if let Some(imp) = ORIGINAL.get() {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, usize) = unsafe { std::mem::transmute(*imp) };
+            unsafe { f(this, cmd, b) };
+        }
+    }
+    let ours: Imp = unsafe { std::mem::transmute(set_behavior as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, usize)) };
+    // Inherited from NSWindow: added on Chrome's class only, so no other window is touched.
+    let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, sel, ours, c"v@:Q".as_ptr()) };
+    if !added.as_bool() {
+        unsafe { m.set_implementation(ours) };
+    }
+}
+
 /// No page is on screen any more (the last tab closed, an empty space): if the pointer was
 /// over the page, the browser window gets its cursor rects back, or its cursors stay off.
 pub fn page_left_screen(parent: &NSWindow) {
