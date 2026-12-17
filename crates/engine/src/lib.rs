@@ -29,6 +29,7 @@ pub fn jar_seed_failures() -> Vec<u64> {
 mod page_menu;
 mod recovery;
 mod site_cdp;
+mod site_scripts;
 mod switcher;
 
 pub use pointer::PeekZone;

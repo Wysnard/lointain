@@ -1,0 +1,21 @@
+# The Chrome Web Store's install button says "Add to Lointain" (engine only, no app flow): the page
+# is crates/app/tests/pages/webstore.html, which the hidden check treats as the store
+# (engine/src/site_scripts.rs, the first site script). RECORDED from real Chromium, hidden (no window, no focus taken), with:
+# scripts/check-traces.sh --record <script> <this file>. The Cdp line reads the page's button texts
+# 700 ms after load: "Add to Chrome" (changed by the page to "Added to Chrome"), "Remove from Chrome",
+# a button in a shadow root and one added later all say Lointain, its aria-label too; a longer
+# button text, a heading and a paragraph stay as written.
+{"format":1}
+{"got":"Ready"}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/webstore.html"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/webstore.html"]}}
+{"got":{"Title":[3,"webstore"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/webstore.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"webstore"]}}
+{"sent":{"Cdp":{"id":1,"tab":3,"method":"Runtime.evaluate","params":"{\"expression\": \"new Promise(r => setTimeout(() => r(window.report()), 700))\", \"awaitPromise\": true, \"returnByValue\": true}"}}}
+{"got":{"CdpResult":{"id":1,"tab":3,"ok":true,"result":"{\"result\":{\"type\":\"string\",\"value\":\"{\\\"add\\\":[\\\"Added to Lointain\\\",\\\"Add to Lointain\\\"],\\\"remove\\\":\\\"Remove from Lointain\\\",\\\"longer\\\":\\\"Add to Chrome extensions\\\",\\\"shadow\\\":\\\"Add to Lointain\\\",\\\"late\\\":\\\"Add to Lointain\\\",\\\"heading\\\":\\\"Add to Chrome\\\",\\\"prose\\\":\\\"Add to Chrome and more\\\"}\"}}"}}}
+{"got":{"CdpResult":{"id":1,"tab":3,"ok":true,"result":"{\"result\":{\"type\":\"string\",\"value\":\"{\\\"add\\\":[\\\"Added to Lointain\\\",\\\"Add to Lointain\\\"],\\\"remove\\\":\\\"Remove from Lointain\\\",\\\"longer\\\":\\\"Add to Chrome extensions\\\",\\\"shadow\\\":\\\"Add to Lointain\\\",\\\"late\\\":\\\"Add to Lointain\\\",\\\"heading\\\":\\\"Add to Chrome\\\",\\\"prose\\\":\\\"Add to Chrome and more\\\"}\"}}"}}}
