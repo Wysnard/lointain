@@ -476,7 +476,7 @@ pub fn toolbar_extensions(s: &State) -> (Vec<&Extension>, usize) {
     if !s.config.sidebar.extensions {
         return (vec![], 0);
     }
-    let with_page: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some()).collect();
+    let with_page: Vec<&Extension> = s.extensions.iter().filter(|e| e.page.is_some() && crate::extensions::runs_here(s, e)).collect();
     if has_explicit_pins(s) {
         let pinned: Vec<&Extension> = s
             .config

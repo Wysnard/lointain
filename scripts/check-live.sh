@@ -15,6 +15,10 @@
 #   7. tabs and the window's place come back after quit and relaunch
 #   8. split view: two pages on their cards, side by side and stacked, restored after a relaunch
 #   9. the drag overlay attaches over the page edge and detaches when the drag ends
+#  10. a Space's cookie jar keeps a cookie set just before quit, and after a relaunch a page in
+#      the original profile made after a jar's page reads only its own cookies
+#  11. a config-folder extension's popup over a Work page runs in Work's jar, and the tab it
+#      opens lands in Work's jar (then the same over a Personal page)
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -205,6 +209,40 @@ run_8() {
   expect "the split comes back after a relaunch, both pages made and placed, the keys where they were" 'split axis=Column a=3 Some([252.0, 8.0, 1060.0, 416.0]) b=4 Some([252.0, 436.0, 1060.0, 416.0]) active=Some(4)'
 }
 
+run_10() {
+  echo "run 10: each Space's cookies come back after quit and relaunch, and stay in their own jar"
+  rm -rf "$home"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  local page="http://127.0.0.1:$port/cookie.html"
+  # Both cookies are set seconds before quit, before Chromium would write them by itself.
+  LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 11 "3:open=$page?set=personal,4.5:space=Work,5:open=$page?set=work,9:state?"
+  expect "Work's page opens in Work's jar" "jar=Space(1) url=$page?set=work"
+  # Work comes back first: its page is the first made after launch, Personal's comes second.
+  LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 11 "6:state?,6.5:space=Personal,9.5:state?"
+  kill $srv 2>/dev/null
+  expect "Work's cookie came back with Work" "title=\"cookie: lointain=work\" url=$page?set=work"
+  expect "Personal's page, made after Work's, reads Personal's cookie only" "title=\"cookie: lointain=personal\" url=$page?set=personal"
+  if grep -qF "title=\"cookie: lointain=work\" url=$page?set=personal" "$log"; then bad "Personal's page read Work's cookie"; else ok "no Work cookie in Personal"; fi
+}
+
+run_11() {
+  echo "run 11: an extension's popup and the tab it opens stay in the Space of the page under it"
+  rm -rf "$home"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  local page="http://127.0.0.1:$port/cookie.html"
+  LOINTAIN_EXTENSIONS="$PWD/crates/app/tests/pages/ext-jar-popup" LOINTAIN_DEBUG=1 launch 20 "1:keep-bar,3:open=$page?set=personal,4.5:space=Work,5:open=$page?set=work,8:popup,12:state?,13:space=Personal,15:popup,18.5:state?"
+  kill $srv 2>/dev/null
+  expect "the popup over Work's page sees Work's cookie" '[popover] title JAR:work'
+  expect "the tab it opens is made in Work's jar" "jar=Space(1) url=$page?from=ext"
+  expect "the popup over Personal's page sees Personal's cookie" '[popover] title JAR:personal'
+  expect "the tab it opens there is made in Personal's" "jar=Space(0) url=$page?from=ext"
+  if grep -q 'bound Lointain tab 6 <-> shadow browser id=5' "$log"; then bad "Personal's new tab took Work's extension tab"; else ok "each new tab keeps its own extension tab"; fi
+}
+
 run_9() {
   echo "run 9: drag overlay attaches over the page edge and detaches cleanly on drag end"
   rm -rf "$home"
@@ -215,7 +253,7 @@ run_9() {
 }
 
 # Longest first, so the slow runs do not start last.
-order="6 8 7 1 5 2 4 3 9"
+order="6 8 11 7 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 rm -rf "$out"; mkdir -p "$out"
 pids=()
@@ -240,7 +278,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "9 checks, $jobs at a time (about 50 s); each prints its report when all are done"
+echo "11 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -250,13 +288,13 @@ for n in $order; do
 done
 wait ${pids[@]+"${pids[@]}"}
 runs=0
-for n in 1 2 3 4 5 6 7 8 9; do
+for n in 1 2 3 4 5 6 7 8 9 10 11; do
   cat "$out/$n.out"
   if [ -f "$out/$n.done" ]; then runs=$((runs + $(cat "$out/$n.done")))
   else echo "  FAIL  run $n ended before its last check"; fi
 done
-fails=$(cat "$out"/[1-9].out | grep -c '^  FAIL')
-for n in 1 2 3 4 5 6 7 8 9; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
+fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
+for n in 1 2 3 4 5 6 7 8 9 10 11; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (9 checks, $runs launches, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (11 checks, $runs launches, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi

@@ -724,7 +724,7 @@ Command | Create kept folder “personal” | New kept folder in Personal | Crea
 ## new_folder demo kept=false "personal"
 Command | Create regular folder “personal” | New regular folder in Personal | Create | CreateFolder { name: "personal", kept: false } | None | None | false
 ## new_space demo "Fresh"
-Space | Create space “Fresh” | New space, switched to immediately | Create | CreateSpace("Fresh") | None | None | false
+Space | Create space “Fresh” | New space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
 ## rename_space demo None "Fresh"
 Space | Rename “Personal” to “Fresh” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Fresh" } | None | None | false
 ## rename_space demo Some(SpaceId(1)) "Fresh"
@@ -740,7 +740,7 @@ Command | Create kept folder “Fresh” | New kept folder in Personal | Create 
 ## new_folder demo kept=false "Fresh"
 Command | Create regular folder “Fresh” | New regular folder in Personal | Create | CreateFolder { name: "Fresh", kept: false } | None | None | false
 ## new_space demo "Reading"
-Space | Create space “Reading” | New space, switched to immediately | Create | CreateSpace("Reading") | None | None | false
+Space | Create space “Reading” | New space, with its own logins | Create | CreateSpace("Reading") | None | None | false
 ## rename_space demo None "Reading"
 Space | Rename “Personal” to “Reading” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Reading" } | None | None | false
 ## rename_space demo Some(SpaceId(1)) "Reading"
@@ -772,7 +772,7 @@ Command | Create kept folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to
 ## new_folder demo kept=false "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Command | Create regular folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New regular folder in Personal | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: false } | None | None | false
 ## delete_space demo ""
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
 ## archive_space demo None ""
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -789,7 +789,7 @@ Command | Cancel | Keep Empty active and return | Back | Cancel | None | None | 
 ## archive_space demo Some(SpaceId(999)) ""
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "delete"
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
 ## archive_space demo None "delete"
 Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
@@ -807,7 +807,7 @@ Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost |
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "end"
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
 ## archive_space demo None "end"
 Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -824,7 +824,7 @@ Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost |
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "no"
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
 ## archive_space demo None "no"
 Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -840,7 +840,7 @@ Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost |
 ## archive_space demo Some(SpaceId(999)) "no"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "Personal"
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
 ## archive_space demo None "Personal"
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -858,7 +858,7 @@ Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost |
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_space demo "solo"
 Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them) | Delete | ConfirmDeleteSpace | None | None | true
+Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
 ## archive_space demo None "solo"
 Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
 Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
@@ -1057,7 +1057,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## new_folder solo kept=true "  "
 ## new_folder solo kept=false "  "
 ## new_space solo "Work"
-Space | Create space “Work” | New space, switched to immediately | Create | CreateSpace("Work") | None | None | false
+Space | Create space “Work” | New space, with its own logins | Create | CreateSpace("Work") | None | None | false
 ## rename_space solo None "Work"
 Space | Rename “Solo” to “Work” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Work" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "Work"
@@ -1069,7 +1069,7 @@ Command | Create kept folder “Work” | New kept folder in Solo | Create | Cre
 ## new_folder solo kept=false "Work"
 Command | Create regular folder “Work” | New regular folder in Solo | Create | CreateFolder { name: "Work", kept: false } | None | None | false
 ## new_space solo "personal"
-Space | Create space “personal” | New space, switched to immediately | Create | CreateSpace("personal") | None | None | false
+Space | Create space “personal” | New space, with its own logins | Create | CreateSpace("personal") | None | None | false
 ## rename_space solo None "personal"
 Space | Rename “Solo” to “personal” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "personal" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "personal"
@@ -1081,7 +1081,7 @@ Command | Create kept folder “personal” | New kept folder in Solo | Create |
 ## new_folder solo kept=false "personal"
 Command | Create regular folder “personal” | New regular folder in Solo | Create | CreateFolder { name: "personal", kept: false } | None | None | false
 ## new_space solo "Fresh"
-Space | Create space “Fresh” | New space, switched to immediately | Create | CreateSpace("Fresh") | None | None | false
+Space | Create space “Fresh” | New space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
 ## rename_space solo None "Fresh"
 Space | Rename “Solo” to “Fresh” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Fresh" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "Fresh"
@@ -1093,7 +1093,7 @@ Command | Create kept folder “Fresh” | New kept folder in Solo | Create | Cr
 ## new_folder solo kept=false "Fresh"
 Command | Create regular folder “Fresh” | New regular folder in Solo | Create | CreateFolder { name: "Fresh", kept: false } | None | None | false
 ## new_space solo "Reading"
-Space | Create space “Reading” | New space, switched to immediately | Create | CreateSpace("Reading") | None | None | false
+Space | Create space “Reading” | New space, with its own logins | Create | CreateSpace("Reading") | None | None | false
 ## rename_space solo None "Reading"
 Space | Rename “Solo” to “Reading” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Reading" } | None | None | false
 ## rename_space solo Some(SpaceId(1)) "Reading"
@@ -1296,7 +1296,7 @@ Command | Create kept folder “personal” | New kept folder in Private | Creat
 ## new_folder private kept=false "personal"
 Command | Create regular folder “personal” | New regular folder in Private | Create | CreateFolder { name: "personal", kept: false } | None | None | false
 ## new_space private "Fresh"
-Space | Create space “Fresh” | New space, switched to immediately | Create | CreateSpace("Fresh") | None | None | false
+Space | Create space “Fresh” | New space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
 ## rename_space private None "Fresh"
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) "Fresh"
@@ -1312,7 +1312,7 @@ Command | Create kept folder “Fresh” | New kept folder in Private | Create |
 ## new_folder private kept=false "Fresh"
 Command | Create regular folder “Fresh” | New regular folder in Private | Create | CreateFolder { name: "Fresh", kept: false } | None | None | false
 ## new_space private "Reading"
-Space | Create space “Reading” | New space, switched to immediately | Create | CreateSpace("Reading") | None | None | false
+Space | Create space “Reading” | New space, with its own logins | Create | CreateSpace("Reading") | None | None | false
 ## rename_space private None "Reading"
 Command | Leave private browsing to rename a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## rename_space private Some(SpaceId(1)) "Reading"
@@ -1539,7 +1539,7 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## new_folder lone kept=true "  "
 ## new_folder lone kept=false "  "
 ## new_space lone "Work"
-Space | Create space “Work” | New space, switched to immediately | Create | CreateSpace("Work") | None | None | false
+Space | Create space “Work” | New space, with its own logins | Create | CreateSpace("Work") | None | None | false
 ## rename_space lone None "Work"
 Space | Rename “Lone” to “Work” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Work" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "Work"
@@ -1551,7 +1551,7 @@ Command | Create kept folder “Work” | New kept folder in Lone | Create | Cre
 ## new_folder lone kept=false "Work"
 Command | Create regular folder “Work” | New regular folder in Lone | Create | CreateFolder { name: "Work", kept: false } | None | None | false
 ## new_space lone "personal"
-Space | Create space “personal” | New space, switched to immediately | Create | CreateSpace("personal") | None | None | false
+Space | Create space “personal” | New space, with its own logins | Create | CreateSpace("personal") | None | None | false
 ## rename_space lone None "personal"
 Space | Rename “Lone” to “personal” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "personal" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "personal"
@@ -1563,7 +1563,7 @@ Command | Create kept folder “personal” | New kept folder in Lone | Create |
 ## new_folder lone kept=false "personal"
 Command | Create regular folder “personal” | New regular folder in Lone | Create | CreateFolder { name: "personal", kept: false } | None | None | false
 ## new_space lone "Fresh"
-Space | Create space “Fresh” | New space, switched to immediately | Create | CreateSpace("Fresh") | None | None | false
+Space | Create space “Fresh” | New space, with its own logins | Create | CreateSpace("Fresh") | None | None | false
 ## rename_space lone None "Fresh"
 Space | Rename “Lone” to “Fresh” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Fresh" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "Fresh"
@@ -1575,7 +1575,7 @@ Command | Create kept folder “Fresh” | New kept folder in Lone | Create | Cr
 ## new_folder lone kept=false "Fresh"
 Command | Create regular folder “Fresh” | New regular folder in Lone | Create | CreateFolder { name: "Fresh", kept: false } | None | None | false
 ## new_space lone "Reading"
-Space | Create space “Reading” | New space, switched to immediately | Create | CreateSpace("Reading") | None | None | false
+Space | Create space “Reading” | New space, with its own logins | Create | CreateSpace("Reading") | None | None | false
 ## rename_space lone None "Reading"
 Space | Rename “Lone” to “Reading” | Keeps tabs, folders, colour, and position | Rename | RenameSpace { space: SpaceId(1), name: "Reading" } | None | None | false
 ## rename_space lone Some(SpaceId(1)) "Reading"
@@ -3400,6 +3400,8 @@ Command | End private browsing | private.end · Unbound | Rebind | EnterScope(Sh
 Command | Delete this space | space.delete · Unbound | Rebind | EnterScope(ShortcutEdit("space.delete")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Archive this space | space.archive · Unbound | Rebind | EnterScope(ShortcutEdit("space.archive")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Archived Spaces | space.archived · Unbound | Rebind | EnterScope(ShortcutEdit("space.archived")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Reset this space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Forget unused logins… | space.forget-unused · Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Colour and transparency | appearance.open · Unbound | Rebind | EnterScope(ShortcutEdit("appearance.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Welcome and setup | welcome.open · Unbound | Rebind | EnterScope(ShortcutEdit("welcome.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Pin or unpin tab | tab.pin · Unbound | Rebind | EnterScope(ShortcutEdit("tab.pin")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3428,8 +3430,10 @@ Command | Quit Lointain | app.quit · Unbound | Rebind | EnterScope(ShortcutEdit
 Command | Reset all shortcuts to defaults | Removes all custom overrides from keys.toml | Reset all | ResetAllShortcuts | None | Some("RESET") | true
 ## shortcuts "reload"
 Command | Reload page | page.reload · ⌘R | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Reset this space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reopen closed tab | tab.reopen · ⇧⌘T | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Return to original URL | tab.return_original · Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Forget unused logins… | space.forget-unused · Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New regular folder | folder.new_regular · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
 ## shortcuts "sidebar"
 Command | Show or hide the sidebar | sidebar.toggle · ⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.toggle")) | None | Some("KEYBOARD SHORTCUTS") | false

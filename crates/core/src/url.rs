@@ -379,6 +379,28 @@ pub fn host_str(url: &str) -> Option<&str> {
     Some(host.trim_start_matches("www."))
 }
 
+/// A page that asks you to sign in, by its address: a sign-in host (`accounts.`, `login.`,
+/// `signin.`, `auth.`, `sso.`, `id.`, `idp.`) or a sign-in path (`/login`, `/signin`,
+/// `/sign-in`, `/log-in`, `/auth`, `/oauth`, `/authorize`, `/session/new`, `/sso`). Only http
+/// and https pages. The sign-in hint (`jars.rs`) starts from it.
+pub fn is_sign_in_page(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else { return false };
+    let lower = rest.to_ascii_lowercase();
+    let (host, path) = lower.split_once('/').map(|(h, p)| (h, p)).unwrap_or((lower.as_str(), ""));
+    let host = host.rsplit('@').next().unwrap_or(host).split(':').next().unwrap_or(host);
+    if ["accounts.", "login.", "signin.", "auth.", "sso.", "id.", "idp."].iter().any(|p| host.starts_with(p)) {
+        return true;
+    }
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    let words: Vec<&str> = path.split('/').filter(|w| !w.is_empty()).collect();
+    words.iter().any(|w| {
+        matches!(*w, "login" | "signin" | "sign-in" | "sign_in" | "log-in" | "logon" | "auth" | "oauth" | "oauth2" | "authorize" | "sso")
+            || w.starts_with("login.")
+            || w.starts_with("signin.")
+    }) || path.starts_with("session/new")
+        || path.contains("/session/new")
+}
+
 /// [`display`], borrowed from `url`.
 pub fn display_str(url: &str) -> &str {
     let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
@@ -388,6 +410,39 @@ pub fn display_str(url: &str) -> &str {
 /// A short form for display: host plus path, no scheme, no trailing slash.
 pub fn display(url: &str) -> String {
     display_str(url).to_string()
+}
+
+#[cfg(test)]
+mod sign_in_tests {
+    use super::is_sign_in_page;
+
+    #[test]
+    fn sign_in_pages_are_known_by_their_address() {
+        for yes in [
+            "https://github.com/login",
+            "https://github.com/login?return_to=%2F",
+            "https://accounts.google.com/v3/signin/identifier?continue=x",
+            "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            "https://www.amazon.com/ap/signin?openid.pay=1",
+            "https://app.example.com/users/sign-in",
+            "https://gitlab.com/users/sign_in",
+            "https://example.com/session/new",
+            "https://example.com/login.php",
+        ] {
+            assert!(is_sign_in_page(yes), "{yes}");
+        }
+        for no in [
+            "https://github.com/",
+            "https://github.com/anomalyco/rune",
+            "https://example.com/blog/how-to-login-faster",
+            "https://authors.example.com/",
+            "lointain://settings",
+            "file:///Users/me/login",
+            "https://example.com/?q=login",
+        ] {
+            assert!(!is_sign_in_page(no), "{no}");
+        }
+    }
 }
 
 #[cfg(test)]

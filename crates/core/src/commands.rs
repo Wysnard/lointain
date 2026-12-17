@@ -15,6 +15,10 @@ pub enum Action {
     DeleteSpace,
     ArchiveSpace,
     ArchivedSpaces,
+    /// Resets this space's logins and site data: it starts a new, empty cookie jar (after a
+    /// confirm that lists what goes).
+    SignOutSpace,
+    ForgetUnusedLogins,
     NextSpace,
     PrevSpace,
     ToggleSidebar,
@@ -67,7 +71,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 50] = [
+    pub const ALL: [Action; 52] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -75,6 +79,8 @@ impl Action {
         Action::DeleteSpace,
         Action::ArchiveSpace,
         Action::ArchivedSpaces,
+        Action::SignOutSpace,
+        Action::ForgetUnusedLogins,
         Action::NextSpace,
         Action::PrevSpace,
         Action::ToggleSidebar,
@@ -128,6 +134,8 @@ impl Action {
             Action::DeleteSpace => "space.delete",
             Action::ArchiveSpace => "space.archive",
             Action::ArchivedSpaces => "space.archived",
+            Action::SignOutSpace => "space.reset",
+            Action::ForgetUnusedLogins => "space.forget-unused",
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
@@ -185,6 +193,8 @@ impl Action {
             Action::DeleteSpace => "Delete this space",
             Action::ArchiveSpace => "Archive this space",
             Action::ArchivedSpaces => "Archived Spaces",
+            Action::SignOutSpace => "Reset this space's logins and site data",
+            Action::ForgetUnusedLogins => "Forget unused logins…",
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
@@ -239,6 +249,8 @@ impl Action {
             Action::DeleteSpace => "remove close workspace",
             Action::ArchiveSpace => "archive stow hide workspace",
             Action::ArchivedSpaces => "archived restore unarchive stowed hidden spaces",
+            Action::SignOutSpace => "logins cookies cookie jar site data clear sign out log out logout account profile container workspace",
+            Action::ForgetUnusedLogins => "forget unused kept old logins cookies jars site data renamed deleted space",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
@@ -917,6 +929,13 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     // Preprocessed once per key and against pre-lowercased static actions.
     let ql = pq.ql.as_str();
     let has_delete = ql.split_whitespace().any(|w| w == "delete");
+    // Resetting a space's logins is as final as deleting it: only for its own words, and a bare
+    // "reset" (which in a browser means zoom or settings) is not enough on its own.
+    let words: Vec<&str> = ql.split_whitespace().collect();
+    let has_reset = words.iter().any(|w| matches!(*w, "signout" | "logout"))
+        || (words.contains(&"sign") && words.contains(&"out"))
+        || (words.contains(&"reset")
+            && words.iter().any(|w| ["login", "logins", "cookie", "cookies", "site", "data", "space", "this", "sign"].contains(w) || b.current().name.to_lowercase() == *w));
     let has_archive_word = ql
         .split_whitespace()
         .any(|w| w.len() >= 4 && ("archive".starts_with(w) || "stow".starts_with(w)));
@@ -926,6 +945,15 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     for entry in action_entries() {
         // Destructive: only for the whole word, never a guess from a few letters.
         if entry.action == Action::DeleteSpace && !has_delete {
+            continue;
+        }
+        // Never in private browsing (its jar ends with the session), and only for its words.
+        if entry.action == Action::SignOutSpace && (in_private || !has_reset) {
+            continue;
+        }
+        // As final: only for "forget" with its words, never in private browsing.
+        let has_forget = words.contains(&"forget") && words.iter().any(|w| ["login", "logins", "unused", "cookies", "jars", "jar", "kept"].contains(w));
+        if entry.action == Action::ForgetUnusedLogins && (in_private || !has_forget) {
             continue;
         }
         // Private browsing has no renameable normal Space.

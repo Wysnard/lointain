@@ -42,6 +42,38 @@ pub enum SpaceConfirm {
         space: SpaceId,
         return_focus: Option<String>,
     },
+    /// Confirm signing a normal Space out of every site (a new, empty cookie jar; irreversible).
+    SignOut {
+        space: SpaceId,
+        return_focus: Option<String>,
+    },
+    /// Confirm a move between Spaces that reloads a busy page (a call, media, typed text, a
+    /// download): `title` is the busy tab's, `why` says what it is doing, `others` how many more
+    /// busy tabs go with it.
+    MoveBusy {
+        op: crate::jars::MoveOp,
+        title: String,
+        why: String,
+        dst: String,
+        others: usize,
+    },
+    /// Confirm forgetting kept logins (jars no Space uses, by the name they were last used
+    /// with): their folders go at the next start (irreversible).
+    ForgetJars {
+        jars: Vec<(String, u64)>,
+        return_focus: Option<String>,
+    },
+}
+
+/// Heading and copy for forgetting kept logins: "Forget the logins Side used?"
+pub fn forget_jars_copy(jars: &[(String, u64)]) -> (String, String) {
+    let title = match jars {
+        [(name, _)] if !name.is_empty() => format!("Forget the logins {name} used?"),
+        [_] => "Forget these unused logins?".to_string(),
+        _ => format!("Forget {} sets of unused logins?", jars.len()),
+    };
+    let body = "No Space uses them now. Their cookies, site data, saved passwords and autofill are deleted when Lointain next starts. A Space never takes them back by itself. This can\u{2019}t be undone.".to_string();
+    (title, body)
 }
 
 /// Pre-close snapshot of a single tab so targeted Undo can restore exact placement, folder
@@ -173,9 +205,9 @@ pub fn archive_copy(sp: &Space) -> (String, String) {
     let (kept, tabs, folders) = space_item_counts(sp);
     let body = match truthful_counts(kept, tabs, folders) {
         Some(items) => format!(
-            "{items} will leave the sidebar, and unsaved page edits may be lost. Restore them from Archived Spaces in the command bar."
+            "{items} will leave the sidebar, and unsaved page edits may be lost. Restore them from Archived Spaces in the command bar; the Space stays signed in for then."
         ),
-        None => "This Space will leave the sidebar. Restore it from Archived Spaces in the command bar.".into(),
+        None => "This Space will leave the sidebar. Restore it from Archived Spaces in the command bar; it stays signed in for then.".into(),
     };
     (title, body)
 }
@@ -184,22 +216,69 @@ pub fn archive_copy(sp: &Space) -> (String, String) {
 pub fn delete_archived_copy(arch: &ArchivedSpace) -> (String, String) {
     let title = format!("Delete {} permanently?", arch.name);
     let (kept, tabs, folders) = archived_item_counts(arch);
-    let body = match truthful_counts(kept, tabs, folders) {
-        Some(items) => format!("{items} will be deleted. Browsing history is unchanged. This can’t be undone."),
-        None => "This archived Space will be deleted. Browsing history is unchanged. This can’t be undone.".into(),
+    let body = if arch.jar == lointain_core::JarId::ORIGINAL {
+        let what = truthful_counts(kept, tabs, folders).unwrap_or_else(|| "This archived Space".into());
+        format!("{what} will be deleted, with its cookies, saved passwords and autofill. {ORIGINAL_STAYS} Browsing history is unchanged. This can’t be undone.")
+    } else {
+        match truthful_counts(kept, tabs, folders) {
+            Some(items) => format!("{items} will be deleted, with this Space’s logins and cookies. Browsing history is unchanged. This can’t be undone."),
+            None => "This archived Space will be deleted, with its logins and cookies. Browsing history is unchanged. This can’t be undone.".into(),
+        }
     };
     (title, body)
 }
+
+/// What stays when the Space on the original profile is deleted: the profile itself is never
+/// given to a Space again, and keeps only what Web Store extensions need (with what sites stored
+/// there, which no Space reads any more).
+pub const ORIGINAL_STAYS: &str = "Stays, used by no Space: its Web Store extensions and their storage, and the storage and permissions sites kept there.";
 
 /// Truthful heading and consequence copy for permanently deleting an active normal Space.
 pub fn delete_space_copy(sp: &Space) -> (String, String) {
     let title = format!("Delete {} permanently?", sp.name);
     let (kept, tabs, folders) = space_item_counts(sp);
-    let body = match truthful_counts(kept, tabs, folders) {
-        Some(items) => format!("{items} will be removed. Browsing history is unchanged. This can’t be undone."),
-        None => "This Space will be deleted. Browsing history is unchanged. This can’t be undone.".into(),
+    // The Space on the original profile: the profile is never given to a Space again, its
+    // sign-ins go, and what Web Store extensions need stays. Say exactly that.
+    let body = if sp.jar == lointain_core::JarId::ORIGINAL {
+        let what = truthful_counts(kept, tabs, folders).unwrap_or_else(|| "This Space".into());
+        format!("{what} will be removed, with its cookies, saved passwords and autofill. {ORIGINAL_STAYS} Browsing history is unchanged. This can’t be undone.")
+    } else {
+        match truthful_counts(kept, tabs, folders) {
+            Some(items) => format!("{items} will be removed, with this Space’s logins and cookies. Browsing history is unchanged. This can’t be undone."),
+            None => "This Space will be deleted, with its logins and cookies. Browsing history is unchanged. This can’t be undone.".into(),
+        }
     };
     (title, body)
+}
+
+/// Heading and copy for a move that reloads a busy page: "Move and reload Inbox? It's in a
+/// call; it will reload with Work's logins."
+pub fn move_busy_copy(title: &str, why: &str, dst: &str, others: usize) -> (String, String) {
+    let title = match others {
+        0 => format!("Move and reload {title}?"),
+        1 => format!("Move and reload {title} and 1 other tab?"),
+        n => format!("Move and reload {title} and {n} other tabs?"),
+    };
+    (title, format!("It\u{2019}s {why}; it will reload with {dst}\u{2019}s logins."))
+}
+
+/// Truthful heading and consequence copy for resetting a Space's logins and site data: it
+/// gets a new, empty profile, so everything that lived in its old one goes, listed. The Space on
+/// the original profile keeps that profile (its extensions live there): it is emptied in place,
+/// cookies at once, saved passwords and autofill at the next start; sites' own storage stays
+/// (extensions keep their data there too), and the dialog says so.
+pub fn sign_out_copy(sp: &Space) -> (String, String) {
+    let title = format!("Reset {}\u{2019}s logins and site data?", sp.name);
+    let body = if sp.jar == lointain_core::JarId::ORIGINAL {
+        "You\u{2019}ll be signed out of the sites that sign in with cookies, and open pages reload.\n\
+        Removed: cookies now; saved passwords and autofill when Lointain next starts, with any saved until then.\n\
+        Stays: extensions, site permissions and sites\u{2019} own storage (extensions keep their data there too), so a site that keeps its sign-in there may stay signed in. Other Spaces keep theirs. This can\u{2019}t be undone."
+    } else {
+        "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
+        Removed: cookies and site data, saved passwords and autofill, site permissions, extensions added in this Space.\n\
+        Other Spaces keep theirs. This can\u{2019}t be undone."
+    };
+    (title, body.to_string())
 }
 
 impl State {
@@ -253,6 +332,36 @@ impl State {
         true
     }
 
+    /// Opens the compact confirmation popup for resetting normal Space `space`'s logins and site
+    /// data. Works during private browsing too (it names the Space); refuses the private one.
+    pub fn open_sign_out_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        if !self.b.space(space).is_some_and(|s| !s.private) {
+            return false;
+        }
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::SignOut { space, return_focus });
+        self.show_confirm_overlay(tx);
+        true
+    }
+
+    /// Asks before forgetting kept logins (Settings → General → Logins per Space, the bar).
+    pub(crate) fn open_forget_jars_popup(&mut self, jars: Vec<(String, u64)>, return_focus: Option<String>, tx: &mut Tx) {
+        if jars.is_empty() {
+            self.notify("No unused logins: every set belongs to a Space");
+            return;
+        }
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::ForgetJars { jars, return_focus });
+        self.show_confirm_overlay(tx);
+    }
+
+    /// Asks before a move between Spaces reloads a busy page (see `jars.rs`).
+    pub(crate) fn open_move_busy_popup(&mut self, op: crate::jars::MoveOp, title: String, why: String, dst: String, others: usize, tx: &mut Tx) {
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::MoveBusy { op, title, why, dst, others });
+        self.show_confirm_overlay(tx);
+    }
+
     fn prepare_for_confirm(&mut self, tx: &mut Tx) {
         if self.bar.open {
             self.close_bar(tx);
@@ -293,7 +402,9 @@ impl State {
             }
             SpaceConfirm::Archive { return_focus, .. }
             | SpaceConfirm::DeleteArchived { return_focus, .. }
-            | SpaceConfirm::DeleteSpace { return_focus, .. } => {
+            | SpaceConfirm::DeleteSpace { return_focus, .. }
+            | SpaceConfirm::SignOut { return_focus, .. }
+            | SpaceConfirm::ForgetJars { return_focus, .. } => {
                 if let Some(key) = return_focus {
                     self.restore_focus = Some((key.clone(), false));
                     tx.focus(key, false);
@@ -301,7 +412,14 @@ impl State {
                     self.keys_to_page(self.b.current().active.is_some());
                 }
             }
+            // Nothing moved: the keys go back to the page on screen.
+            SpaceConfirm::MoveBusy { .. } => {
+                self.keys_to_page(self.b.current().active.is_some());
+                // Cancelled: the moves that waited their turn still run.
+            }
         }
+        // Moves that waited their turn behind any confirmation run now.
+        self.next_queued_move(tx);
         tx.animated();
         true
     }
@@ -330,6 +448,25 @@ impl State {
             SpaceConfirm::DeleteArchived { archive, .. } => {
                 self.delete_archived_space(archive);
             }
+            SpaceConfirm::MoveBusy { op, .. } => {
+                self.run_move(op, tx);
+            }
+            SpaceConfirm::ForgetJars { jars, return_focus } => {
+                let ids: Vec<u64> = jars.iter().map(|(_, j)| *j).collect();
+                self.forget_jars(&ids);
+                if let Some(key) = return_focus {
+                    self.restore_focus = Some((key.clone(), false));
+                    tx.focus(key, false);
+                }
+            }
+            SpaceConfirm::SignOut { space, return_focus } => {
+                self.clear_space_logins(space);
+                // The keys go back where Cancel would put them, never to the next button down.
+                if let Some(key) = return_focus {
+                    self.restore_focus = Some((key.clone(), false));
+                    tx.focus(key, false);
+                }
+            }
             SpaceConfirm::DeleteSpace { space, .. } => {
                 if !self.b.in_private() && self.b.space(space).is_some_and(|s| !s.private) {
                     if self.b.active_space == space {
@@ -340,6 +477,8 @@ impl State {
                 }
             }
         }
+        // Moves that waited their turn behind any confirmation run now.
+        self.next_queued_move(tx);
         tx.animated();
         true
     }
@@ -481,9 +620,30 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             let (t, b) = delete_space_copy(sp);
             (t, b, "Delete permanently", true, sp.name.clone(), color(sp.color(&s.theme)))
         }
+        SpaceConfirm::SignOut { space, .. } => {
+            let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
+                return el().w_full().h_full();
+            };
+            let (t, b) = sign_out_copy(sp);
+            (t, b, "Reset", true, sp.name.clone(), color(sp.color(&s.theme)))
+        }
+        SpaceConfirm::MoveBusy { title, why, dst, others, .. } => {
+            let (t, b) = move_busy_copy(title, why, dst, *others);
+            let (name, dot) = s.b.spaces.iter().find(|sp| &sp.name == dst).map(|sp| (sp.name.clone(), color(sp.color(&s.theme)))).unwrap_or((dst.clone(), pal.muted));
+            (t, b, "Move and reload", false, name, dot)
+        }
+        SpaceConfirm::ForgetJars { jars, .. } => {
+            let (t, b) = forget_jars_copy(jars);
+            (t, b, "Forget", true, "Unused logins".to_string(), pal.muted)
+        }
     };
 
-    let tile_icon = if danger { &icons::TRASH } else { &icons::ARCHIVE };
+    let tile_icon = match confirm {
+        SpaceConfirm::SignOut { .. } | SpaceConfirm::ForgetJars { .. } => &icons::COOKIE,
+        SpaceConfirm::MoveBusy { .. } => &icons::MOVE_SPACE,
+        _ if danger => &icons::TRASH,
+        _ => &icons::ARCHIVE,
+    };
     let tile_color = if danger { pal.danger_ink } else { pal.ink };
     let tile_bg = if danger { pal.tile_danger_bg } else { pal.tile_bg };
 

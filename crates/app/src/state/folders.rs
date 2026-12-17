@@ -418,10 +418,17 @@ impl State {
 
     pub fn move_folder_to_space(&mut self, fid: FolderId, dst: SpaceId) {
         let Some(dst_name) = self.b.space(dst).map(|s| s.name.clone()) else { return };
-        let note = format!("Moved to {dst_name}");
+        let tabs: Vec<TabId> = self.b.spaces.iter().find_map(|sp| sp.folder(fid)).map(|f| f.tabs.clone()).unwrap_or_default();
+        if self.hold_move(crate::jars::MoveOp::MenuFolder(fid, dst), &tabs, dst) {
+            return;
+        }
+        let open_page = self.b.spaces.iter().filter_map(|sp| sp.folder(fid)).any(|f| f.tabs.iter().any(|t| self.created.contains(t)));
+        let note = self.moved_note(format!("Moved to {dst_name}"), dst, open_page);
         let snap = self.snapshot_undo(note.clone(), None);
         let had_page = self.b.current().active.is_some();
         if self.b.move_folder_to_space(fid, dst).is_ok() {
+            // Its pages lived in the old space's cookie jar: they open again in this one's.
+            self.rehome_pages();
             self.undo = Some(snap);
             self.notify_undo(note);
             self.dirty = true;

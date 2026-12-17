@@ -140,7 +140,7 @@ fn stage1_cmd_w_and_minus_release_cef_leave_muted_link_start_screen_and_lazy_reo
         // 2. Direct minus on pinned tab (TabId 3) closes last open CEF page -> returns Start screen.
         Step::Sent(Command::CloseTab(3)),
         // 3. Clicking muted kept link (TabId 4) lazily creates CEF page at its ORIGINAL URL.
-        Step::Sent(Command::CreateTab { tab: 4, url: "https://rifugi.example/lagazuoi".into() }),
+        Step::Sent(Command::CreateTab { tab: 4, url: "https://rifugi.example/lagazuoi".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(4)),
     ];
     let mut pin_id = TabId(0);
@@ -207,7 +207,7 @@ fn stage1_restored_closed_links_stay_lazy_until_selected() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: reg.0, url: "https://trains.example/bolzano".into() }),
+        Step::Sent(Command::CreateTab { tab: reg.0, url: "https://trains.example/bolzano".into(), jar: 0 }),
     ];
     let (engine, replay) = Replay::shared(steps);
     let dir = std::env::temp_dir().join("lointain-markers-lazy-restore");
@@ -299,8 +299,8 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
         Step::Sent(Command::CloseTab(3)),
         Step::Sent(Command::CloseTab(4)),
         // Open all tabs in kept folder opens both 3 and 4, focusing 3; Undo refocuses 3.
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://huts.example/lagazuoi".into() }),
-        Step::Sent(Command::CreateTab { tab: 4, url: "https://huts.example/nuvolau".into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://huts.example/lagazuoi".into(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: 4, url: "https://huts.example/nuvolau".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::FocusPage(3)),
     ];

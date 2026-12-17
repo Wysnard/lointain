@@ -98,7 +98,7 @@ fn open_privately_from_the_bar_and_outside_links_stay_normal() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::CreatePrivateTab { tab: 4, url: format!("http://{HOME}") }),
         Step::Sent(Command::FocusPage(4)),
-        Step::Sent(Command::CreateTab { tab: lointain_engine::LINK_PREVIEW_BASE, url: format!("http://{NEXT}") }),
+        Step::Sent(Command::CreateTab { tab: lointain_engine::LINK_PREVIEW_BASE, url: format!("http://{NEXT}"), jar: 0 }),
         Step::Sent(Command::FocusPage(lointain_engine::LINK_PREVIEW_BASE)),
         Step::Sent(Command::Activate),
         Step::Sent(Command::PromoteTab { from: lointain_engine::LINK_PREVIEW_BASE, to: 5 }),
@@ -183,7 +183,7 @@ fn every_way_in_and_out_of_private_browsing() {
         Step::Sent(Command::SetColorScheme(None)),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         // ⇧⌘N: an empty private space, the browser keeps the keys
         Step::Sent(Command::FocusUi),
@@ -328,11 +328,11 @@ fn quick_new_tab_search_completion_and_suggestions() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://rust-lang.github.io/async-book/".into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://rust-lang.github.io/async-book/".into(), jar: 0 }),
         // Multi-word search "rust async" opens search URL even with matching tab and history.
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: 4, url: search_url }),
+        Step::Sent(Command::CreateTab { tab: 4, url: search_url, jar: 0 }),
         Step::Sent(Command::FocusPage(4)),
         // Single-word "rust" matches the open tab first and switches to it.
         Step::Sent(Command::ClosePopover),
@@ -341,12 +341,12 @@ fn quick_new_tab_search_completion_and_suggestions() {
         // Inline completion "gi" -> Enter opens https://github.com.
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: 5, url: "https://github.com".into() }),
+        Step::Sent(Command::CreateTab { tab: 5, url: "https://github.com".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(5)),
         // Typing "rust async", waiting for suggestions, pressing Down + Enter opens the suggestion search.
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(5)),
-        Step::Sent(Command::CreateTab { tab: 6, url: suggestion_url }),
+        Step::Sent(Command::CreateTab { tab: 6, url: suggestion_url, jar: 0 }),
         Step::Sent(Command::FocusPage(6)),
     ];
 
@@ -425,12 +425,12 @@ fn tab_followups_for_query_and_commands() {
         // 1. Empty bar -> Right -> Google -> "rust async"
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.google.com/search?q=rust+async".into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.google.com/search?q=rust+async".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         // 2. Empty bar -> Right -> Search in a split -> "cats" -> Enter (opens beside tab 3)
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: 4, url: "https://duckduckgo.com/?q=cats".into() }),
+        Step::Sent(Command::CreateTab { tab: 4, url: "https://duckduckgo.com/?q=cats".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(4)),
         // 3. Empty bar -> Right -> Google -> "secret" -> ⇧⌘↵ (private search on Google)
         Step::Sent(Command::ClosePopover),
@@ -457,6 +457,8 @@ fn tab_followups_for_query_and_commands() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusUi),
+        // Design's cookie jar (jar 2: Personal 0, Work 1) goes with it.
+        Step::Sent(Command::DropJar(2)),
     ];
 
     let (mut rt, replay) = app(steps);

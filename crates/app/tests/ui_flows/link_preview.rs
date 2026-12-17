@@ -52,9 +52,9 @@ fn pinned_tab_syncs_host_and_opens_preview_without_sidebar_or_history_leak() {
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: preview_key, url: url.into() }),
+        Step::Sent(Command::CreateTab { tab: preview_key, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(preview_key)),
     ]);
     settle(&mut rt);
@@ -109,20 +109,20 @@ fn preview_updates_host_live_and_dismisses_via_escape_cef_escape_close_and_scrim
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         // 1) Open + dismiss via Rune Escape
-        Step::Sent(Command::CreateTab { tab: k0, url: url.into() }),
+        Step::Sent(Command::CreateTab { tab: k0, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k0)),
         Step::Sent(Command::CloseTab(k0)),
         Step::Sent(Command::FocusPage(3)),
         // 2) Open + dismiss via CEF LinkPreviewEscape
-        Step::Sent(Command::CreateTab { tab: k1, url: url.into() }),
+        Step::Sent(Command::CreateTab { tab: k1, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k1)),
         Step::Sent(Command::CloseTab(k1)),
         Step::Sent(Command::FocusPage(3)),
         // 3) Open + dismiss via × button click
-        Step::Sent(Command::CreateTab { tab: k2, url: url.into() }),
+        Step::Sent(Command::CreateTab { tab: k2, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k2)),
         Step::Sent(Command::CloseTab(k2)),
         Step::Sent(Command::FocusPage(3)),
@@ -166,9 +166,9 @@ fn open_in_tab_promotes_live_preview_into_originating_space() {
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: k0, url: url.into() }),
+        Step::Sent(Command::CreateTab { tab: k0, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k0)),
         Step::Sent(Command::PromoteTab { from: k0, to: 4 }),
         Step::Sent(Command::FocusPage(4)),
@@ -257,7 +257,7 @@ fn external_macos_http_url_opens_lightweight_window_isolated_from_private_and_pr
         Step::Sent(Command::CreatePrivateTab { tab: 4, url: "https://private.example/secret".into() }),
         Step::Sent(Command::FocusPage(4)),
         // External macOS HTTP(S) OpenUrl -> normal lightweight window (NEVER private!)
-        Step::Sent(Command::CreateTab { tab: k0, url: url.into() }),
+        Step::Sent(Command::CreateTab { tab: k0, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k0)),
         Step::Sent(Command::Activate),
         // Promote -> moves into normal space, keeps private session intact
@@ -299,17 +299,17 @@ fn split_view_restores_source_pane_focus_and_space_switch_cleans_up_preview() {
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/a".into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/a".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: 4, url: "https://fieldnotes.travel/b".into() }),
+        Step::Sent(Command::CreateTab { tab: 4, url: "https://fieldnotes.travel/b".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(4)),
         // Preview from left split pane (tab 3) -> dismiss restores focus to tab 3
-        Step::Sent(Command::CreateTab { tab: k0, url: url.into() }),
+        Step::Sent(Command::CreateTab { tab: k0, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k0)),
         Step::Sent(Command::CloseTab(k0)),
         Step::Sent(Command::FocusPage(3)),
         // Preview #2 -> switching spaces cleanly closes preview
-        Step::Sent(Command::CreateTab { tab: k1, url: url.into() }),
+        Step::Sent(Command::CreateTab { tab: k1, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k1)),
         Step::Sent(Command::CloseTab(k1)),
         Step::Sent(Command::FocusUi),
@@ -341,7 +341,7 @@ fn external_non_http_url_opens_normal_tab_not_lightweight_window() {
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("{file_url}#navpanes=0") }),
+        Step::Sent(Command::CreateTab { tab: 3, url: format!("{file_url}#navpanes=0"), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::Activate),
     ]);

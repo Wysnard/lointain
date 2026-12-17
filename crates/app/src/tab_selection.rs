@@ -479,7 +479,14 @@ impl State {
     /// tab's regular/kept tier without auto-keeping, keeping the active page intact if not moved,
     /// and recording a targeted Undo entry that never clobbers unrelated edits.
     pub fn move_selected_tabs_to_space(&mut self, dst: SpaceId) {
-        let from = self.b.active_space;
+        let ordered = self.ordered_selected_tabs();
+        self.move_tabs_from_space(self.b.active_space, ordered, dst);
+    }
+
+    /// [`State::move_selected_tabs_to_space`] for the tabs `ordered` of Space `from`: what a move
+    /// held for its busy question replays, exactly the tabs that were selected when it was made
+    /// (those still in `from`).
+    pub(crate) fn move_tabs_from_space(&mut self, from: SpaceId, ordered: Vec<TabId>, dst: SpaceId) {
         if dst == from {
             return;
         }
@@ -488,8 +495,11 @@ impl State {
         if src_priv != dst_info.0 {
             return;
         }
-        let ordered = self.ordered_selected_tabs();
+        let ordered: Vec<TabId> = ordered.into_iter().filter(|t| self.b.tab(*t).is_some_and(|t| t.space == from)).collect();
         if ordered.is_empty() {
+            return;
+        }
+        if self.hold_move(crate::jars::MoveOp::Selected(ordered.clone(), from, dst), &ordered, dst) {
             return;
         }
         let selected_set: HashSet<TabId> = ordered.iter().copied().collect();
@@ -513,13 +523,15 @@ impl State {
         if self.b.move_tabs_to_space(&ordered, dst).is_err() {
             return;
         }
+        // Their pages lived in the old space's cookie jar: they open again in this one's.
+        let reloaded = self.rehome_pages() > 0;
         let n = ordered.len();
         self.clear_tab_selection();
-        let note = if n == 1 {
-            format!("Moved to {}", dst_info.1)
-        } else {
-            format!("Moved {n} tabs to {}", dst_info.1)
-        };
+        let note = self.moved_note(
+            if n == 1 { format!("Moved to {}", dst_info.1) } else { format!("Moved {n} tabs to {}", dst_info.1) },
+            dst,
+            reloaded,
+        );
         self.undo = Some(Undo {
             kind: UndoKind::BulkMoveTabs {
                 from_space: from,

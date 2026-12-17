@@ -19,7 +19,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -74,7 +74,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -129,7 +129,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -245,6 +245,8 @@ private.end          End private browsing
 space.delete         Delete this space
 space.archive        Archive this space
 space.archived       Archived Spaces
+space.reset          Reset this space's logins and site data
+space.forget-unused  Forget unused logins…
 space.next           Next space
 space.prev           Previous space
 sidebar.toggle       Toggle sidebar
@@ -321,6 +323,14 @@ stdout:
   {
     "id": "space.archived",
     "title": "Archived Spaces"
+  },
+  {
+    "id": "space.reset",
+    "title": "Reset this space's logins and site data"
+  },
+  {
+    "id": "space.forget-unused",
+    "title": "Forget unused logins…"
   },
   {
     "id": "space.next",
@@ -1209,6 +1219,8 @@ private.end            (unbound)      End private browsing
 space.delete           (unbound)      Delete this space
 space.archive          (unbound)      Archive this space
 space.archived         (unbound)      Archived Spaces
+space.reset            (unbound)      Reset this space's logins and site data
+space.forget-unused    (unbound)      Forget unused logins…
 appearance.open        (unbound)      Colour and transparency
 welcome.open           (unbound)      Welcome and setup
 tab.pin                (unbound)      Pin or unpin tab
@@ -1564,6 +1576,18 @@ stdout:
     "glyphs": "",
     "id": "space.archived",
     "title": "Archived Spaces"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "space.reset",
+    "title": "Reset this space's logins and site data"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "space.forget-unused",
+    "title": "Forget unused logins…"
   },
   {
     "chords": [],
@@ -2389,13 +2413,19 @@ stdout:
 stderr:
 
 $ lointain spaces delete Work
+exit: Some(2)
+stdout:
+stderr:
+error: deleting Work closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it (the Space on the original profile, the first one, loses its cookies, saved passwords and autofill; its Web Store extensions and their storage stay, with the storage and permissions sites kept there, used by no Space). To confirm, add --yes: lointain spaces delete Work --yes
+
+$ lointain spaces delete Work --yes
 exit: Some(0)
 sent: {"op":"space_delete","target":"Work"}
 stdout:
 deleted space Work
 stderr:
 
-$ lointain --json spaces delete Work
+$ lointain --json spaces delete Work --yes
 exit: Some(0)
 sent: {"op":"space_delete","target":"Work"}
 stdout:
@@ -2403,6 +2433,19 @@ stdout:
   "closed_tabs": 1,
   "deleted": 2
 }
+stderr:
+
+$ lointain spaces reset Work
+exit: Some(2)
+stdout:
+stderr:
+error: resetting Work signs it out of every site and removes its saved passwords, autofill, site permissions and the extensions added in it. To confirm, add --yes: lointain spaces reset Work --yes
+
+$ lointain spaces reset Work --yes
+exit: Some(0)
+sent: {"op":"space_sign_out","target":"Work"}
+stdout:
+reset space Work: signed out of every site, its saved passwords, autofill, site permissions and its own extensions removed (other spaces keep theirs)
 stderr:
 
 $ lointain action sidebar.toggle

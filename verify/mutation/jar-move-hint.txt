@@ -1,0 +1,33 @@
+jar-move-hint: 30 of 31 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
+caught: a busy page moves without asking
+caught: a page that is not busy is never moved
+caught: a page that never answers holds the move forever
+caught: every page asks the other Spaces, not only sign-in pages
+caught: the hint names a Space that holds no cookies for the site
+caught: a stale or foreign answer shows the hint
+caught: the wait for a silent page arms no wake
+caught: a move whose destination went still asks
+caught: a closed tab's move still asks
+caught: a second sign-in question overwrites the first
+caught: a page out of view is never asked again
+caught: the first Space's reset wipes the cookies of sign-ins made after it at the next start
+caught: a move made while another waits is dropped (finding 9)
+caught: the first Space's reset records the original profile as let go
+caught: a move never asks the page whether it is busy
+caught: a move made while another waits overtakes it or is lost (finding 4)
+caught: a jar is let go without being recorded in jars.json (findings 2 and 4)
+caught: a held drop lands in whichever Space is on screen at the answer (finding 3)
+caught: a held selection moves whatever is selected at the answer (finding 3)
+caught: the first Space's reset is not recorded in jars.json (finding 5)
+caught: the wipe is not marked done before Chromium starts: a crash wipes twice (finding 5)
+caught: an older snapshot is written over a newer jar map (finding 1)
+caught: forgetting a kept jar does not record its drop (finding 6)
+caught: a save of the session leaves jars.json as it was at start (finding 1)
+caught: moves queued behind a cancelled confirmation stall (finding 4)
+caught: a move made while the busy question is open skips the queue (targeted review, finding 2)
+caught: a plain save in a burst drops the burst's jars.json write (targeted review, finding 1)
+caught: an app write undoes a forget recorded on disk (targeted review, finding 3)
+caught: a stale socket file counts as a running app (targeted review, finding 3)
+MISSED: private sign-in pages ask the other Spaces
+caught: jars.json writers take no lock (targeted review, finding 3) (after the test timed the forget in its own thread; rerun alone)
+equivalent: the private guard is doubled by tab_jar, which has no jar for a private tab (returns before asking)

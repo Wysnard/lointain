@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"Jar mark","version":"1","description":"Test fixture for scripts/check-jar-extensions.sh: marks the title of the fixed pages, to show its content script runs in a space's own cookie jar.","content_scripts":[{"matches":["http://127.0.0.1/*"],"js":["mark.js"],"run_at":"document_end"}]}

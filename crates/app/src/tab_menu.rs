@@ -1316,20 +1316,25 @@ impl State {
 
     /// Moves `tab` into `dst` (retaining pinned/kept/regular type, never auto-keeping, with Undo),
     /// leaving the active page intact when moving an inactive tab and respecting Settings tabs.
-    fn move_tab_to_space_by_id(&mut self, tab: TabId, dst: SpaceId) {
+    pub fn move_tab_to_space_by_id(&mut self, tab: TabId, dst: SpaceId) {
         let Some(from) = self.b.tab(tab).map(|t| t.space) else { return };
         if from == dst {
+            return;
+        }
+        if self.hold_move(crate::jars::MoveOp::Menu(tab, dst), &[tab], dst) {
             return;
         }
         let Some(dest_sp) = self.b.space(dst) else { return };
         let dest_name = dest_sp.name.clone();
         let was_active_here = self.b.current().active == Some(tab);
         let had_page = self.b.current().active.is_some();
-        let note = format!("Moved to {dest_name}");
+        let note = self.moved_note(format!("Moved to {dest_name}"), dst, self.created.contains(&tab));
         let snap = self.snapshot_undo(note.clone(), Some(tab));
         if self.b.move_tab_to_space(tab, dst).is_err() {
             return;
         }
+        // Its page lived in the old space's cookie jar: it opens again in this one's.
+        self.rehome_pages();
         self.dirty = true;
         self.landed = Some(tab);
         self.undo = Some(snap);

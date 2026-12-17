@@ -62,6 +62,9 @@ pub struct SiteInfo {
     pub cleared: bool,
     /// Real error message from CEF (permission refusal, navigation mismatch, or clearing failure).
     pub error: Option<String>,
+    /// The Space whose cookie jar the page lives in (`None` for a private page): its cookies
+    /// and site data are that Space's own, so the panel names it ("Site data in Work").
+    pub space: Option<String>,
 }
 
 /// Extracted web site context for the active tab, when eligible for Site Information (`http://` or `https://`).
@@ -154,12 +157,27 @@ pub fn data_row_summary(info: &SiteInfo) -> String {
     }
 }
 
+/// The name of the Space whose cookie jar `tab`'s page uses (`None` for a private page).
+fn jar_space(s: &State, tab: TabId) -> Option<String> {
+    s.b.tab(tab).and_then(|t| s.b.space(t.space)).filter(|sp| !sp.private).map(|sp| sp.name.clone())
+}
+
+/// The panel's name for a page's cookies and storage: "Site data in Work" (each Space keeps its own), or
+/// "Cookies and site data" for a private page.
+pub fn data_heading(info: &SiteInfo) -> String {
+    match &info.space {
+        Some(name) if !info.private => format!("Site data in {name}"),
+        _ => "Cookies and site data".into(),
+    }
+}
+
 /// Honest detail and warning paragraph for the Site Data subview.
 pub fn data_detail_copy(info: &SiteInfo) -> String {
     if info.cleared {
         return "No site data stored.".into();
     }
-    let place = if info.private { "in this private session" } else { "on your Mac" };
+    let in_space = info.space.as_ref().filter(|_| !info.private).map(|n| format!("in {n}"));
+    let place = if info.private { "in this private session" } else { in_space.as_deref().unwrap_or("on your Mac") };
     match (info.storage_bytes, info.cookies) {
         (None, None) => "Checking cookies and site data…".into(),
         (Some(None), Some(None)) => "Site data details are unavailable for this page.".into(),
@@ -242,6 +260,7 @@ impl State {
             clearing: false,
             cleared: false,
             error: None,
+            space: jar_space(self, site.tab),
         });
         let cmd = Command::InspectSite {
             tab: site.tab.0,
@@ -503,6 +522,7 @@ impl State {
             clearing: false,
             cleared,
             error: None,
+            space: jar_space(self, site.tab),
         });
     }
 }
@@ -895,7 +915,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
             let data_row = row()
                 .key("site-data-row")
                 .role("button")
-                .label(format!("Site data, {summary}"))
+                .label(format!("{}, {summary}", data_heading(info)))
                 .focusable(true)
                 .press_on_return()
                 .w_full()
@@ -916,7 +936,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
                     tx.animated();
                 })
                 .child(icon(&icons::COOKIE, 15.0).color(icon_muted).shrink_by(0.0))
-                .child(text("Site data").font(l.font(12.0, 450.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
+                .child(text(data_heading(info)).key("site-data-label").font(l.font(12.0, 450.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
                 .child(
                     text(summary)
                         .key("site-data-summary")
@@ -961,7 +981,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
             inner = inner
                 .child(row().w_full().px(3.0).child(back_btn))
                 .child(
-                    text("Cookies and site data")
+                    text(data_heading(info))
                         .key("site-data-heading")
                         .font(l.font(13.0, 600.0))
                         .color(l.ink)
@@ -1089,6 +1109,7 @@ mod tests {
             clearing: false,
             cleared: false,
             error: None,
+            space: None,
         };
         assert_eq!(data_row_summary(&base), "Checking…");
 
@@ -1103,6 +1124,12 @@ mod tests {
         let priv_bytes = SiteInfo { private: true, cookies: Some(Some(1)), storage_bytes: Some(Some(2_516_582)), ..base.clone() };
         assert_eq!(data_row_summary(&priv_bytes), "2.4 MB");
         assert!(data_detail_copy(&priv_bytes).contains("in this private session"));
+
+        // A page in a Space's own jar names it: its cookies are that Space's alone.
+        let work = SiteInfo { space: Some("Work".into()), cookies: Some(Some(3)), storage_bytes: Some(Some(0)), ..base.clone() };
+        assert_eq!(data_heading(&work), "Site data in Work");
+        assert!(data_detail_copy(&work).contains("3 cookies in Work"));
+        assert_eq!(data_heading(&SiteInfo { private: true, ..work.clone() }), "Cookies and site data");
 
         let cleared = SiteInfo { cleared: true, cookies: Some(Some(0)), storage_bytes: Some(Some(0)), ..base };
         assert_eq!(data_row_summary(&cleared), "None");

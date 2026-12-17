@@ -233,9 +233,13 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
         SiteCdpOp::Busy { tab, req } => {
             // A page that answered with an error is left awake: only a clear "nothing is
             // playing" lets it sleep.
-            let busy = !ok || page_says_playing(text) != Some(false);
+            let answer = if ok { page_busy_reason(text) } else { None };
+            let busy = answer != Some(None);
             if debug() {
                 eprintln!("[busy] tab={tab} req={req} ok={ok} busy={busy} {text}");
+            }
+            if let Some(Some(why)) = answer {
+                emit(Event::BusyReason { tab, req, why: why.into() });
             }
             emit(Event::Busy { tab, req, busy });
         }
@@ -265,28 +269,32 @@ pub(crate) static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, TabKey>>> = LazyLoc
 /// ended), in the page or in a frame of its own origin. A frame of another origin cannot be
 /// read from here and counts as not playing.
 pub(crate) const PLAYING_JS: &str = r#"(() => {
-  const playing = (doc) => {
-    for (const m of doc.querySelectorAll('video, audio')) {
-      if (!m.paused && !m.ended) return true;
-    }
-    for (const f of doc.querySelectorAll('iframe, frame')) {
-      try {
-        if (f.contentDocument && playing(f.contentDocument)) return true;
-      } catch (e) {}
-    }
-    return false;
-  };
-  return playing(document);
+  const frames = (doc) => [doc].concat([...doc.querySelectorAll('iframe, frame')].flatMap((f) => {
+    try { return f.contentDocument ? frames(f.contentDocument) : []; } catch (e) { return []; }
+  }));
+  const docs = frames(document);
+  const playing = docs.some((doc) => [...doc.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended));
+  if (playing) return 'playing';
+  const typed = docs.some((doc) => [...doc.querySelectorAll('input, textarea')].some((e) =>
+    !['hidden', 'submit', 'button', 'checkbox', 'radio', 'file', 'image', 'reset'].includes(e.type) && e.value !== e.defaultValue));
+  return typed ? 'typing' : false;
 })()"#;
 
-/// Reads the page's answer to [`PLAYING_JS`] from a `Runtime.evaluate` result: `Some(true)`
-/// playing, `Some(false)` not, `None` when the page gave no boolean (the script threw).
-pub(crate) fn page_says_playing(result_json: &str) -> Option<bool> {
+/// The page's answer to [`PLAYING_JS`] with its reason: `Some(Some("playing" | "typing"))`
+/// busy, `Some(None)` not busy, `None` when the page gave no answer. A plain `true` (an older
+/// script) reads as playing.
+pub(crate) fn page_busy_reason(result_json: &str) -> Option<Option<&'static str>> {
     let v: serde_json::Value = serde_json::from_str(result_json).ok()?;
     if v.get("exceptionDetails").is_some() {
         return None;
     }
-    v.get("result")?.get("value")?.as_bool()
+    match v.get("result")?.get("value")? {
+        serde_json::Value::Bool(false) => Some(None),
+        serde_json::Value::Bool(true) => Some(Some("playing")),
+        serde_json::Value::String(s) if s == "typing" => Some(Some("typing")),
+        serde_json::Value::String(s) if s == "playing" => Some(Some("playing")),
+        _ => None,
+    }
 }
 
 /// Drops the questions `key`'s page has not answered, so they do not pile up behind a page that
@@ -319,6 +327,8 @@ pub fn ask_busy(key: TabKey, req: u64) {
         if debug() {
             eprintln!("[busy] tab={key} req={req} in_call={in_call} downloading={downloading}");
         }
+        let why = if in_call { "in a call" } else { "downloading" };
+        emit(Event::BusyReason { tab: key, req, why: why.into() });
         emit(Event::Busy { tab: key, req, busy: true });
         return;
     }
@@ -684,4 +694,79 @@ pub fn send_cdp(id: u64, key: TabKey, method: &str, params_json: &str) {
         let body = serde_json::json!({ "error": err }).to_string();
         emit(Event::CdpResult { id, tab: key, ok: false, result: body });
     }
+}
+
+// ---- Cookies in other Spaces' jars (the sign-in hint) ---------------------------------------
+
+/// What a [`cookies_elsewhere`] question has found so far; answers when the last jar is read.
+struct ElsewhereAnswer {
+    tab: TabKey,
+    req: u64,
+    remaining: std::sync::atomic::AtomicUsize,
+    found: Mutex<Vec<u64>>,
+}
+
+impl ElsewhereAnswer {
+    fn done_with(&self, jar: u64, has: bool) {
+        if has {
+            self.found.lock().unwrap().push(jar);
+        }
+        if self.remaining.fetch_sub(1, Ordering::SeqCst) == 1 {
+            let mut jars = std::mem::take(&mut *self.found.lock().unwrap());
+            jars.sort();
+            emit(Event::CookiesElsewhere { tab: self.tab, req: self.req, jars });
+        }
+    }
+}
+
+/// One jar's part of the question: counts the origin's cookies, reports when CEF lets it go.
+struct JarCookieCount {
+    jar: u64,
+    origin: String,
+    count: std::sync::atomic::AtomicU32,
+    answer: std::sync::Arc<ElsewhereAnswer>,
+}
+
+impl Drop for JarCookieCount {
+    fn drop(&mut self) {
+        self.answer.done_with(self.jar, self.count.load(Ordering::SeqCst) > 0);
+    }
+}
+
+wrap_cookie_visitor! {
+    struct JarCookieVisitor {
+        part: std::sync::Arc<JarCookieCount>,
+    }
+    impl CookieVisitor {
+        fn visit(&self, cookie: Option<&Cookie>, _count: i32, _total: i32, _delete_cookie: Option<&mut i32>) -> i32 {
+            if let Some(c) = cookie
+                && cookie_matches_origin(&c.domain.to_string(), c.secure != 0, &self.part.origin)
+            {
+                self.part.count.fetch_add(1, Ordering::SeqCst);
+                // One is enough: presence is all the hint asks.
+                return 0;
+            }
+            1
+        }
+    }
+}
+
+/// Answers [`seam::Command::CookiesElsewhere`]: which of `jars` hold a cookie for `url`'s
+/// origin. Each live jar's cookie store is walked once; a jar not open this session counts as
+/// none. Nothing is read out, and nothing crosses from one jar to another.
+pub fn cookies_elsewhere(tab: TabKey, url: &str, jars: &[u64], req: u64) {
+    let Some(origin) = canonical_origin(url) else {
+        emit(Event::CookiesElsewhere { tab, req, jars: vec![] });
+        return;
+    };
+    let answer = std::sync::Arc::new(ElsewhereAnswer { tab, req, remaining: std::sync::atomic::AtomicUsize::new(jars.len() + 1), found: Mutex::new(vec![]) });
+    for &jar in jars {
+        let part = std::sync::Arc::new(JarCookieCount { jar, origin: origin.clone(), count: std::sync::atomic::AtomicU32::new(0), answer: answer.clone() });
+        if let Some(cm) = crate::live_jar_context(jar).and_then(|ctx| ctx.cookie_manager(None)) {
+            let mut visitor = JarCookieVisitor::new(part);
+            let _ = cm.visit_all_cookies(Some(&mut visitor));
+        }
+    }
+    // The question's own share: answers at once when no jar was looked at.
+    answer.done_with(u64::MAX, false);
 }

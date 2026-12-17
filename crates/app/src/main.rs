@@ -129,16 +129,12 @@ fn main() {
     let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
     let extension_list = lointain::extensions::read_all(&extensions, &dir.join("Profile"));
     let unpacked_extensions = extensions.clone();
-    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background }) {
-        eprintln!("lointain: {e}");
-        std::process::exit(1);
-    }
-    engine::heartbeat();
-    engine::listen_for_urls();
-
-    let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
+    // The session is read before Chromium starts: each space's cookie jar is a profile folder,
+    // and deleted spaces' folders go (and an upgraded session's spaces are given a copy of the
+    // original logins) only while Chromium holds none of them open.
     let mut session_problem = None;
-    let restored = if std::env::var("LOINTAIN_FRESH").is_err() {
+    let fresh = std::env::var("LOINTAIN_FRESH").is_ok();
+    let restored = if !fresh {
         match files::read_session(&dir) {
             Ok(Some(saved)) if !loaded.config.restore_session => {
                 Some((session::fresh_with_archives(&loaded.config.spaces, &saved), vec![]))
@@ -152,19 +148,79 @@ fn main() {
     } else {
         None
     };
-    let (browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
+    let from_session = restored.is_some();
+    let (mut browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
+    // Jar folders already on disk: whatever the session says, no new space is given one of them
+    // (a lost, unreadable or empty session would otherwise start numbering on top of them).
+    let profile = dir.join("Profile");
+    let on_disk = engine::jars_on_disk(&profile);
+    browser.reserve_jars(&on_disk);
+    // The session cannot say which jar folder is whose, though folders exist: it has no jars
+    // (the first start after the upgrade quit before it saved, or an older build saved over it),
+    // or it was lost. Each space takes its jar back from the map the last start wrote; nothing
+    // is copied again, and no folder is removed on a guess.
+    let guessed = !on_disk.is_empty() && (!from_session || !browser.jar_seeds.is_empty());
+    // jars.json is read, settled and written under its lock, until the drops are done: a
+    // `lointain spaces jars forget` run meanwhile waits, and its change is never lost.
+    let jars_lock = lointain::jars::lock_jars(&profile);
+    let prev_map = lointain::jars::read_jar_map(&profile);
+    let mut start_empty = vec![];
+    if guessed {
+        start_empty = browser.adopt_jar_map(&prev_map, &on_disk);
+    }
+    // Jars no space names are kept (the first space takes the original profile back, unless it
+    // was ever let go): a folder is only ever removed when jars.json records it as let go
+    // (`JarMap::dropped`).
+    let mut jar_map = browser.settle_jars(&prev_map, &on_disk);
+    start_empty.retain(|n| browser.spaces.iter().any(|s| &s.name == n && !s.private && s.jar.0 != 0 && !on_disk.contains(&s.jar.0)));
+    // An upgrade's copies are made only from a session that restored and names every jar.
+    let seeding = from_session && !fresh && session_problem.is_none() && !guessed;
+    let plan = browser.jar_plan();
+    let seed: Vec<u64> = if seeding { plan.seed.iter().map(|j| j.0).collect() } else { vec![] };
+    // jars.json, not the session, says whether the first space's reset still has to empty the
+    // original profile: written before the reset acted, marked done below once it is.
+    browser.wipe_original = false;
+    if !jar_map.kept.is_empty() {
+        let names: Vec<String> = jar_map.kept.iter().map(|(n, j)| if n.is_empty() { format!("jar {j}") } else { format!("{n} (jar {j})") }).collect();
+        eprintln!("lointain: kept the logins of {} that no space uses now; `lointain spaces jars` lists them", names.join(", "));
+    }
+    // Which jar each space has is written before any copy or removal (a start that follows a
+    // crash or an older build's save finds them, `adopt_jar_map`); the drops and the reset's
+    // wipe are done and recorded as done before Chromium starts.
+    lointain::jars::tidy_jars_before_chromium(&jars_lock, &profile, &mut jar_map, seed);
+    drop(jars_lock);
+    if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background, jars: None }) {
+        eprintln!("lointain: {e}");
+        std::process::exit(1);
+    }
+    engine::heartbeat();
+    engine::listen_for_urls();
+
+    let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);
+    if from_session && !start_empty.is_empty() {
+        problems.push(format!("{} could not be matched to their logins and start signed out.", start_empty.join(", ")));
+    }
+    // An upgraded space whose copy of your logins failed starts signed out: say which.
+    for j in engine::jar_seed_failures() {
+        if let Some(sp) = browser.spaces.iter().find(|s| s.jar.0 == j) {
+            problems.push(format!("Your logins could not be copied into {}: it starts signed out.", sp.name));
+        }
+    }
     problems.extend(missing);
     // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
     let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, history, mods, engine::seam::live());
     state.saver = Some(files::Saver::new(&dir));
+    // jars.json as this start wrote it: every save of the session rewrites it from here.
+    state.jar_map = jar_map;
     // Chromium is starting: restored tabs out of view show asleep from the first frame, not
     // only once Chromium says it is ready (they would dim a moment after the window appears).
     state.sleep.starting = true;
     state.extension_icons = lointain::extensions::load_icons(&extension_list);
     state.extensions = extension_list;
+    state.everywhere_extensions = Some(lointain::extensions::config_ids(&unpacked_extensions, &dir.join("Profile")));
     state.unpacked_extensions = unpacked_extensions;
     state.refresh_extension_access();
     match files::load_keys(&dir) {
@@ -343,12 +399,17 @@ fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
             return 2;
         }
     };
-    let dir = scratch_profile();
+    // `LOINTAIN_RECORD_PROFILE`: record into that profile folder and keep it, so a second run
+    // reads what the first wrote (scripts/check-jar-upgrade.sh).
+    let kept = std::env::var_os("LOINTAIN_RECORD_PROFILE").map(std::path::PathBuf::from);
+    let dir = kept.clone().unwrap_or_else(scratch_profile);
     // `# expect: a failed load of <url>` in the script: the flow means that load to fail, so
     // keep Chromium's answer to it. Any other failed load is still a problem.
     let failing = text.lines().find_map(|l| l.trim().strip_prefix("# expect: a failed load of ").map(str::trim));
     let result = engine::record_trace(&commands, dir.clone(), std::time::Duration::from_secs_f64(2.0), std::time::Duration::from_secs_f64(20.0), failing);
-    let _ = std::fs::remove_dir_all(&dir);
+    if kept.is_none() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     let (rec, intruded) = match result {
         Ok(r) => r,
         Err(e) => {

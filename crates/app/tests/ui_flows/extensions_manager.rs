@@ -213,7 +213,7 @@ fn turning_an_extension_off_asks_chromium_and_shows_its_read() {
     st.open_extensions_settings(None);
     // On screen with Chromium running: the hidden manager page is asked for, nothing shown.
     assert_eq!(st.ext_bridge.page, Page::Loading);
-    assert!(sent(&replay).contains(&Command::CreateTab { tab: MANAGER, url: MANAGER_URL.into() }));
+    assert!(sent(&replay).contains(&Command::CreateTab { tab: MANAGER, url: MANAGER_URL.into(), jar: 0 }));
     assert!(!sent(&replay).iter().any(|c| matches!(c, Command::FocusPage(MANAGER))), "the manager page never takes focus");
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
     rt.frame(0.0);

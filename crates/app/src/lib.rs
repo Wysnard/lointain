@@ -22,6 +22,7 @@ pub mod history;
 pub mod hover_preview;
 pub mod icons;
 pub mod ipc;
+pub mod jars;
 pub mod link_preview;
 pub mod link_status;
 pub mod look;
@@ -236,6 +237,8 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
         E::SiteDataCleared { .. } => "SiteDataCleared",
         E::Peek(..) => "Peek",
         E::Busy { .. } => "Busy",
+        E::BusyReason { .. } => "BusyReason",
+        E::CookiesElsewhere { .. } => "CookiesElsewhere",
         E::Audio { .. } => "Audio",
         E::Zoom { .. } => "Zoom",
         E::ZoomMenu { .. } => "ZoomMenu",
@@ -337,6 +340,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= tab_menu::settle_focus(s, clock, tx);
     changed |= page_menu::settle_focus(s, clock, tx);
     changed |= sidebar_peek::poll(s, clock, tx);
+    changed |= s.poll_pending_move(clock, tx);
     changed |= hover_preview::poll(s, clock, tx);
     changed |= copy_hint::poll(s, clock, tx);
     changed |= zoom::poll(s, clock, tx);
@@ -441,6 +445,8 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 /// second keeps its place too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
     ipc::stop_server();
+    // The process ends after this hook: cookies Chromium has not written yet go now.
+    s.engine.flush_cookies(); // sweep: allow, writes to disk only, nothing a replay can see
     if std::env::var_os("LOINTAIN_PERF").is_some() {
         eprintln!("{}", ui_perf_line());
         // Here, not in `engine::shutdown`: the process ends after this hook, before main's tail.
