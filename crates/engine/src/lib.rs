@@ -652,6 +652,7 @@ pub fn boot() -> library_loader::LibraryLoader {
     assert!(loader.load(), "could not load the Chromium Embedded Framework; run the bundled app (scripts/run.sh)");
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     mac::install_application();
+    mac::keep_chrome_windows_out_of_full_screen();
     mac::cursor_trace::install();
     loader
 }
@@ -2060,12 +2061,38 @@ fn anchor_resolve_ns(a: &mut AnchorWin) -> Option<objc2::rc::Retained<objc2_app_
     a.ns.clone()
 }
 
+/// The anchor window is on its way out of a full-screen Space (see [`keep_anchor_hidden`]).
+#[cfg(target_os = "macos")]
+static ANCHOR_LEAVING_FULL_SCREEN: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "macos")]
+extern "C" fn anchor_left_full_screen(p: *mut c_void) {
+    ANCHOR_LEAVING_FULL_SCREEN.store(false, Ordering::Relaxed);
+    keep_anchor_hidden(p);
+}
+
 #[cfg(target_os = "macos")]
 extern "C" fn keep_anchor_hidden(_: *mut c_void) {
     ANCHOR_WIN.with(|a| {
         let mut a = a.borrow_mut();
         let Some(a) = a.as_mut() else { return };
         if let Some(ns) = anchor_resolve_ns(a) {
+            // Shown before it could be kept out, it took a full-screen Space: leave it first, or
+            // ordering it out leaves that Space empty and black in front of the person. Nothing
+            // else changes mid-transition; a later pass, once it is out, hides it.
+            if ANCHOR_LEAVING_FULL_SCREEN.load(Ordering::Relaxed) {
+                return;
+            }
+            if mac::is_full_screen(&ns) {
+                if debug() {
+                    eprintln!("[anchor] leaving the full-screen Space it took");
+                }
+                ANCHOR_LEAVING_FULL_SCREEN.store(true, Ordering::Relaxed);
+                ns.toggleFullScreen(None);
+                mac::on_main_after(1200, anchor_left_full_screen);
+                return;
+            }
+            mac::keep_out_of_full_screen(&ns);
             let was_vis = ns.isVisible();
             mac::set_visible(&ns, false);
             if was_vis {

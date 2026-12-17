@@ -671,6 +671,25 @@ pub fn is_full_screen_or_minimized(w: &NSWindow) -> bool {
     w.isMiniaturized() || w.styleMask().contains(objc2_app_kit::NSWindowStyleMask::FullScreen)
 }
 
+/// Whether `w` is full screen, in a Space of its own.
+pub fn is_full_screen(w: &NSWindow) -> bool {
+    w.styleMask().contains(objc2_app_kit::NSWindowStyleMask::FullScreen)
+}
+
+/// Keeps `w` from ever getting a full-screen Space of its own: it may only show inside one that
+/// is already there (auxiliary). Chromium marks a resizable window full-screen capable, and
+/// macOS opens such a window, shown while the app is full screen, in a new full-screen Space.
+/// The hidden anchor window then left an empty black Space in front of the person. Chromium
+/// leaves an auxiliary window's behaviour alone (`SetNSWindowCanFullscreen`), so this holds.
+pub fn keep_out_of_full_screen(w: &NSWindow) {
+    use objc2_app_kit::NSWindowCollectionBehavior as B;
+    let b = w.collectionBehavior();
+    let want = (b - B::FullScreenPrimary) | B::FullScreenAuxiliary;
+    if b != want {
+        w.setCollectionBehavior(want);
+    }
+}
+
 /// Orders out `parent`'s child windows whose title contains `needle` (Chrome's download bubble,
 /// "Recent Download History"). True when it hid one.
 pub fn hide_children_titled(parent: &NSWindow, needle: &str) -> bool {
