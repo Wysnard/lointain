@@ -1712,6 +1712,20 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
         ));
     }
 
+    if matches_query(query, "swipe gesture trackpad two fingers horizontal scroll switch spaces arc sidebar general") {
+        startup_rows.push(setting_row(
+            s,
+            l,
+            "Swipe between spaces",
+            "Swipe sideways with two fingers on the sidebar to move to the next or previous space.",
+            toggle_switch(l, "settings-toggle-swipe-spaces", "Swipe between spaces", s.config.sidebar.swipe_spaces, |s, tx| {
+                toggle_swipe_spaces(s);
+                tx.animated();
+            }),
+            false,
+        ));
+    }
+
     if matches_query(query, "home page homepage start url new tab general") {
         let home_dirty = s.settings.home_url.text.trim() != s.config.home;
         let home_input = row()

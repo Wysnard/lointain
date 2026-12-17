@@ -55,6 +55,8 @@ mod space_context_menu;
 mod space_create;
 #[path = "ui_flows/space_rename.rs"]
 mod space_rename;
+#[path = "ui_flows/space_swipe.rs"]
+mod space_swipe;
 #[path = "ui_flows/spaces_bar.rs"]
 mod spaces_bar;
 #[path = "ui_flows/spaces_footer.rs"]

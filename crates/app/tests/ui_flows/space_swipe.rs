@@ -1,0 +1,205 @@
+//! Swiping sideways on the sidebar to change Space (`crates/app/src/space_swipe.rs`), driven by
+//! phased trackpad events through Rune's real wheel routing: a swipe past the threshold switches
+//! and slides the new Space home, a short one springs back, a flick switches early, nothing wraps
+//! past the ends, up-and-down still scrolls the tab list, momentum after a swipe goes nowhere, a
+//! sideways mouse wheel steps one Space, and the setting turns it all off.
+
+use lointain::space_swipe;
+use lointain::state::State;
+use rune::{GesturePhase, Runtime, WheelEvent};
+
+use crate::common::{rect_of, runtime_for};
+
+const SIZE: (f32, f32) = (1100.0, 760.0);
+
+fn rt_with(tweak: impl FnOnce(&mut State)) -> Runtime<State> {
+    let mut s = State::demo();
+    s.bar_inline = true;
+    tweak(&mut s);
+    runtime_for(s, SIZE)
+}
+
+/// A point over the tab list, where a person's fingers would be.
+fn over_list(rt: &Runtime<State>) -> (f32, f32) {
+    let r = rect_of(rt, "tab-list").expect("tab list drawn");
+    (r[0] + r[2] * 0.5, r[1] + 20.0)
+}
+
+fn pad(rt: &mut Runtime<State>, at: (f32, f32), dx: f32, dy: f32, phase: GesturePhase) {
+    rt.wheel_event(WheelEvent::new(dx, dy).at(at.0, at.1).precise(true).phase(phase));
+    rt.frame(1.0 / 120.0);
+}
+
+/// Fingers down, `steps` moves of `(dx, dy)`, fingers up.
+fn swipe(rt: &mut Runtime<State>, at: (f32, f32), steps: usize, dx: f32, dy: f32) {
+    pad(rt, at, 0.0, 0.0, GesturePhase::Began);
+    for _ in 0..steps {
+        pad(rt, at, dx, dy, GesturePhase::Moved);
+    }
+    pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
+}
+
+fn settle(rt: &mut Runtime<State>) {
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn names(rt: &Runtime<State>) -> Vec<String> {
+    rt.state.b.spaces.iter().map(|s| s.name.clone()).collect()
+}
+
+fn active_name(rt: &Runtime<State>) -> String {
+    rt.state.b.current().name.clone()
+}
+
+#[test]
+fn a_long_swipe_left_switches_to_the_next_space_and_slides_it_home() {
+    let mut rt = rt_with(|_| {});
+    assert_eq!(names(&rt), ["Personal", "Work", "Reading"]);
+    let at = over_list(&rt);
+    let w = rt.state.theme.layout.sidebar_width;
+
+    // Mid-swipe: the content follows the fingers and Work is drawn beside it.
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Began);
+    for _ in 0..12 {
+        pad(&mut rt, at, -8.0, 0.0, GesturePhase::Moved);
+    }
+    assert_eq!(active_name(&rt), "Personal", "nothing switches under the fingers");
+    assert!((rt.state.space_swipe.dx + 96.0).abs() < 0.5, "content follows the fingers: {}", rt.state.space_swipe.dx);
+    assert!(rect_of(&rt, "space-swipe-ghost").is_some(), "the next Space is drawn beside");
+    let pane = rect_of(&rt, "space-pane").unwrap();
+    let ghost = rect_of(&rt, "space-swipe-ghost").unwrap();
+    assert!(ghost[0] > pane[0] && (ghost[0] - pane[0] - w).abs() < 12.0, "Work comes in from the right, a sidebar away: {pane:?} {ghost:?}");
+    assert!(lointain::view::look(&rt.state).fingerprint() != lointain::look::Look::new(&rt.state.theme, rt.state.b.current().color(&rt.state.theme)).fingerprint(), "the colour blends toward Work");
+
+    // Let go past a third: Work is the active Space, sliding the rest of the way in.
+    pad(&mut rt, at, -6.0, 0.0, GesturePhase::Moved);
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Ended);
+    assert_eq!(active_name(&rt), "Work");
+    assert!(rt.state.space_swipe.dx > 0.0, "the new Space starts where it was drawn and slides home");
+    settle(&mut rt);
+    assert_eq!(rt.state.space_swipe.dx, 0.0);
+    assert!(rect_of(&rt, "space-swipe-ghost").is_none(), "at rest nothing extra is drawn");
+    assert!(!rt.state.space_swipe.is_active());
+
+    // And back: a swipe right returns to Personal.
+    swipe(&mut rt, at, 14, 8.0, 0.0);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Personal");
+}
+
+#[test]
+fn a_short_swipe_springs_back_and_a_flick_switches() {
+    let mut rt = rt_with(|_| {});
+    let at = over_list(&rt);
+    swipe(&mut rt, at, 4, -6.0, 0.0);
+    assert_eq!(active_name(&rt), "Personal", "24 pt is not enough");
+    assert!(rt.state.space_swipe.dx < 0.0, "it springs back from where it was");
+    settle(&mut rt);
+    assert_eq!(rt.state.space_swipe.dx, 0.0);
+
+    // The same travel, ending fast: a flick.
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Began);
+    pad(&mut rt, at, -6.0, 0.0, GesturePhase::Moved);
+    pad(&mut rt, at, -14.0, 0.0, GesturePhase::Moved);
+    pad(&mut rt, at, -16.0, 0.0, GesturePhase::Moved);
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Ended);
+    assert_eq!(active_name(&rt), "Work");
+}
+
+#[test]
+fn nothing_past_the_ends_the_content_gives_and_comes_back() {
+    let mut rt = rt_with(|_| {});
+    let at = over_list(&rt);
+    let w = rt.state.theme.layout.sidebar_width;
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Began);
+    for _ in 0..40 {
+        pad(&mut rt, at, 10.0, 0.0, GesturePhase::Moved);
+    }
+    let dx = rt.state.space_swipe.dx;
+    assert!(dx > 0.0 && dx < w / 3.0, "a rubber band before the first Space: {dx}");
+    assert!(rect_of(&rt, "space-swipe-ghost").is_none(), "no Space to draw there");
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Ended);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Personal", "no wrapping to the last Space");
+    assert_eq!(rt.state.space_swipe.dx, 0.0);
+}
+
+#[test]
+fn up_and_down_still_scrolls_the_tab_list_and_momentum_after_a_swipe_goes_nowhere() {
+    let mut rt = rt_with(|s| {
+        let sp = s.b.active_space;
+        for i in 0..60 {
+            let id = s.b.new_tab(sp, &format!("https://example.com/{i}")).unwrap();
+            let t = s.b.tab_mut(id).unwrap();
+            t.title = format!("Page {i}");
+            t.loading = false;
+        }
+        let first = s.b.current().tabs[0];
+        s.b.select_tab(first).unwrap();
+    });
+    settle(&mut rt);
+    let at = over_list(&rt);
+    let first = rt.state.b.current().tabs[0];
+    let key = format!("tab-{}", first.0);
+    let before = rect_of(&rt, &key).unwrap()[1];
+    // Mostly down, a little sideways: the list scrolls, the Space stays.
+    swipe(&mut rt, at, 10, -2.0, -14.0);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Personal");
+    assert_eq!(rt.state.space_swipe.dx, 0.0, "the sidebar never moved sideways");
+    let after = rect_of(&rt, &key).unwrap()[1];
+    assert!(after < before - 40.0, "the tab list scrolled: {before} -> {after}");
+
+    // A swipe, then the trackpad's coasting: one Space, not two.
+    swipe(&mut rt, at, 14, -8.0, 0.0);
+    assert_eq!(active_name(&rt), "Work");
+    for _ in 0..20 {
+        rt.wheel_event(WheelEvent::new(-30.0, 0.0).at(at.0, at.1).precise(true).momentum(true).phase(GesturePhase::Moved));
+        rt.frame(1.0 / 120.0);
+    }
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Work", "momentum is swallowed");
+}
+
+#[test]
+fn a_sideways_mouse_wheel_steps_one_space_per_slide() {
+    let mut rt = rt_with(|_| {});
+    let at = over_list(&rt);
+    rt.wheel_xy(at.0, at.1, -40.0, 0.0);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(active_name(&rt), "Work");
+    // A held tilt wheel repeats faster than the slide: one Space per slide.
+    rt.wheel_xy(at.0, at.1, -40.0, 0.0);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(active_name(&rt), "Work");
+    settle(&mut rt);
+    rt.wheel_xy(at.0, at.1, -40.0, 0.0);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Reading");
+    rt.wheel_xy(at.0, at.1, -40.0, 0.0);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Reading", "no wrapping");
+}
+
+#[test]
+fn off_in_the_settings_the_sidebar_ignores_sideways_swipes() {
+    let mut rt = rt_with(|s| s.config.sidebar.swipe_spaces = false);
+    let at = over_list(&rt);
+    swipe(&mut rt, at, 20, -10.0, 0.0);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Personal");
+    assert_eq!(rt.state.space_swipe.dx, 0.0);
+}
+
+#[test]
+fn under_reduce_motion_a_swipe_switches_without_sliding() {
+    let mut s = State::demo();
+    s.bar_inline = true;
+    space_swipe::pose(&mut s, -150.0);
+    assert!(s.space_swipe.dx < 0.0);
+    // The model side: `neighbour` finds no Space past either end.
+    assert_eq!(space_swipe::neighbour(&s, -1), None);
+    assert_eq!(space_swipe::neighbour(&s, 1), Some(s.b.spaces[1].id));
+}

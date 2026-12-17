@@ -649,6 +649,8 @@ extension_open = "popover"
 popup = "right"
 # Extension ids kept in the dock, in order (empty: every extension with a page).
 pinned_extensions = []
+# Swipe sideways with two fingers on the sidebar to move to the next or previous space.
+swipe_spaces = true
 
 [tabs]
 # Sleeping tabs: minutes a tab stays out of view before its page is let go (its row stays, and
@@ -698,7 +700,8 @@ stdout:
     "extensions": true,
     "extension_open": "popover",
     "popup": "right",
-    "pinned_extensions": []
+    "pinned_extensions": [],
+    "swipe_spaces": true
   },
   "spaces": [
     "Personal",
@@ -743,6 +746,7 @@ search.url               https://duckduckgo.com/?q={} [url with {}]
 search.suggest           Auto                     [auto|off|url with {}]
 sidebar.visible          On                       [bool (true|false)]
 sidebar.side             Left                     [left|right]
+sidebar.swipe_spaces     On                       [bool (true|false)]
 sidebar.extensions       On                       [bool (true|false)]
 sidebar.extension_open   Popup over page          [popover|tab]
 sidebar.popup            Top right                [right|left]
@@ -845,6 +849,15 @@ stdout:
     "title": "Sidebar side",
     "type": "left|right",
     "value": "left"
+  },
+  {
+    "description": "Swipe sideways with two fingers on the sidebar to move to the next or previous space",
+    "display": "On",
+    "key": "sidebar.swipe_spaces",
+    "section": "SIDEBAR",
+    "title": "Swipe between spaces",
+    "type": "bool (true|false)",
+    "value": true
   },
   {
     "description": "Show installed extensions in a dock above the Spaces bar",
@@ -1018,12 +1031,12 @@ $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1071,6 +1084,7 @@ stdout:
       "pinned_extensions": [],
       "popup": "right",
       "side": "left",
+      "swipe_spaces": true,
       "visible": true
     },
     "spaces": [
@@ -1153,6 +1167,7 @@ stdout:
       "pinned_extensions": [],
       "popup": "right",
       "side": "left",
+      "swipe_spaces": true,
       "visible": true
     },
     "spaces": [
@@ -1173,7 +1188,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
 
 $ lointain --json config reset
 exit: Some(0)
@@ -1216,6 +1231,7 @@ stdout:
       "pinned_extensions": [],
       "popup": "right",
       "side": "left",
+      "swipe_spaces": true,
       "visible": true
     },
     "spaces": [

@@ -1513,6 +1513,26 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.theme.layout.sidebar_width = 208.0;
         spaces_footer::reveal_active(s);
     }),
+    // Swiping sideways on the sidebar (`space_swipe.rs`): Personal sliding left as Work comes in,
+    // past half way (the colour mostly Work's), the rubber band before the first Space, and Work
+    // landing after the switch.
+    ("space-swipe", |s| {
+        let w = s.theme.layout.sidebar_width;
+        space_swipe::pose(s, -w * 0.38);
+    }),
+    ("space-swipe-far", |s| {
+        let w = s.theme.layout.sidebar_width;
+        space_swipe::pose(s, -w * 0.7);
+    }),
+    ("space-swipe-edge", |s| {
+        space_swipe::pose(s, 160.0);
+    }),
+    ("space-swipe-back", |s| {
+        let w = s.theme.layout.sidebar_width;
+        let work = s.b.spaces[1].id;
+        s.switch_space(work);
+        space_swipe::pose(s, w * 0.3);
+    }),
     // Approved horizontal Space dot reordering scenes (lifted dot + tooltip + shifted neighbors,
     // Undo toast after drop, compact sidebar, overflowing strip, and Private Night).
     ("space-reorder-drag", |s| {
