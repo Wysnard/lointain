@@ -123,6 +123,15 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
             Err(e) => eprintln!("[poke] press {arg}: {e}"),
         },
+        // Real typing into the page, through AppKit: "type-page=hello" (lower-case letters).
+        "type-page" => {
+            const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
+            if let Some(t) = s.b.current().active {
+                for ch in arg.chars() {
+                    engine::send_key(t.0, MAC.find(ch).map(|i| i as u16).unwrap_or(0), ch, 0);
+                }
+            }
+        }
         // A real click in the middle of the page, through AppKit.
         "click-page" => {
             if let Some(t) = s.b.current().active {
@@ -240,6 +249,51 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             ),
             None => eprintln!("[poke] split none active={:?} {:?}", s.b.current().active.map(|t| t.0), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round))),
         },
+        // Space cookie jars (jars.rs), for the live checks: go to a Space by name, move the active
+        // tab there as the tab menu does, answer the confirm, run the toast's action, and print
+        // what a log can prove (the confirm, the focus, each tab's jar, the toast).
+        "space" => {
+            if let Some(id) = s.b.spaces.iter().find(|sp| sp.name == arg).map(|sp| sp.id) {
+                s.switch_space(id);
+                tx.animated();
+            }
+        }
+        "move" => {
+            let dst = s.b.spaces.iter().find(|sp| sp.name == arg).map(|sp| sp.id);
+            if let (Some(t), Some(dst)) = (s.b.current().active, dst) {
+                s.move_tab_to_space_by_id(t, dst);
+                tx.animated();
+            }
+        }
+        "select" => {
+            if let Ok(n) = arg.parse() {
+                s.select(lointain_core::TabId(n));
+                tx.animated();
+            }
+        }
+        "cancel" => {
+            s.cancel_confirm(tx);
+        }
+        "accept" => {
+            s.accept_confirm(tx);
+        }
+        "toast-action" => {
+            if let Some(a) = s.visible_toast().and_then(|t| t.action.clone()) {
+                s.run_toast_action(&a, tx);
+            }
+        }
+        "state?" => {
+            let confirm = s.confirm.as_ref().map(|c| match c {
+                crate::confirm::SpaceConfirm::MoveBusy { title, why, dst, others, .. } => format!("MoveBusy {:?}", crate::confirm::move_busy_copy(title, why, dst, *others)),
+                _ => "other".to_string(),
+            });
+            eprintln!("[poke] state space={:?} active={:?} confirm={confirm:?} focused={:?} pending_move={}", s.b.current().name, s.b.current().active.map(|t| t.0), tx.focused(), s.pending_move.is_some());
+            for t in s.b.tabs.values() {
+                let sp = s.b.space(t.space).map(|sp| sp.name.clone()).unwrap_or_default();
+                eprintln!("[poke]   tab {} space={sp:?} jar={:?} page_jar={:?} title={:?} url={}", t.id.0, s.b.tab_jar(t.id).map(|j| j.0), s.page_jars.get(&t.id).map(|j| j.map(|j| j.0)), t.title, t.url);
+            }
+            eprintln!("[poke]   toast={:?}", s.visible_toast().map(|t| (t.message.clone(), t.action.clone())));
+        }
         "back" => s.run(lointain_core::commands::Action::Back, tx),
         "retry-recovery" => {
             if let Some(t) = s.b.current().active {

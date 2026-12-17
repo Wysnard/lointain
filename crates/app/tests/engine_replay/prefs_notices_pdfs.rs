@@ -11,8 +11,8 @@ fn settings_opens_hides_and_restores_pages_every_way() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         // 1. ⌘, opens Settings tab -> ClosePopover + FocusUi (no CreateTab!)
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
@@ -768,7 +768,7 @@ fn clicking_finished_pdf_download_previews_in_tab() {
     let steps = vec![
         Step::Got(E::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into() }),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into(), jar: 0 }),
         Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: false }),
         Step::Got(E::Url(TAB, "file:///tmp/Quarterly%20Report.pdf#navpanes=0".into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
@@ -854,7 +854,7 @@ fn opening_local_pdf_from_another_app_previews_in_tab() {
     let steps = vec![
         Step::Got(E::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/From%20Finder.pdf#navpanes=0".into() }),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/From%20Finder.pdf#navpanes=0".into(), jar: 0 }),
         Step::Got(E::Url(TAB, "file:///tmp/From%20Finder.pdf#navpanes=0".into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
         Step::Sent(C::FocusPage(TAB)),
@@ -878,7 +878,7 @@ fn typing_local_pdf_path_in_bar_opens_file_url_tab() {
         Step::Sent(C::SetColorScheme(None)),
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusUi),
-        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/My%20Doc.pdf#navpanes=0".into() }),
+        Step::Sent(C::CreateTab { tab: TAB, url: "file:///tmp/My%20Doc.pdf#navpanes=0".into(), jar: 0 }),
         Step::Got(E::Url(TAB, "file:///tmp/My%20Doc.pdf#navpanes=0".into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false }),
         Step::Sent(C::FocusPage(TAB)),
@@ -919,7 +919,7 @@ fn stray_popup_navigating_to_blob_pdf_opens_in_tab() {
     let steps = vec![
         Step::Got(E::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: TAB, url: blob.into() }),
+        Step::Sent(C::CreateTab { tab: TAB, url: blob.into(), jar: 0 }),
         Step::Got(E::Loading { tab: TAB, loading: true, back: false, forward: false, secure: true }),
         Step::Got(E::Url(TAB, blob.into())),
         Step::Got(E::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true }),

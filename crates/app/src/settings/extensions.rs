@@ -45,6 +45,13 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
     let dev_locked = snap.is_some_and(|x| x.developer_mode_locked);
 
     let store_btn = chip(l, "settings-ext-store", "Get extensions", &icons::ARROW_UP_RIGHT, |s, tx| {
+        // An extension installs into the profile of the page it is added from: open the store
+        // in the Space this list manages, so what you add shows up here.
+        let home = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| (sp.id, sp.name.clone()));
+        if let Some((id, name)) = home.filter(|(id, _)| *id != s.b.active_space) {
+            s.switch_space(id);
+            s.notify(format!("The Web Store opens in {name}: extensions added there show in Settings"));
+        }
         s.open_tab(CHROME_WEB_STORE);
         tx.animated();
     });
@@ -140,6 +147,23 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .color(muted_fg(l))
             .wrap(),
     )
+    .children(spaces_lines(s).into_iter().map(|line| text(line).font(l.small()).color(muted_fg(l)).wrap()))
+}
+
+/// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how,
+/// in short lines.
+pub fn spaces_lines(s: &State) -> Vec<String> {
+    let first = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| sp.name.clone());
+    match first {
+        Some(n) => vec![
+            format!("Extensions from the Web Store run in {n} only, and this list and its switches are {n}\u{2019}s. Get extensions opens the store there."),
+            "Extensions from your config folder run in every Space. Each Space keeps its own extension data and sign-ins.".into(),
+        ],
+        None => vec![
+            "Extensions from the Web Store run in no Space now: the Space that held them was deleted.".into(),
+            "Extensions from your config folder run in every Space. Each Space keeps its own extension data and sign-ins.".into(),
+        ],
+    }
 }
 
 /// Where "Get extensions" goes: installing happens on the store's page, with Chromium's consent.

@@ -285,7 +285,7 @@ pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &st
     }
     match selected.map(|i| (&i.kind, &i.target)) {
         Some((Kind::Search, _)) if !query.trim().is_empty() => VisualMode::Query,
-        Some((Kind::Command, Target::Action(Action::DeleteSpace | Action::EndPrivate))) => VisualMode::Danger,
+        Some((Kind::Command, Target::Action(Action::DeleteSpace | Action::EndPrivate | Action::SignOutSpace))) => VisualMode::Danger,
         Some((Kind::Command, _)) => VisualMode::Command,
         _ => VisualMode::Neutral,
     }
@@ -900,7 +900,7 @@ pub fn new_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem>
     } else if duplicate {
         format!("A space named “{name}” already exists")
     } else {
-        "New space, switched to immediately".into()
+        "New space, with its own logins".into()
     };
     vec![FollowupItem::new(Kind::Space, format!("Create space “{name}”"), subtitle, "Create", FollowupTarget::CreateSpace(name))]
 }
@@ -992,10 +992,12 @@ pub fn delete_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupIt
     let subtitle = if sp.private {
         format!("Closes {n} private tab{} and clears cookies", if n == 1 { "" } else { "s" })
     } else if n == 0 {
-        "Empty space. Removes it immediately.".into()
+        "Empty space. Removes it and its logins and saved passwords. This can't be undone.".into()
     } else {
-        format!("Closes {n} tab{} (⇧⌘T reopens them)", if n == 1 { "" } else { "s" })
+        format!("Closes {n} tab{} (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords", if n == 1 { "" } else { "s" })
     };
+    // The Space on the original profile: its Web Store extensions and their storage stay.
+    let subtitle = if !sp.private && sp.jar == crate::JarId::ORIGINAL { format!("{subtitle}; its extensions and their storage stay") } else { subtitle };
     let title = if sp.private { "End private browsing".into() } else { format!("Delete “{}”", sp.name) };
     let action = if sp.private { "End" } else { "Delete" };
     let delete_row = FollowupItem::command(title, subtitle, action, FollowupTarget::ConfirmDeleteSpace).danger();

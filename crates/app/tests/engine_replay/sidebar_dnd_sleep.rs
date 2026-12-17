@@ -18,7 +18,8 @@ fn assert_rect_eq(actual: [f32; 4], expected: [f32; 4], msg: &str) {
 #[test]
 fn horizontal_space_dots_stay_invariant_and_target_adjacent_spaces_with_undo_and_cancel() {
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
-    let (mut rt, _replay) = app_with(started(5, THIRD), world, |s| {
+    // The drop's move asks the page first; it is not busy.
+    let (mut rt, _replay) = app_with(moved(started(5, THIRD), &[], 5, &[]), world, |s| {
         three_tabs()(s);
         s.b.new_space("Reading");
         s.b.switch_space(lointain_core::SpaceId(1)).unwrap();
@@ -101,7 +102,7 @@ fn horizontal_space_dots_stay_invariant_and_target_adjacent_spaces_with_undo_and
     drop_at(&mut rt, (x3, y3));
     check_invariant(&rt, "after-drop-reading");
     assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, id3);
-    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Reading"));
+    assert!(texts_in(&rt, "notice").iter().any(|t| t == "Moved to Reading \u{b7} reloaded with Reading\u{2019}s logins"));
     click_label(&mut rt, "Undo the move");
     settle(&mut rt);
     check_invariant(&rt, "after-undo");
@@ -345,9 +346,9 @@ fn a_tab_out_of_view_for_two_hours_sleeps_and_keeps_its_row() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 4, url: next.clone() }),
+        Step::Sent(Command::CreateTab { tab: 4, url: next.clone(), jar: 0 }),
         // ⌘1 shows tab 3 (its page is made); it loads; ⌘2 goes back to tab 4.
-        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         Step::Got(Event::Title(3, "Home".into())),
         Step::Got(Event::Loading { tab: 3, loading: false, back: false, forward: false, secure: false }),
@@ -359,7 +360,7 @@ fn a_tab_out_of_view_for_two_hours_sleeps_and_keeps_its_row() {
         Step::Sent(Command::CloseTab(3)),
         Step::Got(Event::Closed(3)),
         // ⌘1 again: awake.
-        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
     ];
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
@@ -407,12 +408,12 @@ fn a_busy_page_stays_awake_and_sleep_other_tabs_says_how_many() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 5, url: find.clone() }),
-        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::CreateTab { tab: 5, url: find.clone(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         loaded(3),
         icon(3),
-        Step::Sent(Command::CreateTab { tab: 4, url: next.clone() }),
+        Step::Sent(Command::CreateTab { tab: 4, url: next.clone(), jar: 0 }),
         Step::Sent(Command::FocusPage(4)),
         loaded(4),
         icon(4),

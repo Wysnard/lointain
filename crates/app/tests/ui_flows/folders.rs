@@ -700,3 +700,82 @@ fn a_running_agents_tabs_never_sleep() {
     rt.state.b.hand_back_folder(sp, f).unwrap();
     assert!(agent_tabs.iter().all(|&t| lointain::sleep::can_sleep(&rt.state, t)), "handed back: the usual rules");
 }
+
+/// Folders and #77's cookie jars, where they meet (merge of main at 9bd962c):
+/// - an agent run's tabs are made in their Space's jar;
+/// - a running agent's folder cannot move to another Space (its pages would reload mid-run under
+///   other sign-ins); handed back, it moves through the jar move (the busy question, the queue);
+/// - a folder archived and restored, or a Space archived and restored, keeps jar semantics: its
+///   tabs live in the jar of the Space they land in.
+#[test]
+fn agent_runs_and_folders_follow_the_spaces_cookie_jars() {
+    use lointain_core::cli::{FolderCmd, IpcRequest, TabInfo};
+    let (mut rt, replay) = harness(|_| {});
+    let personal = rt.state.b.active_space;
+    let work = rt.state.b.spaces.iter().find(|s| s.id != personal && !s.private).unwrap().id;
+    let work_name = rt.state.b.space(work).unwrap().name.clone();
+    let (pjar, wjar) = (rt.state.b.space_jar(personal).unwrap(), rt.state.b.space_jar(work).unwrap());
+    assert_ne!(pjar, wjar, "two Spaces, two jars");
+    let mut tx = rune::Tx::default();
+    // A run in Work: its tab's page is made in Work's jar.
+    let cmd = FolderCmd::New { name: "Research".into(), agent: Some("claude".into()), space: Some(work_name), kept: false };
+    let data = lointain::ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd }).0.data.unwrap();
+    let f = FolderId(data["id"].as_u64().unwrap());
+    let token = data["token"].as_str().unwrap().to_string();
+    let open = IpcRequest::AsAgent { token: token.clone().into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Open { url: "https://r.example/".into() } }) };
+    let t: TabInfo = serde_json::from_value(lointain::ipc::answer_now(&mut rt.state, &mut tx, open).0.unwrap().data.unwrap()).unwrap();
+    let made = replay.borrow().sent.iter().find_map(|c| match c {
+        Command::CreateTab { tab, jar, .. } if *tab == t.id => Some(*jar),
+        _ => None,
+    });
+    assert_eq!(made, Some(wjar.0), "the agent's page lives in its Space's jar");
+    assert_eq!(rt.state.b.tab_jar(TabId(t.id)), Some(wjar));
+
+    // Running: it stays in Work, by the menu's move and by a drop on Personal's dot.
+    rt.state.move_folder_to_space(f, personal);
+    assert_eq!(rt.state.b.folder_space(f), Some(work));
+    assert!(rt.state.visible_toast().is_some_and(|t| t.message.contains("stays in this Space")), "{:?}", rt.state.visible_toast());
+    rt.state.switch_space(work);
+    rt.state.drop_folder(f, lointain::drag::Spot::Space(personal));
+    assert_eq!(rt.state.b.folder_space(f), Some(work), "a drop on another Space's dot is refused too");
+    assert!(rt.state.pending_move.is_none() && rt.state.queued_moves.is_empty(), "nothing held or queued");
+
+    // Handed back, it moves through the jar move: its page is asked whether it is busy first.
+    let done = IpcRequest::AsAgent { token: token.into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Done }) };
+    assert!(lointain::ipc::answer_now(&mut rt.state, &mut tx, done).0.unwrap().ok);
+    let before = replay.borrow().sent.len();
+    rt.state.move_folder_to_space(f, personal);
+    let asked = replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::AskBusy { tab, .. } if *tab == t.id));
+    assert!(asked && rt.state.pending_move.is_some(), "the jar move asks the page first");
+}
+
+/// Archiving keeps jar semantics: a folder archived from Work comes back into Work's jar, and
+/// a Space archived and restored keeps its jar, with its folder's tabs in it.
+#[test]
+fn archived_folders_and_spaces_keep_their_jars() {
+    let work = std::cell::Cell::new(SpaceId(0));
+    let f = std::cell::Cell::new(FolderId(0));
+    let (mut rt, _) = harness(|s| {
+        let w = s.b.spaces.iter().find(|x| x.id != s.b.active_space && !x.private).unwrap().id;
+        work.set(w);
+        let fid = s.b.create_agent_folder(w, "Research", "claude").unwrap();
+        s.b.new_tab_in_folder(w, fid, "https://r.example").unwrap();
+        f.set(fid);
+    });
+    let wjar = rt.state.b.space_jar(work.get()).unwrap();
+    rt.state.archive_folder(f.get());
+    let id = rt.state.b.archived_folders.last().unwrap().id;
+    rt.state.restore_archived_folder(id);
+    let back = rt.state.b.space(work.get()).unwrap().folders.iter().find(|x| x.name == "Research").expect("back in Work");
+    assert!(back.tabs.iter().all(|&t| rt.state.b.tab_jar(t) == Some(wjar)), "its tabs in Work's jar");
+    assert!(back.owner.as_ref().is_some_and(|o| o.done), "and waiting, not running");
+    rt.state.archive_space(work.get());
+    frames(&mut rt);
+    let aid = rt.state.b.archived.last().unwrap().id;
+    rt.state.restore_archived_space(aid);
+    frames(&mut rt);
+    let sp = rt.state.b.spaces.iter().find(|s| s.folders.iter().any(|x| x.name == "Research")).expect("restored");
+    assert_eq!(sp.jar, wjar, "the Space keeps its jar");
+    let tabs = &sp.folders.iter().find(|x| x.name == "Research").unwrap().tabs;
+    assert!(tabs.iter().all(|&t| rt.state.b.tab_jar(t) == Some(wjar)));
+}

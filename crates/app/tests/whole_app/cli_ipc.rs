@@ -369,6 +369,18 @@ fn live_ipc_handlers_control_tabs_spaces_actions_and_color() {
     let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceColor { color: "not-a-color".into() });
     assert!(!resp.ok);
 
+    // Sign Research out of every site: it gets a new, empty cookie jar; the others keep theirs.
+    let jars = |s: &lointain::state::State| s.b.spaces.iter().map(|sp| (sp.name.clone(), sp.jar)).collect::<Vec<_>>();
+    let before_jars = jars(&rt.state);
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceSignOut { target: "Research".into() });
+    assert!(resp.ok, "{resp:?}");
+    let after_jars = jars(&rt.state);
+    for ((name, was), (_, now)) in before_jars.iter().zip(&after_jars) {
+        assert_eq!(was != now, name == "Research", "{name}: only the signed-out space changes jar");
+    }
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceSignOut { target: "Nowhere".into() });
+    assert!(!resp.ok);
+
     // Delete Research space
     let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceDelete { target: "Research".into() });
     assert!(resp.ok);
@@ -732,6 +744,8 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                 IpcRequest::Folder { .. } => {
                     IpcResponse::ok(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: false })
                 }
+                IpcRequest::SpaceSignOut { .. } => IpcResponse::ok(serde_json::json!({ "signed_out": 2 })),
+                IpcRequest::JarForget { jar } => IpcResponse::ok(serde_json::json!({ "forgot": jar })),
                 IpcRequest::Action { id } if id == "bad" => IpcResponse::err("unknown action 'bad'"),
                 IpcRequest::Action { id } => IpcResponse::ok(serde_json::json!({ "action": id, "title": "Toggle" })),
                 IpcRequest::SpaceColor { color } if color == "none" => {
@@ -972,7 +986,10 @@ fn cli_binary_transcript_matches_golden() {
         vec!["spaces", "new", "Research"],
         vec!["--json", "spaces", "new", "Research"],
         vec!["spaces", "delete", "Work"],
-        vec!["--json", "spaces", "delete", "Work"],
+        vec!["spaces", "delete", "Work", "--yes"],
+        vec!["--json", "spaces", "delete", "Work", "--yes"],
+        vec!["spaces", "reset", "Work"],
+        vec!["spaces", "reset", "Work", "--yes"],
         vec!["action", "sidebar.toggle"],
         vec!["--json", "action", "sidebar.toggle"],
         vec!["action", "bad"],

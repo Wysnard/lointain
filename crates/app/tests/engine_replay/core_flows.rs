@@ -302,8 +302,8 @@ fn switching_tabs_makes_a_page_once_and_focuses_it() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 4, url: next.clone() }),
-        Step::Sent(Command::CreateTab { tab: 3, url: home.clone() }),
+        Step::Sent(Command::CreateTab { tab: 4, url: next.clone(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: 3, url: home.clone(), jar: 0 }),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::FocusPage(4)),
     ];
@@ -327,7 +327,7 @@ fn switching_tabs_makes_a_page_once_and_focuses_it() {
 fn a_link_opens_a_tab_in_front_or_behind() {
     for foreground in [true, false] {
         let url = format!("http://{NEXT}");
-        let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone() }], |_| {});
+        let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone(), jar: 0 }], |_| {});
         deliver(&mut rt, &replay, Event::OpenTab { from: TAB, url, foreground, private: false });
         assert!(rt.state.b.tab(TabId(4)).is_some(), "the new tab is in the sidebar");
         assert_eq!(rt.state.b.current().active, Some(TabId(if foreground { 4 } else { TAB })), "foreground={foreground}");
@@ -343,7 +343,7 @@ fn a_link_from_another_app_opens_and_comes_forward() {
     let qk = lointain_engine::LINK_PREVIEW_BASE;
     let (mut rt, replay) = after_open_page(
         &[
-            Command::CreateTab { tab: qk, url: url.clone() },
+            Command::CreateTab { tab: qk, url: url.clone(), jar: 0 },
             Command::FocusPage(qk),
             Command::Activate,
             Command::PromoteTab { from: qk, to: 4 },
@@ -368,7 +368,7 @@ fn a_link_from_another_app_to_a_file_opens_a_tab_and_comes_forward() {
     let file_url = "file:///tmp/Report.pdf";
     let (mut rt, replay) = after_open_page(
         &[
-            Command::CreateTab { tab: 4, url: format!("{file_url}#navpanes=0") },
+            Command::CreateTab { tab: 4, url: format!("{file_url}#navpanes=0"), jar: 0 },
             Command::FocusPage(4),
             Command::Activate,
         ],
@@ -443,7 +443,8 @@ fn a_named_favicon_is_fetched() {
 /// Deleting a space closes its pages in Chromium.
 #[test]
 fn deleting_a_space_closes_its_pages() {
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::CloseTab(TAB)], |_| {});
+    // And its logins: Personal has the original profile (jar 0), whose cookies are deleted.
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::CloseTab(TAB), Command::DropJar(0)], |_| {});
     run_from_bar(&mut rt, "delete this space");
     assert!(rt.state.b.tab(TabId(TAB)).is_none());
     assert_eq!(rt.state.b.spaces.len(), 1, "one space left");

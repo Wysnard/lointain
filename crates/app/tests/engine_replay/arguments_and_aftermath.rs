@@ -119,9 +119,9 @@ fn new_tab_edit_and_cmd_enter() {
     // Addresses no open tab shows, so the bar's first result is to open them, not to switch.
     let (next, home, other) = (format!("http://{NEXT}"), format!("http://{HOME}"), "http://127.0.0.1:47183/other.html".to_string());
     let more = [
-        Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: next.clone() }, Command::FocusPage(4),
+        Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: next.clone(), jar: 0 }, Command::FocusPage(4),
         Command::ClosePopover, Command::FocusPage(4), Command::Navigate { tab: 4, url: home.clone() }, Command::FocusPage(4),
-        Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 5, url: other.clone() }, Command::FocusPage(5),
+        Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 5, url: other.clone(), jar: 0 }, Command::FocusPage(5),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     run_from_bar(&mut rt, NEXT);
@@ -149,8 +149,8 @@ fn new_tab_edit_and_cmd_enter() {
 fn three_tabs_next_previous_and_last() {
     let u = |p: &str| format!("http://127.0.0.1:47183/{p}.html");
     let steps = with(started(5, "127.0.0.1:47183/c.html"), &[
-        Command::CreateTab { tab: 3, url: u("a") }, Command::FocusPage(3),
-        Command::CreateTab { tab: 4, url: u("b") }, Command::FocusPage(4),
+        Command::CreateTab { tab: 3, url: u("a"), jar: 0 }, Command::FocusPage(3),
+        Command::CreateTab { tab: 4, url: u("b"), jar: 0 }, Command::FocusPage(4),
         Command::FocusPage(3),
         Command::FocusPage(5),
     ]);
@@ -177,12 +177,13 @@ fn reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen() {
     // its page otherwise (FocusPage 3 back in Personal).
     let more = [
         Command::FocusUi,
-        Command::CreateTab { tab: 4, url: next.clone() },
+        Command::CreateTab { tab: 4, url: next.clone(), jar: 1 },
         Command::FocusPage(4),
         Command::CloseTab(4),
         Command::FocusPage(3),
-        // Reopening moves to the tab's space itself, then the new tab takes the keys.
-        Command::CreateTab { tab: 5, url: next.clone() },
+        // Reopening moves to the tab's space itself (Work, with its own jar), then the new tab
+        // takes the keys.
+        Command::CreateTab { tab: 5, url: next.clone(), jar: 1 },
         Command::FocusPage(5),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
@@ -203,7 +204,15 @@ fn reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen() {
 /// A deleted space's pages can be reopened one by one.
 #[test]
 fn a_deleted_spaces_pages_can_be_reopened() {
-    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CloseTab(TAB), Command::CreateTab { tab: 4, url: "https://www.gnu.org/".into() }, Command::FocusPage(4)];
+    // Personal's logins go with it (jar 0); the page reopens in Work, in Work's jar.
+    let more = [
+        Command::ClosePopover,
+        Command::FocusPage(TAB),
+        Command::CloseTab(TAB),
+        Command::DropJar(0),
+        Command::CreateTab { tab: 4, url: "https://www.gnu.org/".into(), jar: 1 },
+        Command::FocusPage(4),
+    ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     run_from_bar(&mut rt, "delete this space");
     shortcut(&mut rt, &replay, "tab.reopen");
@@ -215,7 +224,7 @@ fn a_deleted_spaces_pages_can_be_reopened() {
 #[test]
 fn a_link_opens_in_its_tabs_space() {
     let url = format!("http://{NEXT}");
-    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone() }], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::CreateTab { tab: 4, url: url.clone(), jar: 0 }], |_| {});
     let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
     rt.update(move |s, _| {
         let _ = s.b.switch_space(work);
@@ -267,7 +276,7 @@ fn a_tab_opened_before_chromium_is_ready_waits() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into() }),
+        Step::Sent(Command::CreateTab { tab: 3, url: "https://www.gnu.org".into(), jar: 0 }),
     ];
     let (mut rt, replay) = app(steps);
     key(&mut rt, Key::Command('t'), true);
@@ -516,7 +525,7 @@ fn not_secure(rt: &Runtime<State>) -> bool {
 /// finished http(s) page Chromium did not call secure; never for chrome:// pages.
 #[test]
 fn the_address_pill_through_a_load() {
-    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: format!("http://{NEXT}") }, Command::FocusPage(TAB), Command::FetchFavicon { tab: TAB, url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://settings".into() }, Command::FocusPage(4)]));
+    let (mut rt, replay) = app(then_sent("open-page.jsonl", &[Command::ClosePopover, Command::FocusPage(TAB), Command::Navigate { tab: TAB, url: format!("http://{NEXT}") }, Command::FocusPage(TAB), Command::FetchFavicon { tab: TAB, url: "http://127.0.0.1:47183/favicon.ico".into() }, Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: "chrome://settings".into(), jar: 0 }, Command::FocusPage(4)]));
     open_from_bar(&mut rt, "www.gnu.org");
     assert!(locked(&rt) && !not_secure(&rt), "a secure page: the lock");
     // A typed address the page has not taken yet: no lock, nothing said, while it loads.
@@ -541,7 +550,7 @@ fn the_address_pill_through_a_load() {
 /// Nothing is said about a page before Chromium reports on it.
 #[test]
 fn nothing_is_said_before_chromium_reports() {
-    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::CreateTab { tab: 3, url: "http://example.com".into() }), Step::Sent(Command::FocusPage(3))];
+    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::ClosePopover), Step::Sent(Command::FocusUi), Step::Sent(Command::CreateTab { tab: 3, url: "http://example.com".into(), jar: 0 }), Step::Sent(Command::FocusPage(3))];
     let (mut rt, replay) = app(steps);
     open_from_bar(&mut rt, "http://example.com");
     assert!(!not_secure(&rt) && !locked(&rt), "no event yet: neither lock nor warning");
@@ -588,7 +597,7 @@ fn arrow_keys_in_the_bar_pick_the_row() {
             other => panic!("row 3 is {other:?}"),
         }
     };
-    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: third.clone() }, Command::FocusPage(4)];
+    let more = [Command::ClosePopover, Command::FocusPage(TAB), Command::CreateTab { tab: 4, url: third.clone(), jar: 0 }, Command::FocusPage(4)];
     let (mut rt, replay) = after_open_page(&more, history);
     key(&mut rt, Key::Command('t'), true);
     for c in "zebra".chars() {
@@ -626,10 +635,10 @@ fn a_background_page_closing_itself_closes_its_own_tab() {
 fn reopen_brings_back_the_last_closed_first() {
     let (a, b) = (format!("http://{HOME}"), format!("http://{NEXT}"));
     let steps = with(started(4, NEXT), &[
-        Command::CloseTab(4), Command::CreateTab { tab: 3, url: a.clone() },
+        Command::CloseTab(4), Command::CreateTab { tab: 3, url: a.clone(), jar: 0 },
         Command::CloseTab(3),
-        Command::CreateTab { tab: 5, url: a.clone() }, Command::FocusPage(5),
-        Command::CreateTab { tab: 6, url: b.clone() }, Command::FocusPage(6),
+        Command::CreateTab { tab: 5, url: a.clone(), jar: 0 }, Command::FocusPage(5),
+        Command::CreateTab { tab: 6, url: b.clone(), jar: 0 }, Command::FocusPage(6),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);

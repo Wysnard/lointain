@@ -1,9 +1,9 @@
-# planted defect (by hand, reverted): crates/ui/src/look.rs:80: a cache hit ignores the theme (Air's tokens under Private Night)
+# look-cache: planted defect (by hand, in place, file restored): crates/ui/src/look.rs: the cache key ignores the theme, so a theme change returns the old theme's colours
 # command: cargo test -q -p lointain-ui look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction
-# exit: 101
-FAIL  look-cache. a planted defect made the check fail at crates/ui/src/look.rs:80: a cache hit ignores the theme (exit 101)
+# exit 101
+FAIL  look-cache. a planted defect made the check fail at crates/ui/src/look.rs: the cache key ignores the theme (exit 101)
 look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction --- FAILED
-thread 'look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction' (26058814) panicked at crates/ui/src/look.rs:352:13:
+thread 'look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction' (26025131) panicked at crates/ui/src/look.rs:352:13:
 assertion `left == right` failed
   left: false
  right: true

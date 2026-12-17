@@ -6,10 +6,12 @@
 
 mod archive;
 mod folders;
+mod jars;
 
 use std::collections::BTreeMap;
 
 pub use archive::{ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab};
+pub use jars::{JarId, JarMap, JarPlan};
 
 // ---- Ids & name limits --------------------------------------------------------------------------
 
@@ -192,6 +194,9 @@ pub struct Space {
     pub private: bool,
     /// Pairs of this space's tabs shown together (see [`Split`]).
     pub splits: Vec<Split>,
+    /// The space's cookie jar: its own logins, cookies and site storage (see [`JarId`]). The
+    /// private space's is never used: its pages live in the private session's in-memory jar.
+    pub jar: JarId,
 }
 
 /// How a split's two pages sit: side by side (`Row`) or stacked (`Column`).
@@ -481,9 +486,18 @@ pub struct Browser {
     pub private_return: Option<SpaceId>,
     /// Normal spaces stowed out of active navigation and normal search (oldest first).
     pub archived: Vec<ArchivedSpace>,
+    /// Jars a restored old session starts as a copy of the original profile (the upgrade: no
+    /// space is signed out). Not saved; the app hands it to Chromium before it starts.
+    pub jar_seeds: Vec<JarId>,
+    /// The space on the original profile was reset: its site data, saved passwords and
+    /// autofill go at the next start (Chromium holds them open now). Saved until then.
+    pub wipe_original: bool,
     /// Folders stowed out of their space (oldest first), restored from the bar.
     pub archived_folders: Vec<ArchivedFolderEntry>,
     next_id: u64,
+    /// The next jar a new space gets. Never reused, so a deleted space's folder is never
+    /// read again by a later space.
+    next_jar: u64,
     clock: u64,
 }
 
@@ -509,13 +523,17 @@ impl Browser {
                 active: None,
                 private: false,
                 splits: vec![],
+                jar: JarId::ORIGINAL,
             }],
             tabs: BTreeMap::new(),
             active_space: id,
             private_return: None,
             archived: vec![],
+            jar_seeds: vec![],
+            wipe_original: false,
             archived_folders: vec![],
             next_id: 2,
+            next_jar: 1,
             clock: 0,
         }
     }
@@ -1303,6 +1321,7 @@ impl Browser {
         let hue = self.spaces.iter().filter(|s| !s.private).count();
         // Before the private space, which stays last in the spaces bar.
         let at = self.spaces.iter().position(|s| s.private).unwrap_or(self.spaces.len());
+        let jar = self.fresh_jar();
         self.spaces.insert(
             at,
             Space {
@@ -1317,6 +1336,7 @@ impl Browser {
                 active: None,
                 private: false,
                 splits: vec![],
+                jar,
             },
         );
         id
@@ -1363,6 +1383,8 @@ impl Browser {
             active: None,
             private: true,
             splits: vec![],
+            // Never used: private pages live in the private session's own in-memory jar.
+            jar: JarId::ORIGINAL,
         });
         self.active_space = id;
         (id, true)
@@ -1625,6 +1647,7 @@ impl Browser {
         {
             bad.push(format!("private session returns to {r:?}, not a normal space"));
         }
+        bad.extend(self.check_jars());
         let mut archive_ids = std::collections::BTreeSet::new();
         for arch in &self.archived {
             if arch.id.0 == 0 {

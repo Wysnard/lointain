@@ -14,6 +14,8 @@ mod prefs_notices_pdfs;
 mod sidebar_dnd_sleep;
 #[path = "engine_replay/sidebar_moves.rs"]
 mod sidebar_moves;
+#[path = "engine_replay/space_jars.rs"]
+mod space_jars;
 #[path = "engine_replay/two_pages.rs"]
 mod two_pages;
 #[path = "engine_replay/ui_entry.rs"]
@@ -189,7 +191,17 @@ fn session(urls: &[&str]) -> impl FnOnce(&mut State) {
 }
 
 fn started(first_page: u64, url: &str) -> Vec<Step> {
-    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: first_page, url: format!("http://{url}") })]
+    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: first_page, url: format!("http://{url}"), jar: 0 })]
+}
+
+/// A move between Spaces of an open page: `before` is sent, then the move asks the page whether
+/// it is busy (the first move's question, `jars.rs`) and the page says it is not, then `after`.
+fn moved(steps: Vec<Step>, before: &[Command], tab: u64, after: &[Command]) -> Vec<Step> {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let mut steps = with(steps, before);
+    steps.push(Step::Sent(Command::AskBusy { tab, req }));
+    steps.push(Step::Got(Event::Busy { tab, req, busy: false }));
+    with(steps, after)
 }
 
 fn with(mut steps: Vec<Step>, more: &[Command]) -> Vec<Step> {

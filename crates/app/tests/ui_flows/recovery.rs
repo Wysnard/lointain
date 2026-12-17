@@ -53,7 +53,7 @@ fn started_steps(extra: &[Command]) -> Vec<Step> {
     let mut steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: TAB, url: SITE.into() }),
+        Step::Sent(Command::CreateTab { tab: TAB, url: SITE.into(), jar: 0 }),
         Step::Got(Event::Loaded(TAB)),
         Step::Got(Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true }),
         Step::Sent(Command::FetchFavicon { tab: TAB, url: "https://fieldnotes.travel/favicon.ico".into() }),
@@ -204,7 +204,7 @@ fn offline_only_on_genuine_evidence_and_crashed_has_no_duplicate_toast() {
 #[test]
 fn stale_events_and_background_tabs_are_isolated() {
     let mut steps = started_steps(&[]);
-    steps.push(Step::Sent(Command::CreateTab { tab: 4, url: "https://other.example/".into() }));
+    steps.push(Step::Sent(Command::CreateTab { tab: 4, url: "https://other.example/".into(), jar: 0 }));
     steps.push(Step::Sent(Command::FocusPage(4)));
     let (mut rt, replay) = make_app((1280.0, 1024.0), steps, |s| {
         let sp = s.b.active_space;
@@ -237,7 +237,7 @@ fn stale_events_and_background_tabs_are_isolated() {
 #[test]
 fn split_view_hides_only_failed_pane_and_keeps_healthy_partner_visible() {
     let mut steps = started_steps(&[]);
-    steps.push(Step::Sent(Command::CreateTab { tab: 4, url: "https://healthy.example/".into() }));
+    steps.push(Step::Sent(Command::CreateTab { tab: 4, url: "https://healthy.example/".into(), jar: 0 }));
     steps.push(Step::Sent(Command::Reload(TAB)));
     let (mut rt, replay) = make_app((1280.0, 1024.0), steps, |s| {
         let sp = s.b.active_space;

@@ -114,6 +114,9 @@ pub struct State {
     pub b: Browser,
     pub history: Vec<HistoryEntry>,
     pub created: HashSet<TabId>,
+    /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
+    /// whose tab moved to a space with another jar (`jars.rs`).
+    pub page_jars: HashMap<TabId, Option<lointain_core::JarId>>,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
     /// Each site's last icon, kept on disk, so restored tabs show it before they load.
@@ -212,6 +215,19 @@ pub struct State {
     pub undo: Option<crate::drag::Undo>,
     /// Compact confirmation popup for Space archive or permanent Space deletion.
     pub confirm: Option<crate::confirm::SpaceConfirm>,
+    /// A move between Spaces waiting for its pages to say whether they are busy (`jars.rs`).
+    pub pending_move: Option<crate::jars::PendingMove>,
+    /// Moves made while another waited on its busy question: run in order once it settles.
+    pub queued_moves: std::collections::VecDeque<crate::jars::MoveOp>,
+    /// The queue is replaying a move: it is not queued again.
+    pub(crate) draining_moves: bool,
+    /// The next move runs without asking (it was answered, or confirmed).
+    pub move_approved: bool,
+    pub(crate) next_move_req: u64,
+    /// The sign-in hint's open questions (`jars.rs`): each req and the tab it is about.
+    pub hint_questions: HashMap<u64, TabId>,
+    /// Pages already hinted about, by tab and host: a hint shows once per page.
+    pub(crate) hinted: HashSet<(TabId, String)>,
     /// Laid-out rects of Space dots during an active drag (window points), used for generous
     /// cross-gap hit-testing and centering the floating favicon above the hovered target dot.
     pub space_dot_rects: HashMap<SpaceId, [f32; 4]>,
@@ -236,6 +252,10 @@ pub struct State {
     pub sidebar_anim: Option<(f64, f32)>,
     pub tick: u64,
     pub saver: Option<files::Saver>,
+    /// `Profile/jars.json` as this start wrote it, kept up to date: every save of the session
+    /// rewrites it, a drop or a forgotten jar at once (`jars.rs`).
+    pub jar_map: lointain_core::JarMap,
+    pub(crate) jar_map_version: u64,
     pub suggester: Option<crate::suggest::Suggester>,
     pub dirty: bool,
     /// Lointain's Quit ran (⌘Q, the bar): the app is ending.
@@ -263,6 +283,11 @@ pub struct State {
     pub extensions: Vec<crate::extensions::Extension>,
     /// Validated unpacked extension folders passed to Chromium at startup (from config.toml / env).
     pub unpacked_extensions: Vec<PathBuf>,
+    /// Extensions loaded from config folders (`--load-extension`): they run in every Space's
+    /// cookie jar. Any other (from the Web Store, or Load unpacked) lives in the original
+    /// profile only, so a Space with its own jar does not offer it (`extensions::runs_here`).
+    /// `None` when unknown (headless scenes and tests): every extension shows.
+    pub everywhere_extensions: Option<std::collections::HashSet<String>>,
     /// Settings → Extensions: what is open in it, and site access read from manifests and prefs.
     pub ext_manager: crate::ext_manager::ExtManagerState,
     /// The line to Chromium's own extension manager, which makes every change (see `ext_bridge`).
@@ -440,6 +465,7 @@ impl State {
             b,
             history,
             created: HashSet::new(),
+            page_jars: HashMap::new(),
             nav: HashMap::new(),
             favicons: HashMap::new(),
             host_icons: HashMap::new(),
@@ -496,6 +522,13 @@ impl State {
             landed: None,
             undo: None,
             confirm: None,
+            pending_move: None,
+            queued_moves: std::collections::VecDeque::new(),
+            draining_moves: false,
+            move_approved: false,
+            next_move_req: 0,
+            hint_questions: HashMap::new(),
+            hinted: HashSet::new(),
             space_dot_rects: HashMap::new(),
             pin_slot_rect: None,
             failed: Default::default(),
@@ -519,6 +552,8 @@ impl State {
             // History's order goes on from the last launch, so today's pages are the newest.
             tick: last_visit,
             saver: None,
+            jar_map: Default::default(),
+            jar_map_version: 0,
             suggester: None,
             dirty: false,
             quitting: false,
@@ -538,6 +573,7 @@ impl State {
             scheme: None,
             extensions: vec![],
             unpacked_extensions: vec![],
+            everywhere_extensions: Default::default(),
             ext_manager: Default::default(),
             ext_bridge: Default::default(),
             renaming: None,
@@ -856,6 +892,10 @@ impl State {
             lointain_core::toast::ToastAction::OpenConfig => {
                 self.dismiss_toast();
                 self.run(Action::OpenConfig, tx);
+            }
+            lointain_core::toast::ToastAction::OpenInSpace { space, url } => {
+                self.dismiss_toast();
+                self.open_in_space(lointain_core::SpaceId(*space), url, tx);
             }
         }
     }

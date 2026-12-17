@@ -810,6 +810,8 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduce
             colour_group = colour_group.child(custom_picker(s, l, field_w, &shown_hex, reduced_motion));
         }
         inner = inner.child(colour_group);
+        // Each Space is its own cookie jar: say so, quietly, with the way to start it afresh.
+        inner = inner.child(el().w_full().h(1.0).fill(l.line)).child(crate::jars::logins_group(l, sp));
     }
 
     let solid_private = in_private && crate::private::is_night(s);

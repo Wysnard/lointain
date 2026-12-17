@@ -152,9 +152,11 @@ impl State {
         if self.b.in_private() {
             return false;
         }
-        if self.b.delete_archived_space(id).is_err() {
+        let Ok(gone) = self.b.delete_archived_space(id) else {
             return false;
-        }
+        };
+        // Its logins go with it: cookies now, the jar's folder at the next start.
+        self.let_jar_go(gone.jar);
         self.undo = None;
         self.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
         self.notify_success("Archive deleted");
@@ -656,6 +658,13 @@ impl State {
     /// load lazily, like a browser that saves memory. Native internal tabs (`lointain://settings`,
     /// `lointain://history`) never create a Chromium window.
     pub fn ensure_engine_tab(&mut self, id: TabId) {
+        // A page whose tab now belongs to a space with another cookie jar (a move that did not
+        // reopen it, such as a whole folder's) is let go here and made again in its own jar:
+        // a page shown is always in its space's jar.
+        if self.created.contains(&id) && self.page_jars.get(&id).is_some_and(|jar| *jar != self.b.tab_jar(id)) {
+            self.page_jars.remove(&id);
+            crate::sleep::let_page_go(self, id);
+        }
         if !self.engine_live || self.created.contains(&id) || self.is_native_tab(id) {
             return;
         }
@@ -663,11 +672,9 @@ impl State {
             let url = url::with_pdf_navpanes_hidden(&t.url);
             if self.b.is_private(id) {
                 self.private_pages += 1;
-                self.engine.send(Command::CreatePrivateTab { tab: id.0, url });
-            } else {
-                self.engine.send(Command::CreateTab { tab: id.0, url });
             }
-            self.created.insert(id);
+            // In the private session's jar, or its space's own.
+            self.create_page(id, url);
             // A sleeping tab wakes here; a page made out of view starts counting toward sleep.
             self.sleep.woke(id);
             // Re-apply per-tab or site mute immediately on tab creation/wake (sends nothing for unmuted tabs).

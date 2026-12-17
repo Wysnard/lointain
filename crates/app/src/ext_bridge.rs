@@ -141,7 +141,7 @@ fn pump(s: &mut State) {
             }
             s.ext_bridge.page = Page::Loading;
             s.ext_bridge.since = Some(Instant::now());
-            s.engine.send(Command::CreateTab { tab: MANAGER, url: ext_manage::MANAGER_URL.into() });
+            s.engine.send(Command::CreateTab { tab: MANAGER, url: ext_manage::MANAGER_URL.into(), jar: 0 });
         }
         Page::Loading => {}
         Page::Ready => {
@@ -387,7 +387,7 @@ pub fn check_chromium(engine: &mut dyn lointain_engine::Engine, turn: &mut dyn F
         }
         turn();
     }
-    engine.send(Command::CreateTab { tab: MANAGER, url: ext_manage::MANAGER_URL.into() });
+    engine.send(Command::CreateTab { tab: MANAGER, url: ext_manage::MANAGER_URL.into(), jar: 0 });
     let until = deadline(30);
     'load: loop {
         if Instant::now() > until {

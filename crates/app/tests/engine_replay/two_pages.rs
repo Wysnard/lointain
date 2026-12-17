@@ -185,13 +185,13 @@ fn split_with_from_the_bar() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         // "Split with…": the bar opens, then the pick.
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusPage(3)),
         Step::Sent(C::ClosePopover),
         Step::Sent(C::FocusPage(3)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
         Step::Sent(C::FocusPage(4)),
         // "Separate split tabs".
         Step::Sent(C::ClosePopover),
@@ -247,8 +247,8 @@ fn a_restored_split_makes_both_pages() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         Step::Got(Event::PageFocused(3)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
@@ -274,9 +274,9 @@ fn a_tab_dropped_on_a_split_replaces_the_page_under_it() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
-        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 0 }),
         Step::Sent(C::FocusPage(5)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
@@ -320,7 +320,7 @@ fn drag_a_tab_out_of_sidebar_moves_lifted_card_horizontally() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
     ];
     let (mut rt, _replay) = app_with(steps, world, two_restored);
     settle(&mut rt);
@@ -357,9 +357,9 @@ fn a_tab_dropped_on_a_stacked_split_replaces_the_previewed_pane() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
-        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 5, url: format!("http://{THIRD}"), jar: 0 }),
         Step::Sent(C::FocusPage(5)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
@@ -399,8 +399,8 @@ fn dragging_a_split_partner_onto_the_opposite_pane_swaps_the_split() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         Step::Sent(C::FocusPage(4)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
@@ -438,8 +438,8 @@ fn dragging_a_split_tab_out_of_its_split_row_unsplits_it() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
         Step::Sent(C::FocusPage(4)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
@@ -487,8 +487,8 @@ fn dragging_outside_the_window_and_returning_still_completes_the_split() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
         Step::Sent(C::FocusPage(4)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };
@@ -532,7 +532,7 @@ fn cancelling_a_drag_over_the_page_clears_drop_preview() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}") }),
+        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
     ];
     let (mut rt, _replay) = app_with(steps, world, two_restored);
     settle(&mut rt);
@@ -596,8 +596,8 @@ fn dropping_a_pin_on_the_page_keeps_both_tabs_in_the_sidebar() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(C::SetColorScheme(None)),
-        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}") }),
-        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}") }),
+        Step::Sent(C::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(C::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
         Step::Sent(C::FocusPage(4)),
     ];
     let world = World { window_frame: Some([100.0, 80.0, 1320.0, 860.0]), ..World::default() };

@@ -443,6 +443,8 @@ impl State {
                 let id = TabId(k);
                 self.failed.remove(&id);
                 self.recovery.remove(&id);
+                // A sign-in page: is the site signed in in another Space? (`jars.rs`)
+                self.ask_signed_in_elsewhere(id);
             }
             E::LoadFailed(k, u) => {
                 if let Some(p) = &mut self.link_preview
@@ -582,7 +584,18 @@ impl State {
             E::Peek(sig) => {
                 return crate::sidebar_peek::on_signal(self, sig, tx);
             }
+            E::CookiesElsewhere { tab, req, jars } => {
+                return self.on_cookies_elsewhere(tab, req, jars);
+            }
+            E::BusyReason { tab, req, why } => {
+                self.on_move_busy_reason(tab, req, why);
+                return false;
+            }
             E::Busy { tab, req, busy } => {
+                // A move between Spaces asked (its own req range), else sleeping tabs did.
+                if self.pending_move.as_ref().is_some_and(|p| p.req == req) {
+                    return self.on_move_busy(tab, req, busy, tx);
+                }
                 return crate::sleep::on_busy(self, tab, req, busy, tx.clock());
             }
             E::Audio { tab, playing } => {

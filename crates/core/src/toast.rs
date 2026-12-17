@@ -51,6 +51,9 @@ pub enum ToastAction {
     ReloadPage(u64),
     /// Open Lointain's config folder/file to inspect a config/keys error.
     OpenConfig,
+    /// Open `url` as a tab of Space `space` (by id), where the site is signed in (the
+    /// cross-Space sign-in hint).
+    OpenInSpace { space: u64, url: String },
 }
 
 impl ToastAction {
@@ -62,6 +65,7 @@ impl ToastAction {
             ToastAction::RevealDownload(_) => "Show in Finder",
             ToastAction::ReloadPage(_) => "Reload",
             ToastAction::OpenConfig => "Open",
+            ToastAction::OpenInSpace { .. } => "Open there",
         }
     }
 }

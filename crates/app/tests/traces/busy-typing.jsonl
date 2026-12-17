@@ -1,0 +1,32 @@
+# The busy question a move (or sleep) asks (engine only, no app flow): a page with typed text is busy.
+# RECORDED from real Chromium, hidden (no window, no focus taken), against the fixed pages in
+# crates/app/tests/pages, with: scripts/check-traces.sh --record <script> <this file>
+# form.html holds text in a field: busy, why "typing". cookie.html holds nothing: not busy.
+{"format":1}
+{"got":"Ready"}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/form.html"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/form.html"]}}
+{"got":{"Title":[3,"form"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/form.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"form"]}}
+{"sent":{"CreateTab":{"tab":4,"url":"http://127.0.0.1:47183/cookie.html"}}}
+{"got":{"Loading":{"tab":4,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Title":[4,"cookie"]}}
+{"got":{"Title":[4,"cookie: none"]}}
+{"got":{"Loaded":4}}
+{"got":{"Url":[4,"http://127.0.0.1:47183/cookie.html"]}}
+{"got":{"Loading":{"tab":4,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[4,"cookie: none"]}}
+{"sent":{"AskBusy":{"tab":3,"req":1}}}
+{"got":{"BusyReason":{"tab":3,"req":1,"why":"typing"}}}
+{"got":{"Busy":{"tab":3,"req":1,"busy":true}}}
+{"got":{"CdpResult":{"id":1000000005,"tab":3,"ok":true,"result":"{\"result\":{\"type\":\"string\",\"value\":\"typing\"}}"}}}
+{"sent":{"AskBusy":{"tab":4,"req":2}}}
+{"got":{"Busy":{"tab":4,"req":2,"busy":false}}}
+{"got":{"CdpResult":{"id":1000000006,"tab":4,"ok":true,"result":"{\"result\":{\"type\":\"boolean\",\"value\":false}}"}}}

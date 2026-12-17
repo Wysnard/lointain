@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"Jar popup","version":"1","description":"Test fixture for the live jar check: its popup says which Space's cookie it sees for the fixed pages, and opens a tab, to show both happen in the tab's Space.","permissions":["cookies"],"host_permissions":["http://127.0.0.1/*"],"action":{"default_popup":"popup.html"}}

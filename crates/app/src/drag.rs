@@ -525,6 +525,11 @@ impl State {
     pub fn drop_tab(&mut self, tab: TabId, at: Spot) {
         let Some(from) = self.b.tab(tab).map(|t| t.space) else { return };
         let cur_id = self.b.active_space;
+        // To another Space: a busy page is asked about first (`jars.rs`); the move waits.
+        let dst = if let Spot::Space(id) = at { id } else { cur_id };
+        if dst != from && self.hold_move(crate::jars::MoveOp::Drop(tab, at, dst), &[tab], dst) {
+            return;
+        }
         let in_split = self.b.space(from).is_some_and(|s| s.split_of(tab).is_some());
         let was_kind = self.b.space(from).and_then(|s| s.tab_kind(tab));
         let was_pinned = was_kind == Some(lointain_core::TabKind::Pinned);
@@ -607,8 +612,10 @@ impl State {
                 if self.b.move_tab_to_space(tab, id).is_err() {
                     return;
                 }
+                // Its page lived in the old space's cookie jar: it opens again in this one's.
+                let reloaded = self.rehome_pages() > 0;
                 let name = self.b.space(id).map(|s| s.name.clone()).unwrap_or_default();
-                let note = format!("Moved to {name}");
+                let note = self.moved_note(format!("Moved to {name}"), id, reloaded);
                 self.undo = Some(match origin {
                     Some((placement, index)) => Undo {
                         kind: UndoKind::MoveTab {
@@ -682,15 +689,21 @@ impl State {
                 self.keys_to_page(was_active.is_some());
             }
             Spot::Space(dst) => {
-                if dst == cur_id || self.b.space(dst).is_none() {
+                if dst == cur_id || self.b.space(dst).is_none() || self.refuse_moving_a_run(fid) {
+                    return;
+                }
+                let tabs: Vec<TabId> = self.b.current().folder(fid).map(|f| f.tabs.clone()).unwrap_or_default();
+                if self.hold_move(crate::jars::MoveOp::DropFolder(fid, at), &tabs, dst) {
                     return;
                 }
                 if self.b.move_folder_to_space(fid, dst).is_err() {
                     return;
                 }
+                // Its pages lived in the old space's cookie jar: they open again in this one's.
+                let reloaded = self.rehome_pages() > 0;
                 self.dirty = true;
                 let name = self.b.space(dst).map(|s| s.name.clone()).unwrap_or_default();
-                let note = format!("Moved to {name}");
+                let note = self.moved_note(format!("Moved to {name}"), dst, reloaded);
                 self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });
                 self.notify_undo(note);
                 self.keys_to_page(was_active.is_some());
@@ -797,6 +810,8 @@ impl State {
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
         self.undo_move_inner();
+        // A tab put back in a space with another jar gets its page made again there.
+        self.rehome_pages();
         // What the Undo brought back never shows a run going with no agent behind it.
         self.settle_runs();
     }
@@ -976,7 +991,8 @@ impl State {
                     self.keys_to_page(had_page);
                 }
             }
-            UndoKind::Snapshot { browser, .. } => {
+            UndoKind::Snapshot { mut browser, .. } => {
+                browser.carry_jars_from(&self.b);
                 // Close CEF tabs for any tab that is absent or closed in the restored snapshot.
                 let to_close: Vec<TabId> = self
                     .created

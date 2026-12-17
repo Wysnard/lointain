@@ -3191,6 +3191,21 @@ ts	id	event	commit	hash	note	result
 2026-12-16T04:08:33Z	folder-whole-steps	run	a78ac81	9c39a64f5634551f	exit 0, 0.2 s	holds
 2026-12-16T04:08:43Z	folder-app-flows	add	a78ac81	3a7774c9d5499518	From the sidebar, the bar and the CLI: an agent's folder shows its mark, its menu keeps it (Kept, no owner) or lets it go (tabs gone, their pages closed, Undo brings it back); dragging it among kept folders keeps it; the colour submenu and the bar set a palette colour, the space's, or a hex; the bar's folder commands appear only inside a folder and search, split, duplicate, keep, archive and restore it; lointain folders makes, fills, hands back, colours, keeps and lets go of an agent's folder without taking the person's tab	unchecked
 2026-12-16T04:08:48Z	folder-app-flows	run	a78ac81	3a7774c9d5499518	exit 0, 5.2 s	holds
+2026-12-16T04:12:49Z	space-jars-apart	add	a1f4502	eafb76f06a37ccc0	No two spaces (live or archived) share a cookie jar, the jar counter is past every jar given out, and a jar let go (space deleted, archive deleted, signed out) is never handed to a space again, across saves, restores and undone snapshots	unchecked
+2026-12-16T04:12:49Z	space-jar-folders	add	a1f4502	cc0e41389f1b0aa5	Before Chromium starts, every Jar-N folder the session does not name is removed, the original profile is never touched, and an upgraded space's jar starts as a copy of the original logins exactly once, without caches	unchecked
+2026-12-16T04:12:51Z	space-jars-apart	run	a1f4502	eafb76f06a37ccc0	exit 0, 0.5 s	holds
+2026-12-16T04:12:52Z	space-jar-folders	run	a1f4502	cc0e41389f1b0aa5	exit 0, 8.5 s	holds
+2026-12-16T04:15:10Z	space-jars-apart	run	a1f4502	023c754841df1a7b	exit 0, 3.2 s	holds
+2026-12-16T04:15:13Z	space-jar-folders	run	a1f4502	cc0e41389f1b0aa5	exit 0, 2.4 s	holds
+2026-12-16T04:15:23Z	space-jars-apart	sync	a1f4502	023c754841df1a7b	added the damaged-save counter case to a_saved_session_keeps_its_jars...; carry_jars_from mends a repeated jar	holds
+2026-12-16T04:15:24Z	space-jars-apart	run	a1f4502	023c754841df1a7b	exit 0, 0.2 s	holds
+2026-12-16T04:15:24Z	space-jar-folders	run	a1f4502	cc0e41389f1b0aa5	exit 0, 0.2 s	holds
+2026-12-16T04:36:55Z	space-jars-apart	run	1871590	399186ec691c51a6	exit 0, 4.4 s	holds
+2026-12-16T04:36:59Z	space-jar-folders	run	1871590	594854b3491ab248	exit 0, 3.4 s	holds
+2026-12-16T04:37:11Z	space-jars-apart	amend	1871590	399186ec691c51a6	was {"property":"No two spaces (live or archived) share a cookie jar, the jar counter is past every jar given out, and a jar let go (space deleted, archive deleted, signed out) is never handed to a space again, across saves, restores and undone snapshots","covers":"crates/core/src/model/jars.rs","command":"cargo test -p lointain-core --lib model::jars","level":"sampled"} evidence: round-1 judge findings F5/F6/F7: the rule grew (jar folders on disk reserved, older-build saves not seeded, original profile cleaned once unowned); planted defects re-run: 9 of 9 caught (verify/mutation/space-jars-apart.txt)	unchecked
+2026-12-16T04:37:11Z	space-jars-apart	run	1871590	399186ec691c51a6	exit 0, 0.2 s	holds
+2026-12-16T04:37:11Z	space-jar-folders	amend	1871590	594854b3491ab248	was {"property":"Before Chromium starts, every Jar-N folder the session does not name is removed, the original profile is never touched, and an upgraded space's jar starts as a copy of the original logins exactly once, without caches","covers":"crates/engine/src/jars.rs","command":"cargo test -p lointain-engine --lib jars::","level":"bounded"} evidence: round-1 judge findings F5/F6/F7: the rule grew (jar folders on disk reserved, older-build saves not seeded, original profile cleaned once unowned); planted defects re-run: 9 of 9 caught (verify/mutation/space-jar-folders.txt)	unchecked
+2026-12-16T04:37:12Z	space-jar-folders	run	1871590	594854b3491ab248	exit 0, 0.2 s	holds
 2026-12-16T04:39:16Z	model-invariants	run	2718257	0f8b1e6488789122	exit 0, 6.6 s	holds
 2026-12-16T04:39:22Z	model-close-neighbour	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
 2026-12-16T04:39:23Z	model-liveness	run	2718257	0f8b1e6488789122	exit 0, 0.2 s	holds
@@ -3283,6 +3298,117 @@ ts	id	event	commit	hash	note	result
 2026-12-16T04:40:20Z	folder-whole-steps	run	2718257	d7b2541afb9dd0bd	exit 0, 0.2 s	holds
 2026-12-16T04:40:20Z	folder-app-flows	sync	2718257	8cfa497e93d40d70	Read the diff since the last sync: folder scope rows now carry their folder, let go archives kept folders and puts regular pages on the reopen list, the bar lists handed-back folders, CLI names resolve in the current space, plus main #78 key routing. None of it changes what this row promises; its command passes on this head.	holds
 2026-12-16T04:40:20Z	folder-app-flows	run	2718257	8cfa497e93d40d70	exit 0, 0.6 s	holds
+2026-12-16T05:02:34Z	model-invariants	run	535b081	3bcb404fbc64a308	exit 0, 3.8 s	holds
+2026-12-16T05:02:38Z	model-invariants	sync	535b081	3bcb404fbc64a308	jars: Space.jar and Browser.next_jar added; check_jars joined Browser::check; the rule's tab and space invariants are unchanged	holds
+2026-12-16T05:02:38Z	model-invariants	run	535b081	3bcb404fbc64a308	exit 0, 0.4 s	holds
+2026-12-16T05:02:44Z	model-close-neighbour	run	535b081	3bcb404fbc64a308	exit 0, 0.3 s	holds
+2026-12-16T05:02:45Z	model-close-neighbour	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:45Z	model-close-neighbour	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:02:45Z	model-liveness	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:02:45Z	model-liveness	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:46Z	rank-prefix	run	535b081	9c7d9047af3a5bb9	exit 0, 0.3 s	holds
+2026-12-16T05:02:46Z	rank-prefix	sync	535b081	9c7d9047af3a5bb9	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:47Z	seam-replay	run	535b081	7f2fcd7fb6a34f14	exit 0, 3.5 s	holds
+2026-12-16T05:02:50Z	seam-replay	sync	535b081	7f2fcd7fb6a34f14	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:50Z	seam-replay	run	535b081	7f2fcd7fb6a34f14	exit 0, 0.7 s	holds
+2026-12-16T05:02:51Z	seam-open-page	run	535b081	c47d326a75f84fd7	exit 0, 2.4 s	holds
+2026-12-16T05:02:53Z	seam-open-page	sync	535b081	c47d326a75f84fd7	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:54Z	seam-open-page	run	535b081	c47d326a75f84fd7	exit 0, 1.2 s	holds
+2026-12-16T05:02:55Z	seam-check	run	535b081	7f2fcd7fb6a34f14	exit 0, 0.4 s	holds
+2026-12-16T05:02:55Z	seam-check	sync	535b081	7f2fcd7fb6a34f14	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:55Z	seam-check	run	535b081	7f2fcd7fb6a34f14	exit 0, 0.5 s	holds
+2026-12-16T05:02:56Z	seam-flows	run	535b081	248bcfe4cd01f981	exit 0, 0.5 s	holds
+2026-12-16T05:02:57Z	seam-flows	sync	535b081	248bcfe4cd01f981	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:57Z	seam-flows	run	535b081	248bcfe4cd01f981	exit 0, 0.5 s	holds
+2026-12-16T05:02:57Z	seam-app-side	run	535b081	ed107a7f53962831	exit 0, 0.4 s	holds
+2026-12-16T05:02:58Z	seam-app-side	sync	535b081	ed107a7f53962831	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:58Z	seam-app-side	run	535b081	ed107a7f53962831	exit 0, 0.4 s	holds
+2026-12-16T05:02:58Z	seam-host	run	535b081	28b741e9b8f353ad	exit 0, 0.3 s	holds
+2026-12-16T05:02:59Z	seam-host	sync	535b081	28b741e9b8f353ad	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:02:59Z	seam-host	run	535b081	28b741e9b8f353ad	exit 0, 0.3 s	holds
+2026-12-16T05:02:59Z	seam-events	run	535b081	166f8dd178c735ca	exit 0, 0.4 s	holds
+2026-12-16T05:03:00Z	seam-events	sync	535b081	166f8dd178c735ca	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:00Z	seam-events	run	535b081	166f8dd178c735ca	exit 0, 0.4 s	holds
+2026-12-16T05:03:00Z	seam-sweep	run	535b081	0e45036b59d0e1f4	exit 0, 8.8 s	holds
+2026-12-16T05:03:09Z	seam-sweep	sync	535b081	0e45036b59d0e1f4	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:09Z	seam-sweep	run	535b081	0e45036b59d0e1f4	exit 0, 1.7 s	holds
+2026-12-16T05:03:11Z	seam-events-sweep	run	535b081	13a9867eaff8aa0d	exit 0, 1.4 s	holds
+2026-12-16T05:03:13Z	seam-events-sweep	sync	535b081	13a9867eaff8aa0d	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:13Z	seam-events-sweep	run	535b081	13a9867eaff8aa0d	exit 0, 1.4 s	holds
+2026-12-16T05:03:14Z	ui-idle-no-work	run	535b081	cc29457b75d57e3d	exit 0, 3.1 s	holds
+2026-12-16T05:03:17Z	ui-idle-no-work	sync	535b081	cc29457b75d57e3d	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:17Z	ui-idle-no-work	run	535b081	cc29457b75d57e3d	exit 0, 0.6 s	holds
+2026-12-16T05:03:18Z	session-titled	run	535b081	a9c317b90a3547a0	exit 0, 0.2 s	holds
+2026-12-16T05:03:18Z	session-titled	sync	535b081	a9c317b90a3547a0	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:19Z	session-titled	run	535b081	a9c317b90a3547a0	exit 0, 0.2 s	holds
+2026-12-16T05:03:19Z	split-invariants	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:19Z	split-invariants	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:19Z	split-session	run	535b081	a9c317b90a3547a0	exit 0, 0.2 s	holds
+2026-12-16T05:03:20Z	split-session	sync	535b081	a9c317b90a3547a0	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:20Z	split-session	run	535b081	a9c317b90a3547a0	exit 0, 0.2 s	holds
+2026-12-16T05:03:20Z	split-layout	run	535b081	0e489ad277206577	exit 0, 1.1 s	holds
+2026-12-16T05:03:21Z	split-layout	sync	535b081	0e489ad277206577	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:21Z	split-layout	run	535b081	0e489ad277206577	exit 0, 0.3 s	holds
+2026-12-16T05:03:22Z	split-flows	run	535b081	1b77a059c5cf36f6	exit 0, 0.3 s	holds
+2026-12-16T05:03:22Z	split-flows	sync	535b081	1b77a059c5cf36f6	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:22Z	split-flows	run	535b081	1b77a059c5cf36f6	exit 0, 0.4 s	holds
+2026-12-16T05:03:23Z	model-place-tab	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:23Z	model-place-tab	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:23Z	model-drop-undo	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:24Z	model-drop-undo	sync	535b081	3bcb404fbc64a308	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:24Z	model-drop-undo	run	535b081	3bcb404fbc64a308	exit 0, 0.2 s	holds
+2026-12-16T05:03:24Z	drag-flows	run	535b081	73cb8798838862b4	exit 0, 0.8 s	holds
+2026-12-16T05:03:25Z	drag-flows	sync	535b081	73cb8798838862b4	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:25Z	drag-flows	run	535b081	73cb8798838862b4	exit 0, 0.9 s	holds
+2026-12-16T05:03:26Z	private-model	run	535b081	ef7bcc02c8a196af	exit 0, 0.2 s	holds
+2026-12-16T05:03:26Z	private-model	sync	535b081	ef7bcc02c8a196af	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:27Z	private-no-leak	run	535b081	69135d951fa6f590	exit 0, 3.1 s	holds
+2026-12-16T05:03:30Z	private-no-leak	sync	535b081	69135d951fa6f590	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:30Z	private-no-leak	run	535b081	69135d951fa6f590	exit 0, 2.1 s	holds
+2026-12-16T05:03:32Z	private-flow	run	535b081	c5b84b0b7b2e1bc6	exit 0, 0.4 s	holds
+2026-12-16T05:03:33Z	private-flow	sync	535b081	c5b84b0b7b2e1bc6	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:33Z	private-flow	run	535b081	c5b84b0b7b2e1bc6	exit 0, 0.4 s	holds
+2026-12-16T05:03:33Z	private-jars	run	535b081	71761e65223209d4	exit 0, 11.3 s	holds
+2026-12-16T05:03:45Z	private-jars	sync	535b081	71761e65223209d4	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:45Z	private-jars	run	535b081	71761e65223209d4	exit 0, 10.7 s	holds
+2026-12-16T05:03:55Z	appearance-controls	run	535b081	96eeb8226a90b4be	exit 0, 1.6 s	holds
+2026-12-16T05:03:57Z	appearance-controls	sync	535b081	96eeb8226a90b4be	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:57Z	appearance-controls	run	535b081	96eeb8226a90b4be	exit 0, 1.3 s	holds
+2026-12-16T05:03:59Z	bar-scope	run	535b081	5e9144e102b63bc2	exit 0, 0.8 s	holds
+2026-12-16T05:03:59Z	bar-scope	sync	535b081	5e9144e102b63bc2	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:03:59Z	bar-scope	run	535b081	5e9144e102b63bc2	exit 0, 0.9 s	holds
+2026-12-16T05:04:00Z	settings-config-edit	run	535b081	3faf4e1fef34e203	exit 0, 0.9 s	holds
+2026-12-16T05:04:01Z	settings-config-edit	sync	535b081	3faf4e1fef34e203	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:01Z	settings-config-edit	run	535b081	3faf4e1fef34e203	exit 0, 0.9 s	holds
+2026-12-16T05:04:02Z	minimal-icons	run	535b081	f24d9749f2554b34	exit 0, 0.3 s	holds
+2026-12-16T05:04:03Z	minimal-icons	sync	535b081	f24d9749f2554b34	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:03Z	minimal-icons	run	535b081	f24d9749f2554b34	exit 0, 0.3 s	holds
+2026-12-16T05:04:03Z	toast-notifications	run	535b081	d3bcdf7e35ca6c87	exit 0, 1.3 s	holds
+2026-12-16T05:04:05Z	toast-notifications	sync	535b081	d3bcdf7e35ca6c87	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:05Z	toast-notifications	run	535b081	d3bcdf7e35ca6c87	exit 0, 1.3 s	holds
+2026-12-16T05:04:06Z	settings-parity	run	535b081	55e77f96d78f869d	exit 0, 0.9 s	holds
+2026-12-16T05:04:07Z	settings-parity	sync	535b081	55e77f96d78f869d	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:07Z	settings-parity	run	535b081	55e77f96d78f869d	exit 0, 0.9 s	holds
+2026-12-16T05:04:08Z	extensions-tiles	run	535b081	39fba9eb947d9c52	exit 0, 1 s	holds
+2026-12-16T05:04:09Z	extensions-tiles	sync	535b081	39fba9eb947d9c52	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:09Z	extensions-tiles	run	535b081	39fba9eb947d9c52	exit 0, 1.1 s	holds
+2026-12-16T05:04:10Z	score-early-reject	run	535b081	9c7d9047af3a5bb9	exit 0, 0.2 s	holds
+2026-12-16T05:04:11Z	score-early-reject	sync	535b081	9c7d9047af3a5bb9	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:11Z	score-early-reject	run	535b081	9c7d9047af3a5bb9	exit 0, 0.2 s	holds
+2026-12-16T05:04:11Z	tab-row-memo	run	535b081	a0609525f670834f	exit 0, 0.3 s	holds
+2026-12-16T05:04:11Z	tab-row-memo	sync	535b081	a0609525f670834f	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:12Z	extensions-dock	run	535b081	66272e5bdb66150f	exit 0, 1 s	holds
+2026-12-16T05:04:13Z	extensions-dock	sync	535b081	66272e5bdb66150f	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:13Z	extensions-dock	run	535b081	66272e5bdb66150f	exit 0, 1 s	holds
+2026-12-16T05:04:14Z	rank-equivalence	run	535b081	9c7d9047af3a5bb9	exit 0, 0.3 s	holds
+2026-12-16T05:04:14Z	rank-equivalence	sync	535b081	9c7d9047af3a5bb9	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:15Z	ext-manage-core	run	535b081	e03d96657de1f252	exit 0, 0.2 s	holds
+2026-12-16T05:04:15Z	ext-manage-core	sync	535b081	e03d96657de1f252	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:15Z	ext-settings-sole-manager	run	535b081	41cce314cd86120a	exit 0, 0.3 s	holds
+2026-12-16T05:04:16Z	ext-settings-sole-manager	sync	535b081	41cce314cd86120a	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
+2026-12-16T05:04:16Z	ext-settings-sole-manager	run	535b081	41cce314cd86120a	exit 0, 0.3 s	holds
+2026-12-16T05:04:16Z	space-jar-folders	run	535b081	146e923de3a7b27c	exit 0, 0.2 s	holds
+2026-12-16T05:04:16Z	space-jar-folders	sync	535b081	146e923de3a7b27c	space cookie jars branch touched covered files (JarId fields, CreateTab.jar, DropJar, Reset action, start-up jar plan); this row's check passes unchanged	holds
 2026-12-16T17:35:22Z	model-invariants	run	092b81a	dcd72af6cec36d51	exit 0, 5.5 s	holds
 2026-12-16T17:35:27Z	model-close-neighbour	run	092b81a	dcd72af6cec36d51	exit 0, 0.2 s	holds
 2026-12-16T17:35:28Z	model-liveness	run	092b81a	dcd72af6cec36d51	exit 0, 0.2 s	holds
@@ -3369,7 +3495,37 @@ ts	id	event	commit	hash	note	result
 2026-12-16T17:36:12Z	folder-whole-steps	run	092b81a	9c4e49ec945bc9f7	exit 0, 0.2 s	holds
 2026-12-16T17:36:12Z	folder-app-flows	sync	092b81a	521447dfdc60d02e	Read the round 2 diff: handed-back folders lead the bar and carry Keep/Let go pills, the folder menu has one order, archived folders delete through a confirm, archive restores to its old place, toasts name folders. None of it changes what this row promises; its command passes on this head.	holds
 2026-12-16T17:36:12Z	folder-app-flows	run	092b81a	521447dfdc60d02e	exit 0, 0.6 s	holds
+2026-12-16T17:53:26Z	space-jars-apart	amend	8d6f725	e34fbbf7f3286a92	was {"property":"No two spaces (live or archived) share a cookie jar, the jar counter is past every jar given out, and a jar let go (space deleted, archive deleted, signed out) is never handed to a space again, across saves, restores and undone snapshots","covers":"crates/core/src/model/jars.rs","command":"cargo test -p lointain-core --lib model::jars","level":"sampled"} evidence: round-3 judge F1/F3/F9/F10: start-up recovers jars from Profile/jars.json instead of guessing; the original profile's space is emptied in place on reset; planted defects re-run (verify/mutation/space-jars-apart.txt)	unchecked
+2026-12-16T17:53:26Z	space-jars-apart	run	8d6f725	e34fbbf7f3286a92	exit 0, 5 s	holds
+2026-12-16T17:53:31Z	space-jar-folders	amend	8d6f725	74cb4a869a9e2347	was {"property":"Before Chromium starts, every Jar-N folder the session does not name is removed, the original profile is never touched, and an upgraded space's jar starts as a copy of the original logins exactly once, without caches","covers":"crates/engine/src/jars.rs","command":"cargo test -p lointain-engine --lib jars::","level":"bounded"} evidence: round-3 judge F1/F3/F9/F10: start-up recovers jars from Profile/jars.json instead of guessing; the original profile's space is emptied in place on reset; planted defects re-run (verify/mutation/space-jar-folders.txt)	unchecked
+2026-12-16T17:53:31Z	space-jar-folders	run	8d6f725	74cb4a869a9e2347	exit 0, 3.5 s	holds
+2026-12-16T17:56:53Z	space-jars-apart	run	5e7c0df	e34fbbf7f3286a92	exit 0, 0.3 s	holds
+2026-12-16T17:56:53Z	space-jar-folders	run	5e7c0df	74cb4a869a9e2347	exit 0, 0.3 s	holds
+2026-12-16T17:57:55Z	model-invariants	run	5e7c0df	9f88ce6ad4162578	exit 0, 3.4 s	holds
+2026-12-16T17:57:59Z	model-invariants	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:57:59Z	model-invariants	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:57:59Z	model-close-neighbour	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:57:59Z	model-close-neighbour	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:00Z	model-close-neighbour	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:58:00Z	model-liveness	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T17:58:00Z	model-liveness	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:00Z	rank-prefix	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.3 s	holds
+2026-12-16T17:58:01Z	rank-prefix	sync	5e7c0df	2e1afe555c57ac3d	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:01Z	rank-prefix	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.3 s	holds
+2026-12-16T17:58:01Z	seam-open-page	run	5e7c0df	fb02b7076739119a	exit 0, 0.9 s	holds
+2026-12-16T17:58:02Z	seam-open-page	sync	5e7c0df	fb02b7076739119a	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:02Z	seam-open-page	run	5e7c0df	fb02b7076739119a	exit 0, 0.9 s	holds
+2026-12-16T17:58:03Z	seam-flows	run	5e7c0df	20cd38d4e9763be8	exit 0, 0.3 s	holds
+2026-12-16T17:58:04Z	seam-flows	sync	5e7c0df	20cd38d4e9763be8	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:04Z	seam-flows	run	5e7c0df	20cd38d4e9763be8	exit 0, 0.3 s	holds
+2026-12-16T17:58:04Z	seam-app-side	run	5e7c0df	01b24c93f095ec79	exit 0, 0.3 s	holds
+2026-12-16T17:58:05Z	seam-app-side	sync	5e7c0df	01b24c93f095ec79	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:05Z	seam-app-side	run	5e7c0df	01b24c93f095ec79	exit 0, 0.3 s	holds
+2026-12-16T17:58:05Z	seam-events	run	5e7c0df	053272376c665b67	exit 0, 16.3 s	holds
+2026-12-16T17:58:05Z	look-cache	run	5e7c0df	791288a38d391d62	exit 101, 141 s	broken
 2026-12-16T17:58:18Z	model-invariants	run	eb4c986	55ac18404edc8f11	exit 0, 6.6 s	holds
+2026-12-16T17:58:22Z	seam-events	sync	5e7c0df	053272376c665b67	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T17:58:22Z	seam-events	run	5e7c0df	053272376c665b67	exit 0, 129.1 s	holds
 2026-12-16T17:58:25Z	model-close-neighbour	run	eb4c986	55ac18404edc8f11	exit 0, 0.3 s	holds
 2026-12-16T17:58:26Z	model-liveness	run	eb4c986	55ac18404edc8f11	exit 0, 0.3 s	holds
 2026-12-16T17:58:27Z	rank-prefix	run	eb4c986	9762ef892519e52f	exit 0, 0.4 s	holds
@@ -3461,7 +3617,65 @@ ts	id	event	commit	hash	note	result
 2026-12-16T17:59:55Z	bar-scope	run	eb4c986	ad73ee84a39a80c1	exit 0, 1.2 s	holds
 2026-12-16T18:00:04Z	bar-scope	sync	c6043f1	ad73ee84a39a80c1	Read the round 3 diff and the re-recorded snapshot: the archived-folder delete row says tabs or kept links as the list does; the scope state machine and follow-up rows still match what this row promises; its command passes on this head.	holds
 2026-12-16T18:00:04Z	bar-scope	run	c6043f1	ad73ee84a39a80c1	exit 0, 0.9 s	holds
+2026-12-16T18:00:31Z	seam-sweep	run	5e7c0df	3b30de3f40344345	exit 0, 9.9 s	holds
+2026-12-16T18:00:36Z	look-cache	run	5e7c0df	4ba526f03422dbac	exit 0, 3 s	holds
+2026-12-16T18:00:41Z	seam-sweep	sync	5e7c0df	3b30de3f40344345	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:41Z	seam-sweep	run	5e7c0df	3b30de3f40344345	exit 0, 1.3 s	holds
+2026-12-16T18:00:42Z	seam-events-sweep	run	5e7c0df	0f2b93205df847cc	exit 0, 1.3 s	holds
+2026-12-16T18:00:44Z	seam-events-sweep	sync	5e7c0df	0f2b93205df847cc	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:44Z	seam-events-sweep	run	5e7c0df	0f2b93205df847cc	exit 0, 1.3 s	holds
+2026-12-16T18:00:45Z	ui-idle-no-work	run	5e7c0df	6bc0c51a5c589403	exit 0, 2.6 s	holds
+2026-12-16T18:00:48Z	ui-idle-no-work	sync	5e7c0df	6bc0c51a5c589403	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:48Z	ui-idle-no-work	run	5e7c0df	6bc0c51a5c589403	exit 0, 0.5 s	holds
+2026-12-16T18:00:48Z	session-titled	run	5e7c0df	e8be6a90d85c1aa6	exit 0, 0.2 s	holds
+2026-12-16T18:00:49Z	session-titled	sync	5e7c0df	e8be6a90d85c1aa6	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:49Z	session-titled	run	5e7c0df	e8be6a90d85c1aa6	exit 0, 0.1 s	holds
+2026-12-16T18:00:49Z	split-invariants	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:49Z	split-invariants	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:50Z	split-session	run	5e7c0df	e8be6a90d85c1aa6	exit 0, 0.1 s	holds
+2026-12-16T18:00:50Z	split-session	sync	5e7c0df	e8be6a90d85c1aa6	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:50Z	split-flows	run	5e7c0df	319cf40712068181	exit 0, 0.3 s	holds
+2026-12-16T18:00:50Z	split-flows	sync	5e7c0df	319cf40712068181	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:51Z	model-place-tab	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:51Z	model-place-tab	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:51Z	model-drop-undo	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:52Z	model-drop-undo	sync	5e7c0df	9f88ce6ad4162578	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:52Z	model-drop-undo	run	5e7c0df	9f88ce6ad4162578	exit 0, 0.2 s	holds
+2026-12-16T18:00:52Z	private-model	run	5e7c0df	e6b9928440e84fe9	exit 0, 0.2 s	holds
+2026-12-16T18:00:52Z	private-model	sync	5e7c0df	e6b9928440e84fe9	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:52Z	private-no-leak	run	5e7c0df	1b5e8dd4fe5c7945	exit 0, 3.6 s	holds
+2026-12-16T18:00:56Z	private-no-leak	sync	5e7c0df	1b5e8dd4fe5c7945	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:56Z	private-no-leak	run	5e7c0df	1b5e8dd4fe5c7945	exit 0, 1.6 s	holds
+2026-12-16T18:00:58Z	private-flow	run	5e7c0df	6672123c589a4d13	exit 0, 0.3 s	holds
+2026-12-16T18:00:58Z	private-flow	sync	5e7c0df	6672123c589a4d13	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:00:59Z	private-jars	run	5e7c0df	ab29e3c399c5177d	exit 0, 11.4 s	holds
 2026-12-16T18:01:03Z	private-jars	run	9e5de9a	a88f62b02a5b1945	exit 2, 0.3 s	broken
+2026-12-16T18:01:10Z	private-jars	sync	5e7c0df	ab29e3c399c5177d	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:10Z	private-jars	run	5e7c0df	ab29e3c399c5177d	exit 0, 10.9 s	holds
+2026-12-16T18:01:21Z	appearance-controls	run	5e7c0df	b2bb80caa1b98447	exit 0, 4.5 s	holds
+2026-12-16T18:01:26Z	appearance-controls	sync	5e7c0df	b2bb80caa1b98447	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:26Z	appearance-controls	run	5e7c0df	b2bb80caa1b98447	exit 0, 1.3 s	holds
+2026-12-16T18:01:27Z	bar-scope	run	5e7c0df	cc81ab0df3bc440c	exit 0, 0.8 s	holds
+2026-12-16T18:01:28Z	bar-scope	sync	5e7c0df	cc81ab0df3bc440c	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:28Z	bar-scope	run	5e7c0df	cc81ab0df3bc440c	exit 0, 0.8 s	holds
+2026-12-16T18:01:29Z	settings-parity	run	5e7c0df	260832cfc325b132	exit 0, 0.8 s	holds
+2026-12-16T18:01:30Z	settings-parity	sync	5e7c0df	260832cfc325b132	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:30Z	settings-parity	run	5e7c0df	260832cfc325b132	exit 0, 0.8 s	holds
+2026-12-16T18:01:31Z	extensions-tiles	run	5e7c0df	7155c9c3862d91d5	exit 0, 0.9 s	holds
+2026-12-16T18:01:32Z	extensions-tiles	sync	5e7c0df	7155c9c3862d91d5	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:32Z	extensions-tiles	run	5e7c0df	7155c9c3862d91d5	exit 0, 0.9 s	holds
+2026-12-16T18:01:33Z	score-early-reject	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.2 s	holds
+2026-12-16T18:01:33Z	score-early-reject	sync	5e7c0df	2e1afe555c57ac3d	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:33Z	score-early-reject	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.1 s	holds
+2026-12-16T18:01:33Z	extensions-dock	run	5e7c0df	91e94fbef42a36fb	exit 0, 0.9 s	holds
+2026-12-16T18:01:34Z	extensions-dock	sync	5e7c0df	91e94fbef42a36fb	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:34Z	extensions-dock	run	5e7c0df	91e94fbef42a36fb	exit 0, 0.9 s	holds
+2026-12-16T18:01:35Z	rank-equivalence	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.3 s	holds
+2026-12-16T18:01:36Z	rank-equivalence	sync	5e7c0df	2e1afe555c57ac3d	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:36Z	rank-equivalence	run	5e7c0df	2e1afe555c57ac3d	exit 0, 0.3 s	holds
+2026-12-16T18:01:36Z	ext-settings-sole-manager	run	5e7c0df	c9c39c9a9ceae1f2	exit 0, 0.3 s	holds
+2026-12-16T18:01:36Z	ext-settings-sole-manager	sync	5e7c0df	c9c39c9a9ceae1f2	round-3 jar fixes touched covered files (jar map, wipe_original, extension filter, reset copy); this row's check passes unchanged	holds
+2026-12-16T18:01:37Z	ext-settings-sole-manager	run	5e7c0df	c9c39c9a9ceae1f2	exit 0, 0.3 s	holds
 2026-12-16T18:01:51Z	private-jars	run	9e5de9a	a88f62b02a5b1945	exit 0, 11.1 s	holds
 2026-12-16T18:02:06Z	private-jars	sync	9e5de9a	a88f62b02a5b1945	Read the engine changes since the last sync: they came from main (#78, keys.toml chords routed in a page before Chromium), none from this branch; private pages still get their own jar, and the recorded private traces pass in hidden Chromium on this head.	holds
 2026-12-16T18:02:06Z	private-jars	run	9e5de9a	a88f62b02a5b1945	exit 0, 10.8 s	holds
@@ -3499,6 +3713,44 @@ ts	id	event	commit	hash	note	result
 2026-12-16T22:08:40Z	settings-parity	sync	edd1fac	d47a21e1e0e4379d	Run tokens: State gains runs (memory only); poll prunes runs only while one is live (idle frames unchanged); the person's folder commands end a run they take over; core cli gains --token and the agent-only folders open/tabs/done/stop; nothing this row promises changed	holds
 2026-12-16T22:12:51Z	ui-idle-no-work	run	edd1fac	bc87710356ac7d28	exit 0, 0.5 s	holds
 2026-12-16T22:12:52Z	ui-idle-no-work	sync	edd1fac	bc87710356ac7d28	Run tokens: poll prunes runs only while one is live, so idle frames with no run do no more work; first run failed at load 24 (timing noise), passed at load 7	holds
+2026-12-16T22:15:30Z	seam-replay	run	2e2fd92	e0b6c92d4e664a59	exit 0, 0.3 s	holds
+2026-12-16T22:15:30Z	seam-replay	sync	2e2fd92	e0b6c92d4e664a59	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:30Z	seam-open-page	run	2e2fd92	421450df418f9e16	exit 0, 0.9 s	holds
+2026-12-16T22:15:31Z	seam-open-page	sync	2e2fd92	421450df418f9e16	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:31Z	seam-check	run	2e2fd92	e0b6c92d4e664a59	exit 0, 0.3 s	holds
+2026-12-16T22:15:31Z	seam-check	sync	2e2fd92	e0b6c92d4e664a59	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:31Z	seam-flows	run	2e2fd92	618444ef7ca9f927	exit 0, 0.3 s	holds
+2026-12-16T22:15:32Z	seam-flows	sync	2e2fd92	618444ef7ca9f927	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:32Z	seam-app-side	run	2e2fd92	7fc14e7e2bebe01a	exit 0, 0.3 s	holds
+2026-12-16T22:15:32Z	seam-app-side	sync	2e2fd92	7fc14e7e2bebe01a	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:32Z	seam-host	run	2e2fd92	2c00c16bbc193016	exit 0, 0.3 s	holds
+2026-12-16T22:15:33Z	seam-host	sync	2e2fd92	2c00c16bbc193016	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:33Z	seam-events	run	2e2fd92	4488315bfba2bc99	exit 0, 0.3 s	holds
+2026-12-16T22:15:33Z	seam-events	sync	2e2fd92	4488315bfba2bc99	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:33Z	seam-sweep	run	2e2fd92	29dadef2a51f0cec	exit 0, 1.3 s	holds
+2026-12-16T22:15:35Z	seam-sweep	sync	2e2fd92	29dadef2a51f0cec	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:35Z	seam-events-sweep	run	2e2fd92	515b6139be429bd8	exit 0, 1.3 s	holds
+2026-12-16T22:15:36Z	seam-events-sweep	sync	2e2fd92	515b6139be429bd8	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:36Z	ui-idle-no-work	run	2e2fd92	7b2d7fa2edffbe0f	exit 0, 0.5 s	holds
+2026-12-16T22:15:37Z	ui-idle-no-work	sync	2e2fd92	7b2d7fa2edffbe0f	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:37Z	split-flows	run	2e2fd92	ce779903798d95e1	exit 0, 0.3 s	holds
+2026-12-16T22:15:37Z	split-flows	sync	2e2fd92	ce779903798d95e1	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:37Z	drag-flows	run	2e2fd92	947e131aff76aa8a	exit 0, 0.6 s	holds
+2026-12-16T22:15:38Z	drag-flows	sync	2e2fd92	947e131aff76aa8a	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:38Z	private-no-leak	run	2e2fd92	942bf3226fdb5460	exit 0, 1.6 s	holds
+2026-12-16T22:15:40Z	private-no-leak	sync	2e2fd92	942bf3226fdb5460	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:40Z	private-flow	run	2e2fd92	a526af3c42851927	exit 0, 0.3 s	holds
+2026-12-16T22:15:40Z	private-flow	sync	2e2fd92	a526af3c42851927	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:40Z	private-jars	run	2e2fd92	6435e1cab825d009	exit 0, 10.9 s	holds
+2026-12-16T22:15:51Z	private-jars	sync	2e2fd92	6435e1cab825d009	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:51Z	bar-scope	run	2e2fd92	5724b5443cf4bed8	exit 0, 0.8 s	holds
+2026-12-16T22:15:52Z	bar-scope	sync	2e2fd92	5724b5443cf4bed8	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:52Z	pdf-preview	run	2e2fd92	6bf79779849e690c	exit 0, 0.7 s	holds
+2026-12-16T22:15:53Z	pdf-preview	sync	2e2fd92	6bf79779849e690c	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:15:53Z	toast-notifications	run	2e2fd92	11a4a07b66f6b800	exit 0, 1.2 s	holds
+2026-12-16T22:15:54Z	toast-notifications	sync	2e2fd92	11a4a07b66f6b800	2e2fd92: busy-move question (hold_move/AskBusy reason, MoveBusy confirm) and sign-in hint (CookiesElsewhere presence only) added beside the covered code; command re-run green. Sweep rows: new call sites join the sweep by themselves, counts not re-swept this round	holds
+2026-12-16T22:18:02Z	jar-move-hint	add	2e2fd92	bb052ce60fafbb4d	A move between Spaces (drag, bar, tab menu, selection, folder) asks each page in another jar whether it is busy and moves at once when none is; a busy or silent page (2 s) gets the Move and reload confirm with Cancel first. On a normal sign-in page, the other Spaces' jars are asked for cookie presence only, and the note names a Space that has cookies, only for the current answer, never in private browsing	unchecked
+2026-12-16T22:18:02Z	jar-move-hint	run	2e2fd92	bb052ce60fafbb4d	exit 0, 4.3 s	holds
 2026-12-16T22:26:14Z	agent-run-tokens	amend	64fe0dc	793686341a869c1a	was {"property":"An agent run reaches only its own folder and the tabs in it, and only with its token: a wrong, altered, handed-back, stopped or let-go token, another run's folder or tab, the person's folders and tabs, and any person's command all get refused (the token refusal never says whether a folder or tab exists); tokens are 256 OS-random bits, never saved, and the person's own folder commands need none","covers":"crates/core/src/agent_run.rs,crates/app/src/ipc.rs","command":"cargo test -q -p lointain-core --lib agent_run && cargo test -q -p lointain --test whole_app -- cli_ipc::","level":"sampled"} evidence: Judge round 4: a tab a running agent's page opens lands in its folder out of view (state/events.rs); a person's step ends a run by handing it back first (state/folders.rs); --token outside an agent command is refused at parse (core cli.rs); in-flight page ops end with their run	unchecked
 2026-12-16T22:26:42Z	agent-run-tokens	run	64fe0dc	793686341a869c1a	exit 0, 10.6 s	holds
 2026-12-16T22:26:53Z	agent-run-tokens	sync	64fe0dc	793686341a869c1a	Judge round 4 fixes: agent popups join the run's folder (events.rs OpenTab), a person's step hands a running folder back before ending its token (state/folders.rs end_run), waiting rows lead only on a whole verb (state/bar.rs), page ops tagged with their run end with it and wait at most 60 s (ipc.rs), --token refused outside agent commands (core cli.rs); nothing else this row promises changed	holds
@@ -3528,6 +3780,48 @@ ts	id	event	commit	hash	note	result
 2026-12-16T22:27:13Z	bar-scope	sync	64fe0dc	a66d14809665677a	Judge round 4 fixes: agent popups join the run's folder (events.rs OpenTab), a person's step hands a running folder back before ending its token (state/folders.rs end_run), waiting rows lead only on a whole verb (state/bar.rs), page ops tagged with their run end with it and wait at most 60 s (ipc.rs), --token refused outside agent commands (core cli.rs); nothing else this row promises changed	holds
 2026-12-16T22:27:13Z	settings-parity	run	64fe0dc	76df9585bfc15eb5	exit 0, 0.9 s	holds
 2026-12-16T22:27:14Z	settings-parity	sync	64fe0dc	76df9585bfc15eb5	Judge round 4 fixes: agent popups join the run's folder (events.rs OpenTab), a person's step hands a running folder back before ending its token (state/folders.rs end_run), waiting rows lead only on a whole verb (state/bar.rs), page ops tagged with their run end with it and wait at most 60 s (ipc.rs), --token refused outside agent commands (core cli.rs); nothing else this row promises changed	holds
+2026-12-16T22:39:23Z	jar-move-hint	amend	094a567	36516de808ccb1d3	was {"property":"A move between Spaces (drag, bar, tab menu, selection, folder) asks each page in another jar whether it is busy and moves at once when none is; a busy or silent page (2 s) gets the Move and reload confirm with Cancel first. On a normal sign-in page, the other Spaces' jars are asked for cookie presence only, and the note names a Space that has cookies, only for the current answer, never in private browsing","covers":"crates/app/src/jars.rs,crates/app/src/confirm.rs,crates/engine/src/site_cdp.rs","command":"cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep::","level":"sampled"} evidence: judge round 4: covers the first Space's deferred wipe (engine jars.rs) and the new fixes (wake, gone tab/space, second move, several hint questions); 14 of 15 planted defects caught, 1 equivalent	unchecked
+2026-12-16T22:39:51Z	jar-move-hint	run	094a567	36516de808ccb1d3	exit 0, 3 s	holds
+2026-12-16T22:39:55Z	seam-open-page	run	094a567	d26ca6fa31100773	exit 0, 0.9 s	holds
+2026-12-16T22:39:56Z	seam-open-page	sync	094a567	d26ca6fa31100773	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:39:57Z	seam-flows	run	094a567	c007cd7a599e35f4	exit 0, 0.3 s	holds
+2026-12-16T22:39:57Z	seam-flows	sync	094a567	c007cd7a599e35f4	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:39:57Z	seam-app-side	run	094a567	7bd7bde5b3614842	exit 0, 0.3 s	holds
+2026-12-16T22:39:58Z	seam-app-side	sync	094a567	7bd7bde5b3614842	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:39:58Z	seam-events	run	094a567	b2049ca057538bd9	exit 0, 0.3 s	holds
+2026-12-16T22:39:58Z	seam-events	sync	094a567	b2049ca057538bd9	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:00Z	seam-sweep	run	094a567	0129f65a5b2debd7	exit 0, 1.4 s	holds
+2026-12-16T22:40:01Z	seam-sweep	sync	094a567	0129f65a5b2debd7	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:03Z	seam-events-sweep	run	094a567	df371c0bd051e4f5	exit 0, 1.4 s	holds
+2026-12-16T22:40:04Z	seam-events-sweep	sync	094a567	df371c0bd051e4f5	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:05Z	ui-idle-no-work	run	094a567	d2c2c05642a90429	exit 0, 0.5 s	holds
+2026-12-16T22:40:05Z	ui-idle-no-work	sync	094a567	d2c2c05642a90429	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:06Z	split-flows	run	094a567	24fe606f5801786b	exit 0, 0.3 s	holds
+2026-12-16T22:40:06Z	split-flows	sync	094a567	24fe606f5801786b	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:08Z	private-no-leak	run	094a567	20ac727936b0fd50	exit 0, 1.9 s	holds
+2026-12-16T22:40:10Z	private-no-leak	sync	094a567	20ac727936b0fd50	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:11Z	private-flow	run	094a567	e3b93d3ef86d961b	exit 0, 0.4 s	holds
+2026-12-16T22:40:11Z	private-flow	sync	094a567	e3b93d3ef86d961b	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:12Z	bar-scope	run	094a567	404adb463643518f	exit 0, 0.9 s	holds
+2026-12-16T22:40:13Z	bar-scope	sync	094a567	404adb463643518f	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T22:40:13Z	space-jar-folders	run	094a567	e448a3c4b7c745a8	exit 0, 0.2 s	holds
+2026-12-16T22:40:14Z	space-jar-folders	sync	094a567	e448a3c4b7c745a8	judge round 4 fixes (busy-move wake, gone tab/space, several hint questions, the first Space's reset keeps the cookie store at the next start); command re-run green	holds
+2026-12-16T23:13:39Z	seam-replay	run	30e9244	2e90efad641360bf	exit 0, 0.3 s	holds
+2026-12-16T23:13:40Z	seam-replay	sync	30e9244	2e90efad641360bf	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:41Z	seam-open-page	run	30e9244	409fac264ae491b8	exit 0, 1.1 s	holds
+2026-12-16T23:13:42Z	seam-open-page	sync	30e9244	409fac264ae491b8	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:43Z	seam-check	run	30e9244	2e90efad641360bf	exit 0, 0.5 s	holds
+2026-12-16T23:13:43Z	seam-check	sync	30e9244	2e90efad641360bf	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:44Z	seam-host	run	30e9244	848ba214a44478a7	exit 0, 0.5 s	holds
+2026-12-16T23:13:44Z	seam-host	sync	30e9244	848ba214a44478a7	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:46Z	seam-sweep	run	30e9244	5432b375588f7cbd	exit 0, 1.8 s	holds
+2026-12-16T23:13:48Z	seam-sweep	sync	30e9244	5432b375588f7cbd	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:49Z	ui-idle-no-work	run	30e9244	c01b0d1d99d3d1e7	exit 0, 0.9 s	holds
+2026-12-16T23:13:50Z	ui-idle-no-work	sync	30e9244	c01b0d1d99d3d1e7	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:13:50Z	split-flows	run	30e9244	54d652915c303eb6	exit 0, 0.3 s	holds
+2026-12-16T23:13:51Z	split-flows	sync	30e9244	54d652915c303eb6	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
+2026-12-16T23:14:02Z	private-jars	run	30e9244	ee92b2a767e23333	exit 0, 11.1 s	holds
+2026-12-16T23:14:13Z	private-jars	sync	30e9244	ee92b2a767e23333	live checks with the owner's OK: cookies written at quit (Engine::flush_cookies), the original profile's context named for jar 0 pages and popups, the extension anchor made in the popup's jar; command re-run green	holds
 2026-12-16T23:14:54Z	agent-run-tokens	amend	195d4cb	e22a09aed9f24ca7	was {"property":"An agent run reaches only its own folder and the tabs in it, and only with its token: a wrong, altered, handed-back, stopped or let-go token, another run's folder or tab, the person's folders and tabs, and any person's command all get refused (the token refusal never says whether a folder or tab exists), page steps in flight end with the run, a tab the agent's page opens joins its folder without taking the person's tab, and undo or restore brings a run back handed back; tokens are 256 OS-random bits, never saved or printed by Debug; --token on any other command is refused; the person's own folder commands need none","covers":"crates/core/src/agent_run.rs,crates/app/src/ipc.rs,crates/app/src/state/events.rs,crates/core/src/cli.rs","command":"cargo test -q -p lointain-core --lib agent_run && cargo test -q -p lointain-core --test cli_parse && cargo test -q -p lointain --test whole_app -- cli_ipc:: && cargo test -q -p lointain --test ui_flows -- folders::a_tab_opened_by folders::undo_or_restore","level":"sampled"} evidence: Fresh review of 195d4cb: SERVING cleared by a guard; archive, restore and every Undo bring a run back handed back (core archive.rs handed_back, Runs::settle); popups from a tab the person watches are theirs; RunToken redacts Debug; LOINTAIN_RUN_TOKEN accepted	unchecked
 2026-12-16T23:15:12Z	model-invariants	run	195d4cb	76617c0b248569b6	exit 0, 9.2 s	holds
 2026-12-16T23:15:21Z	model-invariants	sync	195d4cb	76617c0b248569b6	Fresh review fixes: waiting-folder answers never first on an everyday word (state/bar.rs); a Serving guard clears an agent's tag on every path (ipc.rs); runs never come back from archive/restore/Undo still going (core archive.rs, Runs::settle, drag.rs end_run before the snapshot); popups from a watched agent tab are the person's (events.rs); RunToken redacts Debug and LOINTAIN_RUN_TOKEN is read (core cli.rs, main.rs); nothing else this row promises changed	holds
@@ -3612,3 +3906,185 @@ ts	id	event	commit	hash	note	result
 2026-12-16T23:35:08Z	folder-app-flows	sync	6825bc3	1c0804d56930339b	Final review fixes: the active waiting folder's own commands never lead on an everyday word, and its Keep shows once (state/bar.rs); a run reaches only tabs it opened (agent_run.rs, recorded in ipc.rs and events.rs); folder commands never reach the private space from outside (ipc.rs); a running agent's tabs never sleep (sleep.rs); runs pruned when requests come, not every frame (lib.rs, ipc.rs); nothing else this row promises changed	holds
 2026-12-16T23:35:09Z	agent-run-tokens	run	6825bc3	957ef7400300f834	exit 0, 4.7 s	holds
 2026-12-16T23:35:13Z	agent-run-tokens	sync	6825bc3	957ef7400300f834	Final review fixes: the active waiting folder's own commands never lead on an everyday word, and its Keep shows once (state/bar.rs); a run reaches only tabs it opened (agent_run.rs, recorded in ipc.rs and events.rs); folder commands never reach the private space from outside (ipc.rs); a running agent's tabs never sleep (sleep.rs); runs pruned when requests come, not every frame (lib.rs, ipc.rs); nothing else this row promises changed	holds
+2026-12-16T23:37:10Z	space-jar-folders	amend	7880129	d2b993a6079f3931	was {"property":"Before Chromium starts, every Jar-N folder the session does not name is removed, the original profile is never touched, and an upgraded space's jar starts as a copy of the original logins exactly once, without caches","covers":"crates/engine/src/jars.rs","command":"cargo test -p lointain-engine --lib jars::","level":"bounded"} evidence: review of e42fc20, findings 1-3: tidy deletes only jars recorded as let go in jars.json; the first Space's reset keeps sites' storage (extensions share it); seeding clones on APFS	unchecked
+2026-12-16T23:37:10Z	space-jars-apart	amend	7880129	e26ead0c86cf2e35	was {"property":"No two spaces (live or archived) share a cookie jar, the jar counter is past every jar given out, and a jar let go (space deleted, archive deleted, signed out) is never handed to a space again, across saves, restores and undone snapshots","covers":"crates/core/src/model/jars.rs","command":"cargo test -p lointain-core --lib model::jars","level":"sampled"} evidence: review of e42fc20: settle_jars puts unnamed jars back (the original profile to the first space, kept jars by name) and records kept and dropped jars	unchecked
+2026-12-16T23:37:10Z	jar-move-hint	amend	7880129	211f0cd60ae0f5ec	was {"property":"A move between Spaces (drag, bar, tab menu, selection, folder drop and menu) asks each page in another jar whether it is busy and moves at once when none is; a busy page, or one silent for 2 s (a wake is armed), gets the Move and reload confirm with Cancel first (Enter cancels); a waiting move lets go of a closed tab or a gone destination and never blocks a move that needs no question. On a normal sign-in page, the other Spaces' jars are asked for cookie presence only, each page keeps its own question, the note names a Space that has cookies, only for the page on screen (one out of view is asked again at its next load), never in private browsing. A reset of the first Space leaves the cookie store to the next start untouched","covers":"crates/app/src/jars.rs,crates/app/src/confirm.rs,crates/engine/src/site_cdp.rs,crates/engine/src/jars.rs","command":"cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && cargo test -q -p lointain-engine --lib jars::","level":"sampled"} evidence: review of e42fc20: a second move waits its turn (finding 9); drops recorded in jars.json before DropJar (findings 2, 4); hint says 'may' (finding 5)	unchecked
+2026-12-16T23:37:53Z	seam-open-page	run	7880129	83889dddef1b82b9	exit 0, 0.9 s	holds
+2026-12-16T23:37:54Z	seam-open-page	sync	7880129	83889dddef1b82b9	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:37:54Z	seam-flows	run	7880129	215fb3a10db47757	exit 0, 0.3 s	holds
+2026-12-16T23:37:54Z	seam-flows	sync	7880129	215fb3a10db47757	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:37:55Z	seam-app-side	run	7880129	5a69077befa293b0	exit 0, 0.3 s	holds
+2026-12-16T23:37:55Z	seam-app-side	sync	7880129	5a69077befa293b0	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:37:55Z	seam-events	run	7880129	e2e1c8e885acf992	exit 0, 0.3 s	holds
+2026-12-16T23:37:56Z	seam-events	sync	7880129	e2e1c8e885acf992	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:37:57Z	seam-sweep	run	7880129	d785c30295f3bf62	exit 0, 1.3 s	holds
+2026-12-16T23:37:59Z	seam-sweep	sync	7880129	d785c30295f3bf62	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:00Z	seam-events-sweep	run	7880129	97ffa49fb419cf70	exit 0, 1.4 s	holds
+2026-12-16T23:38:01Z	seam-events-sweep	sync	7880129	97ffa49fb419cf70	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:02Z	ui-idle-no-work	run	7880129	1272729ff0bea574	exit 0, 0.5 s	holds
+2026-12-16T23:38:03Z	ui-idle-no-work	sync	7880129	1272729ff0bea574	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:03Z	split-flows	run	7880129	121c66a3ad55b528	exit 0, 0.3 s	holds
+2026-12-16T23:38:03Z	split-flows	sync	7880129	121c66a3ad55b528	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:05Z	private-no-leak	run	7880129	4453e14848ff1ef7	exit 0, 1.8 s	holds
+2026-12-16T23:38:07Z	private-no-leak	sync	7880129	4453e14848ff1ef7	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:07Z	private-flow	run	7880129	a50744697d1fe4ce	exit 0, 0.3 s	holds
+2026-12-16T23:38:08Z	private-flow	sync	7880129	a50744697d1fe4ce	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:16Z	bar-scope	run	7880129	62c838973eb1ebd6	exit 0, 1 s	holds
+2026-12-16T23:38:17Z	bar-scope	sync	7880129	62c838973eb1ebd6	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:18Z	settings-parity	run	7880129	d60980a92af9d17a	exit 0, 0.9 s	holds
+2026-12-16T23:38:19Z	settings-parity	sync	7880129	d60980a92af9d17a	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:20Z	space-jars-apart	run	7880129	e26ead0c86cf2e35	exit 0, 0.2 s	holds
+2026-12-16T23:38:20Z	space-jars-apart	sync	7880129	e26ead0c86cf2e35	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:25Z	space-jar-folders	run	7880129	d2b993a6079f3931	exit 0, 0.4 s	holds
+2026-12-16T23:38:26Z	space-jar-folders	sync	7880129	d2b993a6079f3931	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:27Z	jar-move-hint	run	7880129	211f0cd60ae0f5ec	exit 0, 0.9 s	holds
+2026-12-16T23:38:28Z	jar-move-hint	sync	7880129	211f0cd60ae0f5ec	review of e42fc20: only jars recorded as let go are deleted (jars.json), settle_jars, the reset keeps shared storage, queued moves, 'may be signed in', spaces jars; command re-run green	holds
+2026-12-16T23:38:45Z	private-jars	run	7880129	357b8a512059ba32	exit 0, 12.1 s	holds
+2026-12-16T23:38:58Z	private-jars	sync	7880129	357b8a512059ba32	review of e42fc20 fixes; private traces re-checked in hidden Chromium	holds
+2026-12-17T00:20:38Z	jar-move-hint	amend	9fc7708	93b213813d09f1c7	was {"property":"A move between Spaces (drag, bar, tab menu, selection, folder drop and menu) asks each page in another jar whether it is busy and moves at once when none is; a busy page, or one silent for 2 s (a wake is armed), gets the Move and reload confirm with Cancel first (Enter cancels); a waiting move lets go of a closed tab or a gone destination, and a move made meanwhile waits its turn and runs after it. A jar is recorded as let go in jars.json before Chromium drops it (never the first Space's on its reset). On a normal sign-in page, the other Spaces' jars are asked for cookie presence only, each page keeps its own question, the note says the person may be signed in in a Space that has cookies, only for the page on screen, never in private browsing","covers":"crates/app/src/jars.rs,crates/app/src/confirm.rs,crates/engine/src/site_cdp.rs,crates/engine/src/jars.rs","command":"cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && cargo test -q -p lointain-engine --lib jars::","level":"sampled"} evidence: review of 9fc7708: jars.json follows every save (versioned), reset wipe recorded and marked done, held moves carry what was asked, FIFO queue drained on confirm close, forget	unchecked
+2026-12-17T00:20:38Z	space-jars-apart	amend	9fc7708	bbc4f3a67bbae274	was {"property":"No two spaces (live or archived) share a cookie jar, the jar counter is past every jar given out, and a jar let go (space deleted, archive deleted, signed out) is never handed to a space again, across saves, restores and undone snapshots; at start a jar no space names is kept under its last name, never taken from a space with logins of its own, the original profile goes back to the first space only when nobody has it and it was not let go, and recorded drops survive a crash","covers":"crates/core/src/model/jars.rs","command":"cargo test -p lointain-core --lib model::jars","level":"sampled"} evidence: review of 9fc7708: kept jars are never reattached by name; a let-go original profile is gone for good; the map follows renames	unchecked
+2026-12-17T00:23:31Z	rank-prefix	run	9fc7708	bec11ffb18b68784	exit 0, 0.5 s	holds
+2026-12-17T00:23:32Z	rank-prefix	sync	9fc7708	bec11ffb18b68784	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:24:00Z	seam-open-page	run	9fc7708	9d0e88cbd0a49f7c	exit 0, 1.2 s	holds
+2026-12-17T00:24:01Z	seam-open-page	sync	9fc7708	9d0e88cbd0a49f7c	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:24:02Z	seam-flows	run	9fc7708	bbe8431683b3d2ac	exit 0, 0.3 s	holds
+2026-12-17T00:24:02Z	seam-flows	sync	9fc7708	bbe8431683b3d2ac	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:24:02Z	seam-app-side	run	9fc7708	974541735d7bb6b9	exit 0, 0.3 s	holds
+2026-12-17T00:24:03Z	seam-app-side	sync	9fc7708	974541735d7bb6b9	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:24:03Z	seam-events	run	9fc7708	bd4eed0ee43bb57b	exit 0, 0.4 s	holds
+2026-12-17T00:24:04Z	seam-events	sync	9fc7708	bd4eed0ee43bb57b	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:24:13Z	seam-sweep	run	9fc7708	366e2c95beb601ea	exit 0, 1.7 s	holds
+2026-12-17T00:24:15Z	seam-sweep	sync	9fc7708	366e2c95beb601ea	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:24:16Z	seam-events-sweep	run	9fc7708	055185566dc6156e	exit 0, 1.4 s	holds
+2026-12-17T00:24:18Z	seam-events-sweep	sync	9fc7708	055185566dc6156e	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:24:23Z	ui-idle-no-work	run	9fc7708	06e108f51ceed7ee	exit 101, 1 s	broken
+2026-12-17T00:24:25Z	split-flows	run	9fc7708	bccb7f3f2ba636c1	exit 0, 0.4 s	holds
+2026-12-17T00:24:25Z	split-flows	sync	9fc7708	bccb7f3f2ba636c1	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:24:36Z	drag-flows	run	9fc7708	75b5fbd11fe43f20	exit 0, 1.3 s	holds
+2026-12-17T00:24:37Z	drag-flows	sync	9fc7708	75b5fbd11fe43f20	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:05Z	private-no-leak	run	9fc7708	426f673872e8783e	exit 0, 3.9 s	holds
+2026-12-17T00:25:09Z	private-no-leak	sync	9fc7708	426f673872e8783e	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:10Z	private-flow	run	9fc7708	c90221933c8b43a3	exit 0, 0.4 s	holds
+2026-12-17T00:25:10Z	private-flow	sync	9fc7708	c90221933c8b43a3	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:22Z	private-jars	run	9fc7708	9a76840fb643fb2b	exit 0, 11.1 s	holds
+2026-12-17T00:25:33Z	private-jars	sync	9fc7708	9a76840fb643fb2b	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:39Z	bar-scope	run	9fc7708	6682b7dd850f3722	exit 0, 0.9 s	holds
+2026-12-17T00:25:40Z	bar-scope	sync	9fc7708	6682b7dd850f3722	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:41Z	settings-config-edit	run	9fc7708	a683755b19f55ed4	exit 0, 1 s	holds
+2026-12-17T00:25:42Z	settings-config-edit	sync	9fc7708	a683755b19f55ed4	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:42Z	minimal-icons	run	9fc7708	363b5f58b6020089	exit 0, 0.4 s	holds
+2026-12-17T00:25:43Z	minimal-icons	sync	9fc7708	363b5f58b6020089	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:44Z	settings-parity	run	9fc7708	50e552aab872e885	exit 0, 0.9 s	holds
+2026-12-17T00:25:45Z	settings-parity	sync	9fc7708	50e552aab872e885	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:45Z	score-early-reject	run	9fc7708	bec11ffb18b68784	exit 0, 0.2 s	holds
+2026-12-17T00:25:45Z	score-early-reject	sync	9fc7708	bec11ffb18b68784	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:46Z	rank-equivalence	run	9fc7708	bec11ffb18b68784	exit 0, 0.3 s	holds
+2026-12-17T00:25:46Z	rank-equivalence	sync	9fc7708	bec11ffb18b68784	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:46Z	space-jars-apart	run	9fc7708	bbc4f3a67bbae274	exit 0, 0.2 s	holds
+2026-12-17T00:25:46Z	space-jars-apart	sync	9fc7708	bbc4f3a67bbae274	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:25:58Z	jar-move-hint	run	9fc7708	93b213813d09f1c7	exit 0, 1.4 s	holds
+2026-12-17T00:26:00Z	jar-move-hint	sync	9fc7708	93b213813d09f1c7	review of 9fc7708: jars.json follows saves, jar 0 gone for good, held moves carry what was asked, FIFO queue, reset wipe recorded in jars.json, Forget on three surfaces; command re-run green	holds
+2026-12-17T00:26:11Z	ui-idle-no-work	run	9fc7708	06e108f51ceed7ee	exit 0, 0.6 s	holds
+2026-12-17T00:32:54Z	seam-open-page	run	9fc7708	9d3b04cd94617f52	exit 0, 0.9 s	holds
+2026-12-17T00:32:55Z	seam-open-page	sync	9fc7708	9d3b04cd94617f52	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:32:56Z	seam-flows	run	9fc7708	0fe93c21bc6060b9	exit 0, 0.3 s	holds
+2026-12-17T00:32:56Z	seam-flows	sync	9fc7708	0fe93c21bc6060b9	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:32:57Z	seam-app-side	run	9fc7708	2685a15b472f92d9	exit 0, 0.3 s	holds
+2026-12-17T00:32:57Z	seam-app-side	sync	9fc7708	2685a15b472f92d9	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:32:57Z	seam-events	run	9fc7708	0b6526df16696ad8	exit 0, 0.3 s	holds
+2026-12-17T00:32:58Z	seam-events	sync	9fc7708	0b6526df16696ad8	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:33:02Z	seam-sweep	run	9fc7708	756f96d9765ade5b	exit 0, 1.3 s	holds
+2026-12-17T00:33:03Z	seam-sweep	sync	9fc7708	756f96d9765ade5b	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:33:05Z	seam-events-sweep	run	9fc7708	76fc92beba3843bb	exit 0, 1.3 s	holds
+2026-12-17T00:33:06Z	seam-events-sweep	sync	9fc7708	76fc92beba3843bb	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:33:09Z	ui-idle-no-work	run	9fc7708	baff2724bfa5a5d5	exit 0, 0.5 s	holds
+2026-12-17T00:33:09Z	ui-idle-no-work	sync	9fc7708	baff2724bfa5a5d5	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:33:10Z	split-flows	run	9fc7708	ab01a51e9026b713	exit 0, 0.3 s	holds
+2026-12-17T00:33:10Z	split-flows	sync	9fc7708	ab01a51e9026b713	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:33:14Z	private-no-leak	run	9fc7708	a720d07e88913130	exit 0, 1.5 s	holds
+2026-12-17T00:33:16Z	private-no-leak	sync	9fc7708	a720d07e88913130	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:33:16Z	private-flow	run	9fc7708	f04d8e3835109d5e	exit 0, 0.3 s	holds
+2026-12-17T00:33:17Z	private-flow	sync	9fc7708	f04d8e3835109d5e	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:33:24Z	bar-scope	run	9fc7708	6a66f604e4060d21	exit 0, 0.9 s	holds
+2026-12-17T00:33:25Z	bar-scope	sync	9fc7708	6a66f604e4060d21	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:33:26Z	jar-move-hint	run	9fc7708	3efd4a14698226d3	exit 0, 1 s	holds
+2026-12-17T00:33:27Z	jar-move-hint	sync	9fc7708	3efd4a14698226d3	review of 9fc7708 fixes; jars.json written only when it changes (perf gate A/B with 9fc7708: equal); command re-run green	holds
+2026-12-17T00:59:51Z	jar-move-hint	amend	78a4d93	e1224249a355c8b8	was {"property":"A move between Spaces asks each page in another jar whether it is busy and moves at once when none is; a busy page, or one silent for 2 s (a wake is armed), gets the Move and reload confirm with Cancel first; a held move replays exactly what was asked (the tab and its destination, the selected tabs and both Spaces), moves run in the order they were made, and the queue drains when a question settles or any confirmation closes. jars.json follows every save of the session and is never overwritten by an older snapshot; a drop, a forgotten jar and the first Space's reset are recorded in it before anything acts, and the reset's wipe is marked done before Chromium starts so a crash never repeats it. On a normal sign-in page, the other Spaces' jars are asked for cookie presence only, the note says the person may be signed in, only for the page on screen, never in private browsing","covers":"crates/app/src/jars.rs,crates/app/src/confirm.rs,crates/engine/src/site_cdp.rs,crates/engine/src/jars.rs","command":"cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && cargo test -q -p lointain --lib jars:: && cargo test -q -p lointain-engine --lib jars::","level":"sampled"} evidence: targeted review of 78a4d93: the save thread keeps the newest jars.json of a burst; an open busy confirm counts as waiting; jars.json writers share a flock and the CLI forgets offline only when no app listens	unchecked
+2026-12-17T01:01:55Z	seam-sweep	run	78a4d93	bdf8241e9ba40b2c	exit 0, 1.4 s	holds
+2026-12-17T01:01:57Z	seam-sweep	sync	78a4d93	bdf8241e9ba40b2c	targeted review of 78a4d93: coalesced saves keep jars.json writes, busy confirm counts as waiting, jars.json lock and live socket check; command re-run green	holds
+2026-12-17T01:02:06Z	settings-parity	run	78a4d93	b7b7b8f77d630d84	exit 0, 1 s	holds
+2026-12-17T01:02:07Z	settings-parity	sync	78a4d93	b7b7b8f77d630d84	targeted review of 78a4d93: coalesced saves keep jars.json writes, busy confirm counts as waiting, jars.json lock and live socket check; command re-run green	holds
+2026-12-17T01:02:11Z	jar-move-hint	run	78a4d93	e1224249a355c8b8	exit 0, 3.8 s	holds
+2026-12-17T01:02:15Z	jar-move-hint	sync	78a4d93	e1224249a355c8b8	targeted review of 78a4d93: coalesced saves keep jars.json writes, busy confirm counts as waiting, jars.json lock and live socket check; command re-run green	holds
+2026-12-17T01:21:59Z	model-invariants	run	712a8c4	907f8204ebc2fe3e	exit 0, 0.2 s	holds
+2026-12-17T01:21:59Z	model-invariants	sync	712a8c4	907f8204ebc2fe3e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:21:59Z	model-close-neighbour	run	712a8c4	907f8204ebc2fe3e	exit 0, 0.1 s	holds
+2026-12-17T01:22:00Z	model-close-neighbour	sync	712a8c4	907f8204ebc2fe3e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:00Z	model-liveness	run	712a8c4	907f8204ebc2fe3e	exit 0, 0.1 s	holds
+2026-12-17T01:22:00Z	model-liveness	sync	712a8c4	907f8204ebc2fe3e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:00Z	rank-prefix	run	712a8c4	52be1668760eb03e	exit 0, 0.3 s	holds
+2026-12-17T01:22:00Z	rank-prefix	sync	712a8c4	52be1668760eb03e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:00Z	keys-defaults	run	712a8c4	86ec2ab741c623fa	exit 0, 0.2 s	holds
+2026-12-17T01:22:01Z	keys-defaults	sync	712a8c4	86ec2ab741c623fa	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:01Z	seam-open-page	run	712a8c4	d757b95e03e75ddd	exit 0, 3.7 s	holds
+2026-12-17T01:22:04Z	seam-open-page	sync	712a8c4	d757b95e03e75ddd	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:05Z	seam-flows	run	712a8c4	5d60f5addab4d7d1	exit 0, 0.3 s	holds
+2026-12-17T01:22:05Z	seam-flows	sync	712a8c4	5d60f5addab4d7d1	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:05Z	seam-app-side	run	712a8c4	75c5a081c7dd693c	exit 0, 0.3 s	holds
+2026-12-17T01:22:05Z	seam-app-side	sync	712a8c4	75c5a081c7dd693c	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:05Z	seam-events	run	712a8c4	78e143210f4424b7	exit 0, 0.3 s	holds
+2026-12-17T01:22:06Z	seam-events	sync	712a8c4	78e143210f4424b7	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:06Z	seam-sweep	run	712a8c4	770db348f1238ca2	exit 0, 3.1 s	holds
+2026-12-17T01:22:09Z	seam-sweep	sync	712a8c4	770db348f1238ca2	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:09Z	seam-events-sweep	run	712a8c4	c71f4632924a9157	exit 0, 1.4 s	holds
+2026-12-17T01:22:11Z	seam-events-sweep	sync	712a8c4	c71f4632924a9157	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:11Z	ui-idle-no-work	run	712a8c4	b42f2249f3d7e129	exit 0, 1.8 s	holds
+2026-12-17T01:22:13Z	ui-idle-no-work	sync	712a8c4	b42f2249f3d7e129	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:13Z	session-titled	run	712a8c4	7bb91a259f80b454	exit 0, 0.2 s	holds
+2026-12-17T01:22:13Z	session-titled	sync	712a8c4	7bb91a259f80b454	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:13Z	split-invariants	run	712a8c4	907f8204ebc2fe3e	exit 0, 0.2 s	holds
+2026-12-17T01:22:13Z	split-invariants	sync	712a8c4	907f8204ebc2fe3e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:13Z	split-session	run	712a8c4	7bb91a259f80b454	exit 0, 0.1 s	holds
+2026-12-17T01:22:14Z	split-session	sync	712a8c4	7bb91a259f80b454	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:14Z	split-layout	run	712a8c4	94e8b11e932b921f	exit 0, 2.6 s	holds
+2026-12-17T01:22:16Z	split-layout	sync	712a8c4	94e8b11e932b921f	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:16Z	split-flows	run	712a8c4	3b55b9d411a6ba87	exit 0, 0.3 s	holds
+2026-12-17T01:22:17Z	split-flows	sync	712a8c4	3b55b9d411a6ba87	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:17Z	model-place-tab	run	712a8c4	907f8204ebc2fe3e	exit 0, 0.2 s	holds
+2026-12-17T01:22:17Z	model-place-tab	sync	712a8c4	907f8204ebc2fe3e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:17Z	model-drop-undo	run	712a8c4	907f8204ebc2fe3e	exit 0, 0.2 s	holds
+2026-12-17T01:22:17Z	model-drop-undo	sync	712a8c4	907f8204ebc2fe3e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:17Z	drag-flows	run	712a8c4	af7a5ae1a90ff5b5	exit 0, 0.7 s	holds
+2026-12-17T01:22:18Z	drag-flows	sync	712a8c4	af7a5ae1a90ff5b5	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:18Z	private-model	run	712a8c4	74b32ae1a6023755	exit 0, 0.2 s	holds
+2026-12-17T01:22:19Z	private-model	sync	712a8c4	74b32ae1a6023755	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:19Z	private-no-leak	run	712a8c4	ee221bb27664c402	exit 0, 3 s	holds
+2026-12-17T01:22:22Z	private-no-leak	sync	712a8c4	ee221bb27664c402	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:22Z	private-flow	run	712a8c4	7fab59efb6b0b6b9	exit 0, 0.4 s	holds
+2026-12-17T01:22:22Z	private-flow	sync	712a8c4	7fab59efb6b0b6b9	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:22Z	private-jars	run	712a8c4	93e05bbf2048200a	exit 2, 0.3 s	broken
+2026-12-17T01:22:23Z	appearance-controls	run	712a8c4	c10af09dbbbd9c02	exit 0, 1.4 s	holds
+2026-12-17T01:22:24Z	appearance-controls	sync	712a8c4	c10af09dbbbd9c02	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:24Z	bar-scope	run	712a8c4	8a0757f69fc97e73	exit 0, 0.8 s	holds
+2026-12-17T01:22:25Z	bar-scope	sync	712a8c4	8a0757f69fc97e73	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:25Z	minimal-icons	run	712a8c4	a9d06cf70c8d5f60	exit 0, 0.3 s	holds
+2026-12-17T01:22:26Z	minimal-icons	sync	712a8c4	a9d06cf70c8d5f60	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:26Z	settings-parity	run	712a8c4	475b1802814786ad	exit 0, 0.8 s	holds
+2026-12-17T01:22:26Z	settings-parity	sync	712a8c4	475b1802814786ad	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:27Z	score-early-reject	run	712a8c4	52be1668760eb03e	exit 0, 0.2 s	holds
+2026-12-17T01:22:27Z	score-early-reject	sync	712a8c4	52be1668760eb03e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:27Z	tab-row-memo	run	712a8c4	3deb690927c486ac	exit 0, 0.3 s	holds
+2026-12-17T01:22:27Z	tab-row-memo	sync	712a8c4	3deb690927c486ac	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:27Z	extensions-dock	run	712a8c4	5fb4165012d5958d	exit 0, 0.9 s	holds
+2026-12-17T01:22:28Z	extensions-dock	sync	712a8c4	5fb4165012d5958d	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:28Z	rank-equivalence	run	712a8c4	52be1668760eb03e	exit 0, 0.3 s	holds
+2026-12-17T01:22:29Z	rank-equivalence	sync	712a8c4	52be1668760eb03e	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:29Z	folder-whole-steps	run	712a8c4	49881c0573bd2d12	exit 0, 0.2 s	holds
+2026-12-17T01:22:29Z	folder-whole-steps	sync	712a8c4	49881c0573bd2d12	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:29Z	folder-app-flows	run	712a8c4	8c1a3cd8dd15a032	exit 0, 0.8 s	holds
+2026-12-17T01:22:30Z	folder-app-flows	sync	712a8c4	8c1a3cd8dd15a032	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:30Z	agent-run-tokens	run	712a8c4	8a3d74d879c6d888	exit 0, 4.2 s	holds
+2026-12-17T01:22:34Z	agent-run-tokens	sync	712a8c4	8a3d74d879c6d888	Merge of main 9bd962c (#77 cookie jar per space) into feat/folder-grouping: both sides kept (jar fields, jar moves, sign-in hint; folders, run tokens, agent tabs never sleep); a running agent's folder stays in its space; nothing this row promises changed	holds
+2026-12-17T01:22:37Z	private-jars	run	712a8c4	93e05bbf2048200a	exit 2, 0 s	broken
+2026-12-17T01:22:51Z	private-jars	run	712a8c4	93e05bbf2048200a	exit 0, 12.5 s	holds
+2026-12-17T01:23:09Z	private-jars	sync	712a8c4	93e05bbf2048200a	Merge of main 9bd962c into feat/folder-grouping: replayed in hidden Chromium after bundling; folders' changes do not touch private jars	holds

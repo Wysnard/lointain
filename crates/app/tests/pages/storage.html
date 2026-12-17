@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>storage</title>
+<!-- A fixed page for scripts/check-jar-upgrade.sh (scripts/check-traces.sh serves this folder).
+     Its title says what localStorage held for this origin in this page's profile when it loaded
+     ("storage: none" for an empty one). `?set=NAME` then stores lointain=NAME. -->
+<h1>Site storage</h1>
+<p id="out"></p>
+<script>
+  const had = localStorage.getItem('lointain') || 'none';
+  document.title = 'storage: ' + had;
+  document.getElementById('out').textContent = document.title;
+  const set = new URLSearchParams(location.search).get('set');
+  if (set) localStorage.setItem('lointain', set);
+</script>

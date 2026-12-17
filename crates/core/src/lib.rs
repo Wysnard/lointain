@@ -26,5 +26,5 @@ pub mod window;
 
 pub use model::{
     ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, CloseOutcome, Folder, FolderId,
-    FolderOwner, Placement, Refused, Section, Side, Space, SpaceColor, SpaceId, Split, Tab, TabId, TabKind,
+    FolderOwner, JarId, JarMap, JarPlan, Placement, Refused, Section, Side, Space, SpaceColor, SpaceId, Split, Tab, TabId, TabKind,
 };

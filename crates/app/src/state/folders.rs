@@ -427,12 +427,41 @@ impl State {
         }
     }
 
+    /// Refuses, with a note, to move folder `fid` to another Space while an agent's run over it
+    /// is going: its pages would reload mid-run in the other Space's cookie jar, under other
+    /// sign-ins. Once handed back it moves like any folder (through the jar move). True when
+    /// refused.
+    pub(crate) fn refuse_moving_a_run(&mut self, fid: FolderId) -> bool {
+        let Some((name, agent)) = self
+            .b
+            .spaces
+            .iter()
+            .find_map(|sp| sp.folder(fid))
+            .filter(|f| f.agent_running())
+            .map(|f| (f.name.clone(), f.owner.as_ref().map(|o| o.agent.clone()).unwrap_or_default()))
+        else {
+            return false;
+        };
+        self.notify(format!("“{name}” stays in this Space while {agent} works in it: it can move once handed back"));
+        true
+    }
+
     pub fn move_folder_to_space(&mut self, fid: FolderId, dst: SpaceId) {
         let Some(dst_name) = self.b.space(dst).map(|s| s.name.clone()) else { return };
-        let note = format!("Moved to {dst_name}");
+        if self.b.folder_space(fid) != Some(dst) && self.refuse_moving_a_run(fid) {
+            return;
+        }
+        let tabs: Vec<TabId> = self.b.spaces.iter().find_map(|sp| sp.folder(fid)).map(|f| f.tabs.clone()).unwrap_or_default();
+        if self.hold_move(crate::jars::MoveOp::MenuFolder(fid, dst), &tabs, dst) {
+            return;
+        }
+        let open_page = self.b.spaces.iter().filter_map(|sp| sp.folder(fid)).any(|f| f.tabs.iter().any(|t| self.created.contains(t)));
+        let note = self.moved_note(format!("Moved to {dst_name}"), dst, open_page);
         let snap = self.snapshot_undo(note.clone(), None);
         let had_page = self.b.current().active.is_some();
         if self.b.move_folder_to_space(fid, dst).is_ok() {
+            // Its pages lived in the old space's cookie jar: they open again in this one's.
+            self.rehome_pages();
             self.undo = Some(snap);
             self.notify_undo(note);
             self.dirty = true;

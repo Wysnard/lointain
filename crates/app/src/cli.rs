@@ -295,12 +295,31 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             });
             Ok(0)
         }
+        Cmd::Spaces(SpaceCmd::Jars) => {
+            print_jars(&files::config_dir().join("Profile"), json);
+            Ok(0)
+        }
+        Cmd::Spaces(SpaceCmd::ForgetJar(jar)) => {
+            // Through the app when it runs (it keeps jars.json up to date and would write the
+            // jar back otherwise), else in jars.json directly.
+            // Running means listening: a socket file a crash left behind falls back to jars.json.
+            if app_listening(&ipc::live_socket_path(dir)) && parsed.global.session.is_none() && !parsed.global.headless {
+                let data = call_target(dir, parsed, &IpcRequest::JarForget { jar: *jar }, timeout)?;
+                emit(json, &data, || println!("forgot jar {jar}: its folder is removed at the next start"));
+                return Ok(0);
+            }
+            crate::jars::forget_jar_offline(&files::config_dir().join("Profile"), *jar)?;
+            emit(json, &serde_json::json!({ "forgot": jar }), || println!("forgot jar {jar}: its folder is removed at the next start"));
+            Ok(0)
+        }
         Cmd::Spaces(sc) => {
             let req = match sc {
                 SpaceCmd::List => IpcRequest::SpacesList,
                 SpaceCmd::Switch(target) => IpcRequest::SpaceSwitch { target: target.clone() },
                 SpaceCmd::New(name) => IpcRequest::SpaceNew { name: name.clone() },
                 SpaceCmd::Delete(target) => IpcRequest::SpaceDelete { target: target.clone() },
+                SpaceCmd::SignOut(target) => IpcRequest::SpaceSignOut { target: target.clone() },
+                SpaceCmd::Jars | SpaceCmd::ForgetJar(_) => unreachable!("answered above"),
             };
             let data = call_target(dir, parsed, &req, timeout)?;
             emit(json, &data, || match sc {
@@ -319,6 +338,8 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 }
                 SpaceCmd::New(name) => println!("created space {name}"),
                 SpaceCmd::Delete(target) => println!("deleted space {target}"),
+                SpaceCmd::SignOut(target) => println!("reset space {target}: signed out of every site, its saved passwords, autofill, site permissions and its own extensions removed (other spaces keep theirs)"),
+                SpaceCmd::Jars | SpaceCmd::ForgetJar(_) => {}
             });
             Ok(0)
         }
@@ -1337,7 +1358,7 @@ impl HeadlessWorld {
                 self.next_tab += 1;
                 self.tabs.insert(id, HeadlessTab { url: url.clone(), title: String::new(), loading: true });
                 self.active = Some(id);
-                engine.send(Command::CreateTab { tab: id, url });
+                engine.send(Command::CreateTab { tab: id, url, jar: 0 });
                 id
             }
         };
@@ -1389,7 +1410,7 @@ impl HeadlessWorld {
                 self.next_tab += 1;
                 self.tabs.insert(id, HeadlessTab { url: resolved.clone(), title: String::new(), loading: true });
                 self.active = Some(id);
-                engine.send(Command::CreateTab { tab: id, url: resolved });
+                engine.send(Command::CreateTab { tab: id, url: resolved, jar: 0 });
                 let _ = self.wait_load(engine, turn, id, default_to);
                 Ok(IpcResponse::ok(self.tab_info(id)))
             }
@@ -1804,4 +1825,40 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// `lointain spaces jars`: each Space's cookie jar as the last start wrote it (`jars.json`), the
+/// jars kept on disk that no Space uses (a renamed Space, a start that did not restore the whole
+/// session: a Space of that name takes its jar back), and the ones let go, removed at the next
+/// start. Read from disk: no running app needed.
+fn print_jars(profile: &std::path::Path, json: bool) {
+    let map = crate::jars::read_jar_map(profile);
+    let on_disk = lointain_engine::jars_on_disk(profile);
+    if json {
+        println!("{}", serde_json::json!({ "spaces": map.spaces, "archived": map.archived, "kept": map.kept, "dropped": map.dropped, "on_disk": on_disk }));
+        return;
+    }
+    let folder = |j: u64| if j == 0 { "Default (the original profile)".to_string() } else { format!("Jar-{j}") };
+    for (name, j) in &map.spaces {
+        println!("{name}: jar {j}, {}", folder(*j));
+    }
+    for (id, j) in &map.archived {
+        println!("archived space {id}: jar {j}, {}", folder(*j));
+    }
+    for (name, j) in &map.kept {
+        let last = if name.is_empty() { String::new() } else { format!(", last used by {name} (a Space named {name} takes it back)") };
+        println!("kept: jar {j}, {}{last}: no Space uses it now", folder(*j));
+    }
+    for j in &map.dropped {
+        println!("let go: jar {j}, {}: removed at the next start", folder(*j));
+    }
+    if map.spaces.is_empty() && on_disk.is_empty() {
+        println!("no cookie jars yet: they are listed after Lointain has started once");
+    }
+}
+
+/// Whether a Lointain is listening on `sock` (a connection is accepted), not merely whether the
+/// file is there: a crash leaves the socket file behind.
+pub fn app_listening(sock: &std::path::Path) -> bool {
+    UnixStream::connect(sock).is_ok()
 }

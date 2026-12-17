@@ -17,7 +17,7 @@ LIVE BROWSER CONTROL:
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
-  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id>
+  spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   folders [cmd]        Yours, on any folder (as the bar and its menu):
                        list [--space NAME] | new <name> [--space NAME] [--kept]
                        keep | release | close | let-go | archive | duplicate | split <folder>
@@ -200,11 +200,19 @@ APP & CONFIG:
 ["spaces", "create"]
   => Err("usage: lointain spaces new <name>")
 ["spaces", "delete", "Work"]
-  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(Delete("Work")) })
+  => Err("deleting Work closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it (the Space on the original profile, the first one, loses its cookies, saved passwords and autofill; its Web Store extensions and their storage stay, with the storage and permissions sites kept there, used by no Space). To confirm, add --yes: lointain spaces delete Work --yes")
 ["spaces", "rm"]
-  => Err("usage: lointain spaces delete <name|id>")
+  => Err("usage: lointain spaces delete <name|id> --yes")
+["spaces", "jars"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(Jars) })
+["spaces", "jars", "forget", "4"]
+  => Err("forgetting jar 4 deletes its cookies, site data, saved passwords and autofill at the next start; no Space uses it now. To confirm, add --yes: lointain spaces jars forget 4 --yes")
+["spaces", "jars", "forget", "4", "--yes"]
+  => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Spaces(ForgetJar(4)) })
+["spaces", "jars", "forget", "x"]
+  => Err("'x' is not a jar number (see lointain spaces jars)")
 ["spaces", "bogus"]
-  => Err("unknown spaces subcommand 'bogus' (expected list, switch, new, delete)")
+  => Err("unknown spaces subcommand 'bogus' (expected list, switch, new, delete, reset, jars)")
 ["folders"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(List { space: None }) })
 ["folders", "list", "--space", "Work"]

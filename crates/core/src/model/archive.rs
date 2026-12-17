@@ -58,6 +58,8 @@ pub struct ArchivedSpace {
     pub active: Option<usize>,
     pub splits: Vec<ArchivedSplit>,
     pub archived_at: u64,
+    /// The space's cookie jar, kept while it is archived: restoring it keeps its logins.
+    pub jar: crate::model::JarId,
 }
 
 impl ArchivedSpace {
@@ -237,6 +239,7 @@ impl Browser {
                 })
                 .collect(),
             archived_at,
+            jar: sp.jar,
         };
         let i = self.spaces.iter().position(|s| s.id == id).expect("checked");
         let s = self.spaces.remove(i);
@@ -293,6 +296,7 @@ impl Browser {
                 active: None,
                 private: false,
                 splits: vec![],
+                jar: arch.jar,
             },
         );
 

@@ -1284,6 +1284,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     tabs_card(s, l, query, compact, narrow, &mut out);
     downloads_card(s, l, query, compact, narrow, &mut out);
     privacy_card(s, l, query, compact, narrow, &mut out);
+    logins_card(s, l, query, compact, narrow, &mut out);
     ai_card(s, l, query, compact, narrow, &mut out);
     reset_card(s, l, query, compact, narrow, &mut out);
     out
@@ -1949,13 +1950,95 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .key("settings-card-privacy-&-site-data")
                 .w_full()
                 .min_w(0.0)
+                .gap(10.0)
                 .padding(if compact { 14.0 } else { 20.0 })
                 .radius(r + 4.0)
                 .fill(if l.dark { l.surface } else { l.page })
                 .border(1.0, card_border(l))
-                .child(body),
+                .child(body)
+                // Chromium's settings open as a tab in this Space, so they are this Space's.
+                .child(
+                    text(format!(
+                        "Chromium settings open in {}: each Space has its own saved passwords, autofill and site permissions.",
+                        s.b.current().name
+                    ))
+                    .key("settings-privacy-space")
+                    .font(l.small())
+                    .color(muted_fg(l))
+                    .wrap(),
+                ),
         );
     }
+}
+
+/// 4b. Logins per Space: each normal Space is its own cookie jar (`jars.rs`), with a way to sign
+/// one out of every site without touching the others.
+fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    if !matches_query(query, "logins per space cookies cookie jar site data reset sign out log out accounts privacy spaces forget unused general") {
+        return;
+    }
+    let r = s.theme.radius.control;
+    let rows: Vec<El> = s
+        .b
+        .spaces
+        .iter()
+        .filter(|sp| !sp.private)
+        .map(|sp| {
+            let space = sp.id;
+            let key = format!("settings-sign-out-{}", sp.id.0);
+            let back = key.clone();
+            let button = action_button(l, r, "Reset\u{2026}", false, move |s, tx| {
+                // Cancel gives the keys back to this row's own button, never another Space's.
+                s.open_sign_out_space_popup(space, Some(back.clone()), tx);
+            })
+            .key(key)
+            .label(format!("Reset {}\u{2019}s logins and site data", sp.name));
+            let title = row()
+                .gap(8.0)
+                .center_y()
+                .min_w(0.0)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(color(sp.color(&s.theme))).shrink_by(0.0))
+                .child(text(sp.name.clone()).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0));
+            let info = col().min_w(0.0).child(title);
+            if compact || narrow {
+                col().w_full().min_w(0.0).gap(8.0).child(info.w_full()).child(button)
+            } else {
+                row().w_full().min_w(0.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(button)
+            }
+        })
+        .collect();
+    // Kept logins: jars no Space uses now (a renamed or re-made Space, a start that did not
+    // restore), each with Forget… (`jars.rs`). A Space never takes them back by itself.
+    let kept: Vec<El> = s
+        .jar_map
+        .kept
+        .iter()
+        .map(|(name, jar)| {
+            let key = format!("settings-forget-jar-{jar}");
+            let back = key.clone();
+            let entry = (name.clone(), *jar);
+            let button = action_button(l, r, "Forget\u{2026}", false, move |s, tx| {
+                s.open_forget_jars_popup(vec![entry.clone()], Some(back.clone()), tx);
+            })
+            .key(key)
+            .label(if name.is_empty() { format!("Forget unused logins (jar {jar})") } else { format!("Forget the logins {name} used") });
+            let label = if name.is_empty() { format!("Unused logins (jar {jar})") } else { format!("Last used by {name}") };
+            let info = col()
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(label).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0))
+                .child(text("No Space uses these now").font(l.small()).color(muted_fg(l)).truncate().min_w(0.0));
+            if compact || narrow {
+                col().w_full().min_w(0.0).gap(8.0).child(info.w_full()).child(button)
+            } else {
+                row().w_full().min_w(0.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(button)
+            }
+        })
+        .collect();
+    let line = "Each Space keeps its own cookies, logins and site data: signing in to a site in one never signs you in to another.";
+    let mut children = vec![text(line).key("settings-logins-line").font(l.small()).color(muted_fg(l)).wrap()];
+    children.extend(interleave_dividers(l, rows.into_iter().chain(kept).collect()));
+    out.push(general_card(s, l, "Logins per Space", compact, children));
 }
 
 /// 5. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml)

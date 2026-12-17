@@ -169,6 +169,25 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
 /// Reads both startup unpacked extensions (from `config.toml` / `LOINTAIN_EXTENSIONS`) and
 /// profile-installed extensions (Chrome Web Store / `chrome://extensions`), deduplicated by id
 /// and folder path.
+/// The ids of the extensions loaded from config folders, as [`read_all`] finds them: these run
+/// in every Space's cookie jar (Chromium loads them into each profile).
+pub fn config_ids(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> std::collections::HashSet<String> {
+    let profile = read_profile_with_paths(profile_dir);
+    unpacked
+        .iter()
+        .map(|p| {
+            let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+            profile.iter().find(|(_, pp)| *pp == canon).map(|(e, _)| e.id.clone()).unwrap_or_else(|| unpacked_id(p))
+        })
+        .collect()
+}
+
+/// Whether extension `e` runs in the current Space: always in the Space on the original profile
+/// (where every extension is installed), else only one loaded from a config folder.
+pub fn runs_here(s: &State, e: &Extension) -> bool {
+    s.b.current().jar == lointain_core::JarId::ORIGINAL || s.everywhere_extensions.as_ref().is_none_or(|ids| ids.contains(&e.id))
+}
+
 pub fn read_all(unpacked: &[std::path::PathBuf], profile_dir: &Path) -> Vec<Extension> {
     let profile = read_profile_with_paths(profile_dir);
     let mut out = Vec::new();
@@ -318,6 +337,7 @@ pub fn commands(s: &State) -> Vec<ModCommand> {
     }
     s.extensions
         .iter()
+        .filter(|e| runs_here(s, e))
         .filter_map(|e| {
             let url = url_for(e)?;
             Some(ModCommand {
@@ -620,9 +640,10 @@ pub(crate) fn dock_extensions(s: &State) -> Vec<&Extension> {
             .pinned_extensions
             .iter()
             .filter_map(|id| s.extensions.iter().find(|e| e.id == *id && e.page.is_some()))
+            .filter(|e| runs_here(s, e))
             .collect();
     }
-    s.extensions.iter().filter(|e| e.page.is_some()).collect()
+    s.extensions.iter().filter(|e| e.page.is_some() && runs_here(s, e)).collect()
 }
 
 /// Whether the dock shows at all: extensions on in the sidebar, not in Private browsing

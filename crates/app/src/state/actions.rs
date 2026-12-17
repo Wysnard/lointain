@@ -39,6 +39,7 @@ impl State {
                 let name = self.b.current().name.clone();
                 // Its pages go on the reopen list, so ⇧⌘T brings them back one by one.
                 let urls: Vec<String> = self.b.current().ordered().filter_map(|t| self.b.tab(t)).map(|t| t.url.clone()).collect();
+                let jar = self.b.current().jar;
                 match self.b.close_space(id) {
                     Ok(closed) => {
                         crate::spaces_footer::reveal_active(self);
@@ -50,6 +51,8 @@ impl State {
                         self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
                         closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
                         self.created.retain(|t| !closed.contains(t));
+                        // Its logins go with it: cookies now, the jar's folder at the next start.
+                        self.let_jar_go(jar);
                         if let Some(t) = self.b.current().active {
                             self.ensure_engine_tab(t);
                         }
@@ -68,6 +71,18 @@ impl State {
                 if !self.b.in_private() {
                     let cur = self.b.active_space;
                     self.open_archive_space_confirm(cur, tx);
+                }
+            }
+            Action::ForgetUnusedLogins => {
+                if !self.b.in_private() {
+                    let jars = self.jar_map.kept.clone();
+                    self.open_forget_jars_popup(jars, None, tx);
+                }
+            }
+            Action::SignOutSpace => {
+                if !self.b.in_private() {
+                    let cur = self.b.active_space;
+                    self.open_sign_out_space_popup(cur, None, tx);
                 }
             }
             Action::ArchivedSpaces => {
@@ -565,14 +580,17 @@ impl State {
         let key = self.alloc_preview_key();
         let clean = url::strip_pdf_navpanes(url);
         let nav_url = url::with_pdf_navpanes_hidden(&clean);
+        // In the jar of the space it would become a tab in.
+        let jar = self.b.space_jar(source_space).unwrap_or_default().0;
         if private {
             self.engine.send(Command::CreatePrivateTab { tab: key, url: nav_url });
         } else {
-            self.engine.send(Command::CreateTab { tab: key, url: nav_url });
+            self.engine.send(Command::CreateTab { tab: key, url: nav_url, jar });
         }
         self.engine.send(Command::FocusPage(key));
 
         self.link_preview = Some(crate::link_preview::LinkPreview {
+            jar,
             key,
             source_tab: from,
             source_space,
@@ -646,8 +664,7 @@ impl State {
             t.loading = preview.loading;
         }
         self.secure.insert(id, preview.secure);
-        self.created.insert(id);
-        self.engine.send(Command::PromoteTab { from: preview.key, to: id.0 });
+        self.promote_page(preview.key, id, preview.private, preview.jar, &clean);
         if space != self.b.active_space {
             let _ = self.b.switch_space(space);
         }
@@ -678,11 +695,14 @@ impl State {
         let clean = url::strip_pdf_navpanes(url);
         let nav_url = url::with_pdf_navpanes_hidden(&clean);
         let frame = crate::link_preview::default_quick_frame(&self.engine.screen_areas(), self.engine.window_frame());
-        self.engine.send(Command::CreateTab { tab: key, url: nav_url });
+        // In the jar of the space it would become a tab in (see `promote_quick_preview`).
+        let jar = self.quick_preview_space().and_then(|sp| self.b.space_jar(sp)).unwrap_or_default().0;
+        self.engine.send(Command::CreateTab { tab: key, url: nav_url, jar });
         self.engine.send(Command::FocusPage(key));
         self.engine.send(Command::Activate);
 
         self.quick_preview = Some(crate::link_preview::QuickPreview {
+            jar,
             key,
             url: clean.clone(),
             title: String::new(),
@@ -707,21 +727,41 @@ impl State {
         true
     }
 
-    /// Promotes the standalone lightweight external window into a real tab in a normal (non-private)
-    /// space of the main browser window, leaving any open Private session isolated and intact.
-    pub fn promote_quick_preview(&mut self, tx: &mut Tx) -> Option<TabId> {
-        let quick = self.quick_preview.take()?;
-        self.hide_quick_window();
-
-        let space = if self.b.in_private() {
+    /// The normal space a quick preview becomes a tab in: the current one, or during private
+    /// browsing the space it was opened from.
+    fn quick_preview_space(&self) -> Option<lointain_core::SpaceId> {
+        if self.b.in_private() {
             self.b
                 .private_return
                 .filter(|sp| self.b.space(*sp).is_some_and(|s| !s.private))
                 .or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id))
         } else {
             Some(self.b.active_space)
-        };
-        let Some(space) = space else {
+        }
+    }
+
+    /// Turns a preview's live page (`from`) into tab `id`'s page, keeping its scroll and history,
+    /// when it lives in the tab's jar. Otherwise (the space it lands in has other logins) the
+    /// preview closes and the tab opens its address afresh in its own jar.
+    fn promote_page(&mut self, from: lointain_engine::TabKey, id: TabId, private: bool, jar: u64, url: &str) {
+        let made_in = if private { None } else { Some(lointain_core::JarId(jar)) };
+        if self.b.tab_jar(id) == made_in {
+            self.created.insert(id);
+            self.note_page_jar(id, made_in);
+            self.engine.send(Command::PromoteTab { from, to: id.0 });
+        } else {
+            self.engine.send(Command::CloseTab(from));
+            self.create_page(id, url::with_pdf_navpanes_hidden(url));
+        }
+    }
+
+    /// Promotes the standalone lightweight external window into a real tab in a normal (non-private)
+    /// space of the main browser window, leaving any open Private session isolated and intact.
+    pub fn promote_quick_preview(&mut self, tx: &mut Tx) -> Option<TabId> {
+        let quick = self.quick_preview.take()?;
+        self.hide_quick_window();
+
+        let Some(space) = self.quick_preview_space() else {
             self.engine.send(Command::CloseTab(quick.key));
             return None;
         };
@@ -738,8 +778,7 @@ impl State {
             t.loading = quick.loading;
         }
         self.secure.insert(id, quick.secure);
-        self.created.insert(id);
-        self.engine.send(Command::PromoteTab { from: quick.key, to: id.0 });
+        self.promote_page(quick.key, id, false, quick.jar, &clean);
         if space != self.b.active_space {
             let _ = self.b.switch_space(space);
         }
@@ -896,8 +935,15 @@ impl State {
             return;
         }
         self.dirty = false;
-        if let Some(s) = &self.saver {
-            s.save(session::save(&self.b, &self.history));
+        // jars.json follows the session: a lost session or an older build's save then finds each
+        // space's jar by its name as it is now, never by a name it had at start. Written only
+        // when it changed (a rename, a new or deleted space), not with every save.
+        let jars = self.changed_jar_map().map(|(map, version)| (self.dir.join("Profile"), map, version));
+        match (&self.saver, jars) {
+            (Some(s), Some(j)) => s.save_with_jars(session::save(&self.b, &self.history), j),
+            (Some(s), None) => s.save(session::save(&self.b, &self.history)),
+            (None, Some((profile, map, version))) => crate::jars::write_jar_map_at(&profile, &map, version),
+            (None, None) => {}
         }
     }
 }

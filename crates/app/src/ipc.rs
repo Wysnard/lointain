@@ -1031,18 +1031,34 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             s.dirty = true;
             (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": trimmed })), true)
         }
+        IpcRequest::JarForget { jar } => {
+            if s.forget_jars(&[jar]) == 1 {
+                (IpcResponse::ok(serde_json::json!({ "forgot": jar })), true)
+            } else {
+                (IpcResponse::err(format!("jar {jar} is not kept: a Space uses it, or there is no such jar (see lointain spaces jars)")), false)
+            }
+        }
+        IpcRequest::SpaceSignOut { target } => match find_space(s, &target) {
+            Some(sid) if s.clear_space_logins(sid) => (IpcResponse::ok(serde_json::json!({ "signed_out": sid.0 })), true),
+            Some(_) => (IpcResponse::err("a private space has no logins of its own to reset: end private browsing instead"), false),
+            None => (IpcResponse::err(format!("space '{target}' not found")), false),
+        },
         IpcRequest::SpaceDelete { target } => match find_space(s, &target) {
             Some(sid) => {
                 if s.b.space(sid).is_some_and(|sp| sp.private) {
                     s.end_private();
                     return (IpcResponse::ok(serde_json::json!({ "deleted": sid.0 })), true);
                 }
+                let jar = s.b.space(sid).map(|sp| sp.jar);
                 match s.b.close_space(sid) {
                     Ok(closed) => {
                         for t in &closed {
                             s.engine.send(Command::CloseTab(t.0));
                         }
                         s.created.retain(|t| !closed.contains(t));
+                        if let Some(jar) = jar {
+                            s.let_jar_go(jar);
+                        }
                         s.dirty = true;
                         (IpcResponse::ok(serde_json::json!({ "deleted": sid.0, "closed_tabs": closed.len() })), true)
                     }

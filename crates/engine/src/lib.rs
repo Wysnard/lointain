@@ -15,6 +15,17 @@ pub mod seam;
 mod audio;
 mod bench;
 mod handlers;
+mod jars;
+
+/// The space jars that have a folder under a profile root (see `jars::on_disk`).
+pub fn jars_on_disk(root: &std::path::Path) -> Vec<u64> {
+    jars::on_disk(root)
+}
+
+/// The space jars whose copy of the original logins failed as Chromium started (see `jars::tidy`).
+pub fn jar_seed_failures() -> Vec<u64> {
+    jars::take_seed_failures()
+}
 mod page_menu;
 mod recovery;
 mod site_cdp;
@@ -228,6 +239,13 @@ pub enum Event {
     /// uses the camera or the microphone, or is the source of a running download (see
     /// [`ask_busy`] for what it cannot see).
     Busy { tab: TabKey, req: u64, busy: bool },
+    /// Why `tab` is busy, sent just before a busy [`Event::Busy`] for the same `req` when it is
+    /// known: `"in a call"`, `"downloading"`, `"playing"` or `"typing"` (a form holds typed
+    /// text). Added without raising the trace format.
+    BusyReason { tab: TabKey, req: u64, why: String },
+    /// The answer to [`seam::Command::CookiesElsewhere`]: the jars among those asked that hold
+    /// a cookie for the page's origin (only presence; nothing is read out or copied).
+    CookiesElsewhere { tab: TabKey, req: u64, jars: Vec<u64> },
     /// Chromium reports that `tab` started (`playing: true`) or stopped (`playing: false`)
     /// producing audio. Emitted only on state transitions.
     Audio { tab: TabKey, playing: bool },
@@ -593,6 +611,31 @@ pub struct Options {
     /// its window stays behind every other window, ignores the mouse, and never activates, so
     /// it takes no focus from the people and agents using the Mac. Pages keep drawing.
     pub background: bool,
+    /// Space cookie jars to tidy before Chromium starts (`None`: leave every jar folder alone,
+    /// as the hidden checks and a run whose session could not be read do).
+    pub jars: Option<Jars>,
+}
+
+/// The jars a session names, told to Chromium before it starts (see `lointain_core::JarPlan`).
+#[derive(Clone, Debug, Default)]
+pub struct Jars {
+    /// The jars let go on purpose (a deleted space or archive, a space reset onto a new jar), as
+    /// `Profile/jars.json` records them: only their folders are removed (0: the original
+    /// profile's site logins go, its folder stays). A folder no space names is never removed for
+    /// that alone.
+    pub dropped: Vec<u64>,
+    /// Jars to start as a copy of the original profile's logins and site storage (an upgraded
+    /// session), when their folder does not exist yet.
+    pub seed: Vec<u64>,
+    /// Empty the original profile's site data, passwords and autofill (its space was reset).
+    pub wipe_original: bool,
+}
+
+/// Tidies the jar folders under `root` as `jars` says, before Chromium starts (see `jars::tidy`):
+/// the app calls it itself, so it can record in jars.json that the drops and the wipe are done
+/// before Chromium runs. Returns the jars removed and the jars seeded.
+pub fn tidy_jars(root: &std::path::Path, jars: &Jars) -> (Vec<u64>, Vec<u64>) {
+    jars::tidy(root, &jars.dropped, &jars.seed, jars.wipe_original)
 }
 
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
@@ -642,6 +685,9 @@ pub fn start(options: Options) -> Result<(), String> {
     let _ = std::fs::create_dir_all(&options.data_dir);
     // Chrome restores its own windows after an unclean exit; Lointain restores tabs itself.
     let _ = std::fs::remove_dir_all(options.data_dir.join("Default").join("Sessions"));
+    if let Some(j) = &options.jars {
+        jars::tidy(&options.data_dir, &j.dropped, &j.seed, j.wipe_original);
+    }
     let settings = Settings {
         no_sandbox: 0,
         external_message_pump: 1,
@@ -825,7 +871,47 @@ pub fn perf_line() -> String {
 
 // ---- Shutdown, colour scheme & readiness --------------------------------------------------------
 
+/// Space jars still writing their cookies to disk at quit (see [`shutdown`]).
+static JAR_FLUSHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+// One space jar's cookies are on disk.
+wrap_completion_callback! {
+    struct JarFlushed;
+    impl CompletionCallback {
+        fn on_complete(&self) {
+            JAR_FLUSHES.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Writes the cookies of the original profile and of every open space jar to disk, and waits
+/// for it (up to two seconds). Chromium writes cookies in batches (about every 30 s), and the
+/// app's process ends right after Rune's quit hook, before [`shutdown`] runs, so nothing else
+/// writes them out: a sign-in made in the last half minute before quit was lost (seen live:
+/// a Work cookie gone at the next start). Called from the app's quit hook.
+pub fn flush_cookies() {
+    let jars: Vec<RequestContext> = JARS.with(|j| j.borrow().values().cloned().chain(request_context_get_global_context()).collect());
+    for ctx in &jars {
+        if let Some(cookies) = ctx.cookie_manager(None) {
+            JAR_FLUSHES.fetch_add(1, Ordering::SeqCst);
+            let mut done = JarFlushed::new();
+            if cookies.flush_store(Some(&mut done)) == 0 {
+                JAR_FLUSHES.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+    }
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while JAR_FLUSHES.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < until {
+        do_message_loop_work();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    if std::env::var_os("LOINTAIN_DEBUG").is_some() {
+        eprintln!("[jar] cookies written for {} profile(s) at quit, {} left", jars.len(), JAR_FLUSHES.load(Ordering::SeqCst));
+    }
+}
+
 pub fn shutdown() {
+    flush_cookies();
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
             && let Some(h) = a.browser.host()
@@ -843,6 +929,13 @@ pub fn shutdown() {
         }
     });
     for _ in 0..30 {
+        do_message_loop_work();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // Let the space jars' contexts go before Chromium shuts down, so their profiles close as
+    // the original one does (site storage written out).
+    JARS.with(|j| j.borrow_mut().clear());
+    for _ in 0..10 {
         do_message_loop_work();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
@@ -920,13 +1013,84 @@ static READY: AtomicBool = AtomicBool::new(false);
 
 /// Chromium's light or dark mode for every page and popup (`None` follows the Mac).
 pub fn set_color_scheme(dark: Option<bool>) {
-    let Some(ctx) = request_context_get_global_context() else { return };
     let v = match dark {
         Some(true) => ColorVariant::DARK,
         Some(false) => ColorVariant::LIGHT,
         None => ColorVariant::SYSTEM,
     };
-    ctx.set_chrome_color_scheme(v, 0);
+    SCHEME.with(|c| c.set(Some(v)));
+    if let Some(ctx) = request_context_get_global_context() {
+        ctx.set_chrome_color_scheme(v, 0);
+    }
+    // Each space's jar is a profile of its own, with its own scheme.
+    JARS.with(|j| j.borrow().values().for_each(|ctx| ctx.set_chrome_color_scheme(v, 0)));
+}
+
+thread_local! {
+    /// The last colour scheme asked for, given to each jar as it is made.
+    static SCHEME: std::cell::Cell<Option<ColorVariant>> = const { std::cell::Cell::new(None) };
+    /// Each space's cookie jar that has a page made, by jar number (never 0: the original
+    /// profile is Chromium's global context). Made on first use, kept until the jar is dropped.
+    static JARS: RefCell<HashMap<u64, RequestContext>> = RefCell::new(HashMap::new());
+    /// Pages asked for in a jar whose profile Chromium is still setting up, by jar: a page made
+    /// before its profile is ready never loads its first address. Made when it is
+    /// ([`JarReady`]). A jar is listed here from the moment its context is asked for.
+    static JAR_WAIT: RefCell<HashMap<u64, Vec<(TabKey, String)>>> = RefCell::new(HashMap::new());
+    /// When each jar in [`JAR_WAIT`] was asked for: a profile not up within [`JAR_READY_WITHIN`]
+    /// fails its waiting pages ([`expire_jar_waits`]) instead of leaving them loading for ever.
+    static JAR_ASKED: RefCell<HashMap<u64, std::time::Instant>> = RefCell::new(HashMap::new());
+    /// Pages were made after their jar's profile came up: [`flush_pending`] says so once.
+    static LATE_MADE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// Tells `jar_ready` when a space jar's profile is set up.
+wrap_request_context_handler! {
+    struct JarReady {
+        jar: u64,
+    }
+    impl RequestContextHandler {
+        fn on_request_context_initialized(&self, _ctx: Option<&mut RequestContext>) {
+            jar_ready(self.jar);
+        }
+    }
+}
+
+/// How long a space jar's profile may take to come up before its waiting pages fail.
+const JAR_READY_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Fails the pages waiting for a jar whose profile never came up (an unwritable folder, a
+/// profile Chromium refuses), as a jar that cannot be made does, and forgets that context so
+/// the next page tries afresh. Nothing to do (one check) when no page waits.
+fn expire_jar_waits() {
+    if JAR_ASKED.with(|a| a.borrow().is_empty()) {
+        return;
+    }
+    let now = std::time::Instant::now();
+    let late: Vec<u64> = JAR_ASKED.with(|a| a.borrow().iter().filter(|(_, t)| now.duration_since(**t) > JAR_READY_WITHIN).map(|(j, _)| *j).collect());
+    for jar in late {
+        JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
+        JARS.with(|j| j.borrow_mut().remove(&jar));
+        let waiting = JAR_WAIT.with(|w| w.borrow_mut().remove(&jar)).unwrap_or_default();
+        eprintln!("lointain: the cookie jar {jar} did not open in time; its pages were not opened");
+        for (key, url) in waiting {
+            emit(Event::LoadFailed(key, url));
+        }
+    }
+}
+
+/// Jar `jar`'s profile is ready: makes the pages that waited for it.
+fn jar_ready(jar: u64) {
+    JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
+    let waiting = JAR_WAIT.with(|w| w.borrow_mut().remove(&jar)).unwrap_or_default();
+    if debug() {
+        eprintln!("[jar] ready jar={jar} waiting={}", waiting.len());
+    }
+    if !waiting.is_empty() {
+        LATE_MADE.with(|l| l.set(true));
+    }
+    for (key, url) in waiting {
+        create_tab_in(key, &url, Jar::Space(jar));
+    }
 }
 
 
@@ -950,7 +1114,7 @@ struct TabWin {
 
 thread_local! {
     static TABS: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
-    static PENDING: RefCell<Vec<(TabKey, String, bool)>> = const { RefCell::new(Vec::new()) };
+    static PENDING: RefCell<Vec<(TabKey, String, Jar)>> = const { RefCell::new(Vec::new()) };
     /// Currently pinned tab keys (`Placement::Pinned`) reported by the app via `Host::PinnedTabs`.
     static PINNED_TABS: RefCell<std::collections::HashSet<TabKey>> = RefCell::new(std::collections::HashSet::new());
     /// Active preview tab key attached per host Rune window number (for cleanup/hiding).
@@ -1088,14 +1252,95 @@ pub(crate) fn parent_window() -> Option<objc2::rc::Retained<objc2_app_kit::NSWin
 
 // ---- Creating, private & pinned tabs ------------------------------------------------------------
 
+/// Which cookie jar a page is made in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Jar {
+    /// A normal space's jar: 0 is the original profile (Chromium's global context), any other
+    /// number a profile of its own under the profile folder.
+    Space(u64),
+    /// The private session's in-memory jar.
+    Private,
+}
+
 /// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
 pub fn create_tab(key: TabKey, url: &str) {
-    create_tab_in(key, url, false)
+    create_tab_in(key, url, Jar::Space(0))
+}
+
+/// [`create_tab`] in a space's own cookie jar (`jar`; 0 is the original profile).
+pub fn create_tab_in_jar(key: TabKey, url: &str, jar: u64) {
+    create_tab_in(key, url, Jar::Space(jar))
 }
 
 /// [`create_tab`] in the private session's own in-memory profile (made on first use).
 pub fn create_private_tab(key: TabKey, url: &str) {
-    create_tab_in(key, url, true)
+    create_tab_in(key, url, Jar::Private)
+}
+
+/// The persistent request context of space jar `jar` (not 0), made on first use with its own
+/// folder under the profile root (`Jar-N`, a sibling of `Default`: CEF wants a profile's cache
+/// path inside the root cache path).
+fn jar_context(jar: u64) -> Option<RequestContext> {
+    if let Some(c) = JARS.with(|j| j.borrow().get(&jar).cloned()) {
+        return Some(c);
+    }
+    let root = OPTIONS.lock().unwrap().as_ref().map(|o| o.data_dir.clone())?;
+    let path = jars::folder(&root, jar);
+    let settings = RequestContextSettings { cache_path: CefString::from(path.to_string_lossy().as_ref()), persist_session_cookies: 1, ..Default::default() };
+    // Waiting from now: Chromium may say the profile is ready before this returns.
+    JAR_WAIT.with(|w| w.borrow_mut().insert(jar, vec![]));
+    JAR_ASKED.with(|a| a.borrow_mut().insert(jar, std::time::Instant::now()));
+    let mut handler = JarReady::new(jar);
+    let Some(ctx) = request_context_create_context(Some(&settings), Some(&mut handler)) else {
+        JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
+        JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
+        return None;
+    };
+    if let Some(v) = SCHEME.with(|c| c.get()) {
+        ctx.set_chrome_color_scheme(v, 0);
+    }
+    if debug() {
+        eprintln!("[jar] new context jar={jar} path={}", path.display());
+    }
+    JARS.with(|j| j.borrow_mut().insert(jar, ctx.clone()));
+    Some(ctx)
+}
+
+/// Lets jar `jar` go: its cookies are deleted now (Chromium keeps its folder open, so the
+/// folder goes at the next start, when the session no longer names it). Jar 0, the original
+/// profile, loses its cookies and stays.
+pub fn drop_jar(jar: u64) {
+    PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
+    JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));
+    JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
+    let ctx = if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow_mut().remove(&jar)) };
+    if let Some(ctx) = ctx
+        && let Some(cookies) = ctx.cookie_manager(None)
+    {
+        cookies.delete_cookies(None, None, None);
+    }
+    if debug() {
+        eprintln!("[jar] dropped jar={jar}");
+    }
+}
+
+/// Jar `jar`'s request context when its profile is open this session (jar 0, the original
+/// profile, always is); `None` for a jar no page has opened yet.
+pub(crate) fn live_jar_context(jar: u64) -> Option<RequestContext> {
+    if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow().get(&jar).cloned()) }
+}
+
+/// The space jar `tab`'s page lives in, when it is one of its own (not the original profile,
+/// not the private session's).
+fn space_jar_context_of(tab: TabKey) -> Option<RequestContext> {
+    space_jar_of(tab).map(|(_, c)| c)
+}
+
+/// [`space_jar_context_of`], with the jar's number.
+fn space_jar_of(tab: TabKey) -> Option<(u64, RequestContext)> {
+    let ctx = TABS.with(|t| t.borrow().get(&tab).and_then(|w| w.view.browser()).and_then(|b| b.host()).and_then(|h| h.request_context()))?;
+    let mine = |c: &mut RequestContext| ctx.is_same(Some(c)) != 0 || ctx.is_sharing_with(Some(c)) != 0;
+    JARS.with(|j| j.borrow_mut().iter_mut().find_map(|(n, c)| mine(c).then(|| (*n, c.clone()))))
 }
 
 /// The private session's request context, made on first use. An empty cache path asks CEF for
@@ -1139,26 +1384,30 @@ pub fn end_private() {
         }
     }
     let had = PRIVATE.with(|p| p.borrow_mut().take()).is_some();
-    PENDING.with(|p| p.borrow_mut().retain(|(_, _, private)| !private));
+    PENDING.with(|p| p.borrow_mut().retain(|(_, _, jar)| *jar != Jar::Private));
     if debug() {
         eprintln!("[private] ended (had a context: {had})");
     }
 }
 
-fn create_tab_in(key: TabKey, url: &str, private: bool) {
+fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
-        eprintln!("[create_tab] key={key:?} ready={} private={private} url={url}", ready());
+        eprintln!("[create_tab] key={key:?} ready={} jar={jar:?} url={url}", ready());
     }
     if !ready() {
-        PENDING.with(|p| p.borrow_mut().push((key, url.into(), private)));
+        PENDING.with(|p| p.borrow_mut().push((key, url.into(), jar)));
         return;
     }
     let sk = shared_key(key);
     let mut client = LointainClient::new(sk.clone());
     let mut delegate = LointainBrowserViewDelegate::new(key);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
-    let mut ctx = if private {
-        match private_context() {
+    let mut ctx = match jar {
+        // The original profile, named: with no context, Chrome's runtime makes the page in the
+        // profile it used last, which after a page in a space's jar is that jar (seen live: a
+        // Personal page read and wrote Work's cookies). Never leave it to Chromium.
+        Jar::Space(0) => request_context_get_global_context(),
+        Jar::Private => match private_context() {
             Some(c) => Some(c),
             // Never fall back to the normal profile: a private page there would keep its cookies.
             None => {
@@ -1167,9 +1416,21 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
                 emit(Event::LoadFailed(key, url.to_string()));
                 return;
             }
-        }
-    } else {
-        None
+        },
+        Jar::Space(n) => match jar_context(n) {
+            // Its profile is still being set up: the page is made when it is ready.
+            Some(_) if JAR_WAIT.with(|w| w.borrow().contains_key(&n)) => {
+                JAR_WAIT.with(|w| w.borrow_mut().get_mut(&n).expect("checked").push((key, url.to_string())));
+                return;
+            }
+            Some(c) => Some(c),
+            // Never fall back to another jar: the page would read another space's logins.
+            None => {
+                eprintln!("lointain: could not open the cookie jar {n}; the tab was not opened");
+                emit(Event::LoadFailed(key, url.to_string()));
+                return;
+            }
+        },
     };
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), None, ctx.as_mut(), Some(&mut delegate)) else {
         return;
@@ -1196,8 +1457,10 @@ fn create_tab_in(key: TabKey, url: &str, private: bool) {
         }
         ns
     };
-    if !private
-        && let Some((shadow, initial_url)) = take_pending_shadow(url)
+    // An extension's shadow tab lives in the anchor's profile: only a page in that jar takes
+    // it over.
+    if let Jar::Space(n) = jar
+        && let Some((shadow, initial_url)) = take_pending_shadow(url, n)
     {
         let sid = shadow.identifier();
         SHADOW_BY_TAB.with(|m| m.borrow_mut().insert(key, (shadow, initial_url)));
@@ -1234,6 +1497,7 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
             }
         }
     });
+    JAR_WAIT.with(|w| w.borrow_mut().values_mut().flatten().filter(|(k, _)| *k == from).for_each(|(k, _)| *k = to));
     PREVIEW_HOST_TAB.with(|m| {
         m.borrow_mut().retain(|_, k| *k != from);
     });
@@ -1275,16 +1539,19 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     }
 }
 
-/// Creates the tabs that were asked for before Chromium was ready. True when it made any,
-/// so the caller places them again.
+/// Creates the tabs that were asked for before Chromium was ready. True when it made any, or
+/// when a space jar's profile came up and made the pages that waited for it ([`jar_ready`]),
+/// so the caller places them again (the app's show for them came while they did not exist).
 pub fn flush_pending() -> bool {
     if !ready() {
         return false;
     }
+    expire_jar_waits();
+    let late = LATE_MADE.with(|l| l.replace(false));
     let pending = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
-    let made = !pending.is_empty();
-    for (k, u, private) in pending {
-        create_tab_in(k, &u, private);
+    let made = late || !pending.is_empty();
+    for (k, u, jar) in pending {
+        create_tab_in(k, &u, jar);
     }
     made
 }
@@ -1474,6 +1741,8 @@ pub fn has_tab(key: TabKey) -> bool {
 }
 
 pub fn close_tab(key: TabKey) {
+    // A page still waiting for its jar's profile is never made.
+    JAR_WAIT.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
     if let Some((shadow, _)) = SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&key)) {
         TAB_BY_SHADOW.with(|m| m.borrow_mut().remove(&shadow.identifier()));
         if let Some(h) = shadow.host() {
@@ -1665,8 +1934,10 @@ thread_local! {
     static NEXT_TILE: std::cell::Cell<Option<PopoverTile>> = const { std::cell::Cell::new(None) };
     static ANCHOR_WIN: RefCell<Option<AnchorWin>> = const { RefCell::new(None) };
     static ANCHOR_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The jar the anchor window is (or is being) made in: 0 for the original profile.
+    static ANCHOR_JAR: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Extension-created tabs inside hidden `ANCHOR` waiting to be bound to a Lointain tab.
-    static PENDING_SHADOWS: RefCell<std::collections::VecDeque<(String, Browser)>> = const { RefCell::new(std::collections::VecDeque::new()) };
+    static PENDING_SHADOWS: RefCell<std::collections::VecDeque<(String, Browser, u64)>> = const { RefCell::new(std::collections::VecDeque::new()) };
     /// Shadow browsers already handed off to Lointain via `Event::OpenTab`.
     static ADOPTED_SHADOWS: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
     /// Lointain `TabKey` -> `(hidden shadow Browser, last mirrored URL)`.
@@ -1679,11 +1950,11 @@ thread_local! {
     static PAGES_IGNORE_MOUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-fn take_pending_shadow(url: &str) -> Option<(Browser, String)> {
+fn take_pending_shadow(url: &str, jar: u64) -> Option<(Browser, String)> {
     PENDING_SHADOWS.with(|q| {
         let mut q = q.borrow_mut();
-        let pos = q.iter().position(|(u, _)| u == url)?;
-        let (u, b) = q.remove(pos)?;
+        let pos = q.iter().position(|(u, _, j)| u == url && *j == jar)?;
+        let (u, b, _) = q.remove(pos)?;
         Some((b, u))
     })
 }
@@ -1700,7 +1971,9 @@ fn handoff_shadow_tab(browser: &mut Browser, url: &str) {
     // Keep the shadow tab parked quietly inside the hidden anchor window so its Chromium `tabId`
     // stays alive for `chrome.tabs.onUpdated` / `onRemoved`, while opening the real page in Lointain.
     browser.stop_load();
-    PENDING_SHADOWS.with(|q| q.borrow_mut().push_back((url.to_string(), browser.clone())));
+    // Parked in the anchor's profile: the page made for it must be in the same jar.
+    let jar = ANCHOR_JAR.with(|j| j.get());
+    PENDING_SHADOWS.with(|q| q.borrow_mut().push_back((url.to_string(), browser.clone(), jar)));
     if debug() {
         eprintln!("[shadow] handoff id={id} url={url} -> Lointain tab");
     }
@@ -1730,13 +2003,32 @@ fn mirror_url_to_shadow(key: TabKey, url: &str) {
     }
 }
 
-fn ensure_anchor_window() {
+/// Makes the hidden anchor window in jar `jar`'s profile (`ctx`; 0 and `None` for the original
+/// profile): an extension's `chrome.tabs.create` needs a normal Chrome window in its own
+/// profile, or Chrome drops the tab (seen live: a popup over a Work page opened nothing). One
+/// popup is open at a time, so one anchor: one in another jar is closed first.
+fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
     if HIDDEN.load(Ordering::SeqCst) || !ready() {
         return;
     }
-    if ANCHOR_WIN.with(|a| a.borrow().is_some()) || ANCHOR_PENDING.with(|p| p.replace(true)) {
+    if ANCHOR_WIN.with(|a| a.borrow().is_some()) {
+        if ANCHOR_JAR.with(|j| j.get()) == jar {
+            return;
+        }
+        ANCHOR_WIN.with(|a| {
+            if let Some(a) = a.borrow_mut().take()
+                && let Some(h) = a.browser.host()
+            {
+                h.close_browser(1);
+            }
+        });
+        ANCHOR_PENDING.with(|p| p.set(false));
+    }
+    if ANCHOR_PENDING.with(|p| p.replace(true)) {
         return;
     }
+    ANCHOR_JAR.with(|j| j.set(jar));
+    let mut ctx = ctx.or_else(request_context_get_global_context);
     let wi = WindowInfo {
         bounds: Rect { x: -30000, y: 0, width: 960, height: 720 },
         hidden: 1,
@@ -1751,7 +2043,7 @@ fn ensure_anchor_window() {
         Some(&CefString::from("about:blank")),
         Some(&settings),
         None,
-        None,
+        ctx.as_mut(),
     );
     if ok == 0 {
         ANCHOR_PENDING.with(|p| p.set(false));
@@ -1845,7 +2137,8 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     if same || !ready() {
         return false;
     }
-    ensure_anchor_window();
+    let jar = space_jar_of(tab);
+    ensure_anchor_window(jar.as_ref().map_or(0, |(n, _)| *n), jar.as_ref().map(|(_, c)| c.clone()));
     let Some(target) = TABS.with(|t| t.borrow().get(&tab).map(|w| w.window.bounds())) else { return false };
     let mut extra = dictionary_value_create();
     if let Some(d) = extra.as_mut() {
@@ -1855,7 +2148,12 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
     let mut client = LointainClient::new(shared_key(POPOVER));
     let mut delegate = LointainBrowserViewDelegate::new(POPOVER);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
-    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), None, Some(&mut delegate)) else {
+    // Over a page in a space's own jar, the popup runs in that jar's profile, where the
+    // extension's instance sees that space's logins and storage.
+    // Over any other page, the original profile, named (see `create_tab_in`: no context means
+    // the profile Chrome used last).
+    let mut ctx = space_jar_context_of(tab).or_else(request_context_get_global_context);
+    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), ctx.as_mut(), Some(&mut delegate)) else {
         return false;
     };
     let mut wdel = LointainWindowDelegate::new(POPOVER, RefCell::new(Some(view.clone())));
@@ -2481,13 +2779,16 @@ mod tests {
     /// or an answer of another shape is no answer.
     #[test]
     fn the_playing_answer_is_read_from_a_runtime_evaluate_result() {
-        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":true}}"#), Some(true));
-        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":false}}"#), Some(false));
-        assert_eq!(page_says_playing(r#"{"result":{"type":"object","subtype":"error"},"exceptionDetails":{"text":"Uncaught"}}"#), None);
-        assert_eq!(page_says_playing(r#"{"result":{"type":"boolean","value":false},"exceptionDetails":{}}"#), None);
-        assert_eq!(page_says_playing(r#"{"result":{"type":"string","value":"false"}}"#), None);
-        assert_eq!(page_says_playing("{}"), None);
-        assert_eq!(page_says_playing("not json"), None);
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"boolean","value":true}}"#), Some(Some("playing")));
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"boolean","value":false}}"#), Some(None));
+        // The page's own words: playing media, or a form holding typed text.
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"playing"}}"#), Some(Some("playing")));
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"typing"}}"#), Some(Some("typing")));
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"object","subtype":"error"},"exceptionDetails":{"text":"Uncaught"}}"#), None);
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"boolean","value":false},"exceptionDetails":{}}"#), None);
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"false"}}"#), None);
+        assert_eq!(page_busy_reason("{}"), None);
+        assert_eq!(page_busy_reason("not json"), None);
         // The question reaches the page's own frames and reports media that is not paused.
         assert!(PLAYING_JS.contains("video, audio") && PLAYING_JS.contains("!m.paused && !m.ended") && PLAYING_JS.contains("contentDocument"));
     }
@@ -2501,6 +2802,11 @@ mod tests {
         let answer = |id: i32, ok: bool, text: &str| {
             assert!(handle_site_cdp_result(id, ok, text), "the answer belongs to the busy question");
             let mut got = take_events();
+            // A page that says why it is busy sends the reason just before (playing here).
+            if let Some(Event::BusyReason { why, .. }) = got.first() {
+                assert_eq!(why, "playing", "{got:?}");
+                got.remove(0);
+            }
             assert_eq!(got.len(), 1, "{got:?}");
             got.remove(0)
         };

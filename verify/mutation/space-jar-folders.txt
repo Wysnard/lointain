@@ -1,0 +1,12 @@
+space-jar-folders: 10 of 11 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
+caught: jar 0 is not the original profile
+caught: the upgrade leaves the cookies (Network/Cookies) behind
+caught: a copy cut short is left behind
+caught: a copy cut short is counted as a jar on disk
+caught: every jar folder is removed, dropped or not (the review's finding 1 and 2)
+caught: the jars no space names are removed instead of the dropped ones
+caught: a dropped jar is seeded anyway
+caught: resetting the original profile's space leaves its passwords and autofill
+caught: a reset of the first Space empties its cookie store again at the next start
+caught: a reset takes the storage extensions share with sites (finding 3)
+MISSED: a jar is copied over again on every start, losing its own logins

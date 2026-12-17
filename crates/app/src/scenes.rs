@@ -94,6 +94,52 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings-general-import", |s| {
         s.open_settings_section(settings::Section::General);
     }),
+    // Settings → General, filtered to the per-Space logins card (each Space is its own cookie jar).
+    ("settings-logins", |s| {
+        s.open_settings_section(settings::Section::General);
+        s.settings.search = rune::TextEdit::new("logins");
+        // A jar no Space uses now (a renamed Space's): its row offers Forget….
+        s.jar_map.kept = vec![("Side".into(), 4)];
+    }),
+    // Forgetting kept logins asks first (Settings → General → Logins per Space, the bar).
+    ("forget-jars-confirm", |s| {
+        s.bar_inline = true;
+        s.confirm = Some(crate::confirm::SpaceConfirm::ForgetJars { jars: vec![("Side".into(), 4)], return_focus: None });
+    }),
+    // A move between Spaces that would reload a busy page asks first (jars.rs).
+    ("move-busy-confirm", |s| {
+        s.bar_inline = true;
+        let tab = s.b.current().active.expect("demo has an active tab");
+        let work = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id).expect("demo has Work");
+        let title = s.b.tab(tab).map(|t| t.label()).unwrap_or_default();
+        s.confirm = Some(crate::confirm::SpaceConfirm::MoveBusy {
+            op: crate::jars::MoveOp::Menu(tab, work),
+            title,
+            why: "playing media".into(),
+            dst: "Work".into(),
+            others: 0,
+        });
+    }),
+    // A sign-in page in one Space for a site another Space is signed in to: the quiet note.
+    ("sign-in-hint", |s| {
+        let work = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id).expect("demo has Work");
+        let personal = s.b.spaces[0].id;
+        let id = s.b.new_tab(work, "https://github.com/login").expect("a tab in Work");
+        s.b.switch_space(work).expect("Work");
+        s.b.select_tab(id).expect("select");
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = "Sign in to GitHub".into();
+        }
+        s.push_toast(
+            lointain_core::toast::Toast::info("You may be signed in to github.com in Personal")
+                .with_action(lointain_core::toast::ToastAction::OpenInSpace { space: personal.0, url: "https://github.com/login".into() }),
+        );
+    }),
+    // Signing a Space out of every site asks first (Space panel, bar, Settings).
+    ("sign-out-confirm", |s| {
+        s.bar_inline = true;
+        s.confirm = Some(crate::confirm::SpaceConfirm::SignOut { space: s.b.active_space, return_focus: None });
+    }),
     // Native 12: Settings → General → Import inline folder preview & Space destination picker.
     ("settings-general-import-preview", |s| {
         s.open_settings_section(settings::Section::General);
@@ -1051,6 +1097,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         };
         s.seed_site_info(site_info::Step::SiteData, true, Some(perms), Some(Some(4)), Some(Some(2_516_582)), false, None);
     }),
+    // The moment of per-space cookie jars: a page in Work names Work's own cookies.
+    ("site-info-work", |s| {
+        let work = s.b.spaces.iter().find(|sp| sp.name == "Work").map(|sp| sp.id).expect("demo has Work");
+        let id = s.b.new_tab(work, "https://github.com/").expect("a tab in Work");
+        s.b.switch_space(work).expect("Work");
+        s.b.select_tab(id).expect("select");
+        demo_site_tab(s, "https://github.com/", "GitHub", true);
+        s.seed_site_info(site_info::Step::Overview, true, Some(Default::default()), Some(Some(6)), Some(Some(0)), false, None);
+    }),
     ("site-info-data-cleared", |s| {
         demo_site_tab(s, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", true);
         s.seed_site_info(site_info::Step::SiteData, true, Some(Default::default()), Some(Some(0)), Some(Some(0)), true, None);
@@ -1955,6 +2010,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let sp = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
+            jar: 0,
             key: lointain_engine::LINK_PREVIEW_BASE,
             source_tab: src,
             source_space: sp,
@@ -1982,6 +2038,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let sp = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
+            jar: 0,
             key: lointain_engine::LINK_PREVIEW_BASE,
             source_tab: src,
             source_space: sp,
@@ -2007,6 +2064,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let pid = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
+            jar: 0,
             key: lointain_engine::LINK_PREVIEW_BASE,
             source_tab: src,
             source_space: pid,
@@ -2029,6 +2087,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("quick-preview-window", |s| {
         s.bar_inline = true;
         s.quick_preview = Some(crate::link_preview::QuickPreview {
+            jar: 0,
             key: lointain_engine::LINK_PREVIEW_BASE + 1,
             url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
             title: "Seceda ridge trail".into(),

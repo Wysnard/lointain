@@ -288,6 +288,23 @@ about = "Four-step segmented control: None, Low, Medium, High."
 
 [[component]]
 group = "Panels and notices"
+name = "Space logins"
+scene = "appearance"
+key = "appearance-logins-group"
+source = "crates/app/src/jars.rs"
+about = "The Space's own cookie jar, said quietly, with Reset… (asks first)."
+
+[[component]]
+group = "Panels and notices"
+name = "Confirmation"
+variant = "Reset a Space's logins"
+scene = "sign-out-confirm"
+key = "confirm-dialog"
+source = "crates/app/src/confirm.rs"
+about = "Lists what a Space's reset removes and asks first; Cancel has the keys first."
+
+[[component]]
+group = "Panels and notices"
 name = "Downloads panel"
 scene = "downloads"
 key = "downloads-panel"
@@ -443,3 +460,11 @@ scene = "welcome"
 key = "welcome-next"
 source = "crates/app/src/welcome/view.rs"
 about = "Moves the first run on."
+
+[[component]]
+group = "Settings"
+name = "Logins per Space card"
+scene = "settings-logins"
+key = "settings-card-logins-per-space"
+source = "crates/app/src/settings/view.rs"
+about = "One row per Space, each its own cookie jar, with Reset…."

@@ -31,13 +31,25 @@ use crate::{Event, PermissionSetting, SitePermission, TabKey};
 /// app makes them. A trace holds these.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
-    CreateTab { tab: TabKey, url: String },
+    /// A page in a normal space's cookie jar (`jar`: `lointain_core::JarId`, 0 the original
+    /// profile). Added without raising [`TRACE_FORMAT`]: jar 0 is left out of a trace line, so
+    /// older traces read the same and a first space's flow writes the same line as before.
+    CreateTab {
+        tab: TabKey,
+        url: String,
+        #[serde(default, skip_serializing_if = "is_original_jar")]
+        jar: u64,
+    },
     /// A tab in the private session: its own in-memory cookie jar and cache, shared only with
     /// the other private tabs of the same session, never with normal tabs or a later session.
     CreatePrivateTab { tab: TabKey, url: String },
     /// Ends the private session: its pages are closed already; its cookie jar is let go, so
     /// the next private tab starts a fresh one.
     EndPrivate,
+    /// Lets a space's cookie jar go (its space was deleted or started afresh, and its pages
+    /// are closed already): its cookies are deleted at once, and its folder at the next start.
+    /// Jar 0, the original profile, only loses its cookies.
+    DropJar(u64),
     Navigate { tab: TabKey, url: String },
     CloseTab(TabKey),
     Back(TabKey),
@@ -97,6 +109,11 @@ pub enum Command {
     /// Added without raising [`TRACE_FORMAT`]: an older build refuses a trace line with a
     /// command or an event it does not know, with the line's number; it does not misread it.
     AskBusy { tab: TabKey, req: u64 },
+    /// Which of `jars` (other Spaces' cookie jars) hold a cookie for `url`'s origin: answered by
+    /// [`Event::CookiesElsewhere`] with the same `req`. Only presence is read; jars whose
+    /// profile no page has opened this session are not looked at. Added without raising
+    /// [`TRACE_FORMAT`].
+    CookiesElsewhere { tab: TabKey, url: String, jars: Vec<u64>, req: u64 },
     /// Mutes (`true`) or unmutes (`false`) `tab`'s audio output in Chromium
     /// (`CefBrowserHost::SetAudioMuted`). Answered with no event.
     SetAudioMuted { tab: TabKey, muted: bool },
@@ -240,6 +257,8 @@ pub trait Engine {
     fn shows_dialogs(&self) -> bool {
         false
     }
+    /// Writes every profile's cookies to disk now (the app is quitting). A replay has none.
+    fn flush_cookies(&mut self) {}
 }
 
 /// The real Chromium: each command is the same call into this crate the app made before.
@@ -249,9 +268,10 @@ pub struct Cef;
 impl Engine for Cef {
     fn send(&mut self, command: Command) {
         match command {
-            Command::CreateTab { tab, url } => crate::create_tab(tab, &url),
+            Command::CreateTab { tab, url, jar } => crate::create_tab_in_jar(tab, &url, jar),
             Command::CreatePrivateTab { tab, url } => crate::create_private_tab(tab, &url),
             Command::EndPrivate => crate::end_private(),
+            Command::DropJar(jar) => crate::drop_jar(jar),
             Command::Navigate { tab, url } => crate::navigate(tab, &url),
             Command::CloseTab(tab) => crate::close_tab(tab),
             Command::Back(tab) => crate::back(tab),
@@ -286,6 +306,7 @@ impl Engine for Cef {
             Command::ResetSitePermissions { tab, origin, req } => crate::reset_site_permissions(tab, &origin, req),
             Command::ClearSiteData { tab, origin, url, req } => crate::clear_site_data(tab, &origin, &url, req),
             Command::AskBusy { tab, req } => crate::ask_busy(tab, req),
+            Command::CookiesElsewhere { tab, url, jars, req } => crate::site_cdp::cookies_elsewhere(tab, &url, &jars, req),
             Command::SetAudioMuted { tab, muted } => crate::set_audio_muted(tab, muted),
             Command::PromoteTab { from, to } => crate::promote_tab(from, to),
             Command::NavHistory { tab, req } => crate::nav_history(tab, req),
@@ -346,6 +367,10 @@ impl Engine for Cef {
         crate::flush_pending()
     }
 
+    fn flush_cookies(&mut self) {
+        crate::flush_cookies()
+    }
+
     fn app_active(&self) -> bool {
         crate::app_active()
     }
@@ -388,6 +413,10 @@ pub enum Step {
 /// older build misread a trace (a field it would drop or read wrongly), not for an added field
 /// with a default, which older traces read as before.
 pub const TRACE_FORMAT: u32 = 1;
+
+fn is_original_jar(jar: &u64) -> bool {
+    *jar == 0
+}
 
 /// The line a trace starts with.
 pub fn format_line() -> String {
@@ -443,6 +472,8 @@ pub struct Replay {
     pub world: World,
     /// `Ready` was handed to the app.
     ready: bool,
+    /// How many times the app asked for every profile's cookies to be written (at quit).
+    pub cookies_flushed: usize,
 }
 
 /// The answers a [`Replay`] gives on the spot, as a test sets them.
@@ -469,7 +500,7 @@ impl Default for World {
 
 impl Replay {
     pub fn new(steps: Vec<Step>) -> Replay {
-        let mut r = Replay { steps, cursor: 0, queue: VecDeque::new(), sent: vec![], mismatches: vec![], host: vec![], world: World::default(), ready: false };
+        let mut r = Replay { steps, cursor: 0, queue: VecDeque::new(), sent: vec![], mismatches: vec![], host: vec![], world: World::default(), ready: false, cookies_flushed: 0 };
         r.release();
         r
     }
@@ -582,9 +613,17 @@ impl Engine for SharedReplay {
     fn shows_dialogs(&self) -> bool {
         self.0.borrow().shows_dialogs()
     }
+
+    fn flush_cookies(&mut self) {
+        self.0.borrow_mut().flush_cookies()
+    }
 }
 
 impl Engine for Replay {
+    fn flush_cookies(&mut self) {
+        self.cookies_flushed += 1;
+    }
+
     fn send(&mut self, command: Command) {
         self.sent.push(command.clone());
         if self.expected() == Some(&command) {
@@ -729,6 +768,10 @@ impl<E: Engine> Engine for Recorder<E> {
     fn shows_dialogs(&self) -> bool {
         self.inner.shows_dialogs()
     }
+
+    fn flush_cookies(&mut self) {
+        self.inner.flush_cookies()
+    }
 }
 
 /// The live engine: [`Cef`], recorded to the file `LOINTAIN_TRACE` names when it is set. The
@@ -806,6 +849,7 @@ impl Command {
                 | Command::ResetSitePermissions { .. }
                 | Command::ClearSiteData { .. }
                 | Command::AskBusy { .. }
+                | Command::CookiesElsewhere { .. }
                 | Command::NavHistory { .. }
                 | Command::NavHistoryJump { .. }
         )
@@ -973,7 +1017,7 @@ mod tests {
 "#;
 
     fn create() -> Command {
-        Command::CreateTab { tab: 1, url: "https://example.com/".into() }
+        Command::CreateTab { tab: 1, url: "https://example.com/".into(), jar: 0 }
     }
 
     #[test]
@@ -1237,7 +1281,7 @@ mod tests {
     #[test]
     fn an_expected_failed_load_is_recorded() {
         let failing = "{\"got\":\"Ready\"}\n{\"sent\":{\"CreateTab\":{\"tab\":1,\"url\":\"http://127.0.0.1:1/\"}}}\n{\"got\":{\"LoadFailed\":[1,\"http://127.0.0.1:1/\"]}}\n{\"got\":{\"Loading\":{\"tab\":1,\"loading\":false,\"back\":false,\"forward\":false}}}\n";
-        let commands = vec![Command::CreateTab { tab: 1, url: "http://127.0.0.1:1/".into() }];
+        let commands = vec![Command::CreateTab { tab: 1, url: "http://127.0.0.1:1/".into(), jar: 0 }];
         let rec = record_expecting(&commands, &mut Replay::new(parse_trace(failing).unwrap()), || {}, ms(1), ms(100), Some("http://127.0.0.1:1/"));
         assert!(rec.problems.is_empty(), "{:?}", rec.problems);
         assert!(rec.steps.contains(&Step::Got(Event::LoadFailed(1, "http://127.0.0.1:1/".into()))));
