@@ -1,5 +1,4 @@
-jar-move-hint: 17 of 18 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
-caught: a move never asks the page whether it is busy
+jar-move-hint: 25 of 26 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
 caught: a busy page moves without asking
 caught: a page that is not busy is never moved
 caught: a page that never answers holds the move forever
@@ -9,12 +8,21 @@ caught: a stale or foreign answer shows the hint
 caught: the wait for a silent page arms no wake
 caught: a move whose destination went still asks
 caught: a closed tab's move still asks
-caught: a move made while another waits is refused even with nothing to ask
 caught: a second sign-in question overwrites the first
 caught: a page out of view is never asked again
 caught: the first Space's reset wipes the cookies of sign-ins made after it at the next start
 caught: a move made while another waits is dropped (finding 9)
-caught: a jar is let go without being recorded in jars.json (findings 2 and 4)
 caught: the first Space's reset records the original profile as let go
+caught: a move never asks the page whether it is busy
+caught: a move made while another waits overtakes it or is lost (finding 4)
+caught: a jar is let go without being recorded in jars.json (findings 2 and 4)
+caught: a held drop lands in whichever Space is on screen at the answer (finding 3)
+caught: a held selection moves whatever is selected at the answer (finding 3)
+caught: the first Space's reset is not recorded in jars.json (finding 5)
+caught: the wipe is not marked done before Chromium starts: a crash wipes twice (finding 5)
+caught: an older snapshot is written over a newer jar map (finding 1)
+caught: forgetting a kept jar does not record its drop (finding 6)
+caught: a save of the session leaves jars.json as it was at start (finding 1)
+caught: moves queued behind a cancelled confirmation stall (finding 4)
 MISSED: private sign-in pages ask the other Spaces
 equivalent: the private guard is doubled by tab_jar, which has no jar for a private tab (returns before asking)

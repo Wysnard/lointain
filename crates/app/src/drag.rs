@@ -524,7 +524,7 @@ impl State {
         let cur_id = self.b.active_space;
         // To another Space: a busy page is asked about first (`jars.rs`); the move waits.
         let dst = if let Spot::Space(id) = at { id } else { cur_id };
-        if dst != from && self.hold_move(crate::jars::MoveOp::Drop(tab, at), &[tab], dst) {
+        if dst != from && self.hold_move(crate::jars::MoveOp::Drop(tab, at, dst), &[tab], dst) {
             return;
         }
         let in_split = self.b.space(from).is_some_and(|s| s.split_of(tab).is_some());

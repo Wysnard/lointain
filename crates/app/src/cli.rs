@@ -300,6 +300,24 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             print_jars(&files::config_dir().join("Profile"), json);
             Ok(0)
         }
+        Cmd::Spaces(SpaceCmd::ForgetJar(jar)) => {
+            // Through the app when it runs (it keeps jars.json up to date and would write the
+            // jar back otherwise), else in jars.json directly.
+            if ipc::live_socket_path(dir).exists() && parsed.global.session.is_none() && !parsed.global.headless {
+                let data = call_target(dir, parsed, &IpcRequest::JarForget { jar: *jar }, timeout)?;
+                emit(json, &data, || println!("forgot jar {jar}: its folder is removed at the next start"));
+                return Ok(0);
+            }
+            let profile = files::config_dir().join("Profile");
+            let mut map = crate::jars::read_jar_map(&profile);
+            if !map.kept.iter().any(|(_, j)| j == jar) {
+                return Err(format!("jar {jar} is not kept: a Space uses it, or there is no such jar (see lointain spaces jars)"));
+            }
+            map.drop_jar(*jar);
+            crate::jars::write_jar_map(&profile, &map);
+            emit(json, &serde_json::json!({ "forgot": jar }), || println!("forgot jar {jar}: its folder is removed at the next start"));
+            Ok(0)
+        }
         Cmd::Spaces(sc) => {
             let req = match sc {
                 SpaceCmd::List => IpcRequest::SpacesList,
@@ -307,7 +325,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 SpaceCmd::New(name) => IpcRequest::SpaceNew { name: name.clone() },
                 SpaceCmd::Delete(target) => IpcRequest::SpaceDelete { target: target.clone() },
                 SpaceCmd::SignOut(target) => IpcRequest::SpaceSignOut { target: target.clone() },
-                SpaceCmd::Jars => unreachable!("answered above, with no app"),
+                SpaceCmd::Jars | SpaceCmd::ForgetJar(_) => unreachable!("answered above"),
             };
             let data = call_target(dir, parsed, &req, timeout)?;
             emit(json, &data, || match sc {
@@ -327,7 +345,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 SpaceCmd::New(name) => println!("created space {name}"),
                 SpaceCmd::Delete(target) => println!("deleted space {target}"),
                 SpaceCmd::SignOut(target) => println!("reset space {target}: signed out of every site, its saved passwords, autofill, site permissions and its own extensions removed (other spaces keep theirs)"),
-                SpaceCmd::Jars => {}
+                SpaceCmd::Jars | SpaceCmd::ForgetJar(_) => {}
             });
             Ok(0)
         }

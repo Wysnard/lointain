@@ -214,6 +214,8 @@ pub struct State {
     pub pending_move: Option<crate::jars::PendingMove>,
     /// Moves made while another waited on its busy question: run in order once it settles.
     pub queued_moves: std::collections::VecDeque<crate::jars::MoveOp>,
+    /// The queue is replaying a move: it is not queued again.
+    pub(crate) draining_moves: bool,
     /// The next move runs without asking (it was answered, or confirmed).
     pub move_approved: bool,
     pub(crate) next_move_req: u64,
@@ -245,6 +247,10 @@ pub struct State {
     pub sidebar_anim: Option<(f64, f32)>,
     pub tick: u64,
     pub saver: Option<files::Saver>,
+    /// `Profile/jars.json` as this start wrote it, kept up to date: every save of the session
+    /// rewrites it, a drop or a forgotten jar at once (`jars.rs`).
+    pub jar_map: lointain_core::JarMap,
+    pub(crate) jar_map_version: u64,
     pub suggester: Option<crate::suggest::Suggester>,
     pub dirty: bool,
     /// Lointain's Quit ran (⌘Q, the bar): the app is ending.
@@ -508,6 +514,7 @@ impl State {
             confirm: None,
             pending_move: None,
             queued_moves: std::collections::VecDeque::new(),
+            draining_moves: false,
             move_approved: false,
             next_move_req: 0,
             hint_questions: HashMap::new(),
@@ -535,6 +542,8 @@ impl State {
             // History's order goes on from the last launch, so today's pages are the newest.
             tick: last_visit,
             saver: None,
+            jar_map: Default::default(),
+            jar_map_version: 0,
             suggester: None,
             dirty: false,
             quitting: false,

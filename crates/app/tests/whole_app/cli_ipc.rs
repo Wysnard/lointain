@@ -464,6 +464,7 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                 IpcRequest::SpaceNew { name } => IpcResponse::ok(serde_json::json!({ "space_id": 3, "name": name })),
                 IpcRequest::SpaceDelete { .. } => IpcResponse::ok(serde_json::json!({ "deleted": 2, "closed_tabs": 1 })),
                 IpcRequest::SpaceSignOut { .. } => IpcResponse::ok(serde_json::json!({ "signed_out": 2 })),
+                IpcRequest::JarForget { jar } => IpcResponse::ok(serde_json::json!({ "forgot": jar })),
                 IpcRequest::Action { id } if id == "bad" => IpcResponse::err("unknown action 'bad'"),
                 IpcRequest::Action { id } => IpcResponse::ok(serde_json::json!({ "action": id, "title": "Toggle" })),
                 IpcRequest::SpaceColor { color } if color == "none" => {

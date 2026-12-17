@@ -64,8 +64,10 @@ fn resetting_the_original_profiles_space_empties_it_in_place() {
     settle(&mut rt);
     assert_eq!(rt.state.b.current().jar, lointain_core::JarId::ORIGINAL, "still the original profile");
     assert!(rt.state.b.wipe_original, "emptied at the next start");
-    // The original profile is not let go: its folder and the cookies of later sign-ins stay.
-    assert!(lointain::jars::read_jar_map(&rt.state.dir.join("Profile")).dropped.is_empty());
+    // The original profile is not let go: its folder and the cookies of later sign-ins stay;
+    // the wipe of its passwords and autofill is recorded in jars.json before anything acts.
+    let map = lointain::jars::read_jar_map(&rt.state.dir.join("Profile"));
+    assert!(map.dropped.is_empty() && map.wipe_original, "{map:?}");
     played_to_the_end(&replay, "reset-original");
 }
 
@@ -419,10 +421,17 @@ fn a_waiting_move_lets_go_of_what_is_gone_and_does_not_block_others() {
             "tab closed" => rt.update(|s, _| s.close(TabId(5))),
             "space archived" => rt.update(move |s, _| s.archive_space(work)),
             _ => {
-                // Tab 4 has no page: nothing to ask, it moves now.
+                // Tab 4 has no page to ask about, but moves keep their order (review of 9fc7708,
+                // finding 4): it waits its turn, and is not lost.
                 rt.update(move |s, _| s.drop_tab(TabId(4), lointain::drag::Spot::Space(work)));
                 settle(&mut rt);
-                assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "the second move is not lost");
+                assert_ne!(rt.state.b.tab(TabId(4)).unwrap().space, work, "it does not overtake the first");
+                deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+                assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "the first moves");
+                // Tab 4 is Personal's page on screen now: its turn comes, and it is asked first.
+                assert!(rt.state.queued_moves.is_empty() && rt.state.pending_move.as_ref().is_some_and(|p| p.req == req + 1));
+                deliver(&mut rt, &replay, Event::Busy { tab: 4, req: req + 1, busy: false });
+                assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "then the second, not lost");
                 continue;
             }
         }
@@ -523,4 +532,116 @@ fn a_move_made_while_another_waits_runs_after_it() {
     deliver(&mut rt, &replay, Event::Busy { tab: 4, req: req + 1, busy: false });
     assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "and moves");
     assert!(rt.state.queued_moves.is_empty() && rt.state.pending_move.is_none());
+}
+
+/// Review of 9fc7708, finding 1: jars.json follows every save of the session, so a lost session
+/// finds each space's jar by its name as it is now. Work renamed Bank and a new Work made: the
+/// map names Bank's jar 1 and the new Work's jar 2, and a lost session gives Work jar 2.
+#[test]
+fn every_save_keeps_jars_json_up_to_date() {
+    let (mut rt, replay) = app_with(started(3, HOME), World::default(), session(&[HOME]));
+    settle(&mut rt);
+    rt.update(|s, _| {
+        // A save first (as every session has had), then the rename and the new space.
+        s.dirty = true;
+        s.save_session();
+        let work = s.b.spaces[1].id;
+        s.b.rename_space(work, "Bank").unwrap();
+        s.b.new_space("Work");
+        s.dirty = true;
+        s.save_session();
+    });
+    let map = lointain::jars::read_jar_map(&rt.state.dir.join("Profile"));
+    assert_eq!(map.spaces, vec![("Personal".to_string(), 0), ("Bank".to_string(), 1), ("Work".to_string(), 2)]);
+    let mut lost = lointain_core::Browser::first_run(&["Personal".into(), "Work".into()]);
+    lost.adopt_jar_map(&map, &[1, 2]);
+    assert_eq!(lost.spaces[1].jar, lointain_core::JarId(2), "the new Work, never Bank's logins");
+    played_to_the_end(&replay, "jars-follow-saves");
+}
+
+/// Review of 9fc7708, findings 3 and 4: a held move replays what was asked when it was made, not
+/// the selection or the Space on screen when the answer comes; a move made meanwhile waits its
+/// turn, and when the answer comes behind an open confirmation, it runs once that closes.
+#[test]
+fn a_held_move_replays_what_was_asked_and_the_queue_drains_after_a_confirm() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]), World::default(), three_tabs());
+    settle(&mut rt);
+    let (personal, work) = (rt.state.b.spaces[0].id, rt.state.b.spaces[1].id);
+    // Tabs 4 and 5 selected and moved to Work: tab 5's page is asked about.
+    rt.update(move |s, _| {
+        s.tab_selection.tabs = [TabId(4), TabId(5)].into_iter().collect();
+        s.tab_selection.space = Some(personal);
+        s.move_selected_tabs_to_space(work);
+    });
+    settle(&mut rt);
+    assert!(rt.state.pending_move.is_some());
+    // Meanwhile: the selection changes to tab 3 alone, and tab 3 is sent to Work from its menu
+    // (it waits its turn); a confirmation opens (an archive of Work).
+    rt.update(move |s, tx| {
+        s.tab_selection.tabs = [TabId(3)].into_iter().collect();
+        s.move_tab_to_space_by_id(TabId(3), work);
+        s.open_archive_space_popup(work, None, tx);
+    });
+    let space_of = |rt: &rune::Runtime<State>, t: u64| rt.state.b.tab(TabId(t)).unwrap().space;
+    assert_eq!(space_of(&rt, 3), personal, "tab 3 waits its turn");
+    deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+    assert_eq!((space_of(&rt, 4), space_of(&rt, 5)), (work, work), "the tabs selected when asked moved");
+    assert_eq!(space_of(&rt, 3), personal, "tab 3 still waits: a confirmation is open");
+    rt.update(|s, tx| {
+        s.cancel_confirm(tx);
+    });
+    settle(&mut rt);
+    // Its turn: tab 3 is Personal's page on screen now, so it is asked first.
+    if let Some(r) = rt.state.pending_move.as_ref().map(|p| p.req) {
+        deliver(&mut rt, &replay, Event::Busy { tab: 3, req: r, busy: false });
+    }
+    assert_eq!(space_of(&rt, 3), work, "the confirmation closed: the queue drains");
+    assert!(rt.state.queued_moves.is_empty());
+}
+
+/// Finding 3: a drop in a Space's list, held for its question while another Space comes on
+/// screen, lands in the Space it was made in.
+#[test]
+fn a_held_drop_lands_in_the_space_it_was_made_in() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]), World::default(), three_tabs());
+    settle(&mut rt);
+    let work = rt.state.b.spaces[1].id;
+    // Work on screen, tab 5 (Personal) dropped into Work's list.
+    rt.update(move |s, _| {
+        let _ = s.b.switch_space(work);
+        s.drop_tab(TabId(5), lointain::drag::Spot::Gap { pinned: false, gap: 0 });
+    });
+    settle(&mut rt);
+    assert!(rt.state.pending_move.is_some(), "asked first");
+    // Personal comes back on screen before the answer.
+    let personal = rt.state.b.spaces[0].id;
+    rt.update(move |s, _| {
+        let _ = s.b.switch_space(personal);
+    });
+    deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "it lands in Work, where it was dropped");
+}
+
+/// Review of 9fc7708, finding 6: kept logins (a jar no Space uses) can be forgotten. From the
+/// bar, "Forget unused logins…" asks first; Forget records the jar as let go in jars.json (its
+/// folder goes at the next start) and drops its cookies now.
+#[test]
+fn unused_logins_can_be_forgotten_from_the_bar() {
+    let kept = |s: &mut State| {
+        session(&[HOME])(s);
+        s.jar_map.kept = vec![("Side".into(), 4)];
+    };
+    let (mut rt, replay) = app_with(started(3, HOME), World::default(), kept);
+    settle(&mut rt);
+    run_from_bar(&mut rt, "forget unused logins");
+    assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::ForgetJars { .. })), "it asks first");
+    assert!(texts(&rt).iter().any(|t| t == "Forget the logins Side used?"), "{:?}", texts(&rt));
+    click_label(&mut rt, "Forget");
+    settle(&mut rt);
+    let map = lointain::jars::read_jar_map(&rt.state.dir.join("Profile"));
+    assert_eq!((map.dropped.clone(), map.kept.clone()), (vec![4], vec![]), "{map:?}");
+    assert!(replay.borrow().sent.contains(&Command::DropJar(4)));
+    assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::DropJar(j) if *j != 4)), "no other jar");
 }

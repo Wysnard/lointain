@@ -6,11 +6,11 @@ jars::tests::jar_folders_sit_beside_the_original_profile --- FAILED
 jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches --- FAILED
 jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go --- FAILED
 jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions --- FAILED
-thread 'jars::tests::jar_folders_sit_beside_the_original_profile' (27535858) panicked at crates/engine/src/jars.rs:206:9:
+thread 'jars::tests::jar_folders_sit_beside_the_original_profile' (27899774) panicked at crates/engine/src/jars.rs:206:9:
 assertion `left == right` failed
-thread 'jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches' (27535857) panicked at crates/engine/src/jars.rs:231:9:
+thread 'jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches' (27899773) panicked at crates/engine/src/jars.rs:231:9:
 assertion `left == right` failed
-thread 'jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go' (27535860) panicked at crates/engine/src/jars.rs:251:9:
-thread 'jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions' (27535855) panicked at crates/engine/src/jars.rs:272:13:
-test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.00s
+thread 'jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go' (27899776) panicked at crates/engine/src/jars.rs:251:9:
+thread 'jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions' (27899771) panicked at crates/engine/src/jars.rs:272:13:
+test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.01s
 error: test failed, to rerun pass `-p lointain-engine --lib`

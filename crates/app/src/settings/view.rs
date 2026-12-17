@@ -1974,7 +1974,7 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
 /// 4b. Logins per Space: each normal Space is its own cookie jar (`jars.rs`), with a way to sign
 /// one out of every site without touching the others.
 fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    if !matches_query(query, "logins per space cookies cookie jar site data reset sign out log out accounts privacy spaces general") {
+    if !matches_query(query, "logins per space cookies cookie jar site data reset sign out log out accounts privacy spaces forget unused general") {
         return;
     }
     let r = s.theme.radius.control;
@@ -2007,9 +2007,37 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
             }
         })
         .collect();
+    // Kept logins: jars no Space uses now (a renamed or re-made Space, a start that did not
+    // restore), each with Forget… (`jars.rs`). A Space never takes them back by itself.
+    let kept: Vec<El> = s
+        .jar_map
+        .kept
+        .iter()
+        .map(|(name, jar)| {
+            let key = format!("settings-forget-jar-{jar}");
+            let back = key.clone();
+            let entry = (name.clone(), *jar);
+            let button = action_button(l, r, "Forget\u{2026}", false, move |s, tx| {
+                s.open_forget_jars_popup(vec![entry.clone()], Some(back.clone()), tx);
+            })
+            .key(key)
+            .label(if name.is_empty() { format!("Forget unused logins (jar {jar})") } else { format!("Forget the logins {name} used") });
+            let label = if name.is_empty() { format!("Unused logins (jar {jar})") } else { format!("Last used by {name}") };
+            let info = col()
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(label).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0))
+                .child(text("No Space uses these now").font(l.small()).color(muted_fg(l)).truncate().min_w(0.0));
+            if compact || narrow {
+                col().w_full().min_w(0.0).gap(8.0).child(info.w_full()).child(button)
+            } else {
+                row().w_full().min_w(0.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(button)
+            }
+        })
+        .collect();
     let line = "Each Space keeps its own cookies, logins and site data: signing in to a site in one never signs you in to another.";
     let mut children = vec![text(line).key("settings-logins-line").font(l.small()).color(muted_fg(l)).wrap()];
-    children.extend(interleave_dividers(l, rows));
+    children.extend(interleave_dividers(l, rows.into_iter().chain(kept).collect()));
     out.push(general_card(s, l, "Logins per Space", compact, children));
 }
 

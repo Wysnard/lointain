@@ -845,6 +845,13 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             s.dirty = true;
             (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": trimmed })), true)
         }
+        IpcRequest::JarForget { jar } => {
+            if s.forget_jars(&[jar]) == 1 {
+                (IpcResponse::ok(serde_json::json!({ "forgot": jar })), true)
+            } else {
+                (IpcResponse::err(format!("jar {jar} is not kept: a Space uses it, or there is no such jar (see lointain spaces jars)")), false)
+            }
+        }
         IpcRequest::SpaceSignOut { target } => match find_space(s, &target) {
             Some(sid) if s.clear_space_logins(sid) => (IpcResponse::ok(serde_json::json!({ "signed_out": sid.0 })), true),
             Some(_) => (IpcResponse::err("a private space has no logins of its own to reset: end private browsing instead"), false),

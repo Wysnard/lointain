@@ -70,8 +70,10 @@ pub enum SpaceCmd {
     /// Resets a Space's logins and site data: it starts a new, empty cookie jar. Asks for `--yes`.
     SignOut(String),
     /// Lists every Space's cookie jar, and the jars kept on disk that no Space uses (read from
-    /// `Profile/jars.json`, as the last start wrote it; no running app needed).
+    /// `Profile/jars.json`; no running app needed).
     Jars,
+    /// Forgets a kept jar (no Space uses it): its folder goes at the next start. Asks for `--yes`.
+    ForgetJar(u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -414,14 +416,27 @@ fn parse_tabs(args: &[String]) -> Result<Cmd, String> {
 fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
     match args.first().map(String::as_str) {
         None | Some("list") => Ok(SpaceCmd::List),
-        Some("jars") => Ok(SpaceCmd::Jars),
+        Some("jars") => match args.get(1).map(String::as_str) {
+            None | Some("list") => Ok(SpaceCmd::Jars),
+            Some("forget") => {
+                let jar = arg_at(args, 2, "usage: lointain spaces jars forget <jar> --yes")?;
+                let jar: u64 = jar.parse().map_err(|_| format!("'{jar}' is not a jar number (see lointain spaces jars)"))?;
+                if !args.iter().any(|a| a == "--yes" || a == "-y") {
+                    return Err(format!(
+                        "forgetting jar {jar} deletes its cookies, site data, saved passwords and autofill at the next start; no Space uses it now. To confirm, add --yes: lointain spaces jars forget {jar} --yes"
+                    ));
+                }
+                Ok(SpaceCmd::ForgetJar(jar))
+            }
+            Some(other) => Err(format!("unknown jars subcommand '{other}' (expected list, forget)")),
+        },
         Some("switch") | Some("use") => Ok(SpaceCmd::Switch(arg_at(args, 1, "usage: lointain spaces switch <name|id>")?)),
         Some("new") | Some("create") => Ok(SpaceCmd::New(arg_at(args, 1, "usage: lointain spaces new <name>")?)),
         Some("delete") | Some("rm") => {
             let target = arg_at(args, 1, "usage: lointain spaces delete <name|id> --yes")?;
             if !args.iter().any(|a| a == "--yes" || a == "-y") {
                 return Err(format!(
-                    "deleting {target} closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it. To confirm, add --yes: lointain spaces delete {target} --yes"
+                    "deleting {target} closes its tabs and removes its logins, saved passwords, autofill, site permissions and the extensions added in it (the Space on the original profile, the first one, loses its cookies, saved passwords and autofill; its Web Store extensions and their storage stay, with the storage and permissions sites kept there, used by no Space). To confirm, add --yes: lointain spaces delete {target} --yes"
                 ));
             }
             Ok(SpaceCmd::Delete(target))
@@ -877,6 +892,8 @@ pub enum IpcRequest {
     SpaceDelete { target: String },
     /// Resets a Space's logins and site data (a new, empty cookie jar; other Spaces keep theirs).
     SpaceSignOut { target: String },
+    /// Forgets a kept jar (no Space uses it): recorded as let go, its folder goes at the next start.
+    JarForget { jar: u64 },
     Action { id: String },
     SpaceColor { color: String },
     // Page automation

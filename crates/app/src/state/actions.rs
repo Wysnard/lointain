@@ -73,6 +73,12 @@ impl State {
                     self.open_archive_space_confirm(cur, tx);
                 }
             }
+            Action::ForgetUnusedLogins => {
+                if !self.b.in_private() {
+                    let jars = self.jar_map.kept.clone();
+                    self.open_forget_jars_popup(jars, None, tx);
+                }
+            }
             Action::SignOutSpace => {
                 if !self.b.in_private() {
                     let cur = self.b.active_space;
@@ -894,8 +900,15 @@ impl State {
             return;
         }
         self.dirty = false;
-        if let Some(s) = &self.saver {
-            s.save(session::save(&self.b, &self.history));
+        // jars.json follows the session: a lost session or an older build's save then finds each
+        // space's jar by its name as it is now, never by a name it had at start. Written only
+        // when it changed (a rename, a new or deleted space), not with every save.
+        let jars = self.changed_jar_map().map(|(map, version)| (self.dir.join("Profile"), map, version));
+        match (&self.saver, jars) {
+            (Some(s), Some(j)) => s.save_with_jars(session::save(&self.b, &self.history), j),
+            (Some(s), None) => s.save(session::save(&self.b, &self.history)),
+            (None, Some((profile, map, version))) => crate::jars::write_jar_map_at(&profile, &map, version),
+            (None, None) => {}
         }
     }
 }

@@ -1,34 +1,12 @@
-# jar-move-hint: planted defect 1 (crates/app/src/jars.rs): a move never asks the page whether it is busy
-# command: cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && cargo test -q -p lointain-engine --lib jars::
+# jar-move-hint: planted defect 1 (crates/app/src/jars.rs): a busy page moves without asking
+# command: cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && cargo test -q -p lointain --lib jars:: && cargo test -q -p lointain-engine --lib jars::
 # exit 101
-FAIL  jar-move-hint. a planted defect made the check fail at crates/app/src/jars.rs: a move never asks the page whether it is busy (exit 101)
-witching_space_by_key_gives_the_page_the_keys --- FAILED
-sidebar_moves::dropping_on_a_space_moves_the_tab --- FAILED
-sidebar_moves::moving_the_last_tab_away_gives_the_browser_the_keys --- FAILED
-sidebar_moves::follow_the_tab_then_undo_from_its_new_space --- FAILED
-sidebar_moves::moving_a_tab_to_a_space_from_the_bar --- FAILED
-sidebar_moves::switching_space_forgets_the_landed_tab --- FAILED
-space_jars::a_move_made_while_another_waits_runs_after_it --- FAILED
-space_jars::a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar --- FAILED
-space_jars::every_move_entry_point_asks_the_page_first --- FAILED
+FAIL  jar-move-hint. a planted defect made the check fail at crates/app/src/jars.rs: a busy page moves without asking (exit 101)
 space_jars::a_busy_page_asks_before_a_move_reloads_it --- FAILED
-space_jars::the_wait_for_a_silent_page_arms_a_wake --- FAILED
 space_jars::a_page_that_does_not_answer_is_asked_about --- FAILED
 space_jars::enter_on_the_busy_question_cancels --- FAILED
-thread 'sidebar_moves::a_move_to_a_space_can_be_undone_from_its_note' (27562422) panicked at crates/app/tests/engine_replay.rs:78:5:
-thread 'sidebar_moves::a_drop_after_switching_space_by_key_gives_the_page_the_keys' (27562419) panicked at crates/app/tests/engine_replay.rs:78:5:
-thread 'sidebar_moves::dropping_on_a_space_moves_the_tab' (27562440) panicked at crates/app/tests/engine_replay.rs:78:5:
-thread 'sidebar_moves::moving_the_last_tab_away_gives_the_browser_the_keys' (27562450) panicked at crates/app/tests/engine_replay.rs:78:5:
-thread 'sidebar_moves::follow_the_tab_then_undo_from_its_new_space' (27562445) panicked at crates/app/tests/engine_replay.rs:78:5:
-thread 'sidebar_moves::moving_a_tab_to_a_space_from_the_bar' (27562449) panicked at crates/app/tests/engine_replay.rs:78:5:
-thread 'sidebar_moves::switching_space_forgets_the_landed_tab' (27562458) panicked at crates/app/tests/engine_replay.rs:78:5:
-thread 'space_jars::a_move_made_while_another_waits_runs_after_it' (27562465) panicked at crates/app/tests/engine_replay/space_jars.rs:517:5:
-assertion `left == right` failed: the second move waits its turn
-thread 'space_jars::a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar' (27562463) panicked at crates/app/tests/engine_replay.rs:78:5:
-thread 'space_jars::every_move_entry_point_asks_the_page_first' (27562474) panicked at crates/app/tests/engine_replay/space_jars.rs:378:9:
-thread 'space_jars::a_busy_page_asks_before_a_move_reloads_it' (27562462) panicked at crates/app/tests/engine_replay/space_jars.rs:234:9:
-thread 'space_jars::the_wait_for_a_silent_page_arms_a_wake' (27562480) panicked at crates/app/tests/engine_replay/space_jars.rs:403:5:
-thread 'space_jars::a_page_that_does_not_answer_is_asked_about' (27562466) panicked at crates/app/tests/engine_replay/space_jars.rs:265:5:
-thread 'space_jars::enter_on_the_busy_question_cancels' (27562473) panicked at crates/app/tests/engine_replay/space_jars.rs:448:5:
-test result: FAILED. 50 passed; 14 failed; 0 ignored; 0 measured; 131 filtered out; finished in 0.19s
+thread 'space_jars::a_busy_page_asks_before_a_move_reloads_it' (27865987) panicked at crates/app/tests/engine_replay/space_jars.rs:236:9:
+thread 'space_jars::a_page_that_does_not_answer_is_asked_about' (27865993) panicked at crates/app/tests/engine_replay/space_jars.rs:267:5:
+thread 'space_jars::enter_on_the_busy_question_cancels' (27866000) panicked at crates/app/tests/engine_replay/space_jars.rs:457:5:
+test result: FAILED. 65 passed; 3 failed; 0 ignored; 0 measured; 131 filtered out; finished in 0.18s
 error: test failed, to rerun pass `-p lointain --test engine_replay`

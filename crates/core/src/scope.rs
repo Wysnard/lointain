@@ -962,6 +962,8 @@ pub fn delete_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupIt
     } else {
         format!("Closes {n} tab{} (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords", if n == 1 { "" } else { "s" })
     };
+    // The Space on the original profile: its Web Store extensions and their storage stay.
+    let subtitle = if !sp.private && sp.jar == crate::JarId::ORIGINAL { format!("{subtitle}; its extensions and their storage stay") } else { subtitle };
     let title = if sp.private { "End private browsing".into() } else { format!("Delete “{}”", sp.name) };
     let action = if sp.private { "End" } else { "Delete" };
     let delete_row = FollowupItem::command(title, subtitle, action, FollowupTarget::ConfirmDeleteSpace).danger();

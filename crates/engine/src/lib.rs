@@ -619,6 +619,13 @@ pub struct Jars {
     pub wipe_original: bool,
 }
 
+/// Tidies the jar folders under `root` as `jars` says, before Chromium starts (see `jars::tidy`):
+/// the app calls it itself, so it can record in jars.json that the drops and the wipe are done
+/// before Chromium runs. Returns the jars removed and the jars seeded.
+pub fn tidy_jars(root: &std::path::Path, jars: &Jars) -> (Vec<u64>, Vec<u64>) {
+    jars::tidy(root, &jars.dropped, &jars.seed, jars.wipe_original)
+}
+
 static OPTIONS: Mutex<Option<Options>> = Mutex::new(None);
 static HIDDEN: AtomicBool = AtomicBool::new(false);
 static BACKGROUND: AtomicBool = AtomicBool::new(false);

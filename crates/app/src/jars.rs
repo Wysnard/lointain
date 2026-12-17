@@ -21,12 +21,14 @@ use crate::state::State;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MoveOp {
     /// A tab dropped in the sidebar (on a Space dot, or in another Space's list), or the bar's
-    /// "Move tab to <Space>".
-    Drop(TabId, Spot),
+    /// "Move tab to <Space>", with the Space it was going to when asked: a replay lands it there
+    /// even if another Space is on screen by then.
+    Drop(TabId, Spot, SpaceId),
     /// The tab menu's Move to Space.
     Menu(TabId, SpaceId),
-    /// The selected tabs, from the selection's action bar.
-    Selected(SpaceId),
+    /// The selected tabs as they were when asked (in order), from their Space to the other: a
+    /// replay moves exactly those, whatever is selected by then.
+    Selected(Vec<TabId>, SpaceId, SpaceId),
     /// A folder dropped on a Space dot.
     DropFolder(FolderId, Spot),
     /// The folder menu's Move to Space.
@@ -73,15 +75,17 @@ impl State {
         if std::mem::take(&mut self.move_approved) {
             return false;
         }
+        // One question at a time, and moves in the order they were made: while one waits (or
+        // others wait their turn), this one waits too, even with no page to ask about, and runs
+        // once those before it settle. A move the queue replays is not queued again.
+        if !self.draining_moves && (self.pending_move.is_some() || !self.queued_moves.is_empty()) {
+            self.queued_moves.push_back(op);
+            return true;
+        }
         let dst_jar = self.b.space_jar(dst);
         let pages: Vec<TabId> = tabs.iter().copied().filter(|t| self.created.contains(t) && self.page_jars.get(t).is_some_and(|j| *j != dst_jar)).collect();
         if pages.is_empty() {
             return false;
-        }
-        if self.pending_move.is_some() {
-            // One question at a time: this move waits its turn and runs once the first settles.
-            self.queued_moves.push_back(op);
-            return true;
         }
         self.next_move_req += 1;
         let req = MOVE_REQ_BASE + self.next_move_req;
@@ -233,11 +237,14 @@ impl State {
     /// Makes `op` as its entry point does (a move that needs it asks its pages first).
     fn dispatch_move(&mut self, op: MoveOp) {
         match op {
-            MoveOp::Drop(tab, at) => self.drop_tab(tab, at),
+            // A drop in a list lands in the Space that was on screen when it was made.
+            MoveOp::Drop(tab, at, dst) if !matches!(at, Spot::Space(_)) && self.b.active_space != dst => self.drop_tab(tab, Spot::Space(dst)),
+            MoveOp::Drop(tab, at, _) => self.drop_tab(tab, at),
             MoveOp::Menu(tab, dst) => self.move_tab_to_space_by_id(tab, dst),
-            MoveOp::Selected(dst) => self.move_selected_tabs_to_space(dst),
+            MoveOp::Selected(tabs, from, dst) => self.move_tabs_from_space(from, tabs, dst),
+            // A folder only ever drops on a Space's dot: the menu's way finds it in any Space.
+            MoveOp::DropFolder(fid, Spot::Space(dst)) | MoveOp::MenuFolder(fid, dst) => self.move_folder_to_space(fid, dst),
             MoveOp::DropFolder(fid, at) => self.drop_folder(fid, at),
-            MoveOp::MenuFolder(fid, dst) => self.move_folder_to_space(fid, dst),
         }
     }
 
@@ -248,7 +255,9 @@ impl State {
             && self.confirm.is_none()
             && let Some(op) = self.queued_moves.pop_front()
         {
+            self.draining_moves = true;
             self.dispatch_move(op);
+            self.draining_moves = false;
             tx.animated();
         }
     }
@@ -311,11 +320,52 @@ impl State {
     pub(crate) fn let_jar_go(&mut self, jar: JarId) {
         // Recorded first, in jars.json: only a jar recorded as let go is ever deleted, and a
         // crash before the session is saved still deletes it at the next start.
-        let profile = self.dir.join("Profile");
-        let mut map = read_jar_map(&profile);
-        map.drop_jar(jar.0);
-        write_jar_map(&profile, &map);
+        self.jar_map.drop_jar(jar.0);
+        self.write_jars_now();
         self.engine.send(Command::DropJar(jar.0));
+    }
+
+    /// jars.json with the spaces as they are now, written at once, on this thread (a drop, a
+    /// reset of the original profile, a forgotten jar: before anything acts on it).
+    pub(crate) fn write_jars_now(&mut self) {
+        let (map, version) = self.next_jar_map();
+        write_jar_map_at(&self.dir.join("Profile"), &map, version);
+    }
+
+    /// [`State::next_jar_map`] when the spaces' jars or names changed since it was last written;
+    /// `None` (nothing to write) otherwise.
+    pub(crate) fn changed_jar_map(&mut self) -> Option<(lointain_core::JarMap, u64)> {
+        let now = self.jar_map.with_spaces_of(&self.b);
+        if now == self.jar_map && self.jar_map_version > 0 {
+            return None;
+        }
+        Some(self.next_jar_map())
+    }
+
+    /// The jar map with the spaces as they are now (a rename, a new space), and its version.
+    pub(crate) fn next_jar_map(&mut self) -> (lointain_core::JarMap, u64) {
+        self.jar_map = self.jar_map.with_spaces_of(&self.b);
+        self.jar_map_version += 1;
+        (self.jar_map.clone(), self.jar_map_version)
+    }
+
+    /// Forgets kept jars (no space uses them): recorded as let go, so their folders go at the
+    /// next start. The jars still in use are left alone.
+    pub fn forget_jars(&mut self, jars: &[u64]) -> usize {
+        let kept: Vec<u64> = self.jar_map.kept.iter().map(|(_, j)| *j).filter(|j| jars.contains(j)).collect();
+        if kept.is_empty() {
+            return 0;
+        }
+        for &j in &kept {
+            self.jar_map.drop_jar(j);
+        }
+        self.write_jars_now();
+        for &j in &kept {
+            self.engine.send(Command::DropJar(j));
+        }
+        let n = kept.len();
+        self.notify_success(if n == 1 { "Forgot 1 unused set of logins: removed at the next start".to_string() } else { format!("Forgot {n} unused sets of logins: removed at the next start") });
+        n
     }
 
     /// Signs `space` out of everything: it gets a new, empty jar, its pages are let go (the
@@ -325,8 +375,12 @@ impl State {
         let Ok((old, new)) = self.b.renew_jar(space) else { return false };
         self.rehome_pages();
         if old == new {
-            // The original profile stays this space's: only its cookies go now (not recorded as
-            // let go, which would delete its logins again at the next start).
+            // The original profile stays this space's: its passwords and autofill go at the next
+            // start, recorded in jars.json before anything acts (a crash before the save still
+            // wipes, and the start that wipes marks it done before Chromium runs), and only its
+            // cookies go now (not recorded as let go, which would delete later sign-ins again).
+            self.jar_map.wipe_original = true;
+            self.write_jars_now();
             self.engine.send(Command::DropJar(old.0));
         } else {
             // Its cookies go now, its folder at the next start.
@@ -356,6 +410,36 @@ fn jar_map_file(profile: &std::path::Path) -> std::path::PathBuf {
 /// The jar map the last start wrote (empty when there is none or it cannot be read).
 pub fn read_jar_map(profile: &std::path::Path) -> lointain_core::JarMap {
     std::fs::read(jar_map_file(profile)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// At start, before Chromium: writes `map` (each space's jar, before any copy or removal), tidies
+/// the jar folders as it says (the dropped jars, the first space's pending wipe, the upgrade's
+/// copies in `seed`), and records right away that the drops and the wipe are done, so a start
+/// cut short after this never repeats them (a wipe repeated after a crash would take passwords
+/// saved since). The original profile, once dropped, stays `original_gone` for good.
+pub fn tidy_jars_before_chromium(profile: &std::path::Path, map: &mut lointain_core::JarMap, seed: Vec<u64>) {
+    write_jar_map(profile, map);
+    lointain_engine::tidy_jars(profile, &lointain_engine::Jars { dropped: map.dropped.clone(), seed, wipe_original: map.wipe_original });
+    let on_disk = lointain_engine::jars_on_disk(profile);
+    map.dropped.retain(|j| *j != 0 && on_disk.contains(j));
+    map.wipe_original = false;
+    write_jar_map(profile, map);
+}
+
+/// The version of the jar map last written to each profile folder, by [`write_jar_map_at`].
+static WRITTEN: std::sync::Mutex<Option<std::collections::HashMap<std::path::PathBuf, u64>>> = std::sync::Mutex::new(None);
+
+/// Writes the jar map as of `version` (the app's count of changes to it), unless a newer one was
+/// written already: the save thread may still hold an older snapshot when a drop is written at
+/// once from the UI thread, and must never put it back over the drop.
+pub fn write_jar_map_at(profile: &std::path::Path, map: &lointain_core::JarMap, version: u64) {
+    let mut written = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
+    let last = written.get_or_insert_with(Default::default).entry(profile.to_path_buf()).or_insert(0);
+    if version < *last {
+        return;
+    }
+    write_jar_map(profile, map);
+    *last = version;
 }
 
 /// Writes the jar map, through a file beside it, so a start cut short never leaves half of it.
@@ -463,5 +547,58 @@ mod tests {
         let _ = s.b.switch_space(other);
         let here: Vec<&str> = s.extensions.iter().filter(|e| crate::extensions::runs_here(&s, e)).map(|e| e.id.as_str()).collect();
         assert_eq!(here, vec!["fromconfig"]);
+    }
+
+    fn profile(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("lointain-app-jars-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Default")).unwrap();
+        d
+    }
+
+    /// Review of 9fc7708, finding 5: the first space's reset is recorded in jars.json before it
+    /// acts, the start that wipes marks it done before Chromium runs, and a start after a crash
+    /// does not wipe again (passwords saved after the wipe stay).
+    #[test]
+    fn the_first_spaces_reset_wipes_once_even_across_a_crash() {
+        let p = profile("wipe");
+        std::fs::write(p.join("Default/Login Data"), "old passwords").unwrap();
+        let mut map = lointain_core::JarMap { wipe_original: true, ..Default::default() };
+        tidy_jars_before_chromium(&p, &mut map, vec![]);
+        assert!(!p.join("Default/Login Data").exists(), "wiped");
+        assert!(!read_jar_map(&p).wipe_original, "and recorded as done before Chromium runs");
+        // Chromium saves a password; then a crash, and a start from what is on disk.
+        std::fs::write(p.join("Default/Login Data"), "saved after the reset").unwrap();
+        let mut again = read_jar_map(&p);
+        tidy_jars_before_chromium(&p, &mut again, vec![]);
+        assert!(p.join("Default/Login Data").exists(), "never wiped twice");
+        let _ = std::fs::remove_dir_all(p);
+    }
+
+    /// Finding 2: a dropped original profile has its site logins removed once and stays let go
+    /// for good, start after start.
+    #[test]
+    fn a_dropped_original_profile_stays_let_go() {
+        let p = profile("gone");
+        let mut map = lointain_core::JarMap::default();
+        map.drop_jar(0);
+        std::fs::write(p.join("Default/Login Data"), "Personal's passwords").unwrap();
+        tidy_jars_before_chromium(&p, &mut map, vec![]);
+        assert!(!p.join("Default/Login Data").exists());
+        let on_disk = read_jar_map(&p);
+        assert!(on_disk.original_gone && on_disk.dropped.is_empty(), "{on_disk:?}");
+        let _ = std::fs::remove_dir_all(p);
+    }
+
+    /// Finding 1: an older snapshot (still in the save thread) is never written over a newer
+    /// one (a drop written at once).
+    #[test]
+    fn an_older_jar_map_never_overwrites_a_newer_one() {
+        let p = profile("versions");
+        let newer = lointain_core::JarMap { dropped: vec![3], ..Default::default() };
+        write_jar_map_at(&p, &newer, 5);
+        write_jar_map_at(&p, &lointain_core::JarMap::default(), 4);
+        assert_eq!(read_jar_map(&p).dropped, vec![3]);
+        let _ = std::fs::remove_dir_all(p);
     }
 }

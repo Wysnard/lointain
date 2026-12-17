@@ -1,12 +1,6 @@
 [
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        if pages.is_empty() {\n            return false;\n        }\n        if self.pending_move",
-  "replace": "        if true {\n            return false;\n        }\n        if self.pending_move",
-  "why": "a move never asks the page whether it is busy"
- },
- {
-  "file": "crates/app/src/jars.rs",
   "find": "        if p.busy.is_empty() {\n            self.run_move(p.op, tx);",
   "replace": "        if true {\n            self.run_move(p.op, tx);",
   "why": "a busy page moves without asking"
@@ -67,12 +61,6 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        if self.pending_move.is_some() {\n            // One question at a time",
-  "replace": "        if true {\n            // One question at a time",
-  "why": "a move made while another waits is refused even with nothing to ask"
- },
- {
-  "file": "crates/app/src/jars.rs",
   "find": "        self.hint_questions.insert(req, id);",
   "replace": "        self.hint_questions.clear();\n        self.hint_questions.insert(req, id);",
   "why": "a second sign-in question overwrites the first"
@@ -97,14 +85,74 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        let mut map = read_jar_map(&profile);\n        map.drop_jar(jar.0);\n        write_jar_map(&profile, &map);\n",
-  "replace": "",
+  "find": "            self.engine.send(Command::DropJar(old.0));\n        } else {",
+  "replace": "            self.let_jar_go(old);\n        } else {",
+  "why": "the first Space's reset records the original profile as let go"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if pages.is_empty() {\n            return false;\n        }\n        self.next_move_req += 1;",
+  "replace": "        if true {\n            return false;\n        }\n        self.next_move_req += 1;",
+  "why": "a move never asks the page whether it is busy"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if !self.draining_moves && (self.pending_move.is_some() || !self.queued_moves.is_empty()) {",
+  "replace": "        if !self.draining_moves && self.pending_move.is_some() && !tabs.is_empty() && false {",
+  "why": "a move made while another waits overtakes it or is lost (finding 4)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        self.jar_map.drop_jar(jar.0);\n        self.write_jars_now();\n        self.engine.send(Command::DropJar(jar.0));",
+  "replace": "        self.engine.send(Command::DropJar(jar.0));",
   "why": "a jar is let go without being recorded in jars.json (findings 2 and 4)"
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "            self.engine.send(Command::DropJar(old.0));\n        } else {",
-  "replace": "            self.let_jar_go(old);\n        } else {",
-  "why": "the first Space's reset records the original profile as let go"
+  "find": "            MoveOp::Drop(tab, at, dst) if !matches!(at, Spot::Space(_)) && self.b.active_space != dst => self.drop_tab(tab, Spot::Space(dst)),\n",
+  "replace": "",
+  "why": "a held drop lands in whichever Space is on screen at the answer (finding 3)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "            MoveOp::Selected(tabs, from, dst) => self.move_tabs_from_space(from, tabs, dst),",
+  "replace": "            MoveOp::Selected(_tabs, _from, dst) => self.move_selected_tabs_to_space(dst),",
+  "why": "a held selection moves whatever is selected at the answer (finding 3)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "            self.jar_map.wipe_original = true;\n",
+  "replace": "",
+  "why": "the first Space's reset is not recorded in jars.json (finding 5)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "    map.wipe_original = false;\n    write_jar_map(profile, map);",
+  "replace": "    write_jar_map(profile, map);",
+  "why": "the wipe is not marked done before Chromium starts: a crash wipes twice (finding 5)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "    if version < *last {\n        return;\n    }",
+  "replace": "",
+  "why": "an older snapshot is written over a newer jar map (finding 1)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        for &j in &kept {\n            self.jar_map.drop_jar(j);\n        }",
+  "replace": "",
+  "why": "forgetting a kept jar does not record its drop (finding 6)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        if now == self.jar_map && self.jar_map_version > 0 {\n            return None;\n        }",
+  "replace": "        if self.jar_map_version > 0 {\n            return None;\n        }",
+  "why": "a save of the session leaves jars.json as it was at start (finding 1)"
+ },
+ {
+  "file": "crates/app/src/confirm.rs",
+  "find": "        // Moves that waited their turn behind any confirmation run now.\n        self.next_queued_move(tx);\n        tx.animated();\n        true\n    }\n\n    /// Quietly",
+  "replace": "        tx.animated();\n        true\n    }\n\n    /// Quietly",
+  "why": "moves queued behind a cancelled confirmation stall (finding 4)"
  }
 ]

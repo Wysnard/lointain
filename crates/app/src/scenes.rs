@@ -98,6 +98,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings-logins", |s| {
         s.open_settings_section(settings::Section::General);
         s.settings.search = rune::TextEdit::new("logins");
+        // A jar no Space uses now (a renamed Space's): its row offers Forget….
+        s.jar_map.kept = vec![("Side".into(), 4)];
+    }),
+    // Forgetting kept logins asks first (Settings → General → Logins per Space, the bar).
+    ("forget-jars-confirm", |s| {
+        s.bar_inline = true;
+        s.confirm = Some(crate::confirm::SpaceConfirm::ForgetJars { jars: vec![("Side".into(), 4)], return_focus: None });
     }),
     // A move between Spaces that would reload a busy page asks first (jars.rs).
     ("move-busy-confirm", |s| {

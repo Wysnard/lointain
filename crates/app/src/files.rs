@@ -259,13 +259,16 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
 }
 
 /// A background writer for the session file: the newest save wins, writes are atomic.
+/// jars.json to write beside a session: the profile folder, the map, and its version.
+pub type JarWrite = (PathBuf, lointain_core::JarMap, u64);
+
 pub struct Saver {
-    tx: mpsc::Sender<Saved>,
+    tx: mpsc::Sender<(Saved, Option<JarWrite>)>,
 }
 
 impl Saver {
     pub fn new(dir: &Path) -> Saver {
-        let (tx, rx) = mpsc::channel::<Saved>();
+        let (tx, rx) = mpsc::channel::<(Saved, Option<JarWrite>)>();
         let file = dir.join("session.json");
         std::thread::Builder::new()
             .name("lointain-save".into())
@@ -275,11 +278,17 @@ impl Saver {
                     while let Ok(newer) = rx.try_recv() {
                         s = newer;
                     }
+                    let (s, jars) = s;
                     if let Ok(json) = serde_json::to_vec_pretty(&s) {
                         let tmp = file.with_extension("json.tmp");
                         if std::fs::write(&tmp, json).is_ok() {
                             let _ = std::fs::rename(&tmp, &file);
                         }
+                    }
+                    // jars.json follows the session it belongs to (atomically, and never over a
+                    // newer one: see `jars::write_jar_map_at`).
+                    if let Some((profile, map, version)) = jars {
+                        crate::jars::write_jar_map_at(&profile, &map, version);
                     }
                     std::thread::sleep(Duration::from_millis(500));
                 }
@@ -288,7 +297,11 @@ impl Saver {
         Saver { tx }
     }
     pub fn save(&self, s: Saved) {
-        let _ = self.tx.send(s);
+        let _ = self.tx.send((s, None));
+    }
+    /// Saves the session and, after it, jars.json.
+    pub fn save_with_jars(&self, s: Saved, jars: JarWrite) {
+        let _ = self.tx.send((s, Some(jars)));
     }
 }
 

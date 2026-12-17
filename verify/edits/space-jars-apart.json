@@ -79,32 +79,44 @@
  },
  {
   "file": "crates/core/src/model/jars.rs",
-  "find": "            && !dropped.contains(&0)\n",
-  "replace": "",
-  "why": "a let-go original profile is taken back"
- },
- {
-  "file": "crates/core/src/model/jars.rs",
-  "find": "            if present(jar) {\n                continue;\n            }",
-  "replace": "",
-  "why": "a space with logins of its own takes a kept jar over them"
- },
- {
-  "file": "crates/core/src/model/jars.rs",
-  "find": "&& !used.contains(j) && !dropped.contains(j));",
-  "replace": "&& !used.contains(j));",
-  "why": "a space takes back a jar that was let go"
- },
- {
-  "file": "crates/core/src/model/jars.rs",
   "find": "        map.dropped = dropped.clone();\n",
   "replace": "",
   "why": "the recorded drops are forgotten at the next start"
  },
  {
   "file": "crates/core/src/model/jars.rs",
-  "find": "            if present(j) && !used.contains(&j) && !dropped.contains(&j) && !map.kept.iter().any(|(_, k)| *k == j) {\n                map.kept.push((n, j));",
+  "find": "            && !gone\n",
+  "replace": "",
+  "why": "a let-go original profile is taken back (review of 9fc7708, finding 2)"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        let gone = prev.original_gone || dropped.contains(&0);",
+  "replace": "        let gone = dropped.contains(&0);",
+  "why": "the original profile's drop is forgotten once the wipe is done"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        if gone {\n            for &i in &normal {",
+  "replace": "        if false {\n            for &i in &normal {",
+  "why": "a space still naming the let-go original profile keeps reading it"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "            if present(j) && !(j == 0 && gone) && !used.contains(&j) && !dropped.contains(&j) && !map.kept.iter().any(|(_, k)| *k == j) {\n                map.kept.push((n, j));",
   "replace": "            if false {\n                map.kept.push((n, j));",
   "why": "a jar no space names is forgotten, not kept under its name"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        if jar == 0 {\n            self.original_gone = true;\n        }",
+  "replace": "",
+  "why": "dropping the original profile does not mark it gone for good"
+ },
+ {
+  "file": "crates/core/src/model/jars.rs",
+  "find": "        JarMap { spaces: now.spaces, archived: now.archived,",
+  "replace": "        JarMap { spaces: self.spaces.clone(), archived: self.archived.clone(),",
+  "why": "the saved map keeps the spaces' names from the start (finding 1)"
  }
 ]
