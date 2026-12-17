@@ -193,7 +193,10 @@ pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx
     // Fingers touching down since the last swipe began start the next one, whatever Rune
     // makes of their timing.
     let touched = touched_since(s);
-    if ev.momentum && !touched {
+    // A swipe under way is fingers, whatever Rune calls it: a touchdown within 50 ms of the last
+    // lift (a quick chain) has Rune take the whole new swipe for that lift's coasting.
+    let fingers = matches!(s.space_swipe.gesture, Gesture::Undecided { .. } | Gesture::Tracking);
+    if ev.momentum && !touched && !fingers {
         // Coasting after a swipe goes nowhere; after a declined gesture it is not ours.
         return matches!(s.space_swipe.gesture, Gesture::Coasting | Gesture::Swallowing);
     }
@@ -418,6 +421,9 @@ pub fn step(s: &mut State, clock: f64) -> bool {
         sw.dx = 0.0;
         sw.toward = None;
         sw.settle = None;
+        // Landed: place the page once more, so the engine checks every page window against
+        // AppKit and puts away one a quick run of switches left on screen.
+        s.shown = None;
     }
     true
 }

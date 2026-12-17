@@ -247,10 +247,13 @@ run_12() {
   echo "run 12: one swipe on the sidebar switches one Space, even when its coasting reaches it late, and quick swipes chain"
   rm -rf "$home"; mkdir -p "$home"
   sed 's/^spaces = .*/spaces = ["Personal", "Work", "Reading"]/' defaults/config.toml >"$home/config.toml"
-  LOINTAIN_EXTENSIONS="" LOINTAIN_SWIPE_TRACE=1 launch 15 "3:open=about:blank,4:point,5:swipe-late=-9,8:space?,8.5:swipe=9,10.5:space?,11:swipe=-9,11.25:swipe=-9,14:space?"
-  if [ "$(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' ')" = "Work Personal Reading " ]; then ok "each swipe moved one Space, the last two chained (Work, Personal, then Work and Reading)"
+  LOINTAIN_EXTENSIONS="" LOINTAIN_SWIPE_TRACE=1 LOINTAIN_DEBUG=1 launch 21 "3:open=about:blank,4:point,5:swipe-late=-9,8:space?,8.5:swipe=9,10.5:space?,11:swipe=-9,11.25:swipe=-9,14:space?,14.5:open=about:blank,15.5:space=Personal,16:stray=Reading,16.5:swipe=-9,18.5:space?,19:pages?"
+  if [ "$(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' ')" = "Work Personal Reading Work " ]; then ok "each swipe moved one Space, two of them chained (Work, Personal, then Work and Reading, then Work)"
   else bad "each swipe moved one Space (got: $(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' '))"; fi
   expect "the late coasting was swallowed, not taken for a swipe" 'gesture=Swallowing'
+  expect "a page left on screen behind the engine's back is put away when a swipe lands" 'was on screen though hidden: hidden again'
+  if grep -q '\[poke\] space Work .*on_screen=\[[0-9]*\]$' "$log" && [ "$(grep -c '\[poke\] space Work' "$log")" -ge 1 ]; then ok "only the active Space's page is on screen after it"
+  else bad "only the active Space's page is on screen after it"; fi
 }
 
 run_9() {

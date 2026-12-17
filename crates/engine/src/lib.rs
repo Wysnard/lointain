@@ -1838,6 +1838,15 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                     _ => rect,
                 };
                 let want = Some(*k) == key || partner.is_some_and(|(pk, _)| pk == *k);
+                // AppKit's word over the flag: a page on screen that should not be, put there
+                // behind the flag's back, goes. (Only that way: a shown page whose browser
+                // window is minimised is not on screen either, and must not be ordered in.)
+                if !want && !tab.visible && mac::on_screen(&ns) {
+                    if debug() {
+                        eprintln!("[show] tab {k} was on screen though hidden: hidden again");
+                    }
+                    tab.visible = true;
+                }
                 // Hidden tabs stay ordered out; the shown one is a child of the browser window.
                 if want && ns.parentWindow().is_none() {
                     mac::adopt(&p, &ns, *RADIUS.lock().unwrap());
@@ -2697,6 +2706,13 @@ pub fn focus_page(key: TabKey) {
         };
         let legacy = std::env::var("LOINTAIN_FOCUS").is_ok_and(|v| v == "legacy");
         FOCUS_ON_SHOW.with(|f| f.set(if shown.is_some() || legacy { None } else { Some(key) }));
+        // Not on screen yet: Chromium's focus waits for `show` too (FOCUS_ON_SHOW gives both).
+        // Focused while hidden, Chromium could make its window key later, after a quick run of
+        // Space switches had moved on, and leave a Space's page that is no longer shown on top
+        // of the one that is.
+        if shown.is_none() && !legacy {
+            return;
+        }
     }
     with_browser(key, |b| {
         if let Some(h) = b.host() {
@@ -3215,6 +3231,48 @@ pub fn finger_touchdowns() -> Option<u64> {
 pub fn dump_windows(tag: &str) {
     #[cfg(target_os = "macos")]
     mac::dump_windows(tag);
+}
+
+/// The page windows on screen now (live checks: they must be the active tab's).
+pub fn visible_pages() -> Vec<TabKey> {
+    let mut v: Vec<TabKey> = TABS.with(|t| t.borrow().iter().filter(|(_, w)| w.visible).map(|(k, _)| *k).collect());
+    v.sort_unstable();
+    v
+}
+
+/// Puts `key`'s page window on screen without telling the engine's own flag (live checks): the
+/// stray page a quick run of Space switches could leave, which the next `show` must put away.
+pub fn stray_page(key: TabKey) {
+    #[cfg(target_os = "macos")]
+    TABS.with(|t| {
+        if let (Some(ns), Some(p)) = (t.borrow().get(&key).and_then(|w| w.ns.clone()), parent()) {
+            mac::adopt(&p, &ns, *RADIUS.lock().unwrap());
+            mac::set_visible(&ns, true);
+        }
+    });
+}
+
+/// Every page window as AppKit has it (live checks): key, the engine's flag, whether the window
+/// is really on screen, its x on screen, and whether it is a child of the browser window.
+pub fn page_windows() -> Vec<(TabKey, bool, bool, i64, bool)> {
+    #[cfg(target_os = "macos")]
+    {
+        let p = parent();
+        let mut v: Vec<_> = TABS.with(|t| {
+            t.borrow()
+                .iter()
+                .filter_map(|(k, w)| {
+                    let ns = w.ns.as_ref()?;
+                    let child = p.as_ref().is_some_and(|p| ns.parentWindow().as_deref() == Some(&**p));
+                    Some((*k, w.visible, ns.isVisible(), ns.frame().origin.x as i64, child))
+                })
+                .collect()
+        });
+        v.sort_unstable_by_key(|x| x.0);
+        v
+    }
+    #[cfg(not(target_os = "macos"))]
+    vec![]
 }
 
 /// Where `key`'s page window really is, as a top-left rect in the browser window's content.

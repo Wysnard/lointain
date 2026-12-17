@@ -173,6 +173,11 @@ pub fn screen_rect(parent: &NSWindow, rect: [f64; 4]) -> Option<[f64; 4]> {
 /// window, so [`adopt`] puts it back when it is shown): macOS then reports it occluded and
 /// Chromium treats the page as hidden, so a tab you left stops drawing frames, reports
 /// `document.hidden`, and holds its permission prompts until you come back.
+/// Whether a page window can be seen: ordered in, and not faded out by [`set_visible`].
+pub fn on_screen(w: &NSWindow) -> bool {
+    w.isVisible() && w.alphaValue() > 0.0
+}
+
 pub fn set_visible(child: &NSWindow, visible: bool) {
     child.setAlphaValue(if visible { 1.0 } else { 0.0 });
     child.setIgnoresMouseEvents(!visible);

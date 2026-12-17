@@ -155,11 +155,22 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         "swipe-late" => engine::drive_swipe(SWIPE_AT, arg.parse().unwrap_or(-8), true),
         // Prints the active Space and where a swipe stands.
         "space?" => eprintln!(
-            "[poke] space {} dx={} key_page={}",
+            "[poke] space {} dx={} key_page={} active={:?} on_screen={:?}",
             s.b.current().name,
             s.space_swipe.dx,
-            s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))
+            s.b.current().active.is_some_and(|t| engine::page_is_key(t.0)),
+            s.b.current().active.map(|t| t.0),
+            engine::visible_pages()
         ),
+        // Every page window as AppKit has it: (tab, engine flag, on screen, x, child of the window).
+        "pages?" => eprintln!("[poke] pages {:?}", engine::page_windows()),
+        // Puts the page of Space NAME's active tab on screen behind the engine's back (the stray
+        // page a quick run of switches could leave).
+        "stray" => {
+            if let Some(t) = s.b.spaces.iter().find(|sp| sp.name == arg).and_then(|sp| sp.active) {
+                engine::stray_page(t.0);
+            }
+        }
         // Prints whether the active tab's page has the keys (its window is key).
         "focus?" => {
             let t = s.b.current().active.map(|t| t.0);

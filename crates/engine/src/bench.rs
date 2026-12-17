@@ -299,10 +299,20 @@ pub fn drive_swipe(at: (f64, f64), dx: i32, late: bool) {
         q.push_back((v.round() as i32, 0, 2));
     }
     q.push_back((0, 0, 3));
-    SWIPE.with(|s| *s.borrow_mut() = q);
+    // A swipe still on its way keeps its fingers' events (a slow, busy run posts late) and loses
+    // its coasting, which fingers touching down again end.
+    let busy = SWIPE.with(|s| {
+        let mut s = s.borrow_mut();
+        let busy = !s.is_empty();
+        s.retain(|&(_, phase, _)| phase > 0);
+        s.extend(q);
+        busy
+    });
     SWIPE_AT.with(|a| a.set(at));
     #[cfg(target_os = "macos")]
-    mac::on_main_after(0, swipe_tick);
+    if !busy {
+        mac::on_main_after(0, swipe_tick);
+    }
 }
 
 thread_local! {

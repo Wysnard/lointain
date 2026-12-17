@@ -405,3 +405,29 @@ fn quick_swipes_chain_one_space_each() {
     settle(&mut rt);
     assert_eq!(active_name(&rt), "Work");
 }
+
+/// A chain so quick the next swipe touches down within 50 ms of the last lift: Rune takes the
+/// whole new swipe for the last one's coasting (it marks its events as momentum), yet the
+/// fingers counted down again make it a swipe, every event of it.
+#[test]
+fn a_touchdown_right_after_the_lift_is_a_swipe_though_rune_calls_it_coasting() {
+    use lointain_engine::Event;
+    use lointain_engine::seam::{Replay, Step};
+    let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
+    replay.borrow_mut().world.finger_touchdowns = Some(1);
+    let mut rt = rt_with(|s| s.engine = engine);
+    let at = over_list(&rt);
+    let quick = |rt: &mut Runtime<State>| {
+        pad(rt, at, 0.0, 0.0, GesturePhase::Began);
+        for _ in 0..5 {
+            pad(rt, at, -14.0, 0.0, GesturePhase::Moved);
+        }
+        pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
+    };
+    quick(&mut rt);
+    assert_eq!(active_name(&rt), "Work");
+    // The next touchdown at once, one frame after the lift.
+    replay.borrow_mut().world.finger_touchdowns = Some(2);
+    quick(&mut rt);
+    assert_eq!(active_name(&rt), "Reading", "the chained swipe switched too");
+}
