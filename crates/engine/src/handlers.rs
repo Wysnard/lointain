@@ -936,8 +936,14 @@ wrap_load_handler! {
             if key == POPOVER || key == POPUP || key == ANCHOR {
                 return;
             }
-            if http_status_code > 0 && frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+            let main = frame.filter(|f| f.is_main() != 0);
+            if http_status_code > 0 && main.is_some() {
                 emit(Event::Loaded(key));
+                if let Some(f) = main
+                    && let Some(js) = crate::webstore::script_for(&CefString::from(&f.url()).to_string(), HIDDEN.load(Ordering::SeqCst))
+                {
+                    f.execute_java_script(Some(&CefString::from(js)), Some(&CefString::from("lointain://webstore")), 0);
+                }
                 if let Some(b) = _browser {
                     sync_tab_zoom(key, b);
                 }

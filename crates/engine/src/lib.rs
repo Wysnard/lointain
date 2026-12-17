@@ -30,6 +30,7 @@ mod page_menu;
 mod recovery;
 mod site_cdp;
 mod switcher;
+mod webstore;
 
 pub use pointer::PeekZone;
 pub use seam::{Command, Engine};
