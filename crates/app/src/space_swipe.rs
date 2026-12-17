@@ -45,10 +45,10 @@ const FLICK_MIN_PTS: f32 = 20.0;
 /// when it arrives within 50 ms, and switching Space keeps the main thread longer than that:
 /// the coasting then looked like a fresh swipe and switched a second Space.
 const COAST_SECS: f64 = 0.35;
-/// The settle's spring: how fast it turns (radians a second) and how much it is held back (1 is
-/// just enough not to overshoot; a little less lands with the faintest give, as Arc does).
-const SPRING_OMEGA: f32 = 21.0;
-const SPRING_DAMPING: f32 = 0.88;
+/// The settle's spring, critically damped: it eases home once and never swings past it (a
+/// springier one read as the Spaces bouncing back and forth). Radians a second: higher lands
+/// sooner.
+const SPRING_OMEGA: f32 = 17.0;
 /// The fastest the fingers' speed carries into the settle (points a second).
 const MAX_CARRY: f32 = 2600.0;
 /// A settle is done when this close (points) and this slow (points a second), or this old.
@@ -56,7 +56,7 @@ const REST_PTS: f32 = 0.4;
 const REST_SPEED: f32 = 12.0;
 const SETTLE_MAX_SECS: f64 = 1.2;
 /// How much the outgoing Space fades as it slides out (0 none, 1 gone at the far edge).
-const FADE: f32 = 0.35;
+const FADE: f32 = 0.3;
 /// How far (share of the width) a notch of a sideways mouse wheel starts the new Space off.
 const NOTCH_SLIDE_SHARE: f32 = 0.35;
 /// Colour blend steps across the width (a new `Look` per step, cached per pair).
@@ -309,9 +309,9 @@ fn end(s: &mut State, cancelled: bool, at: Option<f64>, reduced_motion: bool, tx
         let from_space = s.b.active_space;
         s.switch_space(to);
         // The new Space's content stands where it was drawn beside the old one, and slides home.
-        // It keeps the fingers' speed toward home, at least enough to land briskly.
+        // It keeps the fingers' speed toward home (they were moving that way).
         let entered = if dx < 0.0 { dx + w } else { dx - w };
-        let carry = -entered.signum() * speed.abs().max(600.0);
+        let carry = -entered.signum() * speed.abs();
         settle_from(s, if reduced_motion { 0.0 } else { entered }, carry, Some(from_space));
         tx.instant();
     } else {
@@ -334,11 +334,14 @@ fn settle_from(s: &mut State, from: f32, speed: f32, toward: Option<SpaceId>) {
     } else {
         sw.dx = from;
         sw.toward = toward;
-        // Carried speed in proportion to the way left, so a fast flick near home lands
-        // without overshooting it more than a point or two.
-        let most = (from.abs() * SPRING_OMEGA * 1.3).min(MAX_CARRY);
+        // Only speed toward home carries (fingers still pulling outward as they lift would
+        // send the content further out and back), at least half the spring's own pace so it
+        // never stalls, and at most what a critically damped spring takes without passing
+        // home: speed toward home at `omega` times the way left lands exactly, never beyond.
+        let pace = from.abs() * SPRING_OMEGA;
+        let toward_home = (-speed * from.signum()).clamp(pace * 0.5, pace.min(MAX_CARRY));
         sw.side = from.signum();
-        sw.settle = Some(Settle { start: f64::NAN, from, speed: speed.clamp(-most, most) });
+        sw.settle = Some(Settle { start: f64::NAN, from, speed: -from.signum() * toward_home });
     }
 }
 
@@ -381,16 +384,13 @@ pub fn step(s: &mut State, clock: f64) -> bool {
     true
 }
 
-/// Where a damped spring released at `x0` with speed `v0` is after `t` seconds, and its speed.
+/// Where a critically damped spring released at `x0` with speed `v0` is after `t` seconds, and
+/// its speed. With `v0` toward home and no faster than `omega * x0`, it never passes home.
 fn spring(x0: f32, v0: f32, t: f32) -> (f32, f32) {
-    let (w, z) = (SPRING_OMEGA, SPRING_DAMPING);
-    let wd = w * (1.0 - z * z).sqrt();
-    let decay = (-z * w * t).exp();
-    let b = (v0 + z * w * x0) / wd;
-    let (sin, cos) = (wd * t).sin_cos();
-    let x = decay * (x0 * cos + b * sin);
-    let v = decay * ((b * wd - z * w * x0) * cos - (x0 * wd + z * w * b) * sin);
-    (x, v)
+    let w = SPRING_OMEGA;
+    let decay = (-w * t).exp();
+    let b = v0 + w * x0;
+    ((x0 + b * t) * decay, (v0 - w * b * t) * decay)
 }
 
 // ---- Drawing ------------------------------------------------------------------------------------
@@ -419,7 +419,7 @@ pub fn blend(s: &State) -> Option<String> {
 
 /// Wraps the Space's own part of the sidebar: while a swipe runs it is drawn `dx` aside, fading a
 /// little, with the Space it uncovers beside it. At rest the wrapper draws nothing of its own.
-pub fn pane(s: &State, l: &Look, pane: El) -> El {
+pub fn pane(s: &State, l: &Look, pane: El, win_h: f32) -> El {
     let sw = &s.space_swipe;
     let mut area = col().key("space-pane-area").w_full().min_h(0.0).grow(1.0);
     if sw.dx == 0.0 {
@@ -431,7 +431,7 @@ pub fn pane(s: &State, l: &Look, pane: El) -> El {
     if let Some(id) = sw.toward.filter(|_| sw.dx.signum() == sw.side) {
         // Content padded 10 on each side: one sidebar width apart leaves the usual 20 between.
         let x = if sw.dx < 0.0 { sw.dx + w } else { sw.dx - w };
-        area = area.child(ghost(s, l, id, w - 20.0).absolute(x, 0.0).opacity(0.45 + p * 0.55));
+        area = area.child(ghost(s, l, id, w - 20.0, win_h).absolute(x, 0.0).opacity(1.0 - (1.0 - p) * FADE));
     }
     area
 }
@@ -439,11 +439,18 @@ pub fn pane(s: &State, l: &Look, pane: El) -> El {
 /// The incoming Space as it slides in, laid out as the sidebar lays out a Space (title, pins, kept
 /// tabs, the divider, New tab, the tab list) so nothing jumps when it lands. Drawn only, no
 /// handlers: it becomes the real thing the moment the swipe lands.
-fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
+fn ghost(s: &State, l: &Look, id: SpaceId, w: f32, win_h: f32) -> El {
+    use lointain_core::{Folder, Section, TabId};
     use lointain_ui::sidebar as ui;
     let Some(sp) = s.b.space(id) else { return el() };
     let colour = crate::look::color(sp.color(&s.theme));
     let dot_ring = if l.dark { colour.alpha(0.0) } else { crate::look::mix_oklab(colour, l.ink, 0.34) };
+    let row_h = s.theme.layout.row_height;
+    let radius = s.theme.radius.control;
+    let icon_c = if l.dark { l.muted } else { ui::icon_ink(l) };
+    // No page running behind it: a resting kept link, or a tab gone to sleep.
+    let resting = |tid: TabId| sp.active != Some(tid) && (s.b.tab(tid).is_some_and(|t| !t.open) || s.is_asleep(tid));
+
     // As `space_title` draws it.
     let name = row()
         .grow(1.0)
@@ -467,46 +474,113 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     if sp.pinned.is_empty() {
         c = c.child(el());
     } else {
-        let grid_w = w + 6.0;
         let cells = sp.pinned.iter().map(|&tid| {
-            let mut tile = ui::pin_tile(row().center().child(crate::view::favicon(s, l, tid, 20.0)), l, s.theme.radius.control, false);
+            let mut fav = crate::view::favicon(s, l, tid, 20.0);
+            if resting(tid) {
+                fav = fav.opacity(0.45);
+            }
+            let mut tile = ui::pin_tile(row().center().child(fav), l, radius, resting(tid));
             if sp.active == Some(tid) {
                 tile = ui::pin_active(tile, l, None);
             }
             el().grow(1.0).min_w(crate::drag::PIN_CELL).padding(3.0).child(tile)
         });
-        c = c.child(row().w(grid_w).flex_wrap().mx(-3.0).my(-3.0).children(cells));
+        c = c.child(row().w(w + 6.0).flex_wrap().mx(-3.0).my(-3.0).children(cells));
     }
 
-    let row_h = s.theme.layout.row_height;
-    let radius = s.theme.radius.control;
-    let row_of = |tid: lointain_core::TabId, first: bool| -> Option<El> {
+    // A tab row as `view::rows` draws it at rest, with the kept link's mark.
+    let row_of = |tid: TabId, first: bool, nested: bool| -> Option<El> {
         let t = s.b.tab(tid)?;
         let active = sp.active == Some(tid);
-        let ink = ui::title_ink(l, if active { ui::TitleInk::Strong } else { ui::TitleInk::Rest });
-        let mut r = ui::tab_row(row_h, radius)
-            .child(ui::mark_spacer())
-            .child(ui::tab_body(crate::view::favicon(s, l, tid, 16.0), t.label(), ui::title_font(l, active), ink));
+        let dim = resting(tid);
+        let ink = ui::title_ink(l, if active { ui::TitleInk::Strong } else if dim { ui::TitleInk::Dim } else { ui::TitleInk::Rest });
+        let mark = if sp.is_preserved(tid) && t.is_away() {
+            ui::mark_button(l, rune::icon(&crate::icons::RETURN_ORIGIN, 13.5).color(if l.dark { l.ink } else { l.ink.alpha(0.85) }))
+        } else if sp.is_preserved(tid) {
+            let alpha = if dim { 0.55 } else { 0.72 };
+            ui::mark_button(l, rune::icon(&crate::icons::BOOKMARK_FILLED, 13.0).color(icon_c.alpha(alpha)))
+        } else {
+            ui::mark_spacer()
+        };
+        let mut fav = crate::view::favicon(s, l, tid, 16.0);
+        if dim {
+            fav = fav.opacity(0.48);
+        }
+        let mut r = ui::tab_row(row_h, radius).child(mark).child(ui::tab_body(fav, t.label(), ui::title_font(l, active), ink));
         r = ui::tab_row_fill(r, l, if active { ui::RowFill::Active } else { ui::RowFill::Rest });
         if active {
             r = r.child(ui::close_button(l, &crate::icons::CLOSE, true));
         }
-        Some(
-            el().w_full()
-                .pt(if first { crate::drag::ROW_TOP_FIRST } else { crate::drag::ROW_PAD_Y })
-                .pb(crate::drag::ROW_PAD_Y)
-                .child(r),
-        )
+        let mut cell = el()
+            .w_full()
+            .pt(if first { crate::drag::ROW_TOP_FIRST } else { crate::drag::ROW_PAD_Y })
+            .pb(crate::drag::ROW_PAD_Y)
+            .child(r);
+        if nested {
+            cell = cell.pl(16.0);
+        }
+        Some(cell)
     };
-    let rows_of = |ids: &[lointain_core::TabId], most: usize| -> Vec<El> {
-        ids.iter().take(most).enumerate().filter_map(|(i, &tid)| row_of(tid, i == 0)).collect()
+
+    // A folder as `folder_block` draws it at rest: its header (a count when closed), and its
+    // tabs under it along the guide line when open.
+    let folder = |f: &Folder| -> El {
+        let own = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
+        let folder_c = own.map_or(icon_c, |c| crate::look::mix_oklab(c, if l.dark { l.ink } else { ui::ink(l) }, if l.dark { 0.10 } else { 0.22 }));
+        let chev = if f.open { &crate::icons::CHEVRON_DOWN } else { &crate::icons::CHEVRON_RIGHT };
+        let mut header = row()
+            .w_full()
+            .h(row_h)
+            .pl(4.0)
+            .pr(5.0)
+            .gap(3.0)
+            .center_y()
+            .child(row().size(21.0, 23.0).center().shrink_by(0.0).child(rune::icon(chev, 13.0).color(icon_c)))
+            .child(
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(8.0)
+                    .center_y()
+                    .child(rune::icon(&crate::icons::FOLDER, 15.0).color(folder_c).shrink_by(0.0))
+                    .child(text(f.name.clone()).font(l.font(l.size, 550.0)).color(if l.dark { l.ink.alpha(0.86) } else { ui::ink(l) }).truncate().grow(1.0)),
+            );
+        if let Some(o) = &f.owner {
+            header = header.child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate().mr(6.0));
+        } else if !f.open {
+            header = header.child(text(f.tabs.len().to_string()).font(l.font(11.5, 400.0).features("'tnum' 1")).color(l.muted).mr(6.0).shrink_by(0.0));
+        }
+        let mut block = col().w_full().child(el().w_full().py(crate::drag::ROW_PAD_Y).child(header));
+        if f.open {
+            if f.tabs.is_empty() {
+                block = block.child(row().w_full().h(28.0).pl(32.0).center_y().child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(l.muted.alpha(0.75))));
+            } else {
+                let guide = match own {
+                    Some(c) => c.alpha(if l.dark { 0.55 } else { 0.85 }),
+                    None if l.dark => rune::Color::WHITE.alpha(0.12),
+                    None => l.line,
+                };
+                let rows = f.tabs.iter().take(GHOST_ROWS).filter_map(|&t| row_of(t, false, true));
+                block = block.child(col().w_full().children(rows).child(el().pin(Some(13.0), Some(3.0), None, Some(3.0)).w(1.0).fill(guide)));
+            }
+        }
+        block
     };
-    let kept = rows_of(&sp.kept, GHOST_ROWS / 2);
+    // The kept and regular folder zones keep to the heights the sidebar gives them (they scroll
+    // past it), as `kept_section` and `regular_folders_section` work them out.
+    let has_reg_folders = sp.folders_in(Section::Regular).next().is_some();
+    let zone = |children: Vec<El>, max_h: f32| col().w_full().min_h(row_h.min(34.0)).max_h(max_h).scroll(rune::ScrollSpec::default()).children(children);
+
+    // Kept links (never the list's first row: the tighter top is the tab list's) then kept folders.
+    let mut kept: Vec<El> = sp.kept.iter().take(GHOST_ROWS).filter_map(|&t| row_of(t, false, false)).collect();
+    kept.extend(sp.folders_in(Section::Kept).map(folder));
     if !kept.is_empty() {
         if !sp.pinned.is_empty() {
             c = c.child(el().w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
         }
-        c = c.child(col().w_full().children(kept));
+        let cap = (win_h * 0.42).max(160.0);
+        let max_h = if has_reg_folders { 72.0 + (win_h - 480.0).max(0.0) * 0.75 } else { 104.0 + (win_h - 480.0).max(0.0) * 0.75 }.min(cap);
+        c = c.child(zone(kept, max_h));
     }
     c = c.child(el().w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
 
@@ -519,14 +593,19 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         .gap(10.0)
         .center_y()
         .radius(radius)
-        .child(rune::icon(&crate::icons::PLUS, 16.0).color(if l.dark { l.muted } else { ui::icon_ink(l) }))
+        .child(rune::icon(&crate::icons::PLUS, 16.0).color(icon_c))
         .child(text("New tab").font(if l.dark { l.body() } else { ui::regular(l) }).color(if l.dark { l.muted } else { ui::ink(l) }).grow(1.0));
     if !hint.is_empty() {
         new_tab = new_tab.child(text(hint.as_str()).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85)));
     }
     c = c.child(new_tab);
+    let regular: Vec<El> = sp.folders_in(Section::Regular).map(folder).collect();
+    if !regular.is_empty() {
+        let max_h = (52.0 + (win_h - 480.0).max(0.0) * 0.50).min((win_h * 0.28).max(120.0));
+        c = c.child(zone(regular, max_h));
+    }
 
-    let rows = rows_of(&sp.tabs, GHOST_ROWS);
+    let rows: Vec<El> = sp.tabs.iter().take(GHOST_ROWS).enumerate().filter_map(|(i, &t)| row_of(t, i == 0, false)).collect();
     if !rows.is_empty() {
         c = c.child(col().w_full().children(rows));
     }

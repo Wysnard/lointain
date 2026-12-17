@@ -611,7 +611,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         );
     }
     pane = pane.child(frame.child(rest));
-    c = c.child(crate::space_swipe::pane(s, l, pane));
+    c = c.child(crate::space_swipe::pane(s, l, pane, win_h));
     if let Some(d) = crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion) {
         c = c.child(drag::nowhere(s, d));
     }

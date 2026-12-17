@@ -1527,6 +1527,25 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("space-swipe-edge", |s| {
         space_swipe::pose(s, 160.0);
     }),
+    // A Space with kept and regular folders sliding in all the way, beside the same Space at
+    // rest: the two must match where it lands, or the content jumps when the swipe lands.
+    ("space-swipe-folders-in", |s| {
+        demo_folders(s, true);
+        let personal = s.b.active_space;
+        let work = s.b.spaces[1].id;
+        s.switch_space(work);
+        s.switch_space(personal);
+        s.switch_space(work);
+        let w = s.theme.layout.sidebar_width;
+        space_swipe::pose(s, w);
+    }),
+    ("space-swipe-folders-landed", |s| {
+        demo_folders(s, true);
+        let personal = s.b.active_space;
+        let work = s.b.spaces[1].id;
+        s.switch_space(work);
+        s.switch_space(personal);
+    }),
     ("space-swipe-back", |s| {
         let w = s.theme.layout.sidebar_width;
         let work = s.b.spaces[1].id;

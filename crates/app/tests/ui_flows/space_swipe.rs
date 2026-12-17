@@ -289,3 +289,41 @@ fn coasting_that_arrives_late_does_not_switch_a_second_space() {
     swipe(&mut rt, at, 14, -8.0, 0.0);
     assert_eq!(active_name(&rt), "Reading");
 }
+
+/// Letting go, the content glides home in one direction and stops: it never swings past home
+/// and back (a springy settle read as the Spaces bouncing), whether the swipe switched, sprang
+/// back, or the fingers were still pulling outward as they lifted.
+#[test]
+fn letting_go_glides_home_without_swinging_back_and_forth() {
+    let watch = |rt: &mut Runtime<State>| {
+        let start = rt.state.space_swipe.dx;
+        assert!(start != 0.0, "it settles from where it was let go");
+        let mut last = start.abs();
+        for _ in 0..90 {
+            rt.frame(1.0 / 120.0);
+            let dx = rt.state.space_swipe.dx;
+            assert!(dx == 0.0 || dx.signum() == start.signum(), "never past home: {start} then {dx}");
+            assert!(dx.abs() <= last + 0.01, "only ever closer to home: {last} then {}", dx.abs());
+            last = dx.abs();
+        }
+        assert_eq!(rt.state.space_swipe.dx, 0.0);
+    };
+    let mut rt = rt_with(|_| {});
+    let at = over_list(&rt);
+    // A fast swipe that switches.
+    swipe(&mut rt, at, 10, -14.0, 0.0);
+    assert_eq!(active_name(&rt), "Work");
+    watch(&mut rt);
+    // A slow, short one that springs back, the fingers still moving outward as they lift.
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Began);
+    for _ in 0..10 {
+        pad(&mut rt, at, -2.0, 0.0, GesturePhase::Moved);
+    }
+    pad(&mut rt, at, -3.0, 0.0, GesturePhase::Moved);
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Ended);
+    assert_eq!(active_name(&rt), "Work");
+    watch(&mut rt);
+}
