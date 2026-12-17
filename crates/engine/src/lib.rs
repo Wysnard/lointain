@@ -685,11 +685,12 @@ pub fn start(options: Options) -> Result<(), String> {
         std::process::exit(ret);
     }
     let _ = std::fs::create_dir_all(&options.data_dir);
-    // Chrome restores its own windows after an unclean exit; Lointain restores tabs itself.
-    let _ = std::fs::remove_dir_all(options.data_dir.join("Default").join("Sessions"));
     if let Some(j) = &options.jars {
         jars::tidy(&options.data_dir, &j.dropped, &j.seed, j.wipe_original);
     }
+    // Chrome restores its own windows after an unclean exit, in every profile; Lointain restores
+    // tabs itself.
+    jars::forget_chrome_sessions(&options.data_dir);
     let settings = Settings {
         no_sandbox: 0,
         external_message_pump: 1,
