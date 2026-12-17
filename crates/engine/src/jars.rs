@@ -88,6 +88,16 @@ pub fn on_disk(root: &Path) -> Vec<u64> {
     v
 }
 
+/// Removes Chromium's own saved session (`Sessions`) from the original profile and every jar on
+/// disk. Chromium restores it after an unclean exit as windows of its own, outside Lointain's
+/// window (a space's YouTube or Wikipedia tab, opened again beside the browser): Lointain
+/// restores its tabs itself.
+pub(crate) fn forget_chrome_sessions(root: &Path) {
+    for j in std::iter::once(0).chain(on_disk(root)) {
+        let _ = std::fs::remove_dir_all(folder(root, j).join("Sessions"));
+    }
+}
+
 /// The jar a folder name belongs to (`Jar-3` is 3), or `None` for any other folder.
 fn jar_of(name: &str) -> Option<u64> {
     name.strip_prefix(PREFIX).and_then(|n| n.parse().ok()).filter(|n| *n != 0)
@@ -296,6 +306,22 @@ mod tests {
         let r = root();
         assert_eq!(tidy(&r, &[5], &[5], false).1, Vec::<u64>::new(), "a dropped jar is never seeded");
         assert!(!folder(&r, 5).exists());
+        let _ = std::fs::remove_dir_all(r);
+    }
+
+    #[test]
+    fn chromiums_saved_sessions_go_from_every_profile_and_nothing_else_does() {
+        let r = root();
+        for j in [0, 2] {
+            std::fs::create_dir_all(folder(&r, j).join("Sessions")).unwrap();
+            std::fs::write(folder(&r, j).join("Sessions/Session_1"), "youtube").unwrap();
+        }
+        std::fs::write(folder(&r, 2).join("Cookies"), "signed in").unwrap();
+        forget_chrome_sessions(&r);
+        assert!(!folder(&r, 0).join("Sessions").exists(), "the original profile's");
+        assert!(!folder(&r, 2).join("Sessions").exists(), "a jar's: Chromium reopened its tabs in windows of its own");
+        assert_eq!(std::fs::read_to_string(folder(&r, 2).join("Cookies")).unwrap(), "signed in");
+        assert_eq!(std::fs::read_to_string(r.join("Default/Network/Cookies")).unwrap(), "signed in");
         let _ = std::fs::remove_dir_all(r);
     }
 }
