@@ -79,8 +79,8 @@ enum Gesture {
     Declined,
     /// Fingers lifted after a swipe: the trackpad's coasting is swallowed until the next gesture.
     Coasting,
-    /// A run that began within `COAST_SECS` of the lift: coasting Rune took for a new gesture,
-    /// swallowed whole, to its end.
+    /// A run after a swipe that is the trackpad's coasting (macOS says so, or it began within
+    /// `COAST_SECS` of the lift) though Rune took it for a new gesture: swallowed whole.
     Swallowing,
 }
 
@@ -185,17 +185,19 @@ pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx
     }
     if ev.momentum {
         // Coasting after a swipe goes nowhere; after a declined gesture it is not ours.
-        return s.space_swipe.gesture == Gesture::Coasting;
+        return matches!(s.space_swipe.gesture, Gesture::Coasting | Gesture::Swallowing);
     }
     match s.space_swipe.gesture {
         Gesture::Swallowing => {
             if ev.phase == GesturePhase::Ended {
-                s.space_swipe.gesture = Gesture::Idle;
+                // Back to waiting: a further run macOS still calls coasting is swallowed too.
+                s.space_swipe.gesture = Gesture::Coasting;
             }
             return true;
         }
-        // Momentum Rune did not recognise as such: still the last swipe's.
-        Gesture::Coasting if coasting(&s.space_swipe, ev.time) => {
+        // Momentum Rune did not recognise as such (macOS says it is coasting, or it came right
+        // after the lift): still the last swipe's. Only fingers touching down again start a swipe.
+        Gesture::Coasting if s.engine.trackpad_coasting() || coasting(&s.space_swipe, ev.time) => {
             if ev.phase == GesturePhase::Began {
                 s.space_swipe.gesture = Gesture::Swallowing;
             }
@@ -292,6 +294,9 @@ fn end(s: &mut State, cancelled: bool, at: Option<f64>, reduced_motion: bool, tx
             s.space_swipe.gesture = Gesture::Idle;
             return true;
         }
+        // The end of a coasting run: still waiting, since only fingers touching down again
+        // (a Began macOS does not call coasting) start the next swipe.
+        Gesture::Coasting => return false,
         _ => {
             s.space_swipe.gesture = Gesture::Idle;
             return false;

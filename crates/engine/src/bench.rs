@@ -279,13 +279,19 @@ thread_local! {
 /// fingers on a trackpad do: 14 moves of `dx` points with the fingers' phases at 120 Hz, then the
 /// system's coasting (its momentum phases), handed to the view under `at` without moving the
 /// pointer. Live checks only (`LOINTAIN_POKE=…:swipe=-8`).
-pub fn drive_swipe(at: (f64, f64), dx: i32) {
+pub fn drive_swipe(at: (f64, f64), dx: i32, late: bool) {
     let mut q = std::collections::VecDeque::new();
     q.push_back((0, 1, 0));
     for _ in 0..14 {
         q.push_back((dx, 2, 0));
     }
     q.push_back((0, 4, 0));
+    if late {
+        // The coasting held up half a second, as a busy main thread delivers it.
+        for _ in 0..60 {
+            q.push_back((0, -1, -1));
+        }
+    }
     let mut v = dx as f32 * 0.8;
     q.push_back((v as i32, 0, 1));
     for _ in 0..24 {
@@ -306,6 +312,10 @@ thread_local! {
 #[cfg(target_os = "macos")]
 extern "C" fn swipe_tick(_: *mut c_void) {
     let Some((dx, phase, momentum)) = SWIPE.with(|s| s.borrow_mut().pop_front()) else { return };
+    if phase < 0 {
+        mac::on_main_after(8, swipe_tick);
+        return;
+    }
     if let Some(p) = parent() {
         mac::post_hscroll(&p, SWIPE_AT.with(|a| a.get()), dx, phase, momentum);
     }

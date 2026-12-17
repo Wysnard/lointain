@@ -243,6 +243,16 @@ run_11() {
   if grep -q 'bound Lointain tab 6 <-> shadow browser id=5' "$log"; then bad "Personal's new tab took Work's extension tab"; else ok "each new tab keeps its own extension tab"; fi
 }
 
+run_12() {
+  echo "run 12: one swipe on the sidebar switches one Space, even when the trackpad's coasting reaches it late"
+  rm -rf "$home"; mkdir -p "$home"
+  sed 's/^spaces = .*/spaces = ["Personal", "Work", "Reading"]/' defaults/config.toml >"$home/config.toml"
+  LOINTAIN_EXTENSIONS="" LOINTAIN_SWIPE_TRACE=1 launch 13 "3:open=about:blank,4:point,5:swipe-late=-9,7:space?,7.5:swipe=-9,9:space?,9.5:swipe-late=9,11.5:space?"
+  if [ "$(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' ')" = "Work Reading Work " ]; then ok "each swipe moved one Space (Work, Reading, Work)"
+  else bad "each swipe moved one Space (got: $(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' '))"; fi
+  expect "the late coasting was swallowed, not taken for a swipe" 'gesture=Swallowing'
+}
+
 run_9() {
   echo "run 9: drag overlay attaches over the page edge and detaches cleanly on drag end"
   rm -rf "$home"
@@ -253,7 +263,7 @@ run_9() {
 }
 
 # Longest first, so the slow runs do not start last.
-order="6 8 11 7 10 1 5 2 4 3 9"
+order="6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 rm -rf "$out"; mkdir -p "$out"
 pids=()
@@ -278,7 +288,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "11 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "12 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -288,13 +298,13 @@ for n in $order; do
 done
 wait ${pids[@]+"${pids[@]}"}
 runs=0
-for n in 1 2 3 4 5 6 7 8 9 10 11; do
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
   cat "$out/$n.out"
   if [ -f "$out/$n.done" ]; then runs=$((runs + $(cat "$out/$n.done")))
   else echo "  FAIL  run $n ended before its last check"; fi
 done
 fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
-for n in 1 2 3 4 5 6 7 8 9 10 11; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (11 checks, $runs launches, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (12 checks, $runs launches, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi

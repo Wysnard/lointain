@@ -244,6 +244,11 @@ pub trait Engine {
     fn app_active(&self) -> bool;
     /// This tab's page window has the keyboard.
     fn page_is_key(&self, tab: TabKey) -> bool;
+    /// macOS is coasting a trackpad scroll after the fingers lifted (its momentum phase, which
+    /// Rune does not pass on): the sidebar swipe swallows it rather than take it for a new swipe.
+    fn trackpad_coasting(&self) -> bool {
+        false
+    }
     /// The browser window's frame on screen, top-left origin.
     fn window_frame(&self) -> Option<[f64; 4]>;
     /// The screens' usable areas, the main one first.
@@ -379,6 +384,10 @@ impl Engine for Cef {
         crate::page_is_key(tab)
     }
 
+    fn trackpad_coasting(&self) -> bool {
+        crate::trackpad_coasting()
+    }
+
     fn window_frame(&self) -> Option<[f64; 4]> {
         crate::window_frame()
     }
@@ -490,11 +499,13 @@ pub struct World {
     pub popover_opens: bool,
     /// Whether the host OS is in dark appearance (default false).
     pub system_dark: bool,
+    /// macOS is coasting a trackpad scroll (default false).
+    pub trackpad_coasting: bool,
 }
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false }
+        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, trackpad_coasting: false }
     }
 }
 
@@ -598,6 +609,10 @@ impl Engine for SharedReplay {
         self.0.borrow().page_is_key(tab)
     }
 
+    fn trackpad_coasting(&self) -> bool {
+        self.0.borrow().trackpad_coasting()
+    }
+
     fn window_frame(&self) -> Option<[f64; 4]> {
         self.0.borrow().window_frame()
     }
@@ -663,6 +678,10 @@ impl Engine for Replay {
 
     fn page_is_key(&self, tab: TabKey) -> bool {
         self.world.key_page == Some(tab)
+    }
+
+    fn trackpad_coasting(&self) -> bool {
+        self.world.trackpad_coasting
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -751,6 +770,10 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn page_is_key(&self, tab: TabKey) -> bool {
         self.inner.page_is_key(tab)
+    }
+
+    fn trackpad_coasting(&self) -> bool {
+        self.inner.trackpad_coasting()
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {

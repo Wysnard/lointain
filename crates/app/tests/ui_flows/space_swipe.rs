@@ -327,3 +327,37 @@ fn letting_go_glides_home_without_swinging_back_and_forth() {
     assert_eq!(active_name(&rt), "Work");
     watch(&mut rt);
 }
+
+/// However late the coasting reaches the sidebar (the main thread held up by the switch), while
+/// macOS says it is coasting it is the last swipe's: one swipe never switches two Spaces. Only
+/// fingers touching down again start the next swipe.
+#[test]
+fn coasting_macos_reports_never_switches_a_second_space_however_late() {
+    use lointain_engine::Event;
+    use lointain_engine::seam::{Replay, Step};
+    let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
+    let mut rt = rt_with(|s| s.engine = engine);
+    let at = over_list(&rt);
+    swipe(&mut rt, at, 14, -8.0, 0.0);
+    assert_eq!(active_name(&rt), "Work");
+    // 0.6 s on, well past the time it allows by itself, the coasting arrives as its own run.
+    replay.borrow_mut().world.trackpad_coasting = true;
+    for _ in 0..36 {
+        rt.frame(1.0 / 60.0);
+    }
+    for _ in 0..2 {
+        pad(&mut rt, at, -10.0, 0.0, GesturePhase::Began);
+        let mut v = -10.0;
+        for _ in 0..30 {
+            v *= 0.93;
+            pad(&mut rt, at, v, 0.0, GesturePhase::Moved);
+        }
+        pad(&mut rt, at, 0.0, 0.0, GesturePhase::Ended);
+    }
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Work", "the coasting is the first swipe's");
+    // Fingers down again: a swipe.
+    replay.borrow_mut().world.trackpad_coasting = false;
+    swipe(&mut rt, at, 14, -8.0, 0.0);
+    assert_eq!(active_name(&rt), "Reading");
+}
