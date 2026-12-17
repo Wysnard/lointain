@@ -1,6 +1,6 @@
 # The Chrome Web Store's install button says "Add to Lointain" (engine only, no app flow): the page
 # is crates/app/tests/pages/webstore.html, which the hidden check treats as the store
-# (engine/src/webstore.rs). RECORDED from real Chromium, hidden (no window, no focus taken), with:
+# (engine/src/site_scripts.rs, the first site script). RECORDED from real Chromium, hidden (no window, no focus taken), with:
 # scripts/check-traces.sh --record <script> <this file>. The Cdp line reads the page's button texts
 # 700 ms after load: "Add to Chrome" (changed by the page to "Added to Chrome"), "Remove from Chrome",
 # a button in a shadow root and one added later all say Lointain, its aria-label too; a longer

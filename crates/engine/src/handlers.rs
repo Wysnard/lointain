@@ -939,10 +939,10 @@ wrap_load_handler! {
             let main = frame.filter(|f| f.is_main() != 0);
             if http_status_code > 0 && main.is_some() {
                 emit(Event::Loaded(key));
-                if let Some(f) = main
-                    && let Some(js) = crate::webstore::script_for(&CefString::from(&f.url()).to_string(), HIDDEN.load(Ordering::SeqCst))
-                {
-                    f.execute_java_script(Some(&CefString::from(js)), Some(&CefString::from("lointain://webstore")), 0);
+                if let Some(f) = main {
+                    for js in crate::site_scripts::scripts_for(&CefString::from(&f.url()).to_string(), HIDDEN.load(Ordering::SeqCst)) {
+                        f.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from("lointain://site-script")), 0);
+                    }
                 }
                 if let Some(b) = _browser {
                     sync_tab_zoom(key, b);
