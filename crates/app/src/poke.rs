@@ -146,6 +146,8 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         }
         // Moves the pointer over the sidebar's tab list, as far as the browser window knows.
         "point" => engine::move_pointer_to(SWIPE_AT),
+        // The same with the real cursor (moves the person's cursor once).
+        "point-real" => engine::move_real_pointer_to(SWIPE_AT),
         // Swipes sideways over the sidebar like two fingers (DX points a move, then the system's
         // coasting), the pointer left where it is: space_swipe.rs's live check.
         "swipe" => engine::drive_swipe(SWIPE_AT, arg.parse().unwrap_or(-8)),

@@ -5,6 +5,9 @@
 #   1. keys.toml rebinds live: a real ⌘S reaches the page once freed, and a typo keeps the last good keys
 #   2. the command bar opens fast (key to first UI turn), and holds while the app starts and
 #      while a page loads (it closes only when another app takes focus)
+#   3. split view: a click in the other page gives it the keys
+#   4. swiping between Spaces on the sidebar keeps working while pages take the keys (it moves
+#      the cursor over the sidebar once)
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh
 set -uo pipefail
@@ -63,6 +66,14 @@ LOINTAIN_EXTENSIONS="" launch 12 "1:front,4:split-open=https://www.gnu.org/,8:sp
 expect "the new page has the keys at first" 'split axis=Row a=3 Some([253.0, 9.0, 524.0, 842.0]) b=4 Some([787.0, 9.0, 524.0, 842.0]) active=Some(4)'
 expect "a click on the left page moves the keys there" 'split axis=Row a=3 Some([253.0, 9.0, 524.0, 842.0]) b=4 Some([787.0, 9.0, 524.0, 842.0]) active=Some(3)'
 expect "its window is key" 'focus tab=Some(3) page_is_key=true'
+quit
+
+echo "run 4: swiping between Spaces on the sidebar, again and again, without the pointer moving, while the page takes the keys"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 12 "1:front,3:open=about:blank,3.8:point-real,4:point,5:swipe=-9,6.2:space?,6.6:swipe=9,7.8:space?,8.2:swipe=-9,9.4:space?,9.6:swipe=9,10.8:space?"
+expect "the page had the keys when the swipe landed on it" 'space Personal dx=0 key_page=true'
+if [ "$(grep -c '\[poke\] space Work' "$log")" -eq 2 ] && [ "$(grep -c '\[poke\] space Personal' "$log")" -eq 2 ]; then ok "every swipe switched (Work, Personal, Work, Personal)"
+else bad "every swipe switched (got: $(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' '))"; fi
 quit
 
 echo

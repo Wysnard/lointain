@@ -160,6 +160,13 @@ fn allowed(s: &State) -> bool {
 
 /// The sidebar's `on_wheel`: true when the sidebar took the delta.
 pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx) -> bool {
+    static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *TRACE.get_or_init(|| std::env::var_os("LOINTAIN_SWIPE_TRACE").is_some()) {
+        eprintln!(
+            "[swipe] {:?} dx={:.1} dy={:.1} precise={} momentum={} gesture={:?}",
+            ev.phase, ev.dx, ev.dy, ev.precise, ev.momentum, s.space_swipe.gesture
+        );
+    }
     if ev.touch {
         return false;
     }

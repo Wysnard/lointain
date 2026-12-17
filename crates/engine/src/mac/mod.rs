@@ -165,6 +165,16 @@ define_class!(
                 if matches!(event.r#type(), T::LeftMouseDragged | T::RightMouseDragged | T::OtherMouseDragged) {
                     peek_mouse_dragged();
                 }
+                if event.r#type() == T::ScrollWheel && swipe_trace() {
+                    let key = MainThreadMarker::new().and_then(|m| NSApp(m).keyWindow()).map(|w| w.windowNumber());
+                    eprintln!(
+                        "[swipe-mac] scroll to window {} key={key:?} parent={:?} phase={:?} momentum={:?}",
+                        event.windowNumber(),
+                        crate::parent_window().map(|p| p.windowNumber()),
+                        event.phase(),
+                        event.momentumPhase()
+                    );
+                }
                 if event.r#type() == T::MouseMoved && update_nav_history_pointer(event) {
                     return;
                 }
@@ -1258,3 +1268,37 @@ pub mod cursor_trace {
 ///   of forwarding unsanitized writers to AppKit.
 /// - Non-Rune, unarmed drags (such as Chromium web drags) pass through untouched.
 pub(crate) mod file_drag_guard;
+
+/// `LOINTAIN_SWIPE_TRACE=1`: logs where each scroll event goes (the sidebar swipe's live check).
+fn swipe_trace() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LOINTAIN_SWIPE_TRACE").is_some())
+}
+
+/// Tells the browser window where the pointer is, when it rests over the browser UI (not a page,
+/// the peek or the history popover). Rune cancels the pointer when its window stops being key
+/// (a page took the keys: a click on a tab, a Space switched), and winit tells it again only on
+/// the next real move, so until the person moved the mouse a two-finger scroll over the sidebar
+/// had no position and went nowhere: a second swipe between Spaces, or the tab list's scroll.
+pub(super) fn pointer_back_to(parent: &NSWindow) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let at = NSEvent::mouseLocation();
+    let f = parent.frame();
+    if !crate::pointer::inside((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height])
+        || page_at(at).is_some()
+        || pointer_over_peek_window(at)
+        || pointer_over_nav_history_window(at)
+    {
+        return;
+    }
+    let Some(view) = parent.contentView() else { return };
+    let p = parent.convertPointFromScreen(at);
+    let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        T::MouseMoved, p, M::empty(), 0.0, parent.windowNumber(), None, 0, 0, 0.0,
+    );
+    if let Some(e) = e {
+        unsafe {
+            let _: () = msg_send![&*view, mouseMoved: &*e];
+        }
+    }
+}

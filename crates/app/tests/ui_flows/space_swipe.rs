@@ -238,3 +238,26 @@ fn a_second_swipe_right_after_the_first_switches_again() {
     mac_swipe(&mut rt, 8.0);
     assert_eq!(active_name(&rt), "Work", "and back");
 }
+
+/// After a switch the new Space's page takes the keys, so the browser window is no longer the
+/// key window (Rune hears it lose focus) while the pointer rests on the sidebar: the next swipe
+/// must still switch, without the pointer moving first.
+#[test]
+fn a_swipe_still_switches_after_the_page_took_the_keys() {
+    let mut rt = rt_with(|_| {});
+    let at = over_list(&rt);
+    rt.pointer_move(at.0, at.1);
+    rt.frame(1.0 / 60.0);
+    rt.window_focus(false);
+    rt.frame(1.0 / 60.0);
+    swipe(&mut rt, at, 14, -8.0, 0.0);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Work", "the first swipe, the window not key");
+    rt.window_focus(true);
+    rt.frame(1.0 / 60.0);
+    rt.window_focus(false);
+    rt.frame(1.0 / 60.0);
+    swipe(&mut rt, at, 14, -8.0, 0.0);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Reading", "the second swipe, after the page took the keys again");
+}

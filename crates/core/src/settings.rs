@@ -841,6 +841,7 @@ mod tests {
             ("sidebar.side", "right"),
             ("sidebar.visible", "false"),
             ("sidebar.extensions", "false"),
+            ("sidebar.swipe_spaces", "false"),
             ("sidebar.extension_open", "tab"),
             ("sidebar.popup", "left"),
             ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),

@@ -312,6 +312,15 @@ extern "C" fn swipe_tick(_: *mut c_void) {
     mac::on_main_after(8, swipe_tick);
 }
 
+/// Moves the real cursor to `at` over the browser window, through the window server (live
+/// checks that need the pointer where a hand puts it; it moves the person's cursor).
+pub fn move_real_pointer_to(at: (f64, f64)) {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent() {
+        mac::post_real_move(&p, at);
+    }
+}
+
 /// Moves the pointer to `at` over the browser window, as far as it knows (live checks).
 pub fn move_pointer_to(at: (f64, f64)) {
     #[cfg(target_os = "macos")]

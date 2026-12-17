@@ -209,6 +209,10 @@ pub fn set_ignores_mouse(child: &NSWindow, ignore: bool) {
 
 pub fn focus(window: &NSWindow) {
     window.makeKeyWindow();
+    // A page taking the keys from the browser window: Rune forgets the pointer then.
+    if let Some(parent) = window.parentWindow() {
+        super::pointer_back_to(&parent);
+    }
 }
 
 pub fn is_key(window: &NSWindow) -> bool {
