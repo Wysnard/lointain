@@ -244,10 +244,12 @@ pub trait Engine {
     fn app_active(&self) -> bool;
     /// This tab's page window has the keyboard.
     fn page_is_key(&self, tab: TabKey) -> bool;
-    /// macOS is coasting a trackpad scroll after the fingers lifted (its momentum phase, which
-    /// Rune does not pass on): the sidebar swipe swallows it rather than take it for a new swipe.
-    fn trackpad_coasting(&self) -> bool {
-        false
+    /// How many times fingers have touched down on the trackpad to scroll (a scroll's own phase
+    /// beginning, never its coasting), or None where the platform does not say. Rune drops
+    /// macOS's momentum phase, so the sidebar swipe tells the trackpad's coasting after a swipe
+    /// (no touchdown since) from the next swipe (a touchdown) by this.
+    fn finger_touchdowns(&self) -> Option<u64> {
+        None
     }
     /// The browser window's frame on screen, top-left origin.
     fn window_frame(&self) -> Option<[f64; 4]>;
@@ -384,8 +386,8 @@ impl Engine for Cef {
         crate::page_is_key(tab)
     }
 
-    fn trackpad_coasting(&self) -> bool {
-        crate::trackpad_coasting()
+    fn finger_touchdowns(&self) -> Option<u64> {
+        crate::finger_touchdowns()
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -499,13 +501,13 @@ pub struct World {
     pub popover_opens: bool,
     /// Whether the host OS is in dark appearance (default false).
     pub system_dark: bool,
-    /// macOS is coasting a trackpad scroll (default false).
-    pub trackpad_coasting: bool,
+    /// What [`Engine::finger_touchdowns`] answers (default None: not known).
+    pub finger_touchdowns: Option<u64>,
 }
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, trackpad_coasting: false }
+        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, finger_touchdowns: None }
     }
 }
 
@@ -609,8 +611,8 @@ impl Engine for SharedReplay {
         self.0.borrow().page_is_key(tab)
     }
 
-    fn trackpad_coasting(&self) -> bool {
-        self.0.borrow().trackpad_coasting()
+    fn finger_touchdowns(&self) -> Option<u64> {
+        self.0.borrow().finger_touchdowns()
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -680,8 +682,8 @@ impl Engine for Replay {
         self.world.key_page == Some(tab)
     }
 
-    fn trackpad_coasting(&self) -> bool {
-        self.world.trackpad_coasting
+    fn finger_touchdowns(&self) -> Option<u64> {
+        self.world.finger_touchdowns
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -772,8 +774,8 @@ impl<E: Engine> Engine for Recorder<E> {
         self.inner.page_is_key(tab)
     }
 
-    fn trackpad_coasting(&self) -> bool {
-        self.inner.trackpad_coasting()
+    fn finger_touchdowns(&self) -> Option<u64> {
+        self.inner.finger_touchdowns()
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {

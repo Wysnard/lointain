@@ -328,20 +328,20 @@ fn letting_go_glides_home_without_swinging_back_and_forth() {
     watch(&mut rt);
 }
 
-/// However late the coasting reaches the sidebar (the main thread held up by the switch), while
-/// macOS says it is coasting it is the last swipe's: one swipe never switches two Spaces. Only
-/// fingers touching down again start the next swipe.
+/// However late the coasting reaches the sidebar (the main thread held up by the switch), until
+/// fingers touch the trackpad again it is the last swipe's: one swipe never switches two Spaces.
 #[test]
 fn coasting_macos_reports_never_switches_a_second_space_however_late() {
     use lointain_engine::Event;
     use lointain_engine::seam::{Replay, Step};
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
+    replay.borrow_mut().world.finger_touchdowns = Some(1);
     let mut rt = rt_with(|s| s.engine = engine);
     let at = over_list(&rt);
     swipe(&mut rt, at, 14, -8.0, 0.0);
     assert_eq!(active_name(&rt), "Work");
-    // 0.6 s on, well past the time it allows by itself, the coasting arrives as its own run.
-    replay.borrow_mut().world.trackpad_coasting = true;
+    // 0.6 s on, well past the time it allows by itself, the coasting arrives as its own run
+    // (no touchdown: the count stays).
     for _ in 0..36 {
         rt.frame(1.0 / 60.0);
     }
@@ -357,7 +357,51 @@ fn coasting_macos_reports_never_switches_a_second_space_however_late() {
     settle(&mut rt);
     assert_eq!(active_name(&rt), "Work", "the coasting is the first swipe's");
     // Fingers down again: a swipe.
-    replay.borrow_mut().world.trackpad_coasting = false;
+    replay.borrow_mut().world.finger_touchdowns = Some(2);
     swipe(&mut rt, at, 14, -8.0, 0.0);
     assert_eq!(active_name(&rt), "Reading");
+}
+
+/// Swipes chain as fast as the hand goes: each touchdown starts a swipe at once, even while the
+/// last one is still landing and its coasting still arrives, and a flick goes the way its own
+/// fingers travel, even when it catches the content on the far side of home. Three quick flicks,
+/// three Spaces, one each.
+#[test]
+fn quick_swipes_chain_one_space_each() {
+    use lointain_engine::Event;
+    use lointain_engine::seam::{Replay, Step};
+    let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
+    let mut rt = rt_with(|s| {
+        s.engine = engine;
+        s.b.new_space_background("Travel");
+    });
+    assert_eq!(names(&rt), ["Personal", "Work", "Reading", "Travel"]);
+    let at = over_list(&rt);
+    let mut touches = 0u64;
+    let flick = |rt: &mut Runtime<State>, touches: &mut u64, dx: f32| {
+        *touches += 1;
+        replay.borrow_mut().world.finger_touchdowns = Some(*touches);
+        pad(rt, at, 0.0, 0.0, GesturePhase::Began);
+        for _ in 0..5 {
+            pad(rt, at, dx, 0.0, GesturePhase::Moved);
+        }
+        pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
+        // A few frames of its coasting before the next flick lands.
+        pad(rt, at, dx * 0.8, 0.0, GesturePhase::Began);
+        pad(rt, at, dx * 0.6, 0.0, GesturePhase::Moved);
+    };
+    flick(&mut rt, &mut touches, -14.0);
+    assert_eq!(active_name(&rt), "Work");
+    flick(&mut rt, &mut touches, -14.0);
+    assert_eq!(active_name(&rt), "Reading", "the second flick, 50 ms after the first");
+    flick(&mut rt, &mut touches, -14.0);
+    assert_eq!(active_name(&rt), "Travel", "the third");
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Travel");
+    assert_eq!(rt.state.space_swipe.dx, 0.0);
+    // And back the same way.
+    flick(&mut rt, &mut touches, 14.0);
+    flick(&mut rt, &mut touches, 14.0);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Work");
 }

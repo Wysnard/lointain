@@ -3203,12 +3203,12 @@ pub fn page_is_key(key: TabKey) -> bool {
     true
 }
 
-/// macOS is coasting a trackpad scroll after the fingers lifted (see [`seam::Engine::trackpad_coasting`]).
-pub fn trackpad_coasting() -> bool {
+/// Fingers' touchdowns on the trackpad to scroll so far (see [`seam::Engine::finger_touchdowns`]).
+pub fn finger_touchdowns() -> Option<u64> {
     #[cfg(target_os = "macos")]
-    return mac::COASTING.load(Ordering::Relaxed);
+    return Some(mac::TOUCHDOWNS.load(Ordering::Relaxed));
     #[cfg(not(target_os = "macos"))]
-    false
+    None
 }
 
 /// Prints every app window and its content view (debugging aid).

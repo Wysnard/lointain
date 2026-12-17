@@ -244,11 +244,11 @@ run_11() {
 }
 
 run_12() {
-  echo "run 12: one swipe on the sidebar switches one Space, even when the trackpad's coasting reaches it late"
+  echo "run 12: one swipe on the sidebar switches one Space, even when its coasting reaches it late, and quick swipes chain"
   rm -rf "$home"; mkdir -p "$home"
   sed 's/^spaces = .*/spaces = ["Personal", "Work", "Reading"]/' defaults/config.toml >"$home/config.toml"
-  LOINTAIN_EXTENSIONS="" LOINTAIN_SWIPE_TRACE=1 launch 13 "3:open=about:blank,4:point,5:swipe-late=-9,7:space?,7.5:swipe=-9,9:space?,9.5:swipe-late=9,11.5:space?"
-  if [ "$(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' ')" = "Work Reading Work " ]; then ok "each swipe moved one Space (Work, Reading, Work)"
+  LOINTAIN_EXTENSIONS="" LOINTAIN_SWIPE_TRACE=1 launch 15 "3:open=about:blank,4:point,5:swipe-late=-9,8:space?,8.5:swipe=9,10.5:space?,11:swipe=-9,11.25:swipe=-9,14:space?"
+  if [ "$(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' ')" = "Work Personal Reading " ]; then ok "each swipe moved one Space, the last two chained (Work, Personal, then Work and Reading)"
   else bad "each swipe moved one Space (got: $(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' '))"; fi
   expect "the late coasting was swallowed, not taken for a swipe" 'gesture=Swallowing'
 }

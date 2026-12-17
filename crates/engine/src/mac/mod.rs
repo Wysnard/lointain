@@ -166,7 +166,7 @@ define_class!(
                     peek_mouse_dragged();
                 }
                 if event.r#type() == T::ScrollWheel {
-                    note_coasting(event);
+                    note_scroll(event);
                 }
                 if event.r#type() == T::ScrollWheel && swipe_trace() {
                     let key = MainThreadMarker::new().and_then(|m| NSApp(m).keyWindow()).map(|w| w.windowNumber());
@@ -1306,19 +1306,14 @@ pub(super) fn pointer_back_to(parent: &NSWindow) {
     }
 }
 
-/// macOS is coasting a trackpad scroll (`NSEvent::momentumPhase` began and has not ended), which
-/// Rune does not pass on: `crate::trackpad_coasting`.
-pub static COASTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Fingers' touchdowns on the trackpad to scroll (`crate::finger_touchdowns`).
+pub static TOUCHDOWNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Follows the momentum phase of each scroll event: coasting from its start until it ends, is
-/// cancelled, or fingers touch down again.
-fn note_coasting(event: &NSEvent) {
+/// Counts each scroll whose own phase begins (fingers resting or starting to move): never the
+/// coasting after a lift, which comes with a momentum phase instead.
+fn note_scroll(event: &NSEvent) {
     use objc2_app_kit::NSEventPhase as P;
-    use std::sync::atomic::Ordering;
-    let momentum = event.momentumPhase();
-    if momentum.intersects(P::Began | P::Changed | P::Stationary) {
-        COASTING.store(true, Ordering::Relaxed);
-    } else if momentum.intersects(P::Ended | P::Cancelled) || event.phase().intersects(P::MayBegin | P::Began) {
-        COASTING.store(false, Ordering::Relaxed);
+    if event.phase().intersects(P::MayBegin | P::Began) {
+        TOUCHDOWNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
