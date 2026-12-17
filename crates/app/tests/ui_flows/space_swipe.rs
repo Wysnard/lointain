@@ -261,3 +261,31 @@ fn a_swipe_still_switches_after_the_page_took_the_keys() {
     settle(&mut rt);
     assert_eq!(active_name(&rt), "Reading", "the second swipe, after the page took the keys again");
 }
+
+/// One swipe switches one Space. Switching keeps the main thread a while, so macOS's coasting
+/// can reach Rune more than 50 ms after the lift, too late for it to be told apart from a new
+/// gesture: it then looked like a fast second swipe and switched a second Space.
+#[test]
+fn coasting_that_arrives_late_does_not_switch_a_second_space() {
+    let mut rt = rt_with(|_| {});
+    let at = over_list(&rt);
+    swipe(&mut rt, at, 14, -8.0, 0.0);
+    assert_eq!(active_name(&rt), "Work");
+    // 100 ms later, the coasting as a phased run of its own, fast and fading.
+    for _ in 0..12 {
+        rt.frame(1.0 / 120.0);
+    }
+    pad(&mut rt, at, -9.0, 0.0, GesturePhase::Began);
+    let mut v = -9.0;
+    for _ in 0..50 {
+        v *= 0.95;
+        pad(&mut rt, at, v, 0.0, GesturePhase::Moved);
+    }
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Ended);
+    settle(&mut rt);
+    assert_eq!(active_name(&rt), "Work", "the coasting is the first swipe's, not a second swipe");
+    assert_eq!(rt.state.space_swipe.dx, 0.0);
+    // A real second swipe, later, still switches.
+    swipe(&mut rt, at, 14, -8.0, 0.0);
+    assert_eq!(active_name(&rt), "Reading");
+}
