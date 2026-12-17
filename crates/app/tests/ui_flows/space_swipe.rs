@@ -93,7 +93,8 @@ fn a_long_swipe_left_switches_to_the_next_space_and_slides_it_home() {
 fn a_short_swipe_springs_back_and_a_flick_switches() {
     let mut rt = rt_with(|_| {});
     let at = over_list(&rt);
-    swipe(&mut rt, at, 4, -6.0, 0.0);
+    // 24 pt, slowly (240 pt a second): not far enough, not fast enough.
+    swipe(&mut rt, at, 12, -2.0, 0.0);
     assert_eq!(active_name(&rt), "Personal", "24 pt is not enough");
     assert!(rt.state.space_swipe.dx < 0.0, "it springs back from where it was");
     settle(&mut rt);
@@ -202,4 +203,38 @@ fn under_reduce_motion_a_swipe_switches_without_sliding() {
     // The model side: `neighbour` finds no Space past either end.
     assert_eq!(space_swipe::neighbour(&s, -1), None);
     assert_eq!(space_swipe::neighbour(&s, 1), Some(s.b.spaces[1].id));
+}
+
+/// A swipe as macOS sends it: the fingers' phases, then the system's own coasting as a second
+/// Began..Ended run right after (Rune tells it is momentum by its timing, no flag on the events),
+/// and a second swipe after it, without the pointer moving in between.
+#[test]
+fn a_second_swipe_right_after_the_first_switches_again() {
+    let mut rt = rt_with(|_| {});
+    let at = over_list(&rt);
+    let mac_swipe = |rt: &mut Runtime<State>, dx: f32| {
+        pad(rt, at, 0.0, 0.0, GesturePhase::Began);
+        for _ in 0..14 {
+            pad(rt, at, dx, 0.0, GesturePhase::Moved);
+        }
+        pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
+        // The system's coasting, within a frame of the lift.
+        pad(rt, at, dx * 0.8, 0.0, GesturePhase::Began);
+        let mut v = dx * 0.8;
+        for _ in 0..30 {
+            v *= 0.9;
+            pad(rt, at, v, 0.0, GesturePhase::Moved);
+        }
+        pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
+    };
+    mac_swipe(&mut rt, -8.0);
+    assert_eq!(active_name(&rt), "Work");
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+    mac_swipe(&mut rt, -8.0);
+    assert_eq!(active_name(&rt), "Reading", "the second swipe switches too");
+    settle(&mut rt);
+    mac_swipe(&mut rt, 8.0);
+    assert_eq!(active_name(&rt), "Work", "and back");
 }

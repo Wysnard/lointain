@@ -536,6 +536,33 @@ pub fn post_scroll(w: &NSWindow, at: (f64, f64), dy: i32, phase: i64) {
     }
 }
 
+/// A sideways trackpad scroll of `dx` points over `w` at `at` (points from its content top-left),
+/// as macOS sends a two-finger swipe: `phase` is the fingers' (1 began, 2 changed, 4 ended, 0
+/// none) and `momentum` the system's coasting after the lift (1 began, 2 changed, 3 ended, 0
+/// none). Handed to the view under `at`, as [`post_scroll`]. Test runs only.
+pub fn post_hscroll(w: &NSWindow, at: (f64, f64), dx: i32, phase: i64, momentum: i64) {
+    let Some(view) = w.contentView() else { return };
+    let h = view.frame().size.height;
+    let in_window = NSPoint::new(at.0, h - at.1);
+    let Some(ph) = primary_height() else { return };
+    unsafe {
+        let cg = CGEventCreateScrollWheelEvent2(std::ptr::null(), 0, 2, 0, dx, 0);
+        if cg.is_null() {
+            return;
+        }
+        CGEventSetLocation(cg, NSPoint::new(in_window.x, ph - in_window.y));
+        // kCGScrollWheelEventIsContinuous, kCGScrollWheelEventScrollPhase, kCGScrollWheelEventMomentumPhase.
+        CGEventSetIntegerValueField(cg, 88, 1);
+        CGEventSetIntegerValueField(cg, 99, phase);
+        CGEventSetIntegerValueField(cg, 123, momentum);
+        let ev: Option<Retained<NSEvent>> = msg_send![objc2::class!(NSEvent), eventWithCGEvent: cg as *const CGEvent];
+        CFRelease(cg);
+        let Some(ev) = ev else { return };
+        let target = view.hitTest(in_window).unwrap_or(view);
+        let _: () = msg_send![&*target, scrollWheel: &*ev];
+    }
+}
+
 /// Moves the pointer over the view under `at` as far as the page knows (a mouse-moved event to
 /// the view, the real cursor stays put). Test and bench runs only.
 pub fn post_move(w: &NSWindow, at: (f64, f64)) {

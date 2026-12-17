@@ -28,19 +28,30 @@ use crate::state::State;
 
 // ---- Tuning -------------------------------------------------------------------------------------
 
-/// Travel (points) before a gesture's axis is decided.
-const DECIDE_PTS: f32 = 6.0;
+/// Travel (points) before a gesture's axis is decided: small, so the content moves with the
+/// fingers from the start.
+const DECIDE_PTS: f32 = 4.0;
 /// Sideways must beat up-and-down by this factor to count as a swipe.
-const AXIS_BIAS: f32 = 1.2;
+const AXIS_BIAS: f32 = 1.15;
 /// Share of the sidebar's width past which letting go switches Space.
-const COMMIT_SHARE: f32 = 0.33;
-/// A last delta at least this fast (points per event, ~120 Hz) in the swipe's direction is a
-/// flick: it switches from a short swipe.
-const FLICK_PTS: f32 = 10.0;
+const COMMIT_SHARE: f32 = 0.25;
+/// Fingers leaving at least this fast (points a second) in the swipe's direction are a flick:
+/// it switches from a short swipe.
+const FLICK_SPEED: f32 = 350.0;
 /// The least travel a flick needs (so a tap of the trackpad never switches).
-const FLICK_MIN_PTS: f32 = 18.0;
-/// Seconds for the content to finish sliding in or spring back.
-const SETTLE_SECS: f64 = 0.30;
+const FLICK_MIN_PTS: f32 = 14.0;
+/// The settle's spring: how fast it turns (radians a second) and how much it is held back (1 is
+/// just enough not to overshoot; a little less lands with the faintest give, as Arc does).
+const SPRING_OMEGA: f32 = 21.0;
+const SPRING_DAMPING: f32 = 0.88;
+/// The fastest the fingers' speed carries into the settle (points a second).
+const MAX_CARRY: f32 = 2600.0;
+/// A settle is done when this close (points) and this slow (points a second), or this old.
+const REST_PTS: f32 = 0.4;
+const REST_SPEED: f32 = 12.0;
+const SETTLE_MAX_SECS: f64 = 1.2;
+/// How much the outgoing Space fades as it slides out (0 none, 1 gone at the far edge).
+const FADE: f32 = 0.35;
 /// How far (share of the width) a notch of a sideways mouse wheel starts the new Space off.
 const NOTCH_SLIDE_SHARE: f32 = 0.35;
 /// Colour blend steps across the width (a new `Look` per step, cached per pair).
@@ -65,12 +76,14 @@ enum Gesture {
     Coasting,
 }
 
-/// A running settle: the content slides from `from` to 0.
+/// A running settle: the content springs from `from` to 0, setting off at `speed` (points a
+/// second: the fingers' own, so the hand-off from the fingers to the spring does not jolt).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Settle {
     /// Clock at the first step (NaN until stamped).
     start: f64,
     from: f32,
+    speed: f32,
 }
 
 /// `State::space_swipe`.
@@ -83,8 +96,13 @@ pub struct SpaceSwipe {
     pub dx: f32,
     /// The Space drawn beside the content (on the side `dx` uncovers).
     pub toward: Option<SpaceId>,
-    /// The last sideways delta, to tell a flick.
-    last: f32,
+    /// Which side of home `toward` belongs to (the sign of `dx` that uncovers it): a settle's
+    /// faint overshoot past home never shows it on the wrong side.
+    side: f32,
+    /// The fingers' sideways speed (points a second), smoothed over the last few events.
+    speed: f32,
+    /// When the last sideways delta came (the event's time, seconds).
+    last_at: Option<f64>,
     settle: Option<Settle>,
 }
 
@@ -168,11 +186,13 @@ pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx
             let (x, y) = (x + ev.dx, y + ev.dy);
             if x.hypot(y) < DECIDE_PTS {
                 s.space_swipe.gesture = Gesture::Undecided { x, y };
+                s.space_swipe.last_at = ev.time;
                 return true;
             }
             if x.abs() > y.abs() * AXIS_BIAS {
                 start(s);
-                track(s, x);
+                s.space_swipe.last_at = ev.time;
+                track(s, x, ev.time);
                 tx.instant();
                 return true;
             }
@@ -181,7 +201,7 @@ pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx
             false
         }
         Gesture::Tracking => {
-            track(s, ev.dx);
+            track(s, ev.dx, ev.time);
             tx.instant();
             true
         }
@@ -192,7 +212,7 @@ pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx
 /// Holds a swipe `pull` points along, fingers still down (scenes and tests).
 pub fn pose(s: &mut State, pull: f32) {
     start(s);
-    track(s, pull);
+    track(s, pull, None);
 }
 
 /// A swipe starts: grabbing a settle mid-way keeps the content where it is.
@@ -201,18 +221,26 @@ fn start(s: &mut State) {
     sw.gesture = Gesture::Tracking;
     sw.settle = None;
     sw.pull = sw.dx;
-    sw.last = 0.0;
+    sw.speed = 0.0;
 }
 
-/// The fingers moved `d` points sideways.
-fn track(s: &mut State, d: f32) {
+/// The fingers moved `d` points sideways, at `at` (the event's time, seconds).
+fn track(s: &mut State, d: f32, at: Option<f64>) {
     let w = width(s);
     let pull = (s.space_swipe.pull + d).clamp(-w, w);
     let toward = uncovered(s, pull);
     let dx = if toward.is_some() { pull } else { rubber(pull, w) };
     let sw = &mut s.space_swipe;
+    // Points a second, from the time between events (a trackpad sends 60 to 120 a second),
+    // smoothed so one uneven event does not decide a flick.
+    let dt = match (sw.last_at, at) {
+        (Some(a), Some(b)) if b > a => ((b - a) as f32).clamp(1.0 / 240.0, 0.05),
+        _ => 1.0 / 120.0,
+    };
+    sw.speed = sw.speed * 0.4 + (d / dt) * 0.6;
+    sw.last_at = at.or(sw.last_at);
     sw.pull = pull;
-    sw.last = d;
+    sw.side = pull.signum();
     sw.dx = dx;
     sw.toward = toward;
 }
@@ -233,7 +261,8 @@ fn end(s: &mut State, cancelled: bool, reduced_motion: bool, tx: &mut Tx) -> boo
     }
     let w = width(s);
     let dx = sw.dx;
-    let flick = sw.last.abs() >= FLICK_PTS && sw.last.signum() == dx.signum() && dx.abs() >= FLICK_MIN_PTS;
+    let speed = sw.speed;
+    let flick = speed.abs() >= FLICK_SPEED && speed.signum() == dx.signum() && dx.abs() >= FLICK_MIN_PTS;
     let commit = !cancelled && sw.toward.is_some() && (dx.abs() >= w * COMMIT_SHARE || flick);
     s.space_swipe.gesture = Gesture::Coasting;
     if commit {
@@ -241,21 +270,24 @@ fn end(s: &mut State, cancelled: bool, reduced_motion: bool, tx: &mut Tx) -> boo
         let from_space = s.b.active_space;
         s.switch_space(to);
         // The new Space's content stands where it was drawn beside the old one, and slides home.
+        // It keeps the fingers' speed toward home, at least enough to land briskly.
         let entered = if dx < 0.0 { dx + w } else { dx - w };
-        settle_from(s, if reduced_motion { 0.0 } else { entered }, Some(from_space));
+        let carry = -entered.signum() * speed.abs().max(600.0);
+        settle_from(s, if reduced_motion { 0.0 } else { entered }, carry, Some(from_space));
         tx.instant();
     } else {
         let toward = s.space_swipe.toward;
-        settle_from(s, if reduced_motion { 0.0 } else { dx }, toward);
+        settle_from(s, if reduced_motion { 0.0 } else { dx }, speed, toward);
         tx.instant();
     }
     true
 }
 
-fn settle_from(s: &mut State, from: f32, toward: Option<SpaceId>) {
+fn settle_from(s: &mut State, from: f32, speed: f32, toward: Option<SpaceId>) {
     let sw = &mut s.space_swipe;
     sw.pull = 0.0;
-    sw.last = 0.0;
+    sw.speed = 0.0;
+    sw.last_at = None;
     if from.abs() < 0.5 {
         sw.dx = 0.0;
         sw.toward = None;
@@ -263,7 +295,11 @@ fn settle_from(s: &mut State, from: f32, toward: Option<SpaceId>) {
     } else {
         sw.dx = from;
         sw.toward = toward;
-        sw.settle = Some(Settle { start: f64::NAN, from });
+        // Carried speed in proportion to the way left, so a fast flick near home lands
+        // without overshooting it more than a point or two.
+        let most = (from.abs() * SPRING_OMEGA * 1.3).min(MAX_CARRY);
+        sw.side = from.signum();
+        sw.settle = Some(Settle { start: f64::NAN, from, speed: speed.clamp(-most, most) });
     }
 }
 
@@ -283,7 +319,7 @@ fn on_mouse_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut 
     s.switch_space(to);
     let w = width(s);
     let from = if reduced_motion { 0.0 } else { dir as f32 * w * NOTCH_SLIDE_SHARE };
-    settle_from(s, from, Some(from_space));
+    settle_from(s, from, 0.0, Some(from_space));
     tx.instant();
     true
 }
@@ -294,18 +330,28 @@ pub fn step(s: &mut State, clock: f64) -> bool {
     if st.start.is_nan() {
         st.start = clock;
     }
-    let t = ((clock - st.start) / SETTLE_SECS).clamp(0.0, 1.0) as f32;
-    // Ease out cubic: quick to follow the fingers' speed, soft to land.
-    let e = 1.0 - (1.0 - t).powi(3);
-    let from = st.from;
+    let age = clock - st.start;
+    let (x, v) = spring(st.from, st.speed, age.max(0.0) as f32);
     let sw = &mut s.space_swipe;
-    sw.dx = from * (1.0 - e);
-    if t >= 1.0 {
+    sw.dx = x;
+    if (x.abs() < REST_PTS && v.abs() < REST_SPEED) || age >= SETTLE_MAX_SECS {
         sw.dx = 0.0;
         sw.toward = None;
         sw.settle = None;
     }
     true
+}
+
+/// Where a damped spring released at `x0` with speed `v0` is after `t` seconds, and its speed.
+fn spring(x0: f32, v0: f32, t: f32) -> (f32, f32) {
+    let (w, z) = (SPRING_OMEGA, SPRING_DAMPING);
+    let wd = w * (1.0 - z * z).sqrt();
+    let decay = (-z * w * t).exp();
+    let b = (v0 + z * w * x0) / wd;
+    let (sin, cos) = (wd * t).sin_cos();
+    let x = decay * (x0 * cos + b * sin);
+    let v = decay * ((b * wd - z * w * x0) * cos - (x0 * wd + z * w * b) * sin);
+    (x, v)
 }
 
 // ---- Drawing ------------------------------------------------------------------------------------
@@ -316,7 +362,7 @@ pub fn step(s: &mut State, clock: f64) -> bool {
 pub fn blend(s: &State) -> Option<String> {
     let sw = &s.space_swipe;
     let toward = sw.toward?;
-    if sw.dx == 0.0 || s.b.in_private() {
+    if sw.dx == 0.0 || sw.dx.signum() != sw.side || s.b.in_private() {
         return None;
     }
     let other = s.b.space(toward).filter(|sp| !sp.private)?;
@@ -342,8 +388,8 @@ pub fn pane(s: &State, l: &Look, pane: El) -> El {
     }
     let w = width(s);
     let p = (sw.dx.abs() / w).clamp(0.0, 1.0);
-    area = area.child(pane.offset(sw.dx, 0.0).opacity(1.0 - p * 0.55));
-    if let Some(id) = sw.toward {
+    area = area.child(pane.offset(sw.dx, 0.0).opacity(1.0 - p * FADE));
+    if let Some(id) = sw.toward.filter(|_| sw.dx.signum() == sw.side) {
         // Content padded 10 on each side: one sidebar width apart leaves the usual 20 between.
         let x = if sw.dx < 0.0 { sw.dx + w } else { sw.dx - w };
         area = area.child(ghost(s, l, id, w - 20.0).absolute(x, 0.0).opacity(0.45 + p * 0.55));
