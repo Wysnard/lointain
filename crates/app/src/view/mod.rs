@@ -45,6 +45,8 @@ pub fn look(s: &State) -> Look {
     }
     if let Some(preview) = crate::appearance::preview_colour(s) {
         Look::new(&s.theme, &preview)
+    } else if let Some(blend) = crate::space_swipe::blend(s) {
+        Look::new(&s.theme, &blend)
     } else {
         Look::new(&s.theme, s.b.current().color(&s.theme))
     }

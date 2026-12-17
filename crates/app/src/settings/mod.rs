@@ -588,6 +588,12 @@ pub fn toggle_sidebar_visible(s: &mut State) {
     persist_config(s, Some("sidebar"), "visible", &TomlValue::Bool(on), if on { "Sidebar shown on launch" } else { "Sidebar hidden on launch" });
 }
 
+pub fn toggle_swipe_spaces(s: &mut State) {
+    s.config.sidebar.swipe_spaces = !s.config.sidebar.swipe_spaces;
+    let on = s.config.sidebar.swipe_spaces;
+    persist_config(s, Some("sidebar"), "swipe_spaces", &TomlValue::Bool(on), if on { "Swipe between spaces on" } else { "Swipe between spaces off" });
+}
+
 pub fn toggle_sidebar_extensions(s: &mut State) {
     s.config.sidebar.extensions = !s.config.sidebar.extensions;
     let on = s.config.sidebar.extensions;
@@ -1302,6 +1308,7 @@ mod tests {
         set_private_look(&mut s, "theme");
         toggle_restore_session(&mut s);
         toggle_sidebar_extensions(&mut s);
+        toggle_swipe_spaces(&mut s);
         set_sidebar_extension_open(&mut s, "tab");
         set_sidebar_popup(&mut s, "left");
         toggle_downloads_sidebar(&mut s);
@@ -1318,6 +1325,7 @@ mod tests {
         assert_eq!(parsed.private.look, "theme");
         assert!(!parsed.restore_session);
         assert!(!parsed.sidebar.extensions);
+        assert!(!parsed.sidebar.swipe_spaces);
         assert_eq!(parsed.sidebar.extension_open, "tab");
         assert_eq!(parsed.sidebar.popup, "left");
         assert!(!parsed.downloads.sidebar);
@@ -1459,6 +1467,7 @@ mod tests {
             ("sidebar.side", "right".into()),
             ("sidebar.visible", "false".into()),
             ("sidebar.extensions", "false".into()),
+            ("sidebar.swipe_spaces", "false".into()),
             ("sidebar.extension_open", "tab".into()),
             ("sidebar.popup", "left".into()),
             ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
@@ -1506,6 +1515,7 @@ mod tests {
         assert_eq!(parsed.sidebar.side, "right");
         assert!(!parsed.sidebar.visible);
         assert!(!parsed.sidebar.extensions);
+        assert!(!parsed.sidebar.swipe_spaces);
         assert_eq!(parsed.sidebar.extension_open, "tab");
         assert_eq!(parsed.sidebar.popup, "left");
         assert_eq!(parsed.sidebar.pinned_extensions, vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);

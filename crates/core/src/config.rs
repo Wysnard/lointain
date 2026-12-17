@@ -183,6 +183,8 @@ pub struct Sidebar {
     /// Extension ids kept in the sidebar's dock (in display order). Empty puts every installed
     /// extension with a page in the dock; the collapsed strip then shows its first two.
     pub pinned_extensions: Vec<String>,
+    /// Swipe sideways with two fingers on the sidebar to change Space (Arc's gesture).
+    pub swipe_spaces: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -225,6 +227,7 @@ impl Default for Sidebar {
             extension_open: "popover".into(),
             popup: "right".into(),
             pinned_extensions: vec![],
+            swipe_spaces: true,
         }
     }
 }

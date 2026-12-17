@@ -271,6 +271,85 @@ extern "C" fn send_pending_key(_: *mut c_void) {
 }
 
 thread_local! {
+    /// A sideways swipe on its way: the events left to send (dx, fingers' phase, momentum phase).
+    static SWIPE: std::cell::RefCell<std::collections::VecDeque<(i32, i64, i64)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+}
+
+/// Swipes sideways over the browser window at `at` (points from its content top-left) as two
+/// fingers on a trackpad do: 14 moves of `dx` points with the fingers' phases at 120 Hz, then the
+/// system's coasting (its momentum phases), handed to the view under `at` without moving the
+/// pointer. Live checks only (`LOINTAIN_POKE=…:swipe=-8`).
+pub fn drive_swipe(at: (f64, f64), dx: i32, late: bool) {
+    let mut q = std::collections::VecDeque::new();
+    q.push_back((0, 1, 0));
+    for _ in 0..14 {
+        q.push_back((dx, 2, 0));
+    }
+    q.push_back((0, 4, 0));
+    if late {
+        // The coasting held up half a second, as a busy main thread delivers it.
+        for _ in 0..60 {
+            q.push_back((0, -1, -1));
+        }
+    }
+    let mut v = dx as f32 * 0.8;
+    q.push_back((v as i32, 0, 1));
+    for _ in 0..24 {
+        v *= 0.88;
+        q.push_back((v.round() as i32, 0, 2));
+    }
+    q.push_back((0, 0, 3));
+    // A swipe still on its way keeps its fingers' events (a slow, busy run posts late) and loses
+    // its coasting, which fingers touching down again end.
+    let busy = SWIPE.with(|s| {
+        let mut s = s.borrow_mut();
+        let busy = !s.is_empty();
+        s.retain(|&(_, phase, _)| phase > 0);
+        s.extend(q);
+        busy
+    });
+    SWIPE_AT.with(|a| a.set(at));
+    #[cfg(target_os = "macos")]
+    if !busy {
+        mac::on_main_after(0, swipe_tick);
+    }
+}
+
+thread_local! {
+    static SWIPE_AT: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) };
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn swipe_tick(_: *mut c_void) {
+    let Some((dx, phase, momentum)) = SWIPE.with(|s| s.borrow_mut().pop_front()) else { return };
+    if phase < 0 {
+        mac::on_main_after(8, swipe_tick);
+        return;
+    }
+    if let Some(p) = parent() {
+        mac::post_hscroll(&p, SWIPE_AT.with(|a| a.get()), dx, phase, momentum);
+    }
+    mac::on_main_after(8, swipe_tick);
+}
+
+/// Moves the real cursor to `at` over the browser window, through the window server (live
+/// checks that need the pointer where a hand puts it; it moves the person's cursor).
+pub fn move_real_pointer_to(at: (f64, f64)) {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent() {
+        mac::post_real_move(&p, at);
+    }
+}
+
+/// Moves the pointer to `at` over the browser window, as far as it knows (live checks).
+pub fn move_pointer_to(at: (f64, f64)) {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent() {
+        mac::post_move(&p, at);
+    }
+}
+
+thread_local! {
     /// The live scroll drive: (tab, events left, events sent).
     static DRIVE: std::cell::Cell<Option<(TabKey, u32, u32)>> = const { std::cell::Cell::new(None) };
     /// When the drive's next event is due: ticks keep to a 120 Hz grid instead of drifting.

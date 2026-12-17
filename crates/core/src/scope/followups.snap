@@ -1882,6 +1882,7 @@ Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit 
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
+Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
@@ -1922,11 +1923,13 @@ Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetC
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
+Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 ## settings default "dark"
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
+Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
@@ -1939,6 +1942,7 @@ Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig 
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
+Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
@@ -2178,6 +2182,24 @@ Command | Right | sidebar.side = "right" | Apply | SetConfig { key: "sidebar.sid
 ## setting_edit default sidebar.side "https://x.example/?q={}"
 ## setting_edit default sidebar.side "two"
 ## setting_edit default sidebar.side "bad value"
+## setting_edit default sidebar.swipe_spaces ""
+Command | On | sidebar.swipe_spaces = true | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Current") | None | false
+Command | Off | sidebar.swipe_spaces = false | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | None | None | false
+## setting_edit default sidebar.swipe_spaces "on"
+Command | On | sidebar.swipe_spaces = true | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Current") | None | false
+## setting_edit default sidebar.swipe_spaces "off"
+Command | Off | sidebar.swipe_spaces = false | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | None | None | false
+## setting_edit default sidebar.swipe_spaces "auto"
+## setting_edit default sidebar.swipe_spaces "90"
+## setting_edit default sidebar.swipe_spaces "3 h"
+## setting_edit default sidebar.swipe_spaces "30 m"
+## setting_edit default sidebar.swipe_spaces "never"
+## setting_edit default sidebar.swipe_spaces "soonish"
+## setting_edit default sidebar.swipe_spaces "Kagi"
+## setting_edit default sidebar.swipe_spaces "duck"
+## setting_edit default sidebar.swipe_spaces "https://x.example/?q={}"
+## setting_edit default sidebar.swipe_spaces "two"
+## setting_edit default sidebar.swipe_spaces "bad value"
 ## setting_edit default sidebar.extensions ""
 Command | On | sidebar.extensions = true | Current | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Current") | None | false
 Command | Off | sidebar.extensions = false | Apply | SetConfig { key: "sidebar.extensions", raw: "false" } | None | None | false
@@ -2571,6 +2593,7 @@ Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit 
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
+Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
@@ -2611,10 +2634,12 @@ Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 ## settings changed "dark"
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
@@ -2629,6 +2654,7 @@ Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScop
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
 Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
+Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
@@ -2918,6 +2944,30 @@ Command | Reset Sidebar side to default | Currently Right | Reset | SetConfig { 
 ## setting_edit changed sidebar.side "https://x.example/?q={}"
 ## setting_edit changed sidebar.side "two"
 ## setting_edit changed sidebar.side "bad value"
+## setting_edit changed sidebar.swipe_spaces ""
+Command | On | sidebar.swipe_spaces = true | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
+Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
+Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.swipe_spaces "on"
+Command | On | sidebar.swipe_spaces = true | Apply | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | None | false
+Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
+## setting_edit changed sidebar.swipe_spaces "off"
+Command | Off | sidebar.swipe_spaces = false | Current | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("Current") | None | false
+Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.swipe_spaces "auto"
+Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.swipe_spaces "90"
+## setting_edit changed sidebar.swipe_spaces "3 h"
+## setting_edit changed sidebar.swipe_spaces "30 m"
+## setting_edit changed sidebar.swipe_spaces "never"
+## setting_edit changed sidebar.swipe_spaces "soonish"
+## setting_edit changed sidebar.swipe_spaces "Kagi"
+## setting_edit changed sidebar.swipe_spaces "duck"
+## setting_edit changed sidebar.swipe_spaces "https://x.example/?q={}"
+## setting_edit changed sidebar.swipe_spaces "two"
+Command | Reset Swipe between spaces to default | Currently Off | Reset | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed sidebar.swipe_spaces "bad value"
 ## setting_edit changed sidebar.extensions ""
 Command | On | sidebar.extensions = true | Apply | SetConfig { key: "sidebar.extensions", raw: "true" } | None | None | false
 Command | Off | sidebar.extensions = false | Current | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("Current") | None | false

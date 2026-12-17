@@ -41,6 +41,7 @@ mod scenes;
 pub mod sidebar_peek;
 pub mod site_info;
 pub mod sleep;
+pub mod space_swipe;
 pub mod spaces_footer;
 pub mod split;
 pub mod start;
@@ -369,6 +370,12 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         }
     }
     // After everything that can toggle the sidebar this poll, so a toggle starts moving now.
+    // A swipe's settle draws each frame where the clock says, not eased again by the commit.
+    if space_swipe::step(s, clock) {
+        changed = true;
+        tx.instant();
+        tx.wake_after(Duration::ZERO);
+    }
     if s.step_sidebar(clock) | s.step_drop_preview(clock) {
         changed = true;
         tx.wake_after(Duration::ZERO);

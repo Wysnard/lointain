@@ -144,6 +144,33 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 engine::drive_scroll(t.0, arg.parse().unwrap_or(6.0));
             }
         }
+        // Moves the pointer over the sidebar's tab list, as far as the browser window knows.
+        "point" => engine::move_pointer_to(SWIPE_AT),
+        // The same with the real cursor (moves the person's cursor once).
+        "point-real" => engine::move_real_pointer_to(SWIPE_AT),
+        // Swipes sideways over the sidebar like two fingers (DX points a move, then the system's
+        // coasting), the pointer left where it is: space_swipe.rs's live check.
+        "swipe" => engine::drive_swipe(SWIPE_AT, arg.parse().unwrap_or(-8), false),
+        // The same, its coasting arriving half a second late (as a busy main thread delivers it).
+        "swipe-late" => engine::drive_swipe(SWIPE_AT, arg.parse().unwrap_or(-8), true),
+        // Prints the active Space and where a swipe stands.
+        "space?" => eprintln!(
+            "[poke] space {} dx={} key_page={} active={:?} on_screen={:?}",
+            s.b.current().name,
+            s.space_swipe.dx,
+            s.b.current().active.is_some_and(|t| engine::page_is_key(t.0)),
+            s.b.current().active.map(|t| t.0),
+            engine::visible_pages()
+        ),
+        // Every page window as AppKit has it: (tab, engine flag, on screen, x, child of the window).
+        "pages?" => eprintln!("[poke] pages {:?}", engine::page_windows()),
+        // Puts the page of Space NAME's active tab on screen behind the engine's back (the stray
+        // page a quick run of switches could leave).
+        "stray" => {
+            if let Some(t) = s.b.spaces.iter().find(|sp| sp.name == arg).and_then(|sp| sp.active) {
+                engine::stray_page(t.0);
+            }
+        }
         // Prints whether the active tab's page has the keys (its window is key).
         "focus?" => {
             let t = s.b.current().active.map(|t| t.0);
@@ -359,3 +386,6 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         _ => eprintln!("[poke] unknown step {step:?}"),
     }
 }
+
+/// Where the live swipe checks put the pointer: over the sidebar's tab list (window points).
+const SWIPE_AT: (f64, f64) = (120.0, 330.0);

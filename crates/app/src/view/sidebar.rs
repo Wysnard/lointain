@@ -479,7 +479,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         .h_full()
         .px(10.0)
         .pb(if peeking { 6.0 } else { 10.0 })
-        .gap(10.0);
+        .gap(10.0)
+        .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| crate::space_swipe::on_wheel(s, ev, reduced_motion, tx));
     if peeking {
         c = c.pt(8.0);
     } else {
@@ -531,6 +532,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         },
     );
 
+    // The Space's own part (title to tab list) in one pane, which a sideways swipe slides
+    // aside to bring in the next Space (`space_swipe.rs`); what is profile-wide stays put.
+    let mut pane = col().key("space-pane").w_full().min_h(0.0).grow(1.0).gap(10.0);
     if scroll_upper {
         // Dense compact height: scroll the upper workspace (Space header, pins,
         // kept tabs, New tab, and folders) so the tab list, compact Downloads card, selection tray,
@@ -558,21 +562,21 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         if let Some(rf) = reg_folders_el {
             upper = upper.child(rf);
         }
-        c = c.child(upper);
+        pane = pane.child(upper);
     } else {
-        c = c.child(header);
+        pane = pane.child(header);
         // Always a child, empty for a space with no pins, so switching spaces keeps every row after
         // it in its place (a child coming and going made the old rows ghost over the new ones).
-        c = c.child(pins.unwrap_or_else(el));
+        pane = pane.child(pins.unwrap_or_else(el));
         if let Some(kept) = kept_el {
             if !sp.pinned.is_empty() {
-                c = c.child(el().key("pins-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
+                pane = pane.child(el().key("pins-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
             }
-            c = c.child(kept);
+            pane = pane.child(kept);
         }
-        c = c.child(divider).child(new_tab);
+        pane = pane.child(divider).child(new_tab);
         if let Some(rf) = reg_folders_el {
-            c = c.child(rf);
+            pane = pane.child(rf);
         }
     }
     // The frame takes the room the sidebar leaves the list and reports it; the list inside keeps
@@ -606,7 +610,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
                 .child(el().w_full().h(1.0).fill(l.line)),
         );
     }
-    c = c.child(frame.child(rest));
+    pane = pane.child(frame.child(rest));
+    c = c.child(crate::space_swipe::pane(s, l, pane, win_h));
     if let Some(d) = crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion) {
         c = c.child(drag::nowhere(s, d));
     }
