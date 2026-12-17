@@ -303,18 +303,13 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
         Cmd::Spaces(SpaceCmd::ForgetJar(jar)) => {
             // Through the app when it runs (it keeps jars.json up to date and would write the
             // jar back otherwise), else in jars.json directly.
-            if ipc::live_socket_path(dir).exists() && parsed.global.session.is_none() && !parsed.global.headless {
+            // Running means listening: a socket file a crash left behind falls back to jars.json.
+            if app_listening(&ipc::live_socket_path(dir)) && parsed.global.session.is_none() && !parsed.global.headless {
                 let data = call_target(dir, parsed, &IpcRequest::JarForget { jar: *jar }, timeout)?;
                 emit(json, &data, || println!("forgot jar {jar}: its folder is removed at the next start"));
                 return Ok(0);
             }
-            let profile = files::config_dir().join("Profile");
-            let mut map = crate::jars::read_jar_map(&profile);
-            if !map.kept.iter().any(|(_, j)| j == jar) {
-                return Err(format!("jar {jar} is not kept: a Space uses it, or there is no such jar (see lointain spaces jars)"));
-            }
-            map.drop_jar(*jar);
-            crate::jars::write_jar_map(&profile, &map);
+            crate::jars::forget_jar_offline(&files::config_dir().join("Profile"), *jar)?;
             emit(json, &serde_json::json!({ "forgot": jar }), || println!("forgot jar {jar}: its folder is removed at the next start"));
             Ok(0)
         }
@@ -1778,4 +1773,10 @@ fn print_jars(profile: &std::path::Path, json: bool) {
     if map.spaces.is_empty() && on_disk.is_empty() {
         println!("no cookie jars yet: they are listed after Lointain has started once");
     }
+}
+
+/// Whether a Lointain is listening on `sock` (a connection is accepted), not merely whether the
+/// file is there: a crash leaves the socket file behind.
+pub fn app_listening(sock: &std::path::Path) -> bool {
+    UnixStream::connect(sock).is_ok()
 }

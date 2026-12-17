@@ -97,7 +97,7 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        if !self.draining_moves && (self.pending_move.is_some() || !self.queued_moves.is_empty()) {",
+  "find": "        if !self.draining_moves && (self.pending_move.is_some() || asking || !self.queued_moves.is_empty()) {",
   "replace": "        if !self.draining_moves && self.pending_move.is_some() && !tabs.is_empty() && false {",
   "why": "a move made while another waits overtakes it or is lost (finding 4)"
  },
@@ -127,8 +127,8 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "    map.wipe_original = false;\n    write_jar_map(profile, map);",
-  "replace": "    write_jar_map(profile, map);",
+  "find": "    map.wipe_original = false;\n    write_jar_map_locked(lock, profile, map);",
+  "replace": "    write_jar_map_locked(lock, profile, map);",
   "why": "the wipe is not marked done before Chromium starts: a crash wipes twice (finding 5)"
  },
  {
@@ -154,5 +154,35 @@
   "find": "        // Moves that waited their turn behind any confirmation run now.\n        self.next_queued_move(tx);\n        tx.animated();\n        true\n    }\n\n    /// Quietly",
   "replace": "        tx.animated();\n        true\n    }\n\n    /// Quietly",
   "why": "moves queued behind a cancelled confirmation stall (finding 4)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "        let asking = matches!(self.confirm, Some(crate::confirm::SpaceConfirm::MoveBusy { .. }));",
+  "replace": "        let asking = false;",
+  "why": "a move made while the busy question is open skips the queue (targeted review, finding 2)"
+ },
+ {
+  "file": "crates/app/src/files.rs",
+  "find": "        if let Some(j) = j\n            && jars.as_ref().is_none_or(|k| j.2 >= k.2)\n        {\n            jars = Some(j);\n        }",
+  "replace": "        jars = j;",
+  "why": "a plain save in a burst drops the burst's jars.json write (targeted review, finding 1)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "    for j in read_jar_map(profile).dropped {\n        if !map.dropped.contains(&j) && map.kept.iter().any(|(_, k)| *k == j) {\n            map.drop_jar(j);\n        }\n    }",
+  "replace": "",
+  "why": "an app write undoes a forget recorded on disk (targeted review, finding 3)"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "    JarsLock(file.filter(|f| f.lock().is_ok()))",
+  "replace": "    JarsLock(file)",
+  "why": "jars.json writers take no lock (targeted review, finding 3)"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "    UnixStream::connect(sock).is_ok()",
+  "replace": "    sock.exists()",
+  "why": "a stale socket file counts as a running app (targeted review, finding 3)"
  }
 ]

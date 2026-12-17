@@ -262,6 +262,22 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
 /// jars.json to write beside a session: the profile folder, the map, and its version.
 pub type JarWrite = (PathBuf, lointain_core::JarMap, u64);
 
+/// One write for a burst of saves: the last session, and the newest jars.json any of them
+/// carried (by version), even when later saves carried none.
+pub fn coalesce<S>(burst: Vec<(S, Option<JarWrite>)>) -> (S, Option<JarWrite>) {
+    let mut jars: Option<JarWrite> = None;
+    let mut last = None;
+    for (s, j) in burst {
+        if let Some(j) = j
+            && jars.as_ref().is_none_or(|k| j.2 >= k.2)
+        {
+            jars = Some(j);
+        }
+        last = Some(s);
+    }
+    (last.expect("a burst has one save at least"), jars)
+}
+
 pub struct Saver {
     tx: mpsc::Sender<(Saved, Option<JarWrite>)>,
 }
@@ -273,12 +289,14 @@ impl Saver {
         std::thread::Builder::new()
             .name("lointain-save".into())
             .spawn(move || {
-                while let Ok(mut s) = rx.recv() {
-                    // Coalesce a burst into its last value.
+                while let Ok(first) = rx.recv() {
+                    // Coalesce a burst: the last session, and the newest jars.json of the burst
+                    // (a plain save after a jar write must never drop that write).
+                    let mut burst = vec![first];
                     while let Ok(newer) = rx.try_recv() {
-                        s = newer;
+                        burst.push(newer);
                     }
-                    let (s, jars) = s;
+                    let (s, jars) = coalesce(burst);
                     if let Ok(json) = serde_json::to_vec_pretty(&s) {
                         let tmp = file.with_extension("json.tmp");
                         if std::fs::write(&tmp, json).is_ok() {
@@ -330,6 +348,37 @@ pub fn read_session(dir: &Path) -> Result<Option<Saved>, String> {
 #[cfg(test)]
 mod session_file_tests {
     use super::read_session;
+
+    /// Over random bursts of saves, some carrying jars.json and most not: the burst writes the
+    /// last session and the newest jars.json sent in it (targeted review of 78a4d93, finding 1).
+    #[test]
+    fn a_burst_keeps_the_newest_jar_write_whatever_comes_after() {
+        let mut seed: u64 = 0x5a7e_b0b5;
+        let mut rnd = |n: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % n.max(1)
+        };
+        for _ in 0..500 {
+            let mut version = 0;
+            let mut burst = vec![];
+            let mut newest = None;
+            for i in 0..(1 + rnd(8)) {
+                let jars = (rnd(3) == 0).then(|| {
+                    version += 1;
+                    let map = lointain_core::JarMap { spaces: vec![(format!("v{version}"), version)], ..Default::default() };
+                    (std::path::PathBuf::from("/p"), map, version)
+                });
+                if jars.is_some() {
+                    newest = jars.clone();
+                }
+                burst.push((i, jars));
+            }
+            let last = burst.last().unwrap().0;
+            let (s, jars) = super::coalesce(burst);
+            assert_eq!(s, last, "the last session");
+            assert_eq!(jars.map(|j| j.2), newest.map(|j| j.2), "the newest jars.json of the burst");
+        }
+    }
 
     #[test]
     fn a_retired_theme_key_sets_a_one_time_notice() {

@@ -645,3 +645,34 @@ fn unused_logins_can_be_forgotten_from_the_bar() {
     assert!(replay.borrow().sent.contains(&Command::DropJar(4)));
     assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::DropJar(j) if *j != 4)), "no other jar");
 }
+
+/// Targeted review of 78a4d93, finding 2: while the busy question's confirmation is open, a new
+/// move waits behind the held one: it neither runs first nor replaces the confirmation, and both
+/// run, in order, once it is answered.
+#[test]
+fn a_move_made_while_the_busy_question_is_open_waits_behind_it() {
+    let req = lointain::jars::MOVE_REQ_BASE + 1;
+    let mut steps = with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]);
+    steps.push(Step::Got(Event::Busy { tab: 5, req, busy: true }));
+    let (mut rt, _replay) = app_with(steps, World::default(), three_tabs());
+    settle(&mut rt);
+    let work = rt.state.b.spaces[1].id;
+    rt.update(move |s, _| s.drop_tab(TabId(5), lointain::drag::Spot::Space(work)));
+    settle(&mut rt);
+    assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::MoveBusy { .. })), "busy: it asks");
+    // Tab 4 (no page) sent to Work while the question is up.
+    rt.update(move |s, _| s.move_tab_to_space_by_id(TabId(4), work));
+    settle(&mut rt);
+    assert_ne!(rt.state.b.tab(TabId(4)).unwrap().space, work, "it does not run before the held move");
+    assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::MoveBusy { .. })), "nor replace its question");
+    rt.update(|s, tx| {
+        s.accept_confirm(tx);
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "the held move runs");
+    if let Some(r) = rt.state.pending_move.as_ref().map(|p| p.req) {
+        // Tab 4 became Personal's page on screen: its own turn asks it first.
+        deliver(&mut rt, &_replay, Event::Busy { tab: 4, req: r, busy: false });
+    }
+    assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "then the one made meanwhile");
+}

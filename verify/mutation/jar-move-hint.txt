@@ -1,4 +1,4 @@
-jar-move-hint: 25 of 26 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
+jar-move-hint: 30 of 31 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
 caught: a busy page moves without asking
 caught: a page that is not busy is never moved
 caught: a page that never answers holds the move forever
@@ -24,5 +24,10 @@ caught: an older snapshot is written over a newer jar map (finding 1)
 caught: forgetting a kept jar does not record its drop (finding 6)
 caught: a save of the session leaves jars.json as it was at start (finding 1)
 caught: moves queued behind a cancelled confirmation stall (finding 4)
+caught: a move made while the busy question is open skips the queue (targeted review, finding 2)
+caught: a plain save in a burst drops the burst's jars.json write (targeted review, finding 1)
+caught: an app write undoes a forget recorded on disk (targeted review, finding 3)
+caught: a stale socket file counts as a running app (targeted review, finding 3)
 MISSED: private sign-in pages ask the other Spaces
+caught: jars.json writers take no lock (targeted review, finding 3) (after the test timed the forget in its own thread; rerun alone)
 equivalent: the private guard is doubled by tab_jar, which has no jar for a private tab (returns before asking)

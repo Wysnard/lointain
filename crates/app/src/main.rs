@@ -160,6 +160,9 @@ fn main() {
     // or it was lost. Each space takes its jar back from the map the last start wrote; nothing
     // is copied again, and no folder is removed on a guess.
     let guessed = !on_disk.is_empty() && (!from_session || !browser.jar_seeds.is_empty());
+    // jars.json is read, settled and written under its lock, until the drops are done: a
+    // `lointain spaces jars forget` run meanwhile waits, and its change is never lost.
+    let jars_lock = lointain::jars::lock_jars(&profile);
     let prev_map = lointain::jars::read_jar_map(&profile);
     let mut start_empty = vec![];
     if guessed {
@@ -184,7 +187,8 @@ fn main() {
     // Which jar each space has is written before any copy or removal (a start that follows a
     // crash or an older build's save finds them, `adopt_jar_map`); the drops and the reset's
     // wipe are done and recorded as done before Chromium starts.
-    lointain::jars::tidy_jars_before_chromium(&profile, &mut jar_map, seed);
+    lointain::jars::tidy_jars_before_chromium(&jars_lock, &profile, &mut jar_map, seed);
+    drop(jars_lock);
     if let Err(e) = engine::start(engine::Options { extensions, data_dir: dir.join("Profile"), mute_audio: mute, mock_keychain, hidden: false, bench: false, background, jars: None }) {
         eprintln!("lointain: {e}");
         std::process::exit(1);

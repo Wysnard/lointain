@@ -1,12 +1,14 @@
 # jar-move-hint: planted defect 1 (crates/app/src/jars.rs): a busy page moves without asking
-# command: cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && cargo test -q -p lointain --lib jars:: && cargo test -q -p lointain-engine --lib jars::
+# command: cargo test -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && cargo test -q -p lointain --lib jars:: && cargo test -q -p lointain --lib session_file_tests && cargo test -q -p lointain-engine --lib jars::
 # exit 101
 FAIL  jar-move-hint. a planted defect made the check fail at crates/app/src/jars.rs: a busy page moves without asking (exit 101)
+space_jars::a_move_made_while_the_busy_question_is_open_waits_behind_it --- FAILED
 space_jars::a_busy_page_asks_before_a_move_reloads_it --- FAILED
 space_jars::a_page_that_does_not_answer_is_asked_about --- FAILED
 space_jars::enter_on_the_busy_question_cancels --- FAILED
-thread 'space_jars::a_busy_page_asks_before_a_move_reloads_it' (27865987) panicked at crates/app/tests/engine_replay/space_jars.rs:236:9:
-thread 'space_jars::a_page_that_does_not_answer_is_asked_about' (27865993) panicked at crates/app/tests/engine_replay/space_jars.rs:267:5:
-thread 'space_jars::enter_on_the_busy_question_cancels' (27866000) panicked at crates/app/tests/engine_replay/space_jars.rs:457:5:
-test result: FAILED. 65 passed; 3 failed; 0 ignored; 0 measured; 131 filtered out; finished in 0.18s
+thread 'space_jars::a_move_made_while_the_busy_question_is_open_waits_behind_it' (28157767) panicked at crates/app/tests/engine_replay/space_jars.rs:662:5:
+thread 'space_jars::a_busy_page_asks_before_a_move_reloads_it' (28157759) panicked at crates/app/tests/engine_replay/space_jars.rs:236:9:
+thread 'space_jars::a_page_that_does_not_answer_is_asked_about' (28157768) panicked at crates/app/tests/engine_replay/space_jars.rs:267:5:
+thread 'space_jars::enter_on_the_busy_question_cancels' (28157780) panicked at crates/app/tests/engine_replay/space_jars.rs:457:5:
+test result: FAILED. 65 passed; 4 failed; 0 ignored; 0 measured; 131 filtered out; finished in 0.20s
 error: test failed, to rerun pass `-p lointain --test engine_replay`

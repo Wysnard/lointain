@@ -78,7 +78,9 @@ impl State {
         // One question at a time, and moves in the order they were made: while one waits (or
         // others wait their turn), this one waits too, even with no page to ask about, and runs
         // once those before it settle. A move the queue replays is not queued again.
-        if !self.draining_moves && (self.pending_move.is_some() || !self.queued_moves.is_empty()) {
+        // The busy question's confirmation counts as waiting too: the held move is still to come.
+        let asking = matches!(self.confirm, Some(crate::confirm::SpaceConfirm::MoveBusy { .. }));
+        if !self.draining_moves && (self.pending_move.is_some() || asking || !self.queued_moves.is_empty()) {
             self.queued_moves.push_back(op);
             return true;
         }
@@ -417,13 +419,38 @@ pub fn read_jar_map(profile: &std::path::Path) -> lointain_core::JarMap {
 /// copies in `seed`), and records right away that the drops and the wipe are done, so a start
 /// cut short after this never repeats them (a wipe repeated after a crash would take passwords
 /// saved since). The original profile, once dropped, stays `original_gone` for good.
-pub fn tidy_jars_before_chromium(profile: &std::path::Path, map: &mut lointain_core::JarMap, seed: Vec<u64>) {
-    write_jar_map(profile, map);
+pub fn tidy_jars_before_chromium(lock: &JarsLock, profile: &std::path::Path, map: &mut lointain_core::JarMap, seed: Vec<u64>) {
+    write_jar_map_locked(lock, profile, map);
     lointain_engine::tidy_jars(profile, &lointain_engine::Jars { dropped: map.dropped.clone(), seed, wipe_original: map.wipe_original });
     let on_disk = lointain_engine::jars_on_disk(profile);
     map.dropped.retain(|j| *j != 0 && on_disk.contains(j));
     map.wipe_original = false;
-    write_jar_map(profile, map);
+    write_jar_map_locked(lock, profile, map);
+}
+
+/// The lock on jars.json (`Profile/jars.json.lock`, an exclusive `flock`): every writer takes it,
+/// the app and `lointain spaces jars forget` alike, so a read-modify-write never races another.
+/// Released when dropped.
+pub struct JarsLock(#[allow(dead_code)] Option<std::fs::File>);
+
+/// Takes the lock on jars.json, waiting for another holder (the app's start, the CLI) to let go.
+pub fn lock_jars(profile: &std::path::Path) -> JarsLock {
+    let _ = std::fs::create_dir_all(profile);
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(profile.join("jars.json.lock")).ok();
+    JarsLock(file.filter(|f| f.lock().is_ok()))
+}
+
+/// `lointain spaces jars forget <jar>` while the app is not running: records the kept jar as let
+/// go in jars.json, under the lock (an app that starts meanwhile waits, then reads it).
+pub fn forget_jar_offline(profile: &std::path::Path, jar: u64) -> Result<(), String> {
+    let lock = lock_jars(profile);
+    let mut map = read_jar_map(profile);
+    if !map.kept.iter().any(|(_, j)| *j == jar) {
+        return Err(format!("jar {jar} is not kept: a Space uses it, or there is no such jar (see lointain spaces jars)"));
+    }
+    map.drop_jar(jar);
+    write_jar_map_locked(&lock, profile, &map);
+    Ok(())
 }
 
 /// The version of the jar map last written to each profile folder, by [`write_jar_map_at`].
@@ -438,12 +465,28 @@ pub fn write_jar_map_at(profile: &std::path::Path, map: &lointain_core::JarMap, 
     if version < *last {
         return;
     }
-    write_jar_map(profile, map);
+    let lock = lock_jars(profile);
+    // A drop recorded on disk by someone else (`lointain spaces jars forget` while this app was
+    // starting) is never undone by this app's copy of the map.
+    let mut map = map.clone();
+    for j in read_jar_map(profile).dropped {
+        if !map.dropped.contains(&j) && map.kept.iter().any(|(_, k)| *k == j) {
+            map.drop_jar(j);
+        }
+    }
+    write_jar_map_locked(&lock, profile, &map);
     *last = version;
 }
 
-/// Writes the jar map, through a file beside it, so a start cut short never leaves half of it.
+/// Writes the jar map, under the lock (see [`JarsLock`]).
 pub fn write_jar_map(profile: &std::path::Path, map: &lointain_core::JarMap) {
+    let lock = lock_jars(profile);
+    write_jar_map_locked(&lock, profile, map);
+}
+
+/// Writes the jar map, through a file beside it, so a start cut short never leaves half of it;
+/// the caller holds the lock.
+pub fn write_jar_map_locked(_lock: &JarsLock, profile: &std::path::Path, map: &lointain_core::JarMap) {
     let _ = std::fs::create_dir_all(profile);
     let tmp = profile.join("jars.json.tmp");
     if let Ok(text) = serde_json::to_vec_pretty(map)
@@ -564,13 +607,13 @@ mod tests {
         let p = profile("wipe");
         std::fs::write(p.join("Default/Login Data"), "old passwords").unwrap();
         let mut map = lointain_core::JarMap { wipe_original: true, ..Default::default() };
-        tidy_jars_before_chromium(&p, &mut map, vec![]);
+        tidy_jars_before_chromium(&lock_jars(&p), &p, &mut map, vec![]);
         assert!(!p.join("Default/Login Data").exists(), "wiped");
         assert!(!read_jar_map(&p).wipe_original, "and recorded as done before Chromium runs");
         // Chromium saves a password; then a crash, and a start from what is on disk.
         std::fs::write(p.join("Default/Login Data"), "saved after the reset").unwrap();
         let mut again = read_jar_map(&p);
-        tidy_jars_before_chromium(&p, &mut again, vec![]);
+        tidy_jars_before_chromium(&lock_jars(&p), &p, &mut again, vec![]);
         assert!(p.join("Default/Login Data").exists(), "never wiped twice");
         let _ = std::fs::remove_dir_all(p);
     }
@@ -583,7 +626,7 @@ mod tests {
         let mut map = lointain_core::JarMap::default();
         map.drop_jar(0);
         std::fs::write(p.join("Default/Login Data"), "Personal's passwords").unwrap();
-        tidy_jars_before_chromium(&p, &mut map, vec![]);
+        tidy_jars_before_chromium(&lock_jars(&p), &p, &mut map, vec![]);
         assert!(!p.join("Default/Login Data").exists());
         let on_disk = read_jar_map(&p);
         assert!(on_disk.original_gone && on_disk.dropped.is_empty(), "{on_disk:?}");
@@ -599,6 +642,84 @@ mod tests {
         write_jar_map_at(&p, &newer, 5);
         write_jar_map_at(&p, &lointain_core::JarMap::default(), 4);
         assert_eq!(read_jar_map(&p).dropped, vec![3]);
+        let _ = std::fs::remove_dir_all(p);
+    }
+
+    /// Targeted review of 78a4d93, finding 1: the save thread keeps only the last message of a
+    /// burst, so a jars.json write followed within its 500 ms nap by a plain save was lost, and
+    /// never written again (the app counted it as written). A rename, a new Space, then any
+    /// change: jars.json must say Bank, both right after and after a later save.
+    #[test]
+    fn a_jar_write_followed_by_a_plain_save_is_not_lost() {
+        let dir = std::env::temp_dir().join(format!("lointain-coalesce-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Profile")).unwrap();
+        let mut s = State::demo();
+        s.dir = dir.clone();
+        s.saver = Some(crate::files::Saver::new(&dir));
+        // A save goes out at once; the save thread then naps 500 ms.
+        s.dirty = true;
+        s.save_session();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let work = s.b.spaces.iter().filter(|x| !x.private).nth(1).unwrap().id;
+        s.b.rename_space(work, "Bank").unwrap();
+        s.b.new_space("Work");
+        s.dirty = true;
+        s.save_session();
+        // Any other change before the thread wakes: a plain save.
+        s.dirty = true;
+        s.save_session();
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        let on_disk = read_jar_map(&dir.join("Profile"));
+        s.dirty = true;
+        s.save_session();
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        let later = read_jar_map(&dir.join("Profile"));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(on_disk.spaces.iter().any(|(n, _)| n == "Bank"), "after the burst: {on_disk:?}");
+        assert!(later.spaces.iter().any(|(n, _)| n == "Bank"), "after a later save: {later:?}");
+    }
+
+    /// Targeted review of 78a4d93, finding 3: an offline forget waits for whoever holds the
+    /// jars.json lock (an app starting up), and an app's later write never puts the jar back.
+    #[test]
+    fn an_offline_forget_waits_for_the_lock_and_is_never_undone() {
+        let p = profile("forget-lock");
+        let kept = lointain_core::JarMap { kept: vec![("Side".into(), 4)], ..Default::default() };
+        write_jar_map(&p, &kept);
+        // Someone holds the lock for 300 ms (the app reading and settling jars.json at start).
+        let held = lock_jars(&p);
+        let q = p.clone();
+        let t = std::thread::spawn(move || {
+            let start = std::time::Instant::now();
+            let r = forget_jar_offline(&q, 4);
+            (r, start.elapsed())
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(held);
+        let (r, took) = t.join().unwrap();
+        assert!(r.is_ok());
+        assert!(took >= std::time::Duration::from_millis(250), "it waited for the lock: {took:?}");
+        assert_eq!(read_jar_map(&p).dropped, vec![4]);
+        // The app, whose copy still keeps jar 4, writes its map: the forget stays.
+        write_jar_map_at(&p, &kept, 1);
+        let after = read_jar_map(&p);
+        assert!(after.dropped.contains(&4) && !after.kept.iter().any(|(_, j)| *j == 4), "{after:?}");
+        assert!(forget_jar_offline(&p, 4).is_err(), "no longer kept");
+        let _ = std::fs::remove_dir_all(p);
+    }
+
+    /// Finding 3: a socket file a crash left behind is not taken for a running app (the CLI then
+    /// forgets offline); a listening one is.
+    #[test]
+    fn only_a_listening_socket_counts_as_a_running_app() {
+        let p = profile("socket");
+        let stale = p.join("stale.sock");
+        drop(std::os::unix::net::UnixListener::bind(&stale).unwrap());
+        assert!(stale.exists() && !crate::cli::app_listening(&stale), "the file is there, nobody listens");
+        let live = p.join("live.sock");
+        let _l = std::os::unix::net::UnixListener::bind(&live).unwrap();
+        assert!(crate::cli::app_listening(&live));
         let _ = std::fs::remove_dir_all(p);
     }
 }
