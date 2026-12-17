@@ -1013,9 +1013,68 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## archived_spaces demo ""
 Space | Old | 1 tab · 0 kept links | Restore | RestoreArchivedSpace(ArchiveId(16)) | None | None | false
+## archived_folders demo ""
+Command | Trip | 1 tab · back into Personal | Restore | RestoreArchivedFolder(ArchiveId(19)) | None | None | false
 ## archived_spaces demo "old"
 Space | Old | 1 tab · 0 kept links | Restore | RestoreArchivedSpace(ArchiveId(16)) | None | None | false
+## archived_folders demo "old"
 ## archived_spaces demo "zzz"
+## archived_folders demo "zzz"
+## delete_archived_folder demo ArchiveId(19) ""
+Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
+Command | Delete “Trip” permanently | Forgets its 1 tab · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+## delete_archived_folder demo ArchiveId(19) "delete"
+Command | Delete “Trip” permanently | Forgets its 1 tab · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(19) "Trip"
+Command | Delete “Trip” permanently | Forgets its 1 tab · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(19) "no"
+Command | Cancel | Keep “Trip” in Archived folders | Back | Cancel | None | None | false
+Command | Delete “Trip” permanently | Forgets its 1 tab · Browsing history is unchanged | Delete | DeleteArchivedFolder(ArchiveId(19)) | None | None | true
+## delete_archived_folder demo ArchiveId(999) ""
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(999) "delete"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(999) "Trip"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder demo ArchiveId(999) "no"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## folder_scope demo FolderId(9) ""
+Tab | kept.example | kept.example/c | Switch to tab | SelectTab(TabId(8)) | None | Some("IN THIS FOLDER") | false
+Command | Move folder to regular tabs | Its link becomes a regular tab | Move | FolderAction { folder: FolderId(9), action: ReleaseFolder } | None | Some("FOLDER") | false
+Command | Duplicate this folder | A copy of “Reading” | Duplicate | FolderAction { folder: FolderId(9), action: DuplicateFolder } | None | Some("FOLDER") | false
+Command | Folder colour | Its space’s colour, a palette colour, or #hex | Pick | FolderAction { folder: FolderId(9), action: FolderColour } | None | Some("FOLDER") | false
+Command | Archive this folder | Out of the sidebar, restore it later | Archive | FolderAction { folder: FolderId(9), action: ArchiveFolder } | None | Some("FOLDER") | false
+Command | Close all tabs in this folder | Pages close, links stay | Close | FolderAction { folder: FolderId(9), action: CloseFolderTabs } | None | Some("FOLDER") | false
+Command | Let go of this folder | Its kept link goes to Archived folders | Let go | FolderAction { folder: FolderId(9), action: LetGoFolder } | None | Some("FOLDER") | true
+## folder_scope demo FolderId(9) "kept"
+Tab | kept.example | kept.example/c | Switch to tab | SelectTab(TabId(8)) | None | Some("IN THIS FOLDER") | false
+Command | Let go of this folder | Its kept link goes to Archived folders | Let go | FolderAction { folder: FolderId(9), action: LetGoFolder } | None | Some("FOLDER") | true
+## folder_scope demo FolderId(9) "split"
+Command | Let go of this folder | Its kept link goes to Archived folders | Let go | FolderAction { folder: FolderId(9), action: LetGoFolder } | None | Some("FOLDER") | true
+Command | Close all tabs in this folder | Pages close, links stay | Close | FolderAction { folder: FolderId(9), action: CloseFolderTabs } | None | Some("FOLDER") | false
+## folder_scope demo FolderId(9) "zzz"
+## folder_scope demo FolderId(11) ""
+Tab | Reg D | reg.example/d | Switch to tab | SelectTab(TabId(10)) | None | Some("IN THIS FOLDER") | false
+Command | Keep this folder | Its tab becomes a kept link | Keep | FolderAction { folder: FolderId(11), action: KeepFolder } | None | Some("FOLDER") | false
+Command | Duplicate this folder | A copy of “Inbox” | Duplicate | FolderAction { folder: FolderId(11), action: DuplicateFolder } | None | Some("FOLDER") | false
+Command | Folder colour | Its space’s colour, a palette colour, or #hex | Pick | FolderAction { folder: FolderId(11), action: FolderColour } | None | Some("FOLDER") | false
+Command | Archive this folder | Out of the sidebar, restore it later | Archive | FolderAction { folder: FolderId(11), action: ArchiveFolder } | None | Some("FOLDER") | false
+Command | Close all tabs in this folder | Pages close, the folder stays | Close | FolderAction { folder: FolderId(11), action: CloseFolderTabs } | None | Some("FOLDER") | false
+Command | Let go of this folder | Close 1 tab and remove the folder (⇧⌘T reopens it) | Let go | FolderAction { folder: FolderId(11), action: LetGoFolder } | None | Some("FOLDER") | true
+## folder_scope demo FolderId(11) "kept"
+Command | Keep this folder | Its tab becomes a kept link | Keep | FolderAction { folder: FolderId(11), action: KeepFolder } | None | Some("FOLDER") | false
+## folder_scope demo FolderId(11) "split"
+## folder_scope demo FolderId(11) "zzz"
+## folder_scope demo FolderId(999) ""
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope demo FolderId(999) "kept"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope demo FolderId(999) "split"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope demo FolderId(999) "zzz"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_archived_space demo ArchiveId(16) ""
 Command | Cancel | Keep Old in Archived Spaces | Back | Cancel | None | None | false
 Command | Delete “Old” permanently | Removes Space permanently · Browsing history is unchanged | Delete | ConfirmDeleteArchivedSpace(ArchiveId(16)) | None | None | true
@@ -1225,8 +1284,30 @@ Command | New tab in split | No other tabs in this space. Open a new page beside
 ## space_scope solo SpaceId(999) "zzz"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## archived_spaces solo ""
+## archived_folders solo ""
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
 ## archived_spaces solo "old"
+## archived_folders solo "old"
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
 ## archived_spaces solo "zzz"
+## archived_folders solo "zzz"
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
+## delete_archived_folder solo ArchiveId(999) ""
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder solo ArchiveId(999) "delete"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder solo ArchiveId(999) "Trip"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder solo ArchiveId(999) "no"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## folder_scope solo FolderId(999) ""
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope solo FolderId(999) "kept"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope solo FolderId(999) "split"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope solo FolderId(999) "zzz"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_archived_space solo ArchiveId(999) ""
 Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
 ## delete_archived_space solo ArchiveId(999) "delete"
@@ -1508,8 +1589,27 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## space_scope private SpaceId(999) "zzz"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## archived_spaces private ""
+## archived_folders private ""
 ## archived_spaces private "old"
+## archived_folders private "old"
 ## archived_spaces private "zzz"
+## archived_folders private "zzz"
+## delete_archived_folder private ArchiveId(999) ""
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder private ArchiveId(999) "delete"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder private ArchiveId(999) "Trip"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder private ArchiveId(999) "no"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## folder_scope private FolderId(999) ""
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope private FolderId(999) "kept"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope private FolderId(999) "split"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope private FolderId(999) "zzz"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_archived_space private ArchiveId(999) ""
 Command | Leave private browsing to manage archived Spaces | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## delete_archived_space private ArchiveId(999) "delete"
@@ -1717,8 +1817,30 @@ Command | New tab in split | No other tabs in this space. Open a new page beside
 ## space_scope lone SpaceId(999) "zzz"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## archived_spaces lone ""
+## archived_folders lone ""
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
 ## archived_spaces lone "old"
+## archived_folders lone "old"
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
 ## archived_spaces lone "zzz"
+## archived_folders lone "zzz"
+Command | Nothing archived | Archive a folder from its menu, or Archive this folder in the bar | Back | Cancel | None | None | false
+## delete_archived_folder lone ArchiveId(999) ""
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder lone ArchiveId(999) "delete"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder lone ArchiveId(999) "Trip"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## delete_archived_folder lone ArchiveId(999) "no"
+Command | Archived folder is no longer available | Return to Archived folders | Back | Cancel | None | None | false
+## folder_scope lone FolderId(999) ""
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope lone FolderId(999) "kept"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope lone FolderId(999) "split"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## folder_scope lone FolderId(999) "zzz"
+Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## delete_archived_space lone ArchiveId(999) ""
 Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
 ## delete_archived_space lone ArchiveId(999) "delete"
@@ -3411,6 +3533,18 @@ Command | Return to original URL | tab.return_original · Unbound | Rebind | Ent
 Command | Update saved URL | tab.update_saved · Unbound | Rebind | EnterScope(ShortcutEdit("tab.update_saved")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New kept folder | folder.new_kept · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_kept")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New regular folder | folder.new_regular · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Keep this folder | folder.keep · Unbound | Rebind | EnterScope(ShortcutEdit("folder.keep")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Move folder to regular tabs | folder.release · Unbound | Rebind | EnterScope(ShortcutEdit("folder.release")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Close all tabs in this folder | folder.close_tabs · Unbound | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Let go of this folder | folder.let_go · Unbound | Rebind | EnterScope(ShortcutEdit("folder.let_go")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Archive this folder | folder.archive · Unbound | Rebind | EnterScope(ShortcutEdit("folder.archive")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Archived folders | folder.archived · Unbound | Rebind | EnterScope(ShortcutEdit("folder.archived")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Split two tabs in this folder | folder.split · Unbound | Rebind | EnterScope(ShortcutEdit("folder.split")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Duplicate this folder | folder.duplicate · Unbound | Rebind | EnterScope(ShortcutEdit("folder.duplicate")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Search in this folder | folder.search · Unbound | Rebind | EnterScope(ShortcutEdit("folder.search")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Folder colour | folder.colour · Unbound | Rebind | EnterScope(ShortcutEdit("folder.colour")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Keep the waiting folder | folder.keep_waiting · Unbound | Rebind | EnterScope(ShortcutEdit("folder.keep_waiting")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Let go of the waiting folder | folder.let_go_waiting · Unbound | Rebind | EnterScope(ShortcutEdit("folder.let_go_waiting")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Open config folder | config.open · Unbound | Rebind | EnterScope(ShortcutEdit("config.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Load unpacked extension | extensions.load · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.load")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Manage extensions | extensions.manage · Unbound | Rebind | EnterScope(ShortcutEdit("extensions.manage")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3426,15 +3560,18 @@ Command | Focus other side of split | split.focus_other · Unbound | Rebind | En
 Command | Separate split tabs | split.end · Unbound | Rebind | EnterScope(ShortcutEdit("split.end")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Sleep other tabs | tabs.sleep_others · Unbound | Rebind | EnterScope(ShortcutEdit("tabs.sleep_others")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Run notification action | toast.action · Unbound | Rebind | EnterScope(ShortcutEdit("toast.action")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Quit Lointain | app.quit · Unbound | Rebind | EnterScope(ShortcutEdit("app.quit")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Reset all shortcuts to defaults | Removes all custom overrides from keys.toml | Reset all | ResetAllShortcuts | None | Some("RESET") | true
 ## shortcuts "reload"
 Command | Reload page | page.reload · ⌘R | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reset this space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reopen closed tab | tab.reopen · ⇧⌘T | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Return to original URL | tab.return_original · Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Forget unused logins… | space.forget-unused · Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Close all tabs in this folder | folder.close_tabs · Unbound | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Archived folders | folder.archived · Unbound | Rebind | EnterScope(ShortcutEdit("folder.archived")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Let go of the waiting folder | folder.let_go_waiting · Unbound | Rebind | EnterScope(ShortcutEdit("folder.let_go_waiting")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New regular folder | folder.new_regular · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Archive this folder | folder.archive · Unbound | Rebind | EnterScope(ShortcutEdit("folder.archive")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Move folder to regular tabs | folder.release · Unbound | Rebind | EnterScope(ShortcutEdit("folder.release")) | None | Some("KEYBOARD SHORTCUTS") | false
 ## shortcuts "sidebar"
 Command | Show or hide the sidebar | sidebar.toggle · ⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.toggle")) | None | Some("KEYBOARD SHORTCUTS") | false
 ## shortcuts "zzzz"

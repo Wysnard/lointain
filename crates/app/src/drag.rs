@@ -470,6 +470,9 @@ pub enum UndoKind {
     Snapshot { browser: lointain_core::Browser, expected: Option<Box<lointain_core::Browser>> },
     /// Removed history entries (single delete, bulk delete, or Clear history).
     HistoryRemoved { entries: Vec<lointain_core::commands::HistoryEntry> },
+    /// Letting go of a folder: Undo puts the folder back (same addresses, colour, owner, place)
+    /// however the rest of the browser changed since, while its space is still there.
+    LetGoFolder { space: SpaceId, folder: Box<lointain_core::ArchivedFolder>, position: usize },
     /// Archiving a normal Space: Undo restores that exact archive to its original sidebar index
     /// without touching newer edits in other spaces, and refuses if the archive was permanently deleted.
     ArchiveSpace {
@@ -656,6 +659,11 @@ impl State {
     pub fn drop_folder(&mut self, fid: FolderId, at: Spot) {
         let cur_id = self.b.active_space;
         let Some(old_section) = self.b.current().folder(fid).map(|f| f.section) else { return };
+        if matches!(at, Spot::FolderOrder { section, .. } if section != old_section) {
+            // Kept by the person: an agent's run over it ends, handed back before the Undo's
+            // snapshot so the Undo brings it back waiting.
+            self.end_run(fid);
+        }
         let snapshot = self.b.clone();
         let was_active = self.b.current().active;
         match at {
@@ -670,17 +678,18 @@ impl State {
                     return;
                 }
                 self.dirty = true;
+                let name = self.b.current().folder(fid).map(|f| f.name.clone()).unwrap_or_default();
                 let note = if old_section != section {
-                    if section == Section::Kept { "Folder preserved" } else { "Moved to regular tabs" }
+                    if section == Section::Kept { format!("Kept “{name}”") } else { format!("Moved “{name}” to regular tabs") }
                 } else {
-                    "Folder moved"
+                    "Folder moved".to_string()
                 };
-                self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.into(), landed: None });
+                self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: None });
                 self.notify_undo(note);
                 self.keys_to_page(was_active.is_some());
             }
             Spot::Space(dst) => {
-                if dst == cur_id || self.b.space(dst).is_none() {
+                if dst == cur_id || self.b.space(dst).is_none() || self.refuse_moving_a_run(fid) {
                     return;
                 }
                 let tabs: Vec<TabId> = self.b.current().folder(fid).map(|f| f.tabs.clone()).unwrap_or_default();
@@ -761,6 +770,7 @@ impl State {
             Some(UndoKind::ArchiveSpace { archive_id, .. }) => {
                 !self.b.in_private() && self.b.archived_space(*archive_id).is_some()
             }
+            Some(UndoKind::LetGoFolder { space, .. }) => self.b.space(*space).is_some(),
             Some(UndoKind::RestoreArchivedSpace { space_id, expected_space, expected_tabs, .. }) => {
                 if self.b.in_private() || !self.b.can_archive_normal() {
                     return false;
@@ -802,6 +812,8 @@ impl State {
         self.undo_move_inner();
         // A tab put back in a space with another jar gets its page made again there.
         self.rehome_pages();
+        // What the Undo brought back never shows a run going with no agent behind it.
+        self.settle_runs();
     }
 
     fn undo_move_inner(&mut self) {
@@ -1005,6 +1017,14 @@ impl State {
             UndoKind::HistoryRemoved { entries } => {
                 lointain_core::session::restore_entries(&mut self.history, entries);
                 self.dirty = true;
+            }
+            UndoKind::LetGoFolder { space, folder, position } => {
+                if self.b.put_back_folder(space, &folder, position).is_ok() {
+                    // Its pages come back with the folder: take them off the reopen list.
+                    let urls: Vec<&str> = folder.tabs.iter().map(|t| t.url.as_str()).collect();
+                    self.closed.retain(|(s, u)| *s != space || !urls.contains(&u.as_str()));
+                    self.dirty = true;
+                }
             }
             UndoKind::ArchiveSpace { archive_id, restore_index, was_active_space } => {
                 if self.b.restore_archived_space_at(archive_id, Some(restore_index), was_active_space).is_ok() {

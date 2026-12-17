@@ -1386,6 +1386,19 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
     } else {
         let chev_ic = if is_open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
         let icon_c = if l.dark { l.muted } else { sidebar_icon(l) };
+        // A colour of its own tints the folder glyph, pulled toward the ink so pastels still read.
+        let folder_c = match &f.color {
+            Some(_) => {
+                let c = crate::look::color(f.color(sp, &s.theme));
+                crate::look::mix_oklab(c, if l.dark { l.ink } else { sidebar_ink(l) }, if l.dark { 0.10 } else { 0.22 })
+            }
+            None => icon_c,
+        };
+        let label = match &f.owner {
+            Some(o) if o.done => format!("{}, handed back by {}: keep it or let it go", f.name, o.agent),
+            Some(o) => format!("{}, {} is working in it", f.name, o.agent),
+            None => f.name.clone(),
+        };
         let ink = if l.dark {
             if hovered || chosen { l.ink } else { l.ink.alpha(0.86) }
         } else if hovered || chosen {
@@ -1412,7 +1425,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         let mut row_el = row()
             .key(format!("folder-{}", fid.0))
             .role("button")
-            .label(f.name.clone())
+            .label(label)
             .expanded(is_open)
             .focusable(true)
             .press_on_return()
@@ -1481,11 +1494,88 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     .min_w(0.0)
                     .gap(8.0)
                     .center_y()
-                    .child(icon(&icons::FOLDER, 15.0).color(icon_c).shrink_by(0.0))
+                    .child(icon(&icons::FOLDER, 15.0).color(folder_c).shrink_by(0.0))
                     .child(text(f.name.clone()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0)),
             );
+        // An agent's folder: while the run is on, a spark in the command tone (the same in every
+        // space) and the agent's name; once handed back, the question is asked right on the row,
+        // with Keep and Let go.
+        if let Some(o) = &f.owner {
+            let edge = if hovered || chosen || (focused && is_open) || !is_open { 0.0 } else { 6.0 };
+            // Handed back: a quiet check and the agent's name; on hover or keyboard focus, the two
+            // answers. The name stays readable and two waiting folders stay apart.
+            let answering = (hovered || chosen || focused) && !dragging;
+            if o.done && !answering {
+                let mut mark = row()
+                    .key(format!("folder-agent-{}", fid.0))
+                    .label(format!("Handed back: {}", o.agent))
+                    .gap(3.0)
+                    .center_y()
+                    .shrink_by(0.0)
+                    .mr(if is_open { edge } else { 8.0 })
+                    .child(icon(&icons::CHECK, 11.0).color(l.command_tone().ink).shrink_by(0.0));
+                if is_open {
+                    mark = mark.child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate());
+                }
+                row_el = row_el.child(mark);
+            } else if o.done {
+                let pill = |key: String, label: String, word: &'static str, keep: bool| {
+                    row()
+                        .key(key)
+                        .role("button")
+                        .focusable(true)
+                        .press_on_return()
+                        .label(label)
+                        .h(20.0)
+                        .px(7.0)
+                        .center()
+                        .radius(6.0)
+                        .shrink_by(0.0)
+                        .fill(l.ink.alpha(if keep { 0.075 } else { 0.04 }))
+                        .hover_fill(l.ink.alpha(0.12))
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            if keep {
+                                s.convert_folder(fid, Section::Kept);
+                            } else {
+                                s.let_go_folder(fid);
+                            }
+                            tx.animated();
+                        })
+                        .child(text(word).font(l.font(11.0, if keep { 600.0 } else { 500.0 })).color(if keep { ink } else { l.muted }))
+                };
+                row_el = row_el.child(
+                    row()
+                        .key(format!("folder-answer-{}", fid.0))
+                        .label(format!("Handed back: {}", o.agent))
+                        .gap(4.0)
+                        .center_y()
+                        .shrink_by(0.0)
+                        .mr(edge)
+                        .child(pill(format!("folder-keep-{}", fid.0), format!("Keep “{}”", f.name), "Keep", true))
+                        .child(pill(format!("folder-let-go-{}", fid.0), format!("Let go of “{}”", f.name), "Let go", false)),
+                );
+            } else {
+                let mut mark = row()
+                    .key(format!("folder-agent-{}", fid.0))
+                    .label(format!("Agent working: {}", o.agent))
+                    .gap(3.0)
+                    .center_y()
+                    .shrink_by(0.0)
+                    .mr(if is_open { edge } else { 8.0 })
+                    .child(icon(&icons::SPARK, 11.0).color(l.command_tone().ink).shrink_by(0.0));
+                // Collapsed, the spark alone: the name would run into the tab count.
+                if is_open {
+                    mark = mark.child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate());
+                }
+                row_el = row_el.child(mark);
+            }
+        }
 
-        if (hovered || chosen || (focused && is_open)) && !dragging {
+        // While a handed-back folder shows its two answers on hover, its menu is a right-click
+        // away; from the keyboard, focus still brings the "…" button.
+        let asks = f.owner.as_ref().is_some_and(|o| o.done) && (hovered || chosen) && !focused;
+        if (hovered || chosen || (focused && is_open)) && !dragging && !asks {
             let more = row()
                 .key(format!("folder-more-{}", fid.0))
                 .role("button")
@@ -1675,7 +1765,12 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             })
             .children(child_els);
         if !f.tabs.is_empty() {
-            let guide_color = if l.dark { Color::WHITE.alpha(0.12) } else { l.line };
+            // A folder with a colour of its own carries it down its guide line too.
+            let guide_color = match &f.color {
+                Some(_) => crate::look::color(f.color(sp, &s.theme)).alpha(if l.dark { 0.55 } else { 0.85 }),
+                None if l.dark => Color::WHITE.alpha(0.12),
+                None => l.line,
+            };
             children_box = children_box.child(
                 el().key(format!("folder-guide-{}", fid.0))
                     .inert()

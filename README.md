@@ -20,7 +20,6 @@ Lointain makes choices for you: one clear way to do each thing, a few settings t
 None of this is in the app yet:
 
 - **An agent in the bar.** ⌘T reaches an AI agent as directly as a tab or a command: ask it from the bar, and it opens tabs, reads pages and acts on them in a browser you can see and take back.
-- **Groups instead of spaces.** Folders of tabs in one sidebar list replace spaces.
 
 ## What it does today
 
@@ -91,6 +90,38 @@ Archived Spaces disappear from the sidebar and ordinary command-bar results, eve
 
 To restore a project, type `Archived Spaces` in the command bar and select the command. Filter by name, select a Space and press **Enter**. Archives stay until you restore them or use the trash button and confirm permanent deletion. Deleting an archive leaves History intact.
 
+## Folders
+
+A space is a context; inside it, folders are the one way to group tabs. A folder's section says how long it lasts: a **kept** folder holds links that stay, like bookmarks, and a **regular** folder holds live tabs for a task you are doing now.
+
+- **Keep or let go of a whole folder.** Drag a regular folder among the kept folders, or choose **Keep this folder** in its menu or in ⌘T: every tab in it becomes a kept link. **Move folder to regular tabs** turns it back. **Let go** closes a regular folder's tabs and removes it (Undo puts it back; ⇧⌘T reopens its pages one by one). A kept folder is let go by **Archive folder**: its links wait in *Archived folders*.
+- **Act on the whole folder.** From its menu (right-click or `…`) or from ⌘T while a tab in it is selected, where each command names the folder (*Archive “Transit”*): close all its tabs, split two of them, duplicate it, archive it. *Archived folders* in ⌘T lists them; Enter brings one back to its old place (or into the current space if its own is gone); its trash button or ⌘⌫ deletes one, after asking.
+- **Search in this folder.** The command opens ⌘T on that folder alone: type to find one of its tabs, Enter to switch, and its whole-folder commands below.
+- **A colour of its own.** A folder takes its space's colour until you give it one from its menu (*Folder colour*, the palette), from ⌘T (*Folder colour*, also `#hex`) or the CLI. Its folder glyph and the guide line beside its rows take the tint; the rows themselves stay as they are.
+- **Folders for agents.** An agent can make a regular folder for its run and open its tabs there, out of your way: your tab stays selected. While the run is on the folder shows a small spark and the agent's name; once the agent hands it back, a check. Point at the folder (or reach it with the keyboard) for **Keep** and **Let go** on its row; an empty ⌘T leads with *Keep “<name>”* and *Let go of “<name>”*; *Keep the waiting folder* and *Let go of the waiting folder* are commands you can give a key in `keys.toml`. A folder still running when Lointain quits comes back handed back:
+
+  ```sh
+  lointain folders new "Flight research" --agent claude   # prints the folder and the run's token
+  (                                                       # the agent, with the token in its environment (or --token)
+    export LOINTAIN_RUN_TOKEN=<token>
+    lointain folders open https://example.com             # a tab inside it, loading out of view
+    lointain eval document.title --tab <id>               # page commands on the tabs the run opened
+    lointain folders done                                 # hand it back (or `stop`)
+  )
+  lointain folders keep "Flight research"                 # you, with no token: or let-go
+  ```
+
+  **What the token is, and what it is not.** It is a label that keeps a cooperating agent inside its run, not a sandbox:
+  - With the token, a command reaches only the run's folder and the tabs the run opened in it (a tab you drag into the folder stays yours). A wrong token, another run's folder, and your folders and tabs all get the same refusal. Any other command given a token is refused rather than run as you.
+  - The token is 256 random bits, kept in memory only and never saved or logged. It stops working once the run is handed back or stopped, once you keep, let go of or archive the folder, or once Lointain quits.
+  - Prefer `LOINTAIN_RUN_TOKEN` to `--token`: other programs can read a command's arguments, but not its environment.
+  - **Any program running as your macOS user can act as you without a token.** The CLI's socket only keeps out other users: it is 0600, and connections from them are closed. Run an agent you don't trust as another user, or not at all.
+  - **An agent's tabs share the space's cookies.** In its folder, an agent can read any site you are signed into in that space. A folder an agent is still working in stays in its space (moving it would reload its pages under another space's sign-ins); once handed back it moves like any folder.
+
+  `lointain folders` lists every folder; `close`, `archive`, `duplicate`, `split`, `release` and `color <folder> <space|name|#hex>` do the rest; `archived`, `restore <archive-id>` and `forget <archive-id>` manage the folder archive. A folder is named by its name in the current space, or by its id (`#12`). In ⌘T, *Archived folders* restores one.
+
+Folders, their colours and agents, and archived folders are saved with the session (never the private space's).
+
 ## Peek at the sidebar
 
 Press **⌘S** to hide the sidebar. Pause at the window edge on the sidebar’s side to bring it over the page. The page keeps its width, even in split view.
@@ -109,7 +140,7 @@ Right-click a tab at any time to open its menu without switching pages. This can
 
 A tab you have not looked at for two hours goes to sleep: its page is let go and its row stays, dimmed like a closed kept link. Click it, or reach it any other way, to wake it. The page loads again at its address; scroll position and back history are gone, as after a restart. Tabs restored at launch start asleep until you first show them.
 
-The tab on screen and its split partner never sleep. Neither does a page that is playing sound or video, using the camera or the microphone, downloading a file, still loading, or holding a form field whose text differs from the page's own (text you typed, or a script filled in), nor any private tab. Text in a rich editor (mail, chat, documents) is not seen and is lost on sleep. Lointain asks the page before letting it go and looks again ten minutes later.
+The tab on screen and its split partner never sleep. Neither does a page that is playing sound or video, using the camera or the microphone, downloading a file, still loading, or holding a form field whose text differs from the page's own (text you typed, or a script filled in), nor any private tab, nor the tabs of a folder whose agent run is still going. Text in a rich editor (mail, chat, documents) is not seen and is lost on sleep. Lointain asks the page before letting it go and looks again ten minutes later.
 
 Right-click a tab for **Put to sleep**, **Wake tab** or **Sleep other tabs**. *Sleep other tabs* is also in the command bar. These act without asking the page. Just before a tab sleeps, Lointain takes one last snapshot of its page (never of a private tab), so pausing over a sleeping tab shows the page as you left it and when you last saw it.
 

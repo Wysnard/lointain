@@ -1,5 +1,15 @@
 //! Live Unix-socket IPC server and page-automation state machine for the `lointain` CLI.
 //!
+//! Trust model. The socket is the owner's alone: it sits in a 0700 folder, is itself 0600, and a
+//! connection from another user id is closed unanswered (`getpeereid`). Anything that reaches it
+//! as the same user is the person and may act on any tab or folder, as the bar can. An agent run
+//! is narrower: `folders new --agent` draws it a token (256 bits from the OS), and a request
+//! wrapped in `AsAgent` with that token reaches only the run's own folder and the tabs in it
+//! (`lointain_core::agent_run`). A wrong, expired or foreign token gets one answer
+//! (`agent_run::REFUSED`) that never says whether a folder or tab exists. Tokens live in
+//! `State::runs` only: never saved, never logged, and gone when the run is handed back, stopped,
+//! taken over by the person, or the browser quits.
+//!
 //! Idle frames pay only two atomic loads (zero locks, zero syscalls, zero redraws), keeping the
 //! perf gate completely untouched.
 
@@ -14,7 +24,7 @@ use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use lointain_core::cli::{
-    CdpKeySpec, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec, focus_target_js, parse_key_combo,
+    CdpKeySpec, FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec, focus_target_js, parse_key_combo,
     resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
 };
 use lointain_core::commands::Action;
@@ -24,6 +34,8 @@ use lointain_engine::Command;
 use rune::Tx;
 
 use crate::state::State;
+
+// ---- Socket paths, permissions and the peer's user -------------------------------------------
 
 /// Safe byte ceiling for `sockaddr_un.sun_path` across macOS (104 incl. NUL) and Linux (108).
 pub const MAX_UNIX_SOCKET_BYTES: usize = 100;
@@ -35,6 +47,33 @@ fn current_uid() -> u32 {
             fn getuid() -> u32;
         }
         unsafe { getuid() }
+    }
+}
+
+/// The user id on the other end of a Unix-socket connection, from the kernel.
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    #[allow(unsafe_code)]
+    {
+        unsafe extern "C" {
+            fn getpeereid(fd: i32, uid: *mut u32, gid: *mut u32) -> i32;
+        }
+        let (mut uid, mut gid) = (u32::MAX, u32::MAX);
+        let rc = unsafe { getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
+        (rc == 0).then_some(uid)
+    }
+}
+
+/// 32 bytes from the OS's random source, for an agent run's token.
+fn run_secret() -> Option<[u8; 32]> {
+    let mut buf = [0u8; 32];
+    #[allow(unsafe_code)]
+    {
+        unsafe extern "C" {
+            fn getentropy(buf: *mut u8, len: usize) -> i32;
+        }
+        let rc = unsafe { getentropy(buf.as_mut_ptr(), buf.len()) };
+        (rc == 0).then_some(buf)
     }
 }
 
@@ -243,6 +282,8 @@ pub fn next_cdp_id() -> u64 {
     NEXT_CDP_ID.fetch_add(1, Ordering::Relaxed)
 }
 
+// ---- The socket server: connections, requests and answers ------------------------------------
+
 /// Starts the background Unix-socket listener for live CLI control.
 pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'static) {
     if let Err(e) = ensure_socket_parent(&socket_path) {
@@ -264,7 +305,11 @@ pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'stati
             return;
         }
     };
-    let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
+    if !make_private(&socket_path) {
+        eprintln!("lointain: IPC socket {} could not be made private (0600); the CLI is off", socket_path.display());
+        let _ = std::fs::remove_file(&socket_path);
+        return;
+    }
     *SERVER_SOCKET.lock().unwrap() = Some(socket_path);
 
     let wake = std::sync::Arc::new(wake);
@@ -276,6 +321,19 @@ pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'stati
     });
 }
 
+/// Makes a just-bound socket the owner's alone (0600) and checks it took: a socket anyone else
+/// could open is not served. The live app and the `--session` daemon both use it.
+pub fn make_private(socket_path: &Path) -> bool {
+    std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600)).is_ok()
+        && std::fs::metadata(socket_path).is_ok_and(|m| m.permissions().mode() & 0o777 == 0o600 && m.uid() == current_uid())
+}
+
+/// Whether the other end of `stream` runs as this user: another user's connection is closed
+/// without an answer.
+pub fn same_user(stream: &UnixStream) -> bool {
+    peer_uid(stream) == Some(current_uid())
+}
+
 /// Removes the live IPC socket on quit.
 pub fn stop_server() {
     if let Some(path) = SERVER_SOCKET.lock().unwrap().take() {
@@ -284,6 +342,10 @@ pub fn stop_server() {
 }
 
 fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
+    // Same user only; another user's connection is closed without an answer.
+    if !same_user(&stream) {
+        return;
+    }
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let resp = match read_request(&stream) {
@@ -335,8 +397,7 @@ pub fn send_request(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> 
     serde_json::from_str::<IpcResponse>(line.trim()).map_err(|e| format!("invalid IPC response: {e}"))
 }
 
-// ---------------------------------------------------------------------------------------------
-// In-flight async page operations (CDP / Goto / Wait)
+// ---- In-flight async page operations (CDP / Goto / Wait) -------------------------------------
 
 enum ActiveOp {
     /// Waiting for a single CDP eval result (eval, snapshot, text, scroll).
@@ -385,7 +446,10 @@ impl ActiveOp {
     }
 
     fn reply_timeout(self) {
-        let msg = "timed out waiting for page response";
+        self.reply_err("timed out waiting for page response");
+    }
+
+    fn reply_err(self, msg: &str) {
         match self {
             ActiveOp::CdpEval { reply, .. }
             | ActiveOp::Screenshot { reply, .. }
@@ -402,13 +466,69 @@ impl ActiveOp {
     }
 }
 
+/// The longest a page op may wait: the CLI's connection waits no longer than this.
+const MAX_OP: Duration = Duration::from_secs(60);
+
+/// The agent run an op serves: its token and the tab it acts on (none for a plain wait). Memory
+/// only, like the token itself.
+type RunTag = Option<(String, Option<TabId>)>;
+
 thread_local! {
-    static OPS: std::cell::RefCell<Vec<ActiveOp>> = const { std::cell::RefCell::new(Vec::new()) };
+    static OPS: std::cell::RefCell<Vec<(RunTag, ActiveOp)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The run the request being dispatched serves, so the ops it starts carry it.
+    static SERVING: std::cell::RefCell<RunTag> = const { std::cell::RefCell::new(None) };
+}
+
+/// The run a request is being dispatched for, set for the length of one scope: dropped on every
+/// path out (an early refusal included), so no later op of the person's carries a run's tag or
+/// keeps a copy of its token.
+struct Serving;
+
+impl Serving {
+    fn start(token: String, tab: Option<TabId>) -> Serving {
+        SERVING.with(|r| *r.borrow_mut() = Some((token, tab)));
+        Serving
+    }
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        SERVING.with(|r| *r.borrow_mut() = None);
+    }
+}
+
+/// Whether an op being started now would be tagged with an agent run (for tests).
+pub fn serving_a_run() -> bool {
+    SERVING.with(|r| r.borrow().is_some())
 }
 
 fn push_op(op: ActiveOp) {
-    OPS.with(|o| o.borrow_mut().push(op));
+    let tag = SERVING.with(|r| r.borrow().clone());
+    OPS.with(|o| o.borrow_mut().push((tag, op)));
     HAS_ACTIVE_OPS.store(true, Ordering::Release);
+}
+
+/// Ends every op whose run is over or whose tab left the run's folder: an agent learns nothing
+/// more about a page once its token stops reaching it.
+fn drop_lapsed_ops(s: &State) {
+    OPS.with(|o| {
+        let ops = std::mem::take(&mut *o.borrow_mut());
+        let mut kept = Vec::with_capacity(ops.len());
+        for (tag, op) in ops {
+            let live = match &tag {
+                None => true,
+                Some((token, Some(tab))) => s.runs.reaches_tab(token, *tab, &s.b),
+                Some((token, None)) => s.runs.folder(token, &s.b).is_some(),
+            };
+            if live {
+                kept.push((tag, op));
+            } else {
+                op.reply_err(lointain_core::agent_run::REFUSED);
+            }
+        }
+        *o.borrow_mut() = kept;
+    });
+    sync_active_flag();
 }
 
 fn sync_active_flag() {
@@ -421,8 +541,10 @@ fn sync_active_flag() {
 fn step_ops(mut step: impl FnMut(ActiveOp, &mut Vec<ActiveOp>)) {
     let mut next_ops = Vec::new();
     let ops = OPS.with(|o| std::mem::take(&mut *o.borrow_mut()));
-    for op in ops {
-        step(op, &mut next_ops);
+    for (tag, op) in ops {
+        let mut stepped = Vec::new();
+        step(op, &mut stepped);
+        next_ops.extend(stepped.into_iter().map(|o| (tag.clone(), o)));
     }
     OPS.with(|o| o.borrow_mut().extend(next_ops));
     sync_active_flag();
@@ -442,6 +564,12 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             IPC_PENDING.store(false, Ordering::Release);
             q.drain(..).collect()
         };
+        // Runs whose folder went away since (its space deleted or archived, the folder kept, let
+        // go or removed) are forgotten when requests come, not every frame: a token is checked
+        // against the live folders on every request anyway (`Runs::folder`).
+        if !s.runs.is_empty() {
+            s.runs.prune(&s.b);
+        }
         for item in batch {
             changed |= dispatch_request(s, tx, item.req, item.reply);
         }
@@ -457,6 +585,7 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
         return;
     }
+    drop_lapsed_ops(s);
     step_ops(|op, next_ops| {
         match op {
             ActiveOp::CdpEval { cdp_id, kind, reply, .. } if cdp_id == id => {
@@ -527,6 +656,7 @@ pub fn on_loading(s: &State, tab: u64, loading: bool) {
     if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
         return;
     }
+    drop_lapsed_ops(s);
     step_ops(|op, next_ops| {
         match op {
             ActiveOp::GotoWait { tab: t, mut saw_loading, started, deadline, reply } if t == tab => {
@@ -546,6 +676,7 @@ pub fn on_loading(s: &State, tab: u64, loading: bool) {
 }
 
 fn tick_ops(s: &mut State, tx: &mut Tx) {
+    drop_lapsed_ops(s);
     let now = Instant::now();
     let mut wake_soon = false;
     step_ops(|op, next_ops| {
@@ -591,11 +722,52 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Request dispatch (shared between live socket & replay unit tests)
+// ---- Request dispatch (shared between live socket & replay unit tests) -----------------------
 
 fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> bool {
     match req {
+        // An agent run: only its own folder and the tabs in it.
+        IpcRequest::AsAgent { token, req } => {
+            let (fid, tab) = match agent_gate(s, &token, &req) {
+                Ok(reach) => reach,
+                Err(e) => {
+                    let _ = reply.send(IpcResponse::err(e));
+                    return false;
+                }
+            };
+            match *req {
+                IpcRequest::Folder { cmd } => {
+                    let (resp, changed) = agent_folder(s, fid, cmd);
+                    let _ = reply.send(resp);
+                    changed
+                }
+                IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
+                    let _serving = Serving::start(token.0, tab);
+                    // The agent's page loads where it is: the person keeps their tab.
+                    let resolved = resolve_url(&url, &s.config.search.url);
+                    if !lointain_core::agent_run::may_visit(&resolved) {
+                        let _ = reply.send(IpcResponse::err(lointain_core::agent_run::AGENT_ADDRESSES));
+                        return false;
+                    }
+                    navigate_out_of_view(s, TabId(id), &resolved);
+                    let now = Instant::now();
+                    push_op(ActiveOp::GotoWait {
+                        tab: id,
+                        saw_loading: false,
+                        started: now,
+                        deadline: now + Duration::from_millis(timeout_ms.max(1000)).min(MAX_OP),
+                        reply,
+                    });
+                    tx.wake_after(Duration::from_millis(50));
+                    true
+                }
+                page => {
+                    // The ops this starts carry the run, and end with it.
+                    let _serving = Serving::start(token.0, tab);
+                    dispatch_request(s, tx, page, reply)
+                }
+            }
+        }
         // Extensions: answered when Chromium answers (see `ext_bridge`).
         IpcRequest::Extension { ext, action } => {
             crate::ext_manager::cli_request(s, ext.as_deref(), action, reply);
@@ -630,7 +802,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 tab: target_tab,
                 saw_loading: false,
                 started: now,
-                deadline: now + Duration::from_millis(timeout_ms.max(1000)),
+                deadline: now + Duration::from_millis(timeout_ms.max(1000)).min(MAX_OP),
                 reply,
             });
             tx.wake_after(Duration::from_millis(50));
@@ -688,6 +860,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
         IpcRequest::Wait { tab, spec, timeout_ms } => {
             let now = Instant::now();
             if let WaitSpec::Ms { ms } = spec {
+                let ms = ms.min(MAX_OP.as_millis() as u64);
                 push_op(ActiveOp::WaitPoll {
                     tab: 0,
                     spec: WaitSpec::Ms { ms },
@@ -705,7 +878,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 spec,
                 pending_cdp: None,
                 next_check: now,
-                deadline: now + Duration::from_millis(timeout_ms.max(500)),
+                deadline: now + Duration::from_millis(timeout_ms.max(500)).min(MAX_OP),
                 reply,
             });
             tx.wake_after(Duration::from_millis(10));
@@ -717,6 +890,19 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             changed
         }
     }
+}
+
+/// Answers `req` as the socket would, for tests: `None` while the answer waits on Chromium.
+pub fn answer_now(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (Option<IpcResponse>, bool) {
+    let (rx, changed) = answer_later(s, tx, req);
+    (rx.try_recv().ok(), changed)
+}
+
+/// Dispatches `req` as the socket would, for tests, and returns where its answer will come.
+pub fn answer_later(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (mpsc::Receiver<IpcResponse>, bool) {
+    let (reply, rx) = mpsc::channel();
+    let changed = dispatch_request(s, tx, req, reply);
+    (rx, changed)
 }
 
 /// Evaluates `expr` in the page of `tab` (or the active tab) and answers `reply` when Chromium
@@ -926,6 +1112,16 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                 ),
             }
         }
+        IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => (
+            IpcResponse::err("`folders open|tabs|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN"),
+            false,
+        ),
+        IpcRequest::Folder { cmd } => {
+            let out = folder_request(s, cmd);
+            s.runs.prune(&s.b);
+            out
+        }
+        IpcRequest::AsAgent { .. } => (IpcResponse::err(lointain_core::agent_run::REFUSED), false),
         IpcRequest::Shutdown => {
             s.quitting = true;
             tx.quit();
@@ -935,8 +1131,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Helpers shared with headless runner
+// ---- Helpers shared with headless runner -----------------------------------------------------
 
 pub fn resolve_url(raw: &str, search_template: &str) -> String {
     match url::interpret(raw) {
@@ -944,6 +1139,341 @@ pub fn resolve_url(raw: &str, search_template: &str) -> String {
         Some(Typed::Search(q)) => url::search_url(search_template, &q),
         None => raw.to_string(),
     }
+}
+
+// ---- Folders: the person's commands and agent runs -------------------------------------------
+
+/// A folder by name in the current space, else by id (`12` or `#12`) in any space. A private
+/// folder is reached only from inside private browsing.
+fn find_folder(s: &State, query: &str) -> Option<lointain_core::FolderId> {
+    let q = query.trim();
+    if let Some(f) = s.b.current().folders.iter().find(|f| f.name.eq_ignore_ascii_case(q)) {
+        return Some(f.id);
+    }
+    let fid = lointain_core::FolderId(q.trim_start_matches('#').parse::<u64>().ok()?);
+    let sp = s.b.space(s.b.folder_space(fid)?)?;
+    (!sp.private || s.b.in_private()).then_some(fid)
+}
+
+fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
+    let sp = s.b.space(s.b.folder_space(fid)?)?;
+    let f = sp.folder(fid)?;
+    Some(FolderInfo {
+        id: fid.0,
+        name: f.name.clone(),
+        space: sp.name.clone(),
+        section: if f.section == lointain_core::Section::Kept { "kept" } else { "regular" }.into(),
+        tabs: f.tabs.iter().map(|t| t.0).collect(),
+        color: f.color.as_ref().map(|c| match c {
+            SpaceColor::Own(hex) => hex.clone(),
+            SpaceColor::Palette(i) => lointain_core::theme::space_name(*i).to_string(),
+        }),
+        agent: f.owner.as_ref().map(|o| o.agent.clone()),
+        done: f.owner.as_ref().is_some_and(|o| o.done),
+    })
+}
+
+/// `lointain folders …`, the person's commands: make a folder (or start an agent's run), keep it,
+/// let it go, or act on it whole. An agent run's own steps are `agent_folder`'s.
+fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
+    // A command from the terminal is not a gesture in the window: it leaves the window's Undo
+    // (what the person last did there) and toasts as they were.
+    let (undo, toast) = (s.undo.take(), s.toast.clone());
+    let out = folder_step(s, cmd);
+    s.undo = undo;
+    s.toast = toast;
+    out
+}
+
+/// The folder an agent's request may act on: the request's shape first (the same answer for any
+/// token), then the token, then the tab it names, which must be in the run's folder.
+fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<(lointain_core::FolderId, Option<TabId>), &'static str> {
+    use lointain_core::agent_run::REFUSED;
+    let tab = match req {
+        IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => None,
+        IpcRequest::Wait { spec: WaitSpec::Ms { .. }, .. } => None,
+        IpcRequest::Goto { tab: Some(t), .. }
+        | IpcRequest::Snapshot { tab: Some(t), .. }
+        | IpcRequest::Eval { tab: Some(t), .. }
+        | IpcRequest::Text { tab: Some(t), .. }
+        | IpcRequest::Scroll { tab: Some(t), .. }
+        | IpcRequest::Screenshot { tab: Some(t), .. }
+        | IpcRequest::Click { tab: Some(t), .. }
+        | IpcRequest::Type { tab: Some(t), .. }
+        | IpcRequest::Press { tab: Some(t), .. }
+        | IpcRequest::Wait { tab: Some(t), .. } => Some(TabId(*t)),
+        _ => return Err(lointain_core::agent_run::AGENT_REACH),
+    };
+    let fid = s.runs.folder(token, &s.b).ok_or(REFUSED)?;
+    match tab {
+        Some(t) if !s.runs.reaches_tab(token, t, &s.b) => Err(REFUSED),
+        _ => Ok((fid, tab)),
+    }
+}
+
+/// Loads `url` in tab `id` without selecting it: an agent's page changes out of the person's way.
+fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
+    let clean = url::strip_pdf_navpanes(url);
+    s.failed.remove(&id);
+    s.recovery.remove(&id);
+    s.ensure_engine_tab(id);
+    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });
+    s.pending.insert(id, clean);
+    if let Some(t) = s.b.tab_mut(id) {
+        t.loading = true;
+    }
+    s.dirty = true;
+}
+
+/// An agent run's own folder steps, on folder `fid` its token reaches (checked by `agent_gate`).
+fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> (IpcResponse, bool) {
+    let Some(sid) = s.b.folder_space(fid) else { return (IpcResponse::err(lointain_core::agent_run::REFUSED), false) };
+    match cmd {
+        FolderCmd::Open { url } => {
+            if url.trim().is_empty() {
+                return (IpcResponse::err("usage: lointain folders open <url> --token TOKEN: the address is empty"), false);
+            }
+            let resolved = resolve_url(url.trim(), &s.config.search.url);
+            if !lointain_core::agent_run::may_visit(&resolved) {
+                return (IpcResponse::err(lointain_core::agent_run::AGENT_ADDRESSES), false);
+            }
+            let held = s.b.space(sid).and_then(|x| x.folder(fid)).map_or(0, |f| f.tabs.len());
+            if held >= lointain_core::agent_run::MAX_RUN_TABS {
+                return (IpcResponse::err(format!("a run holds at most {} tabs: hand the folder back first", lointain_core::agent_run::MAX_RUN_TABS)), false);
+            }
+            match s.b.new_tab_in_folder(sid, fid, &resolved) {
+                Ok(id) => {
+                    s.runs.opened(fid, id);
+                    // The page loads out of view: the agent can drive it, the person keeps their tab.
+                    s.ensure_engine_tab(id);
+                    s.dirty = true;
+                    (IpcResponse::ok(tab_info(s, id)), true)
+                }
+                Err(_) => (IpcResponse::err("cannot open a tab in the run's folder"), false),
+            }
+        }
+        FolderCmd::Tabs => {
+            let info = folder_info(s, fid);
+            let tabs: Vec<TabInfo> = info.iter().flat_map(|f| f.tabs.iter()).filter_map(|&t| tab_info(s, TabId(t))).collect();
+            (IpcResponse::ok(serde_json::json!({ "folder": info, "tabs": tabs })), false)
+        }
+        FolderCmd::Done | FolderCmd::Stop => {
+            let stopped = matches!(cmd, FolderCmd::Stop);
+            let _ = s.b.hand_back_folder(sid, fid);
+            s.runs.end(fid);
+            s.dirty = true;
+            let info = folder_info(s, fid);
+            if let Some(f) = &info {
+                let agent = f.agent.clone().unwrap_or_else(|| "The agent".into());
+                let verb = if stopped { "stopped" } else { "handed back" };
+                s.notify(format!("{agent} {verb} “{}”: Keep or Let go on its row, or in ⌘T", f.name));
+            }
+            (IpcResponse::ok(info), true)
+        }
+        _ => (IpcResponse::err(lointain_core::agent_run::AGENT_REACH), false),
+    }
+}
+
+fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
+    use lointain_core::Section;
+    let changed = |s: &State, fid| match folder_info(s, fid) {
+        Some(info) => (IpcResponse::ok(info), true),
+        None => (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "removed": true })), true),
+    };
+    let target = |s: &State, q: &str| find_folder(s, q).ok_or_else(|| format!("folder '{q}' not found"));
+    match cmd {
+        FolderCmd::List { space } => {
+            let spaces: Vec<lointain_core::SpaceId> = match space {
+                Some(name) => match find_folder_space(s, &name) {
+                    Some(sid) => vec![sid],
+                    None => return (IpcResponse::err(format!("space '{name}' not found")), false),
+                },
+                None => s.b.spaces.iter().filter(|sp| !sp.private || s.b.in_private()).map(|sp| sp.id).collect(),
+            };
+            let out: Vec<FolderInfo> = spaces
+                .iter()
+                .filter_map(|&sid| s.b.space(sid))
+                .flat_map(|sp| sp.folders.iter().map(|f| f.id))
+                .filter_map(|fid| folder_info(s, fid))
+                .collect();
+            (IpcResponse::ok(out), false)
+        }
+        FolderCmd::New { name, agent, space, kept } => {
+            let named = space.is_some();
+            let mut sid = match space {
+                Some(q) => match find_folder_space(s, &q) {
+                    Some(sid) => sid,
+                    None => return (IpcResponse::err(format!("space '{q}' not found")), false),
+                },
+                None => s.b.active_space,
+            };
+            // An agent's run never lives in private browsing: started while the person is in it,
+            // it goes to the space they came from.
+            if agent.is_some() && s.b.space(sid).is_some_and(|x| x.private) {
+                if named {
+                    return (IpcResponse::err("an agent run cannot start in a private space"), false);
+                }
+                match s.b.private_return.filter(|r| s.b.space(*r).is_some_and(|x| !x.private)).or_else(|| s.b.spaces.iter().find(|x| !x.private).map(|x| x.id)) {
+                    Some(normal) => sid = normal,
+                    None => return (IpcResponse::err("an agent run needs a space outside private browsing"), false),
+                }
+            }
+            // An agent run's token comes from the OS's random source, drawn before anything changes.
+            let secret = match agent {
+                Some(_) => match run_secret() {
+                    Some(k) => Some(k),
+                    None => return (IpcResponse::err("could not draw a run token from the system"), false),
+                },
+                None => None,
+            };
+            let made = match &agent {
+                Some(a) => s.b.create_agent_folder(sid, &name, a),
+                None => s.b.create_folder(sid, &name, if kept { Section::Kept } else { Section::Regular }, &[]),
+            };
+            match made {
+                Ok(fid) => {
+                    s.dirty = true;
+                    let Some(secret) = secret else { return changed(s, fid) };
+                    let token = s.runs.start(fid, &secret);
+                    let mut data = serde_json::to_value(folder_info(s, fid)).unwrap_or_default();
+                    data["token"] = serde_json::Value::String(token);
+                    (IpcResponse::ok(data), true)
+                }
+                Err(lointain_core::Refused::DuplicateFolderName) => (IpcResponse::err(format!("a folder named '{name}' already exists there")), false),
+                Err(lointain_core::Refused::EmptyFolderName) => (IpcResponse::err("a folder needs a name"), false),
+                Err(_) => (IpcResponse::err("cannot create a folder there"), false),
+            }
+        }
+        FolderCmd::Color { folder, color } => {
+            let fid = match target(s, &folder) {
+                Ok(f) => f,
+                Err(e) => return (IpcResponse::err(e), false),
+            };
+            let c = color.trim();
+            let sc = if ["space", "none", "clear"].iter().any(|w| c.eq_ignore_ascii_case(w)) {
+                None
+            } else if let Some(i) = lointain_core::theme::space_palette_index(c) {
+                Some(SpaceColor::Palette(i))
+            } else {
+                Some(SpaceColor::Own(c.to_string()))
+            };
+            let sid = s.b.folder_space(fid).expect("found");
+            if s.b.set_folder_color(sid, fid, sc).is_err() {
+                return (IpcResponse::err(format!("invalid folder color '{color}' (use space, grey, blue, pink, green, sand, lilac, stone, or #rrggbb)")), false);
+            }
+            s.dirty = true;
+            changed(s, fid)
+        }
+        FolderCmd::Archived => {
+            let list: Vec<serde_json::Value> = s
+                .b
+                .archived_folders
+                .iter()
+                .map(|a| serde_json::json!({ "archive": a.id.0, "name": a.folder.name, "space": a.space_name, "tabs": a.folder.tabs.len(), "section": if a.folder.section == Section::Kept { "kept" } else { "regular" } }))
+                .collect();
+            (IpcResponse::ok(list), false)
+        }
+        FolderCmd::Restore { archive } => {
+            let cur = s.b.active_space;
+            match s.b.restore_archived_folder(lointain_core::ArchiveId(archive), cur) {
+                Ok((_, fid, _)) => {
+                    s.settle_runs();
+                    s.dirty = true;
+                    changed(s, fid)
+                }
+                Err(lointain_core::Refused::AcrossPrivate) => (
+                    IpcResponse::err(format!(
+                        "archived folder #{archive} comes from a space that is gone, and folders never restore into private browsing: leave private browsing first, then restore it"
+                    )),
+                    false,
+                ),
+                Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
+            }
+        }
+        FolderCmd::Forget { archive } => match s.b.delete_archived_folder(lointain_core::ArchiveId(archive)) {
+            Ok(a) => {
+                s.dirty = true;
+                (IpcResponse::ok(serde_json::json!({ "forgot": archive, "name": a.folder.name })), true)
+            }
+            Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
+        },
+        cmd => {
+            let q = match &cmd {
+                FolderCmd::Keep { folder }
+                | FolderCmd::Release { folder }
+                | FolderCmd::Close { folder }
+                | FolderCmd::LetGo { folder }
+                | FolderCmd::Archive { folder }
+                | FolderCmd::Duplicate { folder }
+                | FolderCmd::Split { folder } => folder.clone(),
+                _ => unreachable!("handled above"),
+            };
+            let fid = match target(s, &q) {
+                Ok(f) => f,
+                Err(e) => return (IpcResponse::err(e), false),
+            };
+            let sid = s.b.folder_space(fid).expect("found");
+            let f = s.b.space(sid).and_then(|x| x.folder(fid)).expect("found");
+            let (kept, has_open) = (f.section == Section::Kept, f.tabs.iter().any(|&t| s.b.tab(t).is_some_and(|x| x.open)));
+            // A step that would change nothing says so, rather than answering as if it had.
+            let nothing = match &cmd {
+                FolderCmd::Keep { .. } if kept => Some(format!("folder '{q}' is already kept")),
+                FolderCmd::Release { .. } if !kept => Some(format!("folder '{q}' already holds regular tabs")),
+                FolderCmd::Close { .. } if !has_open => Some(format!("folder '{q}' has no open tab")),
+                FolderCmd::Split { .. } if sid != s.b.active_space => Some(format!("folder '{q}' is in another space: switch to it first")),
+                _ => None,
+            };
+            if let Some(why) = nothing {
+                return (IpcResponse::err(why), false);
+            }
+            match cmd {
+                FolderCmd::Keep { .. } => s.convert_folder(fid, Section::Kept),
+                FolderCmd::Release { .. } => s.convert_folder(fid, Section::Regular),
+                FolderCmd::Close { .. } => s.close_folder_tabs(fid),
+                FolderCmd::LetGo { .. } => {
+                    let archive = kept && !s.b.space(sid).is_some_and(|x| x.private);
+                    let before = s.b.archived_folders.last().map(|a| a.id);
+                    s.let_go_folder(fid);
+                    let after = s.b.archived_folders.last().map(|a| a.id);
+                    if archive && after != before {
+                        return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "archived": after.map(|a| a.0) })), true);
+                    }
+                }
+                FolderCmd::Archive { .. } => {
+                    if s.b.space(sid).is_some_and(|x| x.private) {
+                        return (IpcResponse::err("private folders are never archived"), false);
+                    }
+                    s.archive_folder(fid);
+                    let id = s.b.archived_folders.last().map(|a| a.id.0);
+                    return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "archived": id })), true);
+                }
+                FolderCmd::Duplicate { .. } => {
+                    let before: Vec<_> = s.b.space(sid).map(|x| x.folders.iter().map(|f| f.id).collect()).unwrap_or_default();
+                    s.duplicate_folder(fid);
+                    let copy = s.b.space(sid).and_then(|x| x.folders.iter().map(|f| f.id).find(|f| !before.contains(f)));
+                    return match copy {
+                        Some(c) => changed(s, c),
+                        None => (IpcResponse::err("cannot duplicate folder"), false),
+                    };
+                }
+                FolderCmd::Split { .. } => {
+                    let open = s.b.space(sid).and_then(|x| x.folder(fid)).map_or(0, |f| f.tabs.iter().filter(|&&t| s.b.tab(t).is_some_and(|x| x.open)).count());
+                    if open < 2 {
+                        return (IpcResponse::err(format!("folder '{q}' needs two open tabs to split")), false);
+                    }
+                    s.split_in_folder(fid);
+                }
+                _ => unreachable!("handled above"),
+            }
+            changed(s, fid)
+        }
+    }
+}
+
+/// A space for a folder command, as `find_folder` reaches folders: the private space only from
+/// inside private browsing, so `folders list|new --space Private` from outside finds nothing.
+fn find_folder_space(s: &State, query: &str) -> Option<lointain_core::SpaceId> {
+    find_space(s, query).filter(|&sid| s.b.space(sid).is_some_and(|sp| !sp.private) || s.b.in_private())
 }
 
 fn find_space(s: &State, query: &str) -> Option<lointain_core::SpaceId> {
@@ -991,6 +1521,8 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
     s.ensure_engine_tab(id);
     Some(id.0)
 }
+
+// ---- CDP commands and decoding page answers --------------------------------------------------
 
 pub fn send_eval_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, expression: &str) -> u64 {
     let id = next_cdp_id();

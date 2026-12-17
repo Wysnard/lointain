@@ -724,3 +724,53 @@ fn rank_history_rows_match_the_plain_full_sort() {
         }
     }
 }
+
+/// Folder commands act on the active tab's folder: outside one they are not ranked at all, so a
+/// query like "tab" keeps every row for what it matches; inside one they are offered.
+#[test]
+fn folder_commands_rank_only_inside_a_folder() {
+    let mut b = browser();
+    let folder_actions = |b: &Browser, q: &str| -> Vec<Action> {
+        rank(q, &src(b, &[]))
+            .into_iter()
+            .filter_map(|it| match it.target {
+                Target::Action(a) if a.id().starts_with("folder.") && !matches!(a, Action::NewKeptFolder | Action::NewRegularFolder) => Some(a),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(folder_actions(&b, "this folder").iter().all(|a| *a == Action::ArchivedFolders));
+    assert!(folder_actions(&b, "tab").iter().all(|a| *a == Action::ArchivedFolders));
+    let s = b.active_space;
+    let tabs: Vec<TabId> = b.current().tabs.clone();
+    let f = b.create_folder(s, "Read", crate::model::Section::Regular, &tabs[..2]).unwrap();
+    b.select_tab(tabs[0]).unwrap();
+    let got = folder_actions(&b, "this folder");
+    for a in [Action::KeepFolder, Action::SearchInFolder, Action::SplitInFolder, Action::DuplicateFolder] {
+        assert!(got.contains(&a), "{a:?} offered inside a folder: {got:?}");
+    }
+    assert!(!got.contains(&Action::ReleaseFolder), "a regular folder is not released");
+    // Archived folders is always there outside private browsing; an empty archive says so.
+    assert!(folder_actions(&b, "archived folders").contains(&Action::ArchivedFolders));
+    b.archive_folder(s, f, 1).unwrap();
+    assert!(folder_actions(&b, "archived folders").contains(&Action::ArchivedFolders));
+}
+
+/// Inside a folder, "folder" leads with Search in this folder (it changes nothing) and "close"
+/// keeps Close tab ahead of closing the whole folder.
+#[test]
+fn folder_commands_never_outrank_the_safe_choice() {
+    let mut b = browser();
+    let s = b.active_space;
+    let tabs: Vec<TabId> = b.current().tabs.clone();
+    b.create_folder(s, "Read", crate::model::Section::Kept, &tabs[..2]).unwrap();
+    b.select_tab(tabs[0]).unwrap();
+    let first_command = |q: &str| rank(q, &src(&b, &[])).into_iter().find(|it| it.kind == Kind::Command).map(|it| it.target);
+    let first = first_command("folder");
+    assert!(!matches!(first, Some(Target::Action(a)) if is_bulk_folder_action(a)), "{first:?}");
+    let order: Vec<Target> = rank("folder", &src(&b, &[])).into_iter().map(|it| it.target).collect();
+    let at = |a: Action| order.iter().position(|t| *t == Target::Action(a)).unwrap_or(usize::MAX);
+    assert!(at(Action::SearchInFolder) != usize::MAX, "{order:?}");
+    assert!(at(Action::SearchInFolder) < at(Action::ArchiveFolder) && at(Action::SearchInFolder) < at(Action::LetGoFolder));
+    assert_eq!(first_command("close"), Some(Target::Action(Action::CloseTab)));
+}

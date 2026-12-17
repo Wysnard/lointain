@@ -189,6 +189,35 @@ impl State {
             Action::NewRegularFolder => {
                 self.start_folder_editor(None, Section::Regular, vec![], tx);
             }
+            Action::KeepFolder
+            | Action::ReleaseFolder
+            | Action::CloseFolderTabs
+            | Action::LetGoFolder
+            | Action::ArchiveFolder
+            | Action::SplitInFolder
+            | Action::DuplicateFolder
+            | Action::SearchInFolder
+            | Action::FolderColour => {
+                if let Some(f) = self.bar_folder() {
+                    self.run_folder_action(f, a, tx);
+                }
+            }
+            Action::KeepWaitingFolder | Action::LetGoWaitingFolder => {
+                if let Some((_, fid)) = self.b.waiting_folder() {
+                    if a == Action::KeepWaitingFolder {
+                        self.convert_folder(fid, Section::Kept);
+                    } else {
+                        self.let_go_folder(fid);
+                    }
+                }
+            }
+            Action::ArchivedFolders => {
+                if !self.b.in_private() {
+                    self.open_bar(BarMode::NewTab, tx);
+                    self.enter_command_scope(CommandScope::ArchivedFolders);
+                    tx.instant();
+                }
+            }
             Action::MoveTabUp | Action::MoveTabDown => {
                 if let Some(t) = active
                     && self.b.nudge_tab(t, if a == Action::MoveTabUp { -1 } else { 1 }).is_ok()

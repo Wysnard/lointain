@@ -46,6 +46,50 @@ about = "Opens the command bar for a new tab; carries its key cap."
 
 [[component]]
 group = "Sidebar"
+name = "Folder header"
+variant = "Kept"
+scene = "folders-agent"
+key = "folder-17"
+source = "crates/app/src/view/sidebar.rs"
+about = "A folder, the one way to group tabs: chevron, folder glyph and name; a kept folder holds links that stay."
+
+[[component]]
+group = "Sidebar"
+name = "Folder header"
+variant = "Own colour"
+scene = "folders-agent"
+key = "folder-22"
+source = "crates/app/src/view/sidebar.rs"
+about = "A folder with a colour of its own: only its glyph takes the tint, pulled toward the ink."
+
+[[component]]
+group = "Sidebar"
+name = "Folder header"
+variant = "Agent run"
+scene = "folders-agent"
+key = "folder-25"
+source = "crates/app/src/view/sidebar.rs"
+about = "A regular folder an agent made for its run: a spark and the agent's name while it runs; once handed back, a check, and Keep and Let go on hover or focus."
+
+[[component]]
+group = "Sidebar"
+name = "Agent mark"
+scene = "folders-agent"
+key = "folder-agent-25"
+source = "crates/app/src/view/sidebar.rs"
+about = "While the run is on: a spark in the command tone and the agent's name (collapsed: the spark alone)."
+
+[[component]]
+group = "Sidebar"
+name = "Agent mark"
+variant = "Handed back"
+scene = "folders-colour-menu"
+key = "folder-agent-25"
+source = "crates/app/src/view/sidebar.rs"
+about = "A handed-back run: a check in the command tone and the agent's name; Keep and Let go take its place on hover or focus."
+
+[[component]]
+group = "Sidebar"
 name = "Tab row"
 variant = "Active"
 scene = "demo"

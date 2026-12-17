@@ -1199,6 +1199,52 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("Alpine Passes");
         s.bar.last_len = s.bar.query.text.len();
     }),
+    // Folders as the one grouping unit: an agent's folder while its run is on and once handed
+    // back (with the person's Keep / Let go menu), a folder with its own colour and the colour
+    // submenu, the bar searching one folder, the folder commands, the bar's colour picker and the
+    // folder archive.
+    ("folders-agent", |s| {
+        demo_folders(s, false);
+    }),
+    ("folders-agent-done-menu", |s| {
+        let (agent, _) = demo_folders(s, true);
+        s.open_folder_menu_at(agent, tab_menu::Section::Root, [10.0, 330.0, 232.0, 34.0], format!("folder-{}", agent.0), false);
+    }),
+    ("folders-colour-menu", |s| {
+        let (_, transit) = demo_folders(s, true);
+        s.open_folder_menu_at(transit, tab_menu::Section::FolderColour, [10.0, 300.0, 232.0, 34.0], format!("folder-{}", transit.0), false);
+    }),
+    ("folders-bar-scope", |s| {
+        let (_, transit) = demo_folders(s, true);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Folder(transit));
+    }),
+    ("folders-bar-commands", |s| {
+        demo_folders(s, true);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.query = rune::TextEdit::new("this folder");
+        s.bar.last_len = s.bar.query.text.len();
+    }),
+    ("folders-bar-colour", |s| {
+        let (_, transit) = demo_folders(s, true);
+        s.colour_folder = Some(transit);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::FolderColour));
+    }),
+    ("folders-archived", |s| {
+        demo_folders(s, true);
+        let sp = s.b.active_space;
+        let a = s.b.new_tab(sp, "https://www.dolomiti-ski.it/").unwrap();
+        let b = s.b.new_tab(sp, "https://www.skipass-dolomiti.com/").unwrap();
+        let f = s.b.create_folder(sp, "Winter ideas", lointain_core::Section::Regular, &[a, b]).unwrap();
+        let _ = s.b.archive_folder(sp, f, 1);
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::ArchivedFolders));
+    }),
     // ---- History & space search in the bar ------------------------------------------------------
     // Native History Timeline (Variant 01 — Timeline) scenes: Air, Private Night, select/bulk,
     // custom range, by-site grouping, context menu, modals, drag-to-keep, and split view.
@@ -3263,6 +3309,41 @@ fn demo_markers(s: &mut State) -> (lointain_core::TabId, lointain_core::FolderId
     s.nav.insert(away, state::Nav { back: true, forward: false });
     let _ = r2;
     (away, kf_open, r1)
+}
+
+/// The Markers space plus an agent's Regular folder ("Hut availability", by claude) holding three
+/// live tabs, its run on or handed back (`done`), and "Transit" in a lilac of its own with a
+/// second tab, the active tab inside it. Returns the agent's folder and Transit.
+fn demo_folders(s: &mut State, done: bool) -> (lointain_core::FolderId, lointain_core::FolderId) {
+    demo_markers(s);
+    let sp = s.b.active_space;
+    let agent = s.b.create_agent_folder(sp, "Hut availability", "claude").unwrap();
+    for (url, title) in [
+        ("https://www.rifugi.it/availability?hut=lagazuoi", "Lagazuoi · 14–16 July"),
+        ("https://www.rifugi.it/availability?hut=nuvolau", "Nuvolau · 15 July"),
+        ("https://www.rifugi.it/availability?hut=averau", "Averau · full"),
+    ] {
+        let id = s.b.new_tab_in_folder(sp, agent, url).unwrap();
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = title.into();
+            t.loading = false;
+        }
+        s.secure.insert(id, true);
+    }
+    if done {
+        let _ = s.b.hand_back_folder(sp, agent);
+    }
+    let transit = s.b.current().folders.iter().find(|f| f.name == "Transit").map(|f| f.id).unwrap();
+    let _ = s.b.set_folder_color(sp, transit, Some(lointain_core::SpaceColor::Palette(4)));
+    let extra = s.b.new_tab_in_folder(sp, transit, "https://www.sad.it/en/timetables").unwrap();
+    if let Some(t) = s.b.tab_mut(extra) {
+        t.title = "SAD bus timetables".into();
+        t.loading = false;
+    }
+    let first = s.b.current().folder(transit).unwrap().tabs[0];
+    let _ = s.b.select_tab(first);
+    s.hovered = None;
+    (agent, transit)
 }
 
 fn demo_markers_private(s: &mut State) {

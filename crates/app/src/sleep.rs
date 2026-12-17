@@ -188,9 +188,15 @@ pub fn is_asleep(s: &State, id: TabId) -> bool {
     is_dormant(s, id) && !in_view(s).contains(&Some(id))
 }
 
-/// "Put to sleep" can take this tab: it has a page, is out of view and is not private.
+/// "Put to sleep" can take this tab: it has a page, is out of view, is not private, and no
+/// running agent drives it (a tab in a folder whose run is still going).
 pub fn can_sleep(s: &State, id: TabId) -> bool {
-    s.created.contains(&id) && !s.b.is_private(id) && !in_view(s).contains(&Some(id))
+    s.created.contains(&id) && !s.b.is_private(id) && !in_view(s).contains(&Some(id)) && !agent_drives(s, id)
+}
+
+/// The tab is in a folder whose agent run is still going: the agent may be driving its page.
+fn agent_drives(s: &State, id: TabId) -> bool {
+    s.b.tab(id).and_then(|t| s.b.space(t.space)).and_then(|sp| sp.folder_of(id)).is_some_and(|f| f.agent_running())
 }
 
 /// The tabs "Sleep other tabs" would take: every tab of the current space that can sleep.

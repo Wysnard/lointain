@@ -270,6 +270,31 @@ impl State {
                     return false;
                 };
                 let clean = url::strip_pdf_navpanes(&url);
+                // A page in an agent's running folder, out of the person's view, opens its tabs
+                // into that folder, out of view, as the agent's own tabs open: the person keeps
+                // their tab and space, and the agent can drive (or hand back) what its page
+                // opened. A tab the person is looking at is theirs to click in: what they open
+                // from it goes where anything they open goes.
+                let watched = crate::sleep::in_view(self).contains(&Some(TabId(from)));
+                let agent_folder = self
+                    .b
+                    .space(space)
+                    .and_then(|sp| sp.folder_of(TabId(from)))
+                    .filter(|f| f.agent_running() && !watched)
+                    .map(|f| (f.id, f.tabs.len()));
+                if let Some((fid, held)) = agent_folder {
+                    if held < lointain_core::agent_run::MAX_RUN_TABS
+                        && lointain_core::agent_run::may_visit(&clean)
+                        && let Ok(id) = self.b.new_tab_in_folder(space, fid, &clean)
+                    {
+                        // Its page opened it: the run's own.
+                        self.runs.opened(fid, id);
+                        self.ensure_engine_tab(id);
+                        self.dirty = true;
+                        return true;
+                    }
+                    return false;
+                }
                 let before = self.b.current().active;
                 if let Ok(id) = self.b.new_tab(space, &clean) {
                     self.ensure_engine_tab(id);

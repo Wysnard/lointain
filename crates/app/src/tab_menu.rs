@@ -55,6 +55,8 @@ pub enum Section {
     MoveToSpace,
     SplitWith,
     MoreAudio,
+    /// A folder's colour: its space's, or one of the palette's (`#hex` is the bar's).
+    FolderColour,
 }
 
 /// Live state for an open sidebar context menu (tab, folder, or blank sidebar/section).
@@ -157,6 +159,19 @@ pub enum Action {
     CloseAllKeepingLinks,
     CloseAllRegularInFolder,
     DissolveFolder,
+    /// Opens the bar searching only this folder.
+    SearchInFolder,
+    /// Opens the folder colour submenu.
+    OpenFolderColour,
+    /// Gives the folder a palette colour (`None`: its space's).
+    FolderColour(Option<usize>),
+    /// Opens the bar's folder colour picker for a `#hex` of its own.
+    FolderColourHex,
+    DuplicateFolder,
+    SplitInFolder,
+    ArchiveFolder,
+    /// Closes every tab in the folder and removes it.
+    LetGoFolder,
     // Space actions
     SwitchToSpace(SpaceId),
     RenameSpace(SpaceId),
@@ -394,47 +409,94 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
             }
             out
         }
+        Section::FolderColour => {
+            let mut out = vec![entry("Folder colour", Lead::Icon(&icons::BACK), Action::Back)];
+            // The space's own colour, named, so it never reads as a second Grey.
+            let space_colour = if sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", lointain_core::theme::space_name(sp.hue)) };
+            let mut same = entry(space_colour, Lead::SpaceDot(l.space_of(sp)), Action::FolderColour(None));
+            same.checked = f.color.is_none();
+            same.sep_before = true;
+            out.push(same);
+            for &i in &crate::appearance::SWATCH_ORDER {
+                let c = crate::look::color(s.theme.space_color(i));
+                let mut e = entry(crate::appearance::SWATCHES[i], Lead::SpaceDot(c), Action::FolderColour(Some(i)));
+                e.checked = f.color == Some(lointain_core::SpaceColor::Palette(i));
+                out.push(e);
+            }
+            let mut hex = entry("Custom #hex…", Lead::Icon(&icons::PALETTE), Action::FolderColourHex);
+            hex.checked = matches!(f.color, Some(lointain_core::SpaceColor::Own(_)));
+            hex.sep_before = true;
+            out.push(hex);
+            out
+        }
         _ => {
             let reg = f.section == FolderSection::Regular;
             let has_members = !f.tabs.is_empty();
-            let has_open = f.tabs.iter().any(|&tid| s.b.tab(tid).is_some_and(|t| t.open));
+            let n = f.tabs.len();
+            let open = f.tabs.iter().filter(|&&tid| s.b.tab(tid).is_some_and(|t| t.open)).count();
             let can_move = !space_move_targets(s, sp.id).is_empty();
-            let mut out = vec![
-                entry("Rename folder", Lead::Icon(&icons::PENCIL), Action::RenameFolder),
-                entry("New folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(f.section)),
-            ];
-            let mut conv = if reg {
-                entry("Preserve folder", Lead::Icon(&icons::BOOKMARK), Action::ConvertFolder(FolderSection::Kept))
+            let count = |n: usize| format!("{n} tab{}", if n == 1 { "" } else { "s" });
+            // One order for every folder: its lifetime (keep or move), then organise, then its
+            // pages, then leaving it. An agent's folder offers letting go next to keeping.
+            let mut out = vec![];
+            if reg {
+                out.push(entry("Keep this folder", Lead::Icon(&icons::BOOKMARK), Action::ConvertFolder(FolderSection::Kept)));
             } else {
-                entry("Move to regular tabs", Lead::Icon(&icons::STACK), Action::ConvertFolder(FolderSection::Regular))
-            };
-            conv.sep_before = true;
-            out.push(conv);
-
+                out.push(entry("Move to regular tabs", Lead::Icon(&icons::STACK), Action::ConvertFolder(FolderSection::Regular)));
+            }
+            if let Some(owner) = &f.owner {
+                let label = if owner.done { "Let go" } else { "Stop and let go" };
+                let mut go = entry(label, Lead::Icon(&icons::TRASH), Action::LetGoFolder);
+                go.shortcut = count(n);
+                go.danger = true;
+                out.push(go);
+            }
+            let mut rename = entry("Rename folder", Lead::Icon(&icons::PENCIL), Action::RenameFolder);
+            rename.sep_before = true;
+            out.push(rename);
+            out.push(entry("Search in this folder", Lead::Icon(&icons::SEARCH), Action::SearchInFolder));
+            let mut colour = entry("Folder colour", Lead::SpaceDot(crate::look::color(f.color(sp, &s.theme))), Action::OpenFolderColour);
+            colour.submenu = true;
+            out.push(colour);
             let mut mv = entry("Move to Space", Lead::Icon(&icons::FOLDER_MOVE), Action::OpenMoveToSpace);
             mv.submenu = true;
             mv.enabled = can_move;
             out.push(mv);
+            out.push(entry("Duplicate folder", Lead::Icon(&icons::COPY), Action::DuplicateFolder));
+            out.push(entry("New folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(f.section)));
 
+            let mut split = entry("Split two tabs", Lead::Icon(&icons::SPLIT), Action::SplitInFolder);
+            split.enabled = open >= 2;
+            split.sep_before = true;
+            out.push(split);
             if reg {
                 let mut close_all = entry("Close all tabs", Lead::Icon(&icons::CLOSE), Action::CloseAllRegularInFolder);
                 close_all.enabled = has_members;
-                close_all.sep_before = true;
+                close_all.shortcut = count(n);
                 out.push(close_all);
             } else {
                 let mut open_all = entry("Open all tabs", Lead::Icon(&icons::STACK), Action::OpenAllInFolder);
                 open_all.enabled = has_members;
-                open_all.sep_before = true;
                 out.push(open_all);
                 let mut close_keep = entry("Close all and keep links", Lead::Icon(&icons::MINUS), Action::CloseAllKeepingLinks);
-                close_keep.enabled = has_open;
+                close_keep.enabled = open > 0;
                 out.push(close_keep);
             }
 
-            let mut rm = entry("Remove folder only", Lead::Icon(&icons::TRASH), Action::DissolveFolder);
-            rm.danger = true;
-            rm.sep_before = true;
-            out.push(rm);
+            let mut archive = entry("Archive folder", Lead::Icon(&icons::ARCHIVE), Action::ArchiveFolder);
+            archive.enabled = !sp.private;
+            archive.sep_before = true;
+            out.push(archive);
+            // Removing only the folder loses nothing: its tabs stay, loose.
+            out.push(entry("Remove folder only", Lead::Icon(&icons::FOLDER), Action::DissolveFolder));
+            // A kept folder is let go by archiving it, so it has no second row for it.
+            if reg && f.owner.is_none() {
+                let mut go = entry("Let go", Lead::Icon(&icons::TRASH), Action::LetGoFolder);
+                go.danger = true;
+                go.enabled = has_members;
+                go.shortcut = count(n);
+                out.push(go);
+            }
             out
         }
     }
@@ -627,6 +689,7 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
             }
             out
         }
+        Section::FolderColour => vec![],
         Section::MoreAudio => {
             let mut out = vec![entry("More audio options", Lead::Icon(&icons::BACK), Action::Back)];
             if !s.is_native_tab(tab_id) {
@@ -1023,7 +1086,11 @@ impl State {
                 .iter()
                 .position(|e| e.action == Action::OpenMoreAudio && e.enabled)
                 .unwrap_or_else(|| first_enabled(&list)),
-            (_, Section::MoveToFolder | Section::MoveToSpace | Section::SplitWith | Section::MoreAudio) => {
+            (Some(Section::FolderColour), Section::Root) => list
+                .iter()
+                .position(|e| e.action == Action::OpenFolderColour && e.enabled)
+                .unwrap_or_else(|| first_enabled(&list)),
+            (_, Section::MoveToFolder | Section::MoveToSpace | Section::SplitWith | Section::MoreAudio | Section::FolderColour) => {
                 list.iter().enumerate().skip(1).find(|(_, e)| e.enabled).map(|(i, _)| i).unwrap_or_else(|| first_enabled(&list))
             }
             _ => first_enabled(&list),
@@ -1057,6 +1124,12 @@ impl State {
                 };
                 if has_targets {
                     self.set_tab_menu_section(Section::MoveToSpace, tx);
+                }
+                return;
+            }
+            Action::OpenFolderColour => {
+                if matches!(menu.target, MenuTarget::Folder(_)) {
+                    self.set_tab_menu_section(Section::FolderColour, tx);
                 }
                 return;
             }
@@ -1258,6 +1331,43 @@ impl State {
                     self.dissolve_folder(fid);
                 }
             }
+            Action::SearchInFolder => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    self.open_folder_scope(fid, tx);
+                    return;
+                }
+            }
+            Action::FolderColour(hue) => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    self.set_folder_colour(fid, hue.map(lointain_core::SpaceColor::Palette));
+                }
+            }
+            Action::FolderColourHex => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    self.open_folder_colour(fid, tx);
+                    return;
+                }
+            }
+            Action::DuplicateFolder => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    self.duplicate_folder(fid);
+                }
+            }
+            Action::SplitInFolder => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    self.split_in_folder(fid);
+                }
+            }
+            Action::ArchiveFolder => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    self.archive_folder(fid);
+                }
+            }
+            Action::LetGoFolder => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    self.let_go_folder(fid);
+                }
+            }
             Action::SwitchToSpace(sid) => {
                 if self.b.space(sid).is_some_and(|sp| !sp.private) {
                     self.switch_space(sid);
@@ -1287,7 +1397,7 @@ impl State {
             Action::CloseSelection => {
                 self.close_selected_tabs();
             }
-            Action::Back | Action::OpenMoveToFolder | Action::OpenMoveToSpace | Action::OpenSplitWith | Action::OpenMoreAudio => {}
+            Action::Back | Action::OpenMoveToFolder | Action::OpenMoveToSpace | Action::OpenSplitWith | Action::OpenMoreAudio | Action::OpenFolderColour => {}
         }
         tx.animated();
     }

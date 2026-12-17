@@ -457,6 +457,49 @@ pub fn preview_glass(s: &State) -> Option<f32> {
 
 /// Follow-up rows shown inside the `Colour & transparency` Tab scope: palette swatches (or a
 /// typed `#hex` colour) plus all four transparency levels, filtered by the follow-up input.
+/// Rows for the bar's Folder colour picker on folder `fid`: its space's colour (the default),
+/// each palette colour, or a typed `#hex`. The current choice is badged.
+pub fn folder_colour_items(s: &State, fid: Option<lointain_core::FolderId>) -> Vec<lointain_core::scope::FollowupItem> {
+    use lointain_core::SpaceColor;
+    use lointain_core::scope::{FollowupItem, FollowupTarget, filter_followups};
+
+    let sp = s.b.current();
+    let Some(f) = fid.and_then(|id| sp.folder(id)) else {
+        return vec![FollowupItem::command("No folder here", "Select a tab inside a folder first", "Back", FollowupTarget::Cancel)];
+    };
+    let q = s.bar.query.text.trim();
+    let set = |color: Option<SpaceColor>| FollowupTarget::SetFolderColour { folder: f.id, color };
+    if let Some(hex) = typed_colour(q) {
+        let row = FollowupItem::command(format!("Colour: {hex}"), format!("{} · custom hex colour", f.name), "Apply", set(Some(SpaceColor::Own(hex)))).badge("Hex");
+        return vec![row.group("FOLDER COLOUR")];
+    }
+    if has_hash_token(q) {
+        let row = FollowupItem::command("Colour: #rrggbb", "Type 3 or 6 hex digits, e.g. #F2A65A", "Keep typing", FollowupTarget::Prompt).badge("Hex");
+        return vec![row.group("FOLDER COLOUR")];
+    }
+    let cur = f.color.clone();
+    let mut rows = vec![
+        FollowupItem::command(
+            if sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", SWATCHES[sp.hue.min(SWATCHES.len() - 1)]) },
+            format!("{}’s colour, as every folder starts", sp.name),
+            if cur.is_none() { "Current" } else { "Apply" },
+            set(None),
+        )
+            .badge(cur.is_none().then_some("Current"))
+            .group("FOLDER COLOUR"),
+    ];
+    for &i in &SWATCH_ORDER {
+        let here = cur == Some(SpaceColor::Palette(i));
+        rows.push(
+            FollowupItem::command(SWATCHES[i].to_string(), String::new(), if here { "Current" } else { "Apply" }, set(Some(SpaceColor::Palette(i))))
+                .badge(here.then_some("Current"))
+                .group("FOLDER COLOUR"),
+        );
+    }
+    let filter_q = if q.eq_ignore_ascii_case("gray") { "grey" } else { q };
+    filter_followups(rows, filter_q)
+}
+
 pub fn scope_items(s: &State) -> Vec<lointain_core::scope::FollowupItem> {
     use lointain_core::commands::Kind;
     use lointain_core::scope::{FollowupItem, FollowupTarget, filter_followups};

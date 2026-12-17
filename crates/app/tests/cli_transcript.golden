@@ -20,6 +20,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
+                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
+                       archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -75,6 +84,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
+                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
+                       archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -130,6 +148,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
+                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
+                       archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -261,6 +288,18 @@ tab.return_original  Return to original URL
 tab.update_saved     Update saved URL
 folder.new_kept      New kept folder
 folder.new_regular   New regular folder
+folder.keep          Keep this folder
+folder.release       Move folder to regular tabs
+folder.close_tabs    Close all tabs in this folder
+folder.let_go        Let go of this folder
+folder.archive       Archive this folder
+folder.archived      Archived folders
+folder.split         Split two tabs in this folder
+folder.duplicate     Duplicate this folder
+folder.search        Search in this folder
+folder.colour        Folder colour
+folder.keep_waiting  Keep the waiting folder
+folder.let_go_waiting Let go of the waiting folder
 tab.move_up          Move tab up
 tab.move_down        Move tab down
 page.reload          Reload page
@@ -387,6 +426,54 @@ stdout:
   {
     "id": "folder.new_regular",
     "title": "New regular folder"
+  },
+  {
+    "id": "folder.keep",
+    "title": "Keep this folder"
+  },
+  {
+    "id": "folder.release",
+    "title": "Move folder to regular tabs"
+  },
+  {
+    "id": "folder.close_tabs",
+    "title": "Close all tabs in this folder"
+  },
+  {
+    "id": "folder.let_go",
+    "title": "Let go of this folder"
+  },
+  {
+    "id": "folder.archive",
+    "title": "Archive this folder"
+  },
+  {
+    "id": "folder.archived",
+    "title": "Archived folders"
+  },
+  {
+    "id": "folder.split",
+    "title": "Split two tabs in this folder"
+  },
+  {
+    "id": "folder.duplicate",
+    "title": "Duplicate this folder"
+  },
+  {
+    "id": "folder.search",
+    "title": "Search in this folder"
+  },
+  {
+    "id": "folder.colour",
+    "title": "Folder colour"
+  },
+  {
+    "id": "folder.keep_waiting",
+    "title": "Keep the waiting folder"
+  },
+  {
+    "id": "folder.let_go_waiting",
+    "title": "Let go of the waiting folder"
   },
   {
     "id": "tab.move_up",
@@ -1230,6 +1317,18 @@ tab.return_original    (unbound)      Return to original URL
 tab.update_saved       (unbound)      Update saved URL
 folder.new_kept        (unbound)      New kept folder
 folder.new_regular     (unbound)      New regular folder
+folder.keep            (unbound)      Keep this folder
+folder.release         (unbound)      Move folder to regular tabs
+folder.close_tabs      (unbound)      Close all tabs in this folder
+folder.let_go          (unbound)      Let go of this folder
+folder.archive         (unbound)      Archive this folder
+folder.archived        (unbound)      Archived folders
+folder.split           (unbound)      Split two tabs in this folder
+folder.duplicate       (unbound)      Duplicate this folder
+folder.search          (unbound)      Search in this folder
+folder.colour          (unbound)      Folder colour
+folder.keep_waiting    (unbound)      Keep the waiting folder
+folder.let_go_waiting  (unbound)      Let go of the waiting folder
 config.open            (unbound)      Open config folder
 extensions.load        (unbound)      Load unpacked extension
 extensions.manage      (unbound)      Manage extensions
@@ -1642,6 +1741,78 @@ stdout:
     "glyphs": "",
     "id": "folder.new_regular",
     "title": "New regular folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.keep",
+    "title": "Keep this folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.release",
+    "title": "Move folder to regular tabs"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.close_tabs",
+    "title": "Close all tabs in this folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.let_go",
+    "title": "Let go of this folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.archive",
+    "title": "Archive this folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.archived",
+    "title": "Archived folders"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.split",
+    "title": "Split two tabs in this folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.duplicate",
+    "title": "Duplicate this folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.search",
+    "title": "Search in this folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.colour",
+    "title": "Folder colour"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.keep_waiting",
+    "title": "Keep the waiting folder"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "folder.let_go_waiting",
+    "title": "Let go of the waiting folder"
   },
   {
     "chords": [],
@@ -2222,6 +2393,146 @@ stdout:
   "tabs": 4
 }
 stderr:
+
+$ lointain folders
+exit: Some(0)
+sent: {"op":"folder","cmd":{"list":{"space":null}}}
+stdout:
+[7] Flights · Personal · regular [claude] (2 tabs)
+[10] Refs · Personal · kept Sand (1 tab)
+stderr:
+
+$ lointain --json folders list
+exit: Some(0)
+sent: {"op":"folder","cmd":{"list":{"space":null}}}
+stdout:
+[
+  {
+    "agent": "claude",
+    "id": 7,
+    "name": "Flights",
+    "section": "regular",
+    "space": "Personal",
+    "tabs": [
+      8,
+      9
+    ]
+  },
+  {
+    "color": "Sand",
+    "id": 10,
+    "name": "Refs",
+    "section": "kept",
+    "space": "Personal",
+    "tabs": [
+      11
+    ]
+  }
+]
+stderr:
+
+$ lointain folders new Flights --agent claude
+exit: Some(0)
+sent: {"op":"folder","cmd":{"new":{"name":"Flights","agent":"claude","space":null,"kept":false}}}
+stdout:
+[7] Flights · Personal · regular [claude] (0 tabs)
+token run-token-7
+stderr:
+
+$ lointain folders open https://air.example/a --token run-token-7
+exit: Some(0)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":{"open":{"url":"https://air.example/a"}}}}
+stdout:
+opened tab 8 in folder: https://example.com/8
+stderr:
+
+$ lointain folders tabs --token run-token-7
+exit: Some(0)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":"tabs"}}
+stdout:
+[7] Flights · Personal · regular [claude] (1 tab)
+  [8] Opened  https://example.com/8
+stderr:
+
+$ lointain eval document.title --tab 8 --token run-token-7
+exit: Some(0)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"eval","tab":8,"expr":"document.title"}}
+stdout:
+Opened
+stderr:
+
+$ lointain folders let-go Refs --token run-token-7
+exit: Some(2)
+stdout:
+stderr:
+error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+
+$ lointain status --token run-token-7
+exit: Some(2)
+stdout:
+stderr:
+error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+
+$ lointain eval document.title --token run-token-7
+exit: Some(2)
+stdout:
+stderr:
+error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+
+$ lointain folders done
+exit: Some(1)
+sent: {"op":"folder","cmd":"done"}
+stdout:
+stderr:
+error: `folders open|tabs|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN
+
+$ lointain folders tabs --token wrong
+exit: Some(1)
+sent: {"op":"as_agent","token":"wrong","req":{"op":"folder","cmd":"tabs"}}
+stdout:
+stderr:
+error: this run token does not reach that (wrong or expired token, or a folder or tab outside its run)
+
+$ lointain eval document.title --tab 3 --token run-token-7
+exit: Some(1)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"eval","tab":3,"expr":"document.title"}}
+stdout:
+stderr:
+error: this run token does not reach that (wrong or expired token, or a folder or tab outside its run)
+
+$ lointain folders done --token run-token-7
+exit: Some(0)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":"done"}}
+stdout:
+[7] Flights · Personal · regular [claude, handed back] (1 tab)
+stderr:
+
+$ lointain folders stop --token run-token-7
+exit: Some(1)
+sent: {"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":"stop"}}
+stdout:
+stderr:
+error: this run token does not reach that (wrong or expired token, or a folder or tab outside its run)
+
+$ lointain folders keep nope
+exit: Some(1)
+sent: {"op":"folder","cmd":{"keep":{"folder":"nope"}}}
+stdout:
+stderr:
+error: folder 'nope' not found
+
+$ lointain folders let-go 7
+exit: Some(0)
+sent: {"op":"folder","cmd":{"let_go":{"folder":"7"}}}
+stdout:
+folder removed
+stderr:
+
+$ lointain folders fly
+exit: Some(2)
+stdout:
+stderr:
+error: unknown folders subcommand 'fly' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)
 
 $ lointain open example.com --space Work --private --background
 exit: Some(0)

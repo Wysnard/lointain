@@ -36,6 +36,30 @@ pub enum Action {
     UpdateSavedUrl,
     NewKeptFolder,
     NewRegularFolder,
+    /// Keeps the active tab's folder: its tabs become kept links (and an agent's run ends).
+    KeepFolder,
+    /// Moves the active tab's kept folder to regular tabs.
+    ReleaseFolder,
+    /// Closes every tab in the active tab's folder (a kept folder keeps its links).
+    CloseFolderTabs,
+    /// Closes every tab in the active tab's folder and removes the folder.
+    LetGoFolder,
+    /// Archives the active tab's folder out of its space, to restore later.
+    ArchiveFolder,
+    /// Lists archived folders to restore.
+    ArchivedFolders,
+    /// Shows two tabs of the active tab's folder side by side.
+    SplitInFolder,
+    /// Duplicates the active tab's folder.
+    DuplicateFolder,
+    /// Searches only the active tab's folder (a bar scope).
+    SearchInFolder,
+    /// Picks the active tab's folder's colour.
+    FolderColour,
+    /// Keeps the folder an agent handed back (the first one waiting), whatever tab is active.
+    KeepWaitingFolder,
+    /// Lets go of the folder an agent handed back (the first one waiting).
+    LetGoWaitingFolder,
     MoveTabUp,
     MoveTabDown,
     Reload,
@@ -71,7 +95,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 52] = [
+    pub const ALL: [Action; 64] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -95,6 +119,18 @@ impl Action {
         Action::UpdateSavedUrl,
         Action::NewKeptFolder,
         Action::NewRegularFolder,
+        Action::KeepFolder,
+        Action::ReleaseFolder,
+        Action::CloseFolderTabs,
+        Action::LetGoFolder,
+        Action::ArchiveFolder,
+        Action::ArchivedFolders,
+        Action::SplitInFolder,
+        Action::DuplicateFolder,
+        Action::SearchInFolder,
+        Action::FolderColour,
+        Action::KeepWaitingFolder,
+        Action::LetGoWaitingFolder,
         Action::MoveTabUp,
         Action::MoveTabDown,
         Action::Reload,
@@ -150,6 +186,18 @@ impl Action {
             Action::UpdateSavedUrl => "tab.update_saved",
             Action::NewKeptFolder => "folder.new_kept",
             Action::NewRegularFolder => "folder.new_regular",
+            Action::KeepFolder => "folder.keep",
+            Action::ReleaseFolder => "folder.release",
+            Action::CloseFolderTabs => "folder.close_tabs",
+            Action::LetGoFolder => "folder.let_go",
+            Action::ArchiveFolder => "folder.archive",
+            Action::ArchivedFolders => "folder.archived",
+            Action::SplitInFolder => "folder.split",
+            Action::DuplicateFolder => "folder.duplicate",
+            Action::SearchInFolder => "folder.search",
+            Action::FolderColour => "folder.colour",
+            Action::KeepWaitingFolder => "folder.keep_waiting",
+            Action::LetGoWaitingFolder => "folder.let_go_waiting",
             Action::MoveTabUp => "tab.move_up",
             Action::MoveTabDown => "tab.move_down",
             Action::Reload => "page.reload",
@@ -209,6 +257,18 @@ impl Action {
             Action::UpdateSavedUrl => "Update saved URL",
             Action::NewKeptFolder => "New kept folder",
             Action::NewRegularFolder => "New regular folder",
+            Action::KeepFolder => "Keep this folder",
+            Action::ReleaseFolder => "Move folder to regular tabs",
+            Action::CloseFolderTabs => "Close all tabs in this folder",
+            Action::LetGoFolder => "Let go of this folder",
+            Action::ArchiveFolder => "Archive this folder",
+            Action::ArchivedFolders => "Archived folders",
+            Action::SplitInFolder => "Split two tabs in this folder",
+            Action::DuplicateFolder => "Duplicate this folder",
+            Action::SearchInFolder => "Search in this folder",
+            Action::FolderColour => "Folder colour",
+            Action::KeepWaitingFolder => "Keep the waiting folder",
+            Action::LetGoWaitingFolder => "Let go of the waiting folder",
             Action::MoveTabUp => "Move tab up",
             Action::MoveTabDown => "Move tab down",
             Action::Reload => "Reload page",
@@ -264,6 +324,18 @@ impl Action {
             Action::UpdateSavedUrl => "save replace origin link preserved",
             Action::NewKeptFolder => "create group folder preserved bookmark links",
             Action::NewRegularFolder => "create group folder regular tabs",
+            Action::KeepFolder => "folder keep preserve bookmark save links group adopt agent",
+            Action::ReleaseFolder => "folder release unkeep regular tabs group",
+            Action::CloseFolderTabs => "folder close all tabs group",
+            Action::LetGoFolder => "folder let go delete remove close discard group agent",
+            Action::ArchiveFolder => "folder archive stow hide group",
+            Action::ArchivedFolders => "folder archived restore unarchive stowed group",
+            Action::SplitInFolder => "folder split view side by side two pages pair group",
+            Action::DuplicateFolder => "folder duplicate copy clone group",
+            Action::SearchInFolder => "folder search find filter tabs inside within group",
+            Action::FolderColour => "folder color colour tint palette hex group",
+            Action::KeepWaitingFolder => "agent handed back waiting folder keep answer",
+            Action::LetGoWaitingFolder => "agent handed back waiting folder let go answer",
             Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
@@ -720,6 +792,62 @@ fn action_entries() -> &'static [ActionEntry] {
     })
 }
 
+/// Whether a whole-folder command can run now: the active tab must be in a folder (Keep only for
+/// a regular one, Move to regular tabs only for a kept one, Split with two open tabs, Archive
+/// outside private browsing); Archived folders needs an archived folder. Other actions: true.
+pub fn folder_action_applies(action: Action, b: &Browser) -> bool {
+    FolderFacts::of(b).applies(action)
+}
+
+/// What the folder commands need to know about the active tab's folder, found once per ranking.
+#[derive(Clone, Copy)]
+struct FolderFacts {
+    in_folder: bool,
+    kept: bool,
+    open: usize,
+    private: bool,
+    /// An agent handed a folder back and it waits for an answer (any normal space).
+    waiting: bool,
+}
+
+impl FolderFacts {
+    fn of(b: &Browser) -> Self {
+        let folder = b.active_folder();
+        FolderFacts {
+            in_folder: folder.is_some(),
+            kept: folder.is_some_and(|f| f.section == crate::model::Section::Kept),
+            open: folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count()),
+            private: b.in_private(),
+            waiting: b.waiting_folder().is_some(),
+        }
+    }
+    fn applies(self, action: Action) -> bool {
+        match action {
+            Action::KeepFolder => self.in_folder && !self.kept,
+            Action::ReleaseFolder => self.kept,
+            Action::SplitInFolder => self.open >= 2,
+            Action::ArchiveFolder => self.in_folder && !self.private,
+            Action::CloseFolderTabs => self.open > 0,
+            Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
+            Action::KeepWaitingFolder | Action::LetGoWaitingFolder => self.waiting,
+            // Always reachable outside private browsing: an empty archive says so.
+            Action::ArchivedFolders => !self.private,
+            _ => true,
+        }
+    }
+}
+
+/// Whole-folder commands that act on many tabs at once rank just under a built-in command that
+/// matches as well ("close" keeps Close tab first), and "folder" alone leads with Search in this
+/// folder, the one that changes nothing.
+const FOLDER_ACTION_SHADE: i64 = 40;
+pub fn is_bulk_folder_action(a: Action) -> bool {
+    matches!(
+        a,
+        Action::KeepFolder | Action::ReleaseFolder | Action::CloseFolderTabs | Action::LetGoFolder | Action::ArchiveFolder | Action::SplitInFolder | Action::DuplicateFolder | Action::FolderColour
+    )
+}
+
 /// Fuzzy-only matches never reach this, so any prefix match outranks any fuzzy one.
 pub const WORD: i64 = 10_000;
 pub const PREFIX: i64 = 20_000;
@@ -942,7 +1070,14 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let q_chars = ql.chars().count();
     let in_private = b.in_private();
     let can_archive = !in_private && b.can_archive_normal();
+    let folder_facts = FolderFacts::of(b);
+    let active_folder = b.active_folder();
     for entry in action_entries() {
+        // A folder command acts on the active tab's folder: none offered outside one, so they
+        // never take a row from what the query matches.
+        if !folder_facts.applies(entry.action) {
+            continue;
+        }
         // Destructive: only for the whole word, never a guess from a few letters.
         if entry.action == Action::DeleteSpace && !has_delete {
             continue;
@@ -988,6 +1123,18 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             }
             continue;
         }
+        // A folder command is shown with its folder's name ("Keep “Transit”"): rank it by that
+        // name too, so the words on screen find it; "this folder" still does.
+        if let Some(f) = active_folder.filter(|_| entry.title.contains("this folder")) {
+            let shown = entry.title.replace("this folder", &format!("“{}”", f.name));
+            let shown_lower = shown.to_lowercase();
+            let words = format!("{shown_lower} {} {}", f.name.to_lowercase(), entry.words_lower);
+            if let Some((s, hits)) = command_score_prepared(&pq, &shown, &shown_lower, &words) {
+                let s = if is_bulk_folder_action(entry.action) { s - FOLDER_ACTION_SHADE } else { s };
+                out.push(Item { kind: Kind::Command, title: shown, subtitle: "Command".into(), target: Target::Action(entry.action), score: s, hits });
+            }
+            continue;
+        }
         // A query byte the command's words lack fails `command_score_prepared`'s own subsequence
         // check; the masks say so without scanning the words.
         if pq.is_ascii && entry.words_is_ascii && pq.ascii_req_mask & !entry.words_ascii_mask != 0 {
@@ -998,6 +1145,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             // Keep an exact Space match ahead so web search still leads in that case.
             let s = if matches!(entry.action, Action::Settings | Action::History) && ql == entry.title_lower {
                 PREFIX + 9_999
+            } else if is_bulk_folder_action(entry.action) {
+                s - FOLDER_ACTION_SHADE
             } else {
                 s
             };

@@ -11,11 +11,45 @@ pub struct GlobalOpts {
     pub session: Option<String>,
     pub tab: Option<u64>,
     pub timeout_secs: f64,
+    /// An agent run's token (`--token` or `LOINTAIN_RUN_TOKEN`): the request then reaches only
+    /// its run's folder and tabs.
+    pub token: Option<RunToken>,
+}
+
+/// An agent run's token on the wire and in the CLI. Its `Debug` prints `<token>`, so no `{:?}`
+/// of a request or of the parsed arguments can leak it into a log.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RunToken(pub String);
+
+impl std::fmt::Debug for RunToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<token>")
+    }
+}
+
+impl std::ops::Deref for RunToken {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for RunToken {
+    fn from(s: &str) -> Self {
+        RunToken(s.to_string())
+    }
+}
+
+impl From<String> for RunToken {
+    fn from(s: String) -> Self {
+        RunToken(s)
+    }
 }
 
 impl GlobalOpts {
     pub fn with_defaults() -> Self {
-        Self { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0 }
+        Self { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }
     }
 }
 
@@ -36,6 +70,7 @@ pub enum Cmd {
     Focus { tab: u64 },
     Close { tab: Option<u64> },
     Spaces(SpaceCmd),
+    Folders(FolderCmd),
     Action { id: Option<String>, list: bool },
     // ---- Page automation (live tab or --headless / --session) ----
     Goto { url: String },
@@ -59,6 +94,61 @@ pub enum Cmd {
     InstallCli { dir: Option<String> },
     // ---- Internal background daemon for `--session <name>` ----
     HeadlessDaemon { name: String },
+}
+
+/// `lointain folders …`: folders, the one way to group tabs, and agent runs inside them. A
+/// `folder` is a folder id, or a folder name in the current space.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderCmd {
+    List { space: Option<String> },
+    /// A new folder (Regular unless `kept`); with `agent`, owned by that agent's run, whose token
+    /// the answer carries.
+    New { name: String, agent: Option<String>, space: Option<String>, kept: bool },
+    /// Agent run (needs `--token`): opens `url` in a new tab at the end of the run's folder,
+    /// without taking the person's tab.
+    Open { url: String },
+    /// Agent run (needs `--token`): the run's folder and its tabs.
+    Tabs,
+    /// Agent run (needs `--token`): the run is over, the folder waits for the person to keep it
+    /// or let it go. The token stops working.
+    Done,
+    /// Agent run (needs `--token`): the run stops early; the folder waits for the person as
+    /// after `done`. The token stops working.
+    Stop,
+    Keep { folder: String },
+    Release { folder: String },
+    Close { folder: String },
+    LetGo { folder: String },
+    Archive { folder: String },
+    Duplicate { folder: String },
+    Split { folder: String },
+    /// `space` (its space's colour), a palette name, or `#hex`.
+    Color { folder: String, color: String },
+    /// The folders archived on their own, with their archive ids.
+    Archived,
+    /// Puts an archived folder back (archive id from `folders archived`).
+    Restore { archive: u64 },
+    /// Forgets an archived folder for good.
+    Forget { archive: u64 },
+}
+
+/// One folder, as `folders list` and the folder commands answer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FolderInfo {
+    pub id: u64,
+    pub name: String,
+    pub space: String,
+    /// `kept` or `regular`.
+    pub section: String,
+    pub tabs: Vec<u64>,
+    /// Its own colour (`#hex` or a palette name); none means its space's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub done: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -269,6 +359,10 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
                 global.tab = Some(id);
                 i += 2;
             }
+            "--token" => {
+                global.token = Some(arg_at(args, i + 1, "--token requires the run token `folders new --agent` printed")?.into());
+                i += 2;
+            }
             "--timeout" => {
                 let val = arg_at(args, i + 1, "--timeout requires seconds")?;
                 let secs: f64 = val.parse().map_err(|_| format!("invalid --timeout value: {val}"))?;
@@ -304,6 +398,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "focus" => Cmd::Focus { tab: parse_tab_id(&arg_at(tail, 0, "usage: lointain focus <tab-id>")?)? },
         "close" => Cmd::Close { tab: optional_tab_id(tail.first())?.or(global.tab) },
         "spaces" | "space" => Cmd::Spaces(parse_spaces(tail)?),
+        "folders" | "folder" => Cmd::Folders(parse_folders(tail)?),
         "action" | "actions" => parse_action(tail)?,
         "goto" | "navigate" => Cmd::Goto { url: arg_at(tail, 0, "usage: lointain goto <url>")? },
         "snapshot" | "snap" => parse_snapshot(tail)?,
@@ -325,8 +420,45 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "install-cli" => Cmd::InstallCli { dir: tail.first().cloned() },
         other => return Err(format!("unknown command '{other}'. Run 'lointain --help' for usage.")),
     };
-
+    if global.token.is_some() {
+        token_use(&global, &cmd)?;
+    }
     Ok(ParsedCli { global, cmd })
+}
+
+/// Takes the run token from `LOINTAIN_RUN_TOKEN` (`env`) when `--token` gave none: the preferred
+/// way, since the environment, unlike the arguments, is not listed by `ps`. The same rules then
+/// apply as to `--token`.
+pub fn with_env_token(mut parsed: ParsedCli, env: Option<String>) -> Result<ParsedCli, String> {
+    if parsed.global.token.is_none()
+        && let Some(t) = env.map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+    {
+        parsed.global.token = Some(t.into());
+        token_use(&parsed.global, &parsed.cmd)?;
+    }
+    Ok(parsed)
+}
+
+/// A command given `--token` runs as an agent run: only the run's own folder steps, and page
+/// commands on one of its tabs in the live browser. Anything else is refused here rather than
+/// run as the person with the token ignored.
+fn token_use(global: &GlobalOpts, cmd: &Cmd) -> Result<(), String> {
+    use crate::agent_run::AGENT_REACH;
+    let page = matches!(
+        cmd,
+        Cmd::Goto { .. } | Cmd::Snapshot { .. } | Cmd::Click { .. } | Cmd::Type { .. } | Cmd::Press { .. } | Cmd::Scroll { .. } | Cmd::Eval { .. } | Cmd::Text { .. } | Cmd::Screenshot { .. } | Cmd::Wait(_)
+    );
+    let own = matches!(cmd, Cmd::Folders(FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop));
+    if matches!(cmd, Cmd::Help(_) | Cmd::Version) {
+        return Ok(());
+    }
+    if global.headless || global.session.is_some() {
+        return Err("--token is for an agent run in the live browser, not --headless or --session".into());
+    }
+    if own || (page && (global.tab.is_some() || matches!(cmd, Cmd::Wait(WaitSpec::Ms { .. })))) {
+        return Ok(());
+    }
+    Err(AGENT_REACH.into())
 }
 
 pub fn validate_session_name(name: &str) -> Result<(), String> {
@@ -451,6 +583,76 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
             Ok(SpaceCmd::SignOut(target))
         }
         Some(other) => Err(format!("unknown spaces subcommand '{other}' (expected list, switch, new, delete, reset, jars)")),
+    }
+}
+
+// ---- Folders: agent runs and whole-folder commands ---------------------------------------------
+
+const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id> | open <url>|tabs|done|stop --token TOKEN";
+
+/// An archive id as `folders archived` prints it (`12` or `#12`).
+fn archive_id(v: &str) -> Result<u64, String> {
+    v.trim_start_matches('#').parse().map_err(|_| format!("invalid archive id: {v} (see lointain folders archived)"))
+}
+
+fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
+    let folder = || arg_at(args, 1, FOLDERS_USAGE);
+    match args.first().map(String::as_str) {
+        None => Ok(FolderCmd::List { space: None }),
+        Some("list") => match args.get(1).map(String::as_str) {
+            None => Ok(FolderCmd::List { space: None }),
+            Some("--space" | "-s") => Ok(FolderCmd::List { space: Some(arg_at(args, 2, "--space requires a name")?) }),
+            Some(other) => Err(format!("unknown argument for folders list: {other}")),
+        },
+        Some("new" | "create") => {
+            let (mut name, mut agent, mut space, mut kept) = (None, None, None, false);
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--agent" | "-a" => {
+                        agent = Some(arg_at(args, i + 1, "--agent requires a name")?);
+                        i += 2;
+                    }
+                    "--space" | "-s" => {
+                        space = Some(arg_at(args, i + 1, "--space requires a name")?);
+                        i += 2;
+                    }
+                    "--kept" => {
+                        kept = true;
+                        i += 1;
+                    }
+                    a if a.starts_with('-') => return Err(format!("unknown flag for folders new: {a}")),
+                    a if name.is_none() => {
+                        name = Some(a.to_string());
+                        i += 1;
+                    }
+                    _ => return Err(FOLDERS_USAGE.into()),
+                }
+            }
+            let name = name.ok_or(FOLDERS_USAGE)?;
+            if kept && agent.is_some() {
+                return Err("an agent's folder holds live tabs: leave out --kept".into());
+            }
+            Ok(FolderCmd::New { name, agent, space, kept })
+        }
+        Some("open") => Ok(FolderCmd::Open { url: arg_at(args, 1, "usage: lointain folders open <url> --token <run-token>")? }),
+        Some("tabs") => Ok(FolderCmd::Tabs),
+        Some("done" | "hand-back") => Ok(FolderCmd::Done),
+        Some("stop") => Ok(FolderCmd::Stop),
+        Some("keep") => Ok(FolderCmd::Keep { folder: folder()? }),
+        Some("release") => Ok(FolderCmd::Release { folder: folder()? }),
+        Some("close") => Ok(FolderCmd::Close { folder: folder()? }),
+        Some("let-go" | "letgo") => Ok(FolderCmd::LetGo { folder: folder()? }),
+        Some("archive") => Ok(FolderCmd::Archive { folder: folder()? }),
+        Some("duplicate" | "dup") => Ok(FolderCmd::Duplicate { folder: folder()? }),
+        Some("split") => Ok(FolderCmd::Split { folder: folder()? }),
+        Some("color" | "colour") => Ok(FolderCmd::Color { folder: folder()?, color: arg_at(args, 2, FOLDERS_USAGE)? }),
+        Some("archived") => Ok(FolderCmd::Archived),
+        Some("restore") => Ok(FolderCmd::Restore { archive: archive_id(&folder()?)? }),
+        Some("forget") => Ok(FolderCmd::Forget { archive: archive_id(&folder()?)? }),
+        Some(other) => Err(format!(
+            "unknown folders subcommand '{other}' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)"
+        )),
     }
 }
 
@@ -842,6 +1044,15 @@ LIVE BROWSER CONTROL:
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
+  folders [cmd]        Yours, on any folder (as the bar and its menu):
+                       list [--space NAME] | new <name> [--space NAME] [--kept]
+                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
+                       archived | restore <archive-id> | forget <archive-id>
+                       For an agent run, only its own folder and tabs:
+                       new <name> --agent NAME [--space NAME]   prints the run's token
+                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
@@ -896,6 +1107,10 @@ pub enum IpcRequest {
     JarForget { jar: u64 },
     Action { id: String },
     SpaceColor { color: String },
+    Folder { cmd: FolderCmd },
+    /// An agent run's request: answered only when `token` is live and `req` stays inside the
+    /// run's folder (its own folder steps, page steps on its tabs).
+    AsAgent { token: RunToken, req: Box<IpcRequest> },
     // Page automation
     Goto { tab: Option<u64>, url: String, timeout_ms: u64 },
     Snapshot { tab: Option<u64>, interactive_only: bool },
@@ -1559,5 +1774,41 @@ mod tests {
         );
         assert_eq!(parse_args(&s(&["keys", "reset"])).unwrap().cmd, Cmd::Keys(KeysCmd::Reset(None)));
         assert!(parse_args(&s(&["keys", "set", "sidebar.toggle"])).is_err());
+    }
+
+    #[test]
+    fn folders_parse_for_agents_and_people() {
+        let p = |a: &[&str]| parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>()).map(|p| p.cmd);
+        assert_eq!(p(&["folders"]), Ok(Cmd::Folders(FolderCmd::List { space: None })));
+        assert_eq!(p(&["folders", "list", "--space", "Work"]), Ok(Cmd::Folders(FolderCmd::List { space: Some("Work".into()) })));
+        assert_eq!(
+            p(&["folders", "new", "Flights", "--agent", "claude", "--space", "Work"]),
+            Ok(Cmd::Folders(FolderCmd::New { name: "Flights".into(), agent: Some("claude".into()), space: Some("Work".into()), kept: false }))
+        );
+        assert_eq!(p(&["folder", "new", "Refs", "--kept"]), Ok(Cmd::Folders(FolderCmd::New { name: "Refs".into(), agent: None, space: None, kept: true })));
+        assert!(p(&["folders", "new", "X", "--agent", "a", "--kept"]).is_err(), "an agent's folder is never kept from the start");
+        assert_eq!(p(&["folders", "open", "https://a.example", "--token", "t"]), Ok(Cmd::Folders(FolderCmd::Open { url: "https://a.example".into() })));
+        assert_eq!(p(&["folders", "done"]), Ok(Cmd::Folders(FolderCmd::Done)));
+        assert_eq!(p(&["folders", "stop"]), Ok(Cmd::Folders(FolderCmd::Stop)));
+        assert_eq!(p(&["folders", "tabs"]), Ok(Cmd::Folders(FolderCmd::Tabs)));
+        let with = parse_args(&["folders", "done", "--token", "abc"].iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap();
+        assert_eq!(with.global.token.as_deref(), Some("abc"));
+        assert_eq!(format!("{:?}", with.global), format!("{:?}", GlobalOpts { token: Some("x".into()), ..GlobalOpts::with_defaults() }), "Debug never shows a token");
+        assert!(!format!("{with:?}").contains("abc"));
+        // LOINTAIN_RUN_TOKEN, the preferred way: the same rules as --token.
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let env = |a: &[&str], t: &str| with_env_token(parse_args(&args(a)).unwrap(), Some(t.into()));
+        assert_eq!(env(&["folders", "tabs"], "envtok").unwrap().global.token.as_deref(), Some("envtok"));
+        assert!(env(&["status"], "envtok").is_err(), "a person's command under an agent's token");
+        assert!(env(&["--help"], "envtok").is_ok());
+        assert_eq!(env(&["folders", "tabs", "--token", "flag"], "envtok").unwrap().global.token.as_deref(), Some("flag"), "--token wins");
+        assert_eq!(with_env_token(parse_args(&args(&["status"])).unwrap(), Some("  ".into())).unwrap().global.token, None);
+        assert_eq!(p(&["folders", "let-go", "Flights"]), Ok(Cmd::Folders(FolderCmd::LetGo { folder: "Flights".into() })));
+        assert_eq!(p(&["folders", "colour", "Flights", "#abc"]), Ok(Cmd::Folders(FolderCmd::Color { folder: "Flights".into(), color: "#abc".into() })));
+        assert!(p(&["folders", "open"]).is_err());
+        assert!(p(&["folders", "fly"]).is_err());
+        // The wire form an older or newer peer reads.
+        let wire = serde_json::to_string(&IpcRequest::AsAgent { token: "t".into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Done }) }).unwrap();
+        assert_eq!(wire, r#"{"op":"as_agent","token":"t","req":{"op":"folder","cmd":"done"}}"#);
     }
 }

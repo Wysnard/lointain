@@ -7,7 +7,7 @@ use std::process::Command;
 use lointain::ipc;
 use lointain::state::State;
 use lointain_core::Browser;
-use lointain_core::cli::{IpcRequest, SpaceInfo, StatusInfo, TabInfo};
+use lointain_core::cli::{FolderCmd, FolderInfo, IpcRequest, SpaceInfo, StatusInfo, TabInfo};
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
 use lointain_engine::seam::Replay;
@@ -43,6 +43,253 @@ fn temp_home(tag: &str) -> PathBuf {
 
 fn lointain_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_lointain"))
+}
+
+/// An agent's run through the CLI: a Regular folder of its own, reached only with the run's
+/// token; tabs opened into it out of the person's way, handed back, then kept by the person; a
+/// second run let go; colour and listing.
+#[test]
+fn an_agent_run_fills_a_folder_hands_it_back_and_the_person_keeps_or_lets_it_go() {
+    let mut rt = make_app();
+    let mut tx = rune::Tx::default();
+    let mut folder = |rt: &mut Runtime<State>, cmd: FolderCmd| ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd });
+    let open = IpcRequest::Open { url: "https://mine.example".into(), space: None, private: false, background: false };
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut rune::Tx::default(), open);
+    let mine: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+
+    let (resp, changed) = folder(&mut rt, FolderCmd::New { name: "Flights".into(), agent: Some("claude".into()), space: None, kept: false });
+    assert!(resp.ok && changed, "{resp:?}");
+    let data = resp.data.unwrap();
+    let token = data["token"].as_str().expect("a run token").to_string();
+    assert_eq!(token.len(), 64);
+    let f: FolderInfo = serde_json::from_value(data).unwrap();
+    assert_eq!((f.section.as_str(), f.agent.as_deref(), f.done), ("regular", Some("claude"), false));
+
+    let mut opened = vec![];
+    for url in ["https://air.example/a", "https://air.example/b"] {
+        let resp = agent(&mut rt, &token, IpcRequest::Folder { cmd: FolderCmd::Open { url: url.into() } });
+        assert!(resp.ok, "{resp:?}");
+        opened.push(serde_json::from_value::<TabInfo>(resp.data.unwrap()).unwrap().id);
+    }
+    assert_eq!(rt.state.b.current().active.map(|t| t.0), Some(mine.id), "the person's tab stays selected");
+    let in_folder = &rt.state.b.current().folder(lointain_core::FolderId(f.id)).unwrap().tabs;
+    assert_eq!(in_folder.iter().map(|t| t.0).collect::<Vec<_>>(), opened);
+    let listed = agent(&mut rt, &token, IpcRequest::Folder { cmd: FolderCmd::Tabs }).data.unwrap();
+    assert_eq!(listed["tabs"].as_array().unwrap().len(), 2);
+
+    let resp = agent(&mut rt, &token, IpcRequest::Folder { cmd: FolderCmd::Done });
+    let done: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert!(done.done && done.tabs.len() == 2);
+
+    let (resp, _) = folder(&mut rt, FolderCmd::Color { folder: "Flights".into(), color: "sand".into() });
+    assert_eq!(serde_json::from_value::<FolderInfo>(resp.data.unwrap()).unwrap().color.as_deref(), Some("Sand"));
+    let (resp, _) = folder(&mut rt, FolderCmd::Color { folder: "Flights".into(), color: "chartreuse-ish".into() });
+    assert!(!resp.ok);
+    // The colour survives a save; the token never reaches it.
+    let saved = serde_json::to_string(&lointain_core::session::save(&rt.state.b, &[])).unwrap();
+    let sand = lointain_core::theme::space_palette_index("sand").unwrap();
+    assert!(saved.contains(&format!("\"hue\":{sand}")));
+    assert!(!saved.contains(&token), "a run token is never saved");
+
+    let (resp, _) = folder(&mut rt, FolderCmd::Keep { folder: "Flights".into() });
+    let kept: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!((kept.section.as_str(), kept.agent), ("kept", None));
+
+    let (resp, _) = folder(&mut rt, FolderCmd::New { name: "Hotels".into(), agent: Some("codex".into()), space: None, kept: false });
+    let h_token = resp.data.unwrap()["token"].as_str().unwrap().to_string();
+    let resp = agent(&mut rt, &h_token, IpcRequest::Folder { cmd: FolderCmd::Open { url: "hotel.example".into() } });
+    let ht: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!(ht.url, "https://hotel.example");
+    let (resp, _) = folder(&mut rt, FolderCmd::LetGo { folder: "Hotels".into() });
+    assert!(resp.ok);
+    assert!(rt.state.b.tab(lointain_core::TabId(ht.id)).is_none());
+    let resp = agent(&mut rt, &h_token, IpcRequest::Folder { cmd: FolderCmd::Tabs });
+    assert_eq!(resp.error.as_deref(), Some(lointain_core::agent_run::REFUSED), "a let-go run's token stops working");
+
+    let (resp, _) = folder(&mut rt, FolderCmd::List { space: None });
+    let list: Vec<FolderInfo> = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!(list.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Flights"]);
+    // Review round 1: no-ops refuse, names stay in this space, ids need not be guessed, the
+    // folder archive is listed, restored and forgotten.
+    let (resp, _) = folder(&mut rt, FolderCmd::Keep { folder: "Flights".into() });
+    assert!(!resp.ok, "already kept: {resp:?}");
+    let n = rt.state.b.current().folders.len();
+    let (resp, _) = folder(&mut rt, FolderCmd::Archive { folder: "Flights".into() });
+    let archived = resp.data.unwrap()["archived"].as_u64().expect("archive id");
+    assert_eq!(rt.state.b.current().folders.len(), n - 1);
+    let (resp, _) = folder(&mut rt, FolderCmd::Archived);
+    assert_eq!(resp.data.unwrap()[0]["name"], "Flights");
+    let (resp, _) = folder(&mut rt, FolderCmd::Restore { archive: archived });
+    let back: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
+    assert_eq!((back.name.as_str(), back.tabs.len()), ("Flights", 2));
+    let (resp, _) = folder(&mut rt, FolderCmd::Archive { folder: "Flights".into() });
+    let archived = resp.data.unwrap()["archived"].as_u64().unwrap();
+    let (resp, _) = folder(&mut rt, FolderCmd::Forget { archive: archived });
+    assert!(resp.ok && rt.state.b.archived_folders.is_empty());
+    let work = rt.state.b.spaces[1].id;
+    rt.state.b.create_folder(work, "Elsewhere", lointain_core::Section::Regular, &[]).unwrap();
+    let (resp, _) = folder(&mut rt, FolderCmd::Close { folder: "Elsewhere".into() });
+    assert!(!resp.ok, "names resolve in the current space only");
+    assert!(rt.state.undo.is_none(), "no Undo taken by the agent's steps");
+}
+
+/// Sends `req` as an agent run holding `token`, and returns the app's answer.
+fn agent(rt: &mut Runtime<State>, token: &str, req: IpcRequest) -> lointain_core::cli::IpcResponse {
+    let wrapped = IpcRequest::AsAgent { token: token.into(), req: Box::new(req) };
+    ipc::answer_now(&mut rt.state, &mut rune::Tx::default(), wrapped).0.expect("answered at once")
+}
+
+/// The run token's reach: a run acts on its own folder and tabs only. A wrong token, another
+/// run's folder, the person's folder, a tab outside the folder and a handed-back token all get
+/// the same refusal, which never says whether the folder or tab exists.
+#[test]
+fn an_agent_token_reaches_only_its_own_folder_and_tabs() {
+    let mut rt = make_app();
+    let mut tx = rune::Tx::default();
+    let refused = Some(lointain_core::agent_run::REFUSED);
+    let open = IpcRequest::Open { url: "https://mine.example".into(), space: None, private: false, background: false };
+    let mine: TabInfo = serde_json::from_value(ipc::handle_sync_request(&mut rt.state, &mut tx, open).0.data.unwrap()).unwrap();
+    let mut new_run = |rt: &mut Runtime<State>, name: &str| {
+        let cmd = FolderCmd::New { name: name.into(), agent: Some("claude".into()), space: None, kept: false };
+        let data = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd }).0.data.unwrap();
+        (data["id"].as_u64().unwrap(), data["token"].as_str().unwrap().to_string())
+    };
+    let (_, a) = new_run(&mut rt, "A");
+    let (_, b) = new_run(&mut rt, "B");
+    assert_ne!(a, b, "each run draws its own token");
+    let ta: TabInfo = serde_json::from_value(agent(&mut rt, &a, IpcRequest::Folder { cmd: FolderCmd::Open { url: "https://a.example".into() } }).data.unwrap()).unwrap();
+    let tb: TabInfo = serde_json::from_value(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Open { url: "https://b.example".into() } }).data.unwrap()).unwrap();
+    let eval = |tab: u64| IpcRequest::Eval { tab: Some(tab), expr: "document.title".into() };
+    // The person drags a tab of theirs into run A's folder: it stays theirs (final review, m2).
+    let theirs = IpcRequest::Open { url: "https://theirs.example".into(), space: None, private: false, background: true };
+    let dragged: TabInfo = serde_json::from_value(ipc::handle_sync_request(&mut rt.state, &mut tx, theirs).0.data.unwrap()).unwrap();
+    let fa = rt.state.b.current().folder_of(lointain_core::TabId(ta.id)).unwrap().id;
+    let sp = rt.state.b.active_space;
+    rt.state.b.place_tab_at(lointain_core::TabId(dragged.id), sp, lointain_core::Placement::Folder(fa), 1).unwrap();
+    assert!(rt.state.b.current().folder(fa).unwrap().tabs.contains(&lointain_core::TabId(dragged.id)));
+    assert_eq!(agent(&mut rt, &a, eval(dragged.id)).error.as_deref(), refused, "a tab the person put in the folder");
+
+    // A wrong token, and one that differs by a single character.
+    let wrong = "0".repeat(64);
+    assert_eq!(agent(&mut rt, &wrong, IpcRequest::Folder { cmd: FolderCmd::Tabs }).error.as_deref(), refused);
+    let mut near = a.clone();
+    near.replace_range(63.., if a.ends_with('0') { "1" } else { "0" });
+    assert_eq!(agent(&mut rt, &near, IpcRequest::Folder { cmd: FolderCmd::Done }).error.as_deref(), refused);
+    // Another run's tab, the person's tab, a tab that does not exist: the same answer.
+    assert_eq!(agent(&mut rt, &a, eval(tb.id)).error.as_deref(), refused, "another run's tab");
+    assert_eq!(agent(&mut rt, &a, eval(mine.id)).error.as_deref(), refused, "the person's tab");
+    assert_eq!(agent(&mut rt, &a, eval(9999)).error.as_deref(), refused, "no such tab");
+    let goto = IpcRequest::Goto { tab: Some(mine.id), url: "https://x.example".into(), timeout_ms: 1000 };
+    assert_eq!(agent(&mut rt, &a, goto).error.as_deref(), refused);
+    assert_eq!(rt.state.b.tab(lointain_core::TabId(mine.id)).unwrap().url, "https://mine.example", "the person's page is untouched");
+    // Its own tab is reached (the answer waits on Chromium).
+    let (answer, _) = ipc::answer_now(&mut rt.state, &mut tx, IpcRequest::AsAgent { token: a.clone().into(), req: Box::new(eval(ta.id)) });
+    assert!(answer.as_ref().is_none_or(|r| r.error.as_deref() != refused), "its own tab: {answer:?}");
+    // No person's command, no active-tab page command, no nesting, no Lointain page.
+    for req in [
+        IpcRequest::Folder { cmd: FolderCmd::LetGo { folder: "A".into() } },
+        IpcRequest::Folder { cmd: FolderCmd::List { space: None } },
+        IpcRequest::Close { tab: Some(tb.id) },
+        IpcRequest::Tabs { space: None, all: true },
+        IpcRequest::Eval { tab: None, expr: "1".into() },
+        IpcRequest::AsAgent { token: b.clone().into(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Done }) },
+    ] {
+        let resp = agent(&mut rt, &a, req.clone());
+        assert!(!resp.ok && resp.error.as_deref() != refused, "{req:?} is out of an agent's reach whatever the token: {resp:?}");
+    }
+    let settings = agent(&mut rt, &a, IpcRequest::Folder { cmd: FolderCmd::Open { url: "lointain://settings".into() } });
+    assert!(!settings.ok, "an agent opens web pages only");
+    // The person's own steps never take a run's commands, with or without a token.
+    let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd: FolderCmd::Done });
+    assert!(!resp.ok && resp.error.unwrap().contains("--token"));
+    // A refused agent goto leaves nothing behind: the person's next wait is the person's, and
+    // the run ending later does not answer it (fresh review, M2).
+    let bad_goto = IpcRequest::Goto { tab: Some(ta.id), url: "lointain://settings".into(), timeout_ms: 1000 };
+    assert!(!agent(&mut rt, &a, bad_goto).ok);
+    assert!(!ipc::serving_a_run(), "no run's tag outlives its request");
+    let person_wait = IpcRequest::Wait { tab: Some(mine.id), spec: lointain_core::cli::WaitSpec::Text { text: "never".into() }, timeout_ms: 30_000 };
+    let (persons, _) = ipc::answer_later(&mut rt.state, &mut tx, person_wait);
+    // Handed back: the token stops working, for that run only.
+    assert!(agent(&mut rt, &a, IpcRequest::Folder { cmd: FolderCmd::Done }).ok);
+    ipc::poll(&mut rt.state, &mut tx);
+    assert!(persons.try_recv().is_err(), "the person's wait is still theirs, not ended with the agent's run");
+    assert_eq!(agent(&mut rt, &a, IpcRequest::Folder { cmd: FolderCmd::Tabs }).error.as_deref(), refused, "a handed-back token");
+    assert_eq!(agent(&mut rt, &a, eval(ta.id)).error.as_deref(), refused);
+    assert!(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Tabs }).ok, "the other run goes on");
+    // A page step still waiting when its run ends is answered with the refusal, not the page.
+    let wait = IpcRequest::Wait { tab: Some(tb.id), spec: lointain_core::cli::WaitSpec::Text { text: "x".into() }, timeout_ms: u64::MAX };
+    let (pending, _) = ipc::answer_later(&mut rt.state, &mut tx, IpcRequest::AsAgent { token: b.clone().into(), req: Box::new(wait) });
+    assert!(pending.try_recv().is_err(), "the wait is in flight");
+    assert!(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Stop }).ok);
+    ipc::poll(&mut rt.state, &mut tx);
+    assert_eq!(pending.try_recv().ok().and_then(|r| r.error).as_deref(), refused, "the run's wait ended with it");
+    assert_eq!(agent(&mut rt, &b, IpcRequest::Folder { cmd: FolderCmd::Stop }).error.as_deref(), refused, "a stopped token");
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.runs.is_empty());
+
+    // A run started while the person is in private browsing goes to the space they came from,
+    // and its token works; naming the private space is refused.
+    let mut tx = rune::Tx::default();
+    let (private, _) = rt.state.b.open_private("Private");
+    assert_eq!(rt.state.b.active_space, private);
+    let cmd = FolderCmd::New { name: "P".into(), agent: Some("claude".into()), space: None, kept: false };
+    let data = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd }).0.data.unwrap();
+    let fid = lointain_core::FolderId(data["id"].as_u64().unwrap());
+    assert_ne!(rt.state.b.folder_space(fid), Some(private), "never in the private space");
+    let token = data["token"].as_str().unwrap().to_string();
+    assert!(agent(&mut rt, &token, IpcRequest::Folder { cmd: FolderCmd::Tabs }).ok, "a live token");
+    let private_name = rt.state.b.space(private).unwrap().name.clone();
+    // From outside private browsing, folder commands do not reach the private space by name or
+    // id (final review, m4).
+    let normal = rt.state.b.private_return.unwrap();
+    rt.state.switch_space(normal);
+    for q in [private_name.clone(), private.0.to_string()] {
+        let list = FolderCmd::List { space: Some(q.clone()) };
+        let resp = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd: list }).0;
+        assert!(!resp.ok && resp.error.as_deref() == Some(&format!("space '{q}' not found")[..]), "{resp:?}");
+        let new = FolderCmd::New { name: "Peek".into(), agent: None, space: Some(q.clone()), kept: false };
+        assert!(!ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd: new }).0.ok);
+    }
+    assert!(rt.state.b.space(private).unwrap().folders.is_empty(), "nothing made in the private space");
+    let cmd = FolderCmd::New { name: "Q".into(), agent: Some("claude".into()), space: Some(private_name), kept: false };
+    assert!(!ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::Folder { cmd }).0.ok);
+}
+
+/// `LOINTAIN_RUN_TOKEN`, the preferred way to hand an agent its token: the real binary sends its
+/// requests as the run's, and refuses a person's command under it (fresh review, m7).
+#[test]
+fn the_run_token_comes_from_the_environment_too() {
+    let home = temp_home("envtoken");
+    let seen = fake_live_app(&home);
+    let run = |args: &[&str], token: &str| {
+        Command::new(lointain_bin()).env("LOINTAIN_HOME", &home).env("LOINTAIN_RUN_TOKEN", token).args(args).output().expect("run lointain cli")
+    };
+    let out = run(&["folders", "tabs"], "run-token-7");
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    let sent = seen.lock().unwrap().drain(..).collect::<Vec<_>>();
+    assert_eq!(sent, [r#"{"op":"as_agent","token":"run-token-7","req":{"op":"folder","cmd":"tabs"}}"#]);
+    let out = run(&["status"], "run-token-7");
+    assert_eq!(out.status.code(), Some(2), "a person's command under an agent's token is refused");
+    assert!(seen.lock().unwrap().is_empty(), "and nothing is sent");
+    let out = run(&["folders", "tabs"], "wrong");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains(lointain_core::agent_run::REFUSED));
+}
+
+/// The socket is the owner's alone: made 0600 and checked, and a connection from this user is
+/// recognised as the same user (another user's is closed unanswered).
+#[test]
+fn the_socket_is_the_owners_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = temp_home("sockmode");
+    let sock = home.join("t.sock");
+    let _listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+    std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(ipc::make_private(&sock));
+    assert_eq!(std::fs::metadata(&sock).unwrap().permissions().mode() & 0o777, 0o600);
+    let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+    assert!(ipc::same_user(&a));
+    assert!(!ipc::make_private(&home.join("missing.sock")), "a socket that is not there is not served");
 }
 
 #[test]
@@ -422,6 +669,8 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
         private: false,
     };
     std::thread::spawn(move || {
+        // The fake run's token stops working once it is handed back, as the app's does.
+        let mut handed_back = false;
         for mut stream in listener.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
@@ -463,6 +712,38 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                 IpcRequest::SpaceSwitch { .. } => IpcResponse::ok(serde_json::json!({ "space_id": 2, "name": "Work" })),
                 IpcRequest::SpaceNew { name } => IpcResponse::ok(serde_json::json!({ "space_id": 3, "name": name })),
                 IpcRequest::SpaceDelete { .. } => IpcResponse::ok(serde_json::json!({ "deleted": 2, "closed_tabs": 1 })),
+                IpcRequest::Folder { cmd: FolderCmd::List { .. } } => IpcResponse::ok(vec![
+                    FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8, 9], color: None, agent: Some("claude".into()), done: false },
+                    FolderInfo { id: 10, name: "Refs".into(), space: "Personal".into(), section: "kept".into(), tabs: vec![11], color: Some("Sand".into()), agent: None, done: false },
+                ]),
+                IpcRequest::AsAgent { token, .. } if token.0 != "run-token-7" || handed_back => IpcResponse::err(lointain_core::agent_run::REFUSED),
+                IpcRequest::AsAgent { req, .. } => match *req {
+                    IpcRequest::Folder { cmd: FolderCmd::Open { .. } } => IpcResponse::ok(tab(8, "Opened", false, false)),
+                    IpcRequest::Folder { cmd: FolderCmd::Tabs } => IpcResponse::ok(serde_json::json!({
+                        "folder": FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: false },
+                        "tabs": [tab(8, "Opened", false, false)],
+                    })),
+                    IpcRequest::Folder { cmd: FolderCmd::Done | FolderCmd::Stop } => {
+                        handed_back = true;
+                        IpcResponse::ok(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: true })
+                    }
+                    IpcRequest::Eval { tab: Some(8), .. } => IpcResponse::ok(serde_json::json!({ "value": "Opened" })),
+                    IpcRequest::Eval { tab: Some(_), .. } => IpcResponse::err(lointain_core::agent_run::REFUSED),
+                    _ => IpcResponse::err(lointain_core::agent_run::AGENT_REACH),
+                },
+                IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => {
+                    IpcResponse::err("`folders open|tabs|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN")
+                }
+                IpcRequest::Folder { cmd: FolderCmd::New { agent: Some(_), .. } } => {
+                    let mut v = serde_json::to_value(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![], color: None, agent: Some("claude".into()), done: false }).unwrap();
+                    v["token"] = "run-token-7".into();
+                    IpcResponse::ok(v)
+                }
+                IpcRequest::Folder { cmd: FolderCmd::LetGo { .. } } => IpcResponse::ok(serde_json::json!({ "folder": 7, "removed": true })),
+                IpcRequest::Folder { cmd: FolderCmd::Keep { folder } } if folder == "nope" => IpcResponse::err("folder 'nope' not found"),
+                IpcRequest::Folder { .. } => {
+                    IpcResponse::ok(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: false })
+                }
                 IpcRequest::SpaceSignOut { .. } => IpcResponse::ok(serde_json::json!({ "signed_out": 2 })),
                 IpcRequest::JarForget { jar } => IpcResponse::ok(serde_json::json!({ "forgot": jar })),
                 IpcRequest::Action { id } if id == "bad" => IpcResponse::err("unknown action 'bad'"),
@@ -668,6 +949,25 @@ fn cli_binary_transcript_matches_golden() {
     let live: Vec<Vec<&str>> = vec![
         vec!["status"],
         vec!["--json", "status"],
+        vec!["folders"],
+        vec!["--json", "folders", "list"],
+        vec!["folders", "new", "Flights", "--agent", "claude"],
+        vec!["folders", "open", "https://air.example/a", "--token", "run-token-7"],
+        vec!["folders", "tabs", "--token", "run-token-7"],
+        vec!["eval", "document.title", "--tab", "8", "--token", "run-token-7"],
+        // Refused: a person's command under a token, no token, a wrong token, a tab outside the
+        // run's folder, and (after `done`) a handed-back token.
+        vec!["folders", "let-go", "Refs", "--token", "run-token-7"],
+        vec!["status", "--token", "run-token-7"],
+        vec!["eval", "document.title", "--token", "run-token-7"],
+        vec!["folders", "done"],
+        vec!["folders", "tabs", "--token", "wrong"],
+        vec!["eval", "document.title", "--tab", "3", "--token", "run-token-7"],
+        vec!["folders", "done", "--token", "run-token-7"],
+        vec!["folders", "stop", "--token", "run-token-7"],
+        vec!["folders", "keep", "nope"],
+        vec!["folders", "let-go", "7"],
+        vec!["folders", "fly"],
         vec!["open", "example.com", "--space", "Work", "--private", "--background"],
         vec!["--json", "open", "example.com"],
         vec!["tabs"],

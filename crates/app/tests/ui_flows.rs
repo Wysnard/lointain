@@ -23,6 +23,8 @@ mod duplicate_tabs;
 mod empty_states;
 #[path = "ui_flows/extensions_manager.rs"]
 mod extensions_manager;
+#[path = "ui_flows/folders.rs"]
+mod folders;
 #[path = "ui_flows/history.rs"]
 mod history;
 #[path = "ui_flows/hover_preview.rs"]

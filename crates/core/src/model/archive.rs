@@ -17,6 +17,22 @@ pub struct ArchivedFolder {
     pub section: Section,
     pub open: bool,
     pub tabs: Vec<ArchivedTab>,
+    pub color: Option<SpaceColor>,
+    pub owner: Option<FolderOwner>,
+}
+
+/// One folder archived on its own, out of a space that stays (restored from the bar).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArchivedFolderEntry {
+    pub id: ArchiveId,
+    /// The space it came from, restored into when it still exists.
+    pub space: SpaceId,
+    /// That space's name when the folder left it, for the archive's list.
+    pub space_name: String,
+    pub folder: ArchivedFolder,
+    pub archived_at: u64,
+    /// Where it sat among its space's folders, so a restore puts it back there.
+    pub position: usize,
 }
 
 /// A split pair preserved inside an archived space, indexed in `Space::ordered()` order.
@@ -109,13 +125,36 @@ impl Browser {
     /// Appends a persisted archived space during session restore, preserving its stable `ArchiveId`
     /// when non-zero and unique, and advancing `next_id` past it.
     pub(crate) fn push_restored_archive(&mut self, mut arch: ArchivedSpace) {
-        let taken = arch.id.0 == 0 || self.archived.iter().any(|a| a.id == arch.id);
+        let taken = arch.id.0 == 0 || self.archived.iter().any(|a| a.id == arch.id) || self.archived_folders.iter().any(|a| a.id == arch.id);
         if taken {
             arch.id = ArchiveId(self.fresh());
         } else if arch.id.0 >= self.next_id {
             self.next_id = arch.id.0 + 1;
         }
         self.archived.push(arch);
+    }
+
+    /// Appends a folder archive read from a save, keeping its id when free (as
+    /// `push_restored_archive`).
+    pub(crate) fn push_restored_folder_archive(&mut self, mut entry: ArchivedFolderEntry) {
+        let taken = entry.id.0 == 0 || self.archived.iter().any(|a| a.id == entry.id) || self.archived_folders.iter().any(|a| a.id == entry.id);
+        if taken {
+            entry.id = ArchiveId(self.fresh());
+        } else if entry.id.0 >= self.next_id {
+            self.next_id = entry.id.0 + 1;
+        }
+        self.archived_folders.push(entry);
+    }
+
+    pub(super) fn snapshot_archived_folder(&self, f: &Folder) -> ArchivedFolder {
+        ArchivedFolder {
+            name: f.name.clone(),
+            section: f.section,
+            open: f.open,
+            tabs: f.tabs.iter().map(|&tid| self.snapshot_archived_tab(tid, f.section == Section::Kept)).collect(),
+            color: f.color.clone(),
+            owner: handed_back(&f.owner),
+        }
     }
 
     fn snapshot_archived_tab(&self, id: TabId, preserved: bool) -> ArchivedTab {
@@ -179,12 +218,7 @@ impl Browser {
         let folders = sp
             .folders_in(Section::Kept)
             .chain(sp.folders_in(Section::Regular))
-            .map(|f| ArchivedFolder {
-                name: f.name.clone(),
-                section: f.section,
-                open: f.open,
-                tabs: f.tabs.iter().map(|&tid| self.snapshot_archived_tab(tid, f.section == Section::Kept)).collect(),
-            })
+            .map(|f| self.snapshot_archived_folder(f))
             .collect();
         let archived_space = ArchivedSpace {
             id: aid,
@@ -328,6 +362,8 @@ impl Browser {
                         section,
                         open: af.open,
                         tabs: f_tabs,
+                        color: af.color.clone(),
+                        owner: handed_back(&af.owner),
                     });
                 } else if preserved {
                     kept_ids.extend(f_tabs);
@@ -395,4 +431,106 @@ impl Browser {
         let pos = self.archived.iter().position(|a| a.id == id).ok_or(Refused::NoSuchArchive)?;
         Ok(self.archived.remove(pos))
     }
+
+    // ---- Archiving one folder -------------------------------------------------------------------
+
+    /// Archives folder `fid` of `space` on its own: its tabs leave the space and the folder (name,
+    /// section, colour, owner, every tab's address and kept origin) waits in `archived_folders`.
+    /// A split with one of its tabs ends; the active tab moves on as when it closes. Refused
+    /// (`AcrossPrivate`) in the private space, whose pages are never kept.
+    /// Returns the archive's id and the tabs that left.
+    pub fn archive_folder(&mut self, space: SpaceId, fid: FolderId, archived_at: u64) -> Result<(ArchiveId, Vec<TabId>), Refused> {
+        let sp = self.space(space).ok_or(Refused::NoSuchSpace)?;
+        if sp.private {
+            return Err(Refused::AcrossPrivate);
+        }
+        let f = sp.folder(fid).ok_or(Refused::NoSuchFolder)?;
+        let folder = self.snapshot_archived_folder(f);
+        let space_name = sp.name.clone();
+        let position = sp.folders.iter().position(|x| x.id == fid).unwrap_or(0);
+        let removed = self.remove_folder_and_tabs(space, fid)?;
+        let id = ArchiveId(self.fresh());
+        self.archived_folders.push(ArchivedFolderEntry { id, space, space_name, folder, archived_at, position });
+        Ok((id, removed))
+    }
+
+    /// Puts an archived folder back: into the space it came from when that space is still here
+    /// (and not private), else into `fallback`. Its tabs come back with fresh ids, regular ones
+    /// open, kept ones as they were; a name taken meanwhile gets a number. Returns the space, the
+    /// new folder and its tabs.
+    pub fn restore_archived_folder(&mut self, id: ArchiveId, fallback: SpaceId) -> Result<(SpaceId, FolderId, Vec<TabId>), Refused> {
+        let pos = self.archived_folders.iter().position(|a| a.id == id).ok_or(Refused::NoSuchArchive)?;
+        let origin = self.archived_folders[pos].space;
+        let into = if self.space(origin).is_some_and(|s| !s.private) {
+            origin
+        } else if self.space(fallback).is_some_and(|s| !s.private) {
+            fallback
+        } else {
+            return Err(Refused::AcrossPrivate);
+        };
+        let entry = self.archived_folders.remove(pos);
+        // Back where it was in its own space; at the end of another.
+        let at = (into == origin).then_some(entry.position);
+        let (fid, tabs) = self.insert_folder_copy_at(into, &entry.folder, at);
+        Ok((into, fid, tabs))
+    }
+
+    /// Permanently forgets an archived folder.
+    pub fn delete_archived_folder(&mut self, id: ArchiveId) -> Result<ArchivedFolderEntry, Refused> {
+        let pos = self.archived_folders.iter().position(|a| a.id == id).ok_or(Refused::NoSuchArchive)?;
+        Ok(self.archived_folders.remove(pos))
+    }
+
+    /// Builds a folder in `space` from `af` (fresh tab and folder ids, a free name), placed after
+    /// folder `after` in its section, else last. Returns the folder and its tabs in order.
+    pub(crate) fn insert_folder_copy(&mut self, space: SpaceId, af: &ArchivedFolder, after: Option<FolderId>) -> (FolderId, Vec<TabId>) {
+        let at = after.and_then(|a| self.space(space).and_then(|s| s.folders.iter().position(|f| f.id == a))).map(|i| i + 1);
+        self.insert_folder_copy_at(space, af, at)
+    }
+
+    /// As `insert_folder_copy`, at index `at` among the space's folders (clamped), else last.
+    pub(super) fn insert_folder_copy_at(&mut self, space: SpaceId, af: &ArchivedFolder, at: Option<usize>) -> (FolderId, Vec<TabId>) {
+        let preserved = af.section == Section::Kept;
+        let mut ids = Vec::with_capacity(af.tabs.len());
+        for at in &af.tabs {
+            let tid = TabId(self.fresh());
+            let saved_url = preserved.then(|| at.saved_url.clone().unwrap_or_else(|| at.url.clone()));
+            let saved_title = if preserved {
+                at.saved_title.clone().or_else(|| (!at.title.trim().is_empty()).then(|| at.title.clone()))
+            } else {
+                None
+            };
+            self.tabs.insert(
+                tid,
+                Tab {
+                    id: tid,
+                    space,
+                    url: at.url.clone(),
+                    title: at.title.clone(),
+                    loading: false,
+                    last_active: 0,
+                    open: if preserved { at.open } else { true },
+                    saved_url,
+                    saved_title,
+                },
+            );
+            ids.push(tid);
+        }
+        let fid = FolderId(self.fresh());
+        let s = self.space_mut(space).expect("caller checked the space");
+        let base: String = af.name.trim().chars().take(MAX_FOLDER_NAME).collect();
+        let base = if base.is_empty() { "Folder".to_string() } else { base };
+        let name = Self::unique_folder_name(s, &base);
+        let folder = Folder { id: fid, name, section: af.section, open: af.open, tabs: ids.clone(), color: af.color.clone(), owner: handed_back(&af.owner) };
+        let at = at.map_or(s.folders.len(), |i| i.min(s.folders.len()));
+        s.folders.insert(at, folder);
+        (fid, ids)
+    }
+}
+
+/// An agent's folder that comes back from an archive or an Undo comes back handed back: its run
+/// (and the run's token, which reaches only the folder's old id) ended when it went away, so it
+/// waits for the person rather than showing a run with no agent behind it.
+fn handed_back(owner: &Option<FolderOwner>) -> Option<FolderOwner> {
+    owner.as_ref().map(|o| FolderOwner { agent: o.agent.clone(), done: true })
 }

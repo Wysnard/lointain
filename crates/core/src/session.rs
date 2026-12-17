@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::HistoryEntry;
 use crate::model::{
-    ArchiveId, ArchivedFolder, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, Section, SpaceId, Split,
+    ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, FolderOwner, Section, SpaceColor, SpaceId, Split,
 };
 
 /// Adds a visit. Same URL bumps its count; the list keeps the `cap` most recent.
@@ -118,6 +118,25 @@ pub struct Saved {
     /// The space on the original profile was reset: empty that profile at the next start.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub wipe_original: bool,
+    /// Folders archived on their own. Older saves have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub archived_folders: Vec<SavedArchivedFolder>,
+}
+
+/// A folder archived on its own, with the name of the space it came from (space ids are not
+/// kept across a restart, so the name finds it again).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SavedArchivedFolder {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub id: u64,
+    pub space: String,
+    pub folder: SavedFolder,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub archived_at: u64,
+    /// Where it sat among its space's folders. Older saves have none: last.
+    #[serde(default)]
+    pub position: Option<usize>,
 }
 
 fn default_true() -> bool {
@@ -193,11 +212,58 @@ pub struct SavedFolder {
     pub open: bool,
     #[serde(default)]
     pub tabs: Vec<SavedTab>,
+    /// A palette colour picked for the folder. Older saves have none: the space's colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hue: Option<usize>,
+    /// A colour of its own (`#rrggbb`), over `hue`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// The agent run that owns the folder, until the person keeps it or lets it go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// That run handed the folder back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent_done: bool,
 }
 
 impl Default for SavedFolder {
     fn default() -> Self {
-        Self { name: String::new(), regular: false, open: true, tabs: vec![] }
+        Self { name: String::new(), regular: false, open: true, tabs: vec![], hue: None, color: None, agent: None, agent_done: false }
+    }
+}
+
+impl SavedFolder {
+    fn new(name: &str, section: Section, open: bool, tabs: Vec<SavedTab>, color: &Option<SpaceColor>, owner: &Option<FolderOwner>) -> Self {
+        let (hue, color) = match color {
+            None => (None, None),
+            Some(SpaceColor::Palette(i)) => (Some(*i), None),
+            Some(SpaceColor::Own(hex)) => (None, Some(hex.clone())),
+        };
+        SavedFolder {
+            name: name.into(),
+            regular: section == Section::Regular,
+            open,
+            tabs,
+            hue,
+            color,
+            agent: owner.as_ref().map(|o| o.agent.clone()),
+            agent_done: owner.as_ref().is_some_and(|o| o.done),
+        }
+    }
+
+    /// The folder's colour as saved; a broken `#hex` falls back to the palette pick, or none.
+    fn folder_color(&self) -> Option<SpaceColor> {
+        self.color
+            .clone()
+            .filter(|c| c.starts_with('#') && matches!(c.len(), 4 | 7) && crate::theme::parse_hex(c).is_some())
+            .map(SpaceColor::Own)
+            .or(self.hue.map(SpaceColor::Palette))
+    }
+
+    fn folder_owner(&self) -> Option<FolderOwner> {
+        let agent: String = self.agent.as_deref()?.trim().chars().take(crate::model::MAX_AGENT_NAME).collect();
+        // A run cannot outlive the browser: after a restart its folder waits for an answer.
+        (!agent.is_empty()).then_some(FolderOwner { agent, done: true })
     }
 }
 
@@ -269,12 +335,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
                 let folders = s
                     .folders_in(Section::Kept)
                     .chain(s.folders_in(Section::Regular))
-                    .map(|f| SavedFolder {
-                        name: f.name.clone(),
-                        regular: f.section == Section::Regular,
-                        open: f.open,
-                        tabs: f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(),
-                    })
+                    .map(|f| SavedFolder::new(&f.name, f.section, f.open, f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(), &f.color, &f.owner))
                     .collect();
                 SavedSpace {
                     name: s.name.clone(),
@@ -317,12 +378,7 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
                     .iter()
                     .filter(|f| f.section == Section::Kept)
                     .chain(a.folders.iter().filter(|f| f.section == Section::Regular))
-                    .map(|f| SavedFolder {
-                        name: f.name.clone(),
-                        regular: f.section == Section::Regular,
-                        open: f.open,
-                        tabs: f.tabs.iter().map(|t| save_tab(t, f.section == Section::Kept)).collect(),
-                    })
+                    .map(|f| saved_archived_folder(f))
                     .collect();
                 SavedArchivedSpace {
                     id: a.id.0,
@@ -346,7 +402,53 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
             .collect(),
         next_jar: b.next_jar(),
         wipe_original: b.wipe_original,
+        archived_folders: b
+            .archived_folders
+            .iter()
+            .map(|a| {
+                // The space's name now, when it is still here: a rename since must not lose it.
+                let space = b.space(a.space).map_or_else(|| a.space_name.clone(), |s| s.name.clone());
+                SavedArchivedFolder { id: a.id.0, space, folder: saved_archived_folder(&a.folder), archived_at: a.archived_at, position: Some(a.position) }
+            })
+            .collect(),
     }
+}
+
+fn saved_archived_tab(t: &ArchivedTab, preserved: bool) -> SavedTab {
+    if preserved {
+        let saved_url = t.saved_url.clone().filter(|u| u != &t.url);
+        let saved_title = t.saved_title.clone().filter(|st| st != &t.title);
+        SavedTab { url: t.url.clone(), title: t.title.clone(), open: t.open, saved_url, saved_title }
+    } else {
+        SavedTab { url: t.url.clone(), title: t.title.clone(), open: true, saved_url: None, saved_title: None }
+    }
+}
+
+fn saved_archived_folder(f: &ArchivedFolder) -> SavedFolder {
+    let tabs = f.tabs.iter().map(|t| saved_archived_tab(t, f.section == Section::Kept)).collect();
+    SavedFolder::new(&f.name, f.section, f.open, tabs, &f.color, &f.owner)
+}
+
+/// A saved folder as an archived one, or `None` when its name is empty.
+fn archived_folder_of(sf: &SavedFolder) -> Option<ArchivedFolder> {
+    let section = if sf.regular { Section::Regular } else { Section::Kept };
+    let preserved = section == Section::Kept;
+    let clean: String = sf.name.trim().chars().take(crate::model::MAX_FOLDER_NAME).collect();
+    if clean.is_empty() {
+        return None;
+    }
+    let tabs = sf
+        .tabs
+        .iter()
+        .map(|st| ArchivedTab {
+            url: st.url.clone(),
+            title: st.title.clone(),
+            open: !preserved || st.open,
+            saved_url: if preserved { st.saved_url.clone().filter(|u| u != &st.url) } else { None },
+            saved_title: if preserved { st.saved_title.clone().filter(|t| t != &st.title) } else { None },
+        })
+        .collect();
+    Some(ArchivedFolder { name: clean, section, open: sf.open, tabs, color: sf.folder_color(), owner: sf.folder_owner() })
 }
 
 /// Rebuilds a browser from a save. Returns `None` for a save with no spaces.
@@ -422,6 +524,8 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
                         section,
                         open: sf.open,
                         tabs: f_tabs,
+                        color: sf.folder_color(),
+                        owner: sf.folder_owner(),
                     });
                 } else if preserved {
                     kept_ids.extend(f_tabs);
@@ -511,6 +615,20 @@ fn restore_jars(b: &mut Browser, saved: &Saved, spaces: Vec<Option<u64>>) {
 }
 
 fn load_archives(b: &mut Browser, saved: &Saved) {
+    for sf in &saved.archived_folders {
+        let Some(folder) = archived_folder_of(&sf.folder) else { continue };
+        // The space it came from, found again by name; a space gone since gives none, and
+        // restoring then lands in the current space.
+        let space = b.spaces.iter().find(|s| !s.private && s.name == sf.space).map(|s| s.id).unwrap_or(SpaceId(0));
+        b.push_restored_folder_archive(ArchivedFolderEntry {
+            id: ArchiveId(sf.id),
+            space,
+            space_name: sf.space.clone(),
+            folder,
+            archived_at: sf.archived_at,
+            position: sf.position.unwrap_or(usize::MAX),
+        });
+    }
     for sa in &saved.archived {
         let to_tab = |st: &SavedTab, preserved: bool| {
             if preserved {
@@ -556,7 +674,7 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
                 }
                 let clean: String = sf.name.trim().chars().take(crate::model::MAX_FOLDER_NAME).collect();
                 if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
-                    folders.push(ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs });
+                    folders.push(ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs, color: sf.folder_color(), owner: sf.folder_owner() });
                 } else if preserved {
                     kept.extend(f_tabs);
                 } else {
@@ -614,6 +732,63 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_colour_owner_and_archived_folders_round_trip_and_old_saves_load() {
+        let mut b = Browser::new("Personal");
+        let s1 = b.active_space;
+        let a = b.new_tab(s1, "https://a.example").unwrap();
+        let f = b.create_agent_folder(s1, "Run", "claude").unwrap();
+        b.new_tab_in_folder(s1, f, "https://x.example").unwrap();
+        b.hand_back_folder(s1, f).unwrap();
+        b.set_folder_color(s1, f, Some(SpaceColor::Own("#aabbcc".into()))).unwrap();
+        let k = b.create_folder(s1, "Keep", Section::Kept, &[a]).unwrap();
+        b.set_folder_color(s1, k, Some(SpaceColor::Palette(2))).unwrap();
+        let t = b.new_tab(s1, "https://gone.example").unwrap();
+        let g = b.create_folder(s1, "Gone", Section::Regular, &[t]).unwrap();
+        b.archive_folder(s1, g, 7).unwrap();
+
+        let json = serde_json::to_string(&save(&b, &[])).unwrap();
+        let (r, _) = restore(&serde_json::from_str(&json).unwrap()).unwrap();
+        assert!(r.check().is_empty(), "{:?}", r.check());
+        let sp = r.current();
+        let run = sp.folders.iter().find(|x| x.name == "Run").unwrap();
+        assert_eq!(run.owner, Some(FolderOwner { agent: "claude".into(), done: true }));
+        assert_eq!(run.color, Some(SpaceColor::Own("#aabbcc".into())));
+        let keep = sp.folders.iter().find(|x| x.name == "Keep").unwrap();
+        assert_eq!((keep.color.clone(), keep.owner.clone()), (Some(SpaceColor::Palette(2)), None));
+        assert_eq!(r.archived_folders.len(), 1);
+        let af = &r.archived_folders[0];
+        assert_eq!((af.space, af.space_name.as_str(), af.archived_at), (sp.id, "Personal", 7));
+        assert_eq!(af.folder.tabs[0].url, "https://gone.example");
+
+        // A run cannot outlive a restart: a running owner comes back handed back.
+        let mut running = r.clone();
+        let rs = running.active_space;
+        let rf = running.create_agent_folder(rs, "Live run", "codex").unwrap();
+        let (after, _) = restore(&serde_json::from_str(&serde_json::to_string(&save(&running, &[])).unwrap()).unwrap()).unwrap();
+        let live = after.current().folders.iter().find(|f| f.name == "Live run").unwrap();
+        assert_eq!(live.owner, Some(FolderOwner { agent: "codex".into(), done: true }));
+        let _ = rf;
+
+        // A space renamed after archiving still finds its folder after a restart.
+        let mut r2 = r.clone();
+        let sid = r2.active_space;
+        r2.rename_space(sid, "Office").unwrap();
+        let (r3, _) = restore(&serde_json::from_str(&serde_json::to_string(&save(&r2, &[])).unwrap()).unwrap()).unwrap();
+        assert_eq!(r3.archived_folders[0].space, r3.active_space);
+        assert_eq!(r3.archived_folders[0].space_name, "Office");
+
+        // A save from before folders had colours, owners or archives loads as before.
+        let old = r#"{"spaces":[{"name":"P","hue":0,"pinned":[],"folders":[{"name":"F","regular":true,"tabs":[{"url":"https://o.example","title":"O"}]}],"tabs":[],"active":null}],"active_space":0,"history":[]}"#;
+        let (o, _) = restore(&serde_json::from_str(old).unwrap()).unwrap();
+        let f = &o.current().folders[0];
+        assert_eq!((f.color.clone(), f.owner.clone()), (None, None));
+        assert!(o.archived_folders.is_empty());
+        // And a save with none of them writes none of their keys.
+        let plain = serde_json::to_string(&save(&o, &[])).unwrap();
+        assert!(!plain.contains("agent") && !plain.contains("hue\":null") && !plain.contains("archived_folders"), "{plain}");
+    }
 
     #[test]
     fn a_session_round_trips() {

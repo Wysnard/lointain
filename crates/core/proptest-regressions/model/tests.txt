@@ -5,3 +5,5 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc d84697c96119cd2cb6667215bd9706f8a3946319b7ffb62fa2dbb1e17f30cde9 # shrinks to ops = [NewSpace, NewSpace, New(0), New(0), New(1), NewSpace, OpenPrivate, Select(0), EndPrivate]
+cc af8c70ab487cc045c86e5a98eb55b5c41f796a1028433d75db7b59e9bb448572 # shrinks to ops = [NewSpace, New(1), NewFolder(2, false), TabInFolder(0), Place(0, 0, false, 0)]
+cc d50db44d07d042bf41224d110924d08213f4b9508891eda853602e63a6495f16 # shrinks to ops = [New(0), NewFolder(2, true), DuplicateFolder(2), New(0), NewSpace, NewSpace, Place(9, 1, true, 0)]

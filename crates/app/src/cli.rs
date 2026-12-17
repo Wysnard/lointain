@@ -2,7 +2,6 @@
 //! `--session` daemon), and app/config management.
 
 use std::collections::HashMap;
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -11,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use lointain_core::cli::{
-    Cmd, ConfigCmd, ExtAction, ExtCmd, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
+    Cmd, ConfigCmd, ExtAction, ExtCmd, FolderCmd, FolderInfo, HELP_OVERVIEW, IpcRequest, IpcResponse, KeysCmd, ModCmd, ParsedCli, SessionCmd,
     SnapshotResult, SpaceCmd, SpaceInfo, StatusInfo, TabInfo, ThemeCmd, WaitSpec, decode_base64, focus_target_js,
     format_snapshot_human, parse_key_combo, resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
 };
@@ -344,6 +343,74 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             });
             Ok(0)
         }
+        Cmd::Folders(fc) => {
+            let data = call_target(dir, parsed, &IpcRequest::Folder { cmd: fc.clone() }, timeout)?;
+            let line = |f: &FolderInfo| {
+                let agent = match (&f.agent, f.done) {
+                    (Some(a), true) => format!(" [{a}, handed back]"),
+                    (Some(a), false) => format!(" [{a}]"),
+                    _ => String::new(),
+                };
+                let color = f.color.as_deref().map(|c| format!(" {c}")).unwrap_or_default();
+                let n = f.tabs.len();
+                format!("[{}] {} · {} · {}{color}{agent} ({n} tab{})", f.id, f.name, f.space, f.section, if n == 1 { "" } else { "s" })
+            };
+            emit(json, &data, || match fc {
+                FolderCmd::List { .. } => {
+                    if let Ok(list) = Vec::<FolderInfo>::deserialize(&data) {
+                        if list.is_empty() {
+                            println!("no folders");
+                        }
+                        for f in &list {
+                            println!("{}", line(f));
+                        }
+                    }
+                }
+                FolderCmd::New { agent: Some(_), .. } => {
+                    if let Ok(f) = FolderInfo::deserialize(&data) {
+                        println!("{}", line(&f));
+                    }
+                    // The run's token, printed once for the agent that started it: pass it as --token.
+                    if let Some(token) = data.get("token").and_then(|v| v.as_str()) {
+                        println!("token {token}");
+                    }
+                }
+                FolderCmd::Open { .. } => {
+                    if let Ok(t) = TabInfo::deserialize(&data) {
+                        println!("opened tab {} in folder: {}", t.id, t.url);
+                    }
+                }
+                FolderCmd::Tabs => {
+                    if let Ok(f) = FolderInfo::deserialize(&data["folder"]) {
+                        println!("{}", line(&f));
+                    }
+                    for t in data["tabs"].as_array().cloned().unwrap_or_default() {
+                        if let Ok(t) = TabInfo::deserialize(&t) {
+                            println!("  [{}] {}  {}", t.id, t.title, t.url);
+                        }
+                    }
+                }
+                FolderCmd::Archived => {
+                    let list = data.as_array().cloned().unwrap_or_default();
+                    if list.is_empty() {
+                        println!("no archived folders");
+                    }
+                    for a in list {
+                        let n = a["tabs"].as_u64().unwrap_or(0);
+                        println!("#{} {} · from {} · {} ({n} tab{})", a["archive"], a["name"].as_str().unwrap_or(""), a["space"].as_str().unwrap_or(""), a["section"].as_str().unwrap_or(""), if n == 1 { "" } else { "s" });
+                    }
+                }
+                FolderCmd::Forget { archive } => println!("forgot archived folder #{archive}"),
+                _ => match FolderInfo::deserialize(&data) {
+                    Ok(f) => println!("{}", line(&f)),
+                    Err(_) => match data.get("archived").and_then(|v| v.as_u64()) {
+                        Some(id) => println!("archived as #{id} (lointain folders restore {id} brings it back)"),
+                        None => println!("folder removed"),
+                    },
+                },
+            });
+            Ok(0)
+        }
         Cmd::Action { id, list } => {
             if *list || id.is_none() {
                 let items: Vec<_> = Action::ALL.iter().map(|a| serde_json::json!({ "id": a.id(), "title": a.title() })).collect();
@@ -420,6 +487,15 @@ fn call_target(dir: &Path, parsed: &ParsedCli, req: &IpcRequest, timeout: Durati
             return Err("Lointain is not running. Start it with `lointain launch` or pass `--headless` / `--session <name>`.".into());
         }
         s
+    };
+    // With an agent run's token, the request reaches only that run's folder and its tabs.
+    let wrapped;
+    let req = match &parsed.global.token {
+        Some(token) => {
+            wrapped = IpcRequest::AsAgent { token: token.clone(), req: Box::new(req.clone()) };
+            &wrapped
+        }
+        None => req,
     };
     response_data(ipc::send_request(&sock, req, timeout)?, "unknown error")
 }
@@ -1484,7 +1560,10 @@ fn run_headless_daemon(dir: &Path, name: &str) -> Result<(), String> {
     let _ = std::fs::remove_file(&sock);
 
     let listener = UnixListener::bind(&sock).map_err(|e| format!("bind {}: {e}", sock.display()))?;
-    let _ = std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o600));
+    if !ipc::make_private(&sock) {
+        let _ = std::fs::remove_file(&sock);
+        return Err(format!("could not make the session socket {} private (0600)", sock.display()));
+    }
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
 
     let result = lointain_engine::run_hidden(profile, |engine, turn| -> Result<(), String> {
@@ -1497,6 +1576,9 @@ fn run_headless_daemon(dir: &Path, name: &str) -> Result<(), String> {
             world.drain(engine);
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    if !ipc::same_user(&stream) {
+                        continue; // another user's connection: closed unanswered
+                    }
                     last_activity = Instant::now();
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));

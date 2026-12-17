@@ -10,7 +10,7 @@ mod jars;
 
 use std::collections::BTreeMap;
 
-pub use archive::{ArchivedFolder, ArchivedSpace, ArchivedSplit, ArchivedTab};
+pub use archive::{ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab};
 pub use jars::{JarId, JarMap, JarPlan};
 
 // ---- Ids & name limits --------------------------------------------------------------------------
@@ -42,7 +42,9 @@ pub enum Section {
     Regular,
 }
 
-/// A collapsible single-level folder inside a space's Kept or Regular section.
+/// A collapsible single-level folder inside a space's Kept or Regular section: Lointain's one
+/// way to group tabs. Its section is its lifetime: a Kept folder holds links that stay, a Regular
+/// folder holds live tabs for a task right now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
     pub id: FolderId,
@@ -50,7 +52,23 @@ pub struct Folder {
     pub section: Section,
     pub open: bool,
     pub tabs: Vec<TabId>,
+    /// A colour of its own; `None` takes the space's colour.
+    pub color: Option<SpaceColor>,
+    /// The agent run that made this folder, until the person keeps it or lets it go.
+    pub owner: Option<FolderOwner>,
 }
+
+/// An agent run that owns a folder: it opens tabs into it, then hands it back (`done`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderOwner {
+    /// What the agent calls itself (`claude`, `codex`), as the CLI gave it.
+    pub agent: String,
+    /// The run is over and the folder waits for the person to keep it or let it go.
+    pub done: bool,
+}
+
+/// Maximum character length of an agent's name on a folder.
+pub const MAX_AGENT_NAME: usize = 24;
 
 /// The three sidebar tab tiers inside a space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -251,6 +269,21 @@ impl Split {
     }
 }
 
+impl Folder {
+    /// The folder's colour: its own, else its space's (`space` holds it).
+    pub fn color<'a>(&'a self, space: &'a Space, theme: &'a crate::theme::Theme) -> &'a str {
+        match &self.color {
+            Some(SpaceColor::Own(hex)) => hex,
+            Some(SpaceColor::Palette(i)) => theme.space_color(*i),
+            None => space.color(theme),
+        }
+    }
+    /// An agent's run that still has the folder (not handed back yet).
+    pub fn agent_running(&self) -> bool {
+        self.owner.as_ref().is_some_and(|o| !o.done)
+    }
+}
+
 impl Space {
     /// The space's colour: the one it picked, else its palette colour in `theme`.
     pub fn color<'a>(&'a self, theme: &'a crate::theme::Theme) -> &'a str {
@@ -431,6 +464,10 @@ pub enum Refused {
     AcrossPrivate,
     /// A space colour that is not `#rgb` or `#rrggbb`.
     BadColor,
+    /// A folder step that needs an agent owner, on a folder with none.
+    NotOwned,
+    /// A folder with fewer than two open tabs cannot show two of them in split.
+    TooFewTabs,
 }
 
 /// A space's colour: one of the palette's, or one of its own.
@@ -455,6 +492,8 @@ pub struct Browser {
     /// The space on the original profile was reset: its site data, saved passwords and
     /// autofill go at the next start (Chromium holds them open now). Saved until then.
     pub wipe_original: bool,
+    /// Folders stowed out of their space (oldest first), restored from the bar.
+    pub archived_folders: Vec<ArchivedFolderEntry>,
     next_id: u64,
     /// The next jar a new space gets. Never reused, so a deleted space's folder is never
     /// read again by a later space.
@@ -492,6 +531,7 @@ impl Browser {
             archived: vec![],
             jar_seeds: vec![],
             wipe_original: false,
+            archived_folders: vec![],
             next_id: 2,
             next_jar: 1,
             clock: 0,
