@@ -1018,9 +1018,10 @@ impl State {
             // show it immediately if its native window number is already ready.
             self.bar_overlay_pending = true;
             if let Some(w) = &self.bar_window
-                && w.window_number().is_some()
+                && let Some(n) = w.window_number()
             {
                 self.bar_overlay_pending = false;
+                self.engine.host(lointain_engine::seam::Host::ExcludeFromParent(n)); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of
                 crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of
             }
         }

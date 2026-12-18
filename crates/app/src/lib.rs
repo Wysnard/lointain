@@ -428,9 +428,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         if !want_bar_overlay {
             s.bar_overlay_pending = false;
         } else if let Some(w) = &s.bar_window
-            && w.window_number().is_some()
+            && let Some(n) = w.window_number()
         {
             s.bar_overlay_pending = false;
+            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar overlay window, which a headless run has none of
             overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the bar overlay window, which a headless run has none of
         } else {
             tx.wake_after(Duration::from_millis(8));
