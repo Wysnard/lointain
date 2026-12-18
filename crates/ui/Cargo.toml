@@ -14,4 +14,4 @@ doctest = false
 lointain-core = { workspace = true }
 # Rune at the workspace's pinned rev with no default features, so the site's wasm stays slim; the
 # browser turns them on through its own `rune` line (Cargo unifies the features).
-rune = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312", default-features = false }
+rune = { git = "https://github.com/anomalyco/rune", rev = "c3359302e4486ce09e56eacdddd09483bd7616ca", default-features = false }

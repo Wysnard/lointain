@@ -1794,7 +1794,7 @@ mod tests {
         rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).unwrap_or_else(|| panic!("{key} is not drawn"))
     }
 
-    fn a11y_node(v: &serde_json::Value, key: &str) -> Option<serde_json::Value> {
+    fn a11y_node(v: &rune::rune_json::Value, key: &str) -> Option<rune::rune_json::Value> {
         if v.get("key").and_then(|k| k.as_str()) == Some(key) {
             return Some(v.clone());
         }
