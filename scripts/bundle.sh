@@ -35,6 +35,7 @@ app=$(./target/$profile/lointain-bundle "target/$profile" dist/.stage | tail -1)
 mv "$app" dist/Lointain.app
 # Which build this is (debug or release): the perf audit files its numbers under it.
 echo "$profile" > dist/build-profile
+git rev-parse --short HEAD > dist/build-sha 2>/dev/null || echo unknown > dist/build-sha
 rm -rf dist/.stage
 # What macOS reads about the app: its name, its icon, and that it opens web links (so it can be
 # the default browser and other apps can hand it a link).

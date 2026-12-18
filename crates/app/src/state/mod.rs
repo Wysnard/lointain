@@ -269,7 +269,7 @@ pub struct State {
     pub bar_overlay_pending: bool,
     /// Rune clock timestamp when each lazily-opened overlay became hidden (`INFINITY` when visible
     /// or not allocated), so idle overlays release their Metal swapchains after a quiet period.
-    pub overlay_idle_since: [f64; 9],
+    pub overlay_idle_since: [f64; crate::Overlay::ALL.len()],
     pub drag_window: Option<rune::WindowHandle>,
     pub hover_window: Option<rune::WindowHandle>,
     pub toast_window: Option<rune::WindowHandle>,
@@ -569,7 +569,7 @@ impl State {
             engine,
             bar_window: None,
             bar_overlay_pending: false,
-            overlay_idle_since: [f64::INFINITY; 9],
+            overlay_idle_since: [f64::INFINITY; crate::Overlay::ALL.len()],
             drag_window: None,
             hover_window: None,
             toast_window: None,

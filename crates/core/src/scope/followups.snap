@@ -1892,6 +1892,7 @@ Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | S
 Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
+Command | Keep awake tabs | tabs.max_awake · 5 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | AI provider | ai.provider · None | Choose | EnterScope(SettingEdit("ai.provider")) | None | Some("AI") | false
 Command | AI model | ai.model · None | Edit | EnterScope(SettingEdit("ai.model")) | None | Some("AI") | false
@@ -1903,6 +1904,7 @@ Command | Keyboard shortcuts | keys.toml · Rebind, unbind, or reset any shortcu
 Command | Reset settings to defaults | Restore all config.toml settings (keeps extensions) | Review | EnterScope(ResetSettings) | None | Some("RESET") | true
 ## settings default "sleep"
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
+Command | Keep awake tabs | tabs.max_awake · 5 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
 Command | AI endpoint URL | ai.endpoint · None | Edit | EnterScope(SettingEdit("ai.endpoint")) | None | Some("AI") | false
 Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
@@ -1929,6 +1931,7 @@ Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(Sett
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
+Command | Keep awake tabs | tabs.max_awake · 5 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
@@ -2375,6 +2378,38 @@ Command | Invalid value for tabs.sleep_after | Type whole minutes (90), hours (3
 Command | Invalid value for tabs.sleep_after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.sleep_after "bad value"
 Command | Invalid value for tabs.sleep_after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake ""
+Command | No limit | tabs.max_awake = 0 | Apply | SetConfig { key: "tabs.max_awake", raw: "0" } | None | None | false
+Command | 3 tabs | tabs.max_awake = 3 | Apply | SetConfig { key: "tabs.max_awake", raw: "3" } | None | None | false
+Command | 5 tabs | tabs.max_awake = 5 | Current | SetConfig { key: "tabs.max_awake", raw: "5" } | Some("Current") | None | false
+Command | 8 tabs | tabs.max_awake = 8 | Apply | SetConfig { key: "tabs.max_awake", raw: "8" } | None | None | false
+Command | 12 tabs | tabs.max_awake = 12 | Apply | SetConfig { key: "tabs.max_awake", raw: "12" } | None | None | false
+## setting_edit default tabs.max_awake "on"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "off"
+Command | No limit | tabs.max_awake = 0 | Apply | SetConfig { key: "tabs.max_awake", raw: "0" } | None | None | false
+## setting_edit default tabs.max_awake "auto"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "90"
+Command | 90 tabs | tabs.max_awake = 90 | Apply | SetConfig { key: "tabs.max_awake", raw: "90" } | Some("Custom") | None | false
+## setting_edit default tabs.max_awake "3 h"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "30 m"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "never"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "soonish"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "Kagi"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "duck"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "https://x.example/?q={}"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "two"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default tabs.max_awake "bad value"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default spaces ""
 Command | Remove “Personal” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Work\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “Work” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Personal\"]" } | None | Some("CURRENT ITEMS") | true
@@ -2603,6 +2638,7 @@ Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | S
 Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
+Command | Keep awake tabs | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | AI provider | ai.provider · Ollama | Choose | EnterScope(SettingEdit("ai.provider")) | None | Some("AI") | false
 Command | AI model | ai.model · Custom | Edit | EnterScope(SettingEdit("ai.model")) | None | Some("AI") | false
@@ -2614,6 +2650,7 @@ Command | Keyboard shortcuts | keys.toml · Rebind, unbind, or reset any shortcu
 Command | Reset settings to defaults | Restore all config.toml settings (keeps extensions) | Review | EnterScope(ResetSettings) | None | Some("RESET") | true
 ## settings changed "sleep"
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
+Command | Keep awake tabs | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
 Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("APPEARANCE") | false
@@ -2639,6 +2676,7 @@ Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConf
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Keep awake tabs | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
@@ -3185,6 +3223,40 @@ Command | Invalid value for tabs.sleep_after | Type whole minutes (90), hours (3
 Command | Invalid value for tabs.sleep_after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed tabs.sleep_after "bad value"
 Command | Invalid value for tabs.sleep_after | Type whole minutes (90), hours (3 h), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake ""
+Command | No limit | tabs.max_awake = 0 | Apply | SetConfig { key: "tabs.max_awake", raw: "0" } | None | None | false
+Command | 3 tabs | tabs.max_awake = 3 | Apply | SetConfig { key: "tabs.max_awake", raw: "3" } | None | None | false
+Command | 5 tabs | tabs.max_awake = 5 | Apply | SetConfig { key: "tabs.max_awake", raw: "5" } | None | None | false
+Command | 6 tabs | tabs.max_awake = 6 | Current | SetConfig { key: "tabs.max_awake", raw: "6" } | Some("Current") | None | false
+Command | 8 tabs | tabs.max_awake = 8 | Apply | SetConfig { key: "tabs.max_awake", raw: "8" } | None | None | false
+Command | 12 tabs | tabs.max_awake = 12 | Apply | SetConfig { key: "tabs.max_awake", raw: "12" } | None | None | false
+Command | Reset Keep awake tabs to default | Currently 6 tabs | Reset | SetConfig { key: "tabs.max_awake", raw: "5" } | None | Some("ACTIONS") | false
+## setting_edit changed tabs.max_awake "on"
+Command | Reset Keep awake tabs to default | Currently 6 tabs | Reset | SetConfig { key: "tabs.max_awake", raw: "5" } | None | Some("ACTIONS") | false
+## setting_edit changed tabs.max_awake "off"
+Command | No limit | tabs.max_awake = 0 | Apply | SetConfig { key: "tabs.max_awake", raw: "0" } | None | None | false
+## setting_edit changed tabs.max_awake "auto"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake "90"
+Command | 90 tabs | tabs.max_awake = 90 | Apply | SetConfig { key: "tabs.max_awake", raw: "90" } | Some("Custom") | None | false
+## setting_edit changed tabs.max_awake "3 h"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake "30 m"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake "never"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake "soonish"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake "Kagi"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake "duck"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake "https://x.example/?q={}"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed tabs.max_awake "two"
+Command | Reset Keep awake tabs to default | Currently 6 tabs | Reset | SetConfig { key: "tabs.max_awake", raw: "5" } | None | Some("ACTIONS") | false
+## setting_edit changed tabs.max_awake "bad value"
+Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed spaces ""
 Command | Remove “one” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true

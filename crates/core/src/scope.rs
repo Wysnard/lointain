@@ -636,6 +636,7 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
                 Some(SettingKind::DownloadsFolder) => "Type a folder path, e.g. ~/Downloads…",
                 Some(SettingKind::EndpointUrl) => "Type http://… or leave empty to clear…",
                 Some(SettingKind::Minutes(_)) => "Choose, or type minutes (90, 3 h, never)…",
+                Some(SettingKind::Count(_)) => "Choose, or type a tab limit (5, 8, no limit)…",
                 _ => "Type a new value…",
             },
             CommandScope::Shortcuts => "Filter commands or keys…",
@@ -1402,7 +1403,9 @@ pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
                     },
                 )
             }
-            SettingKind::Enum(_) | SettingKind::Minutes(_) => ("Choose", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
+            SettingKind::Enum(_) | SettingKind::Minutes(_) | SettingKind::Count(_) => {
+                ("Choose", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key)))
+            }
             _ => ("Edit", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
         };
         let search_blob = format!("{} {} {} {} {}", spec.title, spec.key, disp, spec.keywords, spec.description);
@@ -1473,6 +1476,43 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 rows.push(reset);
             }
             filter_followups(rows, q)
+        }
+        SettingKind::Count(choices) => {
+            let current = match settings::value_of(cfg, spec) {
+                TomlValue::Int(n) => n,
+                _ => 0,
+            };
+            let row = |count: u32, title: String, custom: bool| {
+                let active = count == current;
+                let row = choice_row(title, format!("{} = {count}", spec.key), set(count.to_string()), active);
+                if !active && custom { row.badge("Custom") } else { row }
+            };
+            let mut rows: Vec<FollowupItem> = choices.iter().map(|(count, label)| row(*count, (*label).to_string(), false)).collect();
+            if !choices.iter().any(|(c, _)| *c == current) {
+                let at = choices.iter().position(|(c, _)| *c > current).unwrap_or(choices.len());
+                rows.insert(at, row(current, settings::max_awake_label(current), true));
+            }
+            if let Some(reset) = default_reset_row() {
+                rows.push(reset);
+            }
+            match settings::parse_max_awake(q) {
+                Some(typed) if !q.is_empty() => {
+                    let listed = rows.iter().position(|r| r.target == FollowupTarget::SetConfig { key: spec.key, raw: typed.to_string() } && r.group.is_none());
+                    match listed {
+                        Some(i) => vec![rows.remove(i)],
+                        None => vec![row(typed, settings::max_awake_label(typed), true)],
+                    }
+                }
+                _ => {
+                    let narrowed = filter_followups(rows, q);
+                    if narrowed.is_empty() {
+                        let subtitle = "Type a whole number of tabs (5), or no limit";
+                        vec![FollowupItem::command(format!("Invalid value for {}", spec.key), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
+                    } else {
+                        narrowed
+                    }
+                }
+            }
         }
         SettingKind::Minutes(choices) => {
             let current = match settings::value_of(cfg, spec) {
@@ -2199,6 +2239,7 @@ mod tests {
                 SettingKind::Bool => (settings::value_of(&def, spec) != TomlValue::Bool(true)).to_string(),
                 SettingKind::Enum(choices) => choices.last().map(|(c, _)| c.to_string()).unwrap_or_default(),
                 SettingKind::Minutes(_) => "45".into(),
+                SettingKind::Count(_) => "6".into(),
                 SettingKind::Suggest => "off".into(),
                 SettingKind::StringList { .. } => "[\"one\",\"two\",\"three\"]".into(),
                 SettingKind::SearchUrl => "https://kagi.com/search?q={}".into(),

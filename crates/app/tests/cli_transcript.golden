@@ -193,7 +193,7 @@ stderr:
 $ lointain version
 exit: Some(0)
 stdout:
-lointain 0.1.0
+lointain 0.2.0
 stderr:
 
 $ lointain --json version
@@ -201,7 +201,7 @@ exit: Some(0)
 stdout:
 {
   "name": "lointain",
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
 stderr:
 
@@ -328,6 +328,7 @@ split.end            Separate split tabs
 tabs.sleep_others    Sleep other tabs
 toast.dismiss        Dismiss notification
 toast.action         Run notification action
+app.check_updates    Check for updates
 app.quit             Quit Lointain
 stderr:
 
@@ -588,6 +589,10 @@ stdout:
     "title": "Run notification action"
   },
   {
+    "id": "app.check_updates",
+    "title": "Check for updates"
+  },
+  {
     "id": "app.quit",
     "title": "Quit Lointain"
   }
@@ -655,8 +660,11 @@ swipe_spaces = true
 [tabs]
 # Sleeping tabs: minutes a tab stays out of view before its page is let go (its row stays, and
 # waking it loads the page again). A whole number; 0 = never. Private tabs and a page that is
-# playing or in a call never sleep.
+# playing, in a call, downloading, or has unsaved form edits never sleep.
 sleep_after = 120
+# Working set: maximum non-private tabs kept awake at once (oldest idle background tabs beyond
+# this limit sleep after 30 s). 0 = no limit.
+max_awake = 5
 
 [pages]
 # Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
@@ -729,7 +737,8 @@ stdout:
     "endpoint": ""
   },
   "tabs": {
-    "sleep_after": 120
+    "sleep_after": 120,
+    "max_awake": 5
   }
 }
 stderr:
@@ -756,6 +765,7 @@ downloads.preview_pdfs   On                       [bool (true|false)]
 restore_session          On                       [bool (true|false)]
 home                     None                     [string]
 tabs.sleep_after         2 h                      [minutes (whole number, 0 = never)]
+tabs.max_awake           5 tabs                   [tabs (whole number, 0 = no limit)]
 spaces                   Personal, Work           [list (1+ items)]
 ai.provider              None                     [none|openrouter|chatgpt|ollama]
 ai.model                 None                     [string]
@@ -941,6 +951,15 @@ stdout:
     "value": 120
   },
   {
+    "description": "Maximum non-private tabs kept awake at once before oldest idle tabs sleep (0 = no limit)",
+    "display": "5 tabs",
+    "key": "tabs.max_awake",
+    "section": "GENERAL",
+    "title": "Keep awake tabs",
+    "type": "tabs (whole number, 0 = no limit)",
+    "value": 5
+  },
+  {
     "description": "Spaces created on first run (at least one required)",
     "display": "Personal, Work",
     "key": "spaces",
@@ -1031,12 +1050,12 @@ $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1092,6 +1111,7 @@ stdout:
       "Work"
     ],
     "tabs": {
+      "max_awake": 5,
       "sleep_after": 120
     },
     "transparency": "high"
@@ -1175,6 +1195,7 @@ stdout:
       "Work"
     ],
     "tabs": {
+      "max_awake": 5,
       "sleep_after": 120
     },
     "transparency": "medium"
@@ -1188,7 +1209,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys.
 
 $ lointain --json config reset
 exit: Some(0)
@@ -1239,6 +1260,7 @@ stdout:
       "Work"
     ],
     "tabs": {
+      "max_awake": 5,
       "sleep_after": 120
     },
     "transparency": "medium"
@@ -1360,6 +1382,7 @@ split.focus_other      (unbound)      Focus other side of split
 split.end              (unbound)      Separate split tabs
 tabs.sleep_others      (unbound)      Sleep other tabs
 toast.action           (unbound)      Run notification action
+app.check_updates      (unbound)      Check for updates
 app.quit               (unbound)      Quit Lointain
 stderr:
 
@@ -1919,6 +1942,12 @@ stdout:
     "glyphs": "",
     "id": "toast.action",
     "title": "Run notification action"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "app.check_updates",
+    "title": "Check for updates"
   },
   {
     "chords": [],

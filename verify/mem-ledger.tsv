@@ -1,3 +1,5 @@
-# date	sha	build	tabs	single_total	single_main	multi_total	multi_main	multi_gpu	multi_renderers_mib	multi_renderer_procs	note
-2026-12-18 10:25	50dba57	release	20	284.3	137.1	388.7	163.6	140.6	38.7	1	clean
-2026-12-18 10:31	50dba57	release	25	276.9	132.2	374.1	156.8	136.0	38.7	1	clean
+# date	sha	build	tabs	single_total	single_main	alive_total	workset_total	workset_main	workset_renderers	note
+2026-12-18 10:57	beb16a8	release	20	232.8	80.4	1455.6	663.6	172.3	6	clean
+2026-12-18 10:59	beb16a8	release	20	497.6	317.4	1650.7	1576.1	406.0	21	plant=all
+2026-12-18 10:59	beb16a8	release	20	463.2	312.3	1600.2	-	-	-	plant=eager_overlays
+2026-12-18 11:00	beb16a8	release	20	271.1	89.6	1411.0	-	-	-	plant=no_engine_flags

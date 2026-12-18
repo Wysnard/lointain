@@ -1780,9 +1780,10 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
     }
 }
 
-/// 2b. Tabs: sleeping tabs
+/// 2b. Tabs: sleeping tabs & awake working-set limit
 fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
     let r = s.theme.radius.control;
+    let mut rows: Vec<El> = vec![];
     if matches_query(query, "tabs sleep tabs after sleeping asleep wake unload suspend memory idle never minutes hours general") {
         let minutes = s.config.tabs.sleep_after;
         let options: Vec<(&'static str, String)> = SLEEP_AFTER_KEYS
@@ -1809,7 +1810,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
             s,
             l,
             "Sleep tabs after",
-            "A tab out of view this long lets its page go and keeps its place. Waking it loads the page again. A page that is playing or in a call stays awake; private tabs never sleep.",
+            "A tab out of view this long lets its page go and keeps its place. Waking it loads the page again. A page that is playing, in a call, downloading, or has unsaved form edits stays awake; private tabs never sleep.",
             sleep_seg,
             true,
         ));
@@ -1823,7 +1824,51 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
                     .wrap(),
             );
         }
-        out.push(general_card(s, l, "Tabs", compact, vec![block]));
+        rows.push(block);
+    }
+    if matches_query(query, "tabs keep awake tabs limit memory ram working set sleep cap unlimited general") {
+        let count = s.config.tabs.max_awake;
+        let options: Vec<(&'static str, String)> = MAX_AWAKE_KEYS
+            .iter()
+            .zip(lointain_core::settings::MAX_AWAKE_CHOICES)
+            .map(|(key, (_, label))| (*key, (*label).to_string()))
+            .collect();
+        let awake_seg = segmented(
+            l,
+            r,
+            "settings-max-awake",
+            &options,
+            &count.to_string(),
+            false,
+            compact || narrow,
+            |s, val, tx| {
+                if let Ok(count) = val.parse::<u32>() {
+                    set_max_awake(s, count);
+                }
+                tx.animated();
+            },
+        );
+        let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
+            s,
+            l,
+            "Keep awake tabs",
+            "Maximum non-private tabs kept live at once. Oldest idle background tabs beyond this working set sleep after 30 s to save RAM; 0 keeps all tabs awake.",
+            awake_seg,
+            true,
+        ));
+        if !lointain_core::settings::MAX_AWAKE_CHOICES.iter().any(|(c, _)| *c == count) {
+            block = block.child(
+                text(format!("Now {}, set in config.toml.", lointain_core::settings::max_awake_label(count)))
+                    .key("settings-max-awake-custom")
+                    .font(l.small())
+                    .color(muted_fg(l))
+                    .wrap(),
+            );
+        }
+        rows.push(block);
+    }
+    if !rows.is_empty() {
+        out.push(general_card(s, l, "Tabs", compact, rows));
     }
 }
 

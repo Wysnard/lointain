@@ -6,23 +6,29 @@
 # Runs the bundled app in the background (LOINTAIN_BACKGROUND=1: never becomes the active app,
 # takes no focus, muted, scratch profile) against deterministic local web pages served over
 # `*.localhost` with `Origin-Agent-Cluster: ?1` so each tab exercises a real isolated renderer
-# (DOM, canvas, image, realistic JS state), just like real multi-site browsing.
+# (DOM, canvas, realistic JS state).
 #
-# Measures two workloads:
-#   - 1-tab:    single realistic page loaded and settled
-#   - 20-tabs:  20 realistic pages opened in sequence and settled
+# Measures three workloads per run (each sampled 10 times over 5 s after settling, reporting
+# both median and peak across samples and printing every run):
+#   - 1-tab:           single realistic page loaded and settled
+#   - 20-tabs-alive:   20 realistic pages kept alive (`LOINTAIN_MAX_AWAKE=0`) — measures pure
+#                      browser/overlay/engine savings with zero pages closed
+#   - 20-tabs-workset: 20 realistic pages with the default 5-tab working set (`max_awake=5`)
+#                      after the real 30 s grace period — 5 live MRU tabs + 15 sleeping tabs
 #
-# Usage: scripts/mem-audit.sh [--runs N] [--tabs N] [--no-ledger] [--no-budget]
+# Usage: scripts/mem-audit.sh [--runs N] [--tabs N] [--no-ledger] [--no-budget] [--quick]
+#   --quick  skip the 45 s 20-tabs-workset run (measure 1-tab + 20-tabs-alive only)
 #   LOINTAIN_MEM_LEDGER=FILE   write to another ledger file
-#   LOINTAIN_MEM_AUDIT_PLANT=no_cap  planted regression mode (must fail budget)
+#   LOINTAIN_MEM_AUDIT_PLANT=all|no_cap|eager_overlays|no_engine_flags
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 bin=dist/Lointain.app/Contents/MacOS/lointain
 runs=1
-tabs=25
+tabs=20
 ledger=1
 check_budget=1
+quick=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -30,6 +36,7 @@ while [ $# -gt 0 ]; do
     --tabs) tabs=$2; shift 2 ;;
     --no-ledger) ledger=""; shift ;;
     --no-budget) check_budget=""; shift ;;
+    --quick) quick=1; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -46,15 +53,17 @@ fi
 
 mkdir -p target/mem-audit
 build=$(cat dist/build-profile 2>/dev/null || echo unknown)
+build_sha=$(cat dist/build-sha 2>/dev/null || git rev-parse --short HEAD)
 
-python3 -I - "$bin" "$runs" "$tabs" "$ledger" "$check_budget" "$build" <<'PY'
-import ctypes, datetime, http.server, json, os, shutil, socketserver, statistics, subprocess, sys, tempfile, threading, time
+python3 -I - "$bin" "$runs" "$tabs" "$ledger" "$check_budget" "$build" "$build_sha" "$quick" <<'PY'
+import ctypes, datetime, http.server, os, shutil, socketserver, statistics, subprocess, sys, tempfile, threading, time
 
-bin_path, runs_s, tabs_s, ledger_s, budget_s, build = sys.argv[1:7]
+bin_path, runs_s, tabs_s, ledger_s, budget_s, build, build_sha, quick_s = sys.argv[1:9]
 runs = int(runs_s)
 tabs = int(tabs_s)
 write_ledger = bool(ledger_s)
 check_budget = bool(budget_s)
+quick = bool(quick_s)
 
 # ---- macOS proc_pid_rusage (RUSAGE_INFO_V4) for exact ri_phys_footprint ----
 lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
@@ -174,7 +183,6 @@ PAGE_HTML = """<!doctype html>
   <canvas id="c" width="960" height="280"></canvas>
   <div class="grid" id="grid"></div>
   <script>
-    // Realistic SPA payload: DOM cards + canvas bitmap + ~4 MiB JS heap objects
     const grid = document.getElementById('grid');
     const frag = document.createDocumentFragment();
     for (let i = 0; i < 120; i++) {{
@@ -230,18 +238,18 @@ server = ThreadedHTTPServer(("127.0.0.1", 0), Handler)
 port = server.server_address[1]
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
-def run_workload(name, num_tabs):
+def run_workload(name, num_tabs, wait_after_open, extra_env=None):
     home = os.path.realpath(tempfile.mkdtemp(prefix=f"mem-{name}-", dir="target/mem-audit"))
     log_path = os.path.join("target/mem-audit", f"{name}.log")
     steps = []
-    # Open remaining tabs spaced 0.45s apart so each actually starts and renders
     t = 2.0
     for i in range(2, num_tabs + 1):
         steps.append(f"{t:.2f}:open=http://site{i}.localhost:{port}/")
         t += 0.45
-    settle_t = max(6.0, t + 4.5)
-    quit_t = settle_t + 2.5
-    steps.append(f"{settle_t - 0.5:.2f}:dump")
+    sample_start = max(8.0, t + wait_after_open)
+    sample_end = sample_start + 4.5
+    quit_t = sample_end + 1.5
+    steps.append(f"{sample_end:.2f}:dump")
     steps.append(f"{quit_t:.2f}:quit")
 
     env = os.environ.copy()
@@ -253,24 +261,28 @@ def run_workload(name, num_tabs):
         "LOINTAIN_OPEN": f"http://site1.localhost:{port}/",
         "LOINTAIN_POKE": ",".join(steps),
     })
+    if extra_env:
+        env.update(extra_env)
 
     with open(log_path, "wb") as lf:
         proc = subprocess.Popen([bin_path], env=env, stdout=lf, stderr=subprocess.STDOUT)
 
-    snap = None
+    samples = []
     start = time.monotonic()
+    next_sample = sample_start
     try:
         while proc.poll() is None:
             elapsed = time.monotonic() - start
-            if snap is None and elapsed >= settle_t:
-                snap = sample_tree(proc.pid)
-            if elapsed > quit_t + 20.0:
+            if elapsed >= next_sample and elapsed <= sample_end + 0.1:
+                samples.append(sample_tree(proc.pid))
+                next_sample += 0.5
+            if elapsed > quit_t + 25.0:
                 proc.terminate()
                 time.sleep(1.0)
                 if proc.poll() is None:
                     proc.kill()
                 raise RuntimeError(f"{name}: app did not quit in time (log: {log_path})")
-            time.sleep(0.15)
+            time.sleep(0.1)
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -279,32 +291,56 @@ def run_workload(name, num_tabs):
     log_txt = open(log_path, errors="replace").read()
     if "background: took_focus=false" not in log_txt:
         raise RuntimeError(f"{name}: missing background: took_focus=false in {log_path}")
-    if snap is None:
-        raise RuntimeError(f"{name}: app exited before sample point {settle_t:.1f}s (log: {log_path})")
-    return snap
+    if f"tabs={num_tabs} " not in log_txt:
+        raise RuntimeError(f"{name}: expected tabs={num_tabs} in {log_path}")
+    if f'active title="LOADED:{num_tabs}"' not in log_txt:
+        raise RuntimeError(f"{name}: active page did not finish loading (missing LOADED:{num_tabs} in {log_path})")
+    if len(samples) < 3:
+        raise RuntimeError(f"{name}: too few footprint samples ({len(samples)}) in {log_path}")
+
+    keys = ["total", "main", "gpu", "network", "utility", "renderer", "other", "procs", "renderers"]
+    out = {k: statistics.median(s[k] for s in samples) for k in keys}
+    out["total_peak"] = max(s["total"] for s in samples)
+    out["main_peak"] = max(s["main"] for s in samples)
+    return out
+
+def fmt_row(label, d):
+    return (
+        f"  {label:<16} total={d['total']:7.1f} MiB (peak {d['total_peak']:6.1f})  "
+        f"[main={d['main']:5.1f} (pk {d['main_peak']:5.1f})  gpu={d['gpu']:5.1f}  "
+        f"net={d['network']:4.1f}  util={d['utility']:4.1f}  "
+        f"renderers={d['renderer']:6.1f} ({int(d['renderers'])} proc)  procs={int(d['procs'])}]"
+    )
 
 single_runs = []
-multi_runs = []
+alive_runs = []
+workset_runs = []
+
 for r in range(runs):
-    single_runs.append(run_workload(f"1tab-r{r+1}", 1))
-    multi_runs.append(run_workload(f"{tabs}tabs-r{r+1}", tabs))
+    s_1 = run_workload(f"1tab-r{r+1}", 1, 6.0)
+    single_runs.append(s_1)
+    s_a = run_workload(f"{tabs}alive-r{r+1}", tabs, 4.0, extra_env={"LOINTAIN_MAX_AWAKE": "0"})
+    alive_runs.append(s_a)
+    if not quick:
+        # Wait past the real 30 s grace period so excess tabs sleep legitimately.
+        s_w = run_workload(f"{tabs}workset-r{r+1}", tabs, 33.0)
+        workset_runs.append(s_w)
+    if runs > 1:
+        print(f"run {r+1}/{runs}:")
+        print(fmt_row("1-tab", s_1))
+        print(fmt_row(f"{tabs}-tabs-alive", s_a))
+        if not quick:
+            print(fmt_row(f"{tabs}-tabs-workset", s_w))
 
 server.shutdown()
 
 def med_dict(rows):
-    keys = ["total", "main", "gpu", "network", "utility", "renderer", "other", "procs", "renderers"]
+    keys = ["total", "total_peak", "main", "main_peak", "gpu", "network", "utility", "renderer", "other", "procs", "renderers"]
     return {k: statistics.median(r[k] for r in rows) for k in keys}
 
 s1 = med_dict(single_runs)
-sm = med_dict(multi_runs)
-
-def fmt_row(label, d):
-    return (
-        f"  {label:<10} total={d['total']:7.1f} MiB  "
-        f"(main={d['main']:5.1f}  gpu={d['gpu']:5.1f}  net={d['network']:4.1f}  "
-        f"util={d['utility']:4.1f}  renderers={d['renderer']:6.1f} [{int(d['renderers'])} proc]  "
-        f"other={d['other']:4.1f}  procs={int(d['procs'])})"
-    )
+sa = med_dict(alive_runs)
+sw = med_dict(workset_runs) if workset_runs else None
 
 budget_path = "verify/mem-budget.tsv"
 fails = []
@@ -316,12 +352,16 @@ if check_budget and os.path.exists(budget_path):
         k, limit, *_ = line.rstrip("\n").split("\t")
         budget[k] = float(limit)
     checks = [
-        ("multi_total_mib", sm["total"]),
-        ("multi_main_mib", sm["main"]),
         ("single_total_mib", s1["total"]),
         ("single_main_mib", s1["main"]),
-        ("multi_renderers_max", sm["renderers"]),
+        ("single_renderers_max", s1["renderers"]),
     ]
+    if sw is not None:
+        checks.extend([
+            ("workset_total_mib", sw["total"]),
+            ("workset_main_mib", sw["main"]),
+            ("workset_renderers_max", sw["renderers"]),
+        ])
     for k, val in checks:
         if k in budget and val > budget[k]:
             fails.append((k, val, budget[k]))
@@ -330,9 +370,13 @@ verdict = "FAIL: over memory budget" if fails else "ok: within memory budget"
 if not (check_budget and os.path.exists(budget_path)):
     verdict = "measured (no verify/mem-budget.tsv yet)"
 
-print(f"{verdict}  ({build} build, median of {runs} run(s), {tabs} tabs, took_focus=false)")
+print(f"{verdict}  ({build} build @ {build_sha}, median of {runs} run(s), 10 samples/run, {tabs} tabs, took_focus=false)")
 print(fmt_row("1-tab", s1))
-print(fmt_row(f"{tabs}-tabs", sm))
+print(fmt_row(f"{tabs}-tabs-alive", sa))
+if sw is not None:
+    print(fmt_row(f"{tabs}-tabs-workset", sw))
+    ratio = sa["total"] / sw["total"] if sw["total"] > 0 else 0.0
+    print(f"  working-set saving vs all-alive ({tabs} tabs): {sa['total']:.1f} -> {sw['total']:.1f} MiB ({ratio:.2f}x smaller)")
 for k, val, lim in fails:
     print(f"  OVER  {k}: {val:.1f} > limit {lim:.1f}")
 
@@ -340,18 +384,19 @@ if write_ledger:
     ledger_path = os.environ.get("LOINTAIN_MEM_LEDGER", "verify/mem-ledger.tsv")
     os.makedirs(os.path.dirname(ledger_path), exist_ok=True)
     new_file = not os.path.exists(ledger_path)
-    sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    plant = os.environ.get("LOINTAIN_MEM_AUDIT_PLANT", "")
+    note = f"plant={plant}" if plant else "clean"
+    wt = f"{sw['total']:.1f}" if sw else "-"
+    wm = f"{sw['main']:.1f}" if sw else "-"
+    wr = f"{int(sw['renderers'])}" if sw else "-"
     with open(ledger_path, "a") as f:
         if new_file:
-            f.write("# date\tsha\tbuild\ttabs\tsingle_total\tsingle_main\tmulti_total\tmulti_main\tmulti_gpu\tmulti_renderers_mib\tmulti_renderer_procs\tnote\n")
-        plant = os.environ.get("LOINTAIN_MEM_AUDIT_PLANT", "")
-        note = f"plant={plant}" if plant else "clean"
+            f.write("# date\tsha\tbuild\ttabs\tsingle_total\tsingle_main\talive_total\tworkset_total\tworkset_main\tworkset_renderers\tnote\n")
         f.write(
-            f"{now}\t{sha}\t{build}\t{tabs}\t"
+            f"{now}\t{build_sha}\t{build}\t{tabs}\t"
             f"{s1['total']:.1f}\t{s1['main']:.1f}\t"
-            f"{sm['total']:.1f}\t{sm['main']:.1f}\t{sm['gpu']:.1f}\t"
-            f"{sm['renderer']:.1f}\t{int(sm['renderers'])}\t{note}\n"
+            f"{sa['total']:.1f}\t{wt}\t{wm}\t{wr}\t{note}\n"
         )
 
 sys.exit(1 if fails else 0)

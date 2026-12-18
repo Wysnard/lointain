@@ -44,11 +44,11 @@ pub const DELAY_WARM_SECS: f64 = 0.075;
 /// Grace window after leaving a visible preview during which another eligible tab opens warm (`320ms`).
 pub const HOT_WINDOW_SECS: f64 = 0.320;
 /// Bounded memory-only thumbnail cache entry ceiling.
-pub const MAX_CACHE_ENTRIES: usize = 8;
-/// Bounded memory-only thumbnail cache decoded RGBA byte budget (4 MiB).
-pub const MAX_CACHE_BYTES: usize = 4 * 1024 * 1024;
-/// Maximum thumbnail decode width in device pixels (1.5× of `PREVIEW_W`, crisp on Retina).
-const MAX_THUMB_PX: u32 = 460;
+pub const MAX_CACHE_ENTRIES: usize = 12;
+/// Bounded memory-only thumbnail cache decoded RGBA byte budget (8 MiB).
+pub const MAX_CACHE_BYTES: usize = 8 * 1024 * 1024;
+/// Maximum thumbnail decode width in device pixels (2× of `PREVIEW_W`, full Retina sharpness).
+const MAX_THUMB_PX: u32 = 612;
 /// Upper ceiling on raw base64 screenshot payload size accepted from CDP (10 MiB).
 const MAX_BASE64_BYTES: usize = 10 * 1024 * 1024;
 

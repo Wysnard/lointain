@@ -270,16 +270,30 @@ pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
         return false;
     }
     s.overlay_idle_since[o as usize] = f64::INFINITY;
+    let scheme = s.scheme;
     let (slot, excluded) = o.slot(s);
     if slot.is_some() {
         return true;
     }
-    *slot = Some(tx.open_shared_window(o.spec()));
+    let handle = tx.open_shared_window(o.spec());
+    if let Some((dark, chrome_dark)) = scheme {
+        apply_overlay_scheme(o, &handle, dark, chrome_dark);
+    }
+    *slot = Some(handle);
     if let Some(done) = excluded {
         *done = false;
     }
     tx.wake_after(Duration::from_millis(16));
     true
+}
+
+fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_dark: bool) {
+    let of = |d: bool| if d { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
+    match o {
+        Overlay::Bar | Overlay::Peek => w.set_color_scheme(of(dark)),
+        Overlay::Toast | Overlay::NavHistory => w.set_color_scheme(of(chrome_dark)),
+        _ => {}
+    }
 }
 
 /// Closes lazily-opened secondary overlay windows that have been hidden for
@@ -643,13 +657,15 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     }
     let of = |dark: bool| if dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     tx.set_color_scheme(of(dark));
-    let Some(bar) = &s.bar_window else { return };
-    bar.set_color_scheme(of(dark));
-    if let Some(peek) = &s.peek_window {
-        peek.set_color_scheme(of(dark));
-    }
-    for w in [&s.toast_window, &s.nav_history.overlay_window].into_iter().flatten() {
-        w.set_color_scheme(of(chrome_dark));
+    for (o, w) in [
+        (Overlay::Bar, &s.bar_window),
+        (Overlay::Peek, &s.peek_window),
+        (Overlay::Toast, &s.toast_window),
+        (Overlay::NavHistory, &s.nav_history.overlay_window),
+    ] {
+        if let Some(w) = w {
+            apply_overlay_scheme(o, w, dark, chrome_dark);
+        }
     }
     s.scheme = Some((dark, chrome_dark));
 }

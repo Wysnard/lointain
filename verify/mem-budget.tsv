@@ -1,9 +1,17 @@
-# Memory footprint gate for scripts/mem-audit.sh (macOS ri_phys_footprint in MiB).
-# Fails if any median exceeds its ceiling. Baseline before optimization (20-tab workload):
-# ~1,366 MiB (debug) / ~1,700-1,900 MiB (release with 22 renderers + 9 eager overlays).
+# Memory footprint gate for scripts/mem-audit.sh (macOS ri_phys_footprint in MiB, 20-tab workload).
+# Fails if any median exceeds its ceiling.
+# Baselines on 20-tab release build (LOINTAIN_MEM_AUDIT_PLANT=all, 10 samples/run):
+#   1-tab:           497.6 MiB total (main 317.4, 3 renderers)
+#   20-tabs-alive:  1650.7 MiB total (main 407.9, 22 renderers)
+#   20-tabs-workset: 1576.1 MiB total (main 406.0, 21 renderers)
+# Optimized release build:
+#   1-tab:           232.8 MiB total (main  80.4, 2 renderers) — 2.14x smaller (3.95x smaller main)
+#   20-tabs-alive:  1455.6 MiB total (main 184.0, 21 renderers) — 195 MiB saved with zero tabs closed
+#   20-tabs-workset: 663.6 MiB total (main 172.3,  6 renderers) — 2.38x smaller with 5-tab live working set
 # key	limit	notes
-multi_total_mib	410	20-tab total process tree physical footprint (MiB), ~5x below baseline
-multi_main_mib	190	20-tab main Rune/CEF browser process physical footprint (MiB)
-single_total_mib	340	1-tab total process tree physical footprint (MiB)
-single_main_mib	170	1-tab main process physical footprint (MiB)
-multi_renderers_max	2	max live Chromium renderer processes on 20-tab workload (baseline: 22)
+single_total_mib	290	1-tab total process tree physical footprint (MiB); catches eager_overlays (463 MiB)
+single_main_mib	130	1-tab main Rune/CEF browser process physical footprint (MiB); catches eager_overlays (312 MiB)
+single_renderers_max	2	max live Chromium renderer processes on 1-tab; catches no_engine_flags (3 procs)
+workset_total_mib	760	20-tab working-set (max_awake=5, 30 s grace) total physical footprint (MiB); catches no_cap (1576 MiB)
+workset_main_mib	220	20-tab working-set main process physical footprint (MiB); catches eager_overlays/all (406 MiB)
+workset_renderers_max	7	max live Chromium renderer processes on 20-tab working set (5 live + 1 spare); catches no_cap (21 procs)

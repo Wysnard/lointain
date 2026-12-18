@@ -17,8 +17,6 @@ pub(crate) enum SiteCdpOp {
     NavHistory { tab: TabKey, req: u64 },
     /// Fire-and-forget `Page.navigateToHistoryEntry` direct jump acknowledgement.
     NavHistoryJump,
-    /// Fire-and-forget `Memory.simulateMemoryPressureNotification` acknowledgement.
-    PurgeMemory,
 }
 
 struct PendingClearOp {
@@ -255,11 +253,6 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
             emit(Event::NavHistory { tab, req, current_index, entries });
         }
         SiteCdpOp::NavHistoryJump => {}
-        SiteCdpOp::PurgeMemory => {
-            if debug() {
-                eprintln!("[purge] cdp ok={ok} text={text}");
-            }
-        }
     }
     true
 }
@@ -272,9 +265,10 @@ pub(crate) static MEDIA_ACCESS: LazyLock<Mutex<std::collections::HashSet<TabKey>
 /// Running downloads, by id, and the tab each came from.
 pub(crate) static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, TabKey>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// What the page is asked: true when a `video` or `audio` element is playing (not paused, not
-/// ended), in the page or in a frame of its own origin. A frame of another origin cannot be
-/// read from here and counts as not playing.
+/// What the page is asked: `'playing'` when a `video` or `audio` element is playing (not paused,
+/// not ended), or `'typing'` when the user has unsaved form edits (text inputs, textareas,
+/// `contenteditable` composers, toggled checkboxes/radios, or changed `<select>` choices), in
+/// the page or any same-origin frame. Cross-origin frames cannot be read and count as not busy.
 pub(crate) const PLAYING_JS: &str = r#"(() => {
   const frames = (doc) => [doc].concat([...doc.querySelectorAll('iframe, frame')].flatMap((f) => {
     try { return f.contentDocument ? frames(f.contentDocument) : []; } catch (e) { return []; }
@@ -282,8 +276,16 @@ pub(crate) const PLAYING_JS: &str = r#"(() => {
   const docs = frames(document);
   const playing = docs.some((doc) => [...doc.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended));
   if (playing) return 'playing';
-  const typed = docs.some((doc) => [...doc.querySelectorAll('input, textarea')].some((e) =>
-    !['hidden', 'submit', 'button', 'checkbox', 'radio', 'file', 'image', 'reset'].includes(e.type) && e.value !== e.defaultValue));
+  const typed = docs.some((doc) => {
+    if ([...doc.querySelectorAll('input, textarea')].some((e) => {
+      if (e.type === 'checkbox' || e.type === 'radio') return e.checked !== e.defaultChecked;
+      if (['hidden', 'submit', 'button', 'file', 'image', 'reset'].includes(e.type)) return false;
+      return e.value !== e.defaultValue;
+    })) return true;
+    if ([...doc.querySelectorAll('select')].some((s) => [...s.options].some((o) => o.selected !== o.defaultSelected))) return true;
+    if ([...doc.querySelectorAll('[contenteditable]')].some((e) => e.isContentEditable && (e.innerText || '').trim().length > 0)) return true;
+    return false;
+  });
   return typed ? 'typing' : false;
 })()"#;
 
@@ -308,29 +310,6 @@ pub(crate) fn page_busy_reason(result_json: &str) -> Option<Option<&'static str>
 /// never answers. A late answer to one of them is then no busy answer at all.
 pub(crate) fn forget_busy_questions(key: TabKey) {
     PENDING_SITE_CDP.lock().unwrap().retain(|_, op| !matches!(op, SiteCdpOp::Busy { tab, .. } if *tab == key));
-}
-
-/// Nudges Chromium's Browser, GPU, and Renderer processes to purge idle Skia/Metal/Blink/V8
-/// caches after background tabs are put to sleep.
-pub fn purge_memory() {
-    #[cfg(target_os = "macos")]
-    {
-        unsafe extern "C" {
-            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
-        }
-        // Return freed malloc pages in the main browser process back to macOS immediately.
-        unsafe {
-            malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
-        }
-    }
-    let key = TABS.with(|t| t.borrow().keys().find(|&&k| !is_preview_key(k) && k != MANAGER).copied());
-    let Some(key) = key else { return };
-    let _ = send_internal_site_cdp(
-        key,
-        "HeapProfiler.collectGarbage",
-        serde_json::json!({}),
-        SiteCdpOp::PurgeMemory,
-    );
 }
 
 /// Answers [`seam::Command::AskBusy`] with an [`Event::Busy`]: is `key`'s page doing something
