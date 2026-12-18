@@ -35,7 +35,7 @@ scripts/install.sh        # release build copied to /Applications
 
 Once installed, pick Lointain in System Settings > Desktop & Dock > Default web browser, and links from other apps open as new tabs.
 
-The first build downloads the CEF binary distribution (about 300 MB) into `cef-cache/`. It needs macOS on Apple silicon and the Rust toolchain pinned in `rust-toolchain.toml`.
+The first build downloads the CEF binary distribution (about 300 MB) into `/Users/Shared/lointain/cef-cache`, shared by every checkout (`.cargo/config.toml`). It needs macOS on Apple silicon and the Rust toolchain pinned in `rust-toolchain.toml`.
 
 Other scripts:
 

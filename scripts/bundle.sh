@@ -7,7 +7,10 @@ profile=debug
 flag=""
 if [[ "${1:-}" == "--release" ]]; then profile=release; flag="--release"; fi
 cargo build $flag -p lointain -p lointain-engine --bins
-export CEF_PATH="$PWD/cef-cache"
+# The bundler runs outside cargo, so it gets CEF_PATH from .cargo/config.toml's [env] line here.
+CEF_PATH=$(sed -n 's/^CEF_PATH = "\(.*\)"$/\1/p' .cargo/config.toml)
+[ -n "$CEF_PATH" ] || { echo "bundle.sh: no CEF_PATH line in .cargo/config.toml" >&2; exit 1; }
+export CEF_PATH
 rm -rf dist/.stage dist/Lointain.app
 app=$(./target/$profile/lointain-bundle "target/$profile" dist/.stage | tail -1)
 # A friendlier bundle name than the binary's (the filesystem ignores case, so stage it first).

@@ -1,5 +1,9 @@
 [env]
 # Bundled faces only, so headless snapshots measure text the same on every machine.
 RUNE_SYSTEM_FONTS = "off"
-# CEF binaries (~300 MB) download once here and survive `cargo clean`; never committed.
-CEF_PATH = { value = "cef-cache", relative = true }
+# CEF binaries (~300 MB) download once here, for every checkout and worktree of this repo, and
+# survive `cargo clean`. One absolute path on purpose: CEF's build script reruns, and CMake rebuilds
+# its wrapper and everything above it, whenever this value changes, so a per-checkout path cost
+# every new worktree that rebuild (Cargo config has no $HOME). scripts/worktree-setup.sh creates
+# the folder owner-only; scripts/bundle.sh reads the path from this line.
+CEF_PATH = "/Users/Shared/lointain/cef-cache"
