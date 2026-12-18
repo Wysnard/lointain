@@ -3,3 +3,4 @@
 2026-12-18 10:59	beb16a8	release	20	497.6	317.4	1650.7	1576.1	406.0	21	plant=all
 2026-12-18 10:59	beb16a8	release	20	463.2	312.3	1600.2	-	-	-	plant=eager_overlays
 2026-12-18 11:00	beb16a8	release	20	271.1	89.6	1411.0	-	-	-	plant=no_engine_flags
+2026-12-18 11:05	e1d9ca1	release	20	297.2	130.8	1457.9	850.2	210.5	6	clean
