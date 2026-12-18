@@ -4,7 +4,7 @@
 
 [Website](https://lointain.pages.dev/) · [Install](#install) · [Why Lointain](#why-lointain) · [CLI & Agents](#cli-and-agent-runs) · [Shortcuts](#keyboard-shortcuts) · [Customize](#make-it-yours) · [Honest limits](#honest-limits)
 
-![Lointain Air showing the sidebar, a live page, and the open ⌘T command bar](docs/images/hero-command-bar.png)
+![Lointain Air command bar over a page, drawn by lointain-ui](docs/images/hero-command-bar.png)
 
 [Rune](https://github.com/anomalyco/rune) draws the browser frame in Rust, and real Chromium (CEF) renders every page. You get an Arc-inspired sidebar with less clutter, one command bar that replaces hunting through menus, and per-commit frame budgets so scrolling stays smooth.
 
@@ -16,7 +16,7 @@ Requires **macOS on Apple Silicon**. Frame translucency uses macOS 26 Liquid Gla
 
 ### Build and run from source (available today)
 
-Lointain has not cut its first GitHub Release yet. Building from source needs the Rust toolchain pinned in `rust-toolchain.toml`, **CMake**, and **Ninja** (`brew install cmake ninja`). The first build also downloads the CEF binary distribution (~300 MB) into `/Users/Shared/lointain/cef-cache` (shared across checkouts).
+Lointain has not cut its first GitHub Release yet. Building from source needs Rust via `rustup` (uses the toolchain pinned in `rust-toolchain.toml`), **CMake**, and **Ninja** (`brew install cmake ninja`). The first build downloads the CEF binary distribution (~300 MB) into `/Users/Shared/lointain/cef-cache` (shared across checkouts) and takes a few minutes.
 
 Clone the repo and launch an isolated dev build:
 
@@ -26,7 +26,9 @@ cd lointain
 scripts/run.sh
 ```
 
-Or build a release copy and install it to `/Applications/Lointain.app`:
+The dev build keeps its config and socket in `~/Library/Application Support/Lointain-Dev`, so pass that folder when using the CLI against it: `LOINTAIN_HOME="$HOME/Library/Application Support/Lointain-Dev" dist/Lointain.app/Contents/MacOS/lointain status`.
+
+Or build a release copy and install it to `/Applications/Lointain.app` (this uses `~/Library/Application Support/Lointain/`, matching every CLI and config path below; in-app Sparkle updates start once the first release is published):
 
 ```sh
 scripts/install.sh
@@ -45,7 +47,7 @@ brew install --cask lointain
 
 The cask strips macOS quarantine and links the `lointain` CLI automatically. Update later with `brew upgrade --cask lointain` or in-app via **⌘T → Check for updates**.
 
-**Switching from Arc, Chrome, Brave, Safari, or Firefox?** Lointain's welcome flow and **Settings → General** import your bookmarks and recent history in one click.
+**Switching from Arc, Chrome, Brave, Safari, or Firefox?** The welcome flow imports bookmarks and recent history. Later, **Settings → General** imports bookmark folders (Safari needs Full Disk Access, or a bookmarks file).
 
 ---
 
@@ -106,7 +108,7 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 - **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it on the left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs.
 - **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer. Preview web and local PDFs inside a tab with find, zoom, and print.
-- **Page controls and import.** Mute tabs or entire sites, and inspect zoom and site permissions from the address bar. Cycle tabs with **⌃Tab**, or import bookmarks and history from **Chrome, Arc, Brave, Safari, and Firefox**.
+- **Page controls and import.** Mute tabs or entire sites, and inspect zoom and site permissions from the address bar. Cycle tabs with **⌃Tab**, or import bookmarks and history from **Chrome, Arc, Brave, Safari, and Firefox** in the welcome flow (and bookmark folders later in Settings).
 
 ---
 
@@ -161,7 +163,7 @@ lointain folders keep "Flight research"                 # you decide: keep or re
 | **Folders & agents** | `folders list`, `new <name> [--agent NAME] [--kept]`, `open <url>`, `tabs`, `done`, `stop`, `keep`, `release`, `close`, `let-go`, `duplicate`, `split`, `archive`, `archived`, `restore`, `forget`, `color` |
 | **Config & themes** | `config path\|show\|list\|get\|set\|reset`, `keys path\|list\|get\|set\|unbind\|reset`, `theme show\|transparency\|scheme\|private-look\|space-color` |
 | **Extensions & mods** | `extensions list\|add\|remove\|pin\|unpin\|info\|enable\|disable\|access\|shortcuts\|reload\|update\|uninstall --yes`, `mods list\|path\|enable\|disable` |
-| **Headless sessions** | Add `--headless` for one-shot runs or `--session <name>` for a persistent background daemon (`session list\|stop\|stop-all`) |
+| **Headless sessions** | `--headless` with a URL runs once and exits; other page commands with `--headless` start a background session named `default` (stop with `lointain session stop default`), or name one with `--session <name>` (`session list\|stop\|stop-all`) |
 
 </details>
 
@@ -244,7 +246,7 @@ Profile/             Chromium profiles: Default (first Space), Jar-N (other Spac
 | `[downloads] sidebar` | `true` | Show active and recent download cards in the sidebar. |
 | `[downloads] preview_pdfs` | `true` | Preview finished PDF downloads and local PDF paths in a Lointain tab. |
 | `[mods] enabled` | `true` | Load `mods/*.luau` into the command bar. |
-| `[ai] provider` | `"none"` | Linked AI provider: `"none"`, `"openrouter"`, `"chatgpt"`, or `"ollama"`. Secrets live in macOS Keychain, never `config.toml`. |
+| `[ai] provider` | `""` | Linked AI provider: `"none"` (or `""`), `"openrouter"`, `"chatgpt"`, or `"ollama"`. Secrets never go in `config.toml`: macOS Keychain on builds signed with your certificate, or a `0600` `auth.json` in the config folder on ad-hoc builds (source builds without a certificate, and releases). |
 | `[ai] model` | `""` | Optional model identifier for the linked AI provider. |
 | `[ai] endpoint` | `""` | Optional local endpoint URL (for example `http://127.0.0.1:11434` for Ollama). |
 
@@ -324,12 +326,13 @@ Lointain is early software with deliberate trade-offs. Here is what does not wor
 - **Liquid Glass needs macOS 26.** Frame translucency uses `NSGlassEffectView` on macOS 26 and falls back to popover material on earlier macOS versions (unverified live there).
 - **No DRM or proprietary codecs.** Stock CEF builds omit Widevine DRM (Netflix, Disney+) and H.264/AAC (VP9 and AV1 play fine).
 - **Chrome Web Store extensions live in the first Space.** Unpacked extensions in `config.toml` run in every Space. Web Store extensions install into the first Space and appear in **Settings → Extensions**. Installing from the store while in another Space is not yet listed or docked there.
-- **Extension popups use Lointain's panel.** Lointain loads popups in its own floating window anchored to the page and routes `chrome.tabs.query` to the page underneath. Extensions relying strictly on Chrome's `activeTab` grant (without host permissions), `chrome.action.openPopup()`, badge text, or background-only click handlers (with no popup/side panel/options page) have limited support. Extensions do not run in Private Night.
+- **Extension popups use Lointain's panel.** Lointain loads popups in its own floating window anchored to the page and routes `chrome.tabs.query` to the page underneath. Extensions relying strictly on Chrome's `activeTab` grant (without host permissions), `chrome.action.openPopup()`, badge text, or background-only click handlers (with no popup/side panel/options page) have limited support. Extensions in Private Night are untested and may not run there.
 - **Ad-hoc signing and Keychain.** Release and ad-hoc builds use Chromium's mock keychain so macOS does not prompt for Keychain access on every rebuild. Signing with your own Apple Development certificate (`scripts/bundle.sh`) uses your login Keychain instead. Touch ID passkeys stored on this Mac do not work yet because Chromium requires a signed keychain access group. Passwords and hardware security keys work normally.
 - **Favicons** come from `/favicon.ico` because Chrome-style CEF does not expose page `<link rel="icon">` tags. Sites without one show a clean letter mark.
-- **Downloads** save straight to your configured folder with no save dialog (`name (1).ext` on collision).
-- **Sleeping tabs** detect playing `<video>`/`<audio>` elements and modified form fields, but cannot see cross-origin iframe players, Web Audio, shadow-root players, or rich contenteditable editors. Set `[tabs] sleep_after = 0` to turn sleeping off.
-- **Tab dragging** does not yet tear a tab out into a new window or work while the sidebar is hidden.
+- **Downloads** save straight to your configured folder with no save dialog (`name (1).ext` on collision). Chromium's own download bubble is closed by its English title and may still show on non-English macOS.
+- **Sleeping tabs** detect playing `<video>`/`<audio>` elements and modified form fields, but cannot see cross-origin iframe players, Web Audio, shadow-root players, or rich contenteditable editors (text in rich editors is lost on sleep). Set `[tabs] sleep_after = 0` to turn sleeping off.
+- **Sign-in popups** open in their own small window when a page calls `window.open` with a size, but real Google or GitHub sign-in flows have not been tried yet.
+- **Tab dragging and Spaces.** You cannot yet tear a tab out into a new window, drag tabs while the sidebar is hidden, drag Spaces, or add custom engines to the bar's search target picker in `config.toml`.
 - **No sync, no in-bar AI agent, and no mod store yet.**
 
 ---
