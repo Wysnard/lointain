@@ -1,17 +1,18 @@
 # Memory footprint gate for scripts/mem-audit.sh (macOS ri_phys_footprint in MiB, 20-tab workload).
-# Fails if any median exceeds its ceiling.
+# Fails if any median exceeds its ceiling (~8% headroom above 3-run median).
 # Baselines on 20-tab release build (LOINTAIN_MEM_AUDIT_PLANT=all, 10 samples/run):
 #   1-tab:           497.6 MiB total (main 317.4, 3 renderers)
 #   20-tabs-alive:  1650.7 MiB total (main 407.9, 22 renderers)
-#   20-tabs-workset: 1576.1 MiB total (main 406.0, 21 renderers)
 # Optimized release build (3-run median, 10 samples/run):
-#   1-tab:           297.2 MiB total (main 130.8, 2 renderers) — 1.67x smaller (2.43x smaller main)
-#   20-tabs-alive:  1457.9 MiB total (main 223.3, 21 renderers) — 193 MiB saved with zero tabs closed
-#   20-tabs-workset: 850.2 MiB total (main 210.5,  6 renderers) — 1.85x smaller with 5-tab live working set
+#   1-tab:           ~300 MiB total (main ~133, 2 renderers) — ~1.66x smaller (~2.4x smaller main)
+#   20-tabs-alive:  ~1458 MiB total (main ~223, 21 renderers) — ~1.13x (~193 MiB saved with zero tabs closed)
+#   20-tabs-workset: ~845 MiB total (main ~213,  6 renderers) — ~1.95x vs 1650.7 baseline (opt-in max_awake=5)
+# Note: 5x target (<= 330 MiB on 20 tabs) is NOT MET; Chromium's GPU process holds ~360 MiB in its
+# Dawn/Metal allocator pool after 15 tabs close, and 1-tab multi-process floor is ~280-300 MiB.
 # key	limit	notes
-single_total_mib	350	1-tab total process tree physical footprint (MiB); catches eager_overlays (463 MiB) and all (498 MiB)
-single_main_mib	170	1-tab main Rune/CEF browser process physical footprint (MiB); catches eager_overlays (312 MiB)
+single_total_mib	325	1-tab total process tree physical footprint (MiB); catches eager_overlays (463 MiB) and all (498 MiB)
+single_main_mib	150	1-tab main Rune/CEF browser process physical footprint (MiB); catches eager_overlays (170-312 MiB)
 single_renderers_max	2	max live Chromium renderer processes on 1-tab; catches no_engine_flags (3 procs)
-workset_total_mib	960	20-tab working-set (max_awake=5, 30 s grace) total physical footprint (MiB); catches no_cap/all (1576 MiB)
-workset_main_mib	250	20-tab working-set main process physical footprint (MiB); catches eager_overlays/all (406 MiB)
+workset_total_mib	900	20-tab opt-in working-set (max_awake=5, 30 s grace) total physical footprint (MiB); catches no_cap (1455 MiB)
+workset_main_mib	235	20-tab working-set main process physical footprint (MiB); catches eager_overlays/all (406+ MiB)
 workset_renderers_max	7	max live Chromium renderer processes on 20-tab working set (5 live + 1 spare); catches no_cap (21 procs)

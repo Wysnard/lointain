@@ -12,7 +12,7 @@
 //! Every other tab with a page counts the time since it left view (a tab opened in the
 //! background counts from when it opened), on Rune's clock. A tab becomes eligible to sleep when
 //! either (a) it has been out of view for `[tabs] sleep_after` minutes, or (b) the number of
-//! awake non-private tabs exceeds `[tabs] max_awake` (default 5; 0 = no limit) and the tab has
+//! awake non-private tabs exceeds `[tabs] max_awake` (default 0 = no limit; opt-in) and the tab has
 //! been out of view for at least [`CAP_GRACE_SECS`] (30 s, in least-recently-used order). In
 //! both cases the app asks the page whether it is busy (`Command::AskBusy`: playing, in a call,
 //! downloading, or holding unsaved form/contenteditable/checkbox/select edits) and puts it to
@@ -111,6 +111,8 @@ pub struct Sleep {
     slept_by_cap: std::collections::HashSet<TabId>,
     /// Whether the one-time notice toast was already shown when `[tabs] max_awake` slept a tab.
     cap_toast_shown: bool,
+    /// Whether the one-time discovery hint was already shown when 15+ tabs were awake with `max_awake = 0`.
+    many_awake_hint_shown: bool,
     req: u64,
     /// The earliest time a tab falls due; infinite when none can.
     next: f64,
@@ -144,6 +146,7 @@ impl Default for Sleep {
             pinned_awake: std::collections::HashSet::new(),
             slept_by_cap: std::collections::HashSet::new(),
             cap_toast_shown: false,
+            many_awake_hint_shown: false,
             req: 0,
             next: f64::INFINITY,
             armed: f64::INFINITY,
@@ -517,6 +520,20 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     // `max_awake` viewed, non-kept, non-private pages live at once, asking the least-recently-used
     // eligible background tabs (past `cap_grace_secs()`) whether they are busy.
     let max_awake = effective_max_awake(max_awake_cfg);
+    if max_awake == 0 && !z.many_awake_hint_shown {
+        let awake_web = s.created.iter().filter(|&&id| !s.b.is_private(id)).count();
+        if awake_web >= 15 {
+            z.many_awake_hint_shown = true;
+            s.notify("15+ tabs awake — set Tabs kept awake in Settings to save RAM");
+            // Re-borrow `z` below is not needed since `max_awake == 0`.
+            s.sleep.next = next;
+            if next.is_finite() && s.sleep.armed != next {
+                s.sleep.armed = next;
+                tx.wake_at(next);
+            }
+            return slept;
+        }
+    }
     if max_awake > 0 {
         let grace = cap_grace_secs();
         let is_kept_tab = |id: TabId| {

@@ -165,6 +165,8 @@ pub struct UiPerf {
     pub redraws: u64,
     pub poll_us: u64,
     pub poll_max_us: u64,
+    pub overlay_opens: u64,
+    pub overlay_open_max_ms: f64,
     pub events: std::collections::BTreeMap<String, u64>,
 }
 
@@ -180,11 +182,13 @@ pub fn ui_perf_line() -> String {
     let Some(p) = g.as_ref() else { return "perf: ui no polls".into() };
     let events: Vec<String> = p.events.iter().map(|(k, n)| format!("{k}:{n}")).collect();
     format!(
-        "perf: ui polls={} redraws={} poll_ms={:.1} poll_max_ms={:.2} events={}",
+        "perf: ui polls={} redraws={} poll_ms={:.1} poll_max_ms={:.2} overlay_opens={} overlay_open_max_ms={:.2} events={}",
         p.polls,
         p.redraws,
         p.poll_us as f64 / 1000.0,
         p.poll_max_us as f64 / 1000.0,
+        p.overlay_opens,
+        p.overlay_open_max_ms,
         events.join(",")
     )
     })
@@ -283,6 +287,7 @@ pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
     if let Some(done) = excluded {
         *done = false;
     }
+    s.overlay_open_started[o as usize] = Some(std::time::Instant::now());
     tx.wake_after(Duration::from_millis(16));
     true
 }
@@ -362,6 +367,15 @@ fn attach_overlay_windows(s: &mut State) {
             None => taken,
             Some(done) => !std::mem::replace(done, true),
         };
+        if let Some(started) = s.overlay_open_started[o as usize].take() {
+            let ms = started.elapsed().as_secs_f64() * 1000.0;
+            UI_PERF.with(|g| {
+                let mut g = g.borrow_mut();
+                let p = g.get_or_insert_with(UiPerf::default);
+                p.overlay_opens += 1;
+                p.overlay_open_max_ms = p.overlay_open_max_ms.max(ms);
+            });
+        }
         if due {
             s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the overlay windows `main` makes (bar, drag, hover preview, link status, toast, peek, link preview, quick window, nav history), which a headless run has none of; the bar's: check-live-focus.sh run 2 and check-live.sh run 1
         }
