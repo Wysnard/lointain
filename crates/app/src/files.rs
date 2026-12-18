@@ -459,13 +459,30 @@ pub fn save_icon(dir: &Path, host: &str, w: u32, h: u32, rgba: &[u8]) {
     let _ = std::fs::write(d.join(format!("{host}.rgba")), bytes);
 }
 
-/// Every kept site icon, by host.
-pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels> {
+/// Maximum number of additional (non-open) host favicons preloaded into memory at startup.
+const MAX_EXTRA_HOST_ICONS: usize = 128;
+
+/// Kept site icons, by host. Always loads every host present in `priority_hosts` (open/kept tabs),
+/// then up to [`MAX_EXTRA_HOST_ICONS`] most-recently-modified other hosts so years of browsing
+/// history do not bloat startup RAM while active/sleeping/pinned tabs never lose their icon.
+pub fn load_icons_for(dir: &Path, priority_hosts: &std::collections::HashSet<String>) -> std::collections::HashMap<String, rune::Pixels> {
     let mut out = std::collections::HashMap::new();
     let Ok(entries) = std::fs::read_dir(dir.join("favicons")) else { return out };
+    let mut priority = Vec::new();
+    let mut others = Vec::new();
     for e in entries.flatten() {
         let p = e.path();
-        let (Some(host), Ok(b)) = (p.file_stem().and_then(|s| s.to_str()).map(str::to_string), std::fs::read(&p)) else { continue };
+        let Some(host) = p.file_stem().and_then(|s| s.to_str()).map(str::to_string) else { continue };
+        if priority_hosts.contains(&host) {
+            priority.push((host, p));
+        } else {
+            let mtime = e.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+            others.push((mtime, host, p));
+        }
+    }
+    others.sort_by(|a, b| b.0.cmp(&a.0));
+    for (host, p) in priority.into_iter().chain(others.into_iter().take(MAX_EXTRA_HOST_ICONS).map(|(_, h, p)| (h, p))) {
+        let Ok(b) = std::fs::read(&p) else { continue };
         if b.len() < 8 {
             continue;
         }
@@ -477,4 +494,9 @@ pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels>
         out.insert(host, rune::Pixels::from_rgba(w, h, b[8..].to_vec()));
     }
     out
+}
+
+/// Every kept site icon, by host (prioritizing none, bounded by most-recently-modified).
+pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels> {
+    load_icons_for(dir, &std::collections::HashSet::new())
 }

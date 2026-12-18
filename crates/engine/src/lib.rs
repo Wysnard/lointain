@@ -945,6 +945,26 @@ pub fn shutdown() {
     cef::shutdown();
 }
 
+/// Reads `LOINTAIN_MEM_AUDIT_PLANT` once for the process (comma-separated planted regression
+/// modes for `scripts/mem-audit.sh`: `"all"`, `"no_cap"`, `"eager_overlays"`, `"no_engine_flags"`).
+pub fn planted_memory_regression(kind: &str) -> bool {
+    static PLANT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let v = PLANT.get_or_init(|| {
+        let val = std::env::var("LOINTAIN_MEM_AUDIT_PLANT").unwrap_or_default();
+        if !val.is_empty() {
+            eprintln!("[mem-audit] LOINTAIN_MEM_AUDIT_PLANT={val} active (test-only regression mode)");
+        }
+        val
+    });
+    if v.is_empty() {
+        return false;
+    }
+    v.split(',').any(|tok| {
+        let t = tok.trim();
+        t == "all" || t == kind
+    })
+}
+
 wrap_app! {
     struct LointainApp;
 
@@ -965,6 +985,16 @@ wrap_app! {
             cl.append_switch(Some(&CefString::from("disable-session-crashed-bubble")));
             cl.append_switch(Some(&CefString::from("no-default-browser-check")));
             cl.append_switch(Some(&CefString::from("no-first-run")));
+            // Memory-footprint tuning (only zero-speed-loss switches; never use --disable-features
+            // here because CEF crashes at startup).
+            if !planted_memory_regression("no_engine_flags") {
+                // Prevents Chromium's built-in component extensions from spawning an idle ~35-55 MiB
+                // background `--extension-process` renderer when no user extension needs one.
+                cl.append_switch(Some(&CefString::from("disable-component-extensions-with-background-pages")));
+                cl.append_switch(Some(&CefString::from("disable-default-apps")));
+                cl.append_switch(Some(&CefString::from("disable-sync")));
+                cl.append_switch_with_value(Some(&CefString::from("gpu-program-cache-size-kb")), Some(&CefString::from("2048")));
+            }
             if opts.bench || opts.background {
                 // The window sits behind the person's windows: keep it drawing at full rate.
                 cl.append_switch(Some(&CefString::from("disable-backgrounding-occluded-windows")));

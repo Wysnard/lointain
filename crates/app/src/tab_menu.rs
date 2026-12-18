@@ -136,6 +136,7 @@ pub enum Action {
     SeparateTabs,
     /// Lets the tab's page go and keeps its row (`sleep.rs`).
     PutToSleep,
+    ToggleKeepAwake,
     /// Selects a sleeping tab, which loads its page again.
     WakeTab,
     /// Puts every other tab of this space that is out of view to sleep.
@@ -617,6 +618,10 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
                     sleep.sep_before = true;
                     first_of_group = false;
                     out.push(sleep);
+                    let kept_awake = s.sleep.is_kept_awake(tab_id);
+                    let keep_label = if kept_awake { "Allow sleep" } else { "Keep awake" };
+                    let keep_awake = entry(keep_label, Lead::Icon(&icons::SUN), Action::ToggleKeepAwake);
+                    out.push(keep_awake);
                 }
                 let mut others = entry("Sleep other tabs", Lead::Icon(&icons::MOON), Action::SleepOtherTabs);
                 others.enabled = sleep_other_targets(s, tab_id).next().is_some();
@@ -1250,6 +1255,11 @@ impl State {
                 if self.sleep_tab(target, tx.clock()) {
                     self.restore_menu_focus(&menu, tx);
                 }
+            }
+            Action::ToggleKeepAwake => {
+                let on = self.sleep.toggle_keep_awake(target);
+                self.notify(if on { "Tab will stay awake this session" } else { "Tab can sleep again" });
+                self.restore_menu_focus(&menu, tx);
             }
             Action::WakeTab => {
                 if self.is_asleep(target) {

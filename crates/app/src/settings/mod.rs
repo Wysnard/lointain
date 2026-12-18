@@ -543,9 +543,19 @@ pub fn set_sleep_after(s: &mut State, minutes: u32) {
     persist_config(s, Some("tabs"), "sleep_after", &TomlValue::Int(minutes), &format!("Sleep tabs after: {label}"));
 }
 
+/// "Tabs kept awake": maximum viewed, non-kept tabs kept awake at once (0 = no limit).
+pub fn set_max_awake(s: &mut State, count: u32) {
+    s.config.tabs.max_awake = count;
+    let label = lointain_core::settings::max_awake_label(count);
+    persist_config(s, Some("tabs"), "max_awake", &TomlValue::Int(count), &format!("Tabs kept awake: {label}"));
+}
+
 /// The "Sleep tabs after" choices as the segmented control keys them: the minutes, as text.
 /// The same choices, in the same order, as `SLEEP_AFTER_CHOICES` (a test holds them together).
 const SLEEP_AFTER_KEYS: [&str; 6] = ["0", "30", "60", "120", "240", "720"];
+
+/// The "Keep awake tabs" choices as the segmented control keys them, matching `MAX_AWAKE_CHOICES`.
+const MAX_AWAKE_KEYS: [&str; 5] = ["0", "3", "5", "8", "12"];
 
 pub fn toggle_icon_labels(s: &mut State) {
     s.config.icon_labels = !s.config.icon_labels;
@@ -1481,6 +1491,7 @@ mod tests {
             ("ai.model", "llama3.2".into()),
             ("ai.endpoint", "http://127.0.0.1:11434".into()),
             ("tabs.sleep_after", "45".into()),
+            ("tabs.max_awake", "8".into()),
         ];
         assert_eq!(updates.len(), lointain_core::settings::SETTINGS.len());
 
@@ -1529,6 +1540,7 @@ mod tests {
         assert_eq!(parsed.ai.model, "llama3.2");
         assert_eq!(parsed.ai.endpoint, "http://127.0.0.1:11434");
         assert_eq!(parsed.tabs.sleep_after, 45);
+        assert_eq!(parsed.tabs.max_awake, 8);
         assert!(raw_toml.contains("sleep_after = 45"), "written as a bare whole number");
 
         // 3. Invalid inline `set` refuses cleanly without modifying config.toml.

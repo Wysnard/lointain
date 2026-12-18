@@ -61,6 +61,9 @@ pub enum SettingKind {
     /// Whole minutes, with the `(minutes, label)` choices the pickers offer. Any whole number is
     /// valid (the file and the CLI take one freely); 0 means never.
     Minutes(&'static [(u32, &'static str)]),
+    /// Whole tab count, with the `(count, label)` choices the pickers offer. Any whole number is
+    /// valid; 0 means no limit.
+    Count(&'static [(u32, &'static str)]),
 }
 
 /// Metadata and validation specification for one `config.toml` parameter.
@@ -126,6 +129,40 @@ pub const SLEEP_AFTER_CHOICES: &[(u32, &str)] = &[
     (240, "4 h"),
     (720, "12 h"),
 ];
+
+/// The choices Settings and the command bar offer for `tabs.max_awake` (0 = no limit).
+pub const MAX_AWAKE_CHOICES: &[(u32, &str)] = &[
+    (0, "No limit"),
+    (3, "3 tabs"),
+    (5, "5 tabs"),
+    (8, "8 tabs"),
+    (12, "12 tabs"),
+];
+
+/// A count of awake tabs as people say it: "No limit" for 0, "1 tab", "5 tabs".
+pub fn max_awake_label(count: u32) -> String {
+    match count {
+        0 => "No limit".into(),
+        1 => "1 tab".into(),
+        n => format!("{n} tabs"),
+    }
+}
+
+/// Maximum accepted value for `tabs.max_awake` (0 = no limit).
+pub const MAX_AWAKE_CEILING: u32 = 1000;
+
+/// Parses a human-friendly awake-tab cap ("0", "no limit", "unlimited", "5", "5 tabs").
+pub fn parse_max_awake(raw: &str) -> Option<u32> {
+    let t = raw.trim().to_ascii_lowercase();
+    if t.is_empty() {
+        return None;
+    }
+    if matches!(t.as_str(), "no limit" | "unlimited" | "none" | "off" | "0") {
+        return Some(0);
+    }
+    let num = t.strip_suffix("tabs").or_else(|| t.strip_suffix("tab")).unwrap_or(&t).trim();
+    num.parse::<u32>().ok().filter(|&n| n <= MAX_AWAKE_CEILING)
+}
 
 /// A count of minutes as people say it: "Never" for 0, "45 min", "2 h", "1 h 30 min". The
 /// choices' own labels read the same, so a value from the file shows truthfully beside them.
@@ -349,6 +386,16 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Minutes(SLEEP_AFTER_CHOICES),
     },
     SettingSpec {
+        key: "tabs.max_awake",
+        table: Some("tabs"),
+        field: "max_awake",
+        title: "Tabs kept awake",
+        description: "Past this many, the tab you left longest ago sleeps 30 s after you leave it (0 = no limit)",
+        keywords: "awake tabs limit memory ram sleep cap unlimited",
+        section: SettingSection::General,
+        kind: SettingKind::Count(MAX_AWAKE_CHOICES),
+    },
+    SettingSpec {
         key: "spaces",
         table: None,
         field: "spaces",
@@ -549,6 +596,9 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
         SettingKind::Minutes(_) => parse_minutes(trimmed).map(TomlValue::Int).ok_or_else(|| {
             format!("invalid value '{raw}' for '{}' (expected whole minutes, such as 120, or 'never')", spec.key)
         }),
+        SettingKind::Count(_) => parse_max_awake(trimmed).map(TomlValue::Int).ok_or_else(|| {
+            format!("invalid value '{raw}' for '{}' (expected 0..={MAX_AWAKE_CEILING} tabs, or 'no limit')", spec.key)
+        }),
     }
 }
 
@@ -614,6 +664,7 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         "ai.model" => TomlValue::Str(cfg.ai.model.clone()),
         "ai.endpoint" => TomlValue::Str(cfg.ai.endpoint.clone()),
         "tabs.sleep_after" => TomlValue::Int(cfg.tabs.sleep_after),
+        "tabs.max_awake" => TomlValue::Int(cfg.tabs.max_awake),
         other => panic!("unhandled SettingSpec key: {other}"),
     }
 }
@@ -651,6 +702,7 @@ pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) ->
         ("ai.model", TomlValue::Str(s)) => cfg.ai.model = s.clone(),
         ("ai.endpoint", TomlValue::Str(s)) => cfg.ai.endpoint = s.clone(),
         ("tabs.sleep_after", TomlValue::Int(n)) => cfg.tabs.sleep_after = *n,
+        ("tabs.max_awake", TomlValue::Int(n)) => cfg.tabs.max_awake = *n,
         _ => return Err(format!("type mismatch applying value to '{}'", spec.key)),
     }
     Ok(())
@@ -673,6 +725,7 @@ pub fn display_value(cfg: &Config, spec: &SettingSpec) -> String {
         },
         TomlValue::Int(n) => match spec.kind {
             SettingKind::Minutes(_) => minutes_label(n),
+            SettingKind::Count(_) => max_awake_label(n),
             _ => n.to_string(),
         },
         TomlValue::StrArray(items) => {
@@ -706,6 +759,7 @@ pub fn type_summary(kind: SettingKind) -> String {
             if min_items > 0 { "list (1+ items)".into() } else { "list".into() }
         }
         SettingKind::Minutes(_) => "minutes (whole number, 0 = never)".into(),
+        SettingKind::Count(_) => "tabs (whole number, 0 = no limit)".into(),
     }
 }
 
@@ -855,6 +909,7 @@ mod tests {
             ("ai.model", "llama3.2"),
             ("ai.endpoint", "http://127.0.0.1:11434"),
             ("tabs.sleep_after", "45"),
+            ("tabs.max_awake", "8"),
         ];
         assert_eq!(samples.len(), SETTINGS.len(), "sample list must cover every setting");
 

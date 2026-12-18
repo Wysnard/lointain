@@ -244,6 +244,7 @@ fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_mot
             ToastAction::RevealDownload(_) => "Show in Finder",
             ToastAction::ReloadPage(_) => "Reload page",
             ToastAction::OpenConfig => "Open config folder",
+            ToastAction::OpenSettings => "Open Settings",
             ToastAction::OpenInSpace { .. } => "Open this page in the Space where you are signed in",
         };
         p = p.child(

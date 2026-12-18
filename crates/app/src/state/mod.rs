@@ -265,6 +265,14 @@ pub struct State {
     /// Chromium, as commands out and events in: the real one live, a replayed trace in tests.
     pub engine: Box<dyn engine::Engine>,
     pub bar_window: Option<rune::WindowHandle>,
+    /// True after `Overlay::Bar` was lazily requested and is waiting for its `window_number()` to show.
+    pub bar_overlay_pending: bool,
+    /// Rune clock timestamp when each lazily-opened overlay became hidden (`INFINITY` when visible
+    /// or not allocated), so idle overlays release their Metal swapchains after a quiet period.
+    pub overlay_idle_since: [f64; crate::Overlay::ALL.len()],
+    /// Wall-clock start when a lazy overlay was requested, cleared once `window_number()` binds
+    /// so `LOINTAIN_PERF=1` reports lazy overlay first-open latency.
+    pub overlay_open_started: [Option<std::time::Instant>; crate::Overlay::ALL.len()],
     pub drag_window: Option<rune::WindowHandle>,
     pub hover_window: Option<rune::WindowHandle>,
     pub toast_window: Option<rune::WindowHandle>,
@@ -563,6 +571,9 @@ impl State {
             engine_live: false,
             engine,
             bar_window: None,
+            bar_overlay_pending: false,
+            overlay_idle_since: [f64::INFINITY; crate::Overlay::ALL.len()],
+            overlay_open_started: [None; crate::Overlay::ALL.len()],
             drag_window: None,
             hover_window: None,
             toast_window: None,
@@ -895,6 +906,10 @@ impl State {
             lointain_core::toast::ToastAction::OpenConfig => {
                 self.dismiss_toast();
                 self.run(Action::OpenConfig, tx);
+            }
+            lointain_core::toast::ToastAction::OpenSettings => {
+                self.dismiss_toast();
+                self.run(Action::Settings, tx);
             }
             lointain_core::toast::ToastAction::OpenInSpace { space, url } => {
                 self.dismiss_toast();

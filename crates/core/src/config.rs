@@ -37,11 +37,15 @@ pub struct Tabs {
     /// Minutes a tab stays out of view before it goes to sleep (its page is let go, its row
     /// stays). A whole number; 0 = never.
     pub sleep_after: u32,
+    /// Maximum number of non-private tabs kept awake (with a live Chromium page) at once.
+    /// Background tabs beyond this working set sleep in least-recently-used order after a
+    /// grace period; 0 = no limit.
+    pub max_awake: u32,
 }
 
 impl Default for Tabs {
     fn default() -> Self {
-        Tabs { sleep_after: 120 }
+        Tabs { sleep_after: 120, max_awake: 0 }
     }
 }
 
