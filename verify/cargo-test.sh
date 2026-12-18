@@ -41,6 +41,6 @@ if [ ! -d "$target/debug" ]; then
   mv "$target/debug.tmp" "$target/debug"
 fi
 export CARGO_TARGET_DIR="$target"
-# The same absolute value the project resolves `cef-cache` to, so CEF's build script does not rerun.
-export CEF_PATH="${CEF_PATH:-$root/cef-cache}"
+# CEF_PATH comes from the copy's .cargo/config.toml: one absolute path, the same as the project's,
+# so CEF's build script does not rerun.
 exec cargo test "$@"
