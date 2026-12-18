@@ -18,8 +18,60 @@
 # --yes the free space is printed before and after. Worktrees whose setup never ran (no
 # target/debug) and files that are not worktrees are listed, not touched.
 # Usage: scripts/worktree-gc.sh [--yes] [WORKTREE...]   (paths: only those worktrees, and what sits beside them)
+#
+# --settle: T3 runs this in a thread's worktree when the thread settles (project script, run on
+# settle). It empties that worktree's build output at once, with no report: the run outputs
+# above, and target/debug put back to a fresh clone of the target seed (scripts/target-seed.sh),
+# which costs no disk until cargo rewrites it, so a thread that resumes rebuilds only the
+# workspace's crates (about 12 s). In the main checkout only the run outputs go. It does nothing
+# while a build or a run works there (cargo holds its lock, or a process other than this one,
+# an agent's CLI or an idle zsh has its working folder there).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
+
+if [ "${1:-}" = --settle ]; then
+  wt=$(pwd -P)
+  seed=$(cd "${LOINTAIN_SEED_DIR:-$HOME/Library/Caches/lointain/target-seed}/current" 2>/dev/null && pwd -P || echo)
+  mine=" $$ "; p=$$
+  while [ "${p:-1}" -gt 1 ]; do p=$(ps -o ppid= -p "$p" | tr -d ' '); mine="$mine$p "; done
+  # Captured first, filtered after: this check's own helpers (lsof, awk, subshells) are gone by
+  # the time each process left is asked whether it still runs.
+  seen=$(lsof -a -u "$(id -u)" -d cwd -Fpcn 2>/dev/null)
+  cands=$(printf '%s\n' "$seen" | awk -v wt="$wt" -v mine="$mine" '
+    /^p/ { pid = substr($0, 2) } /^c/ { cmd = substr($0, 2) }
+    /^n/ { d = substr($0, 2)
+           if ((d == wt || index(d, wt "/") == 1) && index(mine, " " pid " ") == 0 \
+               && cmd !~ /^(claude|codex|node|zsh|-zsh|login)$/) print pid, cmd }')
+  busy=""
+  while read -r pid cmd; do
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && busy="$busy$cmd (pid $pid) "
+  done <<<"$cands"
+  if [ -z "$busy" ] && [ -e target/debug/.cargo-lock ] && lsof -t -- target/debug/.cargo-lock >/dev/null 2>&1; then
+    busy="cargo (holds target/debug/.cargo-lock)"
+  fi
+  if [ -n "$busy" ]; then
+    echo "worktree-gc --settle: working here, left alone: $busy"
+    exit 0
+  fi
+  free() { df -k "$HOME" | awk 'NR==2{print $4}'; }
+  before=$(free)
+  old=target/.settled-$$
+  mkdir -p "$old"
+  for p in target/verify-copies target/compare-base-* target/compare target/tmp target/check-home target/check-downloads; do
+    [ -e "$p" ] && mv "$p" "$old/"
+  done
+  main_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+  if [ "$wt" != "$(cd "$main_root" && pwd -P)" ] && [ -d target/debug ] && [ -n "$seed" ] && [ -d "$seed/debug" ]; then
+    mv target/debug "$old/debug"
+    cp -cR "$seed/debug" target/debug && echo "target/debug is the target seed's again ($(cut -c1-10 "$seed/REV"))"
+  fi
+  rm -rf "$old"
+  git worktree prune
+  after=$(free); gained=$((after - before)); [ "$gained" -lt 0 ] && gained=0
+  echo "worktree-gc --settle: about $((gained / 1048576)) GB back"
+  exit 0
+fi
+
 yes=0
 if [ "${1:-}" = --yes ]; then yes=1; shift; fi
 only=()
