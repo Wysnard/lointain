@@ -14,7 +14,21 @@ export CEF_PATH
 version=${LOINTAIN_VERSION:-$(awk -F'"' '/^version = "/ {print $2; exit}' Cargo.toml)}
 version=${version#v}
 build_number=${LOINTAIN_BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
+# Debug builds use a separate dev identity (and skip Sparkle by default) so they can coexist
+# with an installed /Applications/Lointain.app without colliding on LaunchServices, Sparkle
+# preferences, or the daily-driver profile. Override any of these via env vars if needed.
+if [[ "$profile" == "release" ]]; then
+  bundle_id=${LOINTAIN_BUNDLE_ID:-app.lointain.browser}
+  bundle_name=${LOINTAIN_BUNDLE_NAME:-Lointain}
+  default_sparkle=1
+else
+  bundle_id=${LOINTAIN_BUNDLE_ID:-app.lointain.browser.dev}
+  bundle_name=${LOINTAIN_BUNDLE_NAME:-Lointain Dev}
+  default_sparkle=0
+fi
 export LOINTAIN_VERSION="$version"
+export LOINTAIN_BUNDLE_ID="$bundle_id"
+export LOINTAIN_BUNDLE_NAME="$bundle_name"
 rm -rf dist/.stage dist/Lointain.app
 app=$(./target/$profile/lointain-bundle "target/$profile" dist/.stage | tail -1)
 # A friendlier bundle name than the binary's (the filesystem ignores case, so stage it first).
@@ -32,7 +46,8 @@ if [ ! -f target/Lointain.icns ] || [ scripts/icon.swift -nt target/Lointain.icn
 fi
 mkdir -p dist/Lointain.app/Contents/Resources
 cp target/Lointain.icns dist/Lointain.app/Contents/Resources/Lointain.icns
-pb "Set :CFBundleName Lointain"
+pb "Set :CFBundleName '$bundle_name'"
+pb "Delete :CFBundleDisplayName"; pb "Add :CFBundleDisplayName string '$bundle_name'"
 pb "Delete :CFBundleShortVersionString"; pb "Add :CFBundleShortVersionString string $version"
 pb "Delete :CFBundleVersion"; pb "Add :CFBundleVersion string $build_number"
 pb "Delete :CFBundleIconFile"; pb "Add :CFBundleIconFile string Lointain"
@@ -63,9 +78,9 @@ pb "Set :NSMicrophoneUsageDescription 'A site in Lointain wants to use the micro
 pb "Set :NSBluetoothAlwaysUsageDescription 'A site in Lointain wants to use a Bluetooth device.'"
 pb "Set :NSWebBrowserPublicKeyCredentialUsageDescription 'A site in Lointain wants to use a passkey.'"
 
-# Embed Sparkle.framework for in-app updates (skip with LOINTAIN_SPARKLE=0).
+# Embed Sparkle.framework for in-app updates (on for --release, off for debug; override with LOINTAIN_SPARKLE=0|1).
 sparkle_embedded=0
-if [[ "${LOINTAIN_SPARKLE:-1}" != "0" ]]; then
+if [[ "${LOINTAIN_SPARKLE:-$default_sparkle}" != "0" ]]; then
   sparkle_dir=$(scripts/fetch-sparkle.sh)
   mkdir -p dist/Lointain.app/Contents/Frameworks
   rm -rf dist/Lointain.app/Contents/Frameworks/Sparkle.framework
@@ -94,6 +109,14 @@ sign_sparkle() {
   codesign --force --sign "$identity" "$fw/Versions/B/Autoupdate" >/dev/null 2>&1 || true
   codesign --force --sign "$identity" "$fw" >/dev/null 2>&1 || true
 }
+
+if [[ "$profile" == "debug" ]]; then
+  # When launched via Finder or `open dist/Lointain.app`, keep dev data out of the installed app's profile.
+  dev_home=${LOINTAIN_DEV_HOME:-$HOME/Library/Application Support/Lointain-Dev}
+  pb "Add :LSEnvironment dict"
+  pb "Delete :LSEnvironment:LOINTAIN_HOME"
+  pb "Add :LSEnvironment:LOINTAIN_HOME string '$dev_home'"
+fi
 
 # Sign with a stable identity when there is one (LOINTAIN_SIGN, else the first Apple Development
 # certificate in the keychain): macOS then sees the same app after every rebuild, so the keychain

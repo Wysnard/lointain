@@ -41,10 +41,12 @@ To cut a new release, merge the auto-maintained **Release PR** that `release-ple
 ## Run from source
 
 ```sh
-scripts/run.sh            # build, bundle into dist/Lointain.app, launch
+scripts/run.sh            # build, bundle into dist/Lointain.app, launch (isolated dev profile)
 scripts/run.sh --release  # the same, optimized
 scripts/install.sh        # release build copied to /Applications
 ```
+
+Debug builds automatically use bundle ID `app.lointain.browser.dev` (`Lointain Dev`), skip Sparkle, and default `scripts/run.sh` (and Finder launches of `dist/Lointain.app`) to `~/Library/Application Support/Lointain-Dev` so you can keep a released `/Applications/Lointain.app` installed and running alongside development. Pass `LOINTAIN_HOME=...` to target a different profile.
 
 Once installed, pick Lointain in System Settings > Desktop & Dock > Default web browser, and links from other apps open as new tabs.
 

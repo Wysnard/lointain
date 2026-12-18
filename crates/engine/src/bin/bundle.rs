@@ -11,7 +11,9 @@ fn main() {
     let raw_version = std::env::var("LOINTAIN_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
     let version = semver::Version::parse(raw_version.trim_start_matches('v'))
         .unwrap_or_else(|_| semver::Version::new(0, 1, 0));
-    let info = BundleInfo::new("lointain", "app.lointain.browser", "Lointain", "English", version);
+    let bundle_id = std::env::var("LOINTAIN_BUNDLE_ID").unwrap_or_else(|_| "app.lointain.browser".to_string());
+    let bundle_name = std::env::var("LOINTAIN_BUNDLE_NAME").unwrap_or_else(|_| "Lointain".to_string());
+    let info = BundleInfo::new("lointain", &bundle_id, &bundle_name, "English", version);
     let app = bundle(&out, &target, "lointain", "lointain_helper", None, info).expect("bundle");
     println!("{}", app.display());
 }
