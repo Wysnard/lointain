@@ -29,6 +29,8 @@ To add the `lointain` CLI to your `PATH` after installing:
 /Applications/Lointain.app/Contents/MacOS/lointain install-cli
 ```
 
+**Switching from Arc, Chrome, Brave, Safari, or Firefox?** Lointain's welcome flow and **Settings → General** import your bookmarks and recent history in one click, without locking your other browser.
+
 Want to hack on Lointain? See [Build from source](#build-from-source).
 
 ---
@@ -121,6 +123,21 @@ lointain folders keep "Flight research"                 # you decide: keep or re
 - The token is 256 random bits kept in memory only. It stops working when the run ends, you keep or release the folder, or Lointain quits.
 - With a token, commands can touch only that run's folder and the tabs it opened. Any other folder, tab, or command is refused.
 - It is a guardrail for cooperating agents, not an OS sandbox. Any process running as your macOS user can call the CLI without a token, and an agent's tabs share the Space's cookies. Run untrusted agents as another user, or not at all.
+
+<details>
+<summary><strong>CLI command reference (pass <code>--json</code> to any command for structured output)</strong></summary>
+
+| Group | Commands |
+|---|---|
+| **Tabs & navigation** | `status`, `tabs [--all \| --space NAME]`, `open <url> [--space NAME] [--private] [--background]`, `focus <id>`, `close [id]`, `action [id \| --list]` |
+| **Page automation** | `goto <url>`, `snapshot [--interactive]`, `click <target>`, `type <target> <text> [--clear] [--submit]`, `press <key>`, `scroll <dir>`, `eval <js>`, `text [selector]`, `screenshot [--out FILE] [--full-page]`, `wait ...` |
+| **Spaces & jars** | `spaces list`, `new <name>`, `switch <name>`, `delete <name> --yes`, `reset <name> --yes`, `jars`, `jars forget <id> --yes` |
+| **Folders & agents** | `folders list`, `new <name> [--agent NAME] [--kept]`, `open <url>`, `tabs`, `done`, `stop`, `keep`, `release`, `archive`, `restore`, `color` |
+| **Config & themes** | `config path\|show\|list\|get\|set\|reset`, `keys path\|list\|get\|set\|unbind\|reset`, `theme show\|transparency\|scheme\|private-look\|space-color` |
+| **Extensions & mods** | `extensions list\|add\|remove\|pin\|unpin\|info\|enable\|disable\|access\|shortcuts\|reload\|update\|uninstall --yes`, `mods list\|path\|enable\|disable` |
+| **Headless sessions** | Add `--headless` for one-shot runs or `--session <name>` for a persistent background daemon (`session list\|stop\|stop-all`) |
+
+</details>
 
 ---
 
